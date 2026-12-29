@@ -47,6 +47,8 @@ export const MOVE_COPY = {
 
   // Review
   question: (name: string) => t`Move to ${name}?`,
+  destination: (name: string, host: string) =>
+    t`Continue on ${name} until you move again. The original on ${host} becomes read-only. No sharing link is created.`,
   reviewing: t("Checking what moves…"),
   moves: t("What moves"),
   stays: (host: string) => t`What stays on ${host}`,
@@ -93,9 +95,8 @@ export const MOVE_COPY = {
       : t`Attachments are copied with their messages. Octant checks whether the model can use the files when you send your next message.`,
   attachment: (turn: number, size: string, image: boolean) =>
     image ? t`Turn ${turn} · ${size} · Camera metadata removed` : t`Turn ${turn} · ${size}`,
-  workProject: (project: string, access: string) => t`${project} · Work · Strict on · ${access}`,
-  workScratch: (access: string) =>
-    t`No Project · New scratch folder · Work · Strict on · ${access}`,
+  folderProject: (project: string, access: string) => t`${project} · Strict on · ${access}`,
+  workScratch: (access: string) => t`No Project · New scratch folder · Strict on · ${access}`,
   recentHistory: t("The next message includes up to 12,000 characters of recent history."),
   projectFilesStay: t("Project files"),
   scratchFolderStays: t("The original folder"),
@@ -140,9 +141,11 @@ export const MOVE_COPY = {
   continueNeedsPairing: (name: string) =>
     t`The new session waits for your next message. To send one with the move, connect this phone to ${name} with Full access.`,
   waits: t("The new session waits for your next message."),
+  attachmentsPause: (name: string) =>
+    t`Moves with attachments pause. Send your next message on ${name}.`,
   continueLost: (name: string) => t`Reconnect to ${name} or move and pause.`,
   message: t("Next message"),
-  tooLongCode: t("Shorten the next message to 64 KiB or less."),
+  tooLongCheckout: t("Shorten the next message to 64 KiB or less."),
   tooLong: t("Shorten the next message."),
   movePause: t("Move and pause"),
   moveContinue: t("Move and continue"),

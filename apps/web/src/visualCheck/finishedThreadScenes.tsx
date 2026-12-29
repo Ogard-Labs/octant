@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
 import {
   decodeCodeBoardCard,
@@ -13,7 +14,7 @@ import {
 import type { ReactNode } from "react";
 import type { ActiveWorkHost } from "../activeWork/useActiveWork";
 import { AgentsCenter } from "../agents/AgentsCenter";
-import { CodeThreadBoard } from "../code/CodeThreadBoard";
+import { CheckoutBoard } from "../checkout/CheckoutBoard";
 import { InboxView, type InboxDecisionSource } from "../inbox/InboxView";
 import type { PendingRequestAnswerClients } from "../pendingRequests/pendingRequests";
 import { useNarrowViewport } from "../shell/useShellPresentation";
@@ -141,18 +142,18 @@ const WORK_CARD = decodeWorkBoardCard({
   staleEvidence: false,
 });
 
-const loadCode = async (query: CodeBoardQuery) =>
+const loadCheckout = async (query: CodeBoardQuery) =>
   decodeCodeBoardView({ version: 1, query, cards: CODE_CARDS, generatedAt: VISUAL_NOW });
-const loadWork = async (query: WorkBoardQuery) =>
+const loadFolder = async (query: WorkBoardQuery) =>
   decodeWorkBoardView({ version: 1, query, cards: [WORK_CARD], generatedAt: VISUAL_NOW });
 const settleListed: SettleListed = () => async () => false;
 
 function FinishedBoardScene() {
   return (
     <div className="visual-check__pane">
-      <CodeThreadBoard
+      <CheckoutBoard
         isNarrow={useNarrowViewport()}
-        loadBoard={loadCode}
+        loadBoard={loadCheckout}
         onOpenThread={noop}
         onSelectPullRequest={noop}
         projects={SCENE_PROJECTS}
@@ -160,7 +161,7 @@ function FinishedBoardScene() {
         providerLabels={new Map([[CLAUDE, "Claude"]])}
         settleListed={settleListed}
         storage={{ getItem: () => null, setItem: noop }}
-        work={{ loadBoard: loadWork, onOpenThread: noop }}
+        folder={{ loadBoard: loadFolder, onOpenThread: noop }}
       />
     </div>
   );
@@ -173,7 +174,7 @@ const NOTHING_ASKED: InboxDecisionSource = {
   feedRevision: 0,
   settings: undefined,
   workspace: undefined,
-  modes: ["code", "work"],
+  modes: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
   now: Date.parse(VISUAL_NOW),
   projectNames: new Map(SCENE_PROJECTS.map((project) => [String(project.id), project.name])),
   onOpenThread: noop,
@@ -182,7 +183,7 @@ const NOTHING_ASKED: InboxDecisionSource = {
 const activeRow = (tail: number, title: string, minutes: number, row: Record<string, unknown>) =>
   decodeActiveWorkRow({
     kind: "thread",
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: id(tail),
     title,
     board: { status: "waiting", reason: "delivery-waiting" },
@@ -231,7 +232,7 @@ export const ACTIVE_WORK_COMPUTERS = [
     }),
     activeRow(15, "What changed since the last release", 65, {
       ...inProject(RELEASE_NOTES),
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
     }),
   ]),
   computer("mini", "mini", [
@@ -262,7 +263,7 @@ export const FINISHED_THREAD_RENDERERS: ReadonlyArray<{
         <InboxView
           attentionItems={[]}
           decisions={NOTHING_ASKED}
-          finished={{ loadCode, loadWork }}
+          finished={{ loadCheckout, loadFolder }}
           onOpenThread={noop}
           settleListed={settleListed}
         />

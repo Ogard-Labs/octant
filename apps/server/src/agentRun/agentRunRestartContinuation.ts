@@ -14,12 +14,13 @@
  * parent thread, and the resume refuses a run that is no longer Interrupted,
  * so a run never has two executions at once.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentRun, AgentRunCommandResult, HostRestartRecovery } from "@octant/contracts";
 import {
   MAX_RESTART_CONTINUATIONS_CUT_OFF,
   QUIT_HOLD_DETAIL,
-  type CodeRestartContinuationAttempts,
-} from "../code/codeRestartContinuation";
+  type CheckoutThreadRestartContinuationAttempts,
+} from "../checkout/checkoutThreadRestartContinuation";
 import { RESTART_CONTINUATION_PROMPT, restartContinuationId } from "../harness/restartContinuation";
 import { AGENT_RUN_RESTART_INTERRUPTED_REASON } from "./agentRunPersistenceService";
 
@@ -48,22 +49,25 @@ export interface AgentRunRestartContinuationPorts {
   readonly uncertainToolCall: (run: AgentRun) => string | undefined;
   /** The run version its latest journaled start or resume reached, if the journal says. */
   readonly latestStartVersion: (run: AgentRun) => number | undefined;
-  readonly attempts: CodeRestartContinuationAttempts;
+  readonly attempts: CheckoutThreadRestartContinuationAttempts;
   /** The ordinary run resume, with the parent's live authority read at this moment. */
   readonly resume: (run: AgentRun, message: string) => Promise<AgentRunCommandResult>;
 }
 
 const HOLD_DETAIL = {
-  "turned-off": "Continue after restart is off in Settings, so this subagent waits for you.",
-  "opted-out": "Continue after restart is off for this thread, so its subagent waits for you.",
+  "turned-off": "Continue after restart is off in Settings, so this agent waits for you.",
+  "opted-out": "Continue after restart is off for this thread, so its agent waits for you.",
   "crash-loop":
-    "Octant stopped twice while continuing this subagent by itself. Check it before resuming.",
+    "Octant stopped twice while continuing this agent by itself. Check it before resuming.",
 } as const;
 
 const MODE_OFF_DETAIL = {
-  chat: "Chat is turned off on this host, so this subagent waits for you.",
-  work: "Work is turned off on this host, so this subagent waits for you.",
-  code: "Code is turned off on this host, so this subagent waits for you.",
+  [THREAD_ROUTE.text]:
+    "Text conversations are turned off on this computer, so this agent is waiting for you.",
+  [THREAD_ROUTE.folder]:
+    "Folder threads are turned off on this computer, so this agent is waiting for you.",
+  [THREAD_ROUTE.checkout]:
+    "General threads are turned off on this computer, so this agent is waiting for you.",
 } as const;
 
 /** The crash-loop count's key: one row per run, beside the thread rows. */
@@ -143,7 +147,7 @@ export async function continueAgentRunsCutOffByRestart(
     try {
       result = await ports.resume(run, RESTART_CONTINUATION_PROMPT);
     } catch {
-      hold("refused", "The subagent could not be resumed.");
+      hold("refused", "The agent could not be resumed.");
       continue;
     }
     if (result.kind === "run-updated" && result.run.lifecycleStatus === "starting") {
@@ -152,7 +156,7 @@ export async function continueAgentRunsCutOffByRestart(
     }
     hold(
       "refused",
-      result.kind === "run-command-failed" ? result.message : "The subagent was not resumed.",
+      result.kind === "run-command-failed" ? result.message : "The agent was not resumed.",
     );
   }
   return { continued, held };

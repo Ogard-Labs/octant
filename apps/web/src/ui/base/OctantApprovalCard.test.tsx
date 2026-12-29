@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AskAnswer, AskStack, AskWell, OctantApprovalCard } from "./OctantApprovalCard";
 
@@ -46,6 +46,53 @@ describe("the card every ask is drawn on", () => {
       ["Remember for this Project", "secondary"],
       ["Allow once", "solid"],
     ]);
+  });
+
+  it("answers one request to a double click, not the next that takes its place", async () => {
+    const user = userEvent.setup();
+    const answered = vi.fn();
+    const opened = vi.fn();
+    function Waiting() {
+      const [requests, setRequests] = useState(["first", "second"]);
+      return (
+        <div onClick={opened} role="presentation">
+          <AskAnswer
+            onClick={(event) => {
+              event.stopPropagation();
+              answered(requests[0]);
+              setRequests(requests.slice(1));
+            }}
+            tone="proceed"
+          >
+            Allow once
+          </AskAnswer>
+        </div>
+      );
+    }
+    render(<Waiting />);
+    const allow = screen.getByRole("button", { name: "Allow once" });
+    await user.dblClick(allow);
+    expect(answered).toHaveBeenCalledExactlyOnceWith("first");
+    // The row it stands in does not take the press either.
+    expect(opened).not.toHaveBeenCalled();
+    fireEvent.click(allow);
+    expect(answered).toHaveBeenLastCalledWith("second");
+  });
+
+  it("sends no form to the second press of a double click", () => {
+    const sent = vi.fn((event: FormEvent) => event.preventDefault());
+    render(
+      <form onSubmit={sent}>
+        <AskAnswer tone="proceed" type="submit">
+          Send answers
+        </AskAnswer>
+      </form>,
+    );
+    const send = screen.getByRole("button", { name: "Send answers" });
+    fireEvent.click(send, { detail: 2 });
+    expect(sent).not.toHaveBeenCalled();
+    fireEvent.click(send, { detail: 1 });
+    expect(sent).toHaveBeenCalledTimes(1);
   });
 
   it("names the kind of ask in its head", () => {
@@ -284,6 +331,37 @@ describe("the card every ask is drawn on", () => {
     expect(screen.getByRole("group", { name: "Waiting on you" })).toContainElement(
       screen.getByRole("group", { name: "Only one" }),
     );
+  });
+
+  it("keeps Show all under a long command while its card is not drawn", () => {
+    let box = { scrollHeight: 280, clientHeight: 60 };
+    let resized = () => undefined as void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(tell: () => void) {
+          resized = tell;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    for (const size of ["scrollHeight", "clientHeight"] as const)
+      vi.spyOn(HTMLElement.prototype, size, "get").mockImplementation(() => box[size]);
+    render(<AskWell label="The call it asks about" text="bun run migrate --table orders" />);
+    const showAll = () => screen.queryByRole("button", { name: "Show all" });
+    const becomes = (next: typeof box) => {
+      box = next;
+      act(resized);
+    };
+    expect(showAll()).toBeInTheDocument();
+    // Folded away it has no size, which says nothing about its text.
+    becomes({ scrollHeight: 0, clientHeight: 0 });
+    expect(showAll()).toBeInTheDocument();
+    becomes({ scrollHeight: 60, clientHeight: 60 });
+    expect(showAll()).toBeNull();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("offers a quiet Copy button on copyable command wells and copies the full text", async () => {

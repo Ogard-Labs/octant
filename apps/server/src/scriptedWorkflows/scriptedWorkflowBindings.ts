@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   decodeAutomationDefinitionDraft,
   decodeAggregateVersion,
@@ -62,7 +63,7 @@ export interface ScriptedWorkflowBindingsOptions {
   >;
   readonly projectBinding: (projectId: string) => Promise<
     | (Pick<AutomationDefinitionDraft, "hostId" | "projectId" | "projectVersion" | "binding"> & {
-        readonly mode: "work" | "code";
+        readonly mode: FolderBoundRoute;
       })
     | undefined
   >;

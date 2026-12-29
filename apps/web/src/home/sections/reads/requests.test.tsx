@@ -38,12 +38,12 @@ const codeApproval = {
   mode: "code",
   kind: "approval",
   projectId: "project-code",
-  threadId: "code-thread",
+  threadId: "delivery-1",
   threadTitle: "Fix the flaky build",
   text: "Run: bun run test",
   approves: "tool-call",
   requestedAt: at(4),
-  answer: { threadId: "code-thread", checkoutId: "checkout-1", approvalId: "approval-1" },
+  answer: { threadId: "delivery-1", checkoutId: "checkout-1", approvalId: "approval-1" },
 } as unknown as ThreadPendingRequest;
 
 const codeQuestion = {
@@ -66,7 +66,7 @@ const workApproval = {
   mode: "work",
   kind: "approval",
   projectId: "project-work",
-  threadId: "work-thread",
+  threadId: "draft-1",
   threadTitle: "Quarterly notes",
   text: "Delete: old-draft.md",
   approves: "tool-call",
@@ -74,16 +74,16 @@ const workApproval = {
   answer: { requestId: "work-request-1", expectedVersion: 7 },
 } as unknown as ThreadPendingRequest;
 
-const chatQuestion = {
+const folderlessQuestion = {
   mode: "chat",
   kind: "question",
-  threadId: "chat-thread",
+  threadId: "notes-1",
   threadTitle: "Trip ideas",
   text: "Which month are you travelling?",
   options: [],
   requestedAt: at(1),
   answer: {
-    threadId: "chat-thread",
+    threadId: "notes-1",
     expectedVersion: 3,
     turnId: "turn-1",
     attemptId: "attempt-1",
@@ -104,13 +104,13 @@ function reader(...reads: ReadonlyArray<ReadonlyArray<PendingRequest>>): Pending
 
 function clients() {
   return {
-    chatClient: { execute: vi.fn(async () => ({})) },
-    codeClient: {
+    folderlessThreadClient: { execute: vi.fn(async () => ({})) },
+    checkoutThreadClient: {
       executeOperation: vi.fn(async () => ({ kind: "operation-accepted" })),
       putEvidence: vi.fn(async () => ({ evidenceId: "evidence-1" })),
     },
     workRequestClient: { execute: vi.fn(async () => ({})) },
-    workTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+    folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
   };
 }
 
@@ -398,9 +398,9 @@ describe("Needs you on Home", () => {
   it("lists each waiting approval and question with its thread, Project and what it asks, oldest first", async () => {
     renderNeedsYou(
       source({
-        pendingRequestClient: reader([codeQuestion, codeApproval, chatQuestion]),
+        pendingRequestClient: reader([codeQuestion, codeApproval, folderlessQuestion]),
         threadProviders: new Map([
-          ["thread:code:code-thread", { displayName: "Codex", driverKind: "codex" }],
+          ["thread:code:delivery-1", { displayName: "Codex", driverKind: "codex" }],
         ]),
       }),
     );
@@ -432,7 +432,7 @@ describe("Needs you on Home", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual(["Trip ideas", "Answer…"]);
-    // A question opens with its own glyph, and a Chat thread has no Project to name.
+    // A question opens with its own glyph, and a text thread has no Project to name.
     expect(typed.querySelector(".project-mark")).toBeNull();
     expect(lead(typed)).toBeDefined();
     expect(lead(typed)).not.toBe(lead(approval));
@@ -476,7 +476,7 @@ describe("Needs you on Home", () => {
     await user.click(within(row).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(request);
     expect(answerClients.workRequestClient.execute).not.toHaveBeenCalled();
-    expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(answerClients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
   });
 
   it("lists a Work agent's own question and opens its thread without answering it", async () => {
@@ -507,7 +507,7 @@ describe("Needs you on Home", () => {
     renderNeedsYou(
       source({
         answerClients: answerClients as never,
-        coordinatorTitles: new Map([["code-thread", "Release coordinator"]]),
+        coordinatorTitles: new Map([["delivery-1", "Release coordinator"]]),
         pendingRequestClient: reader([codeApproval, workApproval]),
       }),
     );
@@ -524,10 +524,10 @@ describe("Needs you on Home", () => {
       ).queryByText(/Worker of /),
     ).toBeNull();
     await user.click(within(worker).getByRole("button", { name: "Allow once" }));
-    expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
+    expect(answerClients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
-      threadId: "code-thread",
+      threadId: "delivery-1",
       checkoutId: "checkout-1",
       approvalId: "approval-1",
       decision: "approved",
@@ -584,7 +584,7 @@ describe("Needs you on Home", () => {
       await user.click(within(row).getByRole("button", { name: "Answer…" }));
       expect(onOpenThread).toHaveBeenLastCalledWith(request);
     }
-    expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
+    expect(answerClients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
     expect(answerClients.workRequestClient.execute).not.toHaveBeenCalled();
   });
 
@@ -598,11 +598,11 @@ describe("Needs you on Home", () => {
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Postgres" }));
-    expect(answerClients.codeClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
+    expect(answerClients.checkoutThreadClient.putEvidence).toHaveBeenCalledExactlyOnceWith(
       "code-question-thread",
       "Postgres",
     );
-    expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
+    expect(answerClients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-input",
       operationId: expect.any(String),
       threadId: "code-question-thread",
@@ -636,23 +636,23 @@ describe("Needs you on Home", () => {
       await user.click(within(row).getByRole("button", { name: "Answer…" }));
       expect(onOpenThread).toHaveBeenLastCalledWith(decision);
     }
-    expect(answerClients.codeClient.putEvidence).not.toHaveBeenCalled();
-    expect(answerClients.codeClient.executeOperation).not.toHaveBeenCalled();
-    expect(answerClients.workTurnClient.startFirstTurn).not.toHaveBeenCalled();
+    expect(answerClients.checkoutThreadClient.putEvidence).not.toHaveBeenCalled();
+    expect(answerClients.checkoutThreadClient.executeOperation).not.toHaveBeenCalled();
+    expect(answerClients.folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
   });
 
   it("opens the thread from its title and from Answer…", async () => {
     const user = userEvent.setup();
     const onOpenThread = vi.fn();
     renderNeedsYou(
-      source({ onOpenThread, pendingRequestClient: reader([chatQuestion, workApproval]) }),
+      source({ onOpenThread, pendingRequestClient: reader([folderlessQuestion, workApproval]) }),
     );
     const card = await findCard();
     await user.click(await within(card).findByRole("button", { name: "Trip ideas" }));
     await user.click(within(card).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledTimes(2);
-    expect(onOpenThread).toHaveBeenNthCalledWith(1, chatQuestion);
-    expect(onOpenThread).toHaveBeenNthCalledWith(2, chatQuestion);
+    expect(onOpenThread).toHaveBeenNthCalledWith(1, folderlessQuestion);
+    expect(onOpenThread).toHaveBeenNthCalledWith(2, folderlessQuestion);
   });
 
   it("drops an answered row on the next read", async () => {
@@ -698,7 +698,7 @@ describe("Needs you on Home", () => {
     // The runtime refuses an answer it cannot hand the provider (Plan posture,
     // changed permission persistence, a lost connection) as a failed turn
     // state, not as operation-failed.
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "provider-turn-state",
       operationId: "operation-1",
       state: "failed",
@@ -719,7 +719,7 @@ describe("Needs you on Home", () => {
   it("says a Code question's turn ended when the answer finds it interrupted", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "provider-turn-state",
       operationId: "operation-1",
       state: "interrupted",
@@ -744,7 +744,7 @@ describe("Needs you on Home", () => {
   it("keeps a refused row's line for one more read when the host no longer lists the request", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "operation-failed",
     } as never);
     const client = reader([codeApproval], []);
@@ -766,7 +766,7 @@ describe("Needs you on Home", () => {
   it("lets a refused row the host no longer lists go at the next minute on a quiet host", async () => {
     const user = userEvent.setup();
     const answerClients = clients();
-    answerClients.codeClient.executeOperation.mockResolvedValueOnce({
+    answerClients.checkoutThreadClient.executeOperation.mockResolvedValueOnce({
       kind: "operation-failed",
     } as never);
     const client = reader([codeApproval], []);
@@ -828,7 +828,7 @@ describe("Needs you on Home", () => {
     renderNeedsYou(
       source({
         modes: ["code"],
-        pendingRequestClient: reader([codeApproval, workApproval, chatQuestion]),
+        pendingRequestClient: reader([codeApproval, workApproval, folderlessQuestion]),
       }),
     );
     const card = await findCard();
@@ -897,7 +897,7 @@ describe("Needs you on Home", () => {
       askId: "ask-tool",
       mode: "work",
       projectId: "project-work",
-      threadId: "work-thread",
+      threadId: "draft-1",
       threadTitle: "Quarterly notes",
       requestedAt: at(6),
       text: "Run search_issues from Linear?",
@@ -908,7 +908,7 @@ describe("Needs you on Home", () => {
       kind: "browser-sign-in",
       askId: "ask-sign-in",
       mode: "chat",
-      threadId: "chat-thread",
+      threadId: "notes-1",
       threadTitle: "Trip ideas",
       requestedAt: at(3),
       text: "Sign in at https://example.com",
@@ -964,7 +964,7 @@ describe("Needs you on Home", () => {
       askId: "0a000000-0000-4000-8000-000000000001",
       mode: "code",
       projectId: "project-code",
-      threadId: "code-thread",
+      threadId: "delivery-1",
       threadTitle: "Fix the flaky build",
       requestedAt: at(2),
       text: "Run search_issues from Linear?",
@@ -1007,7 +1007,7 @@ describe("Needs you on Home", () => {
       askId: "0a000000-0000-4000-8000-000000000002",
       mode: "code",
       projectId: "project-code",
-      threadId: "code-thread",
+      threadId: "delivery-1",
       threadTitle: "Fix the flaky build",
       requestedAt: at(2),
       text: "A program in a terminal, not this thread's agent, asks to open https://example.com in the Browser",
@@ -1173,7 +1173,7 @@ describe("Needs you on Home with other computers", () => {
     // Answered on its own computer: the row carries no answer buttons here.
     expect(within(card).queryByRole("button", { name: "Allow once" })).toBeNull();
     await user.click(row);
-    expect(onOpenOtherComputerAsk).toHaveBeenCalledWith("studio-host", "code-thread");
+    expect(onOpenOtherComputerAsk).toHaveBeenCalledWith("studio-host", "delivery-1");
     await user.click(
       within(card).getByRole("button", { name: "Open Fix the flaky build on Studio" }),
     );
@@ -1200,7 +1200,7 @@ describe("Needs you on Home with other computers", () => {
           {
             hostId: cached.hostId,
             computer: cached.computer,
-            threadId: "code-thread",
+            threadId: "delivery-1",
             title: "Current title",
           },
         ],
@@ -1214,7 +1214,7 @@ describe("Needs you on Home with other computers", () => {
     expect(within(card).queryByText("Pick a database")).toBeNull();
     expect(within(card).getByText("2")).toBeInTheDocument();
     await user.click(within(card).getByText("Current title"));
-    expect(onOpenOtherComputerAsk).toHaveBeenCalledExactlyOnceWith("studio-host", "code-thread");
+    expect(onOpenOtherComputerAsk).toHaveBeenCalledExactlyOnceWith("studio-host", "delivery-1");
     await user.click(screen.getByRole("button", { name: "Open Inbox" }));
     expect(onOpenInbox).toHaveBeenCalledOnce();
   });

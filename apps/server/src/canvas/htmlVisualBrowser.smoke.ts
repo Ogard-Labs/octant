@@ -1,5 +1,6 @@
 // Run with bun apps/server/src/canvas/htmlVisualBrowser.smoke.ts.
 // Only local fixtures are used, including the approved preview asset.
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { strict as assert } from "node:assert";
 import { importCanvasHtmlPage } from "@octant/domain";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES, createHostChromium } from "../browser/hostChromium";
@@ -94,11 +95,13 @@ assert.doesNotMatch(text ?? "", /Private draft|querySelector/);
 // The number exists only after script execution. Its search hit must still
 // open the correct turn after the browser and the first store have let go.
 assert.ok(text);
-const reopened = await reopenSavedVisual("chat", "Monthly 60", async (publish) => {
-  publish("Budget", source.block, text);
-});
-assert.match((await publishedVisualText(renderer, reopened)) ?? "", /Monthly 60/);
-await exerciseSavedSlider(reopened, executable);
+for (const mode of [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const) {
+  const reopened = await reopenSavedVisual(mode, "Monthly 60", async (publish) => {
+    publish("Budget", source.block, text);
+  });
+  assert.match((await publishedVisualText(renderer, reopened)) ?? "", /Monthly 60/);
+  await exerciseSavedSlider(reopened, executable);
+}
 console.log(
-  "Passed saved slider interaction, viewport and theme, a whole long report, asset refusal and approval, offline isolation and visible text at publication.",
+  "Passed saved slider interaction across Chat, Work and Code, viewport and theme retention, Stop, a whole long report, asset refusal and approval, offline isolation and visible text at publication.",
 );

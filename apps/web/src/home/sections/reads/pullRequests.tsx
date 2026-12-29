@@ -9,7 +9,7 @@ import { relativeTimeLabel } from "../../../lib/relativeTime";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { buildCiFailureCard, type CiFailureCardRow } from "../../ciFailures";
-import type { PullRequestIdentity } from "../../../code/PullRequestActionsMenu";
+import type { PullRequestIdentity } from "../../../checkout/PullRequestActionsMenu";
 import { pullRequestListRow } from "../../homeListRows";
 import { gitlabHostsByProject, viewerLoginOf, type ViewerLogins } from "../../forgeLogins";
 import { buildPullRequestCard } from "../../pullRequestCard";
@@ -225,7 +225,7 @@ function automationForFailure(
 
 /**
  * Failing checks on the person's open pull requests and the current branches
- * of Code Projects. Start a fix opens a Code draft and never sends it; an
+ * of checkout Projects. Start a fix opens a checkout draft and never sends it; an
  * automation already at work on the branch is offered first, so a second fix
  * is not started beside it.
  */

@@ -19,7 +19,7 @@ import { interfaceLocale } from "../theme/interfaceLocale";
 
 export interface FirstRunSessionImportProps {
   readonly client: FirstRunSessionImportClient;
-  /** The Code Project chosen for the first thread: the one sessions come into. */
+  /** The checkout Project chosen for the first thread: the one sessions come into. */
   readonly project: FirstRunHandoffProject;
   /** Called while an import runs so the wizard can hold navigation. */
   readonly onBusyChange?: (busy: boolean) => void;
@@ -71,7 +71,7 @@ function countLabel(count: number, noun: string): string {
 
 /**
  * An optional, collapsed step on the readiness view: bring in the provider
- * sessions the chosen Code Project already has. The person scopes it (provider
+ * sessions the chosen checkout Project already has. The person scopes it (provider
  * accounts, how far back), then ticks the sessions to bring in; nothing is
  * ticked at first and leaving it closed imports nothing.
  *

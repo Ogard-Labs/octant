@@ -1,4 +1,4 @@
-import { decodeCodeThread, type CodeThread } from "@octant/contracts";
+import { decodeThreadWithCheckout, type ThreadWithCheckout } from "@octant/contracts";
 import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 import { describe, expect, it } from "vitest";
 import { CredentialRequests } from "./credentialRequests";
@@ -6,8 +6,8 @@ import { registeredCredentialOperations } from "./credentialRequestTools";
 import { createCredentialTool, type CredentialToolSource } from "./credentialTool";
 import { linearCredentialOperation } from "../plugins/linear/linearCredentialOperation";
 const now = "2026-11-03T12:00:00.000Z";
-function codeThread(overrides: Record<string, unknown> = {}): CodeThread {
-  return decodeCodeThread({
+function checkoutThread(overrides: Record<string, unknown> = {}): ThreadWithCheckout {
+  return decodeThreadWithCheckout({
     id: "20000000-0000-4000-8000-000000000001",
     projectId: "40000000-0000-4000-8000-000000000001",
     bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -44,12 +44,12 @@ const nothingSaved: CredentialToolSource<never> = {
 
 function credentialTool(input: {
   readonly service: CredentialRequests;
-  readonly thread?: CodeThread;
-  readonly current?: CodeThread;
+  readonly thread?: ThreadWithCheckout;
+  readonly current?: ThreadWithCheckout;
   readonly operations?: () => ReadonlyArray<CredentialOperation>;
   readonly windowCurrent?: () => boolean;
 }) {
-  const thread = input.thread ?? codeThread();
+  const thread = input.thread ?? checkoutThread();
   return createCredentialTool({
     registered: registeredCredentialOperations({
       service: input.service,
@@ -75,7 +75,7 @@ describe("credential tool: registered operations", () => {
   });
   it("offers octant_credential with request, and no longer answers to the removed tool names", async () => {
     const service = new CredentialRequests();
-    const thread = codeThread();
+    const thread = checkoutThread();
     const tools = credentialTool({ service, thread });
     expect(tools.definitions.map((d) => d.name)).toEqual(["octant_credential"]);
     expect(tools.definitions[0]?.inputSchema).toMatchObject({
@@ -120,7 +120,7 @@ describe("credential tool: registered operations", () => {
   });
   it("opens the private request and cancels it when the turn closes", async () => {
     const service = new CredentialRequests();
-    const thread = codeThread();
+    const thread = checkoutThread();
     const tools = credentialTool({ service, thread });
     const pending = tools.execute({
       name: "octant_credential",
@@ -133,7 +133,7 @@ describe("credential tool: registered operations", () => {
   });
   it("offers a registered integration operation and cancels it when withdrawn", async () => {
     const service = new CredentialRequests();
-    const thread = codeThread();
+    const thread = checkoutThread();
     const operation = { ...linearCredentialOperation, id: "example-check" };
     let registered = true;
     const tools = credentialTool({
@@ -167,16 +167,16 @@ describe("credential tool: registered operations", () => {
     "refuses the %s boundary",
     async (boundary) => {
       const service = new CredentialRequests();
-      const thread = codeThread();
+      const thread = checkoutThread();
       const current =
         boundary === "plan"
-          ? codeThread({ executionPolicy: "plan" })
+          ? checkoutThread({ executionPolicy: "plan" })
           : boundary === "profile"
-            ? codeThread({ toolConstraints: ["other-tool"] })
+            ? checkoutThread({ toolConstraints: ["other-tool"] })
             : boundary === "removed-name-profile"
-              ? codeThread({ toolConstraints: ["request_credential", "octant_command"] })
+              ? checkoutThread({ toolConstraints: ["request_credential", "octant_command"] })
               : boundary === "rebound"
-                ? codeThread({ bindingRevisionId: "70000000-0000-4000-8000-000000000002" })
+                ? checkoutThread({ bindingRevisionId: "70000000-0000-4000-8000-000000000002" })
                 : thread;
       const tools = credentialTool({
         service,
@@ -198,7 +198,7 @@ describe("credential tool: registered operations", () => {
   );
   it("refuses a request once the thread enters Plan mid-turn", async () => {
     const service = new CredentialRequests();
-    const thread = codeThread();
+    const thread = checkoutThread();
     let current = thread;
     const tools = createCredentialTool({
       registered: registeredCredentialOperations({
@@ -212,7 +212,7 @@ describe("credential tool: registered operations", () => {
       saved: nothingSaved,
     });
     expect(tools.definitions.map((d) => d.name)).toEqual(["octant_credential"]);
-    current = codeThread({ executionPolicy: "plan" });
+    current = checkoutThread({ executionPolicy: "plan" });
     expect(
       await tools.execute({
         name: "octant_credential",

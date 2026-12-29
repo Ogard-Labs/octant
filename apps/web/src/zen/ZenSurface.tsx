@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/zen.css";
 import "../styles/zen-surface.css";
 import {
@@ -22,17 +23,13 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
-import {
-  planZenWall,
-  resolveAccessibilityFallbacks,
-  resolveZenLiveCardActivity,
-} from "@octant/domain";
+import { flushSync } from "react-dom";
+import { resolveAccessibilityFallbacks, resolveZenLiveCardActivity } from "@octant/domain";
 import type { ResolvedAppBackground, ZenLiveCardActivity } from "@octant/domain";
 import type {
   ZenAssistantSnapshot,
@@ -58,9 +55,14 @@ import {
   getZenBuiltinBackground,
 } from "@octant/contracts/zen";
 import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contracts";
-import type { CodeTerminalId } from "@octant/contracts/code";
+import type { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
+import {
+  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
+  type AskPresentationState,
+} from "@octant/theme/status-presentation";
 import { projectShellOpenedWhere } from "../projects/projectShellOpened";
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import {
@@ -74,8 +76,10 @@ import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
+import { StateWord } from "../ui/StatusMark";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
 import { useIncreasedContrast } from "../theme/ThemeSettingsProvider";
+import { useLightScheme } from "../theme/useLightScheme";
 import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
 import { ZenAppearancePanel } from "./ZenAppearancePanel";
 import { ZenGroundEffectLayer } from "./ZenGroundEffectLayer";
@@ -90,13 +94,25 @@ import { ZenTimer } from "./widgets/ZenTimer";
 import { ZenChecklist } from "./widgets/ZenChecklist";
 import { ZenNotes } from "./widgets/ZenNotes";
 import { ZenReference } from "./widgets/ZenReference";
+import { useZenArrivals } from "./useZenArrivals";
 import {
   bringElementToFront,
-  clampGeometryToBounds,
+  carryCard,
   computeVisibleRegion,
+  drawnPlace,
+  fitDesk,
+  holdPlace,
+  inReadingOrder,
   nudgeGeometry,
-  resizeGeometry,
-  translateGeometry,
+  sizeCard,
+  standWithin,
+  tileCards,
+  wholeDesk,
+  type ZenDeskView,
+  type ZenHeldDesk,
+  type ZenHeldDesks,
+  type ZenRequestRoom,
+  type ZenRequestRooms,
   type ZenResizeEdge,
 } from "./zenGeometry";
 
@@ -112,17 +128,17 @@ export interface ZenSurfaceProps {
   readonly message?: string;
   readonly onExit: () => void;
   readonly onAddTimer?: (durationMs: number) => void;
-  /** Adds a terminal owned by the chosen Code thread to this space. */
+  /** Adds a terminal owned by the chosen checkout thread to this space. */
   readonly onAddTerminal?: (sourceContext: ZenSourceContext) => void;
-  /** Whether the Code thread is present in the current Code snapshot. */
+  /** Whether the checkout thread is present in the current Code snapshot. */
   readonly canAddTerminal?: (sourceContext: ZenSourceContext) => boolean;
-  /** Docks a research browser for the chosen Work or Code thread. */
+  /** Docks a research browser for the chosen folder or checkout thread. */
   readonly onAddBrowser?: (sourceContext: ZenSourceContext) => void;
   /** Reads the thread catalog without opening the Threads panel. */
   readonly onLoadThreads?: () => void;
   /**
-   * The Code Project this window holds, offered as "This Project" for a
-   * terminal with no thread. Absent when the window holds no Code Project or
+   * The checkout Project this window holds, offered as "This Project" for a
+   * terminal with no thread. Absent when the window holds no checkout Project or
    * the host cannot open Project terminals.
    */
   readonly projectTerminalTarget?: { readonly projectId: ProjectId; readonly name: string };
@@ -138,7 +154,7 @@ export interface ZenSurfaceProps {
   /** Pins a card onto a shell another window or device of the person opened. */
   readonly onPickUpProjectTerminal?: (projectId: ProjectId, terminalId: CodeTerminalId) => void;
   /**
-   * The Work or Code Project this window holds, offered as "This Project" for
+   * The folder or checkout Project this window holds, offered as "This Project" for
    * a browser with no thread. Absent when the window holds neither.
    */
   readonly projectBrowserTarget?: { readonly projectId: ProjectId; readonly name: string };
@@ -196,9 +212,13 @@ export interface ZenSurfaceProps {
   readonly assistantOpen?: boolean;
   readonly panelBusy?: boolean;
   readonly threadEntries?: ReadonlyArray<ZenThreadCatalogEntry>;
+  /** The threads that wait for the person's answer, by id, each with what it asks for. */
+  readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
   readonly threadPickerOpen?: boolean;
   readonly threadQuery?: string;
   readonly onPinThread?: (catalogRef: ZenThreadCatalogRef) => void;
+  /** Leaves the desk for the thread, to answer what its card has no room to show. */
+  readonly onOpenThread?: (entry: ZenThreadCatalogEntry) => void;
   readonly onCloseAssistant?: () => void;
   readonly onCloseThreadPicker?: () => void;
   /**
@@ -287,15 +307,34 @@ export interface ZenSurfaceProps {
     patch: Partial<ZenAppearance> & Pick<ZenAppearance, "dimming" | "elementOpacity">,
   ) => void;
   readonly space: ZenSpace;
+  /**
+   * Where the window keeps what it holds of its desks, so leaving Zen and
+   * coming back finds them as they stood. Without it they last as long as this
+   * surface.
+   */
+  readonly heldDesks?: { current: ZenHeldDesks };
 }
 
 type ElementInteraction = {
   readonly kind: "move" | "resize";
   readonly edge: ZenResizeEdge;
+  /** The card at the place a move here starts from, in front of the others. */
   readonly element: ZenElementPayload;
+  /** The desk as it was drawn when the card was taken hold of. */
+  readonly desk: ZenDeskView;
   readonly startX: number;
   readonly startY: number;
 };
+
+/** A card on its way: its place, and where this window draws it. */
+type ElementPreview = {
+  readonly elementId: string;
+  readonly place: ZenGeometry;
+  readonly geometry: ZenGeometry;
+};
+
+/** A press that slips by less than this many pixels is still a press. */
+const DRAG_THRESHOLD = 4;
 
 /* Every edge and corner resizes. One invisible corner grip was the only way
    to size a card, and nobody found it. */
@@ -330,9 +369,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const onAssistantTurnSettled = useCallback(() => void assistantTurn.current?.(), []);
   const [focusedId, setFocusedId] = useState<string | undefined>(undefined);
   const [interaction, setInteraction] = useState<ElementInteraction | null>(null);
-  const [previewGeometry, setPreviewGeometry] = useState<
-    { readonly elementId: string; readonly geometry: ZenGeometry } | undefined
-  >(undefined);
+  const [previewGeometry, setPreviewGeometry] = useState<ElementPreview | undefined>(undefined);
   // "Add" and "Widgets" were two panels for one act, and both offered a way to
   // pin a thread. One destination now holds everything a person can put on the
   // wall.
@@ -366,7 +403,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   // Which cards may stream depends on how much of the space is on screen, and
   // the surface fills the window, so the only thing that changes that size is a
-  // window resize.
+  // window resize. The cards move in the same step as the window: left to
+  // React, a busy computer shows them past the edge of a smaller one first.
   const [surfaceSize, setSurfaceSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     function measure(): void {
@@ -374,9 +412,10 @@ export function ZenSurface(props: ZenSurfaceProps) {
       if (node === null) return;
       setSurfaceSize({ width: node.clientWidth, height: node.clientHeight });
     }
+    const follow = () => flushSync(measure);
     measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    window.addEventListener("resize", follow);
+    return () => window.removeEventListener("resize", follow);
   }, []);
   const storedAppearance = useMemo(
     () => withCurrentDefaultGround(props.space.appearance),
@@ -394,28 +433,108 @@ export function ZenSurface(props: ZenSurfaceProps) {
   // wall that re-tiled on its own refused every drag, so a card could not be
   // moved or resized at all outside a mode nobody found.
   const wall = props.space.layout === "wall";
-  const laidOut = useMemo(() => {
-    if (!wall) return sorted;
-    const tiles = planZenWall(props.space.elements.length, surfaceSize, {
-      // The spaces bar floats over the top of the surface and the Navigator
-      // bar over the bottom; a wall that filled the whole area would put its
-      // first and last rows underneath them.
+  // The spaces bar floats over the top of the surface and the Navigator bar
+  // over the bottom; tiles that filled the whole area would put their first
+  // and last rows underneath them.
+  const wallInsets = useMemo(
+    () => ({
       insetTop: ZEN_WALL_INSET_TOP,
       insetBottom: props.barCollapsed ? ZEN_WALL_INSET_BOTTOM_COLLAPSED : ZEN_WALL_INSET_BOTTOM,
+    }),
+    [props.barCollapsed],
+  );
+  // Several cards being written down together stand where they are going until
+  // the last write lands, so the desk is never drawn half moved.
+  const [arranging, setArranging] = useState<ReadonlyMap<string, ZenGeometry>>();
+  // A window smaller than the one the desk was arranged in shows it squeezed
+  // by one share, or tiled where a squeezed card would be too small to read.
+  // The arrangement stays as the person left it. A card moved on a squeezed
+  // desk moves in the arrangement too, by the same share and alone; one moved
+  // on a tiled desk stays where it was put in this window, and nothing is
+  // stored. What that takes is held here by space, for as long as the window
+  // keeps its size and the space its cards.
+  const deskId = String(props.space.spaceId);
+  const windowDesks = props.heldDesks;
+  const [heldDesks, setHeldDesks] = useState<ZenHeldDesks>(() => windowDesks?.current ?? new Map());
+  const heldDesk = heldDesks.get(deskId);
+  // What each request that waits takes of its card, as the card measures it.
+  const [requestRooms, setRequestRooms] = useState<ZenRequestRooms>(() => new Map());
+  const holdRequestRoom = useCallback(
+    (elementId: ZenElementPayload["elementId"], room: ZenRequestRoom | undefined) =>
+      setRequestRooms((rooms) => {
+        const card = String(elementId);
+        const held = rooms.get(card);
+        if (held?.least === room?.least && held?.whole === room?.whole) return rooms;
+        const next = new Map(rooms);
+        if (room === undefined) next.delete(card);
+        else next.set(card, room);
+        return next;
+      }),
+    [],
+  );
+  // A desk that is being tiled is written down whole, so nothing arrives on it.
+  const cards = useZenArrivals(
+    sorted,
+    surfaceSize,
+    wallInsets,
+    wall || arranging !== undefined ? undefined : heldDesk,
+    props.onUpdateElement,
+  );
+  const desk = useMemo(() => {
+    if (!wall && arranging !== undefined) {
+      const arranged = cards.map((element) => {
+        const geometry = arranging.get(String(element.elementId));
+        return geometry === undefined ? element : { ...element, geometry };
+      });
+      return wholeDesk(arranged, surfaceSize, heldDesk);
+    }
+    if (!wall) return fitDesk(cards, surfaceSize, wallInsets, heldDesk, requestRooms);
+    const tiles = tileCards(props.space.elements, surfaceSize, {
+      ...wallInsets,
       // A sheet opens at the left edge and the wall stands beside it. A window
       // too narrow for a card beside the sheet keeps the whole width, and the
       // sheet lies over the cards there.
       insetLeft: sheetOpen && surfaceSize.width >= ZEN_SHEET_MIN_SURFACE ? ZEN_SHEET_INSET : 0,
     });
-    return props.space.elements.map((element, index) => {
+    const tiled = props.space.elements.map((element, index) => {
       const tile = tiles[index];
       return tile === undefined ? element : { ...element, geometry: tile };
     });
-  }, [props.barCollapsed, props.space.elements, sheetOpen, sorted, surfaceSize, wall]);
-  // The desk is the window: nothing is off screen to pan to or zoom out for,
-  // and a stored pan or zoom from the old canvas would strand cards out of
-  // reach, so the surface always draws at one to one.
-  const scale = 1;
+    return wholeDesk(tiled, surfaceSize, heldDesk);
+  }, [
+    arranging,
+    cards,
+    heldDesk,
+    props.space.elements,
+    requestRooms,
+    sheetOpen,
+    surfaceSize,
+    wall,
+    wallInsets,
+  ]);
+  const laidOut = desk.elements;
+  // The page holds the cards in the space's own order, and z-index alone says
+  // which lies over which. A card that moved in the page as a press raised it
+  // lost that press.
+  const drawnCards = useMemo(() => {
+    const cards = new Map(laidOut.map((element) => [String(element.elementId), element]));
+    return props.space.elements.flatMap((element) => cards.get(String(element.elementId)) ?? []);
+  }, [laidOut, props.space.elements]);
+  const holdDesk = useCallback(
+    (held: ZenHeldDesk | undefined) =>
+      setHeldDesks((desks) => {
+        if (desks.get(deskId) === held) return desks;
+        const next = new Map(desks);
+        if (held === undefined) next.delete(deskId);
+        else next.set(deskId, held);
+        return next;
+      }),
+    [deskId],
+  );
+  useEffect(() => holdDesk(desk.held), [desk.held, holdDesk]);
+  useEffect(() => {
+    if (windowDesks !== undefined) windowDesks.current = heldDesks;
+  }, [heldDesks, windowDesks]);
   const background = appearance.background;
   const forceOpaque = appearance.reducedTransparency || appearance.increasedContrast;
   const focusedElement = props.space.elements.find(
@@ -466,9 +585,10 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const toolCandidates = (props.threadEntries ?? [])
     .filter((entry) =>
       toolTarget === "terminal"
-        ? entry.sourceContext.threadKind === "code" &&
+        ? entry.sourceContext.threadKind === THREAD_ROUTE.checkout &&
           props.canAddTerminal?.(entry.sourceContext) !== false
-        : entry.sourceContext.threadKind === "code" || entry.sourceContext.threadKind === "work",
+        : entry.sourceContext.threadKind === THREAD_ROUTE.checkout ||
+          entry.sourceContext.threadKind === THREAD_ROUTE.folder,
     )
     .sort((left, right) => {
       const focused = (entry: ZenThreadCatalogEntry) =>
@@ -485,6 +605,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
       // rectangles are whatever an earlier arrangement left behind, and a card
       // would be judged off screen while it is plainly in front of the reader.
       elements: laidOut,
+      // The desk is the window: nothing is off screen to pan to, and a pan or
+      // zoom stored by the old canvas would strand cards out of reach, so the
+      // surface always draws at one to one.
       visibleRegion: computeVisibleRegion({ panX: 0, panY: 0, scale: 1 }, surfaceSize),
       ...(focusedElementId === undefined ? {} : { focusedElementId }),
     });
@@ -520,35 +643,81 @@ export function ZenSurface(props: ZenSurfaceProps) {
   }, [laidOut, onSetLayout, onUpdateElement, props.space.spaceId, surfaceSize, wall]);
 
   // A space arranged under the old canvas kept the geometry its pan and zoom
-  // drew it at, up to thousands of pixels outside the window. With no pan or
+  // drew it at, up to thousands of pixels outside any window. With no pan or
   // zoom left to reach them, such windows are tidied onto the desk once when
-  // the space opens; a desk whose windows are all within reach is left alone.
+  // the space opens. A desk arranged on a larger display is left alone: it is
+  // shown squeezed here and returns whole there.
   const rescuedSpace = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (wall || surfaceSize.width === 0 || surfaceSize.height === 0) return;
     const spaceId = String(props.space.spaceId);
     if (rescuedSpace.current === spaceId) return;
     rescuedSpace.current = spaceId;
-    if (props.space.elements.some((element) => outOfReach(element.geometry, surfaceSize))) {
+    if (props.space.elements.some((element) => fromOldCanvas(element.geometry, surfaceSize))) {
       void tidy();
     }
     // Once per space: tidy reads the elements and surface it is called with.
   }, [props.space.spaceId, surfaceSize, wall]);
 
-  /** Re-tiles every card to the room the surface has now, in reading order. */
+  /** Re-tiles every card to the room the surface has now, in the order they are read here. */
   async function tidy(): Promise<void> {
-    const ordered = [...props.space.elements].sort(
-      (left, right) => left.geometry.y - right.geometry.y || left.geometry.x - right.geometry.x,
+    const ordered = inReadingOrder(laidOut).map(storedElement);
+    const tiles = tileCards(ordered, surfaceSize, wallInsets, requestRooms);
+    await arrange(
+      ordered.flatMap((element, index) => {
+        const tile = tiles[index];
+        return tile === undefined || sameGeometry(tile, element.geometry)
+          ? []
+          : [{ ...element, geometry: tile, minimized: false }];
+      }),
     );
-    const tiles = planZenWall(ordered.length, surfaceSize, {
-      insetTop: ZEN_WALL_INSET_TOP,
-      insetBottom: props.barCollapsed ? ZEN_WALL_INSET_BOTTOM_COLLAPSED : ZEN_WALL_INSET_BOTTOM,
-    });
-    for (const [index, element] of ordered.entries()) {
-      const tile = tiles[index];
-      if (tile === undefined || sameGeometry(tile, element.geometry)) continue;
-      await props.onUpdateElement({ ...element, geometry: tile, minimized: false });
+  }
+
+  /**
+   * Writes the cards down one at a time, drawn where they are going. That is
+   * the arrangement from then on, so nothing of the one before it is held.
+   */
+  async function arrange(elements: ReadonlyArray<ZenElementPayload>): Promise<void> {
+    setArranging(new Map(elements.map((next) => [String(next.elementId), next.geometry])));
+    try {
+      for (const element of elements) await props.onUpdateElement(element);
+    } finally {
+      setArranging(undefined);
+      holdDesk(undefined);
     }
+  }
+
+  /** A card as it is stored: what it is drawn at may be squeezed to this window. */
+  function storedElement(element: ZenElementPayload): ZenElementPayload {
+    return (
+      props.space.elements.find((candidate) => candidate.elementId === element.elementId) ?? element
+    );
+  }
+
+  /** The card at its own place: the arrangement's on a squeezed desk, else as it is drawn. */
+  function placedElement(element: ZenElementPayload): ZenElementPayload {
+    if (previewGeometry?.elementId === element.elementId)
+      return { ...element, geometry: previewGeometry.place };
+    return desk.shareX === 1 && desk.shareY === 1 ? element : storedElement(element);
+  }
+
+  /**
+   * Puts one card where a person moved or sized it, and writes down no other.
+   * A place on a tiled desk is held for this window and not stored, and a press
+   * gives no place at all: either stores no more than the card coming forward.
+   * What a request has been given on a tiled desk since the drag began stays.
+   */
+  function placeCard(
+    on: ZenDeskView,
+    card: ZenElementPayload,
+    place?: ZenGeometry,
+  ): void | Promise<void> {
+    const stored = storedElement(card);
+    const same = on.tiled && desk.tiled && on.held?.key === desk.held?.key;
+    if (place !== undefined) holdDesk(holdPlace(same ? desk : on, card.elementId, place));
+    const geometry = place === undefined || on.tiled ? stored.geometry : place;
+    if (card.zIndex === stored.zIndex && sameGeometry(geometry, stored.geometry)) return;
+    return props.onUpdateElement({ ...stored, zIndex: card.zIndex, geometry });
   }
 
   /**
@@ -698,18 +867,18 @@ export function ZenSurface(props: ZenSurfaceProps) {
     const raised = bringElementToFront(props.space.elements, element.elementId).find(
       (candidate) => candidate.elementId === element.elementId,
     );
+    pendingPreviewRef.current = undefined;
     setInteraction({
       kind,
       edge,
-      element: raised ?? element,
+      element: { ...(raised ?? element), geometry: placedElement(element).geometry },
+      desk,
       startX: event.clientX,
       startY: event.clientY,
     });
   }
 
-  const pendingPreviewRef = useRef<
-    { readonly elementId: string; readonly geometry: ZenGeometry } | undefined
-  >(undefined);
+  const pendingPreviewRef = useRef<ElementPreview | undefined>(undefined);
   const previewFrameRef = useRef<number | undefined>(undefined);
 
   useEffect(
@@ -727,15 +896,16 @@ export function ZenSurface(props: ZenSurfaceProps) {
     if (interaction === null) return;
     const dx = event.clientX - interaction.startX;
     const dy = event.clientY - interaction.startY;
-    const contentDx = dx / scale;
-    const contentDy = dy / scale;
-    const nextGeometry =
+    if (pendingPreviewRef.current === undefined && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    const { desk: on, element, edge } = interaction;
+    const place =
       interaction.kind === "move"
-        ? translateGeometry(interaction.element.geometry, contentDx, contentDy)
-        : resizeGeometry(interaction.element.geometry, interaction.edge, contentDx, contentDy);
+        ? carryCard(on, element, dx, dy)
+        : sizeCard(on, element, edge, dx, dy);
     const nextPreview = {
-      elementId: interaction.element.elementId,
-      geometry: clampGeometryToBounds(nextGeometry),
+      elementId: element.elementId,
+      place,
+      geometry: drawnPlace(on, place),
     };
     pendingPreviewRef.current = nextPreview;
     if (typeof requestAnimationFrame !== "function") {
@@ -756,16 +926,12 @@ export function ZenSurface(props: ZenSurfaceProps) {
       cancelAnimationFrame(previewFrameRef.current);
       previewFrameRef.current = undefined;
     }
-    const latestPreview =
-      pendingPreviewRef.current?.elementId === interaction.element.elementId
-        ? pendingPreviewRef.current
-        : previewGeometry?.elementId === interaction.element.elementId
-          ? previewGeometry
-          : undefined;
-    pendingPreviewRef.current = undefined;
-    const geometry = latestPreview?.geometry ?? interaction.element.geometry;
     const elementId = interaction.element.elementId;
-    const completion = props.onUpdateElement({ ...interaction.element, geometry });
+    const latestPreview =
+      pendingPreviewRef.current ??
+      (previewGeometry?.elementId === elementId ? previewGeometry : undefined);
+    pendingPreviewRef.current = undefined;
+    const completion = placeCard(interaction.desk, interaction.element, latestPreview?.place);
     setInteraction(null);
     if (completion === undefined) {
       setPreviewGeometry(undefined);
@@ -773,11 +939,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
     }
     setPreviewGeometry(latestPreview);
     void completion.finally(() => {
-      setPreviewGeometry((current) =>
-        current?.elementId === elementId && sameGeometry(current.geometry, geometry)
-          ? undefined
-          : current,
-      );
+      setPreviewGeometry((current) => (current === latestPreview ? undefined : current));
     });
   }
 
@@ -807,17 +969,16 @@ export function ZenSurface(props: ZenSurfaceProps) {
     // and Delete keeps working.
     if (wall) return;
     event.preventDefault();
-    const nextGeometry = clampGeometryToBounds(
-      event.altKey
-        ? resizeGeometry(
-            element.geometry,
-            event.key === "ArrowLeft" || event.key === "ArrowRight" ? "e" : "s",
-            event.key === "ArrowLeft" ? -16 : event.key === "ArrowRight" ? 16 : 0,
-            event.key === "ArrowUp" ? -16 : event.key === "ArrowDown" ? 16 : 0,
-          )
-        : nudgeGeometry(element.geometry, event.key, event.shiftKey),
-    );
-    props.onUpdateElement({ ...element, geometry: nextGeometry });
+    // Where the arrow takes the card across the window. The desk reads it as it
+    // reads the pointer's travel.
+    const card = placedElement(element);
+    const to = nudgeGeometry(element.geometry, event.key, event.shiftKey && !event.altKey);
+    const dx = to.x - element.geometry.x;
+    const dy = to.y - element.geometry.y;
+    const place = event.altKey
+      ? sizeCard(desk, card, dx === 0 ? "s" : "e", dx, dy)
+      : carryCard(desk, card, dx, dy);
+    void placeCard(desk, card, place);
   }
 
   /**
@@ -1006,14 +1167,20 @@ export function ZenSurface(props: ZenSurfaceProps) {
         <div className="zen-surface__empty">
           <strong>Put your threads side by side</strong>
           <span>
-            Open Threads to pin the ones you are following, from any mode. Add brings a terminal, a
-            browser, notes, a checklist, or a timer.
+            Open Threads to pin the ones you are following. Add brings a terminal, a browser, notes,
+            a checklist, or a timer.
           </span>
         </div>
       ) : null}
       <div className="zen-surface__canvas" data-interacting={interaction?.kind}>
-        {laidOut.map((element) => {
+        {drawnCards.map((element) => {
           const threadCard = element.kind === "thread" ? resolveThreadCard(element) : undefined;
+          // A live card draws the request itself. One that is folded or paused
+          // says that its thread waits.
+          const asks =
+            threadCard?.entry === undefined || threadCard.live?.status === "streaming"
+              ? undefined
+              : props.waitingThreadAsks?.get(String(threadCard.entry.threadId));
           // The thread's own last move, as its sidebar row ages it.
           const threadAt =
             threadCard?.entry === undefined
@@ -1091,10 +1258,22 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     far a list has come: what a person following several
                     windows reads before anything in the body. */}
                 {threadCard?.entry === undefined ? null : (
-                  <span className="zen-el-state">
-                    <span className="zen-el-model" title={threadCard.entry.modelId}>
-                      {readableModelId(threadCard.entry.modelId)}
-                    </span>
+                  <span
+                    className="zen-el-state"
+                    // The words the thread's sidebar row has in its tooltip.
+                    title={
+                      asks === undefined
+                        ? undefined
+                        : `${NEEDS_YOU_PRESENTATION[asks].label}: ${ASK_PRESENTATION[asks].label.toLowerCase()}`
+                    }
+                  >
+                    {asks === undefined ? (
+                      <span className="zen-el-model" title={threadCard.entry.modelId}>
+                        {readableModelId(threadCard.entry.modelId)}
+                      </span>
+                    ) : (
+                      <StateWord state={NEEDS_YOU_PRESENTATION[asks]} />
+                    )}
                     {threadAt === undefined ? null : (
                       <time dateTime={threadAt}>{threadAgeAgo(threadAt)}</time>
                     )}
@@ -1119,7 +1298,13 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     label={`${element.minimized ? "Restore" : "Minimize"} ${title}`}
                     onClick={(event) => {
                       event.stopPropagation();
-                      props.onUpdateElement({ ...element, minimized: !element.minimized });
+                      // A card folded at the desk's foot opens whole, above it.
+                      const next = { ...storedElement(element), minimized: !element.minimized };
+                      props.onUpdateElement(
+                        next.minimized
+                          ? next
+                          : { ...next, geometry: standWithin(next, desk.reach) },
+                      );
                     }}
                     type="button"
                   >
@@ -1148,6 +1333,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     {element.kind === "thread" ? (
                       <ZenThreadElement
                         {...(threadCard ?? {})}
+                        asks={asks}
+                        onOpenThread={props.onOpenThread}
+                        onRequestRoom={(room) => holdRequestRoom(element.elementId, room)}
                         sourceContext={element.sourceContext}
                       />
                     ) : element.kind === "notes" ? (
@@ -1328,9 +1516,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       text="Browser"
                     />
                   </div>
-                  {/* A terminal runs in a Code thread's checkout and a browser in
-                    a Work or Code thread's browsing context, under that thread's
-                    authority. The person picks which one here instead of first
+                  {/* A terminal runs in the chosen thread's checkout and a browser in
+                    its browsing context, under that thread's authority. The person picks which one here instead of first
                     having to focus a card they may not have pinned. */}
                   {toolTarget === null ? null : (
                     <div
@@ -1415,8 +1602,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       {toolCandidates.length === 0 ? (
                         <p className="zen-add-picker__hint" role="status">
                           {toolTarget === "terminal"
-                            ? "No Code thread can open a terminal yet. Start a Code thread in a Project first."
-                            : "No Work or Code thread yet. Start one first."}
+                            ? "No thread can open a terminal yet. Start a thread in a Project with a checkout first."
+                            : "Start a thread with folder access first."}
                         </p>
                       ) : (
                         toolCandidates.map((entry) => (
@@ -1435,7 +1622,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                           >
                             <span className="zen-add-target__title">{entry.title}</span>
                             <span className="zen-add-target__detail">
-                              {entry.projectLabel} · {entry.mode === "code" ? "Code" : "Work"}
+                              {entry.hostLabel} · {entry.projectLabel}
                             </span>
                           </OctantButton>
                         ))
@@ -1654,8 +1841,8 @@ const ZEN_WALL_INSET_TOP = 56;
 const ZEN_WALL_INSET_BOTTOM = 88;
 const ZEN_WALL_INSET_BOTTOM_COLLAPSED = 64;
 /* A sheet: 400px wide at the surface's 16px edge inset, so the wall starts
-   416px in. Below 880px a card beside it would be narrower than the wall's own
-   minimum, so the wall keeps the whole width. */
+   416px in. Below 880px it would leave the wall less than 432px, so the wall
+   keeps the whole width. */
 const ZEN_SHEET_INSET = 416;
 const ZEN_SHEET_MIN_SURFACE = 880;
 
@@ -1800,10 +1987,9 @@ function resolveAppGroundPicture(
   | undefined {
   if (ground.effect.kind === "ascii") return undefined;
   if (ground.kind === "builtin") {
-    // Shown plain, a built-in with a light print follows the window's scheme
-    // (surface.css); printed, it is printed from its still frame alone.
+    // A built-in with a light print follows the window's scheme, plain or printed.
     const src =
-      ground.effect.kind === "none" && lightScheme && ground.backgroundLightUrl !== null
+      lightScheme && ground.backgroundLightUrl !== null
         ? ground.backgroundLightUrl
         : ground.backgroundStillUrl;
     return src === null ? undefined : { kind: "asset", src };
@@ -1845,25 +2031,6 @@ function useAppGroundPhotoUrl(
     };
   }, [fetcher, backgroundId]);
   return photo !== null && photo.backgroundId === backgroundId ? photo.url : undefined;
-}
-
-/** Whether the window shows its light scheme, which picks a built-in's light print. */
-function useLightScheme(): boolean {
-  return useSyncExternalStore(watchThemeMode, readLightScheme, () => false);
-}
-
-function watchThemeMode(onChange: () => void): () => void {
-  if (typeof MutationObserver === "undefined") return () => undefined;
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-octant-theme-mode"],
-  });
-  return () => observer.disconnect();
-}
-
-function readLightScheme(): boolean {
-  return document.documentElement.dataset.octantThemeMode === "light";
 }
 
 /**
@@ -1913,25 +2080,24 @@ function mediaBackgroundStyle(src: string, fill: "cover" | "contain" | "tile"): 
   };
 }
 
-/** Keeps a title bar's grab margin inside the desk on every side. */
-const REACH_MARGIN_PX = 48;
+/** The largest display a desk is taken to have been arranged on. */
+const LARGEST_DESK = { width: 5120, height: 2880 };
 
 /** Where a thread runs, for the mark that stands for its Project. */
 function threadPlace(entry: ZenThreadCatalogEntry): string {
-  const mode = `${entry.mode.slice(0, 1).toUpperCase()}${entry.mode.slice(1)}`;
-  return `${entry.hostLabel} · ${mode} · ${entry.projectLabel}`;
+  return `${entry.hostLabel} · ${entry.projectLabel}`;
 }
 
-/** True when a window's title bar cannot be reached on a desk this size. */
-function outOfReach(
+/** True for a place no display has: the old canvas's pan and zoom left it there. */
+function fromOldCanvas(
   geometry: ZenGeometry,
   surface: { readonly width: number; readonly height: number },
 ): boolean {
   return (
-    geometry.x + geometry.width < REACH_MARGIN_PX ||
-    geometry.x > surface.width - REACH_MARGIN_PX ||
+    geometry.x + geometry.width <= 0 ||
+    geometry.x >= Math.max(surface.width, LARGEST_DESK.width) ||
     geometry.y < 0 ||
-    geometry.y > surface.height - REACH_MARGIN_PX
+    geometry.y >= Math.max(surface.height, LARGEST_DESK.height)
   );
 }
 

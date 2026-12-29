@@ -1,4 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
+import { decodeContentSha256 } from "@octant/contracts/previews";
 import { useEffect, useRef, useState } from "react";
 import DocumentModule from "../dockModules/DocumentModule";
 import {
@@ -11,8 +13,9 @@ import { drawn } from "./surfaceScenes";
 
 /**
  * A paragraph of a Word file on this computer, edited from the Document tool
- * beside its Work thread and refused at Save because the file changed: the
- * words as they were, as they are now, the proposal and the notice over it.
+ * beside its folder thread and refused at Save because the file changed: the
+ * words as they were, as they are now, the proposal and the notice over it,
+ * with the changed file behind the dialog.
  */
 
 const PARAGRAPHS = [
@@ -29,36 +32,40 @@ const MANIFEST = buildManifest({
   bounds: { blocks: PARAGRAPHS.length },
 });
 const SUBJECT = {
-  mode: "work",
+  mode: THREAD_ROUTE.folder,
   projectId: MANIFEST.target.projectId,
   threadId: "10000000-0000-4000-8000-000000000001",
 } as const;
 
 /** A file another app saves between the first read and Save. */
 function changedFileClient(): PreviewClient {
-  const outcome = { kind: "limited-fidelity", manifest: MANIFEST } as const;
   let changed = false;
-  const file = (first: string, fileKey: string) => ({
-    kind: "ready" as const,
-    text: [first, ...PARAGRAPHS.slice(1)].join("\n"),
-    revision: "1".repeat(64),
-    fileKey,
-  });
+  const paragraphs = () => (changed ? [CHANGED, ...PARAGRAPHS.slice(1)] : PARAGRAPHS);
+  const sourceVersion = () =>
+    changed
+      ? { ...MANIFEST.sourceVersion, contentSha256: decodeContentSha256("9".repeat(64)) }
+      : MANIFEST.sourceVersion;
+  const outcome = () =>
+    ({
+      kind: "limited-fidelity",
+      manifest: { ...MANIFEST, sourceVersion: sourceVersion() },
+    }) as const;
   return {
-    open: async () => outcome,
+    open: async () => outcome(),
     readChunks: async () => ({
       kind: "chunks",
-      chunks: PARAGRAPHS.map((text, at) =>
-        buildChunk({
+      chunks: paragraphs().map((text, at) => ({
+        ...buildChunk({
           kind: "document",
           sequence: at,
           descriptor: { kind: "document", blockIndex: at },
           payload: { kind: "document", text },
           isFinal: at === PARAGRAPHS.length - 1,
         }),
-      ),
+        sourceVersion: sourceVersion(),
+      })),
     }),
-    refresh: async () => outcome,
+    refresh: async () => outcome(),
     cancel: async () => ({ kind: "cancelled" }),
     handoff: async () => ({ kind: "unauthorized", targetId: MANIFEST.target.targetId }),
     text: async ({ change }) => {
@@ -66,9 +73,12 @@ function changedFileClient(): PreviewClient {
         changed = true;
         return { kind: "conflict" };
       }
-      return changed
-        ? file(CHANGED, "9".repeat(64))
-        : file(PARAGRAPHS[0] ?? "", MANIFEST.sourceVersion.contentSha256);
+      return {
+        kind: "ready",
+        text: paragraphs().join("\n"),
+        revision: "1".repeat(64),
+        fileKey: sourceVersion().contentSha256,
+      };
     },
   };
 }

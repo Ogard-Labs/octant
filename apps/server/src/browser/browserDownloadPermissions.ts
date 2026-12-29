@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { MAX_BROWSER_DOWNLOAD_FILE_BYTES } from "@octant/contracts/browser-download";
 import { createHash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
@@ -135,7 +136,7 @@ export class BrowserDownloadPermissions {
       if (
         current === undefined ||
         current.recipient.target.grantee.kind !== "routine" ||
-        current.recipient.target.authority.mode === "chat" ||
+        current.recipient.target.authority.mode === THREAD_ROUTE.text ||
         rootSource === undefined ||
         folder === undefined ||
         !this.#options.canReview(windowId, current.recipient.target)

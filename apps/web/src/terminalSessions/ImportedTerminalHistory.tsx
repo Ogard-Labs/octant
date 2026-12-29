@@ -14,7 +14,7 @@ import { TERMINAL_SESSION_TOOL_NAMES } from "./terminalSessionsReadAhead";
 import { useSessionLabel } from "./useSessionLabel";
 
 /**
- * The terminal session a Work or Code thread started from, above its own
+ * The terminal session a folder or checkout thread started from, above its own
  * conversation. It is read-only and folded by default: it is a record of what
  * was said elsewhere, which the model read once as outside content, not turns
  * of this thread.

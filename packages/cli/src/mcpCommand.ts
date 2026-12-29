@@ -27,7 +27,7 @@ export const NO_BROWSER_GRANT_MESSAGE =
 export const MCP_COMMAND_HELP = [
   "octant mcp",
   "",
-  "A stdio MCP server for a provider CLI typed into a Code thread terminal that has a",
+  "A stdio MCP server for a provider CLI typed into a thread terminal that has a",
   "Browser grant. It lends that CLI the thread's Browser tool and nothing else; every",
   "rule about it stays with Octant.",
   "",

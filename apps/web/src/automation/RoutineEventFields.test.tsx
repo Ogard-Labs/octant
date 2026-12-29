@@ -33,7 +33,7 @@ function show(
   sources: ReadonlyArray<AutomationEventSourceChoice> = [source],
 ) {
   const trigger = {
-    ...initialRoutineScheduleState(undefined),
+    ...initialRoutineScheduleState(undefined, { kind: "integration-event" }),
     integrationId: source.integrationId,
     sourceId: source.sourceId,
     eventFilters,
@@ -53,6 +53,82 @@ describe("a routine's event fields", () => {
     replay.unmount();
     show({ endpoint: "AAAAAAAAAAAAAAAAAAAAAA" });
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+  });
+
+  it("draws the Webhook source's conditions as rows in the place of its numbered fields", () => {
+    const conditions = [1, 2].map((index) => ({
+      id: `when-${index}`,
+      label: `Condition ${index}`,
+      required: false,
+    }));
+    const [endpoint, replayKey] = source.fields;
+    if (endpoint === undefined || replayKey === undefined) throw new Error("The fixture has both.");
+    show({ "when-1": "body.action is opened" }, [
+      { ...source, fields: [endpoint, ...conditions, replayKey] },
+    ]);
+    const group = screen.getByRole("group", { name: "Conditions" });
+    expect(screen.getByLabelText("Condition 1 field")).toHaveValue("body.action");
+    // The computer's own text fields for them, which older windows draw.
+    expect(screen.queryByLabelText("Condition 1")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Condition 2")).not.toBeInTheDocument();
+    const after = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(screen.getByLabelText("Endpoint").compareDocumentPosition(group)).toBe(after);
+    expect(group.compareDocumentPosition(screen.getByLabelText("Replay key"))).toBe(after);
+  });
+
+  it("says under the field it is about that what a run opens itself can start the next one", () => {
+    const fields = (hold: string) => [
+      { id: "kind", label: "Watch", required: true },
+      { id: hold, label: "Hold its own", required: false },
+    ];
+    const described = (kind: string | undefined, hold: string, label: string) => {
+      const view = show(kind === undefined ? {} : { kind }, [{ ...source, fields: fields(hold) }]);
+      const by = screen.getByLabelText(label).getAttribute("aria-describedby");
+      const text = by === null ? "" : (document.getElementById(by)?.textContent ?? "");
+      expect(
+        screen.getByLabelText("Hold for review after this many events"),
+      ).toHaveAccessibleDescription(
+        "Events found during a run wait for your review. Turning the automation on again skips the ones that wait.",
+      );
+      view.unmount();
+      return text;
+    };
+    const pulls = "hold-own-pull-requests";
+    expect(described("pull-requests", pulls, "Hold its own")).toBe(
+      "Left off, a pull request it opens itself can start its next run.",
+    );
+    expect(described("pull-requests", pulls, "Watch")).toBe("");
+    expect(described("issues", pulls, "Watch")).toBe(
+      "An issue this automation opens itself can start its next run.",
+    );
+    expect(described("issues", pulls, "Hold its own")).toBe("");
+    expect(described(undefined, "hold-own-merge-requests", "Hold its own")).toBe(
+      "Left off, a merge request it opens itself can start its next run.",
+    );
+    expect(described("issues", "branch", "Watch")).toBe("");
+  });
+
+  it("says what the first check does, and that Octant has to be running", () => {
+    const first = "The first check only notes what is there and starts nothing.";
+    const webhook = show({});
+    expect(screen.getByLabelText("Check every (minutes)")).toHaveAccessibleDescription(
+      `${first} Octant has to be running to take deliveries: one sent while it is closed may be lost.`,
+    );
+    webhook.unmount();
+    const other = { ...source, integrationId: "octant.github" };
+    render(
+      <RoutineEventFields
+        onChange={() => undefined}
+        sources={[other]}
+        trigger={initialRoutineScheduleState(undefined, {
+          kind: "integration-event",
+          integrationId: other.integrationId,
+        })}
+      />,
+    );
+    expect(screen.getByLabelText("Check every (minutes)")).toHaveAccessibleDescription(
+      `${first} Octant checks only while it runs on this computer.`,
+    );
   });
 
   it("shows the waiting bound of the chosen source, and none while the sources load", () => {

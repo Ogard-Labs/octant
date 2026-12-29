@@ -74,6 +74,18 @@
   margin: var(--oct-space-1) 0 0;
 }
 
+@property --thread-list-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --thread-list-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* The list scrolls on its own above the foot, so no row passes under the foot
    and it needs no ground to hide one. */
 .project-nav__list {
@@ -81,6 +93,57 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+/* A row at an edge the list or its foot goes on past fades there instead of
+   being cut through its letters, and a focused row stands clear of the fade. A
+   scroll timeline drives it, since the rows change too often to be watched.
+   Without one the fades would rest on their end frames, so none is drawn, and
+   increased contrast and forced colours keep every word at full ink. When
+   Snoozed has the foot to itself, its rows are what scrolls. */
+@supports (animation-timeline: scroll()) {
+  @media (forced-colors: none) {
+    :where(html:not([data-octant-increased-contrast="true"]))
+      :where(
+        .project-nav__list,
+        .sidebar-live-dock,
+        .sidebar-live-dock:has(> [data-shelf="snoozed"]:only-child)
+          > .activity-nav__group
+          > .project-threads
+      ) {
+      scroll-padding-block: var(--oct-space-6);
+      mask-image: linear-gradient(
+        to bottom,
+        transparent,
+        var(--oct-fg) var(--thread-list-fade-top),
+        var(--oct-fg) calc(100% - var(--thread-list-fade-bottom)),
+        transparent
+      );
+      animation:
+        thread-list-fade-top linear both,
+        thread-list-fade-bottom linear both;
+      animation-range:
+        0 var(--oct-space-6),
+        calc(100% - var(--oct-space-6)) 100%;
+      animation-timeline: scroll(self block), scroll(self block);
+    }
+  }
+}
+
+@keyframes thread-list-fade-top {
+  to {
+    --thread-list-fade-top: var(--oct-space-6);
+  }
+}
+
+@keyframes thread-list-fade-bottom {
+  from {
+    --thread-list-fade-bottom: var(--oct-space-6);
+  }
+
+  to {
+    --thread-list-fade-bottom: 0px;
+  }
 }
 
 /* The room before the foot scrolls with the list, which runs to the foot's
@@ -1369,32 +1432,32 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   font-size: var(--oct-text-xs);
 }
 
-.project-overview:has(.chat-project-overview--home) .project-overview__toolbar,
-.project-overview:has(.chat-project-overview--home) .project-overview__actions {
+.project-overview:has(.memory-project-overview--home) .project-overview__toolbar,
+.project-overview:has(.memory-project-overview--home) .project-overview__actions {
   border-bottom-color: transparent;
 }
 
-.project-overview:has(.chat-project-overview--home) .project-overview__toolbar {
+.project-overview:has(.memory-project-overview--home) .project-overview__toolbar {
   padding-bottom: 4px;
 }
 
-.project-overview:has(.chat-project-overview--home) .project-overview__name {
+.project-overview:has(.memory-project-overview--home) .project-overview__name {
   width: min(48vw, 420px);
   font-size: var(--oct-text-xl);
   font-weight: var(--oct-weight-medium);
   letter-spacing: -0.03em;
 }
 
-.project-overview:has(.chat-project-overview--home) .project-overview__actions {
+.project-overview:has(.memory-project-overview--home) .project-overview__actions {
   min-height: 0;
   padding-top: 0;
 }
-.chat-project-overview__items .project-button span:last-child {
+.memory-project-overview__items .project-button span:last-child {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
 }
 
-.chat-project-overview__archived > .project-button {
+.memory-project-overview__archived > .project-button {
   min-height: 0;
   padding: 0;
   font-size: var(--oct-text-xs);

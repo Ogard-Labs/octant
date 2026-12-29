@@ -89,10 +89,10 @@ as activity, so their idle timeout measures a session that stopped producing
 anything rather than one that is still writing. Every other consumer ignores
 it: it carries no content and reaches no transcript, journal, usage figure, or
 turn event budget. A session that goes fully silent still times out, at the
-stalled-turn limit: a setting in Settings › Providers & Models, 30 minutes by
+stalled-turn limit: a setting in Settings › Orchestration › Stalled turns, 30 minutes by
 default, from 5 minutes to 8 hours, which may be turned off. A provider tool
 call the runtime reports as running pauses that clock, as an app-managed call
-does, for at most the tool-call pause limit: a second setting there, two
+does, for at most **Time allowed for a running tool**: a second setting there, two
 hours by default, from 5 minutes to 24 hours, which may be turned off
 (maintainer decision, 2026-11-12). Force stop is unchanged (maintainer
 request, 2026-11-12).
@@ -109,8 +109,9 @@ reaching the limit does not cut the turn off: the host journals
 button ([Thread view: Loop and stall notices](thread-view.md#loop-and-stall-notices)).
 Under Strict, a turn cut off by the limit ends as it did under the fixed
 limit. With the setting Off, only Stop and Force stop end a silent turn. The
-tool-call pause limit (`providerToolCallPauseLimitMinutes`, `null` for Off)
-is stored, changed and read the same way.
+tool-call pause limit (**Time allowed for a running tool**,
+`providerToolCallPauseLimitMinutes`, `null` for Off) is stored, changed and
+read the same way.
 
 A provider tool call is running from its normalized `tool-start` until the
 `tool-success` or `tool-failure` with the same `toolCallId`. Claude Code,
@@ -651,7 +652,8 @@ the same outside write to fail, with both writes succeeding in its control.
 Each native command escape under Strict, including Full access and Auto,
 requires a new **human** answer. Its approval discloses personal-file and
 host-service access outside the command sandbox and journals the one-command
-exception. No reviewer or remembered answer can authorize it. A real bundled
+exception. No reviewer or remembered answer can authorize it, for a helper as
+for a thread. A real bundled
 CLI test with an offline model forces two identical escape asks, denies one,
 permits the other, and checks exactly one command ran; a matching control
 proves bypass mode would otherwise run both. Missing required native sandbox
@@ -722,8 +724,11 @@ them, as it does on its own (maintainer decision, 2026-11-25, replacing the
 Below Full access a call from such a directory asks through the
 outside-path ask, whatever the tool. The directory becomes one the session
 holds only when the person keeps the allow; an allow that covers one call (a
-one-call answer, an automatic reviewer's, one given for a helper) leaves the
-next call from it asking, so no call nobody reviewed runs there unasked. Plan, Chat, Strict and a Full access thread that keeps its
+one-call answer, a helper's included, or an automatic reviewer's) leaves the
+next call from it asking, so no call nobody reviewed runs there unasked. The
+card names the directory (in Work by its own name, since no path is shown there),
+says that allowing once covers this call only, and what allowing for the
+session adds only where it offers that. Plan, Chat, Strict and a Full access thread that keeps its
 sandbox still refuse it, and a shell call whose own `cwd` input names an
 outside folder is refused at every level. Rationale: the port used to refuse
 every hook whose working directory was not the Project root, so one `cd` into
@@ -928,8 +933,8 @@ The hold is bounded. The stalled-turn limit counts its silence as it counts
 any other; the person's stop ends it, and on an idle runtime the driver
 reports the turn interrupted and stops the session, which ends every
 background task in it. Below Full access, past the person's count of turns
-the runtime may start by itself (Settings › Limits › Tool steps, **Turns
-a runtime starts by itself**, `runtimeTurnsPerTurn`, 1 to 4,096, default 256;
+the runtime may start by itself (Settings › Limits › Tool steps, **Extra turns
+an agent may start by itself**, `runtimeTurnsPerTurn`, 1 to 4,096, default 256;
 a fixed 16 until the maintainer decision of 2026-11-14), the person's turn
 completes and the session is stopped; at Full access there is no such count.
 A held turn takes messages (maintainer decision, 2026-11-14): a message the
@@ -1346,7 +1351,7 @@ thread with no turn, not marked Done, on this computer (a server Project's
 thread is refused), on its Project's current binding, in a Project the
 caller holds, is adopted, and only by the person, as in Code. Work has no
 operation journal, so the adoption is recorded on the thread
-(`adoptedSession` in a `work.thread-updated@1`): the runtime's session id,
+(`adoptedSession` in a `thread.updated@1`): the runtime's session id,
 the new Octant session id and its resume cursor, and the provider, model,
 binding, working folder and working directory it was adopted under, after
 the thread is marked as carrying outside content (`adopted-provider-session`).
@@ -1387,7 +1392,7 @@ never refuses an adoption: a driver without the read imports none as
 dies, or runs past 30 seconds as `unreadable`, and the thread says which.
 
 The host journals what it keeps once, in the same unit as the adoption
-(Code's two operation events; Work's `work.thread-updated@1`), as
+(Code's two operation events; Work's `thread.updated@1`), as
 `native-session.history-imported@1` under an aggregate of its own,
 `native-session-history`, keyed by the thread id. Ordinary follow-up turns in
 the same native session and usage reads never fold that aggregate, so the

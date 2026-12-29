@@ -1,18 +1,19 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeCodeRelativePath,
   decodeWindowId,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
 import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
 import { isToolAllowedByAllowlist } from "@octant/domain";
 import type { PersistenceService } from "../persistence/persistenceService";
-import type { CodeFileRootAuthorityPort } from "../code/codeService";
-import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
-import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
+import type { CodeFileRootAuthorityPort } from "../checkout/checkoutThreadService";
+import type { CodeSessionAuthorityStore } from "../checkout/codeSessionAuthorityStore";
+import type { CodeOperationRuntime } from "../checkout/codeOperationRuntime";
 import type { CommandCredentialContext } from "./commandCredentialBindings";
 import { sandboxCommandState } from "../process/sandboxRuntimePolicy";
 
@@ -20,21 +21,21 @@ import { sandboxCommandState } from "../process/sandboxRuntimePolicy";
 export function commandCredentialContext(options: {
   readonly persistence: Pick<
     PersistenceService,
-    "readCodeThread" | "readCodeCheckout" | "readProject"
+    "readThreadWithCheckout" | "readCodeCheckout" | "readProject"
   >;
-  readonly read: (windowId: WindowId, threadId: CodeThreadId) => Promise<CodeThread>;
+  readonly read: (windowId: WindowId, threadId: ThreadId) => Promise<ThreadWithCheckout>;
   readonly roots: CodeFileRootAuthorityPort;
   readonly session: Pick<CodeSessionAuthorityStore, "effectiveThread">;
   readonly runtime: Pick<CodeOperationRuntime, "threadWithActiveTurnPosture"> | undefined;
-  readonly providerRevision: (thread: CodeThread) => number | undefined;
+  readonly providerRevision: (thread: ThreadWithCheckout) => number | undefined;
   readonly windowCurrent: (windowId: WindowId) => boolean;
   readonly canAccess: (windowId: WindowId, projectId: ProjectId) => boolean;
 }): (windowId: string, threadId: string) => Promise<CommandCredentialContext | undefined> {
-  const effective = (windowId: WindowId, thread: CodeThread) => {
+  const effective = (windowId: WindowId, thread: ThreadWithCheckout) => {
     const session = options.session.effectiveThread(windowId, thread);
     return options.runtime?.threadWithActiveTurnPosture?.(session) ?? session;
   };
-  const key = (thread: CodeThread) =>
+  const key = (thread: ThreadWithCheckout) =>
     JSON.stringify([
       thread.id,
       thread.projectId,
@@ -53,7 +54,7 @@ export function commandCredentialContext(options: {
   return async (window, threadId) => {
     try {
       const windowId = decodeWindowId(window);
-      const id = decodeCodeThreadId(threadId);
+      const id = decodeThreadId(threadId);
       if (!options.windowCurrent(windowId)) return undefined;
       const read = await options.read(windowId, id);
       const thread = effective(windowId, read);
@@ -69,7 +70,7 @@ export function commandCredentialContext(options: {
       if (checkout === undefined || checkout.kind === "remote-root") return undefined;
       const projectAuthority = () => {
         const project = options.persistence.readProject(thread.projectId);
-        return project?.type !== "code"
+        return project?.type !== THREAD_ROUTE.checkout
           ? undefined
           : JSON.stringify([
               project.id,
@@ -108,7 +109,7 @@ export function commandCredentialContext(options: {
 
       const current = () => {
         try {
-          const stored = options.persistence.readCodeThread(id);
+          const stored = options.persistence.readThreadWithCheckout(id);
           return (
             stored !== undefined &&
             options.windowCurrent(windowId) &&

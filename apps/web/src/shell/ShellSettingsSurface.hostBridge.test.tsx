@@ -18,8 +18,8 @@ describe("ShellSettingsSurface host integration", () => {
       <ShellSettingsSurface
         agentRunSettingsClient={{} as never}
         automationNotificationClient={{} as never}
-        chatController={{} as never}
-        codeController={{} as never}
+        folderlessThreadController={{} as never}
+        checkoutThreadController={{} as never}
         diagnosticsExportClient={{} as never}
         discoveryController={{} as never}
         extensionClient={{} as never}

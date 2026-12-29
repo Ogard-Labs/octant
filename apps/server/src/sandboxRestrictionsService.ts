@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { claudeSandboxToolchainReads } from "./providers/claudeSandboxToolchain";
 import { linuxPinnedLaunchAvailable } from "./process/linuxPinnedLaunch";
 import { linuxMediationProductionAvailable } from "./process/linuxMediationProduction";
@@ -97,9 +99,12 @@ export interface SandboxRestrictionsDependencies {
   readonly hostId: string;
   readonly actor: EventActor;
   readonly project: (id: string) => Project | undefined;
-  readonly thread: (
-    id: string,
-  ) => { readonly projectId: string; readonly mode: "code" | "work" } | undefined;
+  readonly thread: (id: string) =>
+    | {
+        readonly projectId: string;
+        readonly mode: FolderBoundRoute;
+      }
+    | undefined;
   readonly strictPreferences?: (scope: SandboxRestrictionsScope) => {
     readonly executionPolicy: ProviderExecutionPolicy;
     readonly thread?: StrictPreferences;
@@ -122,7 +127,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
     {
       readonly selection?: SandboxPolicySelection;
       readonly projectId: string;
-      readonly mode: "code" | "work";
+      readonly mode: FolderBoundRoute;
       readonly policyScope: SandboxRestrictionsScope;
       readonly workflowExecutionPolicy?: ProviderExecutionPolicy;
       readonly strict?: boolean;
@@ -199,7 +204,11 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
       throw new Error("This thread is unavailable.");
     if (projectId === undefined) return this.#machineIdentity();
     const project = this.#dependencies.project(projectId);
-    if (project === undefined || project.type === "chat" || project.lifecycle !== "active")
+    if (
+      project === undefined ||
+      project.type === THREAD_ROUTE.text ||
+      project.lifecycle !== "active"
+    )
       throw new Error("This Project is unavailable.");
     const root = this.#identity(project.binding.canonicalRoot);
     let remote = "";
@@ -240,7 +249,9 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
     const thread = scope.kind === "session" ? this.#dependencies.thread(scope.threadId) : undefined;
     const projectId = scope.kind === "project" ? String(scope.projectId) : thread?.projectId;
     const project = projectId === undefined ? undefined : this.#dependencies.project(projectId);
-    const mode = thread?.mode ?? (project?.type === "work" ? "work" : "code");
+    const mode =
+      thread?.mode ??
+      (project?.type === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout);
     return [
       scope.kind === "session" ? this.#sessions.get(keyOf(scope)) : undefined,
       projectId === undefined ? undefined : this.#stored.get(`project:${projectId}`),
@@ -805,7 +816,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
             )
           )
             throw new Error(
-              "The helper's workspace exceeds its parent's sandbox grants. Choose a workspace within the parent's writable roots.",
+              "The agent's workspace is outside its thread's sandbox. Choose a workspace within the thread's writable folders.",
             );
         }
         if (platform === "darwin" || (platform === "linux" && !accessTimeReady)) {
@@ -854,7 +865,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
         if (
           parentSelection !== undefined &&
           project !== undefined &&
-          project.type !== "chat" &&
+          project.type !== THREAD_ROUTE.text &&
           (project.extraFolders ?? []).some(
             (folder) =>
               ![
@@ -868,7 +879,7 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
               ),
           )
         )
-          throw new Error("The helper's extra folders exceed its parent's sandbox grants.");
+          throw new Error("The agent's extra folders are outside its thread's sandbox.");
         selection = decodeSandboxPolicySelection({
           policy: structuredClone(selectedPolicy),
           context: {
@@ -878,14 +889,14 @@ export class SandboxRestrictionsService implements SandboxRestrictionsAuthority 
               root,
               ...selectedPolicy.filesystem.readOnlyRoots.map((path) => this.#identity(path)),
               ...selectedPolicy.filesystem.readWriteRoots.map((path) => this.#identity(path)),
-              ...(project === undefined || project.type === "chat"
+              ...(project === undefined || project.type === THREAD_ROUTE.text
                 ? []
                 : (project.extraFolders ?? []).map((folder) =>
                     this.#identity(folder.canonicalRoot),
                   )),
             ],
             extraRoots:
-              project === undefined || project.type === "chat"
+              project === undefined || project.type === THREAD_ROUTE.text
                 ? []
                 : (project.extraFolders ?? []).map((folder) => folder.canonicalRoot),
             hostId: this.#machineIdentity(),

@@ -53,7 +53,7 @@ describe("a thread row's state", () => {
   });
 
   it("says Input when the thread waits on a question, its own or a subagent's", () => {
-    for (const label of ["Question", "Subagent question"]) {
+    for (const label of ["Question", "Agent question"]) {
       expect(
         threadRowState(
           row({
@@ -146,7 +146,7 @@ describe("a thread row's state", () => {
     expect(threadRowState(row({ status: "error", unread: true }), now).kind).toBe("finished");
   });
 
-  it("says Needs you for a Code thread the host records as waiting or interrupted, as the desktop does", () => {
+  it("says Needs you for a checkout thread the host records as waiting or interrupted, as the desktop does", () => {
     for (const status of ["waiting", "interrupted"])
       expect(threadRowState(row({ status }), now)).toMatchObject({
         kind: "asking",
@@ -252,7 +252,7 @@ describe("a snoozed thread's row", () => {
     });
     expect(threadRowState({ ...woken, latestTurnFailed: true }, after).kind).toBe("failed");
     expect(threadRowState({ ...woken, live: "needs-input" }, now).kind).toBe("asking");
-    // An interrupted Code thread still asks for the person first.
+    // An interrupted checkout thread still asks for the person first.
     expect(threadRowState(row({ snooze, status: "interrupted" }), after).kind).toBe("asking");
     // The turn it was snoozed over has ended, which wakes it before its time.
     expect(threadRowState(row({ snooze: { ...snooze, duringTurn: true } }), now).kind).toBe("woke");

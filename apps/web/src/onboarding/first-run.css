@@ -168,12 +168,19 @@
   color: var(--oct-accent-on);
 }
 
+/* Ready: the tick alone, on the rail's own ground, so the filled disc is only
+   ever the step you are on. */
+.first-run__rail-step[data-progress="ready"] .first-run__rail-marker {
+  background: transparent;
+  color: var(--octant-success-text);
+}
+
 .first-run__rail-title {
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
 }
 
-.first-run__rail-step[data-progress="pending"] .first-run__rail-title {
+.first-run__rail-step:not([data-progress="current"]) .first-run__rail-title {
   color: var(--setup-secondary);
 }
 
@@ -673,13 +680,14 @@ button.first-run__fact-action {
   padding-inline: var(--oct-space-3);
 }
 
-.first-run__body[data-handoff] .first-run__step {
-  gap: var(--oct-space-3);
+/* A group's name stands nearer its own rows, 12px down, than what is above it. */
+.first-run__step > * + .settings-card-section {
+  margin-block-start: var(--oct-space-2);
 }
 
 @container first-run (width < 20rem) {
-  .first-run__body[data-handoff] .first-run__step {
-    gap: var(--oct-space-2);
+  .first-run__step > * + .settings-card-section {
+    margin-block-start: 0;
   }
 }
 
@@ -825,84 +833,6 @@ button.first-run__fact-action {
   .first-run__buttons > button > svg {
     display: none;
   }
-}
-
-/* The mode question is one Settings-framed radio card; each row carries its
-   own plain-words line so the choice reads without opening anything. */
-.first-run__modes {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  min-width: 0;
-}
-
-/* A row reads from its leading edge, with the level's own icon before it and a
-   check at the end of the one chosen, separated by the card's inset hairlines
-   rather than harsh per-row boxes. */
-.first-run__mode {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: var(--oct-space-3);
-  inline-size: 100%;
-  height: auto;
-  min-height: 52px;
-  font-size: var(--oct-text-sm);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border: 0;
-  border-radius: 0;
-  text-align: start;
-  white-space: normal;
-}
-
-.first-run__mode:hover:not(:disabled),
-.first-run__mode[aria-checked="true"] {
-  background-color: var(--oct-elev-subtle);
-}
-
-/* The icon and the check stand on the name's line. */
-.first-run__mode-icon,
-.first-run__mode-check {
-  flex: none;
-  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
-}
-
-.first-run__mode-icon {
-  color: var(--oct-muted);
-}
-
-.first-run__mode[data-mode="full-access"] .first-run__mode-icon {
-  color: var(--oct-danger-fg);
-}
-
-.first-run__mode-check {
-  margin-inline-start: auto;
-}
-
-.first-run__mode:disabled {
-  opacity: 0.6;
-}
-
-.first-run__mode-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.first-run__mode-label {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  color: var(--oct-fg);
-}
-
-.first-run__mode-detail {
-  font-size: var(--oct-text-xs);
-  line-height: var(--oct-line-detail);
-  color: var(--oct-muted);
 }
 
 .first-run__capability-title {

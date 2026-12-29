@@ -3,7 +3,7 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunParentThreadId } from "./agentRun";
 import { CanvasId, CanvasVersionId } from "./canvasIdentity";
 import { CanvasOriginThreadId } from "./canvasCards";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 
 export const AgentRunCanvasSnapshotRequest = Schema.Struct({
@@ -18,7 +18,7 @@ export const AgentRunCanvasSnapshotResult = Schema.Union([
     versionId: CanvasVersionId,
     title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
     originThreadId: CanvasOriginThreadId,
-    mode: OctantMode,
+    mode: ThreadRoute,
     projectId: ProjectId,
   }),
   Schema.Struct({

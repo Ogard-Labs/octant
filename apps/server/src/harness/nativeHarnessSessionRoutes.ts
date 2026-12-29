@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   principalActsAsHostPerson,
   principalIsHubIntroduced,
@@ -24,7 +25,7 @@ import {
 } from "@octant/contracts";
 import { APPROVAL_POSTURE_CHANGED_MESSAGE } from "@octant/domain/guardrail-policy";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { authenticateRoutePrincipal } from "../principalRouteContext";
+import { authenticateRoutePrincipal, boundPrincipalIsAgent } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import {
@@ -98,7 +99,8 @@ export interface NativeHarnessSessionRouteDependencies {
     | "withdrawn"
     | "host-not-offered"
     | "lost-in-restart"
-    | "posture-changed";
+    | "posture-changed"
+    | "session-answer-only";
   readonly steer?: (input: {
     readonly threadId: string;
     readonly command: SteerNativeHarnessSession;
@@ -124,13 +126,15 @@ export interface NativeHarnessSessionRouteDependencies {
   readonly now?: () => number;
   /** The member's Act item for its hub, which bounds where a device only the hub introduced may answer. */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** The Project a Code or Work thread belongs to; undefined for a thread this host does not hold. */
+  /** The Project a checkout or folder thread belongs to; undefined for a thread this host does not hold. */
   readonly threadProjectId?: (threadId: string) => string | undefined;
   /**
    * Marks the thread's running turn as answered from outside its window, when
    * a paired device answers, decides or steers it, before the turn takes it.
    */
   readonly answeredElsewhere?: (threadId: string) => void;
+  /** The person's steering note was queued for the thread's running turn. */
+  readonly onPersonWrote?: (threadId: string) => void;
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -244,12 +248,12 @@ export function createNativeHarnessSessionRouteHandler(
       session === undefined || acceptsFiles || !session.questions?.length
         ? (session ?? null)
         : { ...session, questions: session.questions.map(visibleQuestion) };
-    // A device only the hub introduced answers a Code or Work thread's request
+    // A device only the hub introduced answers a checkout or folder thread's request
     // only in a Project the member's Act item names, read at this answer; a
     // thread the host does not hold names no Project. Chat is not held to the
     // Act item.
     const hubActAnswerRefusal = (): string | undefined =>
-      hubIntroduced && rawView !== undefined && rawView.session.mode !== "chat"
+      hubIntroduced && rawView !== undefined && rawView.session.mode !== THREAD_ROUTE.text
         ? hubActRefusal(
             dependencies.hubActScope?.(),
             dependencies.threadProjectId?.(threadId),
@@ -262,7 +266,7 @@ export function createNativeHarnessSessionRouteHandler(
       action !== "approvals" &&
       action !== "questions"
     )
-      return failure("A paired device may answer only its own child requests here.", 403, origin);
+      return failure("A paired device may answer only its own agents' requests here.", 403, origin);
 
     if (request.method === "GET" && action === "") {
       if (person.kind === "remote-device") {
@@ -272,7 +276,12 @@ export function createNativeHarnessSessionRouteHandler(
         const childView: NativeHarnessChildRequestsView | null =
           !pending || rawView === undefined
             ? null
-            : { kind: "child-requests", approvals, questions };
+            : {
+                kind: "child-requests",
+                approvals,
+                questions,
+                ...hostOnlyAnswers(rawView, approvals),
+              };
         return json({ view: childView }, 200, origin);
       }
       return json({ view: visibleSession(rawView) }, 200, origin);
@@ -388,7 +397,7 @@ export function createNativeHarnessSessionRouteHandler(
           ))
       )
         return failure(
-          "This child request does not belong to this device's turn, or is no longer pending.",
+          "This agent's request does not belong to this device's turn, or is no longer pending.",
           403,
           origin,
         );
@@ -422,7 +431,9 @@ export function createNativeHarnessSessionRouteHandler(
                 outcome === "lost-in-restart" ||
                 outcome === "posture-changed"
                   ? outcome
-                  : "approval-not-found",
+                  : outcome === "session-answer-only"
+                    ? "not-authorized"
+                    : "approval-not-found",
               message:
                 outcome === "already-settled"
                   ? "That approval was already decided."
@@ -434,7 +445,11 @@ export function createNativeHarnessSessionRouteHandler(
                         ? "Octant restarted while this was waiting, so the call did not run. Resume the session; the agent asks again if it still needs it."
                         : outcome === "posture-changed"
                           ? APPROVAL_POSTURE_CHANGED_MESSAGE
-                          : "No pending approval has that id on this thread.",
+                          : outcome === "session-answer-only"
+                            ? decision.decision === "approve"
+                              ? "This agent can only be allowed for its whole session. Choose Allow for this session on a card that offers it, or deny it."
+                              : "This agent can only be allowed for its whole session, and answers here now cover one action. Deny it, or have Strict off and How long approvals last at Up to the whole session."
+                            : "No pending approval has that id on this thread.",
             };
       return json(result, result.kind === "approval-decided" ? 200 : 409, origin);
     }
@@ -463,6 +478,9 @@ export function createNativeHarnessSessionRouteHandler(
           origin,
         );
       }
+      // The run takes the note once its tool call returns, so a wait ends for it.
+      if (outcome === "queued" && !boundPrincipalIsAgent(request))
+        dependencies.onPersonWrote?.(threadId);
       return json({ view: visibleSession(dependencies.store.read(threadId)) }, 200, origin);
     }
 
@@ -506,7 +524,7 @@ export function createNativeHarnessSessionRouteHandler(
         )
       )
         return failure(
-          "This child request does not belong to this device's turn, or is no longer pending.",
+          "This agent's request does not belong to this device's turn, or is no longer pending.",
           403,
           origin,
         );
@@ -571,6 +589,23 @@ export function createNativeHarnessSessionRouteHandler(
     }
     return failure("Unknown native harness session action.", 404, origin);
   };
+}
+
+/**
+ * The asks in a paired device's view that its Allow once could never settle,
+ * because the child's runtime can only be allowed for its session. The device
+ * keeps no such answer, so its card offers the denial alone.
+ */
+function hostOnlyAnswers(
+  view: NativeHarnessSessionView,
+  approvals: NativeHarnessChildRequestsView["approvals"],
+): Pick<NativeHarnessChildRequestsView, "approvalAnswers"> {
+  const approvalAnswers = (view.approvalAnswers ?? []).flatMap((answer) =>
+    answer.session === "only" && approvals.some((approval) => approval.id === answer.approvalId)
+      ? [{ approvalId: answer.approvalId, session: "host-only" as const }]
+      : [],
+  );
+  return approvalAnswers.length === 0 ? {} : { approvalAnswers };
 }
 
 function refusedCommand(

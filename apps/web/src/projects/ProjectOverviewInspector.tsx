@@ -4,7 +4,7 @@ import { ChevronDown } from "../ui/icons";
 
 /**
  * A place among the Project page's setting rows, first under Settings,
- * where the Project's mode draws a row of its own: a Code Project's planner
+ * where the Project's mode draws a row of its own: a checkout Project's planner
  * and workers. The page only offers the place; the mode's overview draws the
  * row, since it alone reads what the row says. Without a slot (the overview
  * stands alone) the overview draws the row after its list; `null` is a slot

@@ -22,7 +22,7 @@ export type ThreadUsageLimitContinuation = typeof ThreadUsageLimitContinuation.T
  * `stopped` names the account it would have gone to and the reason it did
  * not, so the person sees the stop instead of a silent nothing.
  *
- * `stopId` is the limited turn (Chat attempt, Work turn, Code operation): the
+ * `stopId` is the limited turn (folderless attempt, folder turn, Code operation): the
  * host acts at most once per stop, so a replayed or re-read stop never moves
  * the thread a second time.
  */

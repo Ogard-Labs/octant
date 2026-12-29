@@ -36,7 +36,7 @@ import {
   decodeRemotePortForwardOpenedPayload,
   decodeRemotePortForwardOpenedPayloadV2,
   decodeRemotePortForwardResult,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
   type RemotePortForwardCloseReason,
   type RemotePortForwardCloseResult,
@@ -103,7 +103,7 @@ interface LiveForward {
   /** The thread's listed server the port was taken from; absent for a port the person picked. */
   readonly server?: {
     readonly source: RemoteServerGrantSource;
-    readonly threadId: CodeThreadId;
+    readonly threadId: ThreadId;
     readonly projectId: string;
   };
   /** Ends every connection the forward carries. */
@@ -135,8 +135,8 @@ export interface RemotePortForwardServiceOptions {
    * none is bound, a device the hub introduced forwards nothing.
    */
   readonly hubActScope?: () => HubActScopePort | undefined;
-  /** A Code thread's Project from this computer's own record; undefined for one it does not hold. */
-  readonly threadProjectId?: (threadId: CodeThreadId) => string | undefined;
+  /** A checkout thread's Project from this computer's own record; undefined for one it does not hold. */
+  readonly threadProjectId?: (threadId: ThreadId) => string | undefined;
 }
 
 export class RemotePortForwardService {
@@ -266,7 +266,7 @@ export class RemotePortForwardService {
     | {
         readonly kind: "resolved";
         readonly port: number;
-        readonly threadId: CodeThreadId;
+        readonly threadId: ThreadId;
         readonly projectId: string;
       }
     | { readonly kind: "refused"; readonly reason: ForwardRefusal; readonly message: string }

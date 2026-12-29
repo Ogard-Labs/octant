@@ -179,12 +179,24 @@
   gap: 2px;
 }
 
+/* The parts of a question stand 8px apart. */
+.decisions-view__card
+  .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice] {
+  gap: var(--oct-space-2);
+}
+
 /* The keycap doubles as the selection mark. Workflow confirmations keep
-   their own radio buttons, command preview and permission handling. */
+   their own radio buttons, command preview and permission handling. A choice's
+   fill reaches out past the text on both sides by its own padding and edge, so
+   its number stands on the edge the age and the question start on. */
 .decisions-view__card
   .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice]
   .pending-request__choice {
+  --decision-choice-reach: calc(var(--oct-space-1) + 1px);
   grid-template-columns: 20px minmax(0, 1fr);
+  width: calc(100% + 2 * var(--decision-choice-reach));
+  max-width: none;
+  margin-inline: calc(-1 * var(--decision-choice-reach));
   padding: var(--oct-space-1);
   min-height: var(--decision-choice-height, 32px);
 }
@@ -201,8 +213,16 @@
   color: var(--oct-fg-strong);
 }
 
-.decisions-view__card .pending-request__rule {
-  margin-block: var(--oct-space-1);
+/* 8px above and under them, less the row gap of the list they stand in. */
+.decisions-view__card :is(.pending-request__rule, .decision-reply) {
+  margin-block: calc(var(--oct-space-2) - 2px);
+}
+
+/* The foot's first action starts on the text's edge, its hover fill outside it. */
+.decisions-view__card
+  :is(.pending-request__rule, .decision-reply)
+  + :is(button, .pending-request__defer) {
+  margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));
 }
 
 .decision-summary {
@@ -229,7 +249,6 @@
   align-items: center;
   width: 100%;
   gap: var(--oct-space-2);
-  margin-block: var(--oct-space-1);
 }
 
 .decision-reply textarea {
@@ -241,37 +260,57 @@
 }
 
 .decision-clear,
-.decision-source {
+.decision-end {
   margin-inline-start: auto;
+}
+
+/* What is done with the card itself stands at the foot's end and takes a second
+   line together, so its menu is never left there alone. */
+.decision-end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
 /* Keep the keyboard order across each row, including when a label wraps. */
 @container inbox-cards (min-width: 560px) {
-  .decisions-view__card [data-four-choices] .pending-request__choice {
-    flex-basis: calc(50% - 1px);
+  .decisions-view__card
+    .pending-request[data-kind="decision"][data-confirm-choice]
+    [data-four-choices]
+    .pending-request__choice {
+    flex-basis: calc(50% - 1px + var(--decision-choice-reach));
     align-self: flex-start;
   }
+
+  /* Only the outer sides of the two columns reach out. */
+  .decisions-view__card
+    .pending-request[data-kind="decision"][data-confirm-choice]
+    [data-four-choices]
+    .pending-request__choice:nth-child(odd) {
+    margin-inline-end: 0;
+  }
+
+  .decisions-view__card
+    .pending-request[data-kind="decision"][data-confirm-choice]
+    [data-four-choices]
+    .pending-request__choice:nth-child(even) {
+    margin-inline-start: 0;
+  }
 }
 
-/* Keep the primary action and summary named even in a narrow thread panel. */
+/* Every action keeps its word in a narrow panel. The icons beside the words are
+   what gives way, and a foot that is still too long takes a second line. */
 @container inbox-cards (max-width: 560px) {
-  .decisions-view__card .decision-tool {
-    min-width: 28px;
+  .decisions-view__card :is(.decision-tool, .decision-snooze, .decision-discard) {
     padding-inline: var(--oct-space-1);
   }
 
-  .decisions-view__card .decision-tool > span {
+  .decisions-view__card :is(.decision-tool, .decision-snooze, .decision-discard) > svg {
     display: none;
   }
-}
 
-@container inbox-cards (max-width: 390px) {
-  .decisions-view__card :is(.decision-snooze, .decision-discard) {
-    padding-inline: var(--oct-space-1);
-  }
-
-  .decisions-view__card :is(.decision-snooze, .decision-discard) > svg {
-    display: none;
+  .decisions-view__card :is(.pending-request__rule, .decision-reply) + .pending-request__defer {
+    margin-inline-start: calc(-1 * (var(--oct-space-1) + 1px));
   }
 }
 

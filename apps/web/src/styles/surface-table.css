@@ -52,7 +52,7 @@
 /* A row is as tall as its two lines and the open button's padding; the
    floor is for a row that holds one line. */
 .surface-table__row {
-  min-height: 3.25rem;
+  min-height: calc(3.25rem + var(--oct-list-row-step, 0px));
 }
 
 .surface-table__rows:last-child > .surface-table__row:last-child {
@@ -81,7 +81,7 @@
   height: auto;
   min-height: 0;
   min-width: 0;
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-list-row-pad, var(--oct-space-2));
   padding-inline: 0;
   border-width: 0;
   color: inherit;

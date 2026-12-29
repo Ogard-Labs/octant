@@ -33,7 +33,7 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { force: true, recursive: true }));
 
 function fixture(
-  kind: "work-thread" | "code-thread" = "work-thread",
+  kind: "thread.folder" | "thread.checkout" = "thread.folder",
   transcript = "abcdefghij".repeat(10_000),
 ) {
   const windowId = decodeWindowId(randomUUID());
@@ -67,7 +67,7 @@ function fixture(
       windowId,
       threadKind: kind,
       scopeId: thread,
-      ...(kind === "code-thread" ? { toolConstraints: () => toolConstraints } : {}),
+      ...(kind === "thread.checkout" ? { toolConstraints: () => toolConstraints } : {}),
       inPlan: () => settings.inPlan,
       ...(settings.strict === undefined ? {} : { strict: () => settings.strict === true }),
       offers,
@@ -147,7 +147,7 @@ function fixture(
   };
 }
 
-it.each(["work-thread", "code-thread"] as const)(
+it.each(["thread.folder", "thread.checkout"] as const)(
   "transcribes a confined recording only after approval and pages it without a second charge in %s",
   async (kind) => {
     const f = fixture(kind);
@@ -186,7 +186,7 @@ it.each(["work-thread", "code-thread"] as const)(
 );
 
 it("withholds transcription under a restricted Code profile and rechecks it after approval", async () => {
-  const f = fixture("code-thread");
+  const f = fixture("thread.checkout");
   f.toolConstraints.push("octant_canvas");
   expect(f.tool()).toBeUndefined();
   f.toolConstraints.push("octant_transcribe");
@@ -200,7 +200,7 @@ it("withholds transcription under a restricted Code profile and rechecks it afte
 
 it("delivers every page of multilingual and escaped text within the Code answer limit", async () => {
   const text = ("字".repeat(3) + "\u0001𐍈").repeat(16_000);
-  const f = fixture("code-thread", text);
+  const f = fixture("thread.checkout", text);
   let pending = f.call();
   await f.answer();
   let received = "";
@@ -298,8 +298,23 @@ it("refuses unsupported, oversized and out-of-folder reads before asking, and hi
   }
   expect(f.offers.listForWindow(f.windowId)).toEqual([]);
   expect(f.fetch).not.toHaveBeenCalled();
+  const offered = f.tool();
+  if (!offered) throw new Error("expected tool");
   f.settings.ready = false;
   expect(f.tool()).toBeUndefined();
+  expect(
+    await offered.execute({
+      name: "octant_transcribe",
+      inputJson: JSON.stringify({ relativePath: path }),
+    }),
+  ).toMatchObject({
+    isError: true,
+    result: {
+      status: "refused",
+      reason:
+        "Choose a provider's model under Transcribe with in Settings › Voice, images & video first.",
+    },
+  });
 });
 
 it("refuses a busy shared slot and preserves a provider failure without marking the thread", async () => {
@@ -318,7 +333,7 @@ it("refuses a busy shared slot and preserves a provider failure without marking 
 });
 
 it("withholds the tool in Plan and refuses an already offered tool after switching to Plan", async () => {
-  const f = fixture("code-thread");
+  const f = fixture("thread.checkout");
   const tool = f.tool();
   if (!tool) throw new Error("expected tool");
   f.settings.inPlan = true;
@@ -365,13 +380,13 @@ it("evicts the oldest of eight transcripts and never charges for a missing conti
 });
 
 it("transcribes with no card at Ask first when Strict is off, and asks under Strict", async () => {
-  const f = fixture("work-thread", "short transcript");
+  const f = fixture("thread.folder", "short transcript");
   f.settings.strict = false;
   expect((await f.call()).result).toMatchObject({ status: "transcribed" });
   expect(f.offers.listForWindow(f.windowId)).toEqual([]);
   expect(f.fetch).toHaveBeenCalledOnce();
 
-  const strict = fixture("work-thread", "short transcript");
+  const strict = fixture("thread.folder", "short transcript");
   strict.settings.strict = true;
   const pending = strict.call();
   expect(await strict.waiting()).toMatchObject({ kind: "transcribe" });

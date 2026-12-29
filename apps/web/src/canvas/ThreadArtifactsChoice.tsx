@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProviderInstanceId, ThreadDocumentDelivery } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -16,7 +17,7 @@ export const THREAD_ARTIFACTS_WARNING =
 export function threadMayChooseArtifacts(
   groups: ReadonlyArray<PickerGroup>,
   providerInstanceId: ProviderInstanceId,
-  mode: "work" | "code",
+  mode: FolderBoundRoute,
 ): boolean {
   const group = groups.find(
     (candidate) => String(candidate.instance.id) === String(providerInstanceId),

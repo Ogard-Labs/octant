@@ -11,6 +11,7 @@ import {
   visualShots,
   WIDE,
 } from "./sceneList";
+import { SMALL_DESKS } from "./zenSceneList";
 
 it("compares every ground picture at the finer tolerance and every other at the default", () => {
   const shots = visualShots();
@@ -82,14 +83,19 @@ it("measures every Settings page wide and narrow without asking for a picture of
   expect(SCENE_LIST.every((scene) => !scene.id.startsWith("settings-page-"))).toBe(true);
 });
 
-it("measures a thread of a few words under Environment's card, and Usage without prices", () => {
+it("measures a thread of a few words under Environment's card, a desk where four threads wait, and the Settings pages a computer must answer for", () => {
   const measured = visualShots().filter(
     (shot) => !shot.picture && !shot.scene.startsWith("settings-page-"),
   );
   expect(measured.map((shot) => [shot.scene, shot.measureAt])).toEqual([
     ["shell-environment-browser-brief", [FULL]],
     ["shell-environment-margin", [FULL]],
+    ["zen-requests", SMALL_DESKS],
     ["settings-usage-unpriced", [NARROW]],
+    ["settings-threads-access", [NARROW]],
+    ["settings-web-search", [NARROW]],
+    ["settings-secret-stores-unavailable", [NARROW]],
+    ["settings-instructions-empty", [NARROW]],
     ["connector-library", [NARROW]],
   ]);
 });

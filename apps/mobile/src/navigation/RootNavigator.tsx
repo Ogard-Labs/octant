@@ -96,6 +96,7 @@ import {
   AutomationsRoute,
 } from "../automations/automationRoutes";
 import type { AutomationTarget } from "../automations/automationsPresentation";
+import { ArtifactsScreen } from "../canvas/ArtifactsScreen";
 import { TodosScreen } from "../todos/TodosScreen";
 import { UsageScreen } from "../usage/UsageScreen";
 import { mobileUsageWidget } from "../usage/mobileUsageWidget";
@@ -104,7 +105,8 @@ import { PullRequestDetailScreen } from "../pulls/PullRequestDetailScreen";
 import { IssueDetailScreen } from "../issues/IssueDetailScreen";
 import type { MobileIssueRouteParams } from "../issues/issuePresentation";
 import { ISSUES_COPY } from "../issues/issuesCopy";
-import { useIssuesPlace } from "../issues/issuesPlace";
+import { issuesPlace, useIssuesPlace } from "../issues/issuesPlace";
+import { ReviewSides } from "../issues/ReviewSides";
 import { IssueStageProvider, useIssueStage } from "../issues/issueStage";
 import { PullsAndIssuesScreen } from "../issues/PullsAndIssuesScreen";
 import { hasLiquidGlass } from "../ui/systemVersion";
@@ -128,6 +130,7 @@ import {
   padFromPhone,
   padPagesOnScreen,
   phoneFromPad,
+  visibleReview,
   phoneStackOnScreen,
   type CarriedPage,
   type PhoneStack,
@@ -135,11 +138,7 @@ import {
 import { useSidebarWidth, type SidebarWidth } from "./SidebarWidth";
 import { OpenBesideContext } from "../inbox/openBeside";
 import { computersLinkOpening, deepLinkRefusal, threadRowForScreen } from "./deepLinkNavigation";
-import {
-  KeyboardShortcutsProvider,
-  phonePlace,
-  useKeyboardShortcutDispatch,
-} from "./keyboardShortcuts";
+import { KeyboardShortcutsProvider, useKeyboardShortcutDispatch } from "./keyboardShortcuts";
 import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
 import { FOOT_EDGES, pageEdges } from "./pageEdges";
@@ -163,7 +162,7 @@ import {
   type StagePageActions,
 } from "./StageHeaderBar";
 import type { OpenThread, MobilePullRequestRouteParams, MobileStackParams } from "./routes";
-import { locationAfterUnlock, rememberLocation, type UnlockLocation } from "./unlockLocation";
+import { resumeAfterUnlock, rememberLocation, type UnlockLocation } from "./unlockLocation";
 import { useStageOpening } from "./useStageOpening";
 import { t, tShared } from "../language/translate";
 
@@ -292,7 +291,8 @@ function stageTitle(place: MobilePlaceId): string {
 function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "stageRoot">) {
   const stage = useContext(PadStageContext);
   const issueStage = useIssueStage();
-  const issuesListed = useIssuesPlace().list === "issues";
+  const { list } = useIssuesPlace();
+  const issuesListed = list === "issues";
   const { colors } = useTheme();
   const { setInboxHostFilter } = useMobileSession();
   // A page pushed over the stage names it on its back button. Untitled, the
@@ -319,27 +319,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
   );
 
   if (stage.activePlace === "prs") {
-    if (issueStage.openIssue !== undefined) {
-      return (
-        <IssueDetailScreen
-          issue={issueStage.openIssue}
-          key={issueStage.openKey}
-          stageBar={stage.stageBar}
-        />
-      );
-    }
-    if (stage.openPullRequest !== undefined) {
-      return (
-        <PullRequestDetailScreen
-          key={pullRequestRouteKey(stage.openPullRequest)}
-          onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
-          onOpenThread={(row) => stage.onOpenThread(row)}
-          pullRequest={stage.openPullRequest}
-          stageBar={stage.stageBar}
-        />
-      );
-    }
-    return (
+    const empty = (
       <View style={styles.fill}>
         <StageEmptyState
           body={issuesListed ? ISSUES_COPY.selectBody : MOBILE_COPY.selectPullRequestBody}
@@ -349,6 +329,35 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
         />
         {floatingCorner}
       </View>
+    );
+    return (
+      <ReviewSides
+        list={list}
+        issues={
+          issueStage.openIssue === undefined ? (
+            empty
+          ) : (
+            <IssueDetailScreen
+              issue={issueStage.openIssue}
+              key={issueStage.openKey}
+              stageBar={stage.stageBar}
+            />
+          )
+        }
+        pulls={
+          stage.openPullRequest === undefined ? (
+            empty
+          ) : (
+            <PullRequestDetailScreen
+              key={pullRequestRouteKey(stage.openPullRequest)}
+              onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
+              onOpenThread={(row) => stage.onOpenThread(row)}
+              pullRequest={stage.openPullRequest}
+              stageBar={stage.stageBar}
+            />
+          )
+        }
+      />
     );
   }
 
@@ -423,6 +432,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
           stage.onSelectPlace("threads");
         }}
         onOpenTodos={() => navigation.push("todos")}
+        onOpenArtifacts={() => navigation.push("artifacts")}
         onOpenAutomations={() => navigation.push("automations")}
         onOpenWorkspace={(hostId) => {
           setInboxHostFilter(hostId);
@@ -470,11 +480,19 @@ type ScreenProps<Name extends keyof MobileStackParams> = NativeStackScreenProps<
  * What the first place shows before this phone has a computer: the welcome
  * and the way to pair, which the thread list has no room for.
  */
-function FirstRunRoute({ navigation }: ScreenProps<"threadsRoot">) {
+function OverviewRoute({
+  navigation,
+  route,
+}: ScreenProps<"threadsRoot"> | ScreenProps<"overview">) {
   const { setInboxHostFilter } = useMobileSession();
-  const openPlace = (place: MobilePlaceId) => navigation.getParent()?.navigate(place);
+  const openPlace = (place: MobilePlaceId) => {
+    if (place === "threads" && route.name === "overview") navigation.popToTop();
+    else if (place === "settings" && !navigation.getParent()) navigation.push("settings", {});
+    else navigation.getParent()?.navigate(place);
+  };
   return (
     <HomeScreen
+      overview={route.name === "overview"}
       onAddWorkspace={() => navigation.push("pair", { entryMode: "add" })}
       onOpenCloneRepos={(hostId) => navigation.push("cloneRepos", { hostId })}
       onOpenCounted={(view) => navigation.push("counted", { view })}
@@ -485,6 +503,7 @@ function FirstRunRoute({ navigation }: ScreenProps<"threadsRoot">) {
         openPlace("threads");
       }}
       onOpenTodos={() => navigation.push("todos")}
+      onOpenArtifacts={() => navigation.push("artifacts")}
       onOpenAutomations={() => navigation.push("automations")}
       onOpenWorkspace={(hostId) => {
         setInboxHostFilter(hostId);
@@ -501,7 +520,7 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
   const shell = useShell();
   const openGoTo = useOpenGoTo();
   const { hosts, hostsLoaded } = useMobileSession();
-  if (inboxEmptyState({ hosts, hostsLoaded }) !== undefined) return <FirstRunRoute {...props} />;
+  if (inboxEmptyState({ hosts, hostsLoaded }) !== undefined) return <OverviewRoute {...props} />;
   return (
     <PlaceColumns
       list={(openThread) => (
@@ -512,6 +531,7 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
           onOpenArchived={() => navigation.push("archived")}
           onOpenThread={openThread}
           onOpenTodos={() => navigation.push("todos")}
+          onOpenArtifacts={() => navigation.push("artifacts")}
           onOpenAutomations={() => navigation.push("automations")}
           onQuickOpen={openGoTo}
           onSelectArrangement={shell.setArrangement}
@@ -618,12 +638,18 @@ function ArchivedRoute({ navigation }: ScreenProps<"archived">) {
 function ActivityRoute({
   navigation,
   route,
-}: ScreenProps<"activity"> | ScreenProps<"activityRoot">) {
+}: ScreenProps<"activity"> | ScreenProps<"activityRoot"> | ScreenProps<"overview">) {
   return (
     <ActivityScreen
       key={route.params?.viewId}
       viewId={route.params?.viewId}
-      onSelectView={(viewId) => navigation.setParams({ viewId })}
+      computer={route.params?.computer}
+      status={route.params?.status}
+      onSelectView={(viewId) =>
+        navigation.setParams({ viewId, computer: undefined, status: undefined })
+      }
+      onSelectComputer={(computer) => navigation.setParams({ computer })}
+      onSelectStatus={(status) => navigation.setParams({ status })}
       onOpenComputer={(hostId) =>
         navigation.push("settingsTopic", { page: { kind: "computer", hostId } })
       }
@@ -668,15 +694,17 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       decisionReview={
         review && step
           ? {
-              waiting: step.state === t("Waiting"),
+              waiting: step.pending,
+              requestId: review.items[review.position]?.requestId,
+              reviewId: review.items[review.position]?.reviewId,
               label: t`${review.position + 1} of ${review.items.length} · ${step.state}`,
               action: step.next
-                ? step.state === t("Waiting")
+                ? step.pending
                   ? t("Skip")
                   : t("Next")
-                : step.state === t("Waiting")
+                : step.pending
                   ? t("Leave for later")
-                  : t("Back to Activity"),
+                  : t("Back to Overview"),
               onPress: () => {
                 if (step.next)
                   navigation.replace("thread", { row: step.next.row, review: step.next.queue });
@@ -729,8 +757,10 @@ function SettingsRoute({
 }
 
 function CloneRepositoriesRoute({ navigation, route }: ScreenProps<"cloneRepos">) {
+  const { startCheckoutThreadFromProject } = useNewThread();
   return (
     <CloneRepositoriesScreen
+      onOpenProject={startCheckoutThreadFromProject}
       initialHostId={route.params.hostId}
       onDone={() => navigation.goBack()}
     />
@@ -753,9 +783,14 @@ function PairRoute({ navigation, route }: ScreenProps<"pair">) {
 }
 
 /** On the workbench the page takes the stage and its bar; a phone's stack gives it Back. */
-function NewThreadRoute() {
+function NewThreadRoute({ navigation }: ScreenProps<"newThread">) {
   const stage = useContext(PadStageContext);
-  return <NewThreadScreen stageBar={stage?.stageBar} />;
+  return (
+    <NewThreadScreen
+      stageBar={stage?.stageBar}
+      onOpenIssue={(issue) => navigation.push("issue", issue)}
+    />
+  );
 }
 
 function TodosRoute() {
@@ -836,6 +871,12 @@ function PlaceStack(props: { readonly place: Destination }) {
             <Stack.Screen component={ActivityRoute} name="activityRoot" options={PLACE_OPTIONS} />
           ) : props.place === "todos" ? (
             <Stack.Screen component={TodosRoute} name="todosRoot" options={PLACE_OPTIONS} />
+          ) : props.place === "artifacts" ? (
+            <Stack.Screen
+              component={ArtifactsScreen}
+              name="artifactsRoot"
+              options={PLACE_OPTIONS}
+            />
           ) : props.place === "automations" ? (
             <Stack.Screen
               component={AutomationsRoute}
@@ -859,6 +900,10 @@ function PlaceStack(props: { readonly place: Destination }) {
           <Stack.Screen component={SettingsRoute} name="settingsTopic" options={ROOT_OPTIONS} />
           <Stack.Screen component={PairRoute} name="pair" />
           {props.place === "todos" ? null : <Stack.Screen component={TodosRoute} name="todos" />}
+          <Stack.Screen component={ActivityRoute} name="overview" />
+          {props.place === "artifacts" ? null : (
+            <Stack.Screen component={ArtifactsScreen} name="artifacts" />
+          )}
           {props.place === "automations" ? null : (
             <Stack.Screen component={AutomationsRoute} name="automations" />
           )}
@@ -902,10 +947,12 @@ const PullRequestsStack = () => <PlaceStack place="prs" />;
 const InboxStack = () => <PlaceStack place="inbox" />;
 const ActivityStack = () => <PlaceStack place="activity" />;
 const TodosStack = () => <PlaceStack place="todos" />;
+const ArtifactsStack = () => <PlaceStack place="artifacts" />;
 const AutomationsStack = () => <PlaceStack place="automations" />;
 const STACKS: Readonly<Partial<Record<MobilePlaceId, () => JSX.Element>>> = {
   activity: ActivityStack,
   todos: TodosStack,
+  artifacts: ArtifactsStack,
   automations: AutomationsStack,
   threads: ThreadsStack,
   settings: SettingsStack,
@@ -1025,6 +1072,8 @@ function PadStageStack() {
       <PadStage.Screen component={SettingsRoute} name="settingsTopic" />
       <PadStage.Screen component={PairRoute} name="pair" />
       <PadStage.Screen component={TodosRoute} name="todos" />
+      <PadStage.Screen component={ActivityRoute} name="overview" />
+      <PadStage.Screen component={ArtifactsScreen} name="artifacts" />
       <PadStage.Screen component={AutomationsRoute} name="automations" />
       <PadStage.Screen component={AutomationRoute} name="automation" />
       <PadStage.Screen component={AutomationEditorRoute} name="automationEditor" />
@@ -1052,6 +1101,7 @@ function PadShell(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArtifacts: () => void;
   readonly onOpenAutomations: () => void;
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
@@ -1076,6 +1126,7 @@ function PadShell(props: {
     onOverview: () => onOpenFirst(undefined),
   });
   const openIssueKey = useIssueStage().openKey;
+  const issuesListed = useIssuesPlace().list === "issues";
   const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
   const { environment, hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
@@ -1180,13 +1231,17 @@ function PadShell(props: {
   // whatever opened it: the sidebar, New, a shared item or a link.
   const opened =
     props.page ??
-    (props.activePlace === "prs" && openIssueKey !== undefined
-      ? `issue:${openIssueKey}`
-      : props.activePlace === "prs" && props.openPullRequest !== undefined
-        ? `pull:${pullRequestRouteKey(props.openPullRequest)}`
-        : props.openThread !== undefined
-          ? `thread:${props.openThread.focusNonce}`
-          : undefined);
+    (props.activePlace === "prs"
+      ? issuesListed
+        ? openIssueKey === undefined
+          ? undefined
+          : `issue:${openIssueKey}`
+        : props.openPullRequest === undefined
+          ? undefined
+          : `pull:${pullRequestRouteKey(props.openPullRequest)}`
+      : props.openThread !== undefined
+        ? `thread:${props.openThread.focusNonce}`
+        : undefined);
   const lastOpened = useRef(opened);
   useEffect(() => {
     if (opened === lastOpened.current) return;
@@ -1286,6 +1341,7 @@ function PadShell(props: {
           onOpenSettings={props.onOpenSettings}
           onOpenThread={onOpenThread}
           onOpenTodos={props.onOpenTodos}
+          onOpenArtifacts={props.onOpenArtifacts}
           onOpenAutomations={props.onOpenAutomations}
           onOpenActivity={openActivity}
           onOpenArchived={props.onOpenArchived}
@@ -1324,6 +1380,7 @@ function PadShell(props: {
         onOpenPullRequest={onOpenPullRequest}
         onOpenThread={onOpenThread}
         onOpenTodos={props.onOpenTodos}
+        onOpenArtifacts={props.onOpenArtifacts}
         onOpenAutomations={props.onOpenAutomations}
         onSelectPlace={selectPlace}
         sidebar={{ open: stageBar.sidebarOpen, toggle: stageBar.onToggleSidebar }}
@@ -1350,6 +1407,7 @@ function PadShellInner(props: {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenArtifacts: () => void;
   readonly onOpenAutomations: () => void;
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
@@ -1384,6 +1442,7 @@ function PadShellInner(props: {
               onOpenSettings={props.onOpenSettings}
               onOpenThread={props.onOpenThread}
               onOpenTodos={props.onOpenTodos}
+              onOpenArtifacts={props.onOpenArtifacts}
               onOpenAutomations={props.onOpenAutomations}
               onOpenActivity={props.onOpenActivity}
               onOpenArchived={props.onOpenArchived}
@@ -1445,7 +1504,15 @@ function PlacesShell({
           params: { focusSearch: searchRequests.current },
         });
       }}
-      onSelectPlace={(place) => navigation.navigate(phonePlace(place))}
+      onSelectPlace={(place) =>
+        place === "home"
+          ? navigation.navigate("threads", {
+              screen: "activity",
+              initial: false,
+              params: { viewId: undefined },
+            })
+          : navigation.navigate(place)
+      }
     >
       <PlacesShellInner newDisabled={newDisabled} onNew={openNewThread} />
       <GoToAnything
@@ -1466,6 +1533,9 @@ function PlacesShell({
           })
         }
         onOpenTodos={() => navigation.navigate("threads", { screen: "todos", initial: false })}
+        onOpenArtifacts={() =>
+          navigation.navigate("threads", { screen: "artifacts", initial: false })
+        }
         onOpenAutomations={() =>
           navigation.navigate("threads", { screen: "automations", initial: false })
         }
@@ -1552,17 +1622,19 @@ export function RootNavigator(props: RootNavigatorProps) {
     props.pendingQuickAction ??
     props.pendingPromptLink ??
     props.pendingShareSignal;
-  const initialStack =
-    saved && incoming === undefined && !hostsError ? locationAfterUnlock(saved, hosts) : undefined;
+  const resume = resumeAfterUnlock(saved, hosts, incoming !== undefined, hostsError !== undefined);
   return (
     <GoToAnythingProvider>
-      <MobileNavigator {...props} initialStack={initialStack} />
+      <MobileNavigator {...props} initialStack={resume?.stack} resumeNotice={resume?.notice} />
     </GoToAnythingProvider>
   );
 }
 
 function MobileNavigator(
-  props: RootNavigatorProps & { readonly initialStack: PhoneStack | undefined },
+  props: RootNavigatorProps & {
+    readonly initialStack: PhoneStack | undefined;
+    readonly resumeNotice: string | undefined;
+  },
 ) {
   const openProjects = useOpenGoTo("projects");
   const { backgroundActive, colors, scheme } = useTheme();
@@ -1593,9 +1665,15 @@ function MobileNavigator(
     initial?.pad?.pullRequest,
   );
   const [padIssue, setPadIssue] = useState<MobileIssueRouteParams | undefined>(initial?.pad?.issue);
+  useLayoutEffect(() => {
+    if (initial?.pad?.issue !== undefined) issuesPlace.show("issues");
+    if (initial?.pad?.pullRequest !== undefined) issuesPlace.show("pulls");
+  }, [initial]);
   const [padPage, setPadPage] = useState<string>();
   // After an unlock the stage is what it was, an overview the person chose included.
-  const [padOpening, setPadOpening] = useState(initial?.pad === undefined);
+  const [padOpening, setPadOpening] = useState(
+    initial?.pad === undefined && props.resumeNotice === undefined,
+  );
   // Kept across a fold, until a thread is opened on either side of it.
   const overviewChosen = useRef(
     props.initialStack?.place === "threads" && props.initialStack.pages.length === 0,
@@ -1675,8 +1753,8 @@ function MobileNavigator(
   const closePadBeside = useCallback(() => setPadBeside(undefined), []);
   const openPadPullRequest = useCallback(
     (pullRequest: MobilePullRequestRouteParams) => {
+      issuesPlace.show("pulls");
       setPadPullRequest(pullRequest);
-      setPadIssue(undefined);
       setPadPlace("prs");
       popStageToRoot();
     },
@@ -1684,8 +1762,8 @@ function MobileNavigator(
   );
   const openPadIssue = useCallback(
     (issue: MobileIssueRouteParams) => {
+      issuesPlace.show("issues");
       setPadIssue(issue);
-      setPadPullRequest(undefined);
       setPadPlace("prs");
       popStageToRoot();
     },
@@ -1697,6 +1775,7 @@ function MobileNavigator(
         | "settings"
         | "settingsTopic"
         | "todos"
+        | "artifacts"
         | "automations"
         | "activity"
         | "archived"
@@ -1726,8 +1805,7 @@ function MobileNavigator(
         {
           place: padPlace === "inbox" ? "inbox" : padPlace === "prs" ? "prs" : "threads",
           thread: padThread,
-          pullRequest: padPullRequest,
-          issue: padIssue,
+          ...visibleReview(issuesPlace.read().list, padPullRequest, padIssue),
           pages: padPages.current,
         },
         phoneTabs,
@@ -1760,6 +1838,7 @@ function MobileNavigator(
           row: carriedRow,
           focusTurnId: pad.thread.focusTurnId,
           focusVisualId: pad.thread.focusVisualId,
+          focusDesign: pad.thread.focusDesign,
           focusDiff: pad.thread.focusDiff,
           focusMessage: pad.thread.focusMessage,
           focusNonce: padThreadNonce.current,
@@ -1769,8 +1848,12 @@ function MobileNavigator(
         setPadBeside(undefined);
         setPadOpening(!overviewChosen.current);
       }
-      setPadPullRequest(pad.pullRequest);
-      setPadIssue(pad.issue);
+      if (pad.pullRequest !== undefined) issuesPlace.show("pulls");
+      if (pad.issue !== undefined) issuesPlace.show("issues");
+      if (pad.place === "prs") {
+        if (issuesPlace.read().list === "pulls") setPadPullRequest(pad.pullRequest);
+        else setPadIssue(pad.issue);
+      }
       setPadPlace(pad.place);
       pendingPadPages.current = pad.pages;
     }
@@ -1798,7 +1881,7 @@ function MobileNavigator(
     else navigation.dispatch(StackActions.push("newThread"));
   }, [navigation, openPadSubpage, wide]);
   const [snoozeTarget, setSnoozeTarget] = useState<MobileInboxRow>();
-  const [linkNotice, setLinkNotice] = useState<string | undefined>();
+  const [linkNotice, setLinkNotice] = useState(props.resumeNotice);
   const linksOpened = useRef(0);
   const {
     preferences: { threadArrangement: arrangement },
@@ -1807,7 +1890,7 @@ function MobileNavigator(
   const [role, setRole] = useState<ThreadRoleFilter>("all");
   // A Start pressed on To-dos, waiting for the New thread page to take it.
   const [todoStart, setTodoStart] = useState<Todo | undefined>();
-  const [quickActionNewChatKey, setQuickActionNewChatKey] = useState(0);
+  const [quickActionNewThreadKey, setQuickActionNewThreadKey] = useState(0);
   const [promptLinkStart, setPromptLinkStart] = useState<MobilePromptLinkTarget | undefined>();
   const [todoDraft, setTodoDraft] = useState<MobileTodoQuickAddDraft>(() => ({
     id: globalThis.crypto.randomUUID(),
@@ -1909,6 +1992,7 @@ function MobileNavigator(
     );
     // A refused link leaves the person where they were, with the reason.
     setLinkNotice(refusal);
+    if (refusal) setPadOpening(false);
     setSnoozeTarget(undefined);
     if (refusal === undefined) {
       const { entryFocus, ...row } = pendingDeepLinkRow;
@@ -2069,8 +2153,8 @@ function MobileNavigator(
     } else if (pendingQuickAction === "activity") {
       if (wide) openPadSubpage("activity");
       else navigation.navigate("threads", { screen: "activity", initial: false });
-    } else if (pendingQuickAction === "new-chat") {
-      setQuickActionNewChatKey((count) => count + 1);
+    } else if (pendingQuickAction === "new-thread") {
+      setQuickActionNewThreadKey((count) => count + 1);
     } else if (pendingQuickAction === "usage") {
       // The usage widget's tap: Settings' Usage page, as Settings opens it.
       if (wide) openPadSubpage("usage");
@@ -2243,7 +2327,7 @@ function MobileNavigator(
                 onTodoStartOpened={() => setTodoStart(undefined)}
                 onPromptLinkOpened={() => setPromptLinkStart(undefined)}
                 promptLinkStart={promptLinkStart}
-                quickActionNewChatKey={quickActionNewChatKey}
+                quickActionNewThreadKey={quickActionNewThreadKey}
                 todoStart={todoStart}
               >
                 <ThreadSheetProvider wide={wide}>
@@ -2275,6 +2359,7 @@ function MobileNavigator(
                           onOpenSettings={() => openPadSubpage("settings", {})}
                           onOpenThread={openPadThread}
                           onOpenTodos={() => openPadSubpage("todos")}
+                          onOpenArtifacts={() => openPadSubpage("artifacts")}
                           onOpenAutomations={() => openPadSubpage("automations")}
                           onOpenActivity={(viewId) => openPadSubpage("activity", { viewId })}
                           onOpenArchived={() => openPadSubpage("archived")}

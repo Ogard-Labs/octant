@@ -88,7 +88,7 @@ async function renderAgents(
         children: createElement(ThreadPanesContent, {
           activePane: "agents",
           agents: { subagents: [], liveTasks: [], refused: false },
-          codeThread: undefined,
+          checkoutThread: undefined,
           hasGitCheckout: false,
           mode: "chat",
           onOpenAgents: () => undefined,
@@ -154,25 +154,25 @@ describe("the Agents pane on the phone", () => {
 
   it("says there are none, or that this device may not read them", async () => {
     const none = await renderAgents({});
-    expect(none.container.textContent).toContain("This thread has no subagents.");
+    expect(none.container.textContent).toContain("This thread has started no agents.");
     act(() => root?.unmount());
     const refused = await renderAgents({
       agents: { subagents: [], liveTasks: [], refused: true },
     });
     expect(refused.container.textContent).toContain(
-      "Open this thread on its computer to see its subagents.",
+      "Open this thread on its computer to see its agents.",
     );
   });
 
   it("says there are none only once the computer has answered", async () => {
-    const none = "This thread has no subagents.";
+    const none = "This thread has started no agents.";
     const empty = { subagents: [], liveTasks: [], refused: false };
     const reading = await renderAgents({ agents: { ...empty, unanswered: "reading" } });
     expect(reading.container.querySelector('[role="progressbar"]')).not.toBeNull();
     expect(reading.container.textContent).not.toContain(none);
     act(() => root?.unmount());
     const failed = await renderAgents({ agents: { ...empty, unanswered: "failed" } });
-    expect(failed.container.textContent).toContain("Subagents could not be read.");
+    expect(failed.container.textContent).toContain("The agents could not be read.");
     expect(failed.container.textContent).not.toContain(none);
   });
 

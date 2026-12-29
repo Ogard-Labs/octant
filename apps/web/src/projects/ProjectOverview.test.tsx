@@ -125,7 +125,7 @@ describe("ProjectOverview", () => {
     expect(await screen.findByText("Spend ceiling")).toBeVisible();
   });
 
-  it("offers a Work Project an off-by-default status file switch, but not the default folder", async () => {
+  it("offers a folder Project an off-by-default status file switch, but not the default folder", async () => {
     const user = userEvent.setup();
     const onWorkStatusFileChange = vi.fn(async () => true);
     const workProject = {
@@ -169,7 +169,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("switch", { name: "Keep a status file" })).not.toBeInTheDocument();
   });
 
-  it("offers a Code Project an off-by-default switch to use its own toolchain, and no other Project", async () => {
+  it("offers a checkout Project an off-by-default switch to use its own toolchain, and no other Project", async () => {
     const user = userEvent.setup();
     const onOwnToolchainChange = vi.fn(async () => true);
     const codeProject = {
@@ -198,7 +198,13 @@ describe("ProjectOverview", () => {
     openTab("Settings");
     const toggle = screen.getByRole("switch", { name: "Use the Project's own toolchain" });
     expect(toggle).not.toBeChecked();
-    expect(toggle).toHaveAccessibleDescription(/runs code from the repository/);
+    // It is off here, so the text says what on does, not that it is used now.
+    expect(toggle).toHaveAccessibleDescription(
+      /^Use the TypeScript this Project installs .*runs code from the repository.*With Full access it does not ask/,
+    );
+    expect(
+      screen.getByText(/^Use the TypeScript this Project installs .*except with Full access\.$/),
+    ).toBeVisible();
     await user.click(toggle);
     expect(onOwnToolchainChange).toHaveBeenCalledWith(codeProject.id, true);
 
@@ -227,7 +233,7 @@ describe("ProjectOverview", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers a Code Project with no GitHub repository both linked-issue switches", async () => {
+  it("offers a checkout Project with no GitHub repository both issue switches", async () => {
     const user = userEvent.setup();
     const onCodeIssueUpdatesChange = vi.fn(async () => true);
     const codeProject = {
@@ -256,17 +262,69 @@ describe("ProjectOverview", () => {
     openTab("Settings");
     const keep = screen.getByRole("switch", { name: "Keep linked issues up to date" });
     expect(keep).not.toBeChecked();
-    expect(screen.getByRole("switch", { name: "Agents may update linked issues" })).toBeChecked();
+    // The host posts the comment on Linear and on GitHub, so the line says it of both.
+    expect(keep).toHaveAccessibleDescription(
+      "Move linked Linear issues to In Progress, In Review and Done, and close linked GitHub issues when their pull request merges. Each then gets a comment with the pull request's link.",
+    );
+    expect(
+      screen.getByRole("switch", { name: "Agents may create and update issues" }),
+    ).toBeChecked();
     await user.click(keep);
     expect(onCodeIssueUpdatesChange).toHaveBeenCalledWith(codeProject.id, {
       keepLinkedIssuesCurrent: true,
     });
   });
 
+  it.each([true, false])(
+    "says all that agents may do with issues so that it holds with the switch set to %s",
+    (agentsMayUpdateIssues) => {
+      render(
+        <ProjectOverview
+          onArchive={vi.fn()}
+          onCodeIssueUpdatesChange={vi.fn(async () => true)}
+          onRelink={vi.fn()}
+          onRename={vi.fn()}
+          project={
+            {
+              id: "20000000-0000-4000-8000-000000000005",
+              name: "Linear only",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1",
+              version: 1,
+              createdAt: "2026-07-21T12:00:00.000Z",
+              updatedAt: "2026-07-21T12:00:00.000Z",
+              type: "code",
+              binding: { canonicalRoot: "/opaque/repository" },
+              codeAccessPersistence: "current-session",
+              agentsMayUpdateIssues,
+            } as unknown as ProjectSummary
+          }
+        />,
+      );
+      openTab("Settings");
+      const toggle = screen.getByRole("switch", { name: "Agents may create and update issues" });
+      if (agentsMayUpdateIssues) expect(toggle).toBeChecked();
+      else expect(toggle).not.toBeChecked();
+      // The switch covers new issues and ones that are not linked, so neither
+      // text says linked issues only. The line names the two levels the switch
+      // does not decide and that Strict still asks for a new issue; the spoken
+      // text adds the other asks Strict keeps.
+      expect(
+        screen.getByText(
+          "Let agents create, move, close and comment on GitHub and Linear issues without asking you. With Strict on they still ask before they create one. With Plan access they never do, and with Full access they never ask.",
+        ),
+      ).toBeVisible();
+      expect(toggle).toHaveAccessibleDescription(
+        "Let agents create, move, close and comment on GitHub and Linear issues without asking you, linked to their thread or not. With Strict on they still ask before they create an issue, before they change one that is not linked to their thread, and before any change once the thread has read outside content. With Full access they never ask, and with Plan access they change nothing.",
+      );
+    },
+  );
+
   it("offers every Project a switch, on until the person turns it off, that lets agents write its memory without asking", async () => {
     const user = userEvent.setup();
     const onAgentMemoryWritesChange = vi.fn(async () => true);
-    const chatProject = {
+    const memoryProject = {
       id: "20000000-0000-4000-8000-000000000004",
       name: "Reading list",
       lifecycle: "active",
@@ -286,27 +344,80 @@ describe("ProjectOverview", () => {
         project={project}
       />
     );
-    const { rerender } = render(overview(chatProject));
+    const { rerender } = render(overview(memoryProject));
 
     openTab("Memory");
     const toggle = screen.getByRole("switch", {
       name: "Agents may write Project memory without asking",
     });
+    // A text conversation has neither Plan nor Full access, so neither text names a level.
+    const says = () => {
+      expect(
+        screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
+      ).toHaveAccessibleDescription(
+        "Let agents save to this Project's memory without asking you. Each entry says an agent wrote it.",
+      );
+      expect(
+        screen.getByText("Let agents save to this Project's memory without asking you."),
+      ).toBeVisible();
+    };
     expect(toggle).toBeChecked();
-    expect(toggle).toHaveAccessibleDescription(/Full access never asks/);
+    says();
     await user.click(toggle);
-    expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(chatProject.id, false);
+    expect(onAgentMemoryWritesChange).toHaveBeenCalledWith(memoryProject.id, false);
 
-    rerender(overview({ ...chatProject, agentMemoryWrites: "disabled" } as ProjectSummary));
+    // Off, the same words still hold: they say what on does.
+    rerender(overview({ ...memoryProject, agentMemoryWrites: "disabled" } as ProjectSummary));
     expect(
       screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
     ).not.toBeChecked();
+    says();
   });
+
+  it.each(["work", "code"])(
+    "says in a %s Project which access levels the memory switch does not decide",
+    (type) => {
+      render(
+        <ProjectOverview
+          onAgentMemoryWritesChange={vi.fn(async () => true)}
+          onArchive={vi.fn()}
+          onRelink={vi.fn()}
+          onRename={vi.fn()}
+          project={
+            {
+              id: "20000000-0000-4000-8000-000000000004",
+              name: "Shop",
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1",
+              version: 1,
+              createdAt: "2026-07-21T12:00:00.000Z",
+              updatedAt: "2026-07-21T12:00:00.000Z",
+              type,
+              binding: { canonicalRoot: "/opaque/shop" },
+              codeAccessPersistence: "current-session",
+            } as unknown as ProjectSummary
+          }
+        />,
+      );
+      openTab("Memory");
+      expect(
+        screen.getByText(
+          "Let agents save to this Project's memory without asking you. With Plan access they never do, and with Full access they never ask.",
+        ),
+      ).toBeVisible();
+      expect(
+        screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
+      ).toHaveAccessibleDescription(
+        /^Let agents save to this Project's memory without asking you\..*With Full access they never ask, and with Plan access they never save\.$/,
+      );
+    },
+  );
 
   it("lets the person restore video confirmation separately from image confirmation", async () => {
     const user = userEvent.setup();
     const onGenerationAskAgain = vi.fn(async () => true);
-    const chatProject = {
+    const memoryProject = {
       id: "20000000-0000-4000-8000-000000000004",
       name: "Reading list",
       lifecycle: "active",
@@ -326,11 +437,11 @@ describe("ProjectOverview", () => {
         project={project}
       />
     );
-    const { rerender } = render(overview(chatProject));
+    const { rerender } = render(overview(memoryProject));
     expect(screen.queryByRole("button", { name: "Ask again" })).not.toBeInTheDocument();
 
     const withImage = {
-      ...chatProject,
+      ...memoryProject,
       imageGenerationChoice: {
         profileInstanceId: "20000000-0000-4000-8000-0000000000a1",
         modelId: "gpt-image-2",
@@ -349,14 +460,16 @@ describe("ProjectOverview", () => {
     openTab("Settings");
     const video = screen.getByRole("region", { name: "Video generation" });
     expect(video).toHaveTextContent("gemini-omni-1.2-flash");
+    expect(video).toHaveTextContent("A clip made from images still asks you first");
     await user.click(within(video).getByRole("button", { name: "Ask again" }));
-    expect(onGenerationAskAgain).toHaveBeenCalledExactlyOnceWith(chatProject.id, "video");
+    expect(onGenerationAskAgain).toHaveBeenCalledExactlyOnceWith(memoryProject.id, "video");
 
     rerender(overview(withImage));
     expect(screen.queryByRole("region", { name: "Video generation" })).not.toBeInTheDocument();
     const image = screen.getByRole("region", { name: "Image generation" });
+    expect(image).toHaveTextContent("An image made from reference images still asks you first");
     await user.click(within(image).getByRole("button", { name: "Ask again" }));
-    expect(onGenerationAskAgain).toHaveBeenLastCalledWith(chatProject.id, "image");
+    expect(onGenerationAskAgain).toHaveBeenLastCalledWith(memoryProject.id, "image");
   });
 
   it("remembers hidden developer actions for one writing Project without changing its grants", async () => {
@@ -397,7 +510,7 @@ describe("ProjectOverview", () => {
     expect(onActionsChange).not.toHaveBeenCalled();
   });
 
-  it("keeps a Work Project's actions hidden until its Developer tools switch is turned on", async () => {
+  it("keeps a folder Project's actions hidden until its Developer tools switch is turned on", async () => {
     const user = userEvent.setup();
     const onWorkDeveloperToolsChange = vi.fn(async () => true);
     const workProject = {
@@ -592,10 +705,10 @@ describe("ProjectOverview", () => {
     });
   });
 
-  it("composes the Chat overview into a virtual Chat Project", () => {
+  it("composes the Chat overview into a virtual memory Project", () => {
     render(
       <ProjectOverview
-        chatOverview={<section aria-label="Project overview">Chat-only overview</section>}
+        memoryProjectOverview={<section aria-label="Project overview">Chat-only overview</section>}
         onArchive={vi.fn()}
         onRelink={vi.fn()}
         onRename={vi.fn()}
@@ -682,7 +795,7 @@ describe("ProjectOverview", () => {
     expect(projectClient.memory).toHaveBeenCalledWith(projectId);
   });
 
-  it("composes the authoritative Code overview into a Code Project", () => {
+  it("composes the authoritative Code overview into a checkout Project", () => {
     render(
       <ProjectOverview
         codeOverview={<section aria-label="Project threads">Authoritative sessions</section>}
@@ -782,7 +895,7 @@ describe("ProjectOverview", () => {
     expect(screen.getByRole("tab", { name: "Settings" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("gives a Code Project its Review flows choice under Models, read-only where its neighbours are, and no other Project one", async () => {
+  it("gives a checkout Project its Review flows choice under Models, read-only where its neighbours are, and no other Project one", async () => {
     const user = userEvent.setup();
     // The page reads the choice from Code settings itself.
     const updateSettings = vi.fn(async () => true);
@@ -850,7 +963,7 @@ describe("ProjectOverview", () => {
     expect(updateSettings).not.toHaveBeenCalled();
   });
 
-  it("shows a Code Project's threads once: the sessions list owns the page", () => {
+  it("shows a checkout Project's threads once: the sessions list owns the page", () => {
     render(
       <ProjectThreadsProvider
         value={{
@@ -896,7 +1009,7 @@ describe("ProjectOverview", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("composes the Work overview into a Work Project without Code affordances", () => {
+  it("composes the Work overview into a folder Project without Code affordances", () => {
     render(
       <ProjectOverview
         workOverview={<section aria-label="Project overview">Confined overview</section>}
@@ -924,7 +1037,12 @@ describe("ProjectOverview", () => {
       "Confined overview",
     );
     expect(screen.queryByText(/Git|worktree|pull request/i)).not.toBeInTheDocument();
-    expect(screen.getByText("Stays inside the Project's folders.")).toBeVisible();
+    // At Full access a thread may leave the folders, so the page never says it cannot.
+    expect(
+      screen.getByText(
+        "Threads work in these folders. Each thread’s access setting decides whether it may go outside them.",
+      ),
+    ).toBeVisible();
   });
 
   it("offers ordinary authenticated-web relink for an available bound Project", async () => {
@@ -1100,11 +1218,11 @@ describe("ProjectOverview", () => {
 
     // The notice carries its tone in the shared notice's mark, not in a colour
     // of its words, and stays a status: nothing in it is urgent.
-    const notice = screen.getByText(/Stale Project snapshot/i).closest(".callout");
+    const notice = screen.getByText("This Project may be out of date").closest(".callout");
     expect(notice).toHaveAttribute("data-tone", "warning");
     expect(notice).toHaveAttribute("role", "status");
     expect(notice?.querySelector("svg")).not.toBeNull();
-    expect(screen.getByText(/Stale snapshot · read-only/i)).toBeInTheDocument();
+    expect(screen.getByText("May be out of date · read-only")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /relink/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More Project actions" })).not.toBeInTheDocument();
   });
@@ -1138,7 +1256,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("button", { name: /relink|new root/i })).not.toBeInTheDocument();
   });
 
-  it("sets the highest access of a Work or Code Project by its id, and offers a Chat Project none", async () => {
+  it("sets the highest access of a folder or checkout Project by its id, and offers a memory Project none", async () => {
     const user = userEvent.setup();
     const onAccessLimitChange = vi.fn(async () => true);
     const overview = (project: object) => (
@@ -1178,7 +1296,7 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("button", { name: "Manage Highest access" })).toBeNull();
   });
 
-  it("the switch shows on when never set and sends the off command, for Work and Code Projects only", async () => {
+  it("the switch shows on when never set and sends the off command, for folder and checkout Projects only", async () => {
     const user = userEvent.setup();
     const onCrossProjectThreadReadsChange = vi.fn(async () => true);
     const { rerender } = render(
@@ -1278,7 +1396,7 @@ describe("ProjectOverview", () => {
 });
 
 describe("ProjectOverview threads and recent activity", () => {
-  const chatProject = {
+  const memoryProject = {
     id: "20000000-0000-4000-8000-000000000010",
     name: "Launch planning",
     lifecycle: "active",
@@ -1297,7 +1415,7 @@ describe("ProjectOverview threads and recent activity", () => {
           onArchive={vi.fn()}
           onRelink={vi.fn()}
           onRename={vi.fn()}
-          project={chatProject}
+          project={memoryProject}
         />
       </ProjectThreadsProvider>,
     );
@@ -1311,14 +1429,14 @@ describe("ProjectOverview threads and recent activity", () => {
       status: "ready",
       threads: [
         {
-          projectId: String(chatProject.id),
+          projectId: String(memoryProject.id),
           threadId: "thread-older",
           title: "Kickoff notes",
           updatedAt: "2026-08-10T09:00:00.000Z",
         },
         {
           followUp: true,
-          projectId: String(chatProject.id),
+          projectId: String(memoryProject.id),
           threadId: "thread-newer",
           title: "Launch checklist",
           unread: true,
@@ -1383,7 +1501,7 @@ describe("ProjectOverview threads and recent activity", () => {
           onArchive={vi.fn()}
           onRelink={vi.fn()}
           onRename={vi.fn()}
-          project={chatProject}
+          project={memoryProject}
         />
       </ProjectThreadsProvider>,
     );
@@ -1401,7 +1519,7 @@ describe("ProjectOverview threads and recent activity", () => {
           onArchive={vi.fn()}
           onRelink={vi.fn()}
           onRename={vi.fn()}
-          project={chatProject}
+          project={memoryProject}
         />
       </ProjectThreadsProvider>,
     );
@@ -1415,7 +1533,7 @@ describe("ProjectOverview threads and recent activity", () => {
         onArchive={vi.fn()}
         onRelink={vi.fn()}
         onRename={vi.fn()}
-        project={chatProject}
+        project={memoryProject}
       />,
     );
 

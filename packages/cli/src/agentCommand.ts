@@ -1,14 +1,17 @@
+import { threadRouteOption } from "./threadBinding";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import {
+  nativeHarnessApprovalSessionAnswer,
   nativeHarnessStatusLabel,
   nativeHarnessTaskLabel,
   withoutFollowUpBlocks,
 } from "@octant/domain";
 import {
   NativeHarnessSessionView,
-  type OctantMode,
+  type ThreadRoute,
   NativeHarnessRoutingSettings,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
@@ -18,8 +21,8 @@ import {
 } from "@octant/contracts";
 import {
   approvalDecisionBody,
-  approvalMayBeRemembered,
   approvalOutsideContentText,
+  approvalText,
   chosenCommandHosts,
   commandHostLines,
   listAgentThreads,
@@ -51,7 +54,7 @@ import {
   attachAgentThread,
   agentThreadPort,
   openAgentThreadById,
-  openChatAgentThread,
+  openFolderlessAgentThread,
   type AgentPendingQuestion,
   type AgentThreadPort,
   createAgentThread,
@@ -89,15 +92,15 @@ export type AgentCliCommand =
       /** Line mode even on a terminal that could draw the full screen. */
       readonly plain: boolean;
       readonly theme?: TuiThemeId;
-      /** Attach to the latest thread instead of creating one: this folder's Code or Work Project first, else Chat. */
+      /** Attach to the latest thread instead of creating one: this folder's checkout or folder Project first, else Chat. */
       readonly last: boolean;
       /** No desktop notification when a turn ends. */
       readonly quiet: boolean;
-      /** `auto` follows the folder: a Code or Work Project holding it, else Chat. */
-      readonly mode: "chat" | "work" | "code" | "auto";
+      /** `auto` follows the folder: a checkout or folder Project holding it, else Chat. */
+      readonly mode: ThreadRoute | "auto";
       /** A model for a new thread: `model` or `account/model`. */
       readonly model?: string;
-      /** The access a new Work or Code thread starts at, as the composer's mode picker names it. */
+      /** The access a new folder or checkout thread starts at, as the composer's mode picker names it. */
       readonly access?: AgentAccessMode;
       /** Keep the OS sandbox and proxied network on at Full access (needs --access full-access). */
       readonly sandbox?: boolean;
@@ -224,8 +227,9 @@ export function resolveAgentCliCommand(
     if (flags.detach !== undefined && (flags.detach !== true || prompt === undefined)) {
       return undefined;
     }
-    const mode = text("mode") ?? "auto";
-    if (mode !== "chat" && mode !== "work" && mode !== "code" && mode !== "auto") return undefined;
+    const option = text("mode") ?? "auto";
+    const mode = option === "auto" ? option : threadRouteOption(option);
+    if (mode === undefined) return undefined;
     return {
       action: "agent",
       ...(prompt === undefined ? {} : { prompt }),
@@ -338,7 +342,7 @@ export interface RunAgentCliCommandInput {
  * `octant agent`: a thread on this host, driven from the terminal.
  *
  * The CLI is an ordinary client of the same routes the app uses. It creates
- * or attaches to a Chat thread, sends each prompt as a turn, prints the reply
+ * or attaches to a text thread, sends each prompt as a turn, prints the reply
  * as it lands in the journal, and reads the thread's harness session for
  * `/session`. There is no private session store: everything it shows is what
  * the web and the phone would show for the same thread.
@@ -351,7 +355,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
     });
     if (response.status !== 200) {
       input.stderr.write(
-        `${failureMessage(response, "Model slots are unavailable on this host.")}\n`,
+        `${failureMessage(response, "Model roles are unavailable on this computer.")}\n`,
       );
       return 1;
     }
@@ -364,7 +368,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
     }
     if (settings.configuration.slots.length === 0) {
       input.stdout.write(
-        "No model slots are configured. Configure them in Settings → Orchestration.\n",
+        "No model roles are set up yet. Set them up in Settings › Orchestration › Model roles.\n",
       );
     }
     for (const slot of settings.configuration.slots) {
@@ -419,7 +423,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
     return await showThreadState(input, input.command.threadId, input.command.json);
   }
 
-  if (input.command.detach === true && (await detachWouldStartChat(input))) {
+  if (input.command.detach === true && (await detachWouldStartFolderless(input))) {
     input.stderr.write(DETACH_NEEDS_WORK_OR_CODE);
     return 1;
   }
@@ -462,7 +466,7 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
       await runTurn(input, threadId, input.command.openingPrompt, lines);
     }
     input.stdout.write(
-      "Type a prompt and press Enter. /session shows the harness session; /next N takes a suggested follow-up; /pause and /resume hold or release the run; /side asks Side Chat, which only reads; /goal shows the goal and /goal revise changes its objective; /agents lists the helper agents, /agent N shows one and /agent N <message> replies to it; /fork forks at the last reply; /checkpoint marks it, /checkpoints lists them, /restore N starts a thread from one; /quit exits.\n",
+      "Type a prompt and press Enter. /session shows the harness session; /next N takes a suggested follow-up; /pause and /resume hold or release the run; /side asks Side Chat, which only reads; /goal shows the goal and /goal revise changes its objective; /agents lists the agents, /agent N shows one and /agent N <message> replies to it; /fork forks at the last reply; /checkpoint marks it, /checkpoints lists them, /restore N starts a thread from one; /quit exits.\n",
     );
     for (;;) {
       const line = await lines.next();
@@ -516,16 +520,16 @@ export async function runAgentCliCommand(input: RunAgentCliCommandInput): Promis
 }
 
 const DETACH_NEEDS_WORK_OR_CODE =
-  "--detach starts Work and Code turns. A Chat turn answers only when it ends, so run it without --detach.\n";
+  "--detach requires a thread with folder access. For a text conversation, omit --detach and wait for the reply.\n";
 
 /**
- * Whether `--detach` would land on a Chat thread, decided before anything is
- * created: an explicit `--mode chat`, or `auto` with no Project here or named.
+ * Whether `--detach` would land on a text thread, decided before anything is
+ * created: an explicit `--mode text`, or `auto` with no Project here or named.
  * An existing thread is checked once it is opened.
  */
-async function detachWouldStartChat(input: RunAgentCliCommandInput): Promise<boolean> {
+async function detachWouldStartFolderless(input: RunAgentCliCommandInput): Promise<boolean> {
   if (input.command.action !== "agent") return false;
-  if (input.command.mode === "chat") return true;
+  if (input.command.mode === THREAD_ROUTE.text) return true;
   if (input.command.mode !== "auto") return false;
   if (input.command.threadId !== undefined || input.command.last) return false;
   if (input.command.project !== undefined) return false;
@@ -544,7 +548,7 @@ async function startDetached(
   prompt: string,
 ): Promise<number> {
   const mode = modeOf(input.command);
-  if (mode === "chat") {
+  if (mode === THREAD_ROUTE.text) {
     input.stderr.write(DETACH_NEEDS_WORK_OR_CODE);
     return 1;
   }
@@ -589,11 +593,8 @@ async function showThreadState(
     input.stdout.write(`${JSON.stringify({ kind: "thread-state", state })}\n`);
     return 0;
   }
-  const where =
-    state.mode === "chat"
-      ? "Chat thread"
-      : `${state.mode === "code" ? "Code" : "Work"} thread in ${state.projectName ?? "its Project"}`;
-  input.stdout.write(`${state.title} · ${where} · ${state.status}\n`);
+  const where = state.projectName ? ` · ${state.projectName}` : "";
+  input.stdout.write(`${state.title}${where} · ${state.status}\n`);
   const turn = state.turns.at(-1);
   if (turn !== undefined) {
     input.stdout.write(`> ${turn.prompt.split("\n")[0] ?? ""}\n`);
@@ -637,7 +638,7 @@ async function askSideChat(
     input.stderr.write(`${opened.message}\n`);
     return;
   }
-  await runTurn(input, String(opened.sidecar.sidecarThreadId), question, lines, "chat");
+  await runTurn(input, String(opened.sidecar.sidecarThreadId), question, lines, THREAD_ROUTE.text);
 }
 
 /**
@@ -658,7 +659,7 @@ async function branchCommand(
     if (result.kind === "refused") input.stderr.write(`${result.message}\n`);
     else
       input.stdout.write(
-        `Created ${result.mode} thread ${result.threadId}. Continue it with: octant agent --thread ${result.threadId}\n`,
+        `Created thread ${result.threadId}. Continue it with: octant agent --thread ${result.threadId}\n`,
       );
   };
   if (prompt === "/fork") {
@@ -730,9 +731,7 @@ async function showAgentChildren(
   }
   const child = pickAgentChild(listed.children, reference);
   if (child === undefined) {
-    input.stderr.write(
-      "No helper agent matches that. List them with: octant harness agents <thread>\n",
-    );
+    input.stderr.write("No agent matches that. List them with: octant harness agents <thread>\n");
     return 1;
   }
   const read = await readAgentChild(input.session, child);
@@ -761,7 +760,7 @@ async function agentChildCommand(
   const [reference = "", ...rest] = argument.split(/\s+/);
   const message = argument.slice(reference.length).trim();
   if (reference.length === 0) {
-    input.stderr.write("Pick a helper by number from /agents: /agent 1\n");
+    input.stderr.write("Pick an agent by number from /agents: /agent 1\n");
     return;
   }
   if (rest.length === 0) {
@@ -775,7 +774,7 @@ async function agentChildCommand(
   }
   const child = pickAgentChild(listed.children, reference);
   if (child === undefined) {
-    input.stderr.write("No helper agent matches that. List them with /agents.\n");
+    input.stderr.write("No agent matches that. List them with /agents.\n");
     return;
   }
   const session = await readSession(input, threadId, true);
@@ -792,8 +791,8 @@ async function agentChildCommand(
       replied.how === "answered"
         ? "Answered.\n"
         : replied.how === "steered"
-          ? "Sent to the helper; it reads it at its next step.\n"
-          : "Sent to the helper; it picks the work back up.\n",
+          ? "Sent to the agent; it reads it at its next step.\n"
+          : "Sent to the agent; it picks the work back up.\n",
     );
 }
 
@@ -902,8 +901,8 @@ async function takeFollowUp(
     preview.wouldCreate.kind === "same-thread"
       ? "continues in this thread"
       : preview.wouldCreate.kind === "new-thread"
-        ? `starts a new ${preview.wouldCreate.mode} thread`
-        : "starts a new Code thread on its own worktree";
+        ? "starts a new thread"
+        : "starts a new thread on its own worktree";
   input.stdout.write(`${suggestion.title} — ${target}\n${suggestion.prompt}\nGo ahead? [y/N] `);
   const answer = (await lines.next())?.trim() ?? "";
   if (!/^y(es)?$/i.test(answer)) {
@@ -937,14 +936,16 @@ async function takeFollowUp(
     return;
   }
   input.stdout.write(
-    `Created ${result.created.mode} thread ${result.created.threadId}. Continue there with:\n  octant agent --thread ${result.created.threadId} --prompt ${JSON.stringify(suggestion.prompt)}\n`,
+    `Created thread ${result.created.threadId}. Continue there with:\n  octant agent --thread ${result.created.threadId} --prompt ${JSON.stringify(suggestion.prompt)}\n`,
   );
 }
 
 /**
  * A gated tool call is allowed or refused from the terminal: y, a (always this
- * session, only when the host would remember it), or n. Any other answer, `a`
- * included when it is not offered, refuses the call.
+ * session, only where that answer can be kept), or n. Any other answer, `a`
+ * included when it is not offered, refuses the call. Where the answer can only
+ * be kept, `y` is not offered and the host refuses it; it says why, and the
+ * caller asks again.
  *
  * A marked thread's command lists the hosts it may reach, ticked as the host
  * preselected them. `y` sends the ticked ones, `y 1,3` exactly those, and
@@ -957,24 +958,34 @@ export async function decidePendingApproval(
   threadId: string,
   approval: NonNullable<NativeHarnessSessionView["approvals"]>[number],
   lines: Pick<LineSource, "next">,
-): Promise<void> {
-  const mayRemember = approvalMayBeRemembered(approval);
+  approvalAnswers?: NativeHarnessSessionView["approvalAnswers"],
+): Promise<"answered" | "ask-again"> {
+  const sessionAnswer = nativeHarnessApprovalSessionAnswer(approval, approvalAnswers);
   const hosts = approval.commandHosts;
-  const outside = approvalOutsideContentText(approval)
+  const { question, call, why } = approvalText(approval);
+  const notes = [...why, ...approvalOutsideContentText(approval)]
     .map((line) => `  ${line}\n`)
     .join("");
+  // A bar before each further line of the call, so none of it reads as the prompt's own.
+  const asked = `\n! ${question}: ${call.replaceAll("\n", "\n  | ")}\n${notes}`;
   if (input.command.json) {
-    input.stdout.write(`${JSON.stringify({ kind: "approval", approval })}\n`);
+    input.stdout.write(
+      `${JSON.stringify({
+        kind: "approval",
+        approval,
+        ...(sessionAnswer === undefined ? {} : { sessionAnswer }),
+      })}\n`,
+    );
   } else if (hosts !== undefined && hosts.length > 0) {
     const listed = commandHostLines(approval, preselectedCommandHosts(approval))
       .map((line) => `    ${line}\n`)
       .join("");
     input.stdout.write(
-      `\n! ${approval.toolName} wants to ${approval.summary} (${approval.approvalClass})\n${outside}  it may reach only the hosts you allow, for this command alone:\n${listed}  allow? [y]es with the ticked hosts / y 1,3 for those / y none / [n]o > `,
+      `${asked}  It may reach only the hosts you allow, for this command alone:\n${listed}  allow? [y]es with the ticked hosts / y 1,3 for those / y none / [n]o > `,
     );
   } else {
     input.stdout.write(
-      `\n! ${approval.toolName} wants to ${approval.summary} (${approval.approvalClass})\n${outside}  allow? [y]es / ${mayRemember ? "[a]lways this session / " : ""}[n]o > `,
+      `${asked}  allow? ${sessionAnswer === "only" ? "" : "[y]es / "}${sessionAnswer === undefined ? "" : "[a]lways this session / "}[n]o > `,
     );
   }
   // The same approval can be answered on the web or the phone while this
@@ -994,7 +1005,7 @@ export async function decidePendingApproval(
     } else {
       input.stdout.write("\n(answered elsewhere)\n");
     }
-    return;
+    return "answered";
   }
   const line = typed?.trim().toLowerCase() ?? "";
   const [word = "", ...rest] = line.split(/\s+/);
@@ -1011,11 +1022,11 @@ export async function decidePendingApproval(
     approves && ticked !== undefined
       ? "approve"
       : rest.length === 0 &&
-          mayRemember &&
+          sessionAnswer !== undefined &&
           (word === "a" || word === "always" || word === "approve-always")
         ? "approve-always"
         : "deny";
-  await input.session.send({
+  const { body } = await input.session.send({
     path: `/api/native-harness/sessions/${encodeURIComponent(threadId)}/approvals`,
     method: "POST",
     body: approvalDecisionBody(
@@ -1024,6 +1035,13 @@ export async function decidePendingApproval(
       ticked === undefined ? [] : chosenCommandHosts(approval, ticked),
     ),
   });
+  if (typeof body !== "object" || body === null) return "answered";
+  const reply = body as { readonly kind?: unknown; readonly message?: unknown };
+  if (reply.kind !== "approval-refused") return "answered";
+  input.stdout.write(
+    input.command.json ? `${JSON.stringify(reply)}\n` : `${String(reply.message)}\n`,
+  );
+  return "ask-again";
 }
 
 /**
@@ -1140,7 +1158,7 @@ async function readQuestionnaireAnswer(
     }
     // A blank line answers only the optional comment that closes the set.
     if (line.trim().length === 0 && answers.length < questionnaire.questions.length) continue;
-    const step = stepWorkQuestionnaire(questionnaire, answers, line, "chat");
+    const step = stepWorkQuestionnaire(questionnaire, answers, line, THREAD_ROUTE.text);
     if (step.kind === "complete") return { kind: "answer", text: JSON.stringify(step.response) };
     if (step.note !== undefined) input.stdout.write(`${step.note}\n`);
     answers = step.answers;
@@ -1168,7 +1186,7 @@ async function answerPendingQuestion(
 }
 
 /**
- * The question a Chat turn is parked on lives on the turn, not in the harness
+ * The question a folderless turn is parked on lives on the turn, not in the harness
  * session, so the thread port reads and answers it. The prompt closes with a
  * note when the app answers first; a refused answer is printed, not dropped.
  */
@@ -1284,9 +1302,9 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
   }
   if (
     (input.command.threadId !== undefined || input.command.last) &&
-    input.command.mode !== "chat"
+    input.command.mode !== THREAD_ROUTE.text
   ) {
-    // A Work or Code thread is driven by what this terminal's window has
+    // A folder or checkout thread is driven by what this terminal's window has
     // open, and its mode is the thread's own, never a guess from flags.
     const attached = await attachAgentThread(input.session, {
       threadId: input.command.threadId,
@@ -1300,35 +1318,33 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
     if (attached.kind === "attached") {
       resolvedMode = attached.mode;
       if (!input.command.json) {
-        input.stdout.write(
-          `Continuing ${attached.mode === "code" ? "Code" : "Work"} thread in ${attached.projectName}.\n`,
-        );
+        input.stdout.write(`Continuing thread in ${attached.projectName}.\n`);
       }
       return attached.threadId;
     }
     if (input.command.mode !== "auto") {
       input.stderr.write(
         input.command.threadId === undefined
-          ? `There is no ${input.command.mode === "code" ? "Code" : "Work"} thread to continue in this folder's Project.\n`
-          : `No ${input.command.mode === "code" ? "Code" : "Work"} thread ${input.command.threadId} on this host.\n`,
+          ? `There is no matching thread to continue in this folder's Project.\n`
+          : `No matching thread ${input.command.threadId} on this host.\n`,
       );
       return undefined;
     }
   }
   if (input.command.threadId !== undefined) {
-    resolvedMode = "chat";
-    return await openedChatThread(input, input.command.threadId);
+    resolvedMode = THREAD_ROUTE.text;
+    return await openedFolderlessThread(input, input.command.threadId);
   }
   if (input.command.last) {
     const latest = (await listAgentThreads(input.session))[0];
     if (latest === undefined) {
-      input.stderr.write("There is no Chat thread to continue yet.\n");
+      input.stderr.write("There is no text conversation to continue yet.\n");
       return undefined;
     }
-    return await openedChatThread(input, String(latest.id));
+    return await openedFolderlessThread(input, String(latest.id));
   }
   if (
-    (input.command.mode === "auto" || input.command.mode === "code") &&
+    (input.command.mode === "auto" || input.command.mode === THREAD_ROUTE.checkout) &&
     input.command.project === undefined
   ) {
     const offered = await offerCheckoutAsProject(input);
@@ -1370,16 +1386,16 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
   resolvedMode = created.mode;
   if (!input.command.json) {
     input.stdout.write(
-      created.mode === "chat"
-        ? "New Chat thread.\n"
-        : `New ${created.mode === "code" ? "Code" : "Work"} thread in ${created.projectName ?? "the Project"}.\n`,
+      created.mode === THREAD_ROUTE.text
+        ? "New thread without folder access.\n"
+        : `New thread in ${created.projectName ?? "the Project"}.\n`,
     );
   }
   if (created.projectRemembersFullAccess === true) {
     // The flag saved Full access on the Project, not only on this thread, so
     // say so where the person can see it and undo it.
     input.stderr.write(
-      `Project ${created.projectName ?? ""} now remembers Full access: new Code threads there start at Full access. Undo with: octant project access ${JSON.stringify(created.projectName ?? "")} approval-gated\n`,
+      `Project ${created.projectName ?? ""} now remembers Full access. New threads there start at Full access. To undo, run octant project access ${JSON.stringify(created.projectName ?? "")} approval-gated\n`,
     );
   }
   return created.threadId;
@@ -1387,12 +1403,12 @@ async function resolveThread(input: RunAgentCliCommandInput): Promise<string | u
 
 /**
  * Started inside a Git checkout that is not a Project yet, a person at the
- * terminal is asked whether to add it as a Code Project, so `octant` in a
- * repository opens a Code thread there instead of a Chat thread that cannot
+ * terminal is asked whether to add it as a checkout Project, so `octant` in a
+ * repository opens a checkout thread there instead of a text thread that cannot
  * touch the files. Adding is the same bind-and-create `octant project add`
  * sends and the host checks the folder before it binds. Nothing is asked
  * without a person to answer (no terminal, or `--json`), and a no keeps what
- * the folder gave before: a Chat thread, or `--mode code`'s refusal.
+ * the folder gave before: a text thread, or `--mode checkout`'s refusal.
  */
 async function offerCheckoutAsProject(
   input: RunAgentCliCommandInput,
@@ -1407,21 +1423,25 @@ async function offerCheckoutAsProject(
   if (projects.status !== 200) return "unchanged";
   const active = decodeHostAnswer(ProjectBootstrap)(projects.body).active;
   if (projectHolding(active, folder) !== undefined) return "unchanged";
-  input.stdout.write(`${checkout} is not an Octant Project yet. Add it as a Code Project? [Y/n] `);
+  input.stdout.write(`${checkout} is not an Octant Project yet. Add it as a Project? [Y/n] `);
   const lines = lineSource(input.stdin);
   const answer = await lines.next();
   lines.close();
   const yes = answer !== undefined && /^\s*(y|yes)?\s*$/i.test(answer);
   if (!yes) {
-    if (input.command.mode === "auto") input.stdout.write("Starting a Chat thread instead.\n");
+    if (input.command.mode === "auto")
+      input.stdout.write("Starting a thread without folder access.\n");
     return "unchanged";
   }
-  const added = await addProject(input.session, { path: checkout, projectType: "code" });
+  const added = await addProject(input.session, {
+    path: checkout,
+    projectType: THREAD_ROUTE.checkout,
+  });
   if (added.kind === "refused") {
     input.stderr.write(`${added.message}\n`);
     return "refused";
   }
-  input.stdout.write(`Added Code Project ${added.name}.\n`);
+  input.stdout.write(`Added Project ${added.name}.\n`);
   return "added";
 }
 
@@ -1436,12 +1456,12 @@ function checkoutRoot(folder: string): string | undefined {
   }
 }
 
-/** A Chat thread's id once this terminal's window has it open, so its session answers. */
-async function openedChatThread(
+/** A text thread's id once this terminal's window has it open, so its session answers. */
+async function openedFolderlessThread(
   input: RunAgentCliCommandInput,
   threadId: string,
 ): Promise<string | undefined> {
-  const opened = await openChatAgentThread(input.session, threadId);
+  const opened = await openFolderlessAgentThread(input.session, threadId);
   if (opened.kind === "refused") {
     input.stderr.write(`${opened.message}\n`);
     return undefined;
@@ -1450,14 +1470,14 @@ async function openedChatThread(
 }
 
 /** The mode a thread created under `auto` turned out to be in. */
-let resolvedMode: "chat" | "work" | "code" | undefined;
+let resolvedMode: ThreadRoute | undefined;
 
-function modeOf(command: AgentCliCommand): "chat" | "work" | "code" {
-  if (command.action !== "agent") return "chat";
+function modeOf(command: AgentCliCommand): ThreadRoute {
+  if (command.action !== "agent") return THREAD_ROUTE.text;
   // The thread's own mode, once known, wins over the flag that found it.
   if (resolvedMode !== undefined) return resolvedMode;
   if (command.mode !== "auto") return command.mode;
-  return "chat";
+  return THREAD_ROUTE.text;
 }
 
 async function runTurn(
@@ -1465,7 +1485,7 @@ async function runTurn(
   threadId: string,
   prompt: string,
   lines: LineSource,
-  mode: OctantMode = modeOf(input.command),
+  mode: ThreadRoute = modeOf(input.command),
 ): Promise<boolean> {
   const port = agentThreadPort(input.session, mode, threadId);
   // Follow the thread before sending so the first words of the reply wake
@@ -1550,7 +1570,16 @@ async function followTurn(
           );
     if (approval !== undefined) {
       answered.add(String(approval.id));
-      await decidePendingApproval(input, threadId, approval, lines);
+      // A refused answer may leave the call waiting, as when the runtime takes
+      // only a session answer; one that ended is no longer listed.
+      const decided = await decidePendingApproval(
+        input,
+        threadId,
+        approval,
+        lines,
+        session === null || session === "unavailable" ? undefined : session.approvalAnswers,
+      );
+      if (decided === "ask-again") answered.delete(String(approval.id));
       if (reportSendRefusal()) return false;
     }
     const sites = await listAgentSiteApprovals(input.session, port.mode, threadId).catch(() => []);

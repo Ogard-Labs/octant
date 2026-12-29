@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
   AgentRunExecutionKind,
   AgentRunRole,
   AggregateVersion,
-  OctantMode,
+  ThreadRoute,
   ProviderCapabilitySupport,
 } from "@octant/contracts";
 import { defaultAgentRunAuthorityCeilingForMode } from "./agentRunAuthorityCeiling";
@@ -12,7 +13,7 @@ import { AgentRunPolicyRejected, clampAgentRunAuthorityAgainstLiveGrant } from "
 
 export { AgentRunPolicyRejected };
 
-const CHAT_ROLES = ["research"] as const satisfies ReadonlyArray<AgentRunRole>;
+const FOLDERLESS_ROLES = ["research"] as const satisfies ReadonlyArray<AgentRunRole>;
 const WORK_ROLES = [
   "research",
   "implementation",
@@ -70,30 +71,30 @@ function assertExpectedVersion(run: AgentRun, expectedVersion: AggregateVersion)
  * inside the bound root. Code implementation and review require isolated
  * worktrees, so research is not offered there.
  */
-export function allowedAgentRunRolesForMode(mode: OctantMode): ReadonlyArray<AgentRunRole> {
+export function allowedAgentRunRolesForMode(mode: ThreadRoute): ReadonlyArray<AgentRunRole> {
   switch (mode) {
-    case "chat":
-      return CHAT_ROLES;
-    case "work":
+    case THREAD_ROUTE.text:
+      return FOLDERLESS_ROLES;
+    case THREAD_ROUTE.folder:
       return WORK_ROLES;
-    case "code":
+    case THREAD_ROUTE.checkout:
       return CODE_ROLES;
   }
 }
 
-export function isAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRunRole): boolean {
+export function isAgentRunRoleAllowedForMode(mode: ThreadRoute, role: AgentRunRole): boolean {
   return allowedAgentRunRolesForMode(mode).some((allowed) => allowed === role);
 }
 
-export function assertAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRunRole): void {
+export function assertAgentRunRoleAllowedForMode(mode: ThreadRoute, role: AgentRunRole): void {
   if (!isAgentRunRoleAllowedForMode(mode, role)) {
     reject(
       "unsupported-transition",
-      mode === "chat"
-        ? "Chat children are limited to the research role."
-        : mode === "code"
-          ? "Code children are limited to implementation or review roles."
-          : "This parent mode cannot admit the requested child role.",
+      mode === THREAD_ROUTE.text
+        ? "Subagents in this thread can only do research."
+        : mode === THREAD_ROUTE.checkout
+          ? "Subagents in this thread can only implement or review changes."
+          : "This thread cannot start a subagent in that role.",
     );
   }
 }
@@ -103,7 +104,7 @@ export function assertAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRu
  * the mode ceiling. Callers never take a renderer-supplied authority.
  */
 export function deriveAgentRunRequestedAuthority(input: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly liveParentGrant: AgentRunAuthority;
   readonly projectCeiling?: AgentRunAuthority;
   readonly globalCeiling?: AgentRunAuthority;
@@ -152,14 +153,14 @@ export function selectAgentRunExecutionKind(
 export function assertAgentRunSteerAllowed(run: AgentRun, expectedVersion: AggregateVersion): void {
   assertExpectedVersion(run, expectedVersion);
   if (run.lifecycleStatus !== "running" && run.lifecycleStatus !== "waiting") {
-    reject("unsupported-transition", "Only a live child can be steered.");
+    reject("unsupported-transition", "Only a running or waiting agent can be steered.");
   }
 }
 
 export function assertAgentRunRetryAllowed(run: AgentRun, expectedVersion: AggregateVersion): void {
   assertExpectedVersion(run, expectedVersion);
   if (run.lifecycleStatus !== "failed" && run.lifecycleStatus !== "interrupted") {
-    reject("unsupported-transition", "Only a failed or interrupted child can be retried.");
+    reject("unsupported-transition", "Only a failed or interrupted agent can be retried.");
   }
 }
 
@@ -181,7 +182,7 @@ export function assertAgentRunResumeAllowed(
     return;
   reject(
     "unsupported-transition",
-    "Resume requires a waiting/interrupted child or an explicit completed-child follow-up.",
+    "Only a waiting or interrupted agent can resume. A finished one needs a follow-up message.",
   );
 }
 
@@ -196,16 +197,16 @@ export function assertAgentRunUsageResumeSchedulable(
 ): void {
   assertExpectedVersion(run, expectedVersion);
   if (run.lifecycleStatus !== "waiting") {
-    reject("unsupported-transition", "Only a waiting child can resume at reset.");
+    reject("unsupported-transition", "Only a waiting agent can resume at reset.");
   }
   if (run.usageLimit === undefined) {
-    reject("unsupported-transition", "This child is not waiting on a usage limit.");
+    reject("unsupported-transition", "This agent is not waiting on a usage limit.");
   }
   if (run.usageLimit.resetsAt === undefined) {
     reject("unsupported-transition", "The provider did not disclose when the limit resets.");
   }
   if (run.usageResume?.status === "scheduled") {
-    reject("unsupported-transition", "This child already has a scheduled reset resume.");
+    reject("unsupported-transition", "This agent is already set to resume at reset.");
   }
 }
 
@@ -215,6 +216,6 @@ export function assertAgentRunUsageResumeCancellable(
 ): void {
   assertExpectedVersion(run, expectedVersion);
   if (run.usageResume?.status !== "scheduled") {
-    reject("unsupported-transition", "This child has no scheduled reset resume to cancel.");
+    reject("unsupported-transition", "This agent is not set to resume at reset.");
   }
 }

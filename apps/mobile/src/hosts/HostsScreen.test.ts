@@ -27,11 +27,19 @@ const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted((
       navigation: undefined as
         | import("../appearance/AppearanceStore").NavigationPreferences
         | undefined,
-      registrations: [] as ReadonlyArray<{ readonly hostId: string }>,
+      registrations: [] as ReadonlyArray<{ readonly hostId: string; readonly completion?: false }>,
+      notificationSources: [] as ReadonlyArray<{
+        readonly transport: MobileRemoteTransport;
+        readonly label: string;
+        readonly views: {
+          readonly filters: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+        };
+      }>,
       preferences: {} as Partial<import("../appearance/AppearanceStore").AppearancePreferences>,
       setGeneral: vi.fn(),
       permission: "granted" as "granted" | "denied" | "undetermined",
       sampleAppearance: undefined as boolean | undefined,
+      wide: false,
     },
     none: () => null,
     ownerAlertsProps: { refreshKeys: [] as Array<unknown> },
@@ -78,7 +86,11 @@ vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => context.session,
 }));
 vi.mock("../inbox/useThreadViews", () => ({
-  useThreadViews: () => ({ focus: { decisionsOnly: false } }),
+  useThreadViews: () => ({
+    focus: { ready: true, active: "personal", decisionsOnly: false },
+    collections: [],
+    sources: context.notificationSources,
+  }),
 }));
 const currentLists = new Map<MobileRemoteTransport, number>();
 const refreshComputer = vi.fn(async (_hostId: string) => undefined);
@@ -90,6 +102,7 @@ vi.mock("../session/mobileSessionLifecycle", () => ({
 }));
 vi.mock("../share/mobileShareStaging", () => ({ mobileShareStagingFs: {} }));
 vi.mock("../share/shareStagingStore", () => ({ clearAllStagedShares: async () => undefined }));
+vi.mock("../settings/useWideScreenSettings", () => ({ useWideScreenSettings: () => context.wide }));
 vi.mock("../appearance/AppearanceBackgroundPanel", () => ({
   AppearanceBackgroundPanel: (props: { readonly sample?: boolean }) => {
     context.sampleAppearance = props.sample;
@@ -210,7 +223,9 @@ const system = Platform.OS;
 
 beforeEach(() => {
   context.navigation = undefined;
+  context.wide = false;
   context.registrations = [];
+  context.notificationSources = [];
   context.preferences = {};
   context.permission = "granted";
   context.sampleAppearance = undefined;
@@ -330,7 +345,7 @@ it("describes the demo in Settings in the person's words", async () => {
 
   const notice = seen("mobile-hosts-mock-notice")?.textContent ?? "";
   expect(notice).not.toMatch(/listener|host/i);
-  expect(notice).toContain("this phone");
+  expect(notice).toContain("this device");
 });
 
 function demoSession(demo: MobileMockScenario) {
@@ -666,9 +681,54 @@ it("says when a connection is not a direct one", async () => {
   const page = { page: { kind: "computer", hostId: laptop.hostId } } as const;
   await show("manage", page);
   await act(async () => Promise.resolve());
-  expect(seen("mobile-computer-connection")?.textContent).toBe("ReadyThrough a relay");
+  expect(seen("mobile-computer-connection")?.textContent).toBe(
+    "ReadyLast contact unknown · Through a relay",
+  );
   await show("manage", { page: { ...page.page, section: "connection" } });
   expect(container.textContent).toContain("Ready · Through a relay");
+});
+
+it("keeps wide controls in reach on the cover and prioritizes them when unfolded", async () => {
+  context.session = pairedSession();
+  const onOpenPage = vi.fn();
+  await show("manage", { onOpenPage });
+  expect(seen("mobile-settings-keyboard")).toBeUndefined();
+  await show("manage", { page: { kind: "general" }, onOpenPage });
+  await act(async () => seen("mobile-settings-keyboard")?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({ kind: "keyboard" });
+  await show("manage", { page: { kind: "keyboard" } });
+  expect(seen("mobile-shortcut-tab-home")?.textContent).toContain("Overview");
+  expect(seen("mobile-shortcut-toggle-inspector")?.textContent).toContain("Views and panes");
+  await show("manage", { page: { kind: "navigation" } });
+  expect(seen("mobile-phone-hide-settings")).toBeDefined();
+  expect(seen("mobile-sidebar-automatic")).toBeUndefined();
+  await act(async () => seen("mobile-navigation-wide")?.click());
+  expect(seen("mobile-sidebar-automatic")).toBeDefined();
+  context.wide = true;
+  await show("manage", { onOpenPage });
+  expect(seen("mobile-settings-keyboard")).toBeDefined();
+  await show("manage", { page: { kind: "navigation" } });
+  expect(seen("mobile-sidebar-automatic")).toBeDefined();
+  expect(seen("mobile-phone-hide-settings")).toBeDefined();
+  context.wide = false;
+});
+
+it("previews the drag and only saves the new position when the handle is released", async () => {
+  context.session = pairedSession();
+  await show("manage", { page: { kind: "navigation" } });
+  const grip = seen("mobile-phone-drag-threads");
+  expect(grip).toBeDefined();
+  const point = (type: string, y: number) =>
+    act(async () => {
+      grip?.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, clientY: y, buttons: type === "mouseup" ? 0 : 1 }),
+      );
+    });
+  await point("mousedown", 40);
+  await point("mousemove", 140);
+  expect(context.navigation).toBeUndefined();
+  await point("mouseup", 140);
+  expect(context.navigation).toEqual({ phone: ["inbox", "prs", "threads", "settings"] });
 });
 
 it("edits phone tabs independently of the right rail and resets both without losing sidebar width", async () => {
@@ -683,6 +743,7 @@ it("edits phone tabs independently of the right rail and resets both without los
   for (const id of [
     "phone-hide-settings",
     "phone-show-activity",
+    "phone-reorder-activity",
     "phone-up-activity",
     "rail-show-todos",
   ]) {
@@ -837,6 +898,37 @@ it("offers pairing again and leaves private checks unavailable when the computer
   expect(onAddComputer).toHaveBeenCalledOnce();
 });
 
+it("keeps a confirmed contact across failed reconnects, never across pairings", async () => {
+  const session = pairedSession();
+  const computer = session.transportForHost(laptop.hostId);
+  if (!computer) throw new Error("Missing computer");
+  const resumeHost = vi.fn();
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  const read = new Date("2026-11-28T12:00:00Z");
+  currentLists.set(computer, read.getTime());
+  context.session = session;
+  await show("manage", { page });
+  const contact = `Last contact ${messageTime(read.toISOString(), new Date())}`;
+  expect(seen("mobile-computer-connection")?.textContent).toContain(contact);
+  currentLists.delete(computer);
+  const away = {
+    ...session,
+    resumeHost,
+    transports: [],
+    transportForHost: () => undefined,
+    health: [{ hostId: laptop.hostId, kind: "unavailable" }],
+  };
+  context.session = away;
+  await show("manage", { page });
+  expect(seen("mobile-computer-connection")?.textContent).toContain("awake");
+  await act(async () => seen(`mobile-host-reconnect-${laptop.hostId}`)?.click());
+  expect(resumeHost).toHaveBeenCalledOnce();
+  expect(seen("mobile-computer-connection")?.textContent).toContain(contact);
+  context.session = { ...away, hosts: pairedSession().hosts };
+  await show("manage", { page });
+  expect(seen("mobile-computer-connection")?.textContent).toContain("Last contact unknown");
+});
+
 it("a failed connection names the stage that stopped it, shows next steps and copies the report", async () => {
   const session = pairedSession();
   const resumeHost = vi.fn();
@@ -905,7 +997,8 @@ it("says on a removed computer's page that this phone could not delete its key f
 
 it("finds a setting by a word for what it holds, and says when nothing matches", async () => {
   context.session = pairedSession();
-  await show("manage", { onOpenPage: () => undefined, onOpenUsage: () => undefined });
+  const onOpenPage = vi.fn();
+  await show("manage", { onOpenPage, onOpenUsage: () => undefined });
   const type = async (text: string) => {
     const field = seen("search") as HTMLInputElement;
     await act(async () => {
@@ -921,7 +1014,26 @@ it("finds a setting by a word for what it holds, and says when nothing matches",
   expect(seen("mobile-settings-appearance")).toBeUndefined();
 
   await type("connection health sync");
-  expect(seen(`mobile-host-${laptop.hostId}`)).toBeDefined();
+  expect(seen(`mobile-host-${laptop.hostId}`)?.textContent).toContain("Managed on this computer");
+  await act(async () => seen(`mobile-host-${laptop.hostId}`)?.click());
+  expect(onOpenPage).toHaveBeenLastCalledWith({
+    kind: "computer",
+    hostId: laptop.hostId,
+    section: "connection",
+  });
+
+  for (const [word, destination] of [
+    ["font", { kind: "appearance", only: "text" }],
+    ["keyboard", { kind: "keyboard" }],
+    ["width", { kind: "navigation", showWide: true }],
+    ["battery", { kind: "general", only: "screen" }],
+    ["silence", { kind: "notifications", summary: true }],
+  ] as const) {
+    await type(word);
+    if (word === "font") expect(seen("mobile-settings-appearance")?.textContent).toContain("100%");
+    await act(async () => seen(`mobile-settings-${destination.kind}`)?.click());
+    expect(onOpenPage).toHaveBeenLastCalledWith(destination);
+  }
 
   // The row says which of the page's settings was found.
   await type("dark");
@@ -940,6 +1052,13 @@ it("finds a setting by a word for what it holds, and says when nothing matches",
 
   await type("zzz");
   expect(seen("mobile-settings-search-none")?.textContent).toBe("No settings match.");
+  await show("manage", { page: { kind: "general", only: "screen" } });
+  expect(seen("mobile-general-screen")).toBeDefined();
+  expect(seen("mobile-general-vibration")).toBeUndefined();
+  await show("manage", { page: { kind: "appearance", only: "text" } });
+  expect(seen("mobile-text-size-interface")).toBeDefined();
+  expect(seen("title")?.textContent).toBe("Text size");
+  expect(seen("appearance")).toBeUndefined();
 });
 
 it("says on the first page what each topic is set to", async () => {
@@ -980,19 +1099,70 @@ it("opens each computer's notifications from one page, and says when the phone r
 
   context.permission = "denied";
   await show("manage", { page: { kind: "notifications" }, onOpenPage, focusRefreshKey: 1 });
-  expect(seen("mobile-notifications-allow")).toBeDefined();
+  expect(seen("mobile-notifications-allow")?.textContent).toContain("Allow in device settings");
+  expect(seen(`mobile-notifications-${laptop.hostId}`)?.textContent).toContain("Blocked");
+});
+
+it("diagnoses silent alerts on demand with local hours and only the current pairing's profile", async () => {
+  const session = pairedSession();
+  context.session = session;
+  context.registrations = [{ hostId: laptop.hostId, completion: false }];
+  const transport = session.transportForHost(laptop.hostId);
+  if (!transport) throw new Error("Missing laptop");
+  const filterId = "99999999-9999-4999-8999-999999999999";
+  context.notificationSources = [
+    {
+      transport,
+      label: laptop.label,
+      views: { filters: [{ id: filterId, name: "Morning review" }] },
+    },
+  ];
+  transport.authenticatedFetch.mockResolvedValueOnce(
+    Response.json({
+      status: "available",
+      viewProfiles: {
+        updatedAt: "2026-12-28T12:00:00.000Z",
+        profiles: [
+          {
+            filterId,
+            profile: {
+              completions: "grouped",
+              quietHours: { start: "23:00", end: "07:00", immediateDecisions: true },
+            },
+          },
+        ],
+      },
+    }),
+  );
+  const page = { kind: "notifications" } as const;
+  await show("manage", { page });
+  expect(transport.authenticatedFetch).not.toHaveBeenCalled();
+  await act(async () => seen("mobile-notifications-summary")?.click());
+  expect(seen("mobile-notifications-summary")?.textContent).toContain("Device permission allowed");
+  expect(seen("mobile-focus-edit")?.textContent).toContain("Usual alerts");
+  expect(seen(`mobile-notifications-${laptop.hostId}`)?.textContent).toContain("Off: Completions");
+  const profileId = `mobile-notifications-profile-${laptop.hostId}-${filterId}`;
+  expect(seen(profileId)?.textContent).toContain("Morning review");
+  expect(seen(profileId)?.textContent).toContain("23:00–07:00 (Travel MacBook local time)");
+  expect(seen(profileId)?.textContent).toContain("Decisions can come through");
+  expect(session.transportForHost(studio.hostId)?.authenticatedFetch).not.toHaveBeenCalled();
+  context.notificationSources = [];
+  await show("manage", { page });
+  expect(seen(profileId)).toBeUndefined();
 });
 
 it("offers the demo a look of its own, and nothing a sample cannot do", async () => {
   context.session = demoSession(createOfflineMobileDemo());
   await show("manage", { onOpenPage: () => undefined });
-  for (const id of ["general", "appearance", "threads", "navigation", "keyboard", "about"])
+  for (const id of ["general", "appearance", "threads", "navigation", "about"])
     expect(seen(`mobile-settings-${id}`)).toBeDefined();
   expect(seen("mobile-settings-notifications")).toBeUndefined();
   expect(seen("mobile-settings-privacy")).toBeUndefined();
 
   await show("manage", { page: { kind: "appearance" } });
   expect(context.sampleAppearance).toBe(true);
+  await show("manage", { page: { kind: "keyboard" } });
+  expect(seen("mobile-shortcut-toggle-inspector")).toBeUndefined();
 });
 
 it("keeps the screen on and stops vibrating as the person chooses", async () => {

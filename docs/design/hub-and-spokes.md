@@ -438,15 +438,18 @@ the CLI. The hub depends on that:
   ([decision H13](#decisions)).
 - **Background startup.** The server runs under the person's own account
   without an open window. Startup depends on the platform ([decision H13](#decisions)).
-  - On macOS, `octant hub enable --install-service` enables the same per-user
-    LaunchAgent as `octant server enable`. After a restart the Mac is
-    unavailable until that user signs in.
+  - macOS uses the per-user LaunchAgent that `octant server enable` installs.
+    After a restart the Mac is unavailable until that user signs in.
   - Linux uses a systemd user service with lingering for startup at boot.
   - Windows uses its automatic service for startup at boot.
 
-  Where a boot service needs administrator approval, the CLI runs that step
-  only with `--install-service` (or `--remove-service` to undo it). Otherwise it
-  prints the command for the person to run.
+  Only Linux needs an administrator for this. The hub commands no longer set it
+  up, since nobody can turn the role on (2026-12-14): the person runs
+  `sudo loginctl enable-linger <user>`, which `octant up` prints. On a Linux
+  computer that still is a hub and starts at boot, `octant hub disable` turns
+  the role off and prints the command that ends lingering, and
+  `octant hub disable --remove-service` runs that command too. On macOS and
+  Windows the flag changes nothing.
   - **Secrets at boot.** A platform's login-bound secret store (the macOS
     login keychain, a Linux desktop keyring, Windows Credential Manager) is
     not reliably open before someone logs in. So on every platform the hub
@@ -670,7 +673,9 @@ the CLI. The hub depends on that:
 
 ### Roles
 
-- **Hub.** The person turns it on in a running Octant: Settings › Computers & devices › **Act as hub**, or `octant hub enable`. It needs a running private
+- **Hub.** A computer that already acts as one keeps the role until its person
+  turns it off, and nobody has been able to turn it on since 2026-12-14, when
+  [direct pairing](#direct-computer-links) took its place. It needs a running private
   listener on a Tailscale or LAN address. The hub keeps the roster, shows the
   join code, and may run the wake service and the push sender (each its own
   switch, off by default). The hub is also its own spoke for its own threads,
@@ -835,7 +840,17 @@ otherwise.
     stands by only beside one, unless it failed when last dialled. Octant
     Connect stands by while the computer is online there and may be reached
     through it. Computers on the same path are listed together, and those not
-    connected come last. Resting on a computer dims the lines of the others.
+    connected come last. At rest only the lines in use are drawn, each meeting
+    the middle of its card, and a path none is on says **Standby** or
+    **Offline** at its stop. Pointing at a computer or a stop, or reaching it
+    with the keyboard, draws every line of it and dims the others, and a line
+    under the map says so. All drawn at once, the standby and offline lines
+    shared lanes and could not be followed (2026-12-28). A tap draws them too,
+    until a second tap there or a press elsewhere, since under a finger they
+    showed only while it was down. A tap on the name selects the computer as
+    well, and the lines come and go with its tick; the card's own buttons leave
+    them drawn (2026-12-28). A computer that is removed, or that the search
+    leaves out, dims nothing (2026-12-28).
   - A computer's card names it and says the way it is reached now. Its details
     open on the card: every path with its state, why it is trusted, its
     address, **Review link** and **Disconnect**. A map too narrow for lines
@@ -1550,9 +1565,10 @@ reason words only, never offer text.
   allow", a Code approval, a Work-to-Code promotion, a credential copy, and a
   pull-request merge are each decided only by a person: on the spoke's local
   window or on a device paired with that spoke (maintainer decision, 2026-11-12;
-  not built yet: today on an owner device with a fresh unlock, or, for
-  approvals, on a member the spoke accepted for that); never by the hub
-  principal, a peer, a routine, or an agent;
+  not built yet: today on an owner device with a fresh unlock, though no unlock
+  reaches a merge yet (2026-12-28), or, for approvals, on a member the spoke
+  accepted for that); never by the hub principal, a peer, a routine, or an
+  agent;
 - its own membership: only the spoke joins, and only it, locally or from an
   owner device with a fresh unlock, leaves or changes the hub grant.
 
@@ -1697,7 +1713,7 @@ owner list is not the person there; it keeps its peer or guest grant.
   ends five minutes after it opened, on any owner-list change, and when the
   device is revoked or no longer listed. Opening a session, adding or removing
   an owner, confirming a member, leaving the hub, an owner join code, Full
-  access, merge, and a sign-in copy are the own-unlock class and are refused
+  access, and a sign-in copy are the own-unlock class and are refused
   with `own-unlock-required` when only a session is presented. Reading private
   runtime approval facts and each approval
   answer ride the session by default; a setting asks for an unlock per answer
@@ -1784,10 +1800,10 @@ owner list is not the person there; it keeps its peer or guest grant.
 - **What it allows,** on a host that honors owners: listener, pairing, and
   device administration (approving joins, revoking devices); setting provider
   keys and adding MCP servers with secrets; remembering Full access or an
-  "always allow"; a Terminal Browser grant; the confirmed pull-request merge;
-  changing that host's hub and peer grants; and copying sign-ins
-  ([Shared sign-ins](#shared-sign-ins)). Each use is journaled on the host
-  with the device and `owner-unlock`.
+  "always allow"; a Terminal Browser grant; changing that host's hub and peer
+  grants; and copying sign-ins ([Shared sign-ins](#shared-sign-ins)). It allows
+  no pull-request merge yet (2026-12-28; below). Each use is journaled on the
+  host with the device and `owner-unlock`.
 - **Threads, the Browser, and terminals.** Raising a thread to Full access or
   starting one there, navigating and typing in the host's agent Browser,
   writing to a thread terminal, and answering a profile's site approvals are
@@ -1811,12 +1827,14 @@ owner list is not the person there; it keeps its peer or guest grant.
   built yet: no device answers a profile's site approval, and no paired device
   takes the Browser page over from the agent or hands it back.
 - **Before a paired client's merge.** A paired client's merge needs no owner
-  unlock when the host's own person paired the device (maintainer decision,
-  2026-11-12). A host may still ask the merge of a phone or web client the
-  hub's roster introduced for an owner unlock, under a switch its window sets,
-  off by default; the owner device answers a challenge this host's owner route
-  issued for the merge route's own path and body, and the merge carries the
-  proof. The rule and its rationale are in
+  unlock when the host's own person paired the device at Full access
+  (maintainer decision, 2026-11-12) or the host honors it as its person
+  (above). No other device can merge yet, with an unlock or without one, so the
+  switch a host's window sets for the devices the hub's roster introduced, off
+  by default, changes nothing for now (2026-12-28). The ask behind it is built:
+  the owner device answers a challenge this host's owner route issued for the
+  merge route's own path and body, and the merge carries the proof. The rule
+  and its rationale are in
   [Architecture: pull-request merge](pull-requests.md#git-and-pull-requests).
 - **What it never allows.** An unlock answers one person's direct action in a
   client. An agent, a routine, the hub principal, a standby, and a peer
@@ -2003,7 +2021,7 @@ from any device they still have.
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Add a new phone or laptop                                   | Scan the hub's QR code or type its code over the private network. With Confirm new members on, compare the short code and confirm in a spoke's window or on an owner device                                                                                                                       |
 | Approve an agent's risky step                               | Answer it in the spoke's own window, or on a member that spoke lets answer approvals (a guest phone, by default)                                                                                                                                                                                  |
-| Turn on Full access, merge, copy a sign-in, or add an owner | Full access and merge: in the host's own window or on a device the host's own person paired with it; a device the host knows only through the roster needs an owner device's own fresh unlock. A sign-in copy or a new owner: the host's own window, or an owner device with its own fresh unlock |
+| Turn on Full access, merge, copy a sign-in, or add an owner | Full access and merge: in the host's own window or on a device its person paired at Full access; one known only through the roster needs an owner's own fresh unlock for Full access and cannot merge yet. A sign-in copy or a new owner: that window, or an owner device by its own fresh unlock |
 | Lose the phone                                              | On a laptop's window, or another owner device: Remove the phone. Confirm and administer from the laptop's window until a new phone joins; mark the new phone as owner there                                                                                                                       |
 | Lose a laptop                                               | Remove it from the hub (from a window on the hub, an owner device, or the hub's shell). Every spoke drops what it held for that laptop at the next roster; revoke anything left from each spoke                                                                                                   |
 | Lose every owner device                                     | Sit at any spoke and use its window. For a headless hub, reach it over SSH on the private network and run `octant hub join-code --owner`; the device that joins with that code is the hub's new owner                                                                                             |
@@ -2668,7 +2686,7 @@ computer does not answer this yet."`.
 
 ### Moving a personal conversation
 
-The active local Chat, Work or Code pane offers **Move to another computer…**
+The active local thread offers **Move to another computer…**
 in its header menu. This opens the thread's Environment with its folder row
 open and hands the move's controls the keyboard. The picker lists the person's
 computers with an explicit direct
@@ -2679,6 +2697,40 @@ grant. A peer without support or permission receives no conversation.
 For a local thread in front, **Move thread to another computer…** in the
 command palette does the same. Asked for again, the row stays open. Picking
 this command cannot confirm a move.
+
+The sender resolves the [thread ID](journal-and-replay.md#thread-snapshots)
+once and checks the current binding before reviewing or sending. A missing
+or ambiguous source, a Tools off restriction or a missing handler for the
+binding stops the move. A saved receipt cannot change which resources move.
+
+**Ask in the thread.** In the active local thread, a direct request such as
+`Please continue on @"Office Mac"` or
+`Hi need to reboot this mac, please move this thread to @"Office Mac" and continue`
+opens the same review. A phone that can [move the thread](#moving-from-a-phone)
+opens its move sheet. The composer handles these requests before sending,
+steering, queuing or saving a message for later. Opening a review needs no
+model on the source and never stops a turn. Keep the draft available while
+the person reviews, corrects a name or waits for work to finish.
+
+After `move this thread to @` or `continue on @`, offer computers from the
+thread's move picker. Check the current grant again on submission. Match one
+complete name ignoring case, quote names with spaces and distinguish duplicate
+names in the picker. An existing computer mention with a Project must match
+that Project. A missing or ambiguous destination needs the person's attention.
+Never choose a near match. Other prompts, including ordinary
+[helper mentions](thread-view.md#choosing-a-subagent-model-in-a-prompt),
+keep their usual meaning.
+
+Only an explicit request to continue preselects **Continue with one message**
+for an eligible destination. Offer the editable text **Continue from where
+you left off.** Keep the choice through Project selection for that computer.
+Going back to the picker clears it. The person reviews the message, model and possible
+charge, and may turn continuation off. If the direct connection is missing,
+require it before **Move and continue** or let the person choose to pause.
+An ineligible move still pauses. No part of the move request is a message to
+the destination. The [agent's suggestion](thread-lifecycle.md#suggesting-a-move)
+needs the same review.
+
 On a received thread, label the original computer **Move back** only
 when it is eligible in the reverse direction. Verify the active receipt for
 this exact thread and apply the full preview, permission and ownership
@@ -2937,11 +2989,16 @@ the other computer. Never merge the copies or overwrite either checkout.
 See [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
 
 **Prepare to shut down** in the desktop command palette and computer
-settings lets the person select idle local Chat, Work and Code threads and review
-the moves together. The threads stand in groups under their mode's name, drawn
-as the 15px/600 section heading so the groups part clearly below the
-description (in the 12px meta ink the name read weaker than the sentence above
-it). Show live turns, waiting questions, agents and terminals.
+settings lets the person select idle local threads and review the moves
+together. **Threads on this computer** uses the same authorized local threads
+as Home. A saved filter cannot narrow it. If two older histories share an ID,
+show both and explain why neither can move. A selection never follows an ID
+to another history during review. Tools off threads stay local.
+Show the Project beside the title when available, including in the row's
+accessible labels. Show live
+turns, waiting questions, agents and terminals first, then idle threads. Within each set,
+show the most recent activity first. Keep rows in place while the dialog
+is open so that live updates do not move choices under the pointer.
 Let the person wait until a row becomes idle, leave it on this computer or
 open its own Project to use the normal Stop and approval controls. While
 nothing is selected, Close is the dialog's only button and a line under the
@@ -4036,9 +4093,9 @@ this is how it looks.
     to** control: a compact menu button with the destination's glyph, name,
     and state chip, listing every member with its own chip (eligible ones
     first, ineligible ones disabled with their reason).
-  - **Rows.** One 44px row per thread in the list's order (running and waiting
-    threads first, then newest activity): the mode glyph, the title (truncating
-    first), the Project in meta ink, the size in tabular figures, and the row's
+  - **Rows.** One 44px row per thread, with running and waiting threads
+    first, then newest activity. Show the title (truncating first), the
+    Project in meta ink, the size in tabular figures, and the row's
     choice as a trailing menu button showing its current word (Move, After this
     turn, Stop and move, Hand over, Leave here). Its menu lists the row's own
     choices, then **Move to** each other member that can take the thread ("Move
@@ -4570,15 +4627,14 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   watching that endpoint without a permanent authority mismatch (including
   across rotated endpoint ids; recoverable pauses such as a temporarily disabled
   provider keep the barrier so re-enabling cannot overflow its pending list) has
-  finished with — initial baseline, claimed for a run, dropped by a
-  missed-run policy, or, while that routine watches, covered by its read and
-  left out of its events — and never for deliveries still pending or arriving while
+  finished with — initial baseline, claimed for a run, or, while that routine
+  watches, covered by its read and left out of its events — and never for deliveries still pending or arriving while
   busy. Subsequent committed polls reconcile completed ids idempotently from
   each routine's durable checkpoint so a failed state write, restart, or
   run-first claim recovery never strands unread slots. A routine starts at most
   one run a look, so each new-claim look frees at most one of those 20 places
   (zero when another routine on the same endpoint still needs that delivery;
-  while initial baselining, missed-run drops, and retry reconciliation free
+  while initial baselining and retry reconciliation free
   every already-finished place together), and a burst waits on the hub rather
   than overflow a busy routine. A spoke whose
   person paused remote access answers paused, and the hub keeps its
@@ -4719,7 +4775,9 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   The routine's detail lists the endpoint's log, a rotated endpoint's
   entries under the ids it replaced included, and opens one delivery, with
   the prompt its run received when it started one of the routine's runs, cut
-  at 64 KiB. The route reads for the host's own person only, at a local
+  at 64 KiB. Each listed delivery says what came of it for that routine, judged
+  from these copies, one at a time so a full log never holds up the host's
+  windows (2026-12-29). The route reads for the host's own person only, at a local
   window or a device they paired, as the source's configuration does
   ([Routines](routines.md#routines-and-the-automation-center)).
 - **A payload never changes authority.** The routine's own task, Project,
@@ -5283,7 +5341,7 @@ choice to the design, the design's recommendation was taken.
 | H14 | Does a host fetch its own Tailscale certificate for the web app?                                                | Yes, on the hub and on each spoke a browser reaches directly, through the local Tailscale daemon, off until the person turns it on after the certificate-transparency note                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | H15 | How does a browser guest reach a spoke?                                                                         | Directly: each spoke serves its own web app at its own Tailscale name, and the hub's web app links to it, so the hub never sees spoke traffic                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | H16 | Do spokes honor owner devices by default?                                                                       | Yes: ticked at join, clearly labeled, and untickable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy and owner changes need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access and merge need their own unlock and approval answers ride the session; thread moving retired 2026-12-11)                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| H17 | How long does one unlock last?                                                                                  | One Face ID, Touch ID, passcode, or passkey check covers five minutes of the hub's owner administration; credential copy and owner changes need their own. A device paired with a host needs no unlock there for Full access, merge or approval answers (maintainer decision, 2026-11-12; built; an owner device on a host that lists it acts as the person with no unlock, decision H38; for one the person requires an unlock of, Full access needs its own unlock, approval answers ride the session and no merge is possible yet, 2026-12-28; thread moving retired 2026-12-11)                                                                                                                                                                                                                                                                                                                                                                                                  |
 | H19 | Which thread moves are in scope?                                                                                | Planned moves and person-enabled checkpoints to one chosen computer. No other background replication. Historical cross-member moves remain retired.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | H20 | What authorizes a move on the destination?                                                                      | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | H21 | What happens to the source's copy?                                                                              | Retired 2026-12-11 alongside H19                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |

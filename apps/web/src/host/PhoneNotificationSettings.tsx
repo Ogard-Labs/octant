@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import {
   describePushTestResult,
   pushFailureAdvice,
@@ -26,18 +26,15 @@ export interface PhoneNotificationSettingsProps {
   /** Local desktop host bridge for managing how this computer sends to phones. */
   readonly hub?: HubAdministrationBridge | undefined;
   readonly focusedSetting?: string | undefined;
-  /**
-   * Opens the hub's own Push sender. It stays with the hub it belongs to;
-   * people look for it here, so this section names it in one row.
-   */
-  readonly onOpenPushSender?: () => void;
+  /** Says whether "Send to paired phones" stands: not before it is read, nor where that failed. */
+  readonly onRowShownChange?: (shown: boolean) => void;
 }
 
 const PHONE_NOTIFICATIONS_FACT =
-  "When a thread or automation finishes, fails or needs you. Each phone turns them on for itself.";
+  "Tells your phone when a thread or automation finishes, fails or needs you.";
 
 const PHONE_NOTIFICATIONS_MORE =
-  "Every label is checked for secrets on this computer before it leaves.";
+  "Each phone turns notifications on for itself. Every text is checked for secrets on this computer before it is sent.";
 
 /** What each way out means for the person's words, beside the choice between them. */
 const ROUTE_COPY = {
@@ -46,7 +43,7 @@ const ROUTE_COPY = {
     more: "The service holds the app's Apple and Google keys. It sees which phone a notification goes to and when, and the status and counts on a lock screen card. It sees names on the card only while that phone has Show thread names on.",
   },
   "own-key": {
-    fact: "Straight from this computer to Apple and Google.",
+    fact: "Notifications go straight from this computer to Apple and Google.",
     more: "For an app you built and signed yourself: Apple and Google take keys only from the app's own developer. They can read the text.",
   },
 } as const;
@@ -99,10 +96,31 @@ function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
-// The sender switch and credentials say nothing about the audience. Older
-// hosts omit readiness, and a missing receiver list is different from zero.
-function audienceSummary(readiness: unknown): string {
-  const unavailable = "Phone audience unavailable.";
+type PushSenderKeys = Pick<PushSenderView, "enabled" | "route" | "ios" | "android">;
+
+/**
+ * Why no notification leaves this computer now; undefined while one can. It
+ * speaks of this computer, since a computer that sends for it may still send.
+ */
+function sendsNothing(sender: PushSenderKeys): string | undefined {
+  if (!sender.enabled) return "This computer sends nothing while Send to paired phones is off.";
+  return sender.route === "service" || sender.ios || sender.android
+    ? undefined
+    : "This computer sends nothing until you add an Apple push key or a Google service account.";
+}
+
+/** The phones it can send to: with one key of the person's own, only that key's. */
+function reachedPhones(sender: PushSenderKeys): string {
+  if (sender.route === "service" || sender.ios === sender.android) return "phone";
+  return sender.ios ? "iPhone" : "Android phone";
+}
+
+// Who receives them is said only while this computer can send; the counts of
+// phones set up to receive them stand either way. Older hosts omit readiness,
+// and a missing receiver list is different from zero.
+function audienceSummary(readiness: unknown, sender: PushSenderKeys): string {
+  const silent = sendsNothing(sender);
+  const unavailable = silent ?? "Octant cannot tell which phones get them right now.";
   const mode = field(readiness, "audience");
   const required = field(readiness, "pilotRequired");
   const size = field(readiness, "pilotSize");
@@ -111,18 +129,18 @@ function audienceSummary(readiness: unknown): string {
   let audience: string;
   switch (mode) {
     case "off":
-      audience = "Phone audience off.";
+      audience = "Octant sends to no phones right now.";
       break;
     case "invalid":
-      audience = "Invalid phone audience. Delivery blocked.";
+      audience = "The list of phones to send to is not valid, so nothing is sent.";
       break;
     case "on":
       if (required) return unavailable;
-      audience = "Phone audience unrestricted.";
+      audience = silent ?? `Every ${reachedPhones(sender)} you pair can get them.`;
       break;
     case "pilot":
       if (!required || !isCount(size) || size === 0) return unavailable;
-      audience = `Trial group of ${size} ${size === 1 ? "phone" : "phones"}.`;
+      audience = silent ?? `Trial group of ${size} ${size === 1 ? "phone" : "phones"}.`;
       break;
     default:
       return unavailable;
@@ -132,26 +150,24 @@ function audienceSummary(readiness: unknown): string {
   // host's own term). A trial group's audience and an unrestricted one already
   // say it, so only an audience that is off or invalid adds the sentence.
   const guard =
-    mode === "pilot" || mode === "on"
+    mode === "pilot" || mode === "on" || !required
       ? undefined
-      : required
-        ? "A trial group is required."
-        : "No trial group is required.";
+      : "Only a trial group of phones may get them.";
   const lead = guard === undefined ? audience : `${audience} ${guard}`;
   const registrations = field(readiness, "registrations");
   const ios = field(registrations, "ios");
   const android = field(registrations, "android");
   const failed = field(registrations, "lastFailed");
   if (!isCount(ios) || !isCount(android) || !isCount(failed) || failed > ios + android) {
-    return `${lead} Registration counts unavailable.`;
+    return `${lead} How many are set up to receive them is not known.`;
   }
   const total = ios + android;
   if ((mode === "off" || mode === "invalid") && total !== 0) return unavailable;
   if (isCount(size) && total > size) return unavailable;
-  const summary = `${lead} Registered in this audience · ${ios} iOS · ${android} Android.`;
+  const summary = `${lead} Set up to receive them: ${ios} iOS, ${android} Android.`;
   if (total === 0) return summary;
-  if (failed === 0) return `${summary} No failures recorded on the latest attempts.`;
-  return `${summary} Last delivery failed on ${failed} ${failed === 1 ? "phone" : "phones"}.`;
+  if (failed === 0) return `${summary} None failed at the last try.`;
+  return `${summary} The last try failed on ${failed} ${failed === 1 ? "phone" : "phones"}.`;
 }
 
 function readPushSenderStatus(body: unknown): PushSenderView | undefined {
@@ -170,16 +186,19 @@ function readPushSenderStatus(body: unknown): PushSenderView | undefined {
   }
   const service = field(pushSender, "service");
   const builtIn = field(pushSender, "builtInService");
-  return {
+  const sender = {
     enabled,
     // A host from before there was a choice sends with its own keys.
     route: field(pushSender, "route") === "service" ? "service" : "own-key",
+    ios: ios === "stored",
+    android: android === "stored",
+  } as const;
+  return {
+    ...sender,
     otherService: typeof service === "string" && service !== builtIn ? service : undefined,
     builtInService: typeof builtIn === "string" ? builtIn : undefined,
     development: environment === "development",
-    ios: ios === "stored",
-    android: android === "stored",
-    audienceSummary: audienceSummary(field(body, "readiness")),
+    audienceSummary: audienceSummary(field(body, "readiness"), sender),
   };
 }
 
@@ -261,6 +280,13 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const { onRowShownChange } = props;
+  const rowShown = hub !== undefined && status !== undefined && !loadFailed;
+  useLayoutEffect(() => {
+    onRowShownChange?.(rowShown);
+    return () => onRowShownChange?.(false);
+  }, [onRowShownChange, rowShown]);
 
   async function act(
     operation: HubAdministrationOperation,
@@ -404,29 +430,14 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     await refresh();
   };
 
-  const { onOpenPushSender } = props;
-  const pushSenderRow =
-    onOpenPushSender === undefined ? null : (
-      <SettingRow
-        description="A hub can send its other computers' notifications with this one's keys."
-        label="Push for other computers"
-        scope="host"
-        settingId="notifications-push-sender"
-      >
-        <OctantButton onClick={onOpenPushSender} size="sm" type="button" variant="secondary">
-          Open Computers & devices
-        </OctantButton>
-      </SettingRow>
-    );
-
   if (hub === undefined) {
     return (
       <SettingsSection title="Phone notifications">
         <div className="setgroup">
           <SettingsState kind="empty">
-            Phones and push keys are set up on the computer running Octant.
+            To set up phone notifications, open this page in the Octant app on the computer that
+            runs your threads.
           </SettingsState>
-          {pushSenderRow}
         </div>
       </SettingsSection>
     );
@@ -441,7 +452,6 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             ? "Phone notification settings could not be read from this computer."
             : "Reading phone notification settings…"}
         </SettingsState>
-        {pushSenderRow}
       </div>
     );
   } else {
@@ -594,7 +604,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           <SettingRow
             description={
               usesBuiltIn
-                ? `${PHONE_NOTIFICATIONS_FACT} They go through ${new URL(status.builtInService).host}, which can't read the text.`
+                ? `${PHONE_NOTIFICATIONS_FACT} Notifications go through ${new URL(status.builtInService).host}, which can't read the text.`
                 : PHONE_NOTIFICATIONS_FACT
             }
             more={
@@ -628,7 +638,6 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
               {waysOut}
             </SettingsFold>
           )}
-          {pushSenderRow}
           {/* Who receives them is the group's last row in the shared notice,
               as Automation notifications ends its group: a grey box under the
               group was a second notice look on the page. */}

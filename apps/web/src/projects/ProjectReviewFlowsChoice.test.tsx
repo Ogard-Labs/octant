@@ -6,12 +6,12 @@ import { ProjectReviewFlowsChoice } from "./ProjectReviewFlowsChoice";
 
 const choice = () => screen.getByRole("combobox", { name: "Review flows for this Project" });
 
-describe("a Code Project's Review flows choice", () => {
+describe("a checkout Project's Review flows choice", () => {
   it("uses Settings until the person turns it off, and saves Off", async () => {
     const onChange = vi.fn(async () => true);
     render(<ProjectReviewFlowsChoice off={false} onChange={onChange} />);
     expect(screen.getByRole("group", { name: "Review flows" })).toHaveTextContent(
-      "Off sends this Project's threads no review flows.",
+      "Settings says which threads use review flows. Choose Off to leave this Project out.",
     );
     expect(choice()).toHaveTextContent("Use Settings");
 
@@ -39,7 +39,9 @@ describe("a Code Project's Review flows choice", () => {
     expect(await within(row).findByRole("alert")).toHaveTextContent(
       "This choice could not be saved.",
     );
-    expect(row).toHaveTextContent("Off sends this Project's threads no review flows.");
+    expect(row).toHaveTextContent(
+      "Settings says which threads use review flows. Choose Off to leave this Project out.",
+    );
     expect(choice()).toBeEnabled();
   });
 

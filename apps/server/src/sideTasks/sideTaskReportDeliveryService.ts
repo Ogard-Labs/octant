@@ -1,3 +1,5 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isThreadStream } from "@octant/contracts/thread-route";
 /**
  * The host's delivery of owed side-task reports into their offering thread.
  * A turn that ends in a side-task child owes its parent a journaled turn
@@ -16,7 +18,7 @@ import {
   decodeContextCompactionFailed,
   decodeSideTaskReportOwed,
   decodeThreadRetentionThreadPurged,
-  decodeWorkTurnUpdated,
+  decodeFolderTurnUpdated,
   MAX_SIDE_TASK_REPORT_DELIVERY_BATCH_SIZE,
   THREAD_RETENTION_EVENT_NAMES,
   THREAD_SIDE_TASK_REPORT_EVENT_NAMES,
@@ -37,9 +39,9 @@ export interface OwedSideTaskReport {
 }
 
 export interface SideTaskReportDeliveryPorts {
-  readonly chat: SideTaskReportDeliveryModePort;
-  readonly work: SideTaskReportDeliveryModePort;
-  readonly code: SideTaskReportDeliveryModePort;
+  readonly [THREAD_ROUTE.text]: SideTaskReportDeliveryModePort;
+  readonly [THREAD_ROUTE.folder]: SideTaskReportDeliveryModePort;
+  readonly [THREAD_ROUTE.checkout]: SideTaskReportDeliveryModePort;
 }
 
 export type SideTaskReportDeliveryTimerHandle = unknown;
@@ -86,12 +88,12 @@ const portFor = (
   mode: SideTaskReportOwed["parentMode"],
 ): SideTaskReportDeliveryModePort => {
   switch (mode) {
-    case "chat":
-      return ports.chat;
-    case "work":
-      return ports.work;
-    case "code":
-      return ports.code;
+    case THREAD_ROUTE.text:
+      return ports[THREAD_ROUTE.text];
+    case THREAD_ROUTE.folder:
+      return ports[THREAD_ROUTE.folder];
+    case THREAD_ROUTE.checkout:
+      return ports[THREAD_ROUTE.checkout];
   }
 };
 
@@ -162,7 +164,7 @@ export class SideTaskReportDeliveryService {
       }
       return;
     }
-    if (event.eventName === "chat.deleted@1") {
+    if (event.eventName === "thread.text.deleted@1") {
       this.#refuseDeletedChild(event.aggregateId);
     }
     this.#watchParent(event);
@@ -170,10 +172,10 @@ export class SideTaskReportDeliveryService {
 
   /**
    * A deferred delivery re-fires when its parent thread's aggregate commits —
-   * the active turn settling is exactly such a commit. Code turns journal on
+   * the active turn settling is exactly such a commit. Checkout turns journal on
    * their own `code-operation` aggregates, so their frames name the thread
    * for the same wake, and a compaction that held the parent's turns ends on
-   * the thread's context ledger, which names it as the subject. A Work turn
+   * the thread's context ledger, which names it as the subject. A folder turn
    * journals on its own `work-turn` aggregate; only its end can free the
    * parent, so what it streams on the way is passed by.
    */
@@ -357,10 +359,10 @@ export class SideTaskReportDeliveryService {
 /**
  * The parent threads a committed event may have freed to take a delivery turn.
  * A deferred delivery re-fires when its parent thread's aggregate commits —
- * the active turn settling is exactly such a commit. Code turns journal on
+ * the active turn settling is exactly such a commit. Checkout turns journal on
  * their own `code-operation` aggregates, so their frames name the thread
  * for the same wake, and a compaction that held the parent's turns ends on
- * the thread's context ledger, which names it as the subject. A Work turn
+ * the thread's context ledger, which names it as the subject. A folder turn
  * journals on its own `work-turn` aggregate; only its end can free the
  * parent, so what it streams on the way is passed by.
  */
@@ -369,8 +371,8 @@ export function parentThreadsACommitMayFree(
   onError?: (message: string, error: unknown) => void,
 ): ReadonlyArray<string> {
   if (
-    event.aggregateType === "code-operation" &&
-    event.eventName === "code.operation-event-recorded@1"
+    event.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
+    event.eventName === "thread.checkout.operation-event-recorded@1"
   ) {
     try {
       return [String(decodeCodeOperationEventFrame(event.payload).threadId)];
@@ -379,12 +381,15 @@ export function parentThreadsACommitMayFree(
       return [];
     }
   }
-  if (event.aggregateType === "work-turn" && event.eventName === "work.turn-updated@1") {
+  if (
+    event.aggregateType === THREAD_PROTOCOL.folderTurn &&
+    event.eventName === "thread.folder.turn-updated@1"
+  ) {
     try {
-      const turn = decodeWorkTurnUpdated(event.payload);
+      const turn = decodeFolderTurnUpdated(event.payload);
       return turn.status === "running" ? [] : [String(turn.threadId)];
     } catch (error) {
-      onError?.("Delivery could not decode a Work turn.", error);
+      onError?.("Delivery could not decode a folder turn.", error);
       return [];
     }
   }
@@ -399,19 +404,13 @@ export function parentThreadsACommitMayFree(
           ? decodeContextCompactionCompleted(event.payload).receipt.subject
           : decodeContextCompactionFailed(event.payload).subject;
       const kind = String(subject.aggregateType);
-      return kind === "chat-thread" || kind === "work-thread" || kind === "code-thread"
-        ? [String(subject.aggregateId)]
-        : [];
+      return isThreadStream(kind) ? [String(subject.aggregateId)] : [];
     } catch (error) {
       onError?.("Delivery could not decode a compaction.", error);
       return [];
     }
   }
-  if (
-    event.aggregateType === "chat-thread" ||
-    event.aggregateType === "work-thread" ||
-    event.aggregateType === "code-thread"
-  ) {
+  if (isThreadStream(event.aggregateType)) {
     return [event.aggregateId];
   }
   return [];

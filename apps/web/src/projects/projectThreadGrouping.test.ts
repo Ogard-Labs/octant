@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   groupThreadsByCheckout,
   groupThreadsByProject,
@@ -8,7 +8,7 @@ import {
   threadsInProject,
 } from "./projectThreadGrouping";
 
-const threads: ReadonlyArray<ChatThreadNavigationItem> = [
+const threads: ReadonlyArray<ThreadNavigationItem> = [
   { projectId: "project-a", threadId: "thread-a", title: "Planning" },
   { projectId: "project-gone", threadId: "thread-gone", title: "Orphaned" },
   { threadId: "thread-rootless", title: "Loose chat" },

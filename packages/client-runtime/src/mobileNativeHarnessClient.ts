@@ -26,7 +26,7 @@ export async function loadMobileNativeHarnessSession(input: {
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     ...(input.signal === undefined ? {} : { signal: input.signal }),
   });
-  if (!response.ok) throw new Error("The child requests could not be refreshed.");
+  if (!response.ok) throw new Error("The requests from agents could not be refreshed.");
   const body = (await response.json()) as { view?: unknown };
   return body.view === null || body.view === undefined
     ? null

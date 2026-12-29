@@ -344,7 +344,7 @@ describe("Project restart recovery", () => {
     applyMigrations(seeded, MIGRATIONS, () => now);
     const insert = seeded.prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version,
+        event_id, stream, aggregate_id, aggregate_version,
         event_name, event_version, correlation_id, causation_id,
         actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -393,7 +393,7 @@ describe("Project restart recovery", () => {
     seeded
       .prepare(`
         INSERT INTO event_journal (
-          event_id, aggregate_type, aggregate_id, aggregate_version,
+          event_id, stream, aggregate_id, aggregate_version,
           event_name, event_version, correlation_id, causation_id,
           actor_kind, actor_id, occurred_at, payload_json
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -475,6 +475,7 @@ describe("Project restart recovery", () => {
       { projection_name: "theme", reason: "unknown-event-name" },
       { projection_name: "thread-checkpoint", reason: "unknown-event-name" },
       { projection_name: "thread-external-content-taint", reason: "unknown-event-name" },
+      { projection_name: "thread-folder-snapshots", reason: "unknown-event-name" },
       { projection_name: "thread-folders", reason: "unknown-event-name" },
       { projection_name: "thread-message-queue", reason: "unknown-event-name" },
       { projection_name: "thread-native-setup", reason: "unknown-event-name" },

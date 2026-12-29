@@ -109,18 +109,18 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
   const name = display.enabled ? "this provider" : props.displayName;
   const source =
     reference !== null && !editing ? stores.find((entry) => entry.kind === reference.store) : store;
-  const storeLabel = display.enabled ? "1Password" : (source?.label ?? "the secret store");
+  const storeLabel = display.enabled ? "1Password" : (source?.label ?? "the password manager");
 
   return (
     <section
-      aria-label={`Key from a secret store for ${name}`}
+      aria-label={`Key from a password manager for ${name}`}
       className="provider-details__section provider-api-keys provider-linked-key"
     >
       <div>
-        <h4 className="oct-section-label">Key from a secret store</h4>
+        <h4 className="oct-section-label">Key from a password manager</h4>
         <p className="oct-row-detail">
-          Instead of storing a key, point this provider at an item in a store you have linked.
-          Octant fetches the key each time it is used and never keeps it.
+          Instead of storing a key, point this provider at an item in a password manager you have
+          linked. Octant fetches the key each time it is used and never keeps it.
         </p>
       </div>
       {reference !== null && !editing ? (

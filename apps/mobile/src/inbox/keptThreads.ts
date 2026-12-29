@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   sortMobileInboxRows,
   type MobileInboxRow,
@@ -45,7 +46,11 @@ interface KeptHost {
 const VERSION = 1;
 /** Enough to find the thread a message is for; the newest come first. */
 export const KEPT_ROWS = 500;
-const MODES: ReadonlySet<unknown> = new Set(["chat", "work", "code"]);
+const MODES: ReadonlySet<unknown> = new Set([
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+]);
 
 /**
  * What of a row outlives the app. A turn shown working, an ask shown waiting or a

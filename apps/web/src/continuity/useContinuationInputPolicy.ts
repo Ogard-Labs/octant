@@ -1,9 +1,10 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useState } from "react";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 
 /** One explicit next-turn choice, scoped to the same endpoint and task as the unsent draft. */
 export function useContinuationInputPolicy(
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   threadId: string,
   serverUrl?: string,
 ) {

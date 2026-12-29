@@ -20,7 +20,7 @@ import {
  * own text, so the draft stays plain text and the host never sees a quote
  * type; the text is what is sent.
  *
- * Only a quote Octant wrote shows as a chip: one added by Add to chat (or a
+ * Only a quote Octant wrote shows as a chip: one added by Add to thread (or a
  * terminal or editor selection), a note saved from the chip, or one copied out
  * of a composer and pasted with Octant's clipboard mark. Text that merely has
  * a quote's shape (an agent's reply pasted in, say) stays plain, visible text,

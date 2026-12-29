@@ -1465,7 +1465,7 @@ export type ForgeShellChangeAllowedBy = "agents-may-merge" | "full-access" | "ru
 /**
  * Who allowed a change that ran, for its record. At Full access a Code
  * thread's merge or auto-merge ran because the Project's Agents may merge
- * switch was on; any other change there, and a Work thread's merge (a Work
+ * switch was on; any other change there, and a folder thread's merge (a Work
  * thread has no such switch), ran on Full access. Below Full access the
  * runtime asked its own reviewer or the person, and the tool call's approval
  * events say which, so the call is named. A command refused, or one past a
@@ -1476,8 +1476,8 @@ export function forgeShellChangeAllowedBy(input: {
   readonly outcome: "refused" | "ran" | "seen-after-start";
   readonly fullAccess: boolean;
   readonly hardLine?: ForgeShellHardLine | undefined;
-  /** Whether the thread is a Code thread, whose Project has the Agents may merge switch. */
-  readonly codeThread?: boolean | undefined;
+  /** Whether the thread is a checkout thread, whose Project has the Agents may merge switch. */
+  readonly checkoutThread?: boolean | undefined;
   /** The runtime's tool call, below Full access. */
   readonly toolCallId?: string | undefined;
 }): { readonly allowedBy?: ForgeShellChangeAllowedBy; readonly toolCallId?: string } {
@@ -1491,7 +1491,9 @@ export function forgeShellChangeAllowedBy(input: {
       : { allowedBy: "runtime-ask", toolCallId };
   }
   const merges = input.changes.some((change) => change.kind === "merge");
-  return { allowedBy: merges && input.codeThread === true ? "agents-may-merge" : "full-access" };
+  return {
+    allowedBy: merges && input.checkoutThread === true ? "agents-may-merge" : "full-access",
+  };
 }
 
 /** What the agent is told when Octant refuses a connector tool's merge; it names the path that asks the person. */

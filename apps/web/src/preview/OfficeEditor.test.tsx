@@ -9,13 +9,13 @@ import { FileDisplayMaskContext } from "../privacy/displayMask";
 import { useRef, type ReactNode } from "react";
 import {
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeCodeRelativePath,
-  decodeWorkThread,
-  decodeWorkTurnState,
+  decodeThreadWithFolderGrant,
+  decodeFolderTurnState,
 } from "@octant/contracts";
-import { workTurnCapabilityFacts } from "@octant/domain";
-import { WorkThreadWorkspace } from "../work/WorkThreadWorkspace";
+import { folderTurnCapabilityFacts } from "@octant/domain";
+import { FolderWorkspace } from "../folder/FolderWorkspace";
 import {
   DocumentComposerProvider,
   DocumentPaneActive,
@@ -37,17 +37,19 @@ const saved = {
   fileKey: "3".repeat(64),
 };
 const word = buildManifest({ kind: "document", displayName: "Review.docx", bounds: { blocks: 2 } });
-const paragraphs = ["Draft", "Notes"].map((text, index) =>
-  buildChunk({
-    kind: "document",
-    sequence: index,
-    descriptor: { kind: "document", blockIndex: index },
-    payload: { kind: "document", text },
-    isFinal: index === 1,
-  }),
-);
+const wordChunks = (lines: readonly string[]) =>
+  lines.map((text, index) =>
+    buildChunk({
+      kind: "document",
+      sequence: index,
+      descriptor: { kind: "document", blockIndex: index },
+      payload: { kind: "document", text },
+      isFinal: index === lines.length - 1,
+    }),
+  );
+const paragraphs = wordChunks(["Draft", "Notes"]);
 
-const threadId = decodeCodeThreadId("10000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("10000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000002");
 const inBothModes = it.each(["work", "code"] as const);
 function forMode(mode: "work" | "code", manifest: PreviewManifest): PreviewManifest {
@@ -55,7 +57,7 @@ function forMode(mode: "work" | "code", manifest: PreviewManifest): PreviewManif
     ? manifest
     : {
         ...manifest,
-        target: { ...manifest.target, boundCodeThreadId: threadId },
+        target: { ...manifest.target, checkoutThreadId: threadId },
       };
 }
 
@@ -76,7 +78,7 @@ function fixture(
     text,
   };
   const subject = {
-    ...(target.boundCodeThreadId
+    ...(target.checkoutThreadId
       ? { mode: "code" as const, checkoutId }
       : { mode: "work" as const }),
     projectId: target.projectId,
@@ -148,6 +150,8 @@ function fixture(
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
+/** Gone once no save can follow; what the person can still do stands in its place. */
+const save = () => screen.queryByRole("button", { name: /^Sav(e|ing…)$/ });
 const edit = () => screen.findByRole("textbox", { name: "Proposed change" });
 
 inBothModes("edits the selected paragraph and refreshes the %s preview", async (mode) => {
@@ -197,12 +201,11 @@ it("retains the proposal beside current text after a conflict and never overwrit
   expect(await screen.findByRole("region", { name: "Current file" })).toHaveTextContent(
     "Changed elsewhere",
   );
-  expect(screen.getByText(/Copy your proposal/).closest(".callout")).toHaveAttribute(
-    "data-tone",
-    "warning",
-  );
+  expect(
+    screen.getByText(/The file changed\. Copy your change/).closest(".callout"),
+  ).toHaveAttribute("data-tone", "warning");
   expect(await edit()).toHaveValue("Draft proposal");
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   await user.keyboard("{Escape}");
   expect(await edit()).toHaveValue("Draft proposal");
   await user.click(button("Cancel"));
@@ -423,7 +426,7 @@ it("ignores a cancelled sheet read and compares conflicts only on the reviewed w
   await user.click(button("Save"));
   expect(await screen.findByText("12")).toBeVisible();
   expect(await edit()).toHaveValue("40");
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   expect(text).toHaveBeenNthCalledWith(2, request);
   expect(text).toHaveBeenNthCalledWith(4, request);
 });
@@ -474,6 +477,156 @@ inBothModes("%s edits one PowerPoint line and preserves the title and notes", as
   });
 });
 
+/** Another app's version of the Word file, in the preview and in the reader. */
+function changeWordFile(
+  { client }: Pick<ReturnType<typeof fixture>, "client">,
+  lines: readonly string[],
+  digit = "9",
+) {
+  const fileKey = digit.repeat(64);
+  const sourceVersion = { ...word.sourceVersion, contentSha256: fileKey };
+  const manifest = { ...word, sourceVersion };
+  client.open.mockResolvedValue({ kind: "limited-fidelity", manifest });
+  client.refresh.mockResolvedValue({ kind: "limited-fidelity", manifest });
+  client.readChunks.mockResolvedValue({
+    kind: "chunks",
+    chunks: wordChunks(lines).map((chunk) => ({ ...chunk, sourceVersion })),
+  });
+  return { ...ready, fileKey, revision: fileKey, text: lines.join("\n") };
+}
+
+const saves = (text: ReturnType<typeof fixture>["text"]) =>
+  text.mock.calls.flatMap(([{ change }]) => (change === undefined ? [] : [change]));
+
+const currentFile = () => screen.queryByRole("region", { name: "Current file" });
+
+it("copies a change the file no longer takes, and never saves it to the new version", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  // The words at the place are the same ones, and could still be another row's.
+  text
+    .mockResolvedValueOnce({ kind: "conflict" })
+    .mockResolvedValue(changeWordFile(view, ["Draft", "Notes", "Added elsewhere"]));
+  await user.click(button("Save"));
+  const said = await screen.findByText(/The file changed\. Copy your change/);
+  expect(said).toBeVisible();
+  const original = screen.getByRole("region", { name: "Original" });
+  expect(said.compareDocumentPosition(original)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(button("Cancel").nextElementSibling).toBe(button("Copy change"));
+  // The new version stands behind the dialog, for choosing the place again.
+  expect(await screen.findByText("Added elsewhere")).toBeInTheDocument();
+  expect(currentFile()).toHaveTextContent("Draft");
+
+  await user.click(button("Copy change"));
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await navigator.clipboard.readText()).toBe("Draft proposal");
+  await user.type(await edit(), " two");
+  await user.keyboard("{Escape}");
+  expect(screen.getByText(/Choose Cancel to discard/)).toBeVisible();
+  await user.type(await edit(), ".");
+  expect(screen.getByText(/The file changed\. Copy your change/)).toBeVisible();
+  expect(save()).toBeNull();
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  expect(saves(text)).toHaveLength(1);
+});
+
+it("selects the change for copying by hand when the clipboard refuses it", async () => {
+  const { user, text } = fixture();
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  text.mockResolvedValueOnce({ kind: "conflict" });
+  await user.click(button("Save"));
+  vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("Refused"));
+  await user.click(await screen.findByRole("button", { name: "Copy change" }));
+  expect(await screen.findByRole("button", { name: "Not copied" })).toBeVisible();
+  const field = (await edit()) as HTMLTextAreaElement;
+  expect(field).toHaveFocus();
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, "Draft proposal".length]);
+});
+
+it("shows what the file holds after a save nobody confirmed", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  text
+    .mockRejectedValueOnce(new Error("Disconnected"))
+    .mockResolvedValue(changeWordFile(view, ["Draft proposal", "Notes"]));
+  await user.click(button("Save"));
+  await waitFor(() => expect(currentFile()).toHaveTextContent("Draft proposal"));
+  expect(screen.getByText(/Couldn't confirm the save\. Copy your change/)).toBeVisible();
+  expect(button("Copy change")).toBeVisible();
+  expect(save()).toBeNull();
+});
+
+it("asks for the place again when the file changes with nothing typed", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  const refresh = await screen.findByRole("button", { name: "Refresh preview" });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await edit();
+  changeWordFile(view, ["New first line", "Draft", "Notes"]);
+  fireEvent.click(refresh);
+  expect(
+    await screen.findByText("The file changed. Choose the place again in the file."),
+  ).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Copy change" })).toBeNull();
+  await user.type(await edit(), " proposal");
+  expect(button("Copy change")).toBeVisible();
+  expect(save()).toBeNull();
+  expect(saves(text)).toEqual([]);
+});
+
+it("drops the advice on a refused save once the file has changed", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  const refresh = await screen.findByRole("button", { name: "Refresh preview" });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  text.mockResolvedValueOnce({ kind: "unsupported" });
+  await user.click(button("Save"));
+  expect(await screen.findByText(/Try a smaller edit/)).toBeVisible();
+  changeWordFile(view, ["New first line", "Draft", "Notes"]);
+  fireEvent.click(refresh);
+  expect(await screen.findByText(/The file changed\. Copy your change/)).toBeVisible();
+  expect(screen.queryByText(/Try a smaller edit/)).toBeNull();
+});
+
+it("hands the focus to the proposal when Save leaves with it", async () => {
+  const view = fixture();
+  const { user } = view;
+  const refresh = await screen.findByRole("button", { name: "Refresh preview" });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  act(() => button("Save").focus());
+  changeWordFile(view, ["New first line", "Draft", "Notes"]);
+  fireEvent.click(refresh);
+  await waitFor(() => expect(save()).toBeNull());
+  expect(await edit()).toHaveFocus();
+});
+
+it("shows the file's current words only while they are the last ones known", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  const refresh = await screen.findByRole("button", { name: "Refresh preview" });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  text
+    .mockResolvedValueOnce({ kind: "conflict" })
+    .mockResolvedValue(changeWordFile(view, ["Second", "Notes"]));
+  await user.click(button("Save"));
+  await waitFor(() => expect(currentFile()).toHaveTextContent("Second"));
+  // The preview stands behind the open dialog.
+  const preview = () => screen.getByRole("article", { hidden: true });
+  await waitFor(() => expect(preview()).toHaveTextContent("Second"));
+  changeWordFile(view, ["Third", "Notes"], "8");
+  fireEvent.click(refresh);
+  await waitFor(() => expect(currentFile()).toBeNull());
+  expect(button("Copy change")).toBeVisible();
+});
+
 it("keeps the proposal during refresh, blocks changed bytes and clears it on a thread switch", async () => {
   const { user, client, text, deactivate } = fixture();
   const refresh = await screen.findByRole("button", { name: "Refresh preview" });
@@ -491,7 +644,7 @@ it("keeps the proposal during refresh, blocks changed bytes and clears it on a t
   fireEvent.click(refresh);
   await waitFor(() => expect(client.readChunks).toHaveBeenCalledTimes(2));
   expect(await edit()).toHaveValue("Draft proposal");
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   await user.keyboard("{Control>}{Enter}{/Control}");
   expect(text).toHaveBeenCalledTimes(1);
   deactivate();
@@ -509,9 +662,9 @@ it("refuses duplicate submission and preserves an unconfirmed change for copying
   expect(await edit()).toHaveAttribute("readonly");
   await act(async () => pending.reject(new Error("Disconnected")));
   expect(await screen.findByText(/confirm the save/)).toBeVisible();
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   expect(await edit()).toHaveValue("Draft proposal");
-  expect(text).toHaveBeenCalledTimes(2);
+  expect(saves(text)).toHaveLength(1);
 });
 
 it("offers no edit for the empty padding between existing cells", async () => {
@@ -588,7 +741,7 @@ it("offers just notes on a blank slide and never compares another field after a 
   await user.type(await edit(), "Plan");
   const menu = screen.getByRole("combobox", { name: "Slide text" });
   expect(menu.matches(":disabled, [aria-disabled=true]")).toBe(true);
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
 });
 
 it("retains a proposal only for the same active file while its transcript reconnects", async () => {
@@ -689,7 +842,7 @@ it("keeps local proposals when refreshed account choices remount the viewer and 
 });
 
 function reportThread(access: "plan" | "ask-first", version = access === "plan" ? 2 : 1) {
-  return decodeWorkThread({
+  return decodeThreadWithFolderGrant({
     id: "10000000-0000-4000-8000-000000000001",
     projectId: word.target.projectId,
     title: "Report",
@@ -704,10 +857,10 @@ function reportThread(access: "plan" | "ask-first", version = access === "plan" 
   });
 }
 
-it("withdraws editing when the active Work thread enters Plan but keeps quoting available", async () => {
+it("withdraws editing when the active folder thread enters Plan but keeps quoting available", async () => {
   const threadClient = { execute: vi.fn() } as never;
   const pane = (thread: ReturnType<typeof reportThread>) => (
-    <WorkThreadWorkspace
+    <FolderWorkspace
       initialThread={thread}
       threadClient={threadClient}
       threadId={thread.id}
@@ -727,7 +880,7 @@ it("withdraws editing when the active Work thread enters Plan but keeps quoting 
 
 it("waits for a running Plan turn to end after the default changes to Ask first", async () => {
   const thread = reportThread("plan");
-  const turn = decodeWorkTurnState({
+  const turn = decodeFolderTurnState({
     requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
     threadId: thread.id,
     turnId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
@@ -744,7 +897,7 @@ it("waits for a running Plan turn to end after the default changes to Ask first"
     status: "running",
     prompt: "Review the report",
     transcript: [{ role: "user", text: "Review the report" }],
-    capabilities: workTurnCapabilityFacts("plan"),
+    capabilities: folderTurnCapabilityFacts("plan"),
     version: 1,
     acceptedAt: thread.createdAt,
     updatedAt: thread.updatedAt,
@@ -761,7 +914,7 @@ it("waits for a running Plan turn to end after the default changes to Ask first"
     })),
   };
   const pane = (initialThread: typeof thread, client: typeof running | typeof completed) => (
-    <WorkThreadWorkspace
+    <FolderWorkspace
       changeRevision={0}
       initialThread={initialThread}
       threadClient={threadClient}
@@ -809,7 +962,7 @@ it.each(["before", "after"])(
     const { user, grants } = fixture(
       word,
       paragraphs,
-      <WorkThreadWorkspace
+      <FolderWorkspace
         changeRevision={0}
         initialThread={thread}
         threadClient={{ execute: vi.fn() } as never}
@@ -857,7 +1010,7 @@ it.each(["ended", "snapshot-required"])(
     const { user, text } = fixture(
       word,
       paragraphs,
-      <WorkThreadWorkspace
+      <FolderWorkspace
         changeRevision={0}
         initialThread={thread}
         threadClient={{ execute: vi.fn() } as never}
@@ -937,7 +1090,7 @@ it("reviews only the second slide’s speaker notes, protects delimiters and kee
     change: { revision: ready.revision, text: first + "\n> My cue\n> ---\n> # After" },
   });
   expect(await edit()).toHaveValue("My cue\n---\n# After");
-  expect(button("Save")).toBeDisabled();
+  expect(save()).toBeNull();
   await user.click(button("Cancel"));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(text).toHaveBeenCalledTimes(3);
@@ -1094,7 +1247,7 @@ it.each(["257.7", "257.8", "258.7"])(
     await user.click(button("Save"));
     await screen.findByText(/The file changed/);
     expect(await edit()).toHaveValue("Same proposal");
-    expect(button("Save")).toBeDisabled();
+    expect(save()).toBeNull();
     if (identity === "257.7") expect(await screen.findByText("Updated")).toBeVisible();
     else expect(screen.queryByRole("region", { name: "Current file" })).toBeNull();
     expect(text).toHaveBeenCalledTimes(3);
@@ -1230,7 +1383,7 @@ it.each(["2.2.2/257.7", "2.2.2/256.7", "2.2.2/257.8", "2.1.2/257.7"])(
     await user.click(button("Save"));
     await screen.findByText(/The file changed/);
     expect(await edit()).toHaveValue("Same proposal");
-    expect(button("Save")).toBeDisabled();
+    expect(save()).toBeNull();
     if (identity === "2.2.2/257.7") expect(await screen.findByText("Updated")).toBeVisible();
     else expect(screen.queryByRole("region", { name: "Current file" })).toBeNull();
   },

@@ -1,3 +1,4 @@
+import { PROJECT_CREATION, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { constants } from "node:fs";
 import { lstat, open, realpath, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -9,7 +10,7 @@ import {
   decodeImportProviderFoldersResult,
   decodeProjectId,
   decodeProviderFolderScanResult,
-  type CodeProject,
+  type CheckoutProject,
   type DiscoveredFolderProvider,
   type DiscoveredProviderFolderId,
   type EventActor,
@@ -38,7 +39,7 @@ import {
   type ProviderProjectFolderObservation,
 } from "@octant/provider-sdk";
 import type { BindingReceiptStorePort } from "./bindingReceiptStore";
-import { commonOfLinkedWorktree } from "./code/hostWorktreeDiscovery";
+import { commonOfLinkedWorktree } from "./checkout/hostWorktreeDiscovery";
 import type { ProjectRootPort } from "./projectRootPort";
 import type { ProjectServiceApi } from "./projectService";
 
@@ -87,7 +88,7 @@ export interface ProviderFolderScanServiceOptions {
     | ReadonlyArray<ProviderInstance>
     | Promise<ReadonlyArray<ProviderInstance>>;
   /** Archived scratch bindings stay private even when their threads are put away. */
-  readonly readCodeProjects: () => ReadonlyArray<Project>;
+  readonly readCheckoutProjects: () => ReadonlyArray<Project>;
   readonly isHostStrict: () => boolean;
   /** Whether Code currently requires a Git repository; defaults to false. */
   readonly requireGitRepository?: () => boolean;
@@ -134,7 +135,7 @@ interface ScanBudget {
  * provider-neutral `ProviderProjectFolderDiscoveryPort` SDK seam. This service
  * owns scan budgets, Strict gating, cancellation, path canonicalization,
  * symlink/worktree/Downloads exclusions, Git remote parsing, opaque IDs, and
- * receipt-backed Code Project creation.
+ * receipt-backed checkout Project creation.
  */
 export class ProviderFolderScanService implements ProviderFolderScanApi {
   readonly #homeDirectory: string;
@@ -145,7 +146,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
   readonly #readProviderInstances: () =>
     | ReadonlyArray<ProviderInstance>
     | Promise<ReadonlyArray<ProviderInstance>>;
-  readonly #readCodeProjects: () => ReadonlyArray<Project>;
+  readonly #readCheckoutProjects: () => ReadonlyArray<Project>;
   readonly #isHostStrict: () => boolean;
   readonly #requireGitRepository: () => boolean;
   readonly #bindingReceiptStore: Pick<BindingReceiptStorePort, "issue">;
@@ -163,7 +164,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
     this.#env = options.env ?? process.env;
     this.#discoveryPorts = options.discoveryPorts;
     this.#readProviderInstances = options.readProviderInstances;
-    this.#readCodeProjects = options.readCodeProjects;
+    this.#readCheckoutProjects = options.readCheckoutProjects;
     this.#isHostStrict = options.isHostStrict;
     this.#requireGitRepository = options.requireGitRepository ?? (() => false);
     this.#bindingReceiptStore = options.bindingReceiptStore;
@@ -503,7 +504,10 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
 
       let canonicalBinding;
       try {
-        canonicalBinding = await this.#projectRootPort.validate("code", candidate.canonicalPath);
+        canonicalBinding = await this.#projectRootPort.validate(
+          THREAD_ROUTE.checkout,
+          candidate.canonicalPath,
+        );
       } catch {
         this.#candidates.delete(String(folderId));
         results.push({
@@ -549,7 +553,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
           status: "refused",
           reason: "requires-git",
           message:
-            "This folder is not a Git repository. Use Choose a folder… to initialize Git, or allow non-Git folders in Settings › Threads.",
+            "This folder is not a Git repository. Use Choose a folder… to initialize Git, or turn off Require a Git repository in Settings › Threads.",
         });
         continue;
       }
@@ -591,7 +595,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
 
       const receipt = this.#bindingReceiptStore.issue({
         windowId,
-        projectType: "code",
+        projectType: THREAD_ROUTE.checkout,
         canonicalBinding,
         now: this.#now(),
       });
@@ -599,7 +603,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
       const created = await this.#projectService.executeProject(
         windowId,
         {
-          kind: "create-code-project",
+          kind: PROJECT_CREATION.createCheckout,
           projectId,
           expectedVersion: 0,
           name: candidate.folderName,
@@ -609,7 +613,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
         actor,
       );
       this.#candidates.delete(String(folderId));
-      if (created.kind === "code-project-created") {
+      if (created.kind === PROJECT_CREATION.checkoutCreated) {
         results.push({
           folderId,
           status: "created",
@@ -621,7 +625,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
           folderId,
           status: "refused",
           reason: "unavailable",
-          message: "That folder could not be imported as a Code Project.",
+          message: "That folder could not be imported as a Project.",
         });
       }
     }
@@ -630,10 +634,10 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
   }
 
   #projectFolders() {
-    const active = new Map<string, CodeProject>();
+    const active = new Map<string, CheckoutProject>();
     const scratch: string[] = [];
-    for (const project of this.#readCodeProjects()) {
-      if (project.type !== "code") continue;
+    for (const project of this.#readCheckoutProjects()) {
+      if (project.type !== THREAD_ROUTE.checkout) continue;
       const root = project.binding.canonicalRoot;
       if (project.origin === "scratch") scratch.push(root);
       else if (project.lifecycle === "active" && !active.has(root)) active.set(root, project);

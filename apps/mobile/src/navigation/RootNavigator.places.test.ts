@@ -82,8 +82,8 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     modes: "all",
     rows: context.rows.filter((row) => (row as MobileInboxRow).hostId === hostId),
   }),
-  fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: async () => context.projects,
+  fetchMobileFolderProjects: async () => [],
+  fetchMobileCheckoutProjects: async () => context.projects,
 }));
 vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../inbox/MobileThreadsContext")>()),
@@ -153,7 +153,7 @@ vi.mock("../inbox/usePlacement", () => ({
   usePlacement: () => ({
     placementTransport: context.placement,
     placementAccessReason: context.accessReason,
-    createChat: async () => context.created,
+    createFolderlessThread: async () => context.created,
     staleGate: { allowProductMutations: true },
     models: { options: [] },
     modelLabel: "Host models",
@@ -205,7 +205,7 @@ vi.mock("../inbox/ThreadRowActionsSheet", () => ({
       ? createElement("div", { "data-testid": "snooze-times" }, props.row.title)
       : null,
 }));
-vi.mock("../inbox/CodeCheckoutSheet", () => ({ CodeCheckoutSheet: () => null }));
+vi.mock("../inbox/CheckoutSheet", () => ({ CheckoutSheet: () => null }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
 vi.mock("../inbox/NewThreadScreen", async () => {
   const { useNewThreadPage } = await import("../inbox/NewThreadContext");
@@ -407,9 +407,9 @@ async function press(testId: string): Promise<void> {
   await settle();
 }
 /** What a place keeps in its bar's menu rather than as a button. */
-async function pressInMenu(testId: string): Promise<void> {
+async function pressInMenu(testId: string, group = "page"): Promise<void> {
   await press("mobile-header-more");
-  await press(`mobile-header-more-page-${testId}`);
+  await press(`mobile-header-more-${group}-${testId}`);
 }
 // Changing the width also updates mounted screens when a test restores it.
 async function resize(width: number): Promise<void> {
@@ -838,7 +838,7 @@ describe("the phone's navigation", () => {
         [...container.querySelectorAll('[role="tab"]')].map((tab) =>
           tab.getAttribute("aria-label"),
         );
-      expect(tabs()).toEqual(["To-dos", "Activity", "Threads", "More"]);
+      expect(tabs()).toEqual(["To-dos", "Overview", "Threads", "More"]);
       await press("mobile-tab-more");
       await press("mobile-more-places-settings");
       expect(seen("settings")).toBeDefined();
@@ -1185,7 +1185,7 @@ describe("the phone's navigation", () => {
       expect(seen("mobile-threads-open-archived")).toBeUndefined();
       expect(seen("mobile-pad-sidebar")?.textContent).not.toContain("Archived");
       await press("mobile-sidebar-title");
-      await press("mobile-sidebar-title-list-archived");
+      await press("mobile-sidebar-title-archive-archived");
       expect(seen("mobile-archived-threads")).toBeDefined();
       // Its back button names the place it returns to, not the stage's route.
       const backLabels = [...container.querySelectorAll<HTMLElement>("[aria-label]")]
@@ -1544,7 +1544,7 @@ describe("the phone's navigation", () => {
   it("runs an opened list to the bottom of a phone, and keeps a reply field clear of its edge", async () => {
     await render({}, 62, 62);
     expect(seen("mobile-threads-open-archived")).toBeUndefined();
-    await pressInMenu("mobile-threads-open-archived");
+    await pressInMenu("mobile-threads-open-archived", "page-2");
     expect(seen("mobile-archived-threads")).toBeDefined();
     expect(roomUnder("mobile-archived-threads")).toBe(0);
     await back();
@@ -1566,7 +1566,7 @@ describe("the phone's navigation", () => {
       expect(seen("mobile-stage-overview")).toBeDefined();
       expect(roomUnder("mobile-stage-overview")).toBe(0);
       await press("mobile-sidebar-title");
-      await press("mobile-sidebar-title-list-archived");
+      await press("mobile-sidebar-title-archive-archived");
       expect(seen("mobile-archived-threads")).toBeDefined();
       expect(roomUnder("mobile-archived-threads")).toBe(0);
       await press("mobile-home-thread-row-code-code");
@@ -1599,7 +1599,7 @@ describe("the phone's navigation", () => {
   it("opens an unsent draft from a shortcut and creates the thread only on Send", async () => {
     context.placement = transport(studio);
     context.created = row("from shortcut", { mode: "chat" });
-    await render({ pendingQuickAction: "new-chat" });
+    await render({ pendingQuickAction: "new-thread" });
     expect(seen("new-thread-page")).toBeDefined();
     expect(seen("thread")).toBeUndefined();
     await press("new-thread-send");
@@ -1801,7 +1801,7 @@ describe("the phone's navigation", () => {
 
   it("keeps each place where the person left it", async () => {
     await render();
-    await pressInMenu("mobile-threads-open-todos");
+    await pressInMenu("mobile-threads-open-todos", "page-1");
     expect(seen("todos")).toBeDefined();
     await press("mobile-tab-inbox");
     expect(seen("mobile-inbox")).toBeDefined();

@@ -1,12 +1,12 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeProjectId } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
-  decodeChatThreadId,
-  decodeCodeThreadId,
-  decodeProjectId,
-  decodeWorkThreadId,
-} from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
-import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
-import { threadDragSurface } from "../shell/threadDragSurface";
+  markInteraction,
+  markInteractionAfterPaint,
+  traceThreadSwitchReady,
+} from "../polling/interactionTrace";
+import { threadSurface } from "../shell/threadSurface";
 import type { useShellController } from "../shell/useShellController";
 
 interface ThreadRow {
@@ -16,12 +16,9 @@ interface ThreadRow {
 }
 
 interface ThreadPaneInput {
-  readonly controller: Pick<
-    ReturnType<typeof useShellController>,
-    "pinInPane" | "openChatThread" | "openCodeThread" | "openWorkThread"
-  >;
-  readonly rows: Readonly<Record<OctantMode, readonly ThreadRow[]>>;
-  readonly wakeIfDue: Readonly<Record<OctantMode, (threadId: string) => void>>;
+  readonly controller: Pick<ReturnType<typeof useShellController>, "pinInPane" | "openThread">;
+  readonly rows: Readonly<Record<ThreadRoute, readonly ThreadRow[]>>;
+  readonly wakeIfDue: Readonly<Record<ThreadRoute, (threadId: string) => void>>;
   readonly closeWorkspaceReaders: () => void;
 }
 
@@ -34,46 +31,25 @@ export function threadPaneActions({
   wakeIfDue,
   closeWorkspaceReaders,
 }: ThreadPaneInput) {
-  function visit(mode: OctantMode, threadId: string, pin: boolean) {
+  function visit(mode: ThreadRoute, threadId: string, pin: boolean) {
     const thread = rows[mode].find((candidate) => candidate.threadId === threadId);
     if (thread === undefined) return;
     const projectId =
       thread.projectId === undefined ? undefined : decodeProjectId(thread.projectId);
-    const { title } = thread;
+    const target = { id: decodeThreadId(threadId), title: thread.title, projectId };
     if (pin) {
-      void controller.pinInPane(
-        threadDragSurface(mode, {
-          rowId: threadId,
-          threadId,
-          title,
-          ...(projectId === undefined ? {} : { projectId }),
-        }),
-        projectId,
-      );
+      void controller.pinInPane(threadSurface(mode, target), projectId);
       return;
     }
     wakeIfDue[mode](threadId);
     closeWorkspaceReaders();
-    markInteraction("renderer", "thread-open-requested");
+    markInteraction("renderer", "thread-open-requested", threadId);
     markInteractionAfterPaint("thread-open");
-    switch (mode) {
-      case "chat":
-        void controller.openChatThread(decodeChatThreadId(threadId), title, projectId);
-        break;
-      case "code":
-        void controller.openCodeThread(decodeCodeThreadId(threadId), title, undefined, projectId);
-        break;
-      case "work":
-        void controller.openWorkThread(decodeWorkThreadId(threadId), title, undefined, projectId);
-        break;
-    }
+    traceThreadSwitchReady(threadId);
+    void controller.openThread(mode, target);
   }
   return {
-    pinChatThreadInPane: (id: string) => visit("chat", id, true),
-    pinCodeThreadInPane: (id: string) => visit("code", id, true),
-    pinWorkThreadInPane: (id: string) => visit("work", id, true),
-    selectChatThread: (id: string) => visit("chat", id, false),
-    selectCodeThread: (id: string) => visit("code", id, false),
-    selectWorkThread: (id: string) => visit("work", id, false),
+    pinThreadInPane: (mode: ThreadRoute, id: string) => visit(mode, id, true),
+    selectThread: (mode: ThreadRoute, id: string) => visit(mode, id, false),
   };
 }

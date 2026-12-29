@@ -1,34 +1,34 @@
 import { randomUUID } from "node:crypto";
-import { decodeCodeThreadId, decodeProjectId, type EventActor } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId, type EventActor } from "@octant/contracts";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import { vi } from "vitest";
-import { CodeProjectPullRequestService } from "../code/codeProjectPullRequestService";
-import { CodeProjectPullRequestActionService } from "../code/codeProjectPullRequestActionService";
+import { CodeProjectPullRequestService } from "../checkout/codeProjectPullRequestService";
+import { CodeProjectPullRequestActionService } from "../checkout/codeProjectPullRequestActionService";
 import {
   CodeProjectPullRequestSwitchService,
   pullRequestAutoFixRoutes,
-} from "../code/codeProjectPullRequestSwitchService";
-import { GitlabProjectMergeRequests } from "../code/gitlabProjectMergeRequests";
+} from "../checkout/codeProjectPullRequestSwitchService";
+import { GitlabProjectMergeRequests } from "../checkout/gitlabProjectMergeRequests";
 import {
   GitlabMergeRequestActions,
   journalGitlabMerge,
   journalGitlabMergeWhenReady,
   journalPullRequestActionV2,
-} from "../code/gitlabMergeRequestActions";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
-import type { CodeRouteService } from "../codeRoutes";
+} from "../checkout/gitlabMergeRequestActions";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import { createForgeRouter, type ForgeRouterWrites } from "../forges/forgeRouter";
 import { createGithubForgeBridge } from "../forges/githubForgeBridge";
 import type { Journal } from "../persistence/journal";
 
-/** A local Code Project with a linked merge request, no gh, and in-memory forge replies. */
+/** A local checkout Project with a linked merge request, no gh, and in-memory forge replies. */
 export function gitlabPhoneProject(
   journal: Journal,
   clock: () => string,
   sessionIsCurrent: Parameters<typeof pullRequestAutoFixRoutes>[1],
 ) {
   const projectId = decodeProjectId(randomUUID());
-  const threadId = decodeCodeThreadId(randomUUID());
+  const threadId = decodeThreadId(randomUUID());
   const target = {
     projectId,
     forge: "gitlab",
@@ -191,7 +191,7 @@ export function gitlabPhoneProject(
       notifyPerson: vi.fn(),
     },
   });
-  const service: Partial<CodeRouteService> = {
+  const service: Partial<CheckoutThreadRouteService> = {
     refreshProjectPullRequests: (scope, command, signal) =>
       projects.refresh(scope, command, signal ?? AbortSignal.timeout(5000)),
     refreshProjectPullRequestDetail: (scope, command, signal) =>

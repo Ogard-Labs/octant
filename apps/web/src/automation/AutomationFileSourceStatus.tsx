@@ -16,7 +16,22 @@ import {
   AUTOMATION_RUN_LEVEL_OPTIONS,
   automationAuthoritySummary,
 } from "@octant/domain/automation-center-model";
-import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
+import {
+  routineFileSourceAfterClear,
+  routineFileSourceAwaitsReview,
+  routineFileSourceLabel,
+  routineFileSourceReason,
+} from "@octant/domain/routine-file-source-presentation";
+
+/** The note under Clear history: when to, and what the automation does after. */
+const CLEAR_HISTORY_NOTES = {
+  watches:
+    "Clear only once this automation's runs and their cleanup are finished. It then watches again after one quiet check, and files that came meanwhile wait for your review.",
+  "needs-review":
+    "Clear only once this automation's runs and their cleanup are finished. It still waits for your review.",
+  paused:
+    "Clear only once this automation's runs and their cleanup are finished. Octant looks at the folder again when you resume the automation.",
+} as const;
 
 export function AutomationFileSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -46,11 +61,11 @@ export function AutomationFileSourceStatus(props: {
   );
   const { automation, source } = props;
   if (automation.trigger.kind !== "file-arrival") return null;
+  const reason = routineFileSourceReason(source);
   const canReview =
     automation.lifecycle !== "archived" &&
     source !== undefined &&
-    (source.phase === "held" ||
-      (source.phase === "needs-rearm" && source.reason === "automatic-start-limit")) &&
+    routineFileSourceAwaitsReview(source) &&
     source.sourceIdentity !== undefined &&
     source.reviewDigest !== undefined;
   const stale =
@@ -90,8 +105,8 @@ export function AutomationFileSourceStatus(props: {
         disposition,
       },
       disposition === "skip"
-        ? "Input skipped and automation re-armed."
-        : "Reviewed input admitted once; automation re-armed.",
+        ? "The files were skipped and the automation is on again."
+        : "The files started one run.",
     );
     if (current !== epoch.current) return;
     setBusy(false);
@@ -102,7 +117,7 @@ export function AutomationFileSourceStatus(props: {
     const failure =
       outcome.kind === "automation-command-failed" || outcome.kind === "automation-transport-failed"
         ? outcome.message
-        : "Could not re-arm this input. Refresh and try again.";
+        : "Could not turn the automation on again. Refresh and try again.";
     setMessage(failure);
     setRequiresRefresh(
       outcome.kind === "automation-transport-failed" ||
@@ -120,11 +135,10 @@ export function AutomationFileSourceStatus(props: {
       <p>
         Input folder: <code>{automation.trigger.directory}</code>
       </p>
-      {source?.reason === "activity-history-limit" ? (
+      {reason === "activity-history-limit" ? (
         <p>
-          This automation started more runs than its activity history holds, so it cannot tell when
-          its input is quiet. Finish its Project threads and cleanup, then clear its activity
-          history below; it watches again after one quiet check.
+          Its activity history is full, so it cannot tell when its input is quiet. Finish its
+          threads and their cleanup, then clear the history below.
         </p>
       ) : null}
       {source !== undefined && automation.lifecycle !== "archived" ? (
@@ -134,34 +148,34 @@ export function AutomationFileSourceStatus(props: {
           execute={props.execute}
         />
       ) : null}
-      {source?.reason === "source-limit" ? (
+      {reason === "source-limit" ? (
         <p>
           Choose a smaller folder or narrower filters: at most 4,096 entries, 256 matching files, 16
           MiB per file and 64 MiB total can be observed.
         </p>
       ) : null}
-      {source?.reason === "source-changed" || source?.reason === "authority-changed" ? (
+      {reason === "source-changed" || reason === "authority-changed" ? (
         <p>
           The input folder or its Project authority changed. Edit and save this setup before
           reviewing current input.
         </p>
       ) : null}
-      {source?.reason === "known-activity" || source?.reason === "activity-unknown" ? (
+      {reason === "known-activity" || reason === "activity-unknown" ? (
         <p>
-          Finish or stop known Project work and its cleanup, then check this input again; first-turn
-          completion alone does not prove it is quiet.
+          Finish or stop the Project's work and its cleanup, then check this input again. A thread
+          may still be writing after its first answer.
         </p>
       ) : null}
       {source?.coverageGap ? (
         <p>Octant missed some changes. Only changed files that still exist can be recovered.</p>
       ) : null}
       <p>
-        Any matching change through a busy activity window is held for review. Existing files are
-        ignored on the first baseline; hidden, linked, excluded and protected entries stay out of
-        the input.
+        The first check only notes what is there and starts nothing. Files that change while the
+        automation or its Project is busy are held for review.
       </p>
+      <p>Hidden files and folders, links, excluded folders and protected files are ignored.</p>
       {source?.phase === "held" ? (
-        <p>Run now starts a separate thread. It does not clear or re-arm this held input.</p>
+        <p>Run now starts a separate thread. The held files still wait for your review.</p>
       ) : null}
       <div className="automation-detail__actions">
         <OctantButton type="button" variant="secondary" onClick={props.refresh}>
@@ -181,7 +195,7 @@ export function AutomationFileSourceStatus(props: {
               setReview({ automation, source });
             }}
           >
-            Review and re-arm
+            Review and turn on again
           </OctantButton>
         ) : null}
       </div>
@@ -206,8 +220,8 @@ export function AutomationFileSourceStatus(props: {
               </code>
             </p>
             <p>
-              These changes may be outside arrivals or automation output; Octant cannot identify
-              their writer.
+              These changes may come from outside or from the automation itself. Octant cannot tell
+              which program wrote them.
             </p>
             {review === undefined ? null : (
               <dl className="automation-detail__facts">
@@ -248,11 +262,15 @@ export function AutomationFileSourceStatus(props: {
               </dl>
             )}
             <p>
-              Run once starts one new Work thread with the confirmed settings. Skip records these
-              files as the new baseline without a run. Either starts a new allowance of{" "}
-              {automation.trigger.automaticStartLimit} automatic runs.
+              Run once starts one new thread with these settings. Skip only notes what is there now
+              and starts nothing. Either way its count of runs starts again, up to{" "}
+              {automation.trigger.automaticStartLimit}.
             </p>
-            <p>{review?.source.heldFiles.length ?? 0} changed surviving files in this review:</p>
+            <p>
+              {review?.source.heldFiles.length === 1
+                ? "1 changed file that still exists:"
+                : `${String(review?.source.heldFiles.length ?? 0)} changed files that still exist:`}
+            </p>
             <ul>
               {review?.source.heldFiles.slice(0, 12).map((path) => (
                 <li key={path}>
@@ -261,24 +279,22 @@ export function AutomationFileSourceStatus(props: {
               ))}
             </ul>
             {(review?.source.heldFiles.length ?? 0) > 12 ? (
-              <p>
-                {(review?.source.heldFiles.length ?? 0) - 12} more files are retained in the batch.
-              </p>
+              <p>{(review?.source.heldFiles.length ?? 0) - 12} more in this review.</p>
             ) : null}
             {review?.source.heldFiles.length === 0 ? (
-              <p>No changed files remain. Choose Skip to re-arm without a run.</p>
+              <p>No changed files remain. Choose Skip to turn it on again without a run.</p>
             ) : null}
             {stale ? (
-              <p role="alert">
+              <OctantAlert tone="warning">
                 This input review changed. Check input status and review the current batch before
                 choosing.
-              </p>
+              </OctantAlert>
             ) : null}
-            {message === undefined ? null : <p role="alert">{message}</p>}
+            {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
             {busy ? (
               <p role="status">
-                Checking and committing your choice. Closing this review does not undo an admitted
-                thread.
+                Checking and saving your choice. Closing this does not stop a thread that has
+                started.
               </p>
             ) : null}
             <OctantDialogFooter>
@@ -299,7 +315,7 @@ export function AutomationFileSourceStatus(props: {
                       void rearm("skip");
                     }}
                   >
-                    Skip these changes and re-arm
+                    Skip these changes and turn on
                   </OctantButton>
                   <OctantButton
                     type="button"
@@ -308,7 +324,7 @@ export function AutomationFileSourceStatus(props: {
                       void rearm("run-once");
                     }}
                   >
-                    Run once and re-arm
+                    Run once and turn on
                   </OctantButton>
                 </>
               )}
@@ -408,10 +424,7 @@ function AutomationFileActivityWindow(props: {
           Clear history
         </OctantButton>
       </div>
-      <p>
-        Clear only once this automation&apos;s runs and their cleanup are finished; it then watches
-        again after one quiet check.
-      </p>
+      <p>{CLEAR_HISTORY_NOTES[routineFileSourceAfterClear(source)]}</p>
       {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
     </section>
   );

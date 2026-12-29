@@ -1,21 +1,21 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
-  decodeChatBootstrap,
-  decodeChatThreadId,
-  decodeChatThreadView,
-  type ChatThreadView,
-} from "@octant/contracts/chat";
+  decodeFolderlessThreadBootstrap,
+  decodeFolderlessThreadView,
+  type FolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/zen";
 import type { ZenLiveCardActivity } from "@octant/domain";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { createChatReadCursorStore } from "../chat/useChatController";
+import { createFolderlessThreadReadCursorStore } from "../folderless/useFolderlessThreadController";
 import { resolveZenLiveThreadCard } from "./ZenLiveThreadCards";
 
 const now = "2026-07-28T12:00:00.000Z";
 const providerInstanceId = "10000000-0000-4000-8000-000000000001";
-const cardThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000941");
-const otherThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000942");
+const cardThreadId = decodeThreadId("00000000-0000-4000-8000-000000000941");
+const otherThreadId = decodeThreadId("00000000-0000-4000-8000-000000000942");
 
 function thread(id: string, title: string) {
   return {
@@ -33,8 +33,8 @@ function thread(id: string, title: string) {
   };
 }
 
-function view(id: string, title: string): ChatThreadView {
-  return decodeChatThreadView({
+function view(id: string, title: string): FolderlessThreadView {
+  return decodeFolderlessThreadView({
     thread: thread(id, title),
     turns: [],
     lastSequence: 1,
@@ -47,10 +47,10 @@ function view(id: string, title: string): ChatThreadView {
   });
 }
 
-function chatClient(requested: string[]): ChatClient {
+function folderlessThreadClient(requested: string[]): FolderlessThreadClient {
   return {
     bootstrap: vi.fn(async () =>
-      decodeChatBootstrap({
+      decodeFolderlessThreadBootstrap({
         settings: {
           defaultProviderInstanceId: providerInstanceId,
           defaultModelId: "model-a",
@@ -77,7 +77,7 @@ function chatClient(requested: string[]): ChatClient {
     execute: vi.fn(),
     upload: vi.fn(),
     discard: vi.fn(),
-  } as unknown as ChatClient;
+  } as unknown as FolderlessThreadClient;
 }
 
 function sourceContext(kind: "chat" | "code", threadId: string): ZenSourceContext {
@@ -122,8 +122,8 @@ describe("resolveZenLiveThreadCard", () => {
       entry: catalogEntry(context),
       activity: live,
       clients: {
-        chatClient: chatClient(requested),
-        chatReadCursorStore: createChatReadCursorStore(),
+        folderlessThreadClient: folderlessThreadClient(requested),
+        folderlessThreadReadCursorStore: createFolderlessThreadReadCursorStore(),
       },
     });
 
@@ -143,8 +143,8 @@ describe("resolveZenLiveThreadCard", () => {
       entry: catalogEntry(context),
       activity: { elementId: live.elementId, activity: "frozen", reason: "off-screen" },
       clients: {
-        chatClient: chatClient(requested),
-        chatReadCursorStore: createChatReadCursorStore(),
+        folderlessThreadClient: folderlessThreadClient(requested),
+        folderlessThreadReadCursorStore: createFolderlessThreadReadCursorStore(),
       },
     });
 
@@ -161,7 +161,7 @@ describe("resolveZenLiveThreadCard", () => {
         entry: catalogEntry(context),
         activity: live,
         clients: {
-          codeClient: {} as never,
+          checkoutThreadClient: {} as never,
         },
       })?.status,
     ).toBe("streaming");

@@ -7,7 +7,7 @@ import type {
   ThreadTouchedIssues,
 } from "@octant/contracts";
 import { touchedIssueName, touchedIssueReference } from "../environment/touchedIssues";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 
 /**
@@ -177,7 +177,7 @@ export const NO_THREAD_ROW_COUNTS: ThreadRowCounts = {};
 
 /** A row's stack and issue marks, from its navigation entry alone. */
 export function threadRowCounts(
-  thread: Pick<ChatThreadNavigationItem, "pullRequests" | "touchedIssues" | "linkedIssues">,
+  thread: Pick<ThreadNavigationItem, "pullRequests" | "touchedIssues" | "linkedIssues">,
 ): ThreadRowCounts {
   const stack = threadRowStack(thread.pullRequests);
   const issues = threadRowIssues(thread);
@@ -216,7 +216,7 @@ export interface ThreadRowPullRequestDestination {
  * first.
  */
 export function threadRowPullRequestDestinations(
-  thread: ChatThreadNavigationItem,
+  thread: ThreadNavigationItem,
   actions: Pick<ThreadRowActions, "onOpenPullRequest" | "onOpenPullRequestOnGithub">,
   limit?: number,
 ): ReadonlyArray<ThreadRowPullRequestDestination> {

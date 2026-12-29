@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useState, type ReactNode } from "react";
 import { ProjectMark } from "../projects/ProjectMark";
 import { ThreadRowInfoCard } from "../projects/ThreadRowInfoCard";
@@ -10,7 +11,6 @@ import { Hash } from "../ui/icons";
 import { INLINE_REFERENCE_CLASS, InlineReferenceFace } from "../ui/InlineReference";
 import { StatusGlyph } from "../ui/StatusGlyph";
 import { useThreadReferences, type ThreadReference } from "./useThreadReferences";
-import { threadModeLabel } from "./threadModeLabel";
 import "../composer/composer-chip.css";
 import "./thread-reference.css";
 
@@ -31,7 +31,7 @@ export interface ThreadReferenceChipProps {
    * What the host said of a thread this window does not list. A listed thread
    * says more, and says it live.
    */
-  readonly fallback?: { readonly mode: "chat" | "work" | "code"; readonly placement: string };
+  readonly fallback?: { readonly mode: ThreadRoute; readonly placement: string };
   /** What naming the thread here lets the agent do: in two words, and in a sentence. */
   readonly access?: string;
   readonly receipt?: string;
@@ -75,23 +75,18 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
       : undefined;
   if (props.look === "link" && reference === undefined && elsewhere === undefined)
     return <>{props.title}</>;
-  const fallback =
-    elsewhere === undefined
-      ? props.fallback
-      : { mode: elsewhere.mode, placement: elsewhere.computer };
+  const placement = elsewhere?.computer ?? props.fallback?.placement;
   const state = liveState(reference);
   const place =
     unavailable !== undefined
       ? undefined
       : reference !== undefined
-        ? [threadModeLabel(reference.mode), reference.projectName]
-        : fallback === undefined
-          ? undefined
-          : [threadModeLabel(fallback.mode), fallback.placement];
+        ? reference.projectName
+        : placement;
   const label = [
     `Thread: ${props.title}`,
     ...(unavailable === undefined ? [] : [`Unavailable: ${unavailable}`]),
-    ...(place ?? []),
+    place,
     ...(state === undefined ? [] : [state.text]),
     ...(unavailable === undefined ? [props.access] : []),
   ]
@@ -173,11 +168,7 @@ export function ThreadReferenceChip(props: ThreadReferenceChipProps) {
       ) : (
         <ThreadRowInfoCard
           actions={NO_ROW_ACTIONS}
-          projectName={
-            fallback === undefined
-              ? undefined
-              : `${threadModeLabel(fallback.mode)} · ${fallback.placement}`
-          }
+          projectName={placement}
           thread={{ threadId: props.threadId, title: props.title }}
         />
       )}

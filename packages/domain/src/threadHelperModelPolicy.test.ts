@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import { describe, expect, it } from "vitest";
 import type { NativeHarnessRoutingConfiguration, ThreadHelperModel } from "@octant/contracts";
 import { MODEL_ROLES_NOT_FOR_HELPERS, modelRolesForHelpers } from "./modelRoleNames";
@@ -197,7 +198,7 @@ describe("which thread reads review flows", () => {
     coordinates: false,
     workerFlow: undefined,
     worker: false,
-    useFlowsIn: "every-code-thread",
+    useFlowsIn: THREAD_PROTOCOL.everyCheckoutThread,
     helperModels: {
       helpersOfStartedThreads: "model-roles",
       helperModelsPerThread: false,
@@ -205,7 +206,7 @@ describe("which thread reads review flows", () => {
     },
   } as const;
 
-  it("gives an ordinary Code thread its block under Every Code thread while its agents use model roles by Settings", () => {
+  it("gives an ordinary checkout thread its block under Every checkout thread while its agents use model roles by Settings", () => {
     expect(reviewFlowsFramingFor(ordinary)).toEqual({ kind: "ordinary-thread" });
   });
 

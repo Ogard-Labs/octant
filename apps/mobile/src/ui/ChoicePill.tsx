@@ -5,7 +5,9 @@ import { Icon } from "./Icon";
 import type { MobileIconName } from "./symbols";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
+import { choicePillLabels } from "./choicePillLabels";
 import { FILTER_WORD } from "./filterLine";
+import { MIN_TAP_TARGET } from "./touchTarget";
 import { ListRow, ListSection } from "./NativeChrome";
 
 export interface ChoicePillAction {
@@ -16,8 +18,13 @@ export interface ChoicePillAction {
 
 export interface ChoicePillProps<Id extends string> {
   readonly title: string;
-  readonly options: ReadonlyArray<{ readonly id: Id; readonly label: string }>;
+  readonly options: ReadonlyArray<{
+    readonly id: Id;
+    readonly label: string;
+    readonly detail?: string | undefined;
+  }>;
   readonly selected: Id;
+  readonly selectedLabel?: string | undefined;
   /** The choice that narrows nothing; any other puts the words in the accent. */
   readonly neutral?: Id | undefined;
   readonly onSelect: (id: Id) => void;
@@ -31,6 +38,9 @@ export interface ChoicePillProps<Id extends string> {
   readonly testID: string;
 }
 
+const PILL_HEIGHT = 34;
+const PILL_SLOP = (MIN_TAP_TARGET - PILL_HEIGHT) / 2;
+
 /** A control that names its choice; pressing it offers the others. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const { colors } = useTheme();
@@ -40,7 +50,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
     () =>
       StyleSheet.create({
         pill: {
-          minHeight: 34,
+          minHeight: PILL_HEIGHT,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
@@ -55,6 +65,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         pressed: { backgroundColor: colors.controlPressed },
         label: { maxWidth: 180, color: colors.textSecondary, fontSize: typography.body.fontSize },
         bare: {
+          minHeight: MIN_TAP_TARGET,
           backgroundColor: "transparent",
           borderWidth: 0,
           height: "auto",
@@ -62,22 +73,20 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
         },
         setting: {
           minHeight: Platform.OS === "android" ? 48 : 44,
-          paddingHorizontal: space.sm,
+          paddingHorizontal: space.md,
           borderRadius: radii.sm,
         },
         settingName: {
-          ...typography.detail,
+          ...typography.rowLabel,
           color: colors.textPrimary,
           flexGrow: 1,
           flexShrink: 1,
         },
         title: {
           maxWidth: 300,
-          color: colors.textStrong,
+          color: colors.accent,
           fontSize: typography.large.fontSize,
           fontWeight: "600",
-          textDecorationLine: "underline",
-          textDecorationColor: colors.textTertiary,
         },
         quiet: { fontSize: typography.detail.fontSize },
         filter: { minHeight: FILTER_WORD.height },
@@ -88,14 +97,15 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
       }),
     [colors],
   );
-  const chosen = props.options.find((option) => option.id === props.selected);
+  const { label, spoken } = choicePillLabels(props);
   const { action } = props;
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   return (
     <>
       <Pressable
-        accessibilityLabel={chosen === undefined ? props.title : `${props.title}, ${chosen.label}`}
+        accessibilityLabel={spoken}
         accessibilityRole="button"
+        hitSlop={look === "pill" ? { top: PILL_SLOP, bottom: PILL_SLOP } : undefined}
         onPress={() => setOpen(true)}
         style={({ pressed }) => [
           styles.pill,
@@ -123,7 +133,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             on ? (look === "filter" ? styles.filterOn : styles.labelOn) : null,
           ]}
         >
-          {chosen?.label ?? props.title}
+          {label}
         </Text>
         <Icon
           color={look === "filter" && on ? colors.accent : colors.textTertiary}
@@ -145,6 +155,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
               accessory={option.id === props.selected ? "check" : "none"}
               key={option.id}
               label={option.label}
+              detail={option.detail}
               last={action === undefined && index === props.options.length - 1}
               onPress={() => {
                 setOpen(false);

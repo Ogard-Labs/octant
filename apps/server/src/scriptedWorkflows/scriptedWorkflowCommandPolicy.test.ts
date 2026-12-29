@@ -9,8 +9,8 @@ import {
   configureSandboxToolNetwork,
   sandboxNetworkLimitsOn,
 } from "../process/sandboxRuntimePolicy";
-import type { HarnessShellScriptInput } from "../code/repositoryTestProcessPort";
-import type { RepositoryTestProcessResult } from "../code/repositoryTestRunner";
+import type { HarnessShellScriptInput } from "../checkout/repositoryTestProcessPort";
+import type { RepositoryTestProcessResult } from "../checkout/repositoryTestRunner";
 import {
   basicAuthorization,
   closeEgressHarnesses,

@@ -11,7 +11,11 @@ the plain page. A fresh install starts on the pixel ground's Ridges, behind the 
 screens only: they keep the sky behind the heading empty. Soft glow, Graphite
 and Sunset stay in the catalog as three Gradient pictures that each carry a light
 and a dark print, so the ground follows the window's scheme; the stylesheet
-swaps them by `data-octant-theme-mode`. A settings row written before the ground
+swaps them by `data-octant-theme-mode`, and an effect prints the one the scheme shows. The eight
+photographs (Landscape, Forest and Wood) have a light print too, so a person who picked one gets
+daylight in a light window without choosing again (maintainer decision, 2026-12-28). Each is made
+from its own dark file at the same size. Nordic fjord is the dark picture turned; snow, trees and
+planks turned looked like a photo negative, so the other seven are the same place in pale tones. A settings row written before the ground
 existed replays as the plain page it showed. Effect: the picture is shown as it is, pixelated,
 dithered, or in ASCII, at a chosen pixel size and colour count; an animated picture is
 printed from its still frame. ASCII prints one character per cell from the
@@ -22,7 +26,10 @@ picture reads as a character mosaic. The glyph table is one pure table in
 because a GL shader has no font and a system font would differ between the
 two. An ASCII cell is never smaller than 10 pixels (a 5×5 glyph below that
 reads as a checker pattern on a phone), and choosing ASCII at a smaller saved
-size starts it at 14; the ground at half the cell's colour keeps titles laid
+size starts it at 14. On the desktop the saved size and colour count stay as they are, so
+Pixelate and Dither come back as they were once ASCII or Off has been tried (2026-12-28;
+until then ASCII left its own size behind, and the pixels came back as big blocks).
+The ground at half the cell's colour keeps titles laid
 over it readable. It has no
 Colors dial. An ASCII print is always still: a wave pushing through
 characters read as flicker, so it offers no Motion. Like every print,
@@ -35,7 +42,7 @@ stays in pixels; between clicks the print rests and draws nothing. A ground
 saved with the retired dot pattern resolves to the plain page. The pixel ground
 is the ASCII field's counterpart: a drawn ground of square cells, three CSS
 pixels each by default, in the theme's primary ink at a few ordered-dither
-levels (a 4×4 Bayer threshold, four shades by default), with the theme's accent
+levels (a 4×4 Bayer threshold; eight shades on a fresh install, four when a person first picks it), with the theme's accent
 as one glow that dithers from accent into ink into nothing. It never carries
 more than one accent colour. The ink is at most half opaque on a dark page, and
 the accent at most about seven-tenths there; on a light page the ink is dark, at
@@ -64,7 +71,9 @@ everything each surface brings its own calm (a thread's and a page's veil, a sta
 screen's wash, the sidebar's colour), so a scene and the ASCII field are drawn at full
 strength all over. Dimmed there as well, a scene kept a thirtieth of its ink down the
 middle of a thread or a page and less in the sidebar, and seemed to be missing (maintainer
-report, 2026-12-28). A ground whose scope is the start
+report, 2026-12-28). In a Zen space the cards carry a fill of their own, so there too it is
+drawn whole, from edge to edge (2026-12-28; until then a dark band ran down the middle of
+the space). A ground whose scope is the start
 screens is one layer in the window, a level under the sidebar
 and the panes. A picture on a start screen keeps 24% of its strength at the
 centre so its colour shows through the frosted prompt. This ground is shown
@@ -97,12 +106,15 @@ in a light window drew the row as a white band across itself.
 In the opaque material a start screen's ground also runs on under the sidebar, as
 the same picture: a scene is composed for the
 stage and continues to the left, so no seam and no second composition shows at the
-sidebar's edge. The rail and the list stand on the sidebar's
+sidebar's edge. There the picture stands still when a person goes from New thread to
+Home and back, and when the sidebar opens or closes over it; only its calm follows the
+words (2026-12-28). The rail and the list stand on the sidebar's
 bare ground, so a picture that started at the rail drew
 that edge through the rows; it runs from every edge of the window, and the sidebar's
 own colour lies over it at 90% up to the stage, so it is a whisper behind the
-names and the sidebar stays the darker of the two grounds. A drawn
-ground behind start screens dims itself to a third there first. It runs under the sidebar only where the
+names and the sidebar stays the darker of the two grounds. Behind start
+screens a scene dims itself to a third there first, and the ASCII field to a fifth (a sixth
+on a light page). The picture runs under the sidebar only where the
 list can be read over it: not on a phone, not with the sidebar hidden, not under
 Glass, and
 not under reduced transparency or increased contrast, which start the ground at the
@@ -112,7 +124,8 @@ edge and the picture with it: whole behind the rail where it shows behind start
 screens only, and stepped back to the sidebar's share there where it runs behind every page, easing in
 over 24px past the rail. A thread is read on a veil there, and at full strength beside it the picture drew
 a strip of itself down the window's edge. Ridges keeps the sky behind the heading
-and its subtitle empty, so the sun sits low toward a corner and no cell lies under text. Motion is slow: ridges drift
+and its subtitle empty, so the sun sits low toward a corner and no cell lies under text. A quiet Home and
+a Zen space have no heading there, so their sky stays whole. Motion is slow: ridges drift
 a few cells a second, the sun and the burst breathe, the streaks slide. It runs at
 fifteen frames a second, stops while the document is hidden or the ground is off
 screen, caps its backing store at twice the display ratio, sets up in idle time,
@@ -121,7 +134,7 @@ holds its first frame, the same one on every load. A click on a start screen sen
 through it at twenty-four frames a second for under two seconds. The effect
 (Pixelate or Dither), cell size, shade count and scope are set as for any print,
 and Settings › Appearance lists the ASCII field and the Pixel ground
-side by side, the latter with its scene; choosing it from another ground opens Ridges at four shades. Flowing is a drawn ground of large, soft, edgeless
+side by side, the latter with its scene; choosing it for the first time opens Ridges, at four shades unless the person has set another count. Flowing is a drawn ground of large, soft, edgeless
 colour that drifts like ink in water, and only when a person picks it. Four
 stops are taken from the theme's accent in OKLCH — a near-black deep tone, a
 dark saturated reading of the accent, a brighter accent tone, and a vivid glow
@@ -151,22 +164,30 @@ contrast and reduced motion behave as before, and a row without these values dra
 A still sample beside the editable characters puts foreground text over the
 current valid set on an opaque surface. Increased contrast hides the pattern,
 just as it does on the page.
-A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. The plain
-page also keeps which ground it replaced (its kind, and the picture or photo it
-named), saved with the theme so it holds across a restart. Picking its tile on
-Settings › Appearance again brings that ground back as it was: the same picture, its
-dials and where it shows. A remembered photo is not showing, so it can be removed;
-picking a tile then shows that kind's default, as it does for a plain page that
-replaced nothing. The switch to a plain page is the first tile, **None**, and has
+A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). A person's first photo is shown as a built-in picture is, whole, at full strength and with no effect, and **Photo
+strength** draws it fainter (2026-12-28; until then it started at 42% under a dither). A photo they have used before
+keeps the strength and effect it has, and comes back with both after any other ground. It is the person's own picture, so it has no light print: a dark one stays dark in a
+light window. The host refuses to delete a photo while it is showing, on its own or printed by the pixel ground.
+_A ground comes back as it was left._ Each ground keeps what it draws, a picture or a photo
+included, and an effect, cell size, shade count and motion of its own, saved with the theme so
+they hold across a restart. Picking its tile on Settings › Appearance again brings it back with
+them, after the plain page as after any other ground (2026-12-28; until then all grounds shared
+one effect, so a print tried on one followed to the next). Where the ground shows is one choice for them all. A ground picked for
+the first time starts with the effect and motion in use, except that a first photo has no
+effect. A photo put aside for another ground before then, still at 42%, cannot be told from a
+first one and comes back whole. A remembered photo is not showing, so it can be removed;
+picking its tile then asks for another. An older build cannot read what a ground was left with, so the store version
+advances with it, and a window on [an older host](host-protocol.md#request-and-response-decoding) saves the
+ground in use without it (2026-12-28). The switch to a plain page is the first tile, **None**, and has
 no row of its own: a second switch for one choice let a person lose their picture
 to a click meant for the look (maintainer decision, 2026-12-23). Settings › Appearance shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
-A theme file carries the whole ground, and a plain page as a plain page: what it
-replaced stays in the saved settings and is not written to the file. Importing one on a computer whose photo library lacks the photo it
+A theme file carries the whole ground in use, and a plain page as a plain page: the grounds left
+before it stay in the saved settings and are not written to the file. Importing one on a computer whose photo library lacks the photo it
 names never leaves a broken ground: a photo ground becomes the plain page with the same tuning, a pixel
 ground's Picture photo is dropped (the Picture scene then draws Drift), and a sidebar photo gives way to
 the sidebar's default; Settings says so in one line under the import buttons ("The theme's photo is not
-on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is. Behind the start screen's content column, across its full width and height, a field shown behind start screens only is dimmed to a third of its
-strength (a quarter on a light page; and under the sidebar where it runs there), and comes back to full strength 140px past the column's
+on this computer, so the background is plain."). If the library cannot be read, the theme is imported as it is. Behind the start screen's content column, across its full width and height, a field shown behind start screens only is dimmed to a fifth of its
+strength (a sixth on a light page), as it is under the sidebar where it runs there, and comes back to full strength 140px past the column's
 edge, so the heading, the cards and the composer stay on a calm page. The glyphs are painted once into a layer (a few per cent swap each
 frame), and a frame only rewrites one alpha value per cell, so the cost does not
 grow with the number of glyphs. It runs at about fifteen frames a second, and
@@ -191,7 +212,21 @@ on the ground layer under everything, so the composer and the lists under the
 question always sit on a calm area. The ramp is the same in the light theme and
 in the dark (the page colour under the mask is what the ground fades into), and
 the dim behind the content column stays beside it, because the greeting and the
-lists sit in that column. A person
+lists sit in that column.
+_Behind a quiet Home_ ([Start screen](start-screen.md#home)), whichever setting put the
+ground there, the ground keeps clear of the words in one shape that follows them. It is
+clear from the stage's top edge down to the foot of the last section and 24px past the
+columns at each side. Below it comes back over 240px. At the sides it comes back over 240px or
+16% of the window, whichever is more, and slowly from the title down, so the shape is as wide as
+the page at the top and has no corner. The sentence an empty Home says in its middle has a soft
+clearing of its own, the size of its words, so no line of a drawn scene runs through them.
+Where nothing is written the ground is at its own strength: no dimmed middle column, no
+clearing for a prompt and no fade at the foot, since none of them has anything to quiet
+there. The shape is cut out of the ground, not laid over it, so it is the
+window's own tone, opaque or glass (2026-12-28; until then a fade under the title, an oval
+in the middle and a box of wash behind the sections met as patches of fog).
+
+A person
 may instead put the ground behind every page, on the stage,
 and under the sidebar too when they ask for it. The sidebar lets through ten eighteenths of what a page does (`--octant-sidebar-keep`: 90% where a page keeps 82%, 73% where it keeps 52%). With the window opaque the ground runs from the window's edges with the sidebar's colour over it at that share. Under Glass that wash would be a second coat on the rail and the list, so the picture itself steps down to the same share left of the stage's edge and eases in over 24px past it ([Translucency](../../DESIGN.md#translucency)). Every
 surface that shows text or information softens it beneath one uniform
@@ -236,8 +271,9 @@ the other way: over a bright picture the quiet text read at 3.7:1.
 
 **Quiet text over a ground.** A page's meta ink takes the secondary ink, and so do a
 transcript's times in an opaque window, except over the ASCII field, which is too faint to
-need it. The sidebar's does over a picture, and in a light window over a scene or Flowing
-colour shown behind everything, where Ridges greyed its times to 3.9:1.
+need it. The sidebar's does over a picture, and over a scene or Flowing
+colour shown behind everything, where Ridges took its times to 3.9:1 in a light window
+and 4.3:1 in a dark one (dark since 2026-12-28).
 
 A start screen (a welcome or a new thread) is the one exception and
 stays open on the ground, but only its stage, with the ground behind start
@@ -268,8 +304,9 @@ the Environment rows (maintainer requests 2026-11-15 and 2026-11-16). The veil i
 pane kind and the destination layers, never a colour per screen; a page drawn
 over the panes clears their veil so the two never stack. Increased contrast turns the ground off; reduced motion
 shows an animated picture's still frame. It is chosen in Settings ›
-Appearance. The phone shares the same pictures and print effect under
-Appearance › Background.
+Appearance. The phone shares the three Gradient pictures and the Pixelate, Dither and ASCII
+effects, beside backgrounds and effects of its own, under Appearance › Background
+([Mobile maturity](mobile-maturity.md)).
 **A short thread.** Sending the first message does not take the ground away. While
 a thread is shorter than its pane and at least 160px is empty between its last line and what stands under it,
 a ground shown behind start screens keeps that empty room. It comes in 24px under the text, reaches its strength over the next
@@ -300,6 +337,7 @@ The glow covers, blurs and recolours nothing else. The line under the composer's
 and no glow carries a quiet ink over a bright picture: it read at 1.8:1 over an aurora. So
 it lies on a soft strip, the page's colour at 84%, feathered 8px past its words, whichever
 setting put the ground there, and takes the secondary ink, except over the ASCII field
-(2026-12-28). A
+(2026-12-28). What a draft still needs before it can be sent (a provider, a model, a
+Project) stands under that line on a strip of its own. A
 conversation pane's header shares the conversation's reading surface, edge to edge, so
 no text sits straight on a busy photo.

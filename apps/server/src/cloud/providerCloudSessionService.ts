@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeUtcTimestamp,
-  type CodeThreadId,
+  type ThreadId,
   type EventActor,
   type ProjectId,
   type ProviderExecutionPolicy,
@@ -45,7 +46,7 @@ export interface ProviderCloudAdapterCallOptions {
 }
 
 export interface ProviderCloudThreadContext {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly projectId: ProjectId;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly current: () => boolean;
@@ -70,7 +71,7 @@ export interface ProviderCloudSessionServiceInput {
   ) => CloudSessionAdapter;
   readonly context: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     signal?: AbortSignal,
     principal?: ProviderCloudPrincipal,
   ) => ProviderCloudThreadContext | undefined;
@@ -227,7 +228,7 @@ export class ProviderCloudSessionService {
       const decision = decideProviderCloudSubmission({
         principalKind: principal.kind,
         personOwned: true,
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         executionPolicy: context.executionPolicy,
         supported: true,
         enabled: input.store.enabled(instance.id),
@@ -521,7 +522,7 @@ export class ProviderCloudSessionService {
     this.#watchdogs.set(job.id, timer);
   }
 
-  #view(threadId?: CodeThreadId): ProviderCloudResponse {
+  #view(threadId?: ThreadId): ProviderCloudResponse {
     return {
       status: "ready",
       profiles: this.#input

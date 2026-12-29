@@ -20,6 +20,7 @@ export function ChangedFilePager(props: {
   readonly backLabel: string;
   readonly backTestID: string;
   readonly editing?: boolean;
+  readonly focus?: { readonly active: boolean; readonly toggle: () => void };
   readonly style: StyleProp<ViewStyle>;
   readonly children: ReactNode;
   readonly testID: string;
@@ -61,6 +62,14 @@ export function ChangedFilePager(props: {
             {props.backLabel}
           </Text>
         </Pressable>
+        {props.focus ? (
+          <ToolbarButton
+            accessibilityLabel={props.focus.active ? t("Exit file focus") : t("Focus on file")}
+            icon={props.focus.active ? "contract-outline" : "expand-outline"}
+            onPress={props.focus.toggle}
+            testID="mobile-pr-file-focus"
+          />
+        ) : null}
         {files.length > 1 && index >= 0 ? (
           <View style={styles.steps}>
             <ToolbarButton

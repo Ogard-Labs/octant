@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   createRemoteProductFetch,
   readRemoteSessionStanding,
@@ -27,7 +28,10 @@ export interface BootstrapDestinationTarget {
   readonly boundRepositoryKeys: ReadonlySet<string>;
 }
 
-type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
+type CheckoutProjectSummary = Extract<
+  ProjectSummary,
+  { readonly type: typeof THREAD_ROUTE.checkout }
+>;
 
 const sessionTokens = new WeakMap<RemoteSessionFacts, number>();
 let nextSessionToken = 1;
@@ -62,9 +66,9 @@ function readyRemoteSignature(
   return parts.sort().join("|");
 }
 
-/** Canonical matching keys for comparing whether a Code Project is already bound on a destination computer. */
+/** Canonical matching keys for comparing whether a checkout Project is already bound on a destination computer. */
 export function codeProjectRepositoryKeys(
-  project: Pick<CodeProjectSummary, "name" | "connectedRepository">,
+  project: Pick<CheckoutProjectSummary, "name" | "connectedRepository">,
 ): ReadonlyArray<string> {
   const keys: string[] = [];
   if (project.connectedRepository !== undefined) {
@@ -77,10 +81,10 @@ export function codeProjectRepositoryKeys(
   return keys;
 }
 
-/** True when the destination computer does not already have this local Code Project bound. */
+/** True when the destination computer does not already have this local checkout Project bound. */
 export function destinationNeedsProject(
   destination: BootstrapDestinationTarget,
-  project: Pick<CodeProjectSummary, "name" | "connectedRepository">,
+  project: Pick<CheckoutProjectSummary, "name" | "connectedRepository">,
 ): boolean {
   const keys = codeProjectRepositoryKeys(project);
   if (keys.length === 0) return true;
@@ -192,7 +196,7 @@ export function useBootstrapDestinations(
           if (rankByProject && eligible.length > 1) {
             const projects = await reader.listProjects().catch(() => undefined);
             for (const project of projects?.active ?? []) {
-              if (project.type !== "code") continue;
+              if (project.type !== THREAD_ROUTE.checkout) continue;
               for (const key of codeProjectRepositoryKeys(project)) boundRepositoryKeys.add(key);
             }
           }

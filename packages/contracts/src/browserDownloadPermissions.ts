@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AutomationId } from "./automationSchedule";
@@ -14,7 +15,7 @@ import { MAX_BROWSER_DOWNLOAD_FILE_BYTES } from "./browserDownload";
 
 const Recipient = BrowserSessionTarget.check(
   Schema.makeFilter(
-    (target) => target.grantee.kind === "routine" && target.authority.mode !== "chat",
+    (target) => target.grantee.kind === "routine" && target.authority.mode !== THREAD_ROUTE.text,
   ),
 );
 const Origin = Schema.Trimmed.check(

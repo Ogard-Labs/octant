@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { realpath } from "node:fs/promises";
 import { dirname, win32 } from "node:path";
-import type { HarnessShellScriptInput } from "../code/repositoryTestProcessPort";
-import type { RepositoryTestProcessResult } from "../code/repositoryTestRunner";
+import type { HarnessShellScriptInput } from "../checkout/repositoryTestProcessPort";
+import type { RepositoryTestProcessResult } from "../checkout/repositoryTestRunner";
 import { WINDOWS_PROCESS_ENVIRONMENT_NAMES } from "../process/windowsEnvironment";
 import {
   persistProcessReceipt,

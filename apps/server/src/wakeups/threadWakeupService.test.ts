@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeThreadWakeupChanged,
   decodeThreadWakeupList,
@@ -12,8 +12,8 @@ import {
   THREAD_WAKEUP_CHANGED,
   THREAD_WAKEUP_TURN_HEADING,
 } from "@octant/contracts";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
-import { createPullRequestExtendedPort } from "../code/pullRequestExtendedService";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
+import { createPullRequestExtendedPort } from "../checkout/pullRequestExtendedService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { scheduleMergeOnHost } from "./pullRequestMergeTool";
 import {
@@ -26,7 +26,7 @@ import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { settleOctantInFlightWork } from "../persistence/octantImportSettle";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { wakeupTurnOutcome } from "../work/workTurnService";
+import { wakeupTurnOutcome } from "../folder/folderTurnService";
 import {
   ThreadWakeupService,
   threadWakeupSender,
@@ -197,7 +197,7 @@ describe("thread wake-ups", () => {
   });
 
   it.each([true, false])(
-    "finishes launching an admitted Work turn only while its binding stays current (current: %s)",
+    "finishes launching an admitted folder turn only while its binding stays current (current: %s)",
     async (stillBound) => {
       const time = fakeTime();
       const { journal } = openJournal(time.now);
@@ -879,7 +879,7 @@ describe("one-shot GitLab merge waits", () => {
       },
     ],
   });
-  const thread = decodeCodeThread({
+  const thread = decodeThreadWithCheckout({
     id: threadId,
     projectId: project.id,
     bindingRevisionId: revisionId,

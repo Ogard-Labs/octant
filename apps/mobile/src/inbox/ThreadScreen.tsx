@@ -1,3 +1,5 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type ThreadRoute, THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
 import {
   useContext,
   useCallback,
@@ -37,8 +39,8 @@ import {
   setMobileThreadRest,
   setMobileThreadRestartContinuation,
   setMobileUsageResume,
-  stopMobileCodeTurn,
-  stopMobileWorkTurn,
+  stopMobileCheckoutTurn,
+  stopMobileFolderTurn,
   type MobileAttachmentSource,
   type MobileInboxRow,
   type MobileMentionFileScope,
@@ -75,16 +77,19 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { IconButton } from "../ui/IconButton";
 import type { ContinuationMessage, ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { WorkspaceContinuityRows } from "./WorkspaceContinuity";
+import { confirmDesktopOffer, desktopOfferSent } from "./desktopOffer";
 import {
   phoneWorkspace,
   requestDesktopContinuation,
 } from "@octant/client-runtime/continue-on-desktop";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
+import type { MessageThread } from "@octant/client-runtime/message-sender-words";
 import { accessLevelName, parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
 import { AndroidEmulatorSurfacePanel } from "../surfaces/AndroidEmulatorSurfacePanel";
 import { BrowserSurfacePanel } from "../surfaces/BrowserSurfacePanel";
+import type { RemoteTarget } from "../surfaces/useRemoteTarget";
 import { DesktopSurfacePanel } from "../surfaces/DesktopSurfacePanel";
 import { InlineThreadPlan, useMobileThreadPlan } from "../surfaces/InlineThreadPlan";
 import { SimulatorSurfacePanel } from "../surfaces/SimulatorSurfacePanel";
@@ -135,10 +140,12 @@ import { ThreadGoalLine } from "../goal/ThreadGoalLine";
 import { ThreadGoalSheet } from "../goal/ThreadGoalSheet";
 import { useThreadGoal } from "../goal/useThreadGoal";
 import { SIDE_CHAT_COPY } from "../sideChat/sideChatCopy";
+import { forkSourceRow } from "./thread/forkSource";
 import { sideChatSourceRow } from "../sideChat/sideChatRow";
 import { useSideChatEntry, useSideChatReturn } from "../sideChat/useSideChat";
 import { OpenBesideContext } from "./openBeside";
 import { messageIdentity } from "./threadDrafts";
+import { useDraftAttachments } from "./useDraftAttachments";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
@@ -160,7 +167,8 @@ import { useThreadSubagents } from "../agents/useThreadSubagents";
 import type { MobileDesignFocus, MobileDiffFocus } from "../navigation/routes";
 import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
 import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
-import { listMobileThreadTools } from "../panes/threadPanesPresentation";
+import { createThreadPanePaths, listMobileThreadTools } from "../panes/threadPanesPresentation";
+import { usePublishThreadSearch } from "../panes/threadSearchActions";
 import { CanvasLibrarySheet } from "../canvas/CanvasLibrarySheet";
 import { ThreadInlineCanvases, ThreadCanvasSlot } from "../canvas/ThreadInlineCanvases";
 import { CanvasHtmlImportSheet } from "../surfaces/CanvasHtmlImportSheet";
@@ -181,11 +189,7 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
-import {
-  ThreadTranscriptList,
-  type MessageThread,
-  type SenderThreads,
-} from "./thread/senderThreads";
+import { ThreadTranscriptList, type SenderThreads } from "./thread/senderThreads";
 import { useThreadLinks } from "../ui/threadLinks";
 import { useKeptThreadPage } from "./thread/useKeptThreadPage";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
@@ -194,6 +198,7 @@ import { JumpToLatest, TranscriptFootFade } from "./thread/JumpToLatest";
 import type { AnswerFocus } from "../surfaces/AskSlot";
 import { WaitingAsks } from "../surfaces/WaitingAsks";
 import { readingKey } from "./thread/readingPositions";
+import { useFindInThread } from "./thread/FindInThread";
 import { useThreadReading } from "./thread/useThreadReading";
 import { CATCH_UP_HEIGHT, ThreadCatchUp } from "./thread/ThreadCatchUp";
 import { ConnectorAppStage, ConnectorAppViewport } from "./thread/ConnectorAppStage";
@@ -232,17 +237,17 @@ import {
   threadPullRequestMarks,
   threadPullRequestStatus,
 } from "./threadRowState";
-import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
-import { workTurnUnderWay } from "./thread/workTurnRun";
+import { isLiveFolderTurn, turnSubagents } from "./thread/turnActivity";
+import { folderTurnUnderWay } from "./thread/folderTurnRun";
 import { runMutation } from "./thread/runMutation";
 import { orSilent } from "./thread/silence";
 import { useTurnControl } from "./thread/useTurnControl";
-import { useChatThread } from "./thread/useChatThread";
-import { useCodeThread } from "./thread/useCodeThread";
+import { useFolderlessThread } from "./thread/useFolderlessThread";
+import { useCheckoutThread } from "./thread/useCheckoutThread";
 import { useThreadModelPicker } from "./thread/useThreadModelPicker";
 import { useThreadSheet } from "./thread/ThreadSheetProvider";
 import { useThreadTurnActions } from "./thread/useThreadTurnActions";
-import { useWorkThread } from "./thread/useWorkThread";
+import { useFolderThread } from "./thread/useFolderThread";
 import { composerTextReplaced, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useMobileShare } from "../share/ShareContext";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
@@ -254,7 +259,7 @@ import { combineComposerWithSharedText } from "../share/shareDestinations";
 import {
   INITIAL_LIVE_REFRESH_PACE,
   RECONNECTING_LIVE_REFRESH_PACE,
-  MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS,
+  MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS,
   enteredMobileForeground,
   nextLiveRefreshPace,
   nextTranscriptReadPace,
@@ -263,6 +268,8 @@ import {
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 import { useThreadMoveAndShare } from "../threadMove/useThreadMoveAndShare";
+import { MOVE_COPY } from "../threadMove/moveCopy";
+import { readThreadMovePrompt } from "@octant/domain/thread-move-prompt";
 import { pollWhileActive } from "../runtime/pollWhileActive";
 import { nativeAppActivity, usePolledResource } from "../runtime/usePolledResource";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -483,9 +490,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [keepingFiles, setKeepingFiles] = useState(false);
-  const [chatModelOpen, setChatModelOpen] = useState(false);
+  const [folderlessModelOpen, setFolderlessModelOpen] = useState(false);
   const modelSearch = useRef<ModelSearch | undefined>(undefined);
   const [attachOpen, setAttachOpen] = useState(false);
+  const openInsertRef = useRef<(() => void) | null>(null);
   const { width: windowWidth } = useWindowDimensions();
   // A beside thread shares the stage side-by-side with the main thread, so it
   // does not have room for an inline inspector column and uses the sheet instead.
@@ -528,7 +536,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // under the panes and above the routines.
   const [levelOpen, setLevelOpen] = useState(false);
   const listRef = useRef<TranscriptListRef>(null);
-  const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("chat");
+  const [surface, setSurface] = useState<RemoteThreadSurfaceKind>("conversation");
   // The surfaces on offer come from the shared remote matrix, so a host that
   // would refuse one never has it shown here.
   const outbox = useOutbox();
@@ -587,7 +595,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (
       offlineDemo ||
       transport === undefined ||
-      selected?.mode !== "code" ||
+      selected?.mode !== THREAD_ROUTE.checkout ||
       !standing.actsAsHostPerson
     ) {
       return;
@@ -608,12 +616,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const surfaces = useMemo(
     () =>
       listMobileThreadSurfaces({
-        mode: selected?.mode ?? "chat",
+        mode: selected?.mode ?? THREAD_ROUTE.text,
         session: standing,
       }),
     [selected?.mode, standing.accessLevel, standing.actsAsHostPerson],
   );
-  const activeSurface = surfaces.some((entry) => entry.id === surface) ? surface : "chat";
+  const activeSurface = surfaces.some((entry) => entry.id === surface) ? surface : "conversation";
+  const [reportedTarget, setReportedTarget] = useState<RemoteTarget>();
+  const remoteTarget = reportedTarget?.surface === activeSurface ? reportedTarget : undefined;
   // A view can shrink to a small card over the conversation, so the person can
   // read the reply and watch the page at once; a view always opens full size.
   const [viewFloating, setViewFloating] = useState(false);
@@ -692,34 +702,42 @@ export function ThreadScreen(props: ThreadScreenProps) {
             row.threadId === selected.threadId,
         );
   const listedToolsOff =
-    mode === "chat" &&
+    mode === THREAD_ROUTE.text &&
     selected !== undefined &&
     (selected.toolsOff === true ||
       currentRow?.toolsOff === true ||
       knownToolsOff?.(selected.hostId, selected.threadId) === true);
-  const chat = useChatThread({
-    ...shared(targetFor("chat")),
+  const textState = useFolderlessThread({
+    ...shared(targetFor(THREAD_ROUTE.text)),
     toolsOff: listedToolsOff,
     modelOptions: models.options,
     modelSession: hostGate.allowProductMutations ? sheetSession : undefined,
     ...(props.focusTurnId === undefined ? {} : { focusTurnId: props.focusTurnId }),
   });
-  const work = useWorkThread(shared(targetFor("work")), props.focusTurnId);
-  const code = useCodeThread(shared(targetFor("code")), props.focusTurnId, props.focusNonce);
-  const fromMemory = chat.fromMemory || work.fromMemory || code.fromMemory;
+  const folderState = useFolderThread(shared(targetFor(THREAD_ROUTE.folder)), props.focusTurnId);
+  const checkoutState = useCheckoutThread(
+    shared(targetFor(THREAD_ROUTE.checkout)),
+    props.focusTurnId,
+    props.focusNonce,
+  );
+  const fromMemory = textState.fromMemory || folderState.fromMemory || checkoutState.fromMemory;
   const awaitingLiveRead = fromMemory || reopenRefused;
   const staleGate = awaitingLiveRead ? { ...hostGate, allowProductMutations: false } : hostGate;
   // Saved while read, and drawn from the saved page while the computer is out of reach.
   const livePage = useMemo(() => {
     if (selected === undefined || fromMemory) return undefined;
-    if (selected.mode === "chat")
-      return chat.view === undefined ? undefined : ({ mode: "chat", view: chat.view } as const);
-    if (selected.mode === "work")
-      return work.turns === undefined ? undefined : ({ mode: "work", turns: work.turns } as const);
-    return code.conversation === undefined
+    if (selected.mode === THREAD_ROUTE.text)
+      return textState.view === undefined
+        ? undefined
+        : ({ mode: THREAD_ROUTE.text, view: textState.view } as const);
+    if (selected.mode === THREAD_ROUTE.folder)
+      return folderState.turns === undefined
+        ? undefined
+        : ({ mode: THREAD_ROUTE.folder, turns: folderState.turns } as const);
+    return checkoutState.conversation === undefined
       ? undefined
-      : ({ mode: "code", conversation: code.conversation } as const);
-  }, [chat.view, code.conversation, fromMemory, selected, work.turns]);
+      : ({ mode: THREAD_ROUTE.checkout, conversation: checkoutState.conversation } as const);
+  }, [textState.view, checkoutState.conversation, fromMemory, selected, folderState.turns]);
   const saved = useKeptThreadPage({
     selected,
     keptPages: offlineDemo ? undefined : keptPages,
@@ -727,8 +745,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     unreachable,
   });
   const lastStanding = hostId === undefined ? undefined : standingKept(hostId);
-  const shownChat = saved.shown?.mode === "chat" ? saved.shown.view : chat.view;
-  const confirmedToolsOff = mode === "chat" && shownChat?.thread.toolsOff === true;
+  const shownFolderlessThread =
+    saved.shown?.mode === THREAD_ROUTE.text ? saved.shown.view : textState.view;
+  const confirmedToolsOff =
+    mode === THREAD_ROUTE.text && shownFolderlessThread?.thread.toolsOff === true;
   useEffect(() => {
     if (
       confirmedToolsOff &&
@@ -741,10 +761,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const toolsOff = listedToolsOff || confirmedToolsOff;
   // A search hit or older list can lack the flag. Wait for the thread itself,
   // including a saved page, before offering a composer or accepting a share.
-  const checkingChat =
-    mode === "chat" && !toolsOff && !offlineDemo && !shownChat && (!unreachable || saved.checking);
-  const historyOnly = toolsOff || checkingChat || awaitingLiveRead;
-  const fullView = !historyOnly && activeSurface !== "chat" && !viewFloating;
+  const checkingFolderlessThread =
+    mode === THREAD_ROUTE.text &&
+    !toolsOff &&
+    !offlineDemo &&
+    !shownFolderlessThread &&
+    (!unreachable || saved.checking);
+  const historyOnly = toolsOff || checkingFolderlessThread || awaitingLiveRead;
+  const fullView = !historyOnly && activeSurface !== "conversation" && !viewFloating;
   const reader = unreachable ? lastStanding : standing;
   const unavailable =
     toolsOff &&
@@ -752,22 +776,27 @@ export function ThreadScreen(props: ThreadScreenProps) {
       !reader?.actsAsHostPerson ||
       (reader.accessLevel !== undefined && reader.accessLevel !== "full"));
   const hasGitCheckout =
-    mode === "code" &&
-    String(code.thread?.id) === threadId &&
-    (code.checkoutKind === "existing-worktree" || code.checkoutKind === "managed-worktree");
-  // The Project the selected Work or Code thread belongs to, once it has loaded.
+    mode === THREAD_ROUTE.checkout &&
+    String(checkoutState.thread?.id) === threadId &&
+    (checkoutState.checkoutKind === "existing-worktree" ||
+      checkoutState.checkoutKind === "managed-worktree");
+  // The Project the selected folder or checkout thread belongs to, once it has loaded.
   const routinesProjectId =
-    mode === "work"
-      ? work.thread === undefined
+    mode === THREAD_ROUTE.folder
+      ? folderState.thread === undefined
         ? undefined
-        : String(work.thread.projectId)
-      : mode === "code"
-        ? code.thread === undefined
+        : String(folderState.thread.projectId)
+      : mode === THREAD_ROUTE.checkout
+        ? checkoutState.thread === undefined
           ? undefined
-          : String(code.thread.projectId)
+          : String(checkoutState.thread.projectId)
         : undefined;
-  const refreshers = { chat: chat.refresh, work: work.refresh, code: code.refresh };
-  const refreshSelected = refreshers[mode ?? "chat"];
+  const refreshers = {
+    [THREAD_ROUTE.text]: textState.refresh,
+    [THREAD_ROUTE.folder]: folderState.refresh,
+    [THREAD_ROUTE.checkout]: checkoutState.refresh,
+  };
+  const refreshSelected = refreshers[mode ?? THREAD_ROUTE.text];
   const refresh = useCallback(
     async (options?: {
       readonly quiet?: boolean;
@@ -778,6 +807,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
 
   const [openTool, setOpenTool] = useState<ThreadTool>();
+  const panePaths = useMemo(
+    () => createThreadPanePaths(),
+    [identity, routinesProjectId, checkoutState.thread?.checkoutId],
+  );
   const [canvasesOpen, setCanvasesOpen] = useState(false);
   const [openingCanvas, setOpeningCanvas] = useState<{
     readonly canvasId: string;
@@ -804,7 +837,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const threadTools = useMemo(
     () =>
       listMobileThreadTools({
-        mode: mode ?? "chat",
+        mode: mode ?? THREAD_ROUTE.text,
         actsAsHostPerson: standing.actsAsHostPerson,
         projectId: routinesProjectId,
         hasSavedActions: (threadProject?.actions?.length ?? 0) > 0,
@@ -899,21 +932,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
     return () => subscription.remove();
   }, [identity, refresh, supervisor]);
 
-  // A reply grows from the frames its computer sends while it is written: a
-  // Chat reply from the thread's events, a Work and a Code turn from their live
-  // frames (useWorkThread, useCodeThread). A Work or Code turn those do not
-  // cover (waiting, or a host without them) is re-read on a short cadence so
-  // the reply grows in place; the polling stops the moment the turn settles, and
-  // while another screen covers this one.
-  const workTurnLive = work.live;
-  const codeTurnLive = code.live;
+  // Folderless replies stream from thread events. Folder and checkout replies
+  // use live frames from useFolderThread and useCheckoutThread. Poll while a
+  // turn is waiting or the host cannot send live frames. Stop when the turn
+  // settles or another screen covers this one.
+  const folderTurnLive = folderState.live;
+  const checkoutTurnLive = checkoutState.live;
   const turnRereads =
-    props.onScreen !== false && (mode === "work" ? work.rereads : mode === "code" && code.rereads);
-  const turnOutOfReach = mode === "work" ? work.outOfReach : mode === "code" && code.outOfReach;
+    props.onScreen !== false &&
+    (mode === THREAD_ROUTE.folder
+      ? folderState.rereads
+      : mode === THREAD_ROUTE.checkout && checkoutState.rereads);
+  const turnOutOfReach =
+    mode === THREAD_ROUTE.folder
+      ? folderState.outOfReach
+      : mode === THREAD_ROUTE.checkout && checkoutState.outOfReach;
   const writing =
-    mode === "work"
-      ? work.turns?.some(workTurnUnderWay) === true
-      : code.runningTurn?.status === "incomplete";
+    mode === THREAD_ROUTE.folder
+      ? folderState.turns?.some(folderTurnUnderWay) === true
+      : checkoutState.runningTurn?.status === "incomplete";
   const [liveReadsFailing, setLiveReadsFailing] = useState(false);
   useEffect(() => {
     if (!turnRereads) return;
@@ -950,14 +987,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
     };
   }, [liveReadKick, refresh, turnOutOfReach, turnRereads, writing]);
 
-  // A turn started on another device reaches a settled Code page no other
-  // way, so the page takes one light look at the newest turn on the idle
-  // cadence; a turn it does not show, even one that already finished,
-  // refreshes it once, and for a running turn the re-reads above take over.
-  const codeLooksForNewTurn = mode === "code" && code.looksForNewTurn;
-  const noticeCodeTurn = code.noticeTurnStartedElsewhere;
+  // An idle checkout page checks the newest turn for activity from other
+  // devices. Refresh once for a new turn, even if it has already finished.
+  // A running turn then uses the more frequent reads above.
+  const checkoutLooksForNewTurn = mode === THREAD_ROUTE.checkout && checkoutState.looksForNewTurn;
+  const noticeCheckoutTurn = checkoutState.noticeTurnStartedElsewhere;
   useEffect(() => {
-    if (!codeLooksForNewTurn) return;
+    if (!checkoutLooksForNewTurn) return;
     let inFlight = false;
     const timer = setInterval(() => {
       if (inFlight || AppState.currentState !== "active") return;
@@ -965,10 +1001,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const done = () => {
         inFlight = false;
       };
-      void orSilent(noticeCodeTurn(), undefined).then(done, done);
-    }, MOBILE_CHAT_IDLE_REFRESH_MAX_DELAY_MS);
+      void orSilent(noticeCheckoutTurn(), undefined).then(done, done);
+    }, MOBILE_FOLDERLESS_IDLE_REFRESH_MAX_DELAY_MS);
     return () => clearInterval(timer);
-  }, [codeLooksForNewTurn, noticeCodeTurn]);
+  }, [checkoutLooksForNewTurn, noticeCheckoutTurn]);
 
   const turnActions = useThreadTurnActions({
     transport,
@@ -985,12 +1021,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     gate: staleGate,
     prompt,
     setPrompt,
-    turnLive: chat.activeAttempt !== undefined || workTurnLive || codeTurnLive,
+    turnLive: textState.activeAttempt !== undefined || folderTurnLive || checkoutTurnLive,
     refresh,
     onOpenThread: props.onOpenThread,
-    chatThread: chat.view?.thread,
-    workThread: work.thread,
-    codeThread: code.thread,
+    folderlessThread: textState.view?.thread,
+    folderThread: folderState.thread,
+    checkoutThread: checkoutState.thread,
     confirmCodeOperation,
   });
 
@@ -1012,28 +1048,38 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
 
   const selectedModel = useMemo(
-    () => models.options.find((option) => option.id === chat.modelOptionId),
-    [chat.modelOptionId, models.options],
+    () => models.options.find((option) => option.id === textState.modelOptionId),
+    [textState.modelOptionId, models.options],
   );
   // What this thread may be sent, judged against the model its next turn runs
   // on: the host's own capability record, never a guess from the file.
   const threadChoice =
-    mode === "chat" ? chat.view?.thread : mode === "work" ? work.thread : code.thread;
+    mode === THREAD_ROUTE.text
+      ? textState.view?.thread
+      : mode === THREAD_ROUTE.folder
+        ? folderState.thread
+        : checkoutState.thread;
   const attachmentModel =
-    (mode === "chat" ? selectedModel : undefined) ??
+    (mode === THREAD_ROUTE.text ? selectedModel : undefined) ??
     (threadChoice === undefined ? undefined : modelOptionForThread(models.options, threadChoice));
   // Its models may not have been read since the app opened; the computer says
   // then whether this one takes the file.
   const attachmentOffer =
     attachmentModel === undefined && unreachable
-      ? mobileModeAttachmentOffer(mode ?? "chat")
-      : mobileAttachmentOffer(mode ?? "chat", attachmentModel);
-  const threadAttachments = mode === "work" ? work : mode === "code" ? code : chat;
+      ? mobileModeAttachmentOffer(mode ?? THREAD_ROUTE.text)
+      : mobileAttachmentOffer(mode ?? THREAD_ROUTE.text, attachmentModel);
+  const threadAttachments =
+    mode === THREAD_ROUTE.folder
+      ? folderState
+      : mode === THREAD_ROUTE.checkout
+        ? checkoutState
+        : textState;
   const pendingAttachments = threadAttachments.pendingAttachments;
+  const draftFiles = useDraftAttachments(drafts, draftKey, pendingAttachments);
   const receiveStagedAttachments = threadAttachments.receiveStagedAttachments;
   useEffect(() => {
     void handoffVersion;
-    if (selected === undefined || checkingChat || fromMemory || reopenRefused) return;
+    if (selected === undefined || checkingFolderlessThread || fromMemory || reopenRefused) return;
     const handoff = takeThreadHandoff({
       hostId: selected.hostId,
       mode: selected.mode,
@@ -1057,7 +1103,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       receiveStagedAttachments(handoff.attachments);
     }
   }, [
-    checkingChat,
+    checkingFolderlessThread,
     fromMemory,
     handoffVersion,
     reopenRefused,
@@ -1080,54 +1126,57 @@ export function ThreadScreen(props: ThreadScreenProps) {
   };
   const fileMentionScope: MobileMentionFileScope | undefined = useMemo(() => {
     if (offlineDemo || transport === undefined) return undefined;
-    if (selected?.mode === "code" && code.thread !== undefined) {
+    if (selected?.mode === THREAD_ROUTE.checkout && checkoutState.thread !== undefined) {
       return {
-        mode: "code",
-        threadId: String(code.thread.id),
-        checkoutId: String(code.thread.checkoutId),
+        mode: THREAD_ROUTE.checkout,
+        threadId: String(checkoutState.thread.id),
+        checkoutId: String(checkoutState.thread.checkoutId),
       };
     }
-    if (selected?.mode === "work" && work.thread !== undefined) {
+    if (selected?.mode === THREAD_ROUTE.folder && folderState.thread !== undefined) {
       return {
-        mode: "work",
-        threadId: String(work.thread.id),
-        projectId: String(work.thread.projectId),
+        mode: THREAD_ROUTE.folder,
+        threadId: String(folderState.thread.id),
+        projectId: String(folderState.thread.projectId),
       };
     }
     return undefined;
-  }, [code.thread, offlineDemo, selected?.mode, transport, work.thread]);
+  }, [checkoutState.thread, offlineDemo, selected?.mode, transport, folderState.thread]);
   const [playbooksOpen, setPlaybooksOpen] = useState(false);
   const isCoordinator =
     selected?.coordinator === true ||
-    (selected?.mode === "code" && code.thread?.coordinator === true);
+    (selected?.mode === THREAD_ROUTE.checkout && checkoutState.thread?.coordinator === true);
   const playbooks = useCoordinatorPlaybooks({
     transport,
     threadId: selected?.threadId,
-    enabled: !offlineDemo && selected?.mode === "code" && isCoordinator,
-    allowMutations: staleGate.allowProductMutations,
+    enabled: !offlineDemo && selected?.mode === THREAD_ROUTE.checkout && isCoordinator,
+    allowMutations: staleGate.allowProductMutations && standing.actsAsHostPerson && !watchingOnly,
     ...(staleGate.message === undefined ? {} : { blockedMessage: staleGate.message }),
   });
   const threadPlan = useMobileThreadPlan({
     transport,
     threadId: selected?.threadId,
     enabled:
-      !offlineDemo && transport !== undefined && selected !== undefined && selected.mode !== "chat",
+      !offlineDemo &&
+      transport !== undefined &&
+      selected !== undefined &&
+      selected.mode !== THREAD_ROUTE.text,
   });
   const conversationRefreshKey =
-    selected?.mode === "chat"
-      ? `chat:${String(chat.view?.lastSequence ?? 0)}`
-      : selected?.mode === "work"
-        ? `work:${String(work.thread?.version ?? 0)}:${String(work.turns?.length ?? 0)}:${work.turns?.at(-1)?.status ?? ""}`
-        : selected?.mode === "code"
-          ? `code:${String(code.thread?.version ?? 0)}:${String(code.conversation?.turns.length ?? 0)}:${code.conversation?.turns.at(-1)?.status ?? ""}`
+    selected?.mode === THREAD_ROUTE.text
+      ? `thread.text:${String(textState.view?.lastSequence ?? 0)}`
+      : selected?.mode === THREAD_ROUTE.folder
+        ? `thread.folder:${String(folderState.thread?.version ?? 0)}:${String(folderState.turns?.length ?? 0)}:${folderState.turns?.at(-1)?.status ?? ""}`
+        : selected?.mode === THREAD_ROUTE.checkout
+          ? `thread.checkout:${String(checkoutState.thread?.version ?? 0)}:${String(checkoutState.conversation?.turns.length ?? 0)}:${checkoutState.conversation?.turns.at(-1)?.status ?? ""}`
           : undefined;
-  // What a turn makes is listed again as an attempt starts or ends. A Chat's
+  // What a turn makes is listed again as an attempt starts or ends. A text thread's
   // sequence moves with every streamed frame, and each move would drop the
   // read under way and ask again.
-  const newestChatAttempt = chat.view?.turns.at(-1)?.attempts.at(-1);
+  const newestFolderlessAttempt = textState.view?.turns.at(-1)?.attempts.at(-1);
   const turnRefreshKey =
-    selected?.mode === "chat"
-      ? `chat:${String(chat.view?.turns.length ?? 0)}:${String(newestChatAttempt?.id ?? "")}:${newestChatAttempt?.outcome ?? ""}`
+    selected?.mode === THREAD_ROUTE.text
+      ? `thread.text:${String(textState.view?.turns.length ?? 0)}:${String(newestFolderlessAttempt?.id ?? "")}:${newestFolderlessAttempt?.outcome ?? ""}`
       : conversationRefreshKey;
   const moveAndShare = useThreadMoveAndShare({
     transport:
@@ -1166,7 +1215,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     lastStanding === undefined
       ? undefined
       : conversationComposerAccess(
-          listMobileThreadSurfaces({ mode: mode ?? "chat", session: lastStanding }),
+          listMobileThreadSurfaces({ mode: mode ?? THREAD_ROUTE.text, session: lastStanding }),
         );
   const unreached =
     !historyOnly &&
@@ -1206,7 +1255,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   ): boolean | Promise<boolean> => {
     if (historyOnly || selected === undefined) return false;
     const keptMentions =
-      (selected.mode === "work" || selected.mode === "code") &&
+      (selected.mode === THREAD_ROUTE.folder || selected.mode === THREAD_ROUTE.checkout) &&
       mentionPaths !== undefined &&
       mentionPaths.length > 0
         ? mentionPaths
@@ -1283,7 +1332,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // way, under the same id, whether or not a turn runs now.
   const unanswered = drafts.unanswered(draftKey);
   const unansweredMentions =
-    (mode === "work" || mode === "code") && fileMentionPaths.length > 0
+    (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) && fileMentionPaths.length > 0
       ? fileMentionPaths
       : undefined;
   const isUnanswered =
@@ -1295,9 +1344,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
       sideChatReturns,
     });
   const queueNow = (timing: "next-turn" | undefined) => {
-    // A queued Chat message runs on the thread's model as it is then; a model
-    // or setting chosen since goes only with a message sent once the turn ends.
-    if (mode === "chat" && chat.choiceWaits) {
+    // A queued message uses the thread's current model. Changes to the model
+    // or settings apply to a message sent after this turn ends.
+    if (mode === THREAD_ROUTE.text && textState.choiceWaits) {
       ui.setError(MOBILE_COPY.queueKeepsThreadModel);
       return;
     }
@@ -1306,12 +1355,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (isUnanswered) void turnControl.queueMessage(typed, timing);
     else unlessMayBeSent(() => void turnControl.queueMessage(typed, timing));
   };
-  const runningWorkTurn = workTurnLive
-    ? work.turns?.findLast((turn) => isLiveWorkTurn(turn))
+  const runningFolderTurn = folderTurnLive
+    ? folderState.turns?.findLast((turn) => isLiveFolderTurn(turn))
     : undefined;
-  const runningCodeTurn = code.runningTurn;
+  const runningCheckoutTurn = checkoutState.runningTurn;
   const mayAct = !offlineDemo && composerAccess.editable && staleGate.allowProductMutations;
-  const turnLive = chat.activeAttempt !== undefined || workTurnLive || codeTurnLive;
+  const turnLive = textState.activeAttempt !== undefined || folderTurnLive || checkoutTurnLive;
   const turnControl = useTurnControl({
     ...shared(
       historyOnly ||
@@ -1328,21 +1377,21 @@ export function ThreadScreen(props: ThreadScreenProps) {
     stopTurn:
       !mayAct || transport === undefined
         ? undefined
-        : runningWorkTurn !== undefined
+        : runningFolderTurn !== undefined
           ? () =>
-              stopMobileWorkTurn({
+              stopMobileFolderTurn({
                 transport,
-                threadId: String(runningWorkTurn.threadId),
-                turnId: String(runningWorkTurn.turnId),
-                requestId: String(runningWorkTurn.requestId),
+                threadId: String(runningFolderTurn.threadId),
+                turnId: String(runningFolderTurn.turnId),
+                requestId: String(runningFolderTurn.requestId),
               })
-          : runningCodeTurn !== undefined && code.thread !== undefined
+          : runningCheckoutTurn !== undefined && checkoutState.thread !== undefined
             ? () =>
-                stopMobileCodeTurn({
+                stopMobileCheckoutTurn({
                   transport,
-                  threadId: String(code.thread?.id),
-                  checkoutId: String(code.thread?.checkoutId),
-                  turnOperationId: runningCodeTurn.operationId,
+                  threadId: String(checkoutState.thread?.id),
+                  checkoutId: String(checkoutState.thread?.checkoutId),
+                  turnOperationId: runningCheckoutTurn.operationId,
                 })
             : undefined,
     attachmentIds: pendingAttachments.map((attachment) => attachment.id),
@@ -1363,7 +1412,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const queues = mayAct && turnLive && turnControl.queue !== undefined;
   const queueAwaited = mayAct && turnLive && turnControl.queueUnread;
   const mayQueue = queues || (isUnanswered && turnControl.queue !== undefined);
-  const subagents = runningWorkTurn === undefined ? [] : turnSubagents(runningWorkTurn);
+  const subagents = runningFolderTurn === undefined ? [] : turnSubagents(runningFolderTurn);
   const subagentsWorking = subagents.filter((agent) => agent.working).length;
   const threadAgents = useThreadSubagents({
     transport: historyOnly ? undefined : transport,
@@ -1377,11 +1426,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const [restartContinuationBusy, setRestartContinuationBusy] = useState(false);
   const [outputLimitHit, setOutputLimitHit] = useState(false);
   const outputLimitRevision =
-    selected?.mode === "chat"
-      ? `${chat.view?.thread.version ?? 0}:${chat.view?.turns.length ?? 0}`
-      : selected?.mode === "work"
-        ? `${work.thread?.version ?? 0}:${work.turns?.length ?? 0}`
-        : `${code.thread?.version ?? 0}:${code.turns?.length ?? 0}`;
+    selected?.mode === THREAD_ROUTE.text
+      ? `${textState.view?.thread.version ?? 0}:${textState.view?.turns.length ?? 0}`
+      : selected?.mode === THREAD_ROUTE.folder
+        ? `${folderState.thread?.version ?? 0}:${folderState.turns?.length ?? 0}`
+        : `${checkoutState.thread?.version ?? 0}:${checkoutState.turns?.length ?? 0}`;
   const outputLimitCheckedThreadRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     setOutputLimitHit(false);
@@ -1436,19 +1485,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
   }, [historyOnly, offlineDemo, selected, transport]);
   const desktopDestination = useMobileDesktopDestination({
     transport: offlineDemo ? undefined : transport,
-    mode: selected?.mode === "work" || selected?.mode === "code" ? selected.mode : undefined,
+    mode:
+      selected?.mode === THREAD_ROUTE.folder || selected?.mode === THREAD_ROUTE.checkout
+        ? selected.mode
+        : undefined,
     threadId: selected?.threadId,
     enabled:
       !offlineDemo &&
       staleGate.allowProductMutations &&
       composerAccess.editable &&
-      (selected?.mode === "work" || selected?.mode === "code"),
+      (selected?.mode === THREAD_ROUTE.folder || selected?.mode === THREAD_ROUTE.checkout),
   });
-  const threadHint = mode === "code" || mode === "work" ? mobileThreadHint(mode) : undefined;
+  const threadHint =
+    mode === THREAD_ROUTE.checkout || mode === THREAD_ROUTE.folder
+      ? mobileThreadHint(mode)
+      : undefined;
   const sendFollowUp = (options?: { readonly toolCatalogHandoff?: boolean }) => {
     setLiveReadKick((count) => count + 1);
     return void sendNow(() =>
-      (mode === "work" ? work : code).sendFollowUp({
+      (mode === THREAD_ROUTE.folder ? folderState : checkoutState).sendFollowUp({
         ...options,
         ...(desktopDestination.selectionForSend === undefined
           ? {}
@@ -1456,7 +1511,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }),
     );
   };
-  const runningChatTurn = chat.view?.turns.at(-1);
+  const runningFolderlessTurn = textState.view?.turns.at(-1);
   const [resumeBusy, setResumeBusy] = useState(false);
   const resetLabel = (resetsAt: string | undefined) =>
     resetsAt === undefined
@@ -1467,7 +1522,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           minute: "2-digit",
         })}`;
   const usageResume = async (
-    targetMode: "chat" | "work" | "code",
+    targetMode: ThreadRoute,
     thread: { readonly id: unknown; readonly version: number },
     action:
       | { readonly kind: "schedule"; readonly turnId: string; readonly attemptId?: string }
@@ -1482,11 +1537,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
         action,
       });
       if (result.status === "refused") setError(result.message);
-      await (targetMode === "chat"
-        ? chat.refresh({ quiet: true })
-        : targetMode === "work"
-          ? work.refresh({ quiet: true })
-          : code.refresh({ quiet: true }));
+      await (targetMode === THREAD_ROUTE.text
+        ? textState.refresh({ quiet: true })
+        : targetMode === THREAD_ROUTE.folder
+          ? folderState.refresh({ quiet: true })
+          : checkoutState.refresh({ quiet: true }));
     } catch {
       setError(MOBILE_COPY.computerUnreached);
     } finally {
@@ -1494,7 +1549,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
   };
   const snoozeUntilReset = async (
-    targetMode: "chat" | "work" | "code",
+    targetMode: ThreadRoute,
     thread: { readonly id: unknown; readonly version: number },
     until: string,
   ) => {
@@ -1507,11 +1562,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
         action: { kind: "snooze", until },
       });
       if (result.status === "refused") setError(result.message);
-      await (targetMode === "chat"
-        ? chat.refresh({ quiet: true })
-        : targetMode === "work"
-          ? work.refresh({ quiet: true })
-          : code.refresh({ quiet: true }));
+      await (targetMode === THREAD_ROUTE.text
+        ? textState.refresh({ quiet: true })
+        : targetMode === THREAD_ROUTE.folder
+          ? folderState.refresh({ quiet: true })
+          : checkoutState.refresh({ quiet: true }));
     } catch {
       setError(MOBILE_COPY.computerUnreached);
     } finally {
@@ -1522,8 +1577,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // the desktop, but nothing runs until the limit resets, so the composer must
   // not say the computer is working.
   const usageLimitStop = (() => {
-    if (selected?.mode === "chat") {
-      const limited = chat.usageLimitedAttempt;
+    if (selected?.mode === THREAD_ROUTE.text) {
+      const limited = textState.usageLimitedAttempt;
       return limited?.usageLimit === undefined
         ? undefined
         : {
@@ -1532,18 +1587,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
             stoppedAt: limited.updatedAt,
           };
     }
-    if (selected?.mode === "work") {
-      const last = work.turns?.at(-1);
+    if (selected?.mode === THREAD_ROUTE.folder) {
+      const last = folderState.turns?.at(-1);
       const limit = last?.failure?.usageLimit;
       return last?.status !== "waiting" ||
         limit === undefined ||
-        parkedStopReleased(work.thread ?? {}, String(last.turnId))
+        parkedStopReleased(folderState.thread ?? {}, String(last.turnId))
         ? undefined
         : { id: String(last.turnId), resetsAt: limit.resetsAt, stoppedAt: last.updatedAt };
     }
-    if (selected?.mode !== "code" || code.conversation?.hasLater !== false) return undefined;
-    const last = code.conversation.turns.at(-1);
-    return last?.usageLimit === undefined || parkedStopReleased(code.thread ?? {}, last.operationId)
+    if (selected?.mode !== THREAD_ROUTE.checkout || checkoutState.conversation?.hasLater !== false)
+      return undefined;
+    const last = checkoutState.conversation.turns.at(-1);
+    return last?.usageLimit === undefined ||
+      parkedStopReleased(checkoutState.thread ?? {}, last.operationId)
       ? undefined
       : {
           id: last.operationId,
@@ -1581,31 +1638,32 @@ export function ThreadScreen(props: ThreadScreenProps) {
     !offlineDemo &&
     !turnLive &&
     staleGate.allowProductMutations &&
-    ((selected?.mode === "chat" && chat.toolsChanged) ||
-      (selected?.mode === "work" && work.toolsChanged) ||
-      (selected?.mode === "code" && code.toolsChanged));
+    ((selected?.mode === THREAD_ROUTE.text && textState.toolsChanged) ||
+      (selected?.mode === THREAD_ROUTE.folder && folderState.toolsChanged) ||
+      (selected?.mode === THREAD_ROUTE.checkout && checkoutState.toolsChanged));
   const futureReset = (iso: string | undefined): string | undefined =>
     iso !== undefined && Date.parse(iso) > Date.now() ? iso : undefined;
   // Only over an empty composer: a draft the person is writing is the next turn.
   const resumeOffer: ThreadNotice | undefined = (() => {
     if (prompt.trim().length > 0 || !staleGate.allowProductMutations || offlineDemo || heldByMove)
       return undefined;
-    if (selected?.mode === "chat") {
-      const chatThread = chat.view?.thread;
-      if (chatThread !== undefined && chatThread.usageResume?.status === "scheduled") {
-        const detail = resetLabel(chatThread.usageResume.record.usageLimit.resetsAt);
+    if (selected?.mode === THREAD_ROUTE.text) {
+      const folderlessThread = textState.view?.thread;
+      if (folderlessThread !== undefined && folderlessThread.usageResume?.status === "scheduled") {
+        const detail = resetLabel(folderlessThread.usageResume.record.usageLimit.resetsAt);
         return {
           icon: "pause-circle-outline",
           label: t("Resume scheduled"),
           detail,
           action: {
             label: t("Cancel"),
-            onPress: () => void usageResume("chat", chatThread, { kind: "cancel" }),
+            onPress: () =>
+              void usageResume(THREAD_ROUTE.text, folderlessThread, { kind: "cancel" }),
           },
         };
       }
-      const limited = chat.usageLimitedAttempt;
-      if (chatThread !== undefined && limited?.usageLimit !== undefined) {
+      const limited = textState.usageLimitedAttempt;
+      if (folderlessThread !== undefined && limited?.usageLimit !== undefined) {
         const detail = resetLabel(limited.usageLimit.resetsAt);
         const until = futureReset(limited.usageLimit.resetsAt);
         return {
@@ -1615,7 +1673,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           action: {
             label: t("Resume when it resets"),
             onPress: () =>
-              void usageResume("chat", chatThread, {
+              void usageResume(THREAD_ROUTE.text, folderlessThread, {
                 kind: "schedule",
                 turnId: String(limited.turnId),
                 attemptId: String(limited.id),
@@ -1626,23 +1684,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
             : {
                 secondaryAction: {
                   label: t("Snooze until reset"),
-                  onPress: () => void snoozeUntilReset("chat", chatThread, until),
+                  onPress: () => void snoozeUntilReset(THREAD_ROUTE.text, folderlessThread, until),
                 },
               }),
         };
       }
-      const stopped = chat.retryableAttempt;
-      if (stopped === undefined || chat.activeAttempt !== undefined) return undefined;
+      const stopped = textState.retryableAttempt;
+      if (stopped === undefined || textState.activeAttempt !== undefined) return undefined;
       const interrupted = stopped.outcome === "interrupted";
       return {
         icon: interrupted ? "pause-circle-outline" : "alert-circle-outline",
         label: interrupted ? MOBILE_COPY.turnInterruptedSpoken : MOBILE_COPY.turnFailedSpoken,
-        action: { label: interrupted ? t("Resume") : t("Retry"), onPress: () => void chat.retry() },
+        action: {
+          label: interrupted ? t("Resume") : t("Retry"),
+          onPress: () => void textState.retry(),
+        },
       };
     }
     const thread =
-      selected?.mode === "work" ? work.thread : selected?.mode === "code" ? code.thread : undefined;
-    const targetMode = selected?.mode === "work" ? "work" : "code";
+      selected?.mode === THREAD_ROUTE.folder
+        ? folderState.thread
+        : selected?.mode === THREAD_ROUTE.checkout
+          ? checkoutState.thread
+          : undefined;
+    const targetMode =
+      selected?.mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
     if (thread === undefined) return undefined;
     if (thread.usageResume?.status === "scheduled") {
       const detail = resetLabel(thread.usageResume.record.usageLimit.resetsAt);
@@ -1660,8 +1726,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // thread's latest turn can resume, so an earlier page a search hit opened
     // offers nothing; the host re-checks the whole premise either way.
     const stopped = (() => {
-      if (selected?.mode === "work") {
-        const last = work.turns?.at(-1);
+      if (selected?.mode === THREAD_ROUTE.folder) {
+        const last = folderState.turns?.at(-1);
         const limit = last?.failure?.usageLimit;
         return last === undefined ||
           limit === undefined ||
@@ -1670,8 +1736,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
           ? undefined
           : { turnId: String(last.turnId), limit };
       }
-      if (code.conversation?.hasLater !== false) return undefined;
-      const last = code.conversation.turns.at(-1);
+      if (checkoutState.conversation?.hasLater !== false) return undefined;
+      const last = checkoutState.conversation.turns.at(-1);
       return last?.usageLimit === undefined || parkedStopReleased(thread, last.operationId)
         ? undefined
         : { turnId: last.operationId, limit: last.usageLimit };
@@ -1708,13 +1774,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // one that is not known yet, it would start a second turn.
   const sendOpen =
     draftOpen &&
+    draftFiles.missing.length === 0 &&
     !accessHeld &&
     !uploading &&
     !keepingFiles &&
     // One picked while the computer was away goes up first.
     (unreached || !pendingAttachments.some((file) => file.onPhone !== undefined)) &&
     (unreached ||
-      (!loading && (!turnLive || queues) && (mode !== "work" || work.thread !== undefined)));
+      (!loading &&
+        (!turnLive || queues) &&
+        (mode !== THREAD_ROUTE.folder || folderState.thread !== undefined)));
   const appendToDraft = useCallback(
     (text: string) => setPrompt((draft) => appendTranscript(typedScope, draft, text)),
     [typedScope],
@@ -1756,43 +1825,43 @@ export function ThreadScreen(props: ThreadScreenProps) {
     onScreen: props.onScreen !== false,
   });
 
-  // A file a Chat, Work, or Code reply cites opens where the host places it;
-  // Code waits for its checkout and Work waits for its Project id.
-  const workCitedProjectId =
-    selected?.mode === "work"
-      ? work.thread === undefined
+  // The host resolves cited files. Wait for the Project or checkout ID
+  // when the thread has a folder or checkout.
+  const citedProjectId =
+    selected?.mode === THREAD_ROUTE.folder
+      ? folderState.thread === undefined
         ? selected.projectId
-        : String(work.thread.projectId)
+        : String(folderState.thread.projectId)
       : undefined;
-  const codeCitedCheckoutId =
-    selected?.mode === "code" && code.thread !== undefined
-      ? String(code.thread.checkoutId)
+  const citedCheckoutId =
+    selected?.mode === THREAD_ROUTE.checkout && checkoutState.thread !== undefined
+      ? String(checkoutState.thread.checkoutId)
       : undefined;
   const citedFilesReady =
     !offlineDemo &&
     transport !== undefined &&
     selected !== undefined &&
-    (selected.mode === "chat" ||
-      (selected.mode === "work" && workCitedProjectId !== undefined) ||
-      (selected.mode === "code" && codeCitedCheckoutId !== undefined));
+    (selected.mode === THREAD_ROUTE.text ||
+      (selected.mode === THREAD_ROUTE.folder && citedProjectId !== undefined) ||
+      (selected.mode === THREAD_ROUTE.checkout && citedCheckoutId !== undefined));
   const citedFiles = useCitedFiles({
     transport: offlineDemo ? undefined : transport,
     mode: selected?.mode,
     threadId: selected?.threadId,
-    projectId: workCitedProjectId,
-    checkoutId: codeCitedCheckoutId,
+    projectId: citedProjectId,
+    checkoutId: citedCheckoutId,
   });
   // Offered only while the thread holds turns before the oldest one shown,
   // and not on a saved page, since loading them needs the computer.
   const earlier =
     unavailable || awaitingLiveRead || saved.shown !== undefined
       ? undefined
-      : mode === "chat" && chat.hasEarlier
-        ? { state: chat.earlier, onLoad: chat.loadEarlier }
-        : mode === "work" && work.hasEarlier
-          ? { state: work.earlier, onLoad: work.loadEarlier }
-          : mode === "code" && code.conversation?.hasEarlier === true
-            ? { state: code.earlier, onLoad: code.loadEarlier }
+      : mode === THREAD_ROUTE.text && textState.hasEarlier
+        ? { state: textState.earlier, onLoad: textState.loadEarlier }
+        : mode === THREAD_ROUTE.folder && folderState.hasEarlier
+          ? { state: folderState.earlier, onLoad: folderState.loadEarlier }
+          : mode === THREAD_ROUTE.checkout && checkoutState.conversation?.hasEarlier === true
+            ? { state: checkoutState.earlier, onLoad: checkoutState.loadEarlier }
             : undefined;
   const canActAsHostPerson =
     !historyOnly &&
@@ -1882,6 +1951,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       identity === undefined
     )
       return undefined;
+    const computer = formatScreenshotSafeLabel(hostLabel ?? t("your computer"));
     const send = async (
       location: {
         readonly turnId?: string;
@@ -1902,14 +1972,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const result = await guard.guarded(identity, () =>
         requestDesktopContinuation(transport, hostId, { mode, threadId, ...location }, draftText),
       );
-      if (result.status === "stale") return;
-      const computer = hostLabel ?? t("your computer");
+      if (result.status === "stale" || !nativeAppActivity.isActive()) return;
       if (result.status === "done" && result.value === "offered") {
-        const choice = draftText === undefined ? t("Open") : t("Open with draft");
-        Alert.alert(
-          t("Ready on desktop"),
-          t`Choose ${choice} in Octant on ${computer} to continue there.`,
-        );
+        desktopOfferSent(computer, draftText !== undefined, () => confirm(location));
       } else {
         Alert.alert(
           t("Couldn’t continue on desktop"),
@@ -1919,19 +1984,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
         );
       }
     };
-    return (location: Parameters<typeof send>[0] = {}) => {
-      const text = promptNow.current;
-      if (!text.trim()) return void send(location);
-      Alert.alert(
-        t("Continue on desktop"),
-        t("Copy draft text too? Attachments stay here. Nothing is sent to the conversation."),
-        [
-          { text: t("Cancel"), style: "cancel" },
-          { text: t("Location only"), onPress: () => void send(location) },
-          { text: t("Include draft"), onPress: () => void send(location, text) },
-        ],
-      );
+    const confirm = (location: Parameters<typeof send>[0] = {}) => {
+      if (!guard.isSelected(identity) || !nativeAppActivity.isActive()) return;
+      confirmDesktopOffer({
+        computer,
+        currentDraft: () => promptNow.current,
+        send: (text) => void send(location, text),
+      });
     };
+    return confirm;
   }, [canActAsHostPerson, guard, hostId, hostLabel, identity, mode, threadId, transport]);
   const continueTurn = useMemo(
     () =>
@@ -1963,21 +2024,34 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const pillHidden = historyOnly || unreached;
   const visualTurns = useMemo(() => {
     if (offlineDemo || transport === undefined) return [];
-    if (mode === "chat")
+    if (mode === THREAD_ROUTE.text)
       return (
-        shownChat?.turns.map((turn) => ({ id: String(turn.id), startedAt: turn.createdAt })) ?? []
+        shownFolderlessThread?.turns.map((turn) => ({
+          id: String(turn.id),
+          startedAt: turn.createdAt,
+        })) ?? []
       );
-    if (mode === "work")
+    if (mode === THREAD_ROUTE.folder)
       return (
-        work.turns?.map((turn) => ({ id: String(turn.turnId), startedAt: turn.acceptedAt })) ?? []
+        folderState.turns?.map((turn) => ({
+          id: String(turn.turnId),
+          startedAt: turn.acceptedAt,
+        })) ?? []
       );
     return (
-      code.conversation?.turns.map((turn) => ({
+      checkoutState.conversation?.turns.map((turn) => ({
         id: turn.operationId,
         startedAt: turn.startedAt,
       })) ?? []
     );
-  }, [mode, offlineDemo, transport, shownChat?.turns, work.turns, code.conversation?.turns]);
+  }, [
+    mode,
+    offlineDemo,
+    transport,
+    shownFolderlessThread?.turns,
+    folderState.turns,
+    checkoutState.conversation?.turns,
+  ]);
   const threadLinks = useThreadLinks(allThreadRows, hostId, props.onOpenThread);
   const transcriptRows = useThreadTranscriptRows({
     threadLinks,
@@ -2015,9 +2089,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
     // A saved page is read: nothing on it can be acted on.
     allowProductMutations:
       !historyOnly && saved.shown === undefined && staleGate.allowProductMutations,
-    chat: { ...chat, view: unavailable ? undefined : shownChat },
+    textState: { ...textState, view: unavailable ? undefined : shownFolderlessThread },
     earlier,
-    codeConversation: saved.shown?.mode === "code" ? saved.shown.conversation : code.conversation,
+    checkoutConversation:
+      saved.shown?.mode === THREAD_ROUTE.checkout
+        ? saved.shown.conversation
+        : checkoutState.conversation,
     modelOptions: models.options,
     providerDirectory: models.providerDirectory,
     ...(historyOnly ||
@@ -2033,10 +2110,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
     replyDetail: replyDetail.level,
     stopInPill: pillHidden ? undefined : usageLimitStop?.id,
     turnActionsFor: !historyOnly && saved.shown === undefined ? turnActionsFor : NO_TURN_ACTIONS,
-    workTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
+    folderTurns: saved.shown?.mode === THREAD_ROUTE.folder ? saved.shown.turns : folderState.turns,
   });
   // Set below, once it is known what floats over the transcript.
   const listTop = useRef(0);
+  const finder = useFindInThread({
+    scope:
+      !identity ||
+      unavailable ||
+      fullView ||
+      props.onScreen === false ||
+      hostHealth === "unauthorized"
+        ? undefined
+        : JSON.stringify([identity, props.focusNonce]),
+    list: listRef,
+    top: listTop,
+    rows: transcriptRows,
+    earlier,
+  });
   const {
     awayFromEnd,
     restoring,
@@ -2059,8 +2150,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       hostHealth === "ready" &&
       transport !== undefined &&
       livePage !== undefined &&
-      !(mode === "code" && code.conversation?.hasLater),
-    focused: props.focusTurnId !== undefined || props.decisionReview !== undefined,
+      !(mode === THREAD_ROUTE.checkout && checkoutState.conversation?.hasLater),
+    focused: finder.open || props.focusTurnId !== undefined || props.decisionReview !== undefined,
     reduceMotion,
   });
   // A search hit lands on its turn once that turn has been read.
@@ -2081,7 +2172,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const lastFocus = useRef(props.focusTurnId);
   const lastFocusNonce = useRef(props.focusNonce);
   const toNewest = useRef(false);
-  const shownPage = code.conversation;
+  const shownPage = checkoutState.conversation;
   useEffect(() => {
     const focusCleared = lastFocus.current !== undefined && props.focusTurnId === undefined;
     const rowRetapped =
@@ -2094,9 +2185,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     dismissCatchUp();
     // The same hit tapped again later jumps to it again.
     landed.current = undefined;
-    // Chat and Work show their whole conversation, so they go to its end at
-    // once; a Code thread waits for its newest page unless already on it.
-    if (mode === "code") {
+    // A checkout may need to load the newest page before scrolling to the end.
+    // Other transcripts already contain the latest turn.
+    if (mode === THREAD_ROUTE.checkout) {
       if (shownPage !== undefined && !shownPage.hasLater) {
         toNewest.current = false;
         void listRef.current?.scrollToEnd({ animated: false });
@@ -2117,7 +2208,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   useEffect(() => {
     if (props.focusTurnId === undefined) return;
     setViewFloating(false);
-    setSurface("chat");
+    setSurface("conversation");
   }, [props.focusNonce, props.focusTurnId]);
   const openedDiff = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -2127,20 +2218,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
       fromMemory ||
       openedDiff.current === diff.requestId ||
       props.onScreen === false ||
-      !code.thread ||
-      mode !== "code" ||
-      String(code.thread.id) !== threadId
+      !checkoutState.thread ||
+      mode !== THREAD_ROUTE.checkout ||
+      String(checkoutState.thread.id) !== threadId
     )
       return;
     openedDiff.current = diff.requestId;
-    if (!hasGitCheckout || String(code.thread.checkoutId) !== String(diff.checkoutId)) {
+    if (!hasGitCheckout || String(checkoutState.thread.checkoutId) !== String(diff.checkoutId)) {
       setError(t("The checkout changed. This diff is no longer available."));
       return;
     }
     setReviewFocus(diff);
     openPanes("review");
   }, [
-    code.thread,
+    checkoutState.thread,
     fromMemory,
     hasGitCheckout,
     mode,
@@ -2194,8 +2285,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     return threadEntryFocus.subscribe({ hostId, mode, threadId: openThreadId }, (focus) => {
       dismissCatchUp();
       setViewFloating(false);
-      setSurface("chat");
-      if (focus === "review" && mode === "code") openPanes("review");
+      setSurface("conversation");
+      if (focus === "review" && mode === THREAD_ROUTE.checkout) openPanes("review");
       else if (focus === "composer") setComposerFocusRequest((count) => count + 1);
       else void listRef.current?.scrollToEnd({ animated: !reduceMotion });
     });
@@ -2205,11 +2296,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const turnSendPreference = appearance?.preferences.whileTurnRuns ?? "steer";
   const submit = (opposite: boolean) => {
     if (!canSubmitPrompt || selected === undefined) return;
+    const move =
+      selected.sideChat === undefined && !fileMentionPaths.length
+        ? readThreadMovePrompt(prompt, moveAndShare.computers)
+        : undefined;
+    if (move) {
+      if (unreached) setError(MOBILE_COPY.computerUnreached);
+      else if (!moveAndShare.reviewPrompt)
+        setError(MOVE_COPY.notAllowed(hostLabel ?? MOVE_COPY.someComputer));
+      else {
+        setError(undefined);
+        moveAndShare.reviewPrompt(move);
+      }
+      return;
+    }
     const timing = turnLive ? messageTiming(turnSendPreference, opposite) : undefined;
-    if (selected.mode === "chat") {
+    if (selected.mode === THREAD_ROUTE.text) {
       if (unreached) sendLater();
       else if (mayQueue) queueNow(timing);
-      else void sendNow(chat.send);
+      else void sendNow(textState.send);
     } else if (unreached) {
       sendLater();
     } else if (mayQueue) {
@@ -2232,8 +2337,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
         });
   const triggerOtherSubmit = () => submit(sending?.other !== undefined);
   const triggerStop = () => {
-    if (selected?.mode === "chat") {
-      if (chat.activeAttempt !== undefined && staleGate.allowProductMutations) void chat.stop();
+    if (selected?.mode === THREAD_ROUTE.text) {
+      if (textState.activeAttempt !== undefined && staleGate.allowProductMutations)
+        void textState.stop();
     } else if (turnControl.stop !== undefined) {
       void turnControl.stop();
     }
@@ -2242,7 +2348,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Another thread or transport changes `refresh`, which reads above.
   const lastReach = useRef({ refresh, unreachable });
   // The live page replaces every row, and the list loses its end doing so while
-  // a message waits below (seen on a Work thread), so a reader there is put back.
+  // a message waits below (seen on a folder thread), so a reader there is put back.
   const followReturn = useRef(false);
   useEffect(() => {
     const before = lastReach.current;
@@ -2286,16 +2392,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
     turnControl.pending ||
     checkedRow?.live ||
     checkedRow?.waitingAsk;
-  const earlierCode = mode === "code" && code.conversation?.hasLater === true;
+  const earlierCheckoutPage =
+    mode === THREAD_ROUTE.checkout && checkoutState.conversation?.hasLater === true;
   // Runs once the sent message, or one kept to send later, has its row. An
-  // earlier Code page waits for the newest one, which the send reads.
+  // earlier checkout page waits for the newest one, which the send reads.
   const waitingCount = waiting.length;
   useEffect(() => {
-    if (!followSend.current || earlierCode) return;
+    if (!followSend.current || earlierCheckoutPage) return;
     followSend.current = false;
     latest();
     // Not on `latest` itself, which is new on every render.
-  }, [earlierCode, transcriptRows, waitingCount]);
+  }, [earlierCheckoutPage, transcriptRows, waitingCount]);
   const threadModelPicker = useThreadModelPicker({
     transport,
     identity,
@@ -2307,27 +2414,27 @@ export function ThreadScreen(props: ThreadScreenProps) {
     options: models.options,
     onServer: threadProject === undefined ? undefined : threadProject.onServer === true,
     enabled: canActAsHostPerson && editableSheet && !modelBusy,
-    // A Code page can end at a search hit, or be streaming a reply without
+    // A checkout page can end at a search hit, or be streaming a reply without
     // polling. Only a settled page at the newest turn can change the model.
     subject:
-      mode === "work" &&
-      work.thread !== undefined &&
-      String(work.thread.id) === threadId &&
-      work.turns !== undefined
-        ? { mode, thread: work.thread, started: work.turns.length > 0 }
-        : mode === "code" &&
-            code.thread !== undefined &&
-            String(code.thread.id) === threadId &&
-            code.looksForNewTurn
+      mode === THREAD_ROUTE.folder &&
+      folderState.thread !== undefined &&
+      String(folderState.thread.id) === threadId &&
+      folderState.turns !== undefined
+        ? { mode, thread: folderState.thread, started: folderState.turns.length > 0 }
+        : mode === THREAD_ROUTE.checkout &&
+            checkoutState.thread !== undefined &&
+            String(checkoutState.thread.id) === threadId &&
+            checkoutState.looksForNewTurn
           ? {
               mode,
-              thread: code.thread,
-              started: code.turns?.some((turn) => turn.status === "completed") === true,
+              thread: checkoutState.thread,
+              started: checkoutState.turns?.some((turn) => turn.status === "completed") === true,
             }
           : undefined,
   });
   useEffect(() => {
-    setChatModelOpen(false);
+    setFolderlessModelOpen(false);
     setAttachOpen(false);
     setDetailsOpen(false);
     setFollowOpen(false);
@@ -2340,8 +2447,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     transport,
     // Only the main stage moves onto the phone stack.
     active: liveSheet && props.stageBar?.onCloseBeside === undefined,
-    open: chatModelOpen
-      ? { kind: "chat", choice: chat.modelChoice, search: modelSearch }
+    open: folderlessModelOpen
+      ? { kind: "folderless", choice: textState.modelChoice, search: modelSearch }
       : threadModelPicker.draft
         ? { kind: "model", draft: threadModelPicker.draft, search: modelSearch }
         : attachOpen
@@ -2352,7 +2459,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
               ? { kind: "details" }
               : undefined,
     restore: (sheet) => {
-      if (historyOnly) return (checkingChat || fromMemory) && !error ? "pending" : undefined;
+      if (historyOnly)
+        return (checkingFolderlessThread || fromMemory) && !error ? "pending" : undefined;
       if (sheet.kind === "details") {
         setDetailsOpen(true);
         return;
@@ -2361,7 +2469,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       if (!threadChoice && !error) return "pending";
       if (!threadChoice || String(threadChoice.id) !== threadId) return;
       if (sheet.kind === "level") {
-        if (canActAsHostPerson && mode !== "chat") setLevelOpen(true);
+        if (canActAsHostPerson && mode !== THREAD_ROUTE.text) setLevelOpen(true);
         return;
       }
       if (!models.loaded) return "pending";
@@ -2370,10 +2478,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
         return;
       }
       if (models.error) return;
-      if (sheet.kind === "chat" && mode === "chat") {
-        if (sheet.choice) chat.restoreModelChoice(sheet.choice);
+      if (sheet.kind === "folderless" && mode === THREAD_ROUTE.text) {
+        if (sheet.choice) textState.restoreModelChoice(sheet.choice);
         modelSearch.current = sheet.search.current;
-        setChatModelOpen(true);
+        setFolderlessModelOpen(true);
       } else if (sheet.kind === "model" && threadModelPicker.restore(sheet.draft)) {
         modelSearch.current = sheet.search.current;
       }
@@ -2385,7 +2493,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (!liveSheet || saved.shown !== undefined) return t("Reconnect to change the model.");
     if (!canActAsHostPerson || !composerAccess.editable)
       return t("Changing the model requires Full access.");
-    if (earlierCode)
+    if (earlierCheckoutPage)
       return t("You’re reading an earlier page. Tap Jump to latest to change the model.");
     if (checkedRow?.waitingAsk || checkedRow?.live === "needs-input")
       return t("Answer the pending request before changing the model.");
@@ -2405,7 +2513,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const failingPull =
     !offlineDemo &&
     props.onOpenPullRequest !== undefined &&
-    checkedRow?.mode === "code" &&
+    checkedRow?.mode === THREAD_ROUTE.checkout &&
     checkedRow.pullRequests?.checks === "failing" &&
     (checkedRow.pullRequests.state === "open" || checkedRow.pullRequests.state === "draft")
       ? checkedRow.pullRequests
@@ -2413,58 +2521,94 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const question =
     !offlineDemo &&
     (checkedRow?.waitingAsk?.question === true ||
-      chat.activeAttempt?.pendingQuestion !== undefined);
-  // A Chat or Work turn waits only on the person. A Code turn can also be held
+      textState.activeAttempt?.pendingQuestion !== undefined);
+  // A folderless or folder turn waits only on the person. A checkout turn can also be held
   // by the computer, so there an ask must stand before it says so.
   const turnHeld =
-    chat.activeAttempt?.outcome === "waiting" ||
-    runningWorkTurn?.status === "waiting" ||
-    runningCodeTurn?.status === "waiting";
+    textState.activeAttempt?.outcome === "waiting" ||
+    runningFolderTurn?.status === "waiting" ||
+    runningCheckoutTurn?.status === "waiting";
   const needsPerson =
-    turnLive && (question || checkedRow?.waitingAsk !== undefined || (turnHeld && mode !== "code"));
+    turnLive &&
+    (question ||
+      checkedRow?.waitingAsk !== undefined ||
+      (turnHeld && mode !== THREAD_ROUTE.checkout));
   const pillState = workingPill({
     live: turnLive,
     sending: busy,
-    queued: chat.activeAttempt?.outcome === "queued",
+    queued: textState.activeAttempt?.outcome === "queued",
     needsPerson,
     parked: turnHeld,
     usageLimitLabel: usageLimitPill?.label,
     retryLabel: harnessRetry,
   });
   const pillShown = !pillHidden && pillState !== undefined;
-  const pillLabel =
-    mode !== "chat" && subagentsWorking > 0 && pillState?.label === MOBILE_COPY.working
+  const requestLabel =
+    needsPerson && !usageLimitPill
+      ? checkedRow?.waitingAsk?.label
+        ? formatScreenshotSafeLabel(tShared(checkedRow.waitingAsk.label))
+        : question
+          ? t("Question")
+          : undefined
+      : undefined;
+  const pillLabel = requestLabel
+    ? [MOBILE_COPY.needsAttention, requestLabel].join(" · ")
+    : mode !== THREAD_ROUTE.text && subagentsWorking > 0 && pillState?.label === MOBILE_COPY.working
       ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
       : (pillState?.label ?? MOBILE_COPY.working);
   const pillSpoken = turnLive ? usageLimitPill?.spoken : undefined;
   const onScreen = props.onScreen !== false;
+  usePublishThreadSearch({
+    identity:
+      onScreen &&
+      identity !== undefined &&
+      !historyOnly &&
+      !offlineDemo &&
+      transport !== undefined &&
+      hostHealth === "ready" &&
+      !selected?.sideChat &&
+      props.stageBar?.onCloseBeside === undefined
+        ? JSON.stringify([identity, routinesProjectId, checkoutState.thread?.checkoutId])
+        : undefined,
+    row: selected,
+    changes: hasGitCheckout,
+    files:
+      routinesProjectId !== undefined &&
+      (mode === THREAD_ROUTE.checkout || mode === THREAD_ROUTE.folder),
+    actions: threadTools.includes("actions") && !watchingOnly && staleGate.allowProductMutations,
+    openPane: openPanes,
+    openActions: () => {
+      setPanesOpen(false);
+      setOpenTool("actions");
+    },
+  });
   useKeepScreenOn(
     appearance?.preferences.keepScreenOn === true && onScreen && turnLive && !needsPerson,
   );
-  // Whether a held Code turn waits on the person is in the thread list, which
+  // Whether a held checkout turn waits on the person is in the thread list, which
   // is read again after a reconnect. Until then the pill's word is a guess.
   const pillGuesses =
-    mode === "code" &&
+    mode === THREAD_ROUTE.checkout &&
     turnHeld &&
     usageLimitPill === undefined &&
     currentRow !== undefined &&
     checkedRow === undefined;
-  const newestCodeTurn = code.conversation?.turns.at(-1);
-  const newestWorkTurn = work.turns?.at(-1);
+  const newestCheckoutTurn = checkoutState.conversation?.turns.at(-1);
+  const newestFolderTurn = folderState.turns?.at(-1);
   useTurnAnnouncements({
     thread: draftKey,
     onScreen,
-    live: livePage === undefined || earlierCode ? undefined : turnLive,
+    live: livePage === undefined || earlierCheckoutPage ? undefined : turnLive,
     words: pillShown && !pillGuesses ? (pillSpoken ?? pillLabel) : undefined,
     ending:
-      mode === "chat"
-        ? turnEnding(runningChatTurn?.attempts.at(-1)?.outcome, undefined)
-        : mode === "work"
-          ? turnEnding(newestWorkTurn?.status, newestWorkTurn?.failure?.message)
+      mode === THREAD_ROUTE.text
+        ? turnEnding(runningFolderlessTurn?.attempts.at(-1)?.outcome, undefined)
+        : mode === THREAD_ROUTE.folder
+          ? turnEnding(newestFolderTurn?.status, newestFolderTurn?.failure?.message)
           : turnEnding(
-              newestCodeTurn?.status,
-              newestCodeTurn?.failure?.message,
-              newestCodeTurn?.stopRequested,
+              newestCheckoutTurn?.status,
+              newestCheckoutTurn?.failure?.message,
+              newestCheckoutTurn?.stopRequested,
             ),
   });
   const savedWhen =
@@ -2475,7 +2619,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     health: hostHealth,
     phoneOffline: connectionStatus.kind === "offline",
     behind:
-      chat.reconnecting || liveReadsFailing
+      textState.reconnecting || liveReadsFailing
         ? "reply"
         : connectionStatus.kind === "waiting-to-retry" || (accessHeld && standing.checking !== true)
           ? "session"
@@ -2555,7 +2699,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         !historyOnly &&
         !inserting &&
         answerFocus === undefined &&
-        (mode === "chat" || (!busy && !threadModelPicker.sheet.visible))
+        (mode === THREAD_ROUTE.text || (!busy && !threadModelPicker.sheet.visible))
           ? triggerOtherSubmit
           : undefined,
     },
@@ -2583,7 +2727,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     checkedRow !== undefined &&
     !checkedRow.live &&
     !checkedRow.waitingAsk &&
-    !(mode === "code" && code.conversation?.hasLater);
+    !(mode === THREAD_ROUTE.checkout && checkoutState.conversation?.hasLater);
   // Retire an outstanding read on any change of pairing, page or journal position.
   const sequence = checkedRow?.lastSequence;
   const predictionScope = JSON.stringify([
@@ -2813,6 +2957,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           />
         </View>
         <ThreadPanesContent
+          paths={panePaths}
           besideThread
           agents={threadAgents}
           onOpenAgents={() => setAgentsOpen(true)}
@@ -2822,7 +2967,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
           goal={goalPane}
           onContinueOnDesktop={continueOnDesktop}
           activePane={activePane}
-          codeThread={selected.mode === "code" ? code.thread : undefined}
+          checkoutThread={
+            selected.mode === THREAD_ROUTE.checkout ? checkoutState.thread : undefined
+          }
           initialPane={initialPane}
           mode={selected.mode}
           onOpenCanvases={() => setCanvasesOpen(true)}
@@ -2847,9 +2994,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
           threadId={selected.threadId}
           tools={threadTools}
           transport={transport}
-          views={surfaces.filter((entry) => entry.id !== "chat")}
+          views={surfaces.filter((entry) => entry.id !== "conversation")}
           visible={panesOpen}
-          workProjectId={routinesProjectId}
+          folderProjectId={routinesProjectId}
         />
       </View>
     );
@@ -2873,7 +3020,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     historyOnly,
     hasGitCheckout,
     hostLabel,
-    code.thread,
+    checkoutState.thread,
     colors,
     continueOnDesktop,
     reviewFocus,
@@ -2881,6 +3028,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     initialPane,
     inspectorHost,
     offlineDemo,
+    panePaths,
     panesOpen,
     props.onOpenPullRequest,
     routinesProjectId,
@@ -2908,6 +3056,34 @@ export function ThreadScreen(props: ThreadScreenProps) {
     );
   }
 
+  const coordinatorRow =
+    selected.coordinatorThreadId === undefined
+      ? undefined
+      : allThreadRows.find(
+          (row) =>
+            row.hostId === selected.hostId &&
+            row.mode === selected.mode &&
+            row.threadId === selected.coordinatorThreadId &&
+            row.restored !== true,
+        );
+  const routineScope = {
+    computer: hostLabel,
+    project: threadProject?.name,
+    thread: selected.title,
+    coordinator: isCoordinator,
+    watchingOnly,
+    actsAsHostPerson: standing.actsAsHostPerson,
+    connected: transport !== undefined && !unreachable && staleGate.allowProductMutations,
+    onRefresh: () => void refresh(),
+    onDetails: () => setDetailsOpen(true),
+    onCoordinator:
+      coordinatorRow === undefined
+        ? undefined
+        : () => {
+            setDetailsOpen(false);
+            props.onOpenThread(coordinatorRow);
+          },
+  };
   const title = unavailable
     ? MOBILE_SCREEN_TITLES.thread
     : selected.sideChat === undefined
@@ -2915,14 +3091,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : SIDE_CHAT_COPY.about(formatScreenshotSafeLabel(selected.sideChat.title));
   const projectLabel = projectName(selected);
   const project = projectLabel === undefined ? undefined : formatScreenshotSafeLabel(projectLabel);
-  const effortLabel = chosenReasoningLabel(selectedModel?.settings, chat.modelOptionValues);
+  const effortLabel = chosenReasoningLabel(selectedModel?.settings, textState.modelOptionValues);
   const currentModel =
     threadChoice === undefined
       ? undefined
       : providerMeta(models.options, models.providerDirectory, threadChoice);
   const threadEffort = chosenReasoningLabel(
     attachmentModel?.settings,
-    (mode === "work" ? work.thread : code.thread)?.modelOptionValues ?? {},
+    (mode === THREAD_ROUTE.folder ? folderState.thread : checkoutState.thread)?.modelOptionValues ??
+      {},
   );
   const threadModel =
     currentModel === undefined || threadEffort === undefined
@@ -2941,17 +3118,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // The mode the next turn runs under, named where the turn is written. A
   // restricted session is shown no mode, as the panel itself shows it none.
   const levelSubject =
-    selected.mode === "code" && code.thread !== undefined
-      ? ({ mode: "code", thread: code.thread } as const)
-      : selected.mode === "work" && work.thread !== undefined
-        ? ({ mode: "work", thread: work.thread } as const)
+    selected.mode === THREAD_ROUTE.checkout && checkoutState.thread !== undefined
+      ? ({ mode: THREAD_ROUTE.checkout, thread: checkoutState.thread } as const)
+      : selected.mode === THREAD_ROUTE.folder && folderState.thread !== undefined
+        ? ({ mode: THREAD_ROUTE.folder, thread: folderState.thread } as const)
         : undefined;
   const levelLabel =
     levelSubject === undefined || offlineDemo || !standing.actsAsHostPerson
       ? undefined
       : tShared(accessLevelName(mobileThreadLevel(levelSubject)));
-  // Outside content holds nothing back at Full access, so it is told in the
-  // thread's details there and takes no room over the composer.
+  // At Full access outside content makes a tool ask only under Strict, so it is
+  // told in the thread's details there and takes no room over the composer.
   const atFullAccess =
     levelSubject !== undefined && mobileThreadLevel(levelSubject) === "full-access";
   const hasGroundPicture = hasActiveGroundPicture({
@@ -2973,6 +3150,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
   ]
     .filter((part) => part !== undefined)
     .join(" · ");
+  const revealDestination = unavailable
+    ? undefined
+    : () => {
+        Alert.alert(
+          title,
+          [
+            project,
+            hostLabel && formatScreenshotSafeLabel(hostLabel),
+            linkedPull && threadPullRequestStatus(linkedPull),
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        );
+      };
   const openLinkedPull = () => {
     const linked = linkedPull;
     if (transport === undefined || linked === undefined || props.onOpenPullRequest === undefined) {
@@ -3077,8 +3268,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? []
       : [
           {
-            label: t`Next: ${formatScreenshotSafeLabel(nextThread.title)}`,
-            icon: "arrow-forward",
+            label: t`Open next request · ${formatScreenshotSafeLabel(nextThread.title)}`,
+            icon: "arrow-forward-circle-outline",
             onPress: () => onOpenThread(nextThread),
             testID: NEXT_THREAD_ACTION,
             bar: true,
@@ -3114,12 +3305,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       testID: "mobile-thread-changes-open",
                       bar: true,
                       // Where the panes have no column of their own, Changes is a
-                      // Code thread's everyday one.
+                      // Checkout thread's everyday one.
                       prominent: !usesInspectorColumn,
                     },
                   ]
                 : []),
-              ...(selected.mode === "chat"
+              ...(selected.mode === THREAD_ROUTE.text
                 ? []
                 : [
                     {
@@ -3174,7 +3365,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     },
                   ]
                 : []),
-              ...(selected.mode === "code" && linkedPull !== undefined
+              ...(selected.mode === THREAD_ROUTE.checkout && linkedPull !== undefined
                 ? [
                     {
                       label: `${MOBILE_COPY.threadPullRequest}: ${threadPullRequestStatus(linkedPull)}`,
@@ -3184,7 +3375,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     },
                   ]
                 : []),
-              ...(selected.mode === "code" && isCoordinator
+              ...(selected.mode === THREAD_ROUTE.checkout && isCoordinator
                 ? [
                     {
                       label: playbooks.summaryLabel ?? t("Playbooks"),
@@ -3209,7 +3400,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ];
   // A saved page offers no view that needs its computer. The linked pull
   // request has a saved page of its own, where the link names it whole.
-  const headerActions = everyHeaderAction.filter(
+  const permittedActions = everyHeaderAction.filter(
     (action) =>
       saved.shown === undefined ||
       action.testID === NEXT_THREAD_ACTION ||
@@ -3220,6 +3411,43 @@ export function ThreadScreen(props: ThreadScreenProps) {
         selected.pullRequests.repositoryName !== undefined),
   );
 
+  const forkSource =
+    hostHealth !== "ready" || historyOnly || selected.sideChat || saved.shown
+      ? undefined
+      : forkSourceRow(
+          allThreadRows,
+          selected,
+          selected.mode === THREAD_ROUTE.text
+            ? textState.view?.thread
+            : selected.mode === THREAD_ROUTE.folder
+              ? folderState.thread
+              : checkoutState.thread,
+        );
+  const headerActions: ReadonlyArray<ScreenHeaderAction> = [
+    ...permittedActions,
+    ...(forkSource === undefined
+      ? []
+      : [
+          {
+            label: t`Back to ${formatScreenshotSafeLabel(forkSource.title)}`,
+            icon: "return-up-back-outline" as const,
+            testID: "mobile-fork-source",
+            folds: true,
+            onPress: () => props.onOpenThread(forkSource),
+          },
+        ]),
+    ...(finder.available
+      ? [
+          {
+            label: t("Find in thread"),
+            icon: "search-outline" as const,
+            onPress: finder.start,
+            testID: "mobile-thread-find",
+            folds: true,
+          },
+        ]
+      : []),
+  ];
   const agents =
     threadAgents.liveTasks.length || threadAgents.subagents.length ? (
       <SubagentsPill
@@ -3272,6 +3500,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         next={next}
         reading={reading}
         subtitle={headerSubtitle}
+        onTitlePress={revealDestination}
         subtitleMarks={pullMarks}
         title={title}
       />
@@ -3279,6 +3508,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       <ScreenHeader
         actions={headerActions}
         subtitle={headerSubtitle}
+        onTitlePress={revealDestination}
         subtitleMarks={pullMarks}
         title={title}
       />
@@ -3292,7 +3522,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     initialScrollAtEnd: props.focusTurnId === undefined && !restoring,
     keyboardOffset: insets.bottom,
     scrollEnabled: !touchingSimulator,
-    maintainScrollAtEnd: props.focusTurnId === undefined && !restoring,
+    maintainScrollAtEnd: !finder.open && props.focusTurnId === undefined && !restoring,
     onScroll: noteScroll,
     // The scroll indicator starts under the floating bar. iOS adds the safe area itself.
     scrollIndicatorInsets: { top: transcriptTop - stageBarTopInset },
@@ -3305,22 +3535,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
     props.stageBar === undefined && !fullView && picture === "plain" ? (
       <UnderBarFade top={0} />
     ) : null;
-  const offersJump = awayFromEnd && !fullView && !earlierCode;
+  const offersJump = awayFromEnd && !fullView && !earlierCheckoutPage;
   // The fade and the button ride on the keyboard with the foot they stand over.
-  const jumpToLatest = fullView ? null : (
-    <View pointerEvents="box-none" style={styles.jumpPlace}>
-      {picture === "plain" ? (
-        <KeyboardRoom leaves={insets.bottom} style={styles.footFade}>
-          <TranscriptFootFade underJump={offersJump} />
-        </KeyboardRoom>
-      ) : null}
-      {offersJump ? (
-        <KeyboardRoom leaves={insets.bottom}>
-          <JumpToLatest onPress={latest} />
-        </KeyboardRoom>
-      ) : null}
-    </View>
-  );
+  const jumpToLatest =
+    fullView || finder.open ? null : (
+      <View pointerEvents="box-none" style={styles.jumpPlace}>
+        {picture === "plain" ? (
+          <KeyboardRoom leaves={insets.bottom} style={styles.footFade}>
+            <TranscriptFootFade underJump={offersJump} />
+          </KeyboardRoom>
+        ) : null}
+        {offersJump ? (
+          <KeyboardRoom leaves={insets.bottom}>
+            <JumpToLatest onPress={latest} />
+          </KeyboardRoom>
+        ) : null}
+      </View>
+    );
   // Outside the transcript, which opens at its newest turn.
   const notices = (
     <View style={[styles.composerColumn, footGround]}>
@@ -3361,17 +3592,42 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Why this page only reads, once the computer has said so. Until then the
   // strip speaks for the connection.
   const accessReason =
-    toolsOff || (hostHealth === "ready" && !standing.checking && !accessHeld && !checkingChat)
+    toolsOff ||
+    (hostHealth === "ready" && !standing.checking && !accessHeld && !checkingFolderlessThread)
       ? composerAccess.reason
       : undefined;
   const runningSince =
-    mode === "chat"
-      ? runningChatTurn?.createdAt
-      : (runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt);
+    mode === THREAD_ROUTE.text
+      ? runningFolderlessTurn?.createdAt
+      : (runningFolderTurn?.acceptedAt ?? runningCheckoutTurn?.startedAt);
+  const openRequest = () => {
+    if (earlierCheckoutPage) {
+      toNewest.current = true;
+      void checkoutState.jumpToLatest();
+    } else latest();
+    if (!waitingForAnswer && checkedRow?.waitingAsk) {
+      const ask = checkedRow.waitingAsk;
+      Alert.alert(
+        formatScreenshotSafeLabel(tShared(ask.label)),
+        [
+          [project, hostLabel].filter(Boolean).join(" · "),
+          ask.text ? formatScreenshotSafeLabel(ask.text) : undefined,
+          offlineDemo
+            ? t("This sample decision is read-only. Open a paired thread to answer a request.")
+            : watchingOnly
+              ? t("This connection is read-only. Respond on the computer.")
+              : undefined,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+    }
+  };
   const composer = (
     <FloatingComposer
       busy={pillShown}
       busyLabel={pillLabel}
+      onPressBusy={needsPerson && !usageLimitPill ? openRequest : undefined}
       busySince={
         pillState?.showsClock !== true
           ? undefined
@@ -3398,13 +3654,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
       prediction={prediction}
       onKeyboardChange={setTyping}
       inserts={inserts}
+      openInsertRef={openInsertRef}
       agentMentionScope={agentMentionScope}
+      moveComputers={selected.sideChat === undefined ? moveAndShare.computers : undefined}
       providerDirectory={models.providerDirectory}
       onInsertsChange={setInserting}
       footerHint={fromMemory ? heldAccess?.reason : accessReason}
       inputLabel={MOBILE_COPY.composerField}
       placeholder={
-        selected.sideChat !== undefined && shownChat?.turns.length === 0
+        selected.sideChat !== undefined && shownFolderlessThread?.turns.length === 0
           ? SIDE_CHAT_COPY.placeholder
           : MOBILE_COPY.composerFollowUp
       }
@@ -3431,29 +3689,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
       voice={voice}
       {...(turnLive ? {} : attachProps)}
       fileMentionTransport={
-        unreached || fromMemory || (mode === "chat" && offlineDemo) ? undefined : transport
+        unreached || fromMemory || (mode === THREAD_ROUTE.text && offlineDemo)
+          ? undefined
+          : transport
       }
       trackerMentionScope={
         unreached || fromMemory || offlineDemo
           ? undefined
-          : mode === "chat"
+          : mode === THREAD_ROUTE.text
             ? {
                 readerThreadId: selected.threadId,
-                ...(chat.view?.thread.projectId === undefined
+                ...(textState.view?.thread.projectId === undefined
                   ? {}
-                  : { projectId: String(chat.view.thread.projectId) }),
+                  : { projectId: String(textState.view.thread.projectId) }),
               }
             : { readerThreadId: selected.threadId, projectId: routinesProjectId }
       }
       onSubmit={triggerSubmit}
-      {...(mode === "chat"
+      {...(mode === THREAD_ROUTE.text
         ? {
             modelDriverKind:
               selectedModel === undefined ? currentModel?.driverKind : selectedModel.driverKind,
             modelLabel,
-            ...(editableSheet ? { onPressModel: () => setChatModelOpen(true) } : {}),
-            ...(chat.activeAttempt !== undefined && staleGate.allowProductMutations
-              ? { onStop: () => void chat.stop() }
+            ...(editableSheet ? { onPressModel: () => setFolderlessModelOpen(true) } : {}),
+            ...(textState.activeAttempt !== undefined && staleGate.allowProductMutations
+              ? { onStop: () => void textState.stop() }
               : {}),
           }
         : {
@@ -3481,17 +3741,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
       canMutate={standing.actsAsHostPerson && !watchingOnly && staleGate.allowProductMutations}
       mode={selected.mode}
       onChoiceSent={() => {
-        if (selected.mode === "chat") void chat.refresh({ quiet: true });
-        else if (selected.mode === "work") void work.refresh({ quiet: true });
-        else void code.refresh({ quiet: true });
+        if (selected.mode === THREAD_ROUTE.text) void textState.refresh({ quiet: true });
+        else if (selected.mode === THREAD_ROUTE.folder) void folderState.refresh({ quiet: true });
+        else void checkoutState.refresh({ quiet: true });
       }}
-      onOpenCanvases={() => setCanvasesOpen(true)}
+      onOpenCanvases={(canvasId) => {
+        setOpeningCanvas({ canvasId });
+        setCanvasesOpen(true);
+      }}
       origin={selectedOrigin}
       projectId={
-        selected.mode === "chat"
-          ? chat.view?.thread.projectId === undefined
+        selected.mode === THREAD_ROUTE.text
+          ? textState.view?.thread.projectId === undefined
             ? null
-            : String(chat.view.thread.projectId)
+            : String(textState.view.thread.projectId)
           : (routinesProjectId ?? null)
       }
       refreshKey={turnRefreshKey}
@@ -3525,7 +3788,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
           </ReadAloudStage>
           <KeyboardRoom key="foot" leaves={insets.bottom}>
             {notices}
-            <View key="composer" style={styles.composerColumn}>
+            {finder.bar}
+            <View
+              key="composer"
+              style={[styles.composerColumn, finder.open ? styles.hiddenComposer : null]}
+            >
               {composer}
             </View>
           </KeyboardRoom>
@@ -3535,7 +3802,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   }
 
   // Keep the same history, paging and reading position, without mounting any
-  // of the ordinary Chat action cards, composer, inspector or editing sheets.
+  // of the thread’s action cards, composer, inspector or editing sheets.
   if (historyOnly) {
     return (
       <ScreenBody style={styles.shell} testID="mobile-thread-screen">
@@ -3555,7 +3822,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   <Text style={styles.help}>{t("This conversation is unavailable.")}</Text>
                 ) : error && transcriptRows.length === 0 ? (
                   <Text style={styles.error}>{tShared(error)}</Text>
-                ) : !shownChat && unreachable ? (
+                ) : !shownFolderlessThread && unreachable ? (
                   <Text style={styles.help}>{t("Reconnect to load this conversation.")}</Text>
                 ) : null}
               </View>
@@ -3565,7 +3832,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
           {jumpToLatest}
         </View>
         {notices}
-        {toolsOff && !unavailable ? (
+        {finder.open ? <KeyboardRoom leaves={insets.bottom}>{finder.bar}</KeyboardRoom> : null}
+        {toolsOff && !unavailable && !finder.open ? (
           <View style={[styles.composerColumn, styles.toolsOffNote]}>
             <Text
               accessibilityLiveRegion="polite"
@@ -3574,9 +3842,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
             >
               {MOBILE_COPY.toolsOffReadOnly}
             </Text>
-            {shownChat ? (
+            {shownFolderlessThread ? (
               <Text style={styles.connectionStatus}>
-                {t`Fixed model · ${shownChat.thread.modelId}`}
+                {t`Fixed model · ${shownFolderlessThread.thread.modelId}`}
               </Text>
             ) : null}
           </View>
@@ -3608,19 +3876,32 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {!fullView ? null : (
           <View style={styles.viewBar} testID="mobile-thread-view-bar">
             <Pressable
-              accessibilityLabel={t("Back to the conversation")}
+              accessibilityLabel={
+                remoteTarget
+                  ? t`Stop viewing ${remoteTarget.label} and return to the conversation`
+                  : t("Back to the conversation")
+              }
               accessibilityRole="button"
               hitSlop={{ top: (MIN_TARGET - 30) / 2, bottom: (MIN_TARGET - 30) / 2 }}
-              onPress={() => openSurface("chat")}
+              onPress={() => openSurface("conversation")}
               style={({ pressed }) => [styles.viewReturn, pressed ? { opacity: 0.6 } : null]}
               testID="mobile-thread-view-return"
             >
               <Icon color={colors.accent} name="chevron-back" size={15} />
-              <Text style={styles.viewReturnLabel}>{MOBILE_COPY.threadViewReturn}</Text>
+              <Text style={styles.viewReturnLabel}>
+                {remoteTarget ? t("Stop viewing") : MOBILE_COPY.threadViewReturn}
+              </Text>
             </Pressable>
             <Text numberOfLines={1} style={styles.viewName}>
-              {surfaces.find((entry) => entry.id === activeSurface)?.label ?? ""}
+              {remoteTarget?.label ??
+                surfaces.find((entry) => entry.id === activeSurface)?.label ??
+                ""}
             </Text>
+            {remoteTarget ? (
+              <Text style={styles.viewReturnLabel} testID="mobile-remote-mode">
+                {remoteTarget.control ? t("Control") : t("View")}
+              </Text>
+            ) : null}
             {/* Only the Browser has a small form; a live device is too
               small to use in one. */}
             {activeSurface === "browser" ? (
@@ -3647,7 +3928,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 <View style={styles.listEnds}>
                   {!offlineDemo &&
                   threadId !== undefined &&
-                  (mode === "work" || mode === "code") ? (
+                  (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) ? (
                     <MobileProjectHookResults
                       key={`hooks-${mode}-${threadId}`}
                       mode={mode}
@@ -3659,7 +3940,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     unsaved={outbox.unsaved}
                     messages={waiting}
                     progress={outbox.progress}
-                    onDelete={(message) => outbox.remove(message.id)}
+                    deleting={outbox.deleting}
+                    onUndo={outbox.undoDiscard}
+                    onDelete={outbox.discard}
                     onEdit={
                       draftOpen
                         ? (message) => {
@@ -3704,20 +3987,22 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         key={`images:${selected.hostId}:${selectedHost.credentialGeneration}:${selected.mode}:${selected.threadId}`}
                         refreshKey={turnRefreshKey}
                         threadId={selected.threadId}
-                        threadKind={`${selected.mode}-thread`}
+                        threadKind={THREAD_STREAM_BY_ROUTE[selected.mode]}
                         transport={hostHealth === "ready" ? transport : undefined}
                       />
                       <ThreadVideoClips
                         key={`${selected.hostId}:${selectedHost.credentialGeneration}:${selected.mode}:${selected.threadId}`}
                         hostId={selected.hostId}
                         threadId={selected.threadId}
-                        threadKind={`${selected.mode}-thread`}
+                        threadKind={THREAD_STREAM_BY_ROUTE[selected.mode]}
                         transport={hostHealth === "ready" ? transport : undefined}
                       />
                     </>
                   ) : null}
                   <ThreadCanvasSlot />
-                  {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
+                  {offlineDemo ||
+                  transport === undefined ||
+                  selected.mode === THREAD_ROUTE.text ? null : (
                     <InlineThreadPlan
                       canMutate={
                         standing.actsAsHostPerson &&
@@ -3733,31 +4018,53 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   {threadGoal.state === "ready" ? (
                     <ThreadGoalLine goal={threadGoal.goal} onOpen={() => setGoalOpen(true)} />
                   ) : null}
-                  {selected.sideChat === undefined || shownChat?.turns.length !== 0 ? null : (
+                  {selected.sideChat === undefined ||
+                  shownFolderlessThread?.turns.length !== 0 ? null : (
                     <Text style={styles.connectionStatus} testID="mobile-side-chat-notice">
                       {SIDE_CHAT_COPY.notice[selected.sideChat.mode]}
                     </Text>
                   )}
-                  {/* A Chat opens at its newest message, so what it still has to
-                      do stands under that message. */}
-                  {mode !== "chat" || toolsOff || unavailable || shownChat === undefined ? null : (
+                  {/* A thread without a folder opens at the newest message.
+                      Show remaining tasks directly below it. */}
+                  {mode !== THREAD_ROUTE.text ||
+                  toolsOff ||
+                  unavailable ||
+                  shownFolderlessThread === undefined ? null : (
                     <ThreadWorkShelf
-                      key={`work-list-${String(shownChat.thread.id)}`}
-                      followUp={shownChat.followUp}
-                      items={shownChat.workItems}
+                      key={`work-list-${String(shownFolderlessThread.thread.id)}`}
+                      followUp={shownFolderlessThread.followUp}
+                      items={shownFolderlessThread.workItems}
                       {...(saved.shown === undefined && staleGate.allowProductMutations
                         ? {
-                            onCompleteItem: chat.completeWorkItem,
-                            onCancelItem: chat.cancelWorkItem,
-                            onCompleteFollowUp: chat.completeFollowUp,
+                            onCompleteItem: textState.completeWorkItem,
+                            onCancelItem: textState.cancelWorkItem,
+                            onCompleteFollowUp: textState.completeFollowUp,
                           }
                         : {})}
                     />
                   )}
                   {/* What waits on the person comes last, beside the composer,
                       one ask at a time. */}
-                  <WaitingAsks onAnswerFocus={setAnswerFocus} onWaitingChange={setWaitingForAnswer}>
-                    {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
+                  <WaitingAsks
+                    onAnswerFocus={setAnswerFocus}
+                    onWaitingChange={setWaitingForAnswer}
+                    reviewId={props.decisionReview?.reviewId}
+                    requestId={
+                      props.decisionReview
+                        ? props.decisionReview.requestId
+                        : selected.waitingAsk?.requestId
+                    }
+                    review={
+                      !props.decisionReview
+                        ? undefined
+                        : props.decisionReview.waiting
+                          ? "waiting"
+                          : "completed"
+                    }
+                  >
+                    {offlineDemo ||
+                    transport === undefined ||
+                    selected.mode === THREAD_ROUTE.text ? null : (
                       <InlineThreadPlan
                         canMutate={
                           standing.actsAsHostPerson &&
@@ -3789,7 +4096,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     )}
                     {offlineDemo ||
                     transport === undefined ||
-                    (selected.mode !== "work" && selected.mode !== "code") ? null : (
+                    (selected.mode !== THREAD_ROUTE.folder &&
+                      selected.mode !== THREAD_ROUTE.checkout) ? null : (
                       <ThreadMoveRequestCards
                         key={`link:${selected.hostId}:${selected.mode}:${selected.threadId}`}
                         thread={{ mode: selected.mode, threadId: selected.threadId }}
@@ -3800,7 +4108,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     {offlineDemo ||
                     transport === undefined ||
                     !standing.actsAsHostPerson ||
-                    selected.mode === "chat" ? null : (
+                    selected.mode === THREAD_ROUTE.text ? null : (
                       <ThreadSecretCards
                         key={`secrets:${selected.hostId}:${selected.threadId}`}
                         threadId={selected.threadId}
@@ -3810,24 +4118,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     {offlineDemo ||
                     transport === undefined ||
                     !standing.actsAsHostPerson ||
-                    selected.mode !== "code" ? null : (
+                    selected.mode !== THREAD_ROUTE.checkout ? null : (
                       <>
                         <CredentialRequestCards
                           key={`credentials:${selected.hostId}:${selected.threadId}`}
                           threadId={selected.threadId}
                           transport={transport}
                         />
-                        {(code.thread !== undefined
-                          ? String(code.thread.projectId)
+                        {(checkoutState.thread !== undefined
+                          ? String(checkoutState.thread.projectId)
                           : selected.projectId) === undefined ? null : (
                           <CommandCredentialCards
                             key={`command-credentials:${selected.hostId}:${selected.threadId}`}
                             projectId={
-                              code.thread !== undefined
-                                ? String(code.thread.projectId)
+                              checkoutState.thread !== undefined
+                                ? String(checkoutState.thread.projectId)
                                 : String(selected.projectId)
                             }
-                            reviewed={code.thread?.autoApprove === true}
+                            reviewed={checkoutState.thread?.autoApprove === true}
                             threadId={selected.threadId}
                             transport={transport}
                           />
@@ -3856,7 +4164,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       <NativeHarnessSessionPanel
                         key={`harness:${draftKey}`}
                         mode={selected.mode}
-                        onCodeFileQuestions={setHarnessQuestionIds}
+                        onCheckoutFileQuestions={setHarnessQuestionIds}
                         onOpenThread={(started) =>
                           props.onOpenThread({
                             hostId: selected.hostId,
@@ -3883,22 +4191,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
                         key={`${selected.hostId}:${selected.mode}:${selected.threadId}`}
                         inProject={selected.projectId !== undefined}
                         threadId={selected.threadId}
-                        threadKind={`${selected.mode}-thread`}
+                        threadKind={THREAD_STREAM_BY_ROUTE[selected.mode]}
                         transport={transport}
                       />
                     )}
                     {offlineDemo ||
                     transport === undefined ||
-                    selected.mode !== "work" ||
-                    work.thread === undefined ? null : (
+                    selected.mode !== THREAD_ROUTE.folder ||
+                    folderState.thread === undefined ? null : (
                       <WorkRequestCards
-                        projectId={String(work.thread.projectId)}
-                        threadId={String(work.thread.id)}
+                        projectId={String(folderState.thread.projectId)}
+                        threadId={String(folderState.thread.id)}
                         transport={transport}
                         watchingOnly={watchingOnly}
                       />
                     )}
-                    {offlineDemo || transport === undefined || selected.mode !== "code" ? null : (
+                    {offlineDemo ||
+                    transport === undefined ||
+                    selected.mode !== THREAD_ROUTE.checkout ? null : (
                       <CodeApprovalCards
                         actsAsHostPerson={standing.actsAsHostPerson}
                         key={`approvals:${selected.hostId}:${selected.threadId}`}
@@ -3909,7 +4219,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     )}
                     {offlineDemo ||
                     transport === undefined ||
-                    (selected.mode !== "chat" && selected.mode !== "code") ? null : (
+                    (selected.mode !== THREAD_ROUTE.text &&
+                      selected.mode !== THREAD_ROUTE.checkout) ? null : (
                       <PendingQuestionCards
                         harnessQuestionIds={harnessQuestionIds}
                         key={`questions:${selected.hostId}:${selected.mode}:${selected.threadId}`}
@@ -3920,29 +4231,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       />
                     )}
                     {!offlineDemo &&
-                    selected.mode === "code" &&
+                    selected.mode === THREAD_ROUTE.checkout &&
                     transport !== undefined &&
-                    code.thread !== undefined ? (
+                    checkoutState.thread !== undefined ? (
                       <CoordinatorProposalsPanel
+                        scope={routineScope}
                         actsAsHostPerson={standing.actsAsHostPerson}
-                        mode="code"
-                        thread={code.thread}
+                        mode={THREAD_ROUTE.checkout}
+                        thread={checkoutState.thread}
                         transport={transport}
                       />
                     ) : null}
                     {!offlineDemo &&
-                    selected.mode === "work" &&
+                    selected.mode === THREAD_ROUTE.folder &&
                     isCoordinator &&
                     transport !== undefined &&
-                    work.thread !== undefined ? (
+                    folderState.thread !== undefined ? (
                       <CoordinatorProposalsPanel
+                        scope={routineScope}
                         actsAsHostPerson={standing.actsAsHostPerson}
-                        mode="work"
-                        thread={work.thread}
+                        mode={THREAD_ROUTE.folder}
+                        thread={folderState.thread}
                         transport={transport}
                       />
                     ) : null}
-                    {!offlineDemo && selected.mode === "code" && isCoordinator ? (
+                    {!offlineDemo && selected.mode === THREAD_ROUTE.checkout && isCoordinator ? (
                       <PlaybookAskCards
                         actsAsHostPerson={standing.actsAsHostPerson}
                         allowMutations={staleGate.allowProductMutations}
@@ -3972,7 +4285,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       />
                     ) : null}
                   </WaitingAsks>
-                  {(busy || loading) && chat.activeAttempt === undefined ? (
+                  {(busy || loading) && textState.activeAttempt === undefined ? (
                     // A thread being read for the first time shows where its
                     // turns will stand; one already read only says it is busy.
                     transcriptRows.length === 0 ? (
@@ -4028,6 +4341,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 activeSurface === "browser" &&
                 transport !== undefined ? (
                   <BrowserSurfacePanel
+                    downloadScope={
+                      citedFilesReady && !historyOnly && saved.shown === undefined
+                        ? selected.mode === THREAD_ROUTE.checkout && citedCheckoutId
+                          ? { mode: THREAD_ROUTE.checkout, checkoutId: citedCheckoutId }
+                          : selected.mode === THREAD_ROUTE.folder && citedProjectId
+                            ? { mode: THREAD_ROUTE.folder, projectId: citedProjectId }
+                            : undefined
+                        : undefined
+                    }
                     actsAsHostPerson={standing.actsAsHostPerson}
                     mode={selected.mode}
                     reach={browserReach}
@@ -4038,9 +4360,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 {!offlineDemo &&
                 fullView &&
                 activeSurface === "desktop" &&
-                (selected.mode === "code" || selected.mode === "work") &&
+                (selected.mode === THREAD_ROUTE.checkout ||
+                  selected.mode === THREAD_ROUTE.folder) &&
                 transport !== undefined ? (
                   <DesktopSurfacePanel
+                    onTarget={setReportedTarget}
                     key={`desktop:${selected.hostId}:${selected.mode}:${selected.threadId}`}
                     mode={selected.mode}
                     onTouchingScreen={setTouchingSimulator}
@@ -4052,10 +4376,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 {!offlineDemo &&
                 fullView &&
                 activeSurface === "simulator" &&
-                selected.mode === "code" &&
-                code.thread !== undefined &&
+                selected.mode === THREAD_ROUTE.checkout &&
+                checkoutState.thread !== undefined &&
                 transport !== undefined ? (
                   <SimulatorSurfacePanel
+                    onTarget={setReportedTarget}
                     // A grant remembered, or a Simulator chosen, belongs to one thread.
                     key={`${selected.hostId}:${selected.threadId}`}
                     actsAsHostPerson={standing.actsAsHostPerson}
@@ -4066,17 +4391,18 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     {...(confirmSimulatorAction === undefined
                       ? {}
                       : { requestApproval: confirmSimulatorAction })}
-                    thread={code.thread}
+                    thread={checkoutState.thread}
                     transport={transport}
                   />
                 ) : null}
                 {!offlineDemo &&
                 fullView &&
                 activeSurface === "android" &&
-                selected.mode === "code" &&
-                code.thread !== undefined &&
+                selected.mode === THREAD_ROUTE.checkout &&
+                checkoutState.thread !== undefined &&
                 transport !== undefined ? (
                   <AndroidEmulatorSurfacePanel
+                    onTarget={setReportedTarget}
                     key={`android:${selected.hostId}:${selected.threadId}`}
                     actsAsHostPerson={standing.actsAsHostPerson}
                     {...(standing.accessLevel === undefined
@@ -4086,7 +4412,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     {...(confirmAndroidAction === undefined
                       ? {}
                       : { requestApproval: confirmAndroidAction })}
-                    thread={code.thread}
+                    thread={checkoutState.thread}
                     transport={transport}
                   />
                 ) : null}
@@ -4109,7 +4435,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   <Pressable
                     accessibilityLabel={t("Close the browser")}
                     accessibilityRole="button"
-                    onPress={() => openSurface("chat")}
+                    onPress={() => openSurface("conversation")}
                     style={styles.floatingClose}
                     testID="mobile-thread-view-floating-close"
                   >
@@ -4138,12 +4464,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
           >
             <ComposerAttachments
               attachments={pendingAttachments}
-              onRemove={threadAttachments.removeAttachment}
+              missing={{
+                names: draftFiles.missing,
+                onReattach:
+                  turnLive || fromMemory || uploading || keepingFiles
+                    ? undefined
+                    : attachProps.onPressAttach,
+                onForget: draftFiles.forget,
+              }}
+              onRemove={(id) => {
+                draftFiles.remove(id);
+                threadAttachments.removeAttachment(id);
+              }}
               reached={!unreached}
               saving={keepingFiles}
               uploading={uploading}
             />
-            {selected.mode === "code" && cleanedUpWorktree !== undefined ? (
+            {selected.mode === THREAD_ROUTE.checkout && cleanedUpWorktree !== undefined ? (
               <ResumeBar
                 busy={restoringWorktree}
                 icon="git-branch-outline"
@@ -4192,11 +4529,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }}
               />
             ) : null}
-            {earlierCode ? (
+            {earlierCheckoutPage ? (
               <ResumeBar
                 action={{
                   label: MOBILE_COPY.threadJumpToLatest,
-                  onPress: () => void code.jumpToLatest(),
+                  onPress: () => void checkoutState.jumpToLatest(),
                 }}
                 icon="time-outline"
                 label={MOBILE_COPY.threadEarlierPage}
@@ -4234,13 +4571,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
             )}
             {!offlineDemo &&
             transport !== undefined &&
-            (selected.mode === "work" || selected.mode === "code") ? (
+            (selected.mode === THREAD_ROUTE.folder || selected.mode === THREAD_ROUTE.checkout) ? (
               <NativeSessionBanner
                 actsAsHostPerson={standing.actsAsHostPerson}
                 emptyThread={
-                  selected.mode === "work"
-                    ? (work.turns?.length ?? 0) === 0
-                    : (code.turns?.length ?? 0) === 0
+                  selected.mode === THREAD_ROUTE.folder
+                    ? (folderState.turns?.length ?? 0) === 0
+                    : (checkoutState.turns?.length ?? 0) === 0
                 }
                 mode={selected.mode}
                 onAdopted={() => void refresh()}
@@ -4268,8 +4605,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 action={{
                   label: t("Continue with updated tools"),
                   onPress: () => {
-                    if (selected.mode === "chat") {
-                      void sendNow(() => chat.send({ toolCatalogHandoff: true }));
+                    if (selected.mode === THREAD_ROUTE.text) {
+                      void sendNow(() => textState.send({ toolCatalogHandoff: true }));
                     } else {
                       sendFollowUp({ toolCatalogHandoff: true });
                     }
@@ -4281,14 +4618,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 label={t("Tools changed since this session started.")}
               />
             ) : null}
-            {selected.mode === "chat" &&
-            chat.choiceWaits &&
+            {selected.mode === THREAD_ROUTE.text &&
+            textState.choiceWaits &&
             selectedModel !== undefined &&
-            chat.view !== undefined &&
-            selectedModel.providerInstanceId !== String(chat.view.thread.providerInstanceId) ? (
+            textState.view !== undefined &&
+            selectedModel.providerInstanceId !==
+              String(textState.view.thread.providerInstanceId) ? (
               <Text
                 style={[styles.connectionStatus, styles.composerNotice]}
-                testID="mobile-chat-pending-handoff"
+                testID="mobile-text-pending-handoff"
               >
                 {t`Next turn hands off to ${selectedModel.label} (${tShared(selectedModel.detail)}).`}
               </Text>
@@ -4306,7 +4644,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
             !toolsChangedNow &&
             draftOpen &&
             !offlineDemo &&
-            !(selected.mode === "code" && code.conversation?.hasLater === true) &&
+            !(
+              selected.mode === THREAD_ROUTE.checkout &&
+              checkoutState.conversation?.hasLater === true
+            ) &&
             !prompt.includes(OUTPUT_LIMIT_CONTINUE_DRAFT) ? (
               <ResumeBar
                 icon="return-down-forward-outline"
@@ -4357,6 +4698,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
               >
                 <CoordinatorWorkerAsksBar
+                  actsAsHostPerson={standing.actsAsHostPerson}
+                  offline={unreachable || transport === undefined || saved.shown !== undefined}
+                  onAnswered={() => {
+                    void refreshThreads();
+                    void refresh();
+                  }}
                   onOpenThread={props.onOpenThread}
                   rows={allThreadRows}
                   selected={
@@ -4364,6 +4711,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       ? { ...selected, coordinator: true }
                       : selected
                   }
+                  transport={offlineDemo ? undefined : transport}
+                  watchingOnly={watchingOnly}
                 />
               </View>
             ) : null}
@@ -4384,7 +4733,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ) : null}
             {!offlineDemo &&
             transport !== undefined &&
-            (selected.mode === "work" || selected.mode === "code") ? (
+            (selected.mode === THREAD_ROUTE.folder || selected.mode === THREAD_ROUTE.checkout) ? (
               <ThreadWaitsBar
                 canAct={mayAct}
                 mode={selected.mode}
@@ -4394,14 +4743,24 @@ export function ThreadScreen(props: ThreadScreenProps) {
               />
             ) : null}
           </View>
+          {finder.bar}
           <View
             key="composer"
-            style={[styles.composerColumn, answering ? styles.hiddenComposer : null]}
+            style={[styles.composerColumn, answering || finder.open ? styles.hiddenComposer : null]}
           >
             {composer}
           </View>
         </KeyboardRoom>
         <SubagentsSheet
+          goal={goalPane}
+          selectedThread={checkedRow}
+          threadRows={allThreadRows}
+          onOpenThread={props.onOpenThread}
+          onOpenRequest={
+            needsPerson || checkedRow?.waitingAsk || checkedRow?.live === "needs-input"
+              ? openRequest
+              : undefined
+          }
           liveTasks={threadAgents.liveTasks}
           onClose={() => setAgentsOpen(false)}
           providerDirectory={models.providerDirectory}
@@ -4436,13 +4795,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       },
                     }
                   : {}),
-                ...(selected.mode === "chat"
+                ...(selected.mode === THREAD_ROUTE.text
                   ? {}
                   : {
                       onStopLiveTasks: async () => {
                         const stop = await stopMobileLiveTasks({
                           transport,
-                          mode: selected.mode === "code" ? "code" : "work",
+                          mode:
+                            selected.mode === THREAD_ROUTE.checkout
+                              ? THREAD_ROUTE.checkout
+                              : THREAD_ROUTE.folder,
                           threadId: selected.threadId,
                         });
                         threadAgents.refresh();
@@ -4452,8 +4814,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
               }
             : {})}
         />
-        {!offlineDemo && selected.mode === "code" && isCoordinator ? (
+        {!offlineDemo && selected.mode === THREAD_ROUTE.checkout && isCoordinator ? (
           <CoordinatorPlaybooksSheet
+            scope={routineScope}
             actsAsHostPerson={standing.actsAsHostPerson}
             allowMutations={staleGate.allowProductMutations}
             coordinatorThreadId={selected.threadId}
@@ -4485,7 +4848,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
               <ThreadLevelPanel
                 actsAsHostPerson={standing.actsAsHostPerson}
                 onChanged={() =>
-                  void (levelSubject.mode === "code" ? code : work).refresh({ quiet: true })
+                  void (
+                    levelSubject.mode === THREAD_ROUTE.checkout ? checkoutState : folderState
+                  ).refresh({
+                    quiet: true,
+                  })
                 }
                 subject={levelSubject}
                 transport={transport}
@@ -4496,6 +4863,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </BottomSheet>
         <BottomSheet
           onClose={() => setDetailsOpen(false)}
+          size={offlineDemo ? "fitted" : "half"}
           testID="mobile-thread-details"
           title={MOBILE_COPY.threadDetails}
           visible={detailsOpen}
@@ -4531,9 +4899,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   icon="layers-outline"
                   label={MOBILE_COPY.canvasesTitle}
                   last={
-                    !(selected.mode === "code" && isCoordinator) &&
+                    !(selected.mode === THREAD_ROUTE.checkout && isCoordinator) &&
                     !(
-                      selected.mode !== "chat" &&
+                      selected.mode !== THREAD_ROUTE.text &&
                       routinesProjectId !== undefined &&
                       threadIsScratch &&
                       standing.actsAsHostPerson &&
@@ -4558,7 +4926,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       if (row.mode === mode && row.threadId === threadId) {
                         if (view === "review" && hasGitCheckout) openPanes("review");
                         else setPanesOpen(false);
-                        setSurface("chat");
+                        setSurface("conversation");
                         return;
                       }
                       if (view === "review") threadEntryFocus.note(row, "review");
@@ -4566,7 +4934,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     }}
                   />
                 )}
-                {selected.mode === "code" && isCoordinator ? (
+                {selected.mode === THREAD_ROUTE.checkout && isCoordinator ? (
                   <ListRow
                     accessory="chevron"
                     detail={playbooks.summaryLabel}
@@ -4585,11 +4953,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   staleGate.allowProductMutations &&
                   (() => {
                     const currentThread =
-                      selected.mode === "chat"
-                        ? chat.view?.thread
-                        : selected.mode === "work"
-                          ? work.thread
-                          : code.thread;
+                      selected.mode === THREAD_ROUTE.text
+                        ? textState.view?.thread
+                        : selected.mode === THREAD_ROUTE.folder
+                          ? folderState.thread
+                          : checkoutState.thread;
                     if (currentThread === undefined) return null;
                     const currentlyOn = currentThread.restartContinuationOff !== true;
                     return (
@@ -4624,7 +4992,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       />
                     );
                   })()}
-                {selected.mode !== "chat" &&
+                {selected.mode !== THREAD_ROUTE.text &&
                 routinesProjectId !== undefined &&
                 threadIsScratch &&
                 standing.actsAsHostPerson &&
@@ -4751,27 +5119,27 @@ export function ThreadScreen(props: ThreadScreenProps) {
             {offlineDemo || threadHint === undefined ? null : (
               <Text style={styles.connectionStatus}>{tShared(threadHint)}</Text>
             )}
-            {offlineDemo || transport === undefined ? null : selected.mode === "code" &&
-              code.thread !== undefined ? (
+            {offlineDemo || transport === undefined ? null : selected.mode ===
+                THREAD_ROUTE.checkout && checkoutState.thread !== undefined ? (
               <ThreadLevelPanel
                 actsAsHostPerson={standing.actsAsHostPerson}
                 warnings={fullAccessWarnings}
-                onChanged={() => void code.refresh({ quiet: true })}
-                subject={{ mode: "code", thread: code.thread }}
+                onChanged={() => void checkoutState.refresh({ quiet: true })}
+                subject={{ mode: THREAD_ROUTE.checkout, thread: checkoutState.thread }}
                 transport={transport}
               />
-            ) : selected.mode === "work" && work.thread !== undefined ? (
+            ) : selected.mode === THREAD_ROUTE.folder && folderState.thread !== undefined ? (
               <ThreadLevelPanel
                 actsAsHostPerson={standing.actsAsHostPerson}
                 warnings={fullAccessWarnings}
-                onChanged={() => void work.refresh({ quiet: true })}
-                subject={{ mode: "work", thread: work.thread }}
+                onChanged={() => void folderState.refresh({ quiet: true })}
+                subject={{ mode: THREAD_ROUTE.folder, thread: folderState.thread }}
                 transport={transport}
               />
             ) : null}
             {!offlineDemo &&
             transport !== undefined &&
-            (selected.mode === "work" || selected.mode === "code") &&
+            (selected.mode === THREAD_ROUTE.folder || selected.mode === THREAD_ROUTE.checkout) &&
             routinesProjectId !== undefined ? (
               <DefaultLevelsPanel
                 actsAsHostPerson={standing.actsAsHostPerson}
@@ -4781,7 +5149,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 transport={transport}
               />
             ) : null}
-            {!offlineDemo && selected.mode === "code" && transport !== undefined ? (
+            {!offlineDemo && selected.mode === THREAD_ROUTE.checkout && transport !== undefined ? (
               <PullRequestReviewPanel
                 {...(confirmCodeOperation === undefined
                   ? {}
@@ -4791,12 +5159,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 watchingOnly={watchingOnly}
               />
             ) : null}
-            {!offlineDemo &&
-            transport !== undefined &&
-            (selected.mode === "chat" ||
-              ((selected.mode === "work" || selected.mode === "code") &&
-                routinesProjectId !== undefined)) ? (
+            {!offlineDemo ? (
               <ThreadRoutinesPanel
+                scope={routineScope}
                 mode={selected.mode}
                 onOpen={
                   props.onOpenAutomation === undefined
@@ -4815,7 +5180,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </BottomSheet>
         {threadGoal.state === "off" ? null : (
           <ThreadGoalSheet
-            canChange={selected.mode === "work" && canActAsHostPerson}
+            canChange={selected.mode === THREAD_ROUTE.folder && canActAsHostPerson}
             hostLabel={hostLabel}
             onClose={() => setGoalOpen(false)}
             state={threadGoal}
@@ -4825,6 +5190,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         )}
         {offlineDemo || transport === undefined || usesInspectorColumn ? null : (
           <ThreadPanesSheet
+            paths={panePaths}
             agents={threadAgents}
             onOpenAgents={() => {
               setPanesOpen(false);
@@ -4836,7 +5202,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
             goal={goalPane}
             onContinueOnDesktop={continueOnDesktop}
             activePane={activePane}
-            codeThread={selected.mode === "code" ? code.thread : undefined}
+            checkoutThread={
+              selected.mode === THREAD_ROUTE.checkout ? checkoutState.thread : undefined
+            }
             initialPane={initialPane}
             mode={selected.mode}
             onClose={() => setPanesOpen(false)}
@@ -4866,15 +5234,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
             actsAsHostPerson={standing.actsAsHostPerson}
             {...(confirmCodeOperation === undefined ? {} : { confirmCodeOperation })}
             tools={threadTools}
-            views={surfaces.filter((entry) => entry.id !== "chat")}
+            views={surfaces.filter((entry) => entry.id !== "conversation")}
             threadId={selected.threadId}
             transport={transport}
             visible={panesOpen}
-            workProjectId={routinesProjectId}
+            folderProjectId={routinesProjectId}
           />
         )}
         {(offlineDemo && openingCanvas === undefined) || transport === undefined ? null : (
           <CanvasLibrarySheet
+            computerLabel={hostLabel}
+            offlineDemo={offlineDemo}
             actsAsHostPerson={standing.actsAsHostPerson}
             onClose={() => {
               setCanvasesOpen(false);
@@ -4887,27 +5257,27 @@ export function ThreadScreen(props: ThreadScreenProps) {
               mode: selected.mode,
               threadId: selected.threadId,
               projectId:
-                selected.mode === "chat"
-                  ? chat.view?.thread.projectId === undefined
+                selected.mode === THREAD_ROUTE.text
+                  ? textState.view?.thread.projectId === undefined
                     ? null
-                    : String(chat.view.thread.projectId)
+                    : String(textState.view.thread.projectId)
                   : (routinesProjectId ?? null),
               workspace:
-                selected.mode === "code" && code.thread !== undefined
+                selected.mode === THREAD_ROUTE.checkout && checkoutState.thread !== undefined
                   ? {
-                      kind: "code-worktree",
-                      projectId: code.thread.projectId,
-                      repositoryId: code.thread.repositoryId,
-                      bindingRevisionId: code.thread.bindingRevisionId,
-                      checkoutId: code.thread.checkoutId,
+                      kind: THREAD_WORKSPACE.checkout,
+                      projectId: checkoutState.thread.projectId,
+                      repositoryId: checkoutState.thread.repositoryId,
+                      bindingRevisionId: checkoutState.thread.bindingRevisionId,
+                      checkoutId: checkoutState.thread.checkoutId,
                       verified: true,
                     }
-                  : selected.mode === "work" && work.thread !== undefined
+                  : selected.mode === THREAD_ROUTE.folder && folderState.thread !== undefined
                     ? Option.getOrUndefined(
                         Schema.decodeUnknownOption(CanvasWorkspaceScope)({
-                          kind: "work-root",
-                          projectId: work.thread.projectId,
-                          rootId: work.thread.id,
+                          kind: THREAD_WORKSPACE.folder,
+                          projectId: folderState.thread.projectId,
+                          rootId: folderState.thread.id,
                         }),
                       )
                     : undefined,
@@ -4917,13 +5287,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
             watchingOnly={watchingOnly}
           />
         )}
-        {offlineDemo || transport === undefined ? null : selected.mode === "chat" ? (
+        {offlineDemo || transport === undefined ? null : selected.mode === THREAD_ROUTE.text ? (
           <CanvasHtmlImportSheet
+            canImport={canActAsHostPerson}
+            threadTitle={formatScreenshotSafeLabel(selected.title)}
             onClose={() => setOpenTool(undefined)}
             projectId={
-              chat.view?.thread.projectId === undefined
+              textState.view?.thread.projectId === undefined
                 ? undefined
-                : String(chat.view.thread.projectId)
+                : String(textState.view.thread.projectId)
             }
             threadId={selected.threadId}
             transport={transport}
@@ -4933,11 +5305,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
           <>
             <ProjectActionsSheet
               actsAsHostPerson={standing.actsAsHostPerson}
-              codeThread={
-                selected.mode === "code" && code.thread !== undefined
+              checkoutThread={
+                selected.mode === THREAD_ROUTE.checkout && checkoutState.thread !== undefined
                   ? {
                       threadId: selected.threadId,
-                      checkoutId: String(code.thread.checkoutId),
+                      checkoutId: String(checkoutState.thread.checkoutId),
                     }
                   : undefined
               }
@@ -4949,19 +5321,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
               transport={transport}
               visible={openTool === "actions"}
               watchingOnly={watchingOnly}
-              workThreadId={selected.mode === "work" ? selected.threadId : undefined}
+              folderThreadId={selected.mode === THREAD_ROUTE.folder ? selected.threadId : undefined}
             />
             <ProjectTerminalSheet
+              projectName={threadProject?.name}
               onClose={() => setOpenTool(undefined)}
               onOpenFile={citedFilesReady ? (path) => void citedFiles.open(path) : undefined}
               onRevokeBrowserGrant={
-                selected.mode === "code" &&
-                code.thread !== undefined &&
+                selected.mode === THREAD_ROUTE.checkout &&
+                checkoutState.thread !== undefined &&
                 standing.actsAsHostPerson &&
                 !watchingOnly &&
                 staleGate.allowProductMutations
                   ? async (terminalId) => {
-                      const activeThread = code.thread;
+                      const activeThread = checkoutState.thread;
                       if (activeThread === undefined) return t("Thread is not ready yet.");
                       const result = await revokeMobileTerminalBrowserGrant({
                         transport,
@@ -4977,7 +5350,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               projectId={routinesProjectId}
               transport={transport}
               visible={openTool === "terminal"}
-              workThreadId={selected.mode === "work" ? selected.threadId : undefined}
+              folderThreadId={selected.mode === THREAD_ROUTE.folder ? selected.threadId : undefined}
             />
             <ProjectPageSheet
               onClose={() => setOpenTool(undefined)}
@@ -5021,6 +5394,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         />
         <OutsideContentReviewSheet
           actsAsHostPerson={standing.actsAsHostPerson}
+          atFullAccess={atFullAccess}
           mode={selected.mode}
           onClose={() => setOutsideContentOpen(false)}
           onUpdated={setOutsideContent}
@@ -5031,6 +5405,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           watchingOnly={watchingOnly}
         />
         <AttachSourceSheet
+          onInsert={inserts ? () => openInsertRef.current?.() : undefined}
           onClose={() => setAttachOpen(false)}
           onPasteImage={pasteImageFromClipboard}
           onSelect={attachFrom}
@@ -5041,26 +5416,26 @@ export function ThreadScreen(props: ThreadScreenProps) {
         <ModelPickerSheet
           search={modelSearch}
           modelPreferences={modelPreferences?.(hostId)}
-          {...(selected.mode === "chat"
+          {...(selected.mode === THREAD_ROUTE.text
             ? {
-                onClose: () => setChatModelOpen(false),
-                onChangeValue: chat.setModelOptionValue,
+                onClose: () => setFolderlessModelOpen(false),
+                onChangeValue: textState.setModelOptionValue,
                 onSelect: (id: string) => {
-                  chat.setModelOptionId(id);
+                  textState.setModelOptionId(id);
                   // A model with settings keeps the sheet open so they can be set.
                   if (
                     selectableModelSettings(
                       models.options.find((option) => option.id === id)?.settings,
                     ).length === 0
                   ) {
-                    setChatModelOpen(false);
+                    setFolderlessModelOpen(false);
                   }
                 },
                 options: models.options,
-                selectedId: chat.modelOptionId,
+                selectedId: textState.modelOptionId,
                 settings: selectedModel?.settings,
-                values: chat.modelOptionValues,
-                visible: chatModelOpen && editableSheet,
+                values: textState.modelOptionValues,
+                visible: folderlessModelOpen && editableSheet,
               }
             : threadModelPicker.sheet)}
         />

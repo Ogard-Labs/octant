@@ -24,8 +24,8 @@ import {
   workbookFormats,
   type WorkbookDateSystem,
 } from "./previewWorkbookFormats";
-import { columnNumber, readMerge } from "../work/workWorkbookRange";
-import { readWorkZip } from "../work/workZipPort";
+import { columnNumber, readMerge } from "../folder/workWorkbookRange";
+import { readWorkZip } from "../folder/workZipPort";
 import {
   computePreviewSourceVersionFromBytes,
   samePreviewSourceVersion,

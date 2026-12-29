@@ -151,13 +151,13 @@ export function localSpeechProblem(status: SpeechLocalEngineStatus): string | un
     case "unsupported":
       return status.reason;
     case "unsupported-language":
-      return "Apple Speech has no on-device model for this language. Choose another language in Voice settings.";
+      return "Apple Speech has no on-device model for this language. Choose another language in Settings › Voice, images & video.";
     case "not-downloaded":
-      return "Apple's speech model for this language is not on this Mac. Download it in Voice settings.";
+      return "Apple's speech model for this language is not on this Mac. Download it in Settings › Voice, images & video.";
     case "downloading":
       return LOCAL_SPEECH_DOWNLOADING_REASON;
     case "download-failed":
-      return "Apple's speech model could not be downloaded. Try again in Voice settings.";
+      return "Apple's speech model could not be downloaded. Try again in Settings › Voice, images & video.";
     case "failed":
       return "Apple Speech did not answer on this Mac.";
   }

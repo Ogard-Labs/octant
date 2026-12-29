@@ -116,7 +116,7 @@ row carries the same for a Work thread.
 
 A running reply grows on the phone without a thread read. Chat asks its event
 stream with `appended=1`, `contents=1` and `toolSteps=1` and grows the held view
-from each frame with the applier the desktop uses (`chatStreamFrames`, shared in
+from each frame with the applier the desktop uses (`folderlessThreadStreamFrames`, shared in
 `packages/client-runtime`); it reads the newest window again only when a frame
 cannot be applied (a settled attempt, an attempt or turn the view does not hold,
 a missing body), when the stream fails, and on returning to the foreground. A
@@ -306,8 +306,7 @@ thread's own mode, on that mode's command route. The behavior rule is in
 | Restore    | `change-chat-thread-lifecycle` (`active`)   | `change-work-thread-lifecycle` (`active`)   | `change-code-thread-lifecycle` (`active`)   |
 
 Each carries the thread id and the version the client last saw, and a pin
-carries `pinned`. The host journals the mode's ordinary thread update
-(`chat.thread-updated@1`, `work.thread-updated@1`, `code.thread-updated@1`),
+carries `pinned`. The host journals one `thread.updated@1` event,
 which holds the whole thread, so a replay rebuilds the pin and the lifecycle
 with no event of their own. Unpinning drops `pinned` from the record. A row
 reads its pin from the reads that list it: the Work and Code navigation and
@@ -437,7 +436,7 @@ whole-thread read beside it before reading anything, and is a
 | Chat | `GET /api/chat/threads/:threadId/window`              | one of `before`, `after`, `through=<turnId>` (or none) | `limit` 1 to 50 (the client asks 30), at most 2 MiB of encoded turns with their bodies, always at least one turn                            |
 | Code | `GET /api/code/threads/:threadId/conversation/window` | one of `before`, `through=<operationId>` (or none)     | `limit` 1 to 100 (the client asks 20, the CLI 50), at most 2 MiB of encoded turns, always at least one turn                                 |
 
-A Chat window answers `ChatThreadWindow`: the unchanged `ChatThreadView` shape
+A Chat window answers `FolderlessThreadWindow`: the unchanged `FolderlessThreadView` shape
 holding only the page, plus the bounds and `supersededTurnCount`. It pages over
 the active conversation, so an anchor an edit (in an old journal) or a rewind has left out is
 `stale` like one the thread never held, and the left-out-message count comes from the host
@@ -475,7 +474,7 @@ the Code forward `GET /api/code/threads/:threadId/conversation`) carry
 `cache-control: no-store` like the window reads, since a thread changes under
 any cached copy.
 
-A Code window answers `CodeConversationWindow`: the thread's own turns in the
+A Code window answers `CheckoutConversationWindow`: the thread's own turns in the
 forward page's turn shape, the bounds, and `earlierUsage`, the fold of every
 turn of the thread older than the page's first, in the shape the client totals
 usage in; the host and the client fold with the same domain function, so the
@@ -500,7 +499,7 @@ out, **Load earlier messages** reads its source `through` the fork point, then
 Inherited rows keep their source thread, and only the fork's own turns count
 toward its usage. A new fork with fewer turns of its own than one page reads
 its first inherited page when it opens. The forward conversation read
-(`CodeConversationPage` version 3) is unchanged, and export, fork points,
+(`CheckoutConversationPage` version 3) is unchanged, and export, fork points,
 hand-off, mentions, merge back, and the CLI's live feed still read it. The
 Review page reads a Code thread's last turn as a one-turn newest window, so its
 cost does not walk the forward pages; against a host with no window route it
@@ -827,8 +826,8 @@ optional `accountRef` when more than one account is in play) via the host-person
 `project.linear-target-changed@1`. Single-account legacy bindings omit
 `accountRef` so journals remain readable by older builds. For a Code Project
 with a binding and an effective Linear integration, Code agents are offered
-`octant_linear` (`list`, `get`, `search`, `help`, and on linked issues
-`set-state` and `comment`) pinned server-side to that Project's bound account,
+`octant_linear` (its reads, and the issue writes in
+[agent tools](agent-tools.md)) pinned server-side to that Project's bound account,
 team, and optional Linear project; a model-supplied account selector is refused.
 Every call rechecks thread authority, profile allowlists, and live readiness on
 the bound account, withholds issues outside the bound account or scope

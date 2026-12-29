@@ -13,7 +13,7 @@ const DIAGNOSTICS_TIMEOUT_MS = MAX_NATIVE_HARNESS_COMMAND_TIMEOUT_MS;
 export const MAX_DIAGNOSTICS_PROBLEMS = 100;
 /**
  * The most bytes the whole serialized result may take. A provider tool result
- * over MAX_PROVIDER_TOOL_RESULT_BYTES (64 KiB; a Code turn enforces the same
+ * over MAX_PROVIDER_TOOL_RESULT_BYTES (64 KiB; a checkout turn enforces the same
  * bound) is replaced by a bare `tool-result-too-large`, which tells the lead
  * nothing. A quarter is left for what rides on the result after it is built,
  * such as a person's steering note.
@@ -524,7 +524,7 @@ export async function runNativeHarnessDiagnostics(
     const admission = await admitNativeHarnessTool(options, {
       name: "bash",
       args: { command },
-      intent: `bash: ${command}`.slice(0, 2_048),
+      intent: `bash: ${command}`,
       ...(signal === undefined ? {} : { signal }),
     });
     if (admission.status === "refused") {

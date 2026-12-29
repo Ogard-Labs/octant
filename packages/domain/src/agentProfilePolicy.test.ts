@@ -6,7 +6,7 @@ import type {
   ProviderInstance,
   ProviderModel,
 } from "@octant/contracts/providers";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   admitApprovedProfileSkills,
   applyProfileToThread,
@@ -426,7 +426,7 @@ describe("agentProfilePolicy", () => {
     const baseInput = (
       overrides: Partial<ResolveEffectiveProfileInput> = {},
     ): ResolveEffectiveProfileInput => ({
-      mode: "code" as OctantMode,
+      mode: "code" as ThreadRoute,
       hostId: "local" as never,
       projectExecutionPolicy: "approval-gated",
       requestedExecutionPolicy: "approval-gated",

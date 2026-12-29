@@ -72,11 +72,14 @@ export function cellQuote(value: string, detail: WorkbookCellDetail | undefined)
     .join("\n");
 }
 
+/** Cells in a rectangle: one-based and inclusive, counted from the grid's own first cell. */
+export type WorkbookArea = ReturnType<typeof workbookRectangle>;
+
 /** Read the original grid, including virtual rows. Covered cells are empty by
  * construction in a validated merge. Keep their positions in the delimited text. */
 export function workbookRangeQuote(
   sheet: WorkbookViewModel["worksheets"][number],
-  { startRow, endRow, startColumn, endColumn }: ReturnType<typeof workbookRectangle>,
+  { startRow, endRow, startColumn, endColumn }: WorkbookArea,
   limit: number,
 ): { readonly kind: "ready"; readonly text: string } | { readonly kind: "too-large" } {
   // Even a sparse range needs one separator between cells and one nonblank character.

@@ -15,6 +15,8 @@ export const THREAD_TOOL_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "tools-vitals", waitFor: ".vitals__chart" },
   // The agents a thread started, what it asked and was answered, and what it made.
   { id: "tools-agents", waitFor: ".agent-list-row" },
+  // A decision with four choices and a question in the panel, and that decision in Inbox.
+  { id: "tools-decisions", waitFor: ".inbox-layer .decision-reply, .inbox-page .decision-reply" },
   // The Browser: its start page, an agent on the only page and on one of four,
   // and two pages side by side under one toolbar.
   { id: "browser-start", waitFor: ".browser-workspace__server-row" },

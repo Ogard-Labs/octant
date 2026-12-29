@@ -1,6 +1,7 @@
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
   type CodeOperationId,
   type NavigatorAssistantModelRef,
   type ProjectId,
@@ -21,10 +22,11 @@ import {
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import type { useSidebarBackgroundFetcher } from "../shell/useShellPresentation";
-import type { CodeThread } from "@octant/contracts/code";
+import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 import type { resolveAppBackground } from "@octant/domain/theme-policy";
+import type { AskPresentationState } from "@octant/theme/status-presentation";
 import { resolveZenLiveThreadCard, type ZenLiveThreadClients } from "../zen/ZenLiveThreadCards";
 import {
   resolveZenProjectTerminalTarget,
@@ -34,6 +36,8 @@ import type { CommandThread } from "../palette/buildOctantCommands";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { ZenRoot } from "../zen/ZenRoot";
 import type { useZenController } from "../zen/useZenController";
+import type { ZenHeldDesks } from "../zen/zenGeometry";
+import { useZenWaitingThreads } from "../zen/zenWaitingThreads";
 import type { ShellActions } from "./shellActions";
 
 export interface ZenContainerProps {
@@ -46,10 +50,13 @@ export interface ZenContainerProps {
   readonly appBackgroundFetcher: ReturnType<typeof useSidebarBackgroundFetcher>;
   readonly children: ReactNode;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
-  readonly codeThreads: ReadonlyArray<CodeThread> | undefined;
+  readonly checkoutThreads: ReadonlyArray<ThreadWithCheckout> | undefined;
   readonly createCodeOperationId: () => CodeOperationId;
   readonly hostBridge?: OctantHostBridge;
-  /** Opens a thread in the shell; the Project browser's agent pages use it. */
+  /**
+   * Opens a thread in the shell: from the Project browser's agent pages, and to
+   * answer a request its card on the desk has no room for.
+   */
   readonly onOpenThread?: (thread: CommandThread) => void;
   readonly navigatorAssistant: ReturnType<typeof useNavigatorAssistant>;
   /** What the window lends Navigator to show its conversation as a thread. */
@@ -62,6 +69,10 @@ export interface ZenContainerProps {
   /** The person's theme. Zen draws it in its dark mode whichever mode the window is in. */
   readonly theme: ThemeSettings | undefined;
   readonly windowCapability: string;
+  /** The threads the sidebar says Needs you of, by id, each with what it asks for. */
+  readonly waitingThreadAsks: ReadonlyMap<string, AskPresentationState>;
+  /** What the window has read already of the requests that wait, and what answers them. */
+  readonly windowRequests?: NonNullable<ZenLiveThreadClients["windowRequests"]>;
   readonly workspace: NonNullable<ReturnType<typeof useShellController>["workspace"]>;
   readonly zen: ReturnType<typeof useZenController>;
   readonly zenLiveThreadClients: ZenLiveThreadClients;
@@ -79,13 +90,13 @@ export interface ZenContainerProps {
  * nothing per render.
  */
 export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps) {
-  const { actions, allProjects, codeThreads, navigatorAssistant, workspace, zen } = props;
+  const { actions, allProjects, checkoutThreads, navigatorAssistant, workspace, zen } = props;
   const resolvedAppBackground = props.appBackground;
   const sidebarBackgroundFetcher = props.appBackgroundFetcher;
   const {
     browserAutomationClient,
     canvasClient,
-    codeClient,
+    checkoutThreadClient,
     projectBrowserClient,
     projectTerminalClient,
   } = props.clients;
@@ -96,13 +107,27 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
     () => (props.theme === undefined ? undefined : { ...props.theme, mode: "dark" }),
     [props.theme],
   );
-  const zenLiveThreadClients = props.zenLiveThreadClients;
+  const { windowRequests } = props;
+  const zenLiveThreadClients = useMemo<ZenLiveThreadClients>(
+    () => ({
+      ...props.zenLiveThreadClients,
+      ...(windowRequests === undefined ? {} : { windowRequests }),
+    }),
+    [props.zenLiveThreadClients, windowRequests],
+  );
+  const waitingThreadAsks = useZenWaitingThreads(
+    zen.active,
+    props.waitingThreadAsks,
+    windowRequests?.shared.read,
+  );
 
   // The Project a browser opens for: the one the active mode holds when that
-  // is Work or Code, otherwise the window's Code Project, then its Work one.
+  // is Work or Code, otherwise the window's checkout Project, then its Work one.
   const zenProjectBrowserTarget = useMemo(() => {
-    const modes: ReadonlyArray<"work" | "code"> =
-      workspace.activeMode === "work" ? ["work", "code"] : ["code", "work"];
+    const modes: ReadonlyArray<FolderBoundRoute> =
+      workspace.activeMode === THREAD_ROUTE.folder
+        ? [THREAD_ROUTE.folder, THREAD_ROUTE.checkout]
+        : [THREAD_ROUTE.checkout, THREAD_ROUTE.folder];
     for (const mode of modes) {
       const projectId = workspace.contextByMode[mode].projectId ?? undefined;
       if (projectId === undefined) continue;
@@ -122,8 +147,8 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
   // thread the menu is drawing for must be judged by the same render.
   const canAddTerminal = useCallback(
     (sourceContext: ZenSourceContext): boolean =>
-      resolveZenTerminalPinTarget(sourceContext, codeThreads ?? []) !== undefined,
-    [codeThreads],
+      resolveZenTerminalPinTarget(sourceContext, checkoutThreads ?? []) !== undefined,
+    [checkoutThreads],
   );
 
   // The host names only the shells this window may pick up, and none of a
@@ -153,6 +178,10 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
     if (terminalId !== undefined) startedHere.current.add(String(terminalId));
     return terminalId;
   };
+
+  // Where a person put cards on a desk this window tiles is this window's own
+  // and stored nowhere, so it is kept here while Zen is closed.
+  const heldDesks = useRef<ZenHeldDesks>(new Map());
 
   return (
     <ZenRoot
@@ -189,18 +218,19 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 appBackgroundFetcher={sidebarBackgroundFetcher}
                 assistant={zen.assistant}
                 focusZone={zen.focusZone}
+                heldDesks={heldDesks}
                 renderTerminal={({ element, activity }) => {
                   // The card acts under the thread that owns the shell, so its
                   // posture is that thread's own. A thread this window can no
                   // longer see is a card that opens nothing.
-                  const owner = codeThreads?.find(
+                  const owner = checkoutThreads?.find(
                     (candidate) => String(candidate.id) === String(element.sourceContext.threadId),
                   );
                   if (owner === undefined) return undefined;
                   return (
                     <Suspense fallback={null}>
                       <ZenTerminalCard
-                        client={codeClient}
+                        client={checkoutThreadClient}
                         createOperationId={createCodeOperationId}
                         executionPolicy={owner.executionPolicy}
                         live={activity.activity === "live"}
@@ -282,10 +312,13 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                           void zen.dockResearch({
                             thread: {
                               threadId:
-                                dock.sourceContext.threadKind === "code"
-                                  ? decodeCodeThreadId(String(dock.sourceContext.threadId))
-                                  : decodeWorkThreadId(String(dock.sourceContext.threadId)),
-                              mode: dock.sourceContext.threadKind === "code" ? "code" : "work",
+                                dock.sourceContext.threadKind === THREAD_ROUTE.checkout
+                                  ? decodeThreadId(String(dock.sourceContext.threadId))
+                                  : decodeThreadId(String(dock.sourceContext.threadId)),
+                              mode:
+                                dock.sourceContext.threadKind === THREAD_ROUTE.checkout
+                                  ? THREAD_ROUTE.checkout
+                                  : THREAD_ROUTE.folder,
                             },
                             width: dock.width,
                             collapsed,
@@ -310,6 +343,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 {...(zen.message === undefined ? {} : { message: zen.message })}
                 panelBusy={zen.panelBusy}
                 threadEntries={zen.threadEntries}
+                waitingThreadAsks={waitingThreadAsks}
                 threadPickerOpen={zen.threadPickerOpen}
                 threadQuery={zen.threadQuery}
                 onAddTimer={(durationMs) => void zen.addTimer(durationMs)}
@@ -383,6 +417,17 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 }}
                 canAddTerminal={canAddTerminal}
                 onPinThread={(catalogRef) => void zen.pinThread(catalogRef)}
+                {...(props.onOpenThread === undefined
+                  ? {}
+                  : {
+                      onOpenThread: ({ threadId, title, mode, projectId }) =>
+                        props.onOpenThread?.({
+                          threadId: String(threadId),
+                          title,
+                          mode,
+                          ...(projectId === null ? {} : { projectId: String(projectId) }),
+                        }),
+                    })}
                 onCloseAssistant={() => zen.setAssistantOpen(false)}
                 onCloseThreadPicker={() => zen.setThreadPickerOpen(false)}
                 renderLiveThread={(input) =>

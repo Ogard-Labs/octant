@@ -1,12 +1,12 @@
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AppReleaseRing, AppUpdateFeed } from "./appUpdates";
-import { AutomationThreadMode, AutomationTrigger } from "./automation";
+import { AutomationThreadRoute, AutomationTrigger } from "./automation";
 import { UtcTimestamp } from "./events";
 import { ExtensionContentDigest } from "./extensionIdentity";
 import { ExtensionCatalogEntryId, ExtensionCatalogId } from "./extensions";
 import { HubMemberId } from "./hubAndSpokes";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import {
   OpenAiCompatibleProtocol,
   PermissionPersistence,
@@ -125,7 +125,7 @@ export const AgentProfileOffer = Schema.Struct({
   modelConstraints: Schema.Array(ProviderModelId).check(Schema.isMaxLength(64)),
   defaultExecutionPolicy: ProviderExecutionPolicy,
   defaultPermissionPersistence: PermissionPersistence,
-  compatibleModes: Schema.Array(OctantMode).check(Schema.isMaxLength(8)),
+  compatibleModes: Schema.Array(ThreadRoute).check(Schema.isMaxLength(8)),
 });
 export type AgentProfileOffer = typeof AgentProfileOffer.Type;
 
@@ -172,7 +172,7 @@ export const RoutineOffer = Schema.Struct({
   kind: Schema.Literal("routine"),
   displayName: offeredText(160),
   taskPrompt: offeredText(16_384),
-  mode: AutomationThreadMode,
+  mode: AutomationThreadRoute,
   trigger: AutomationTrigger,
 });
 export type RoutineOffer = typeof RoutineOffer.Type;

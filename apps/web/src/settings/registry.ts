@@ -44,6 +44,13 @@ export interface SettingsSettingEntry {
    */
   readonly partOf?: SettingsSettingId;
   /**
+   * The row stands only on a computer still in a group of computers, which
+   * nobody can set up any more. Settings reads that once the row's page is
+   * open, so search leaves the row out rather than lead every other computer
+   * to nothing. Links to it still open it.
+   */
+  readonly existingGroupOnly?: true;
+  /**
    * The Settings section a plugin contributes that this row belongs to, by the
    * id the plugin declares. The row is absent while that plugin is off.
    */
@@ -383,7 +390,8 @@ function namesPage(
  * name) stay: "browser" lists the Browser page and rows named for it, not
  * every row that mentions a browser. Elsewhere keywords keep finding rows by
  * the words people use ("oauth" finds the Linear connection). Settings gated
- * by an unmet native capability are excluded.
+ * by an unmet native capability are excluded, and so are those that stand only
+ * on a computer still in a group.
  */
 export function searchSettings(
   availableSections: ReadonlyArray<SettingsSectionEntry>,
@@ -418,6 +426,7 @@ export function searchSettings(
     let settingMatched = namesPage(section, terms);
     for (const setting of section.settings) {
       if (!isSettingAvailable(setting, capabilities)) continue;
+      if (setting.existingGroupOnly === true) continue;
       // The page's name counts too, so "github sign out" finds GitHub's Log out,
       // but the row must answer at least one word itself: typing a page's name
       // alone finds the page, not every row on it.

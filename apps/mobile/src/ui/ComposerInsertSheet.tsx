@@ -19,6 +19,7 @@ import {
   type ComposerInserts,
 } from "./composerInserts";
 import { Icon } from "./Icon";
+import { ListSection, ListRow, ListNote } from "./NativeChrome";
 import { IconButton, type MobileIconName } from "./IconButton";
 import { Text, TextInput } from "./Text";
 import { ToolButton } from "./ToolButton";
@@ -146,7 +147,8 @@ const styles = StyleSheet.create({
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md },
   field: { ...typography.body, borderRadius: radii.sm, minHeight: 44, padding: space.sm },
   editor: { minHeight: 108, maxHeight: 210, textAlignVertical: "top" },
-  heading: { ...typography.caption, fontWeight: "600", paddingTop: space.sm },
+  groups: { paddingBottom: space.xl },
+  snippet: { flexDirection: "row", alignItems: "center", paddingRight: space.xs },
 });
 
 export function ComposerInsertSheet(
@@ -312,7 +314,7 @@ export function ComposerInsertSheet(
         <ScrollView
           key={page}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}
+          contentContainerStyle={page === "Insert" && untraced ? styles.groups : styles.content}
         >
           {!untraced ? (
             <Text style={hint}>
@@ -324,63 +326,84 @@ export function ComposerInsertSheet(
             </Text>
           ) : page === "Insert" ? (
             <>
-              <View style={styles.actions}>
-                {props.fileScope &&
-                  button(t("File"), "document-outline", () => show("File"), "mobile-insert-file")}
-                {button(
-                  t("Thread"),
-                  "chatbubble-outline",
-                  () => show("Thread"),
-                  "mobile-insert-thread",
+              <ListSection title={t("References")}>
+                {props.fileScope ? (
+                  <ListRow
+                    label={t("File")}
+                    icon="document-outline"
+                    accessory="chevron"
+                    onPress={() => show("File")}
+                    testID="mobile-insert-file"
+                  />
+                ) : null}
+                <ListRow
+                  label={t("Thread")}
+                  icon="chatbubble-outline"
+                  accessory="chevron"
+                  onPress={() => show("Thread")}
+                  testID="mobile-insert-thread"
+                />
+                <ListRow
+                  label={t("Pull request")}
+                  icon="git-pull-request-outline"
+                  accessory="chevron"
+                  onPress={() => show("Pull request")}
+                  testID="mobile-insert-pr"
+                  last
+                />
+              </ListSection>
+              <ListSection
+                title={t("Snippets")}
+                action={
+                  snippets
+                    ? {
+                        label: t("Add"),
+                        onPress: () => show("Snippet"),
+                        testID: "mobile-insert-add",
+                      }
+                    : undefined
+                }
+              >
+                {!snippets ? (
+                  <ListNote text={t("Snippet storage is unavailable.")} last />
+                ) : snippets.length === 0 ? (
+                  <ListNote text={t("Save text you use often with Add.")} last />
+                ) : (
+                  snippets.map((text, index) => (
+                    <View key={index} style={styles.snippet}>
+                      <View style={styles.fill}>
+                        <ListRow
+                          label={formatScreenshotSafeLabel(text)}
+                          onPress={() => onChoose(text)}
+                          testID={`mobile-insert-snippet-${index}`}
+                          last={index === snippets.length - 1}
+                        />
+                      </View>
+                      <IconButton
+                        accessibilityLabel={t`Edit snippet ${formatScreenshotSafeLabel(text)}`}
+                        name="create-outline"
+                        size={48}
+                        variant="ghost"
+                        onPress={() => show("Snippet", text)}
+                        testID={`mobile-insert-edit-${index}`}
+                      />
+                    </View>
+                  ))
                 )}
-                {button(
-                  t("Pull request"),
-                  "git-pull-request-outline",
-                  () => show("Pull request"),
-                  "mobile-insert-pr",
-                )}
-              </View>
-              <View style={styles.row}>
-                <Text accessibilityRole="header" style={[hint, styles.fill, styles.heading]}>
-                  {t("Snippets")}
-                </Text>
-                {snippets && button(t("Add"), "add", () => show("Snippet"), "mobile-insert-add")}
-              </View>
-              {!snippets ? (
-                <Text style={hint}>{t("Snippet storage is unavailable.")}</Text>
-              ) : (
-                snippets.map((text, index) => (
-                  <View key={index} style={styles.row}>
-                    {choice(
-                      formatScreenshotSafeLabel(text),
-                      () => onChoose(text),
-                      `mobile-insert-snippet-${index}`,
-                    )}
-                    <IconButton
-                      accessibilityLabel={t`Edit snippet ${formatScreenshotSafeLabel(text)}`}
-                      name="create-outline"
-                      size={34}
-                      variant="ghost"
-                      onPress={() => show("Snippet", text)}
-                      testID={`mobile-insert-edit-${index}`}
+              </ListSection>
+              {prompts.length ? (
+                <ListSection title={t("Recent prompts")}>
+                  {prompts.map((text, index) => (
+                    <ListRow
+                      key={index}
+                      label={formatScreenshotSafeLabel(text)}
+                      onPress={() => onChoose(text)}
+                      testID={`mobile-insert-recent-${index}`}
+                      last={index === prompts.length - 1}
                     />
-                  </View>
-                ))
-              )}
-              {prompts.length > 0 && (
-                <Text accessibilityRole="header" style={[styles.heading, hint]}>
-                  {t("Recent prompts")}
-                </Text>
-              )}
-              {prompts.map((text, index) => (
-                <View style={styles.row} key={index}>
-                  {choice(
-                    formatScreenshotSafeLabel(text),
-                    () => onChoose(text),
-                    `mobile-insert-recent-${index}`,
-                  )}
-                </View>
-              ))}
+                  ))}
+                </ListSection>
+              ) : null}
             </>
           ) : (
             <>

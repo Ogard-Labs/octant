@@ -3,6 +3,7 @@ import {
   NO_THREAD_READ,
   applyThreadMarkedUnread,
   applyThreadReadThrough,
+  readableActivitySequence,
   threadReadsUnread,
 } from "./threadReadPolicy";
 
@@ -79,5 +80,45 @@ describe("thread read policy", () => {
         host: { readThrough: 0, markedUnread: true },
       }),
     ).toBe(false);
+  });
+
+  it("preserves unread non-routine replies when a routine background turn completes later", () => {
+    const afterRoutine = readableActivitySequence({
+      lastSequence: 6,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
+    expect(afterRoutine).toBe(5);
+    expect(
+      threadReadsUnread({
+        lastSequence: afterRoutine,
+        local: { readThrough: 4, markedUnread: false },
+      }),
+    ).toBe(true);
+    expect(
+      threadReadsUnread({
+        lastSequence: afterRoutine,
+        local: { readThrough: 5, markedUnread: false },
+      }),
+    ).toBe(false);
+
+    // When every turn so far was routine, activity alone stays read while explicit marks still win.
+    const routineOnly = readableActivitySequence({
+      lastSequence: 6,
+      routineBackgroundOnly: true,
+    });
+    expect(routineOnly).toBe(0);
+    expect(
+      threadReadsUnread({
+        lastSequence: routineOnly,
+        local: { readThrough: 0, markedUnread: false },
+      }),
+    ).toBe(false);
+    expect(
+      threadReadsUnread({
+        lastSequence: routineOnly,
+        local: { readThrough: 4, markedUnread: true },
+      }),
+    ).toBe(true);
   });
 });

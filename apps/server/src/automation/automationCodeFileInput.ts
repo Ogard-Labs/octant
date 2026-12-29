@@ -5,10 +5,10 @@ import {
   type AutomationRun,
 } from "@octant/contracts";
 import { currentProtectedFilesChoice, secretGuardRefusal } from "../process/secretGuard";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import { writeConfinedWorkFile } from "../work/workConfinedWrite";
-import type { WorkFilesystemPort } from "../work/workFilesystemPort";
-import { joinWorkPath, resolveContainedWorkPath } from "../work/workPathConfinement";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import { writeConfinedWorkFile } from "../folder/workConfinedWrite";
+import type { WorkFilesystemPort } from "../folder/workFilesystemPort";
+import { joinWorkPath, resolveContainedWorkPath } from "../folder/workPathConfinement";
 import {
   automationFileSourceCurrent,
   prepareAutomationFileSource,

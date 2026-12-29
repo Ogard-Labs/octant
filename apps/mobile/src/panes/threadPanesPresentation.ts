@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   MobileContextMeter,
   MobileDiffFile,
@@ -10,6 +11,26 @@ import type { ThemeColors } from "../../design-system/tokens";
 import { t } from "../language/translate";
 
 export type MobileThreadPaneId = "environment" | "review" | "files" | "context" | "agents";
+
+/** In memory for one mounted thread and checkout. The two layouts swap out
+ * the panes, so they cannot keep navigation in the pane component alone. */
+export function createThreadPanePaths() {
+  let directory: string | undefined;
+  let review:
+    | { readonly request: string | undefined; readonly path: string | undefined }
+    | undefined;
+  return {
+    directory: () => directory,
+    visitDirectory: (path: string | undefined) => {
+      directory = path;
+    },
+    review: (request: string | undefined) => (review?.request === request ? review : undefined),
+    visitReview: (request: string | undefined, path: string | undefined) => {
+      review = { request, path };
+    },
+  };
+}
+export type ThreadPanePaths = ReturnType<typeof createThreadPanePaths>;
 
 export interface MobileThreadPaneOption {
   readonly id: MobileThreadPaneId;
@@ -29,8 +50,9 @@ export function listMobileThreadPanes(
     { id: "context", label: t("Context") },
     { id: "agents", label: t("Agents") },
   ];
-  if (mode === "chat") return every;
-  if (mode === "work" || !hasGitCheckout) return [{ id: "files", label: t("Files") }, ...every];
+  if (mode === THREAD_ROUTE.text) return every;
+  if (mode === THREAD_ROUTE.folder || !hasGitCheckout)
+    return [{ id: "files", label: t("Files") }, ...every];
   // Short labels fit a five-segment bar on a phone; the sheet's title names
   // each pane in full.
   return [
@@ -43,8 +65,8 @@ export function listMobileThreadPanes(
 
 /**
  * The device's own tools a thread's sheet offers, as the paired browser does:
- * a Work or Code thread's Project terminal and Private page once its Project
- * is known, a Chat thread's Import HTML. The host takes them only from a
+ * a folder or checkout thread's Project terminal and Private page once its Project
+ * is known, a text thread's Import HTML. The host takes them only from a
  * device its own person paired, so no other session is offered them; the
  * host still decides each one and says why when it refuses.
  */
@@ -55,7 +77,7 @@ export function listMobileThreadTools(input: {
   readonly hasSavedActions?: boolean;
 }): ReadonlyArray<"actions" | "terminal" | "page" | "import-html"> {
   if (!input.actsAsHostPerson) return [];
-  if (input.mode === "chat") return ["import-html"];
+  if (input.mode === THREAD_ROUTE.text) return ["import-html"];
   if (input.projectId === undefined) return [];
   return input.hasSavedActions === true ? ["actions", "terminal", "page"] : ["terminal", "page"];
 }

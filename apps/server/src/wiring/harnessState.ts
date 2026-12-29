@@ -1,6 +1,7 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
-import { decodeChatThreadId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { approvalPostureOf, workApprovalPostureOf } from "@octant/domain";
 import { createAgentRunInteractions } from "../agentRun/agentRunInteractions";
 import {
@@ -22,7 +23,7 @@ import { ServerAttachmentCleanup } from "../serverProjects/serverAttachmentClean
 import { ServerConnection, type ServerAddress } from "../serverProjects/serverConnection";
 import { ServerProjectStore } from "../serverProjects/serverProjectStore";
 import { serverProjectOf } from "../serverProjects/serverProjectThreads";
-import { serverWorkProjectOf } from "../serverProjects/serverWorkThreads";
+import { serverWorkProjectOf } from "../serverProjects/serverFolderThreads";
 import { keptKeyServerConnection } from "../shield/keptKeyServerConnection";
 import { resolvePersonSshAgent } from "../shield/sshHostDiscovery";
 import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
@@ -36,7 +37,7 @@ export type HarnessStateDependencies = Pick<ServerStart, "options" | "persistenc
     AuthorityWiring,
     "agentRunParentAuthority" | "agentRunPersistence" | "agentRunRequestOwner" | "onThreadArchived"
   > &
-  Pick<FoundationsWiring, "workThreadProjection">;
+  Pick<FoundationsWiring, "folderThreadProjection">;
 
 /**
  * The native harness's session, question, and approval stores, and the
@@ -54,7 +55,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     options,
     persistence,
     resolveThreadStrict,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
 
   const questionAskedListeners: Array<NonNullable<NativeHarnessQuestionStoreOptions["onAsked"]>> =
@@ -81,7 +82,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     // Read once, while the store replays at start-up: restart reconciliation
     // has already marked the thread's remote turn interrupted.
     runsInRemoteFolder: (threadId) => {
-      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       return (
         thread !== undefined &&
         persistence.readCodeCheckout(thread.checkoutId)?.kind === "remote-root"
@@ -108,18 +109,19 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     strict: resolveThreadStrict,
     posture: (threadId, mode) => {
       try {
-        if (mode === "code") {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        if (mode === THREAD_ROUTE.checkout) {
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : approvalPostureOf(thread);
         }
-        if (mode === "work") {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        if (mode === THREAD_ROUTE.folder) {
+          const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : workApprovalPostureOf(thread);
         }
-        // A Chat thread holds no posture a person can change.
-        return readToolEnabledChatThread(persistence, decodeChatThreadId(threadId)) === undefined
+        // A text thread holds no posture a person can change.
+        return readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId)) ===
+          undefined
           ? undefined
-          : "chat";
+          : THREAD_ROUTE.text;
       } catch {
         return undefined;
       }
@@ -142,18 +144,22 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     approvals: nativeHarnessApprovals,
     questions: nativeHarnessQuestions,
     providerName: (id) => persistence.readProviderInstance(id)?.displayName,
+    // Never under Strict, and outside it as How long approvals last says.
+    keepsAnswers: (run) =>
+      !resolveThreadStrict(String(run.parentThreadId)) &&
+      persistence.readProviderDefaults().permissionPersistence === "current-session",
     parentAuthority: agentRunParentAuthority,
     requestOwner: agentRunRequestOwner,
     parentLead: (run) => {
       const id = String(run.parentThreadId);
       const parent =
-        run.routingReceipt.mode === "chat"
-          ? readToolEnabledChatThread(persistence, decodeChatThreadId(id))
-          : run.routingReceipt.mode === "work"
-            ? workThreadProjection.read(decodeWorkThreadId(id))
-            : persistence.readCodeThread(decodeCodeThreadId(id));
+        run.routingReceipt.mode === THREAD_ROUTE.text
+          ? readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(id))
+          : run.routingReceipt.mode === THREAD_ROUTE.folder
+            ? folderThreadProjection.read(decodeThreadId(id))
+            : persistence.readThreadWithCheckout(decodeThreadId(id));
       const expectedProject =
-        run.workspaceReceipt.kind === "chat-virtual"
+        run.workspaceReceipt.kind === THREAD_WORKSPACE.text
           ? run.routingReceipt.projectId
           : run.workspaceReceipt.projectId;
       return parent?.lifecycle === "active" &&
@@ -167,16 +173,16 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     },
   });
 
-  // The lead's own question parks a Work thread on the person as a pending
+  // The lead's own question parks a folder thread on the person as a pending
   // Work question does. Code shows it through its inline question path, and a
-  // Chat lead's question is journaled on the Chat attempt, not here.
+  // Chat lead's question is journaled on the folderless attempt, not here.
   const threadAwaitsHarnessQuestion = (threadId: string): boolean =>
     awaitsLeadQuestion(
       { questions: nativeHarnessQuestions, sessions: nativeHarnessSessions },
       threadId,
     );
 
-  // Code Projects on a registered server. Windows, Code, and the harness all
+  // Checkout Projects on a registered server. Windows, Code, and the harness all
   // read them, so they are built here; the registry they name is Octant
   // Shield's, which the harness wiring hands over once it is built.
   const serverRegistry: {
@@ -233,12 +239,12 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     store: serverProjectStore,
     serverProjectForThread: (mode, threadId) => {
       try {
-        if (mode === "code") {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        if (mode === THREAD_ROUTE.checkout) {
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : serverProjectOf(serverProjectStore, thread);
         }
-        if (mode === "work") {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+        if (mode === THREAD_ROUTE.folder) {
+          const thread = folderThreadProjection.read(decodeThreadId(threadId));
           return thread === undefined ? undefined : serverWorkProjectOf(serverProjectStore, thread);
         }
       } catch {
@@ -248,10 +254,10 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     },
     listThreadsForProject: (projectId) => [
       ...persistence
-        .readCodeThreads()
+        .readThreadsWithCheckout()
         .filter((thread) => String(thread.projectId) === projectId)
         .map((thread) => String(thread.id)),
-      ...workThreadProjection
+      ...folderThreadProjection
         .list()
         .filter((thread) => String(thread.projectId) === projectId)
         .map((thread) => String(thread.id)),

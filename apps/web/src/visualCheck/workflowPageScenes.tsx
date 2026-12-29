@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
 import type { ReactNode } from "react";
 import { AutomationCenter } from "../automation/AutomationCenter";
@@ -63,7 +64,7 @@ function page(props: {
         onOpenThread={noop}
         onStartThread={noop}
         platform={props.platform ?? "darwin"}
-        projects={[{ projectId: PROJECT, name: "Docs Project", mode: "work" }]}
+        projects={[{ projectId: PROJECT, name: "Docs Project", mode: THREAD_ROUTE.folder }]}
         settings={props.settings}
         threadsAwaitingPerson={none}
       />

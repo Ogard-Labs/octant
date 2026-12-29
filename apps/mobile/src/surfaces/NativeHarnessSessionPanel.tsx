@@ -1,6 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { harnessRetryStatusText } from "@octant/domain";
+import { harnessRetryStatusText, nativeHarnessApprovalSessionAnswer } from "@octant/domain";
 import {
   answerMobileNativeHarnessQuestion,
   commandMobileNativeHarnessSession,
@@ -44,9 +46,9 @@ export interface NativeHarnessSessionPanelProps {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   /** The thread's mode, which decides whose questions this panel answers. */
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode?: ThreadRoute;
   readonly watchingOnly?: boolean;
-  readonly onCodeFileQuestions?: (requestIds: ReadonlyArray<string>) => void;
+  readonly onCheckoutFileQuestions?: (requestIds: ReadonlyArray<string>) => void;
   /** The countdown to a provider retry, for the thread's working indicator. */
   readonly onRetryStatus?: (label: string | undefined) => void;
   /** A restart that stopped a turn while no approval of its own was waiting. */
@@ -157,9 +159,13 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
   // that card for an advertised file capability, or to recover a held draft.
   const questions = pending.filter((question) => {
     if (question.secret === true) return false;
-    if (props.mode === undefined || props.mode === "work" || question.source !== undefined)
+    if (
+      props.mode === undefined ||
+      props.mode === THREAD_ROUTE.folder ||
+      question.source !== undefined
+    )
       return true;
-    if (props.mode !== "code" || question.questionnaire === undefined) return false;
+    if (props.mode !== THREAD_ROUTE.checkout || question.questionnaire === undefined) return false;
     return (
       (question.attachmentKinds?.length ?? 0) > 0 ||
       heldQuestionnaireDraft(draftKey(String(question.id)), question.questionnaire) !== undefined
@@ -169,9 +175,9 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
     .filter((question) => question.source === undefined)
     .map((question) => String(question.id))
     .join("\n");
-  const report = props.onCodeFileQuestions;
+  const report = props.onCheckoutFileQuestions;
   useEffect(() => {
-    if (props.mode === "code") report?.(mirrored === "" ? [] : mirrored.split("\n"));
+    if (props.mode === THREAD_ROUTE.checkout) report?.(mirrored === "" ? [] : mirrored.split("\n"));
   }, [props.mode, report, mirrored]);
 
   const resume = () => {
@@ -291,10 +297,11 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
         </AskSlot>
       )}
       {asked.map((approval) => (
-        <AskSlot key={String(approval.id)}>
+        <AskSlot key={String(approval.id)} requestId={String(approval.id)}>
           <NativeHarnessApprovalCard
             approval={approval}
             busy={busy}
+            sessionAnswer={nativeHarnessApprovalSessionAnswer(approval, view.approvalAnswers)}
             onDecide={(decision, commandHosts) =>
               run(async () => {
                 const send = () =>
@@ -327,7 +334,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
       {secrets.map((question) => {
         const source = sourceOf(question);
         return (
-          <AskSlot key={String(question.id)}>
+          <AskSlot key={String(question.id)} requestId={String(question.id)}>
             <AskCard testID="mobile-native-harness-secret">
               <AskCardHead kind="sign-in" />
               <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
@@ -340,7 +347,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
         );
       })}
       {questions.map((question) => (
-        <AskSlot key={String(question.id)}>
+        <AskSlot key={String(question.id)} requestId={String(question.id)}>
           <QuestionnaireCard
             ask={
               question.questionnaire === undefined
@@ -350,7 +357,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
             draftKey={draftKey(String(question.id))}
             fileContext={
               question.source === undefined &&
-              props.mode !== "chat" &&
+              props.mode !== THREAD_ROUTE.text &&
               question.questionnaire !== undefined
                 ? {
                     threadId,

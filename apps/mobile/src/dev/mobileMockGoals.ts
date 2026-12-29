@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeGoalLoop,
   decodeGoalLoopCommand,
@@ -11,20 +12,20 @@ import { applyThreadGoalCommand, GoalPolicyRejection, type GoalAggregate } from 
 import type { SampleClock } from "./sampleClock";
 
 /*
- * The sample computer's goals: one the person drives on a Work thread, and one
- * a Code thread's agent set and checks. Commands go through the same policy a
+ * The sample computer's goals: one the person drives on a folder thread, and one
+ * a checkout thread's agent set and checks. Commands go through the same policy a
  * computer applies, so the sample can refuse what a computer refuses.
  */
 
 const NO_GOAL: GoalAggregate = { goal: null, history: [] };
 
 function sampleGoals(
-  threads: { readonly workThreadId: string; readonly codeThreadId: string },
+  threads: { readonly folderThreadId: string; readonly checkoutThreadId: string },
   clock: SampleClock,
 ): Map<string, GoalAggregate> {
-  const work = decodeThreadGoal({
+  const folderGoal = decodeThreadGoal({
     id: "9a000000-0000-4000-8000-000000000001",
-    threadId: threads.workThreadId,
+    threadId: threads.folderThreadId,
     revisionId: "9a000000-0000-4000-8000-000000000002",
     objective: "Finish the travel launch checklist so the page can go out on Friday.",
     status: "active",
@@ -50,9 +51,9 @@ function sampleGoals(
     updatedAt: clock.ago(20),
     version: 3,
   });
-  const code = decodeThreadGoal({
+  const checkoutGoal = decodeThreadGoal({
     id: "9b000000-0000-4000-8000-000000000001",
-    threadId: threads.codeThreadId,
+    threadId: threads.checkoutThreadId,
     revisionId: "9b000000-0000-4000-8000-000000000002",
     objective: "Make the review screen readable in dark mode.",
     status: "active",
@@ -90,8 +91,8 @@ function sampleGoals(
     ],
   });
   return new Map([
-    [threads.workThreadId, begun(work)],
-    [threads.codeThreadId, begun(code)],
+    [threads.folderThreadId, begun(folderGoal)],
+    [threads.checkoutThreadId, begun(checkoutGoal)],
   ]);
 }
 
@@ -103,7 +104,7 @@ function json(value: unknown, status = 200): Response {
 }
 
 export function createMockGoals(
-  threads: { readonly workThreadId: string; readonly codeThreadId: string },
+  threads: { readonly folderThreadId: string; readonly checkoutThreadId: string },
   clock: SampleClock,
 ) {
   const goals = sampleGoals(threads, clock);
@@ -118,7 +119,7 @@ export function createMockGoals(
         goals.get(threadId) ?? NO_GOAL,
         asked,
         clock.stamp() as Parameters<typeof applyThreadGoalCommand>[2],
-        threadId === threads.codeThreadId ? "code" : "work",
+        threadId === threads.checkoutThreadId ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
       );
       goals.set(threadId, next);
       return json(next);

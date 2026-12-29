@@ -504,10 +504,18 @@
   box-shadow: inset 0 0 0 1px var(--oct-border);
 }
 
+/* One line high, with the lines after it out of sight below. A folder with no
+   room for a few letters beside the name wraps, and the reversed order leaves
+   the name on the line that shows: squeezed further, its "…" was cut in half
+   and the row began with a stray dot. */
 .code-diff-pane__file-path {
   display: flex;
+  height: 1lh;
   min-width: 0;
   flex: 1;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  overflow: hidden;
   white-space: nowrap;
 }
 
@@ -992,7 +1000,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   }
 }
 
-.code-thread-environment {
+.checkout-environment {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1002,7 +1010,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   height: 100%;
 }
 
-.code-thread-environment__content {
+.checkout-environment__content {
   display: flex;
   flex: 1 1 auto;
   min-width: 0;
@@ -1012,7 +1020,7 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* Kept for AgentRunHierarchy, which still reports its errors under this
    class inside the auxiliary panel. The workspace's own notices moved to
    the system `.callout` recipe in the thread column below. */
-.code-thread-workspace__error {
+.checkout-workspace__error {
   margin: 0;
   padding: var(--oct-space-3) clamp(20px, 4vw, 48px);
   color: var(--oct-fg);
@@ -1643,7 +1651,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-diff-pane__file-folder {
-  flex: 0 1 auto;
+  max-width: max-content;
+  flex: 1 1 5ch;
   color: var(--oct-muted);
 }
 

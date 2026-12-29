@@ -577,7 +577,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-6);
-  padding: 12px 0;
+  padding: calc(var(--oct-list-row-pad, var(--oct-space-2)) + var(--oct-space-1)) 0;
   border-bottom: 1px solid var(--oct-hairline);
 }
 
@@ -588,20 +588,20 @@
 }
 
 /* Overview rows keep long labels and details inside the shared row border. */
-.work-overview__items .surface-row__copy > .project-button {
+.folder-overview__items .surface-row__copy > .project-button {
   min-width: 0;
   max-width: 100%;
   justify-content: flex-start;
 }
 
-.work-overview__items .oct-row-label {
+.folder-overview__items .oct-row-label {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.work-overview__items .oct-row-detail {
+.folder-overview__items .oct-row-detail {
   min-width: 0;
   flex: 0 1 auto;
   overflow-wrap: anywhere;
@@ -1105,7 +1105,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
      behind start screens only is too faint to need it: the list's times and
      captions grew brighter each time a start screen opened, and went back in a
      thread. Behind everything the list keeps one ink, and there Ridges greys a
-     light sidebar to 3.9:1. */
+     light sidebar to 3.9:1 and lights a dark one to 4.3:1. */
   :where(
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
@@ -1122,22 +1122,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     .shell--app-backdrop-sidebar.shell-frame:not(
       .shell--material-translucent,
       .shell--sidebar-collapsed
-    ):has(
-      > .app-backdrop:is([data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"])
-    )
-    > :is(.sidebar-rail, .sidebar),
-  :where(
-      html[data-octant-theme-mode="light"]:not(
-          [data-octant-reduced-transparency="true"],
-          [data-octant-increased-contrast="true"]
-        )
-    )
-    .shell--app-backdrop-sidebar.shell-frame:not(
-      .shell--material-translucent,
-      .shell--sidebar-collapsed
-    ):has(
-      > .app-backdrop:is([data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="flowing"])
-    )
+    ):has(> .app-backdrop:not([data-octant-app-backdrop="characters"]))
     > :is(.sidebar-rail, .sidebar) {
     --octant-text-muted: var(--octant-text-secondary);
     --oct-meta: var(--octant-text-secondary);
@@ -1268,39 +1253,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* Home with nothing waiting, working or finished is open to the ground, as a
-   start screen is. Its greeting and its buttons stand at the page's top, so the
-   ground comes in under them. The one page that has rows of its own over a
-   ground (pull requests, a plan's limits) lays a soft wash of the page under
-   them. */
-.shell-frame:has(.home-columns[data-quiet])
-  > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
-  --oct-ground-fade: linear-gradient(currentColor, currentColor);
-  --oct-ground-foot: var(--oct-ground-fade);
-  --oct-ground-head: linear-gradient(
-    to bottom,
-    transparent 128px,
-    color-mix(in srgb, currentColor 45%, transparent) 208px,
-    currentColor 328px
-  );
-}
-
+   start screen is. What keeps the ground clear of its words loads with the page
+   (home/home-ground.css). */
 .shell-frame .home-page:has(.home-columns[data-quiet]) {
   background: transparent;
-}
-
-.home-columns[data-quiet][data-columns] {
-  position: relative;
-  isolation: isolate;
-}
-
-.shell-frame .home-columns[data-quiet][data-columns]::before {
-  position: absolute;
-  z-index: -1;
-  inset: calc(var(--oct-space-6) * -1);
-  background: color-mix(in srgb, var(--octant-stage-page) 84%, transparent);
-  filter: blur(var(--oct-space-3));
-  content: "";
-  pointer-events: none;
 }
 
 /* Under the whole shell the ground takes the softer foot. The mask is on the
@@ -1475,9 +1431,9 @@ html[data-octant-reduced-motion="true"]
 .shell--app-backdrop.shell-frame .workspace,
 .shell--app-backdrop.shell-frame .workspace-pane,
 .shell--app-backdrop.shell-frame .draft-thread,
-.shell--app-backdrop.shell-frame .chat-welcome,
-.shell--app-backdrop.shell-frame .work-composer-adapter,
-.shell--app-backdrop.shell-frame .code-composer-adapter,
+.shell--app-backdrop.shell-frame .folderless-welcome,
+.shell--app-backdrop.shell-frame .folder-composer-adapter,
+.shell--app-backdrop.shell-frame .checkout-composer-adapter,
 .shell--app-backdrop.shell-frame .code-delivery-pane,
 .shell--app-backdrop.shell-frame .code-diff-pane {
   background: transparent;
@@ -1497,7 +1453,13 @@ html[data-octant-reduced-motion="true"]
       html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
     )
     .shell--material-translucent.shell-frame
-    :is(.draft-thread, .chat-welcome, .work-composer-adapter, .code-composer-adapter, .pr-page) {
+    :is(
+      .draft-thread,
+      .folderless-welcome,
+      .folder-composer-adapter,
+      .checkout-composer-adapter,
+      .pr-page
+    ) {
     background: transparent;
   }
 }
@@ -1622,9 +1584,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* The line under the box says where and how the thread runs, in a quiet ink,
    and it stands past the calm the question has. No glow carries a quiet ink over
    a bright picture: it read at 1.8:1 over an aurora and at 3:1 over wood. So it
-   lies on a soft strip of the page, as the rows of a quiet Home do, whichever
-   setting put the ground there, and steps its ink up as a page does (below). */
-.shell-frame:has(> .app-backdrop) .composer-row[data-start] {
+   lies on a soft strip of the page, whichever setting put the ground there, and
+   steps its ink up as a page does (below). What a draft still needs before it
+   can be sent stands lower still, on a strip of its own. */
+.shell-frame:has(> .app-backdrop) :is(.composer-row[data-start], .code-home__project-setup) {
   position: relative;
   isolation: isolate;
 }
@@ -1635,7 +1598,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   --oct-meta: var(--octant-text-secondary);
 }
 
-.shell-frame:has(> .app-backdrop) .composer-row[data-start]::before {
+.shell-frame:has(> .app-backdrop)
+  :is(.composer-row[data-start], .code-home__project-setup)::before {
   position: absolute;
   z-index: -1;
   inset: var(--oct-space-1) calc(-1 * var(--oct-space-2)) 0;
@@ -1811,9 +1775,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .workspace-pane:is(
           [data-surface-kind="welcome"],
           [data-surface-kind="draft-thread"],
-          [data-surface-kind="chat-thread"],
-          [data-surface-kind="work-thread"],
-          [data-surface-kind="code-overview"],
+          [data-surface-kind="thread"],
           [data-surface-kind="side-chat"],
           [data-surface-kind="agent-run"],
           [data-surface-kind="project"],
@@ -1824,9 +1786,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .workspace-pane:not(
           [data-surface-kind="welcome"],
           [data-surface-kind="draft-thread"],
-          [data-surface-kind="chat-thread"],
-          [data-surface-kind="work-thread"],
-          [data-surface-kind="code-overview"],
+          [data-surface-kind="thread"],
           [data-surface-kind="side-chat"],
           [data-surface-kind="agent-run"],
           [data-surface-kind="project"],
@@ -1888,10 +1848,10 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    the veil over a ground, or the glass itself. */
 .shell--app-backdrop.shell-frame
   .workspace-pane
-  :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace),
+  :is(.conversation-workspace, .folder-workspace, .checkout-workspace),
 .shell--material-translucent.shell-frame
   .workspace-pane
-  :is(.chat-workspace, .work-thread-workspace, .code-thread-workspace) {
+  :is(.conversation-workspace, .folder-workspace, .checkout-workspace) {
   background: transparent;
 }
 
@@ -2036,7 +1996,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   position: relative;
   display: grid;
   min-width: 0;
-  min-height: 46px;
+  min-height: calc(46px + var(--oct-list-row-step, 0px));
   grid-template-columns: 16px minmax(0, 1fr) auto;
   align-items: center;
   column-gap: var(--oct-space-3);
@@ -2045,7 +2005,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* A row with something to press says what it is about on a second line. */
 .home-section__row[data-lines="two"] {
-  min-height: 60px;
+  min-height: calc(60px + var(--oct-list-row-step, 0px));
 }
 
 .home-section__row::after {

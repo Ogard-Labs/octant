@@ -1,7 +1,7 @@
 import "../styles/board.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { Check, Filter, SlidersHorizontal } from "../ui/icons";
+import { Check, Filter, SlidersHorizontal, SquareKanban } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -28,6 +28,10 @@ import { useHeldBoardPlacement } from "./useHeldBoardPlacement";
 import { ThreadBoardCardSlots } from "./ThreadBoardCardSlots";
 import { ThreadGroupHeading } from "./ThreadGroupHeading";
 import { threadBoardFilterKeeps, type ThreadBoardGrouping } from "./threadBoardGrouping";
+
+/** What an empty board shows once there is something, beside a sidebar that lists more than it. */
+export const EMPTY_BOARD_DETAIL =
+  "Each one shows here until you settle it, and text conversations stay in the sidebar.";
 
 /** One choice in a board's View: its name and what it can be. */
 export interface BoardViewChoice {
@@ -567,6 +571,7 @@ export function ThreadBoardBody<
       ? { title: props.copy.emptyTitle, detail: props.copy.emptyDetail }
       : {
           title: props.copy.emptyTitle,
+          detail: props.copy.emptyDetail,
           action: (
             <OctantButton onClick={props.onStartThread} type="button" variant="outline">
               New thread
@@ -583,7 +588,13 @@ export function ThreadBoardBody<
       {refreshNotice}
       {/* A held placement can keep a card the host no longer lists, so the
           board is empty only when nothing is drawn, not when the read is. */}
-      {boardEmpty ? <OctantEmpty layout="line" {...emptyProps} /> : null}
+      {!boardEmpty ? null : drawn.length > 0 ? (
+        <OctantEmpty layout="line" {...emptyProps} />
+      ) : (
+        <div className="surface-page-empty">
+          <OctantEmpty icon={<SquareKanban size={24} />} layout="line" {...emptyProps} />
+        </div>
+      )}
       {/* One empty state: with the board's own line above, a lane says
           nothing of its own (each lane repeated "No threads" under it). */}
       {props.isNarrow ? (

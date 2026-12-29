@@ -48,7 +48,7 @@ export const AccountMoveTextHandoffCause = Schema.Literals([
 export type AccountMoveTextHandoffCause = typeof AccountMoveTextHandoffCause.Type;
 
 /**
- * What a Chat or Work turn started its session with after the person moved the
+ * What a folderless or folder turn started its session with after the person moved the
  * thread to another account of the same provider and the provider's own
  * session came with it: the session's files were copied into the new
  * account's directory and the new account resumed it, so no text was handed
@@ -63,7 +63,7 @@ export const AccountMoveSessionHandoff = Schema.Struct({
 export type AccountMoveSessionHandoff = typeof AccountMoveSessionHandoff.Type;
 
 /**
- * What a Chat or Work turn started its session with when its provider changed
+ * What a folderless or folder turn started its session with when its provider changed
  * and the new provider keeps its conversation in a session of its own: the
  * thread's earlier accepted prompts and completed replies as bounded,
  * attributed text. The two `false` fields are fixed because Octant never
@@ -95,7 +95,7 @@ export const ProviderSwitchConversationHandoff = Schema.Struct({
 export type ProviderSwitchConversationHandoff = typeof ProviderSwitchConversationHandoff.Type;
 
 /**
- * What a Chat or Work turn started its session with after the person rewound
+ * What a folderless or folder turn started its session with after the person rewound
  * the thread in place, when its provider keeps its conversation in a session
  * of its own and cannot cut that session back: the turns the thread kept, as
  * bounded, attributed text. The removed turns are not part of it.

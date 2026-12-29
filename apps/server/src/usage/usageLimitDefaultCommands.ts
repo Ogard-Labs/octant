@@ -1,3 +1,5 @@
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_STREAM_BY_ROUTE, type ThreadStream } from "@octant/contracts/thread-route";
 /**
  * The mode commands the usage-limit defaults run: each mode's ordinary
  * schedule-resume and snooze-at-reset commands, sent as the host (the routine
@@ -8,40 +10,40 @@
 import {
   decodeAggregateVersion,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeEventActor,
   type WindowId,
 } from "@octant/contracts";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import type { ChatServiceExecutionContext } from "../chat/chatService";
-import type { CodeServiceExecutionContext } from "../code/codeService";
-import type { WorkThreadExecutionContext } from "../work/workThreadService";
+import type { FolderlessThreadServiceExecutionContext } from "../folderless/folderlessThreadService";
+import type { CheckoutThreadServiceExecutionContext } from "../checkout/checkoutThreadService";
+import type { FolderThreadExecutionContext } from "../folder/folderThreadService";
 import type { UsageLimitStop } from "./usageLimitDefaults";
 
 export interface UsageLimitDefaultCommandPorts {
   /** The routine host scope the commands run under; no window lends them identity. */
   readonly hostScope: WindowId;
   /** The thread aggregate's current version, read when the command is built. */
-  readonly readVersion: (
-    aggregateType: "chat-thread" | "work-thread" | "code-thread",
-    threadId: string,
-  ) => number;
-  readonly chat: {
-    readonly execute: (input: unknown, context?: ChatServiceExecutionContext) => Promise<unknown>;
+  readonly readVersion: (aggregateType: ThreadStream, threadId: string) => number;
+  readonly [THREAD_ROUTE.text]: {
+    readonly execute: (
+      input: unknown,
+      context?: FolderlessThreadServiceExecutionContext,
+    ) => Promise<unknown>;
   };
-  readonly work: {
+  readonly [THREAD_ROUTE.folder]: {
     readonly execute: (
       windowId: WindowId,
       input: unknown,
-      context?: WorkThreadExecutionContext,
+      context?: FolderThreadExecutionContext,
     ) => Promise<unknown>;
   };
-  readonly code: {
+  readonly [THREAD_ROUTE.checkout]: {
     readonly execute: (
       windowId: WindowId,
       input: never,
       signal?: AbortSignal,
-      context?: CodeServiceExecutionContext,
+      context?: CheckoutThreadServiceExecutionContext,
     ) => unknown;
   };
 }
@@ -52,15 +54,15 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
 } {
   const hostActor = decodeEventActor({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID });
   const version = (stop: UsageLimitStop) =>
-    decodeAggregateVersion(ports.readVersion(`${stop.mode}-thread`, stop.threadId));
+    decodeAggregateVersion(ports.readVersion(THREAD_STREAM_BY_ROUTE[stop.mode], stop.threadId));
   return {
     scheduleResume: async (stop) => {
       const expectedVersion = version(stop);
       const context = { usageResumeOrigin: "default" as const, actor: hostActor };
-      if (stop.mode === "chat") {
-        await ports.chat.execute(
+      if (stop.mode === THREAD_ROUTE.text) {
+        await ports[THREAD_ROUTE.text].execute(
           {
-            kind: "schedule-chat-usage-resume",
+            kind: THREAD_COMMAND.text.scheduleUsageResume,
             threadId: stop.threadId,
             expectedVersion,
             turnId: stop.turnId,
@@ -68,11 +70,11 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           },
           context,
         );
-      } else if (stop.mode === "work") {
-        await ports.work.execute(
+      } else if (stop.mode === THREAD_ROUTE.folder) {
+        await ports[THREAD_ROUTE.folder].execute(
           ports.hostScope,
           {
-            kind: "schedule-work-usage-resume",
+            kind: THREAD_COMMAND.folder.scheduleUsageResume,
             threadId: stop.threadId,
             expectedVersion,
             turnId: stop.turnId,
@@ -80,11 +82,11 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
           context,
         );
       } else {
-        await ports.code.execute(
+        await ports[THREAD_ROUTE.checkout].execute(
           ports.hostScope,
           {
-            kind: "schedule-code-usage-resume",
-            threadId: decodeCodeThreadId(stop.threadId),
+            kind: THREAD_COMMAND.checkout.scheduleUsageResume,
+            threadId: decodeThreadId(stop.threadId),
             expectedVersion,
             operationId: decodeCodeOperationId(stop.turnId),
           } as never,
@@ -96,23 +98,31 @@ export function usageLimitDefaultCommands(ports: UsageLimitDefaultCommandPorts):
     snoozeAtReset: async (stop) => {
       const expectedVersion = version(stop);
       const context = { actor: hostActor };
-      if (stop.mode === "chat") {
-        await ports.chat.execute(
-          { kind: "snooze-chat-thread-at-usage-reset", threadId: stop.threadId, expectedVersion },
+      if (stop.mode === THREAD_ROUTE.text) {
+        await ports[THREAD_ROUTE.text].execute(
+          {
+            kind: THREAD_COMMAND.text.snoozeAtUsageReset,
+            threadId: stop.threadId,
+            expectedVersion,
+          },
           context,
         );
-      } else if (stop.mode === "work") {
-        await ports.work.execute(
+      } else if (stop.mode === THREAD_ROUTE.folder) {
+        await ports[THREAD_ROUTE.folder].execute(
           ports.hostScope,
-          { kind: "snooze-work-thread-at-usage-reset", threadId: stop.threadId, expectedVersion },
+          {
+            kind: THREAD_COMMAND.folder.snoozeAtUsageReset,
+            threadId: stop.threadId,
+            expectedVersion,
+          },
           context,
         );
       } else {
-        await ports.code.execute(
+        await ports[THREAD_ROUTE.checkout].execute(
           ports.hostScope,
           {
-            kind: "snooze-code-thread-at-usage-reset",
-            threadId: decodeCodeThreadId(stop.threadId),
+            kind: THREAD_COMMAND.checkout.snoozeAtUsageReset,
+            threadId: decodeThreadId(stop.threadId),
             expectedVersion,
           } as never,
           undefined,

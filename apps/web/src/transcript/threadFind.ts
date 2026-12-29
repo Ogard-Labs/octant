@@ -1,6 +1,7 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createContext, useEffect, useState } from "react";
 
-export type ThreadFindMode = "chat" | "work" | "code";
+export type ThreadFindMode = ThreadRoute;
 
 export interface ThreadFindMatches {
   readonly turns: ReadonlyArray<string>;

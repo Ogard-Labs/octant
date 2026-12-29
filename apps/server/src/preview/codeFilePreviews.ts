@@ -6,12 +6,12 @@ import type {
   PreviewTarget,
   WindowId,
 } from "@octant/contracts";
-import { readConfinedCodeFile } from "../code/codeConfinedFileRead";
-import type { CodeTestSourcePort } from "../code/codeDirectoryPort";
-import type { CodeFileMetadata } from "../code/codeFileService";
-import type { CodeOperationService } from "../code/codeOperationService";
-import type { CodeFileRootResolution } from "../code/codeService";
-import { joinCodePath, resolveContainedPath } from "../code/codePathConfinement";
+import { readConfinedCodeFile } from "../checkout/codeConfinedFileRead";
+import type { CodeTestSourcePort } from "../checkout/codeDirectoryPort";
+import type { CodeFileMetadata } from "../checkout/codeFileService";
+import type { CodeOperationService } from "../checkout/codeOperationService";
+import type { CodeFileRootResolution } from "../checkout/checkoutThreadService";
+import { joinCodePath, resolveContainedPath } from "../checkout/codePathConfinement";
 import { FilePreviewRefs, type FilePreviewRefsOptions } from "./filePreviewRefs";
 
 interface CheckoutFile extends Pick<CodeFileRootResolution, "publication"> {
@@ -81,7 +81,7 @@ export class CodeFilePreviews {
       projectId: choice.projectId,
       kind: "file",
       displayName: basename(placed.relativePath),
-      boundCodeThreadId: choice.threadId,
+      checkoutThreadId: choice.threadId,
     };
   }
 
@@ -91,7 +91,7 @@ export class CodeFilePreviews {
       windowId === undefined ||
       record?.windowId !== windowId ||
       target.kind !== "file" ||
-      target.boundCodeThreadId !== record.choice.threadId ||
+      target.checkoutThreadId !== record.choice.threadId ||
       target.displayName !== basename(record.choice.relativePath)
     )
       return undefined;

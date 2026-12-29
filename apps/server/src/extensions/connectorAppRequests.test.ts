@@ -10,18 +10,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeProviderModelId,
   decodeProviderSessionId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type ExtensionEffectiveSnapshot,
   type ProviderRuntimeEvent,
 } from "@octant/contracts";
 import type { ConnectorAppHostRequest } from "@octant/contracts/connector-apps";
 import type { ProviderConnection } from "@octant/provider-sdk/driver";
 import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
-import { CodeTurnRunner } from "../code/codeTurnRunner";
+import { CheckoutTurnRunner } from "../checkout/checkoutTurnRunner";
 import { EXTERNAL_CONTENT_FRAME_CLOSE } from "../context/externalContentFraming";
 import type { ExternalContentIngestionResult } from "../context/externalContentIngestionStore";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -217,10 +217,10 @@ describe("a connector app's requests", () => {
     const send = vi.fn((): Effect.Effect<void> => Effect.void);
     await Effect.runPromise(
       Effect.scoped(
-        new CodeTurnRunner({
+        new CheckoutTurnRunner({
           timeoutMs: 150,
           connectorAppNotes: (id) => connectorAppNotesContext(connection, "code", id, () => false),
-        }).run(codeTurn(send)),
+        }).run(checkoutTurn(send)),
       ),
     );
     const [sentTurn] = send.mock.calls[0] as unknown as [{ context: Array<{ text: string }> }];
@@ -696,6 +696,28 @@ describe("a connector app's requests", () => {
       expect(prompt).toHaveBeenCalledTimes(7);
       expect(readFileSync(notes, "utf8")).toBe("saved\nsaved\n");
       expect(calls.slice(4)).toEqual(["save", "refresh"]);
+
+      // Under Strict as well as ordinary launch, reconnecting keeps the saved
+      // output intact, never replays prior writes, and lets a fresh write be declined.
+      const strictToolCall = createConnectorAppToolCalls({
+        ...connected,
+        findApp: async (_scope, key) => {
+          const stored = readThreadConnectorApp(connection, key);
+          return stored === undefined ? undefined : { app: stored, strict: true };
+        },
+        ledger: { forTurn: () => ({ tools: (set) => set, observe: () => undefined }) },
+        uuid: () => "strict-app-call",
+      });
+      expect(await strictToolCall(host, { ...id, name: "refresh", inputJson: "{}" })).toMatchObject(
+        { kind: "result" },
+      );
+      expect(await strictToolCall(host, { ...id, name: "save", inputJson: "{}" })).toEqual({
+        kind: "refused",
+        reason: "declined",
+      });
+      expect(prompt).toHaveBeenCalledTimes(8);
+      expect(readFileSync(notes, "utf8")).toBe("saved\nsaved\n");
+      expect(calls).toEqual(["show", "refresh", "save", "refresh", "save", "refresh", "refresh"]);
     } finally {
       await manager.drainAll();
       connection.close();
@@ -844,8 +866,8 @@ function effectiveSnapshot(projectId: string | null = null): ExtensionEffectiveS
   } as never;
 }
 
-/** One Code turn that sends its prompt and completes, through `send`. */
-function codeTurn(send: ProviderConnection["send"]) {
+/** One checkout turn that sends its prompt and completes, through `send`. */
+function checkoutTurn(send: ProviderConnection["send"]) {
   const providerInstanceId = decodeProviderInstanceId("87000000-0000-4000-8000-000000000001");
   const sessionId = decodeProviderSessionId("87000000-0000-4000-8000-000000000002");
   const completed = {
@@ -869,7 +891,7 @@ function codeTurn(send: ProviderConnection["send"]) {
   };
   return {
     thread: {
-      id: decodeCodeThreadId(threadId),
+      id: decodeThreadId(threadId),
       projectId: "87000000-0000-4000-8000-000000000011",
       bindingRevisionId: "87000000-0000-4000-8000-000000000012",
       repositoryId: decodeCodeRepositoryId(`repo_${"a".repeat(64)}`),
@@ -883,7 +905,7 @@ function codeTurn(send: ProviderConnection["send"]) {
       version: 1,
       createdAt: now,
       updatedAt: now,
-    } as unknown as CodeThread,
+    } as unknown as ThreadWithCheckout,
     sessionId,
     checkoutRoot: "/private/worktrees/exact",
     prompt: "Carry on.",

@@ -17,8 +17,8 @@ function host(
   const prompts: string[] = [];
   const order: string[] = [];
   const port = createPeerThreadActionsHost({
-    readCodeThread: () => undefined,
-    readWorkThread: () => undefined,
+    readThreadWithCheckout: () => undefined,
+    readThreadWithFolderGrant: () => undefined,
     journal: { startedBy: () => undefined, recordReceived: () => undefined },
     code: () => undefined,
     work: () => ({
@@ -128,12 +128,12 @@ describe("another computer's agent launching threads here", () => {
   });
 });
 
-describe("another computer's agent sending to a Code thread here", () => {
+describe("another computer's agent sending to a checkout thread here", () => {
   it("carries the output schema it named to the thread's turn", async () => {
     const threadId = "30000000-0000-4000-8000-000000000020";
     const sends: Array<Readonly<Record<string, unknown>>> = [];
     const port = createPeerThreadActionsHost({
-      readCodeThread: (id) =>
+      readThreadWithCheckout: (id) =>
         id === threadId
           ? ({
               id: threadId,
@@ -142,7 +142,7 @@ describe("another computer's agent sending to a Code thread here", () => {
               providerInstanceId: "p-1",
             } as never)
           : undefined,
-      readWorkThread: () => undefined,
+      readThreadWithFolderGrant: () => undefined,
       journal: { startedBy: () => undefined, recordReceived: () => undefined },
       code: () => () =>
         ({

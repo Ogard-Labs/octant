@@ -194,7 +194,7 @@ describe("whose choices are in force for a thread", () => {
       "designated-planner",
     );
     expect(COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES["designated-planner"]).toBe(
-      "A designated planner keeps no model routing of its own. It uses the Project's.",
+      "The thread that surveys the board keeps no model routing of its own. It uses the Project's.",
     );
   });
 });

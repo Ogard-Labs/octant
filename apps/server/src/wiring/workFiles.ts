@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CodeFilePreviews } from "../preview/codeFilePreviews";
-import { CodeService } from "../code/codeService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { approvedWorkingFolderId, approvedWorkingFolderRoot } from "../approvedWorkingFolders";
-import type { ProjectTerminalService } from "../code/projectTerminalService";
+import type { ProjectTerminalService } from "../checkout/projectTerminalService";
 import type { PreviewTarget } from "@octant/contracts/previews";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   IMAGE_LIBRARY_SCOPE_ID,
   type ImageGenerationSaveResult,
   type ProjectId,
@@ -14,19 +15,19 @@ import {
 import { randomUUID } from "node:crypto";
 import { createWorkMutationRouteHandler } from "../workMutationRoutes";
 import { createWorkFileListingRouteHandler } from "../workFileListingRoutes";
-import { WorkFileListingService } from "../work/workFileListingService";
-import { WorkFilePreviewRefs } from "../work/workFilePreviewRefs";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { WorkMutationEventStore } from "../work/workMutationEventStore";
-import type { WorkArtifactEntry } from "../work/workArtifactProjection";
-import { WorkMutationService } from "../work/workMutationService";
-import { WorkResolutionService } from "../work/workResolutionService";
+import { WorkFileListingService } from "../folder/workFileListingService";
+import { WorkFilePreviewRefs } from "../folder/workFilePreviewRefs";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
+import { WorkMutationEventStore } from "../folder/workMutationEventStore";
+import type { WorkArtifactEntry } from "../folder/workArtifactProjection";
+import { WorkMutationService } from "../folder/workMutationService";
+import { WorkResolutionService } from "../folder/workResolutionService";
 import { createWorkResearchRouteHandler } from "../workResearchRoutes";
-import { WorkResearchService } from "../work/workResearchService";
-import { WorkResearchEventStore } from "../work/workResearchEventStore";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
-import { WorkResearchProjection } from "../work/workResearchProjection";
-import { createWorkResearchSourcePort } from "../work/workResearchSourcePort";
+import { WorkResearchService } from "../folder/workResearchService";
+import { WorkResearchEventStore } from "../folder/workResearchEventStore";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
+import { WorkResearchProjection } from "../folder/workResearchProjection";
+import { createWorkResearchSourcePort } from "../folder/workResearchSourcePort";
 import { saveGeneratedCodeImage, saveGeneratedImageUnder } from "../image/generatedImageSave";
 import { createImageRouteHandler } from "../image/imageRoutes";
 import { createVideoRouteHandler } from "../video/videoRoutes";
@@ -60,9 +61,9 @@ import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 import type { WorkspaceWiring } from "./workspace";
 import type { ProvidersWiring } from "./providers";
-import type { CodeRuntimeWiring } from "./codeRuntime";
-import type { CodeWiring } from "./code";
-import type { WorkWiring } from "./work";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
+import type { FolderThreadWiring } from "./folderThreads";
 import type { ContextWiring } from "./context";
 import type { HarnessStateWiring } from "./harnessState";
 import { CitedHostContentStore } from "../fileImagePreview";
@@ -87,12 +88,15 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
     "credentialResolver" | "imageJobService" | "providerDataDirectory" | "videoJobService"
   > &
   Pick<HarnessWiring, "completeRepoLesson"> &
-  Pick<CodeRuntimeWiring, "routeCodeService" | "codeService" | "codeOperationRuntime"> &
-  Pick<CodeWiring, "roots"> &
-  Pick<WorkWiring, "workThreadService" | "workTurnService" | "canOpenWorkOrCodeThread"> &
+  Pick<
+    CheckoutRuntimeWiring,
+    "routeCheckoutThreadService" | "checkoutThreadService" | "codeOperationRuntime"
+  > &
+  Pick<CheckoutThreadWiring, "roots"> &
+  Pick<FolderThreadWiring, "folderThreadService" | "folderTurnService" | "canOpenWorkspaceThread"> &
   Readonly<{
     localSpeechEngine: AppleSpeechEngine;
-    workThreadProjection: WorkThreadProjection;
+    folderThreadProjection: FolderThreadProjection;
     /** Absent where the host runs no terminals. */
     projectTerminals: Pick<ProjectTerminalService, "startedIn"> | undefined;
   }> &
@@ -100,7 +104,7 @@ export type WorkFilesDependencies = Pick<ServerStart, "options" | "persistence">
   Pick<HarnessStateWiring, "serverConnection" | "serverProjectStore"> &
   Pick<
     FoundationsWiring,
-    "resolveThreadStrict" | "resolveHostStrict" | "workArtifactProjection" | "workTurnProjection"
+    "resolveThreadStrict" | "resolveHostStrict" | "workArtifactProjection" | "folderTurnProjection"
   >;
 
 export function wireWorkFiles(deps: WorkFilesDependencies) {
@@ -117,15 +121,15 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     persistence,
     projectService,
     providerDataDirectory,
-    routeCodeService,
+    routeCheckoutThreadService,
     roots,
     shellService,
     windowAuthorityStore,
     windowCanOpenThread,
     workArtifactProjection,
-    workThreadService,
-    workThreadProjection,
-    workTurnProjection,
+    folderThreadService,
+    folderThreadProjection,
+    folderTurnProjection,
     serverConnection,
     serverProjectStore,
   } = deps;
@@ -151,7 +155,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
   const workMutationRoutes = createWorkMutationRouteHandler({
     service: workMutationService,
     persistence,
-    readThread: (threadId) => workThreadProjection.read(threadId),
+    readThread: (threadId) => folderThreadProjection.read(threadId),
     readArtifact: (artifactId) => workArtifactProjection.lookup(artifactId),
     projects: projectService,
     windowAuthorityStore,
@@ -165,7 +169,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     hostId: previewHostId,
     uuid: randomUUID,
   });
-  // Shared by the Files panel route and a Side Chat about a Work thread, so
+  // Shared by the Files panel route and a Side Chat about a folder thread, so
   // both list a Project folder with the same confinement and ordering.
   const workFileListingService = new WorkFileListingService({
     filesystem: liveWorkFilesystem,
@@ -178,7 +182,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     // panel calls Work's own is one this host recorded writing.
     artifactsForProject: (projectId) => {
       const project = persistence.readProject(projectId);
-      if (project?.type !== "work") return [];
+      if (project?.type !== THREAD_ROUTE.folder) return [];
       return [...workArtifactProjection.snapshot().values()].flatMap((entry) => {
         const source = workArtifactPreviewSource(project, entry);
         if (!source.ok) return [];
@@ -198,7 +202,9 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     // Project's real output as files the folder merely happened to hold.
     // The turns' own observations are the other half of that answer.
     pathsWrittenByTurns: (projectId) =>
-      workTurnProjection.listForProject(projectId).flatMap((turn) => turn.wroteFiles?.paths ?? []),
+      folderTurnProjection
+        .listForProject(projectId)
+        .flatMap((turn) => turn.wroteFiles?.paths ?? []),
   });
   const workCitedHostContent = new CitedHostContentStore();
   onWindowRevoked((windowId) => workCitedHostContent.revokeWindow(windowId));
@@ -207,7 +213,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     persistence,
     projects: projectService,
     windowAuthorityStore,
-    readThread: (threadId) => workThreadProjection.read(threadId),
+    readThread: (threadId) => folderThreadProjection.read(threadId),
     previewRefs: workFilePreviewRefs,
     resolveStrict: deps.resolveThreadStrict,
     citedHostContent: workCitedHostContent,
@@ -215,8 +221,8 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     server: createServerWorkFileListing({
       store: serverProjectStore,
       connection: serverConnection,
-      thread: (id) => workThreadProjection.read(id),
-      canOpen: (windowId, threadId) => windowCanOpenThread(windowId, "work-thread", threadId),
+      thread: (id) => folderThreadProjection.read(id),
+      canOpen: (windowId, threadId) => windowCanOpenThread(windowId, "thread.folder", threadId),
       clock: () => new Date().toISOString(),
     }),
   });
@@ -239,10 +245,10 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     offers: serviceOffers,
     root: repoLessonRoots({
       persistence,
-      code: routeCodeService,
+      checkoutThreads: routeCheckoutThreadService,
       codeSessions: deps.codeSessionAuthority,
       codeRoots: roots,
-      workThreads: workThreadProjection,
+      folderThreads: folderThreadProjection,
       canOpen: windowCanOpenThread,
     }),
     complete: deps.completeRepoLesson,
@@ -288,30 +294,34 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       return windowCanOpenThread(windowId, threadKind, threadId, principal);
     },
     saveToProject: async (input) => {
-      if (input.threadKind === "chat-thread") {
+      if (input.threadKind === "thread.text") {
         return {
           status: "refused",
-          reason: "Chat artifacts grant no filesystem authority.",
+          reason: "These artifacts do not grant access to files.",
         } satisfies ImageGenerationSaveResult;
       }
       try {
-        if (input.threadKind === "code-thread") {
-          const view = await routeCodeService.read(
+        if (input.threadKind === "thread.checkout") {
+          const view = await routeCheckoutThreadService.read(
             input.windowId,
-            decodeCodeThreadId(String(input.scopeId)),
+            decodeThreadId(String(input.scopeId)),
           );
           return await saveGeneratedCodeImage({ ...input, view }, roots);
         }
-        if (input.threadKind === "work-thread") {
-          const thread = await workThreadService
+        if (input.threadKind === "thread.folder") {
+          const thread = await folderThreadService
             .thread(input.windowId, String(input.scopeId))
             .catch(() => undefined);
           const project =
             thread === undefined ? undefined : persistence.readProject(thread.projectId);
-          if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
+          if (
+            project === undefined ||
+            project.type !== THREAD_ROUTE.folder ||
+            project.lifecycle !== "active"
+          ) {
             return {
               status: "refused",
-              reason: "The Work Project is unavailable.",
+              reason: "The Project is unavailable.",
             } satisfies ImageGenerationSaveResult;
           }
           return await saveGeneratedImageUnder({
@@ -349,7 +359,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       filesystem: liveWorkFilesystem,
       resolveProjectRoot: (projectId) => {
         const project = persistence.readProject(projectId);
-        if (project === undefined || project.type !== "work") return undefined;
+        if (project === undefined || project.type !== THREAD_ROUTE.folder) return undefined;
         if (project.lifecycle !== "active") return undefined;
         return project.binding.canonicalRoot;
       },
@@ -385,15 +395,16 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     async resolve(windowId, request) {
       const project = persistence.readProject(request.projectId);
       if (
-        !(deps.codeService instanceof CodeService) ||
-        project?.type !== "code" ||
+        !(deps.checkoutThreadService instanceof CheckoutThreadService) ||
+        project?.type !== THREAD_ROUTE.checkout ||
         project.lifecycle !== "active"
       )
         return undefined;
-      const source = await deps.codeService.resolvePreviewFile(windowId, request);
+      const source = await deps.checkoutThreadService.resolvePreviewFile(windowId, request);
       if (source === undefined) return undefined;
       const binding = (current: Project | undefined) => {
-        if (current?.type !== "code" || current.lifecycle !== "active") return undefined;
+        if (current?.type !== THREAD_ROUTE.checkout || current.lifecycle !== "active")
+          return undefined;
         return approvedWorkingFolderId(
           current,
           request.relativePath.startsWith("/") ? source.folder : current.binding.canonicalRoot,
@@ -413,10 +424,10 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     officeScope: createOfficeScope({
       persistence,
       artifacts: workArtifactProjection,
-      readThread: (id) => workThreadProjection.read(id),
-      runningAccess: (id) => deps.workTurnService.runningTurnAccess(id),
+      readThread: (id) => folderThreadProjection.read(id),
+      runningAccess: (id) => deps.folderTurnService.runningTurnAccess(id),
       effectiveCode: (windowId, thread) => {
-        if (!deps.canOpenWorkOrCodeThread(windowId, "code", thread.id)) return;
+        if (!deps.canOpenWorkspaceThread(windowId, THREAD_ROUTE.checkout, thread.id)) return;
         const session = deps.codeSessionAuthority.effectiveThread(windowId, thread);
         return (deps.codeOperationRuntime?.threadWithActiveTurnPosture?.(session) ?? session)
           .executionPolicy;
@@ -433,7 +444,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       async resolve(target, windowId, limit) {
         const { projectId, opaqueRef, kind } = target;
         if (kind === "file") {
-          if (target.boundCodeThreadId !== undefined) {
+          if (target.checkoutThreadId !== undefined) {
             const source = await codeFiles.resolveFile(windowId, target, limit);
             return source === undefined
               ? { ok: false, code: "not-found" }
@@ -458,7 +469,11 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     projectRootResolver: {
       async resolve(id) {
         const project = persistence.readProject(id);
-        if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+        if (
+          project === undefined ||
+          project.type === THREAD_ROUTE.text ||
+          project.lifecycle !== "active"
+        ) {
           return { ok: false, code: "unavailable" };
         }
         return { ok: true, canonicalRoot: project.binding.canonicalRoot };
@@ -472,30 +487,30 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
     projects: projectService,
     activeContextResolver: (windowId: WindowId, target?: PreviewTarget) =>
       resolvePreviewActiveContext(shellService.bootstrap(windowId), target),
-    // Plan mode is a Code-thread execution policy: hide and server-enforce
+    // Plan mode is a checkout execution policy. Hide and server-enforce
     // every host handoff flag for plan-mode threads so Finder reveal,
     // Quick Look, and open-external can never be commanded from a read-only
     // thread even when a renderer capability flag slipped through.
     postureResolver: (
       windowId: WindowId,
       projectId: ProjectId,
-      resolvedThreadId?: ReturnType<typeof decodeCodeThreadId>,
+      resolvedThreadId?: ReturnType<typeof decodeThreadId>,
     ): PreviewPosture => {
       const activeContext = resolvePreviewActiveContext(shellService.bootstrap(windowId), {
         projectId,
       });
       const threadId = resolvedThreadId ?? activeContext.activeThreadId;
-      if (activeContext.mode !== "code" || threadId === undefined) {
+      if (activeContext.mode !== THREAD_ROUTE.checkout || threadId === undefined) {
         return "approval-gated";
       }
-      const thread = persistence.readCodeThread(threadId);
+      const thread = persistence.readThreadWithCheckout(threadId);
       if (thread === undefined) return "approval-gated";
       if (thread.executionPolicy === "plan") return "plan";
       if (thread.executionPolicy === "full-access") return "full";
       return "approval-gated";
     },
-    codeThreadResolver: (threadId: ReturnType<typeof decodeCodeThreadId>) =>
-      persistence.readCodeThread(threadId),
+    checkoutThreadResolver: (threadId: ReturnType<typeof decodeThreadId>) =>
+      persistence.readThreadWithCheckout(threadId),
     hostId: previewHostId,
     maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
   };
@@ -542,7 +557,7 @@ export type WorkFilesWiring = ReturnType<typeof wireWorkFiles>;
 /** A saved artifact's root is its immutable recorded add/binding identity, never today's default. */
 export function workArtifactPreviewSource(project: Project | undefined, entry: WorkArtifactEntry) {
   if (
-    project?.type !== "work" ||
+    project?.type !== THREAD_ROUTE.folder ||
     project.lifecycle !== "active" ||
     String(project.id) !== String(entry.projectId) ||
     entry.deleted

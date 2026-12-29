@@ -10,6 +10,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
@@ -71,6 +72,7 @@ export function ThreadNotesRows(props: {
 
 function RecapRow(props: { readonly services: ThreadNotesServices; readonly threadId: string }) {
   const { services, threadId } = props;
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [recap, setRecap] = useState<ThreadRecap>();
   const [message, setMessage] = useState<string>();
@@ -116,7 +118,14 @@ function RecapRow(props: { readonly services: ThreadNotesServices; readonly thre
       }}
       open={open}
     >
-      <summary>Recap</summary>
+      <summary aria-describedby={`${id}-help`} aria-labelledby={`${id}-name`}>
+        <span className="thread-info__words">
+          <span id={`${id}-name`}>Recap</span>
+          <span className="oct-menu-detail" id={`${id}-help`}>
+            What was asked, and the latest reply.
+          </span>
+        </span>
+      </summary>
       {loading && recap === undefined ? <p>Reading the thread…</p> : null}
       {message === undefined ? null : <OctantAlert tone="danger">{message}</OctantAlert>}
       {recap === undefined ? null : <RecapFacts recap={recap} />}

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { isRetiredProviderDriverKind } from "@octant/contracts/providers";
 import type {
   ProviderCompactionOwner,
@@ -173,7 +174,11 @@ function runtimeCompaction(
   if (modes === undefined) {
     return runtimeAnsweredCapabilities(observed.readiness) ? "none" : "not-confirmed";
   }
-  const answers = [modes.chat, modes.work, modes.code];
+  const answers = [
+    modes[THREAD_ROUTE.text],
+    modes[THREAD_ROUTE.folder],
+    modes[THREAD_ROUTE.checkout],
+  ];
   if (answers.includes("supported")) return "runtime";
   return answers.includes("unavailable") ? "runtime-update-required" : "none";
 }

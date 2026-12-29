@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ArtifactLibraryClaudeCopyRequest } from "@octant/contracts/artifact-library";
 import type {
   CanvasHtmlImportRequest,
@@ -21,7 +22,7 @@ export interface ClaudePageCanvasCopyDependencies {
   ) => Promise<ThreadPublishedSnapshot | undefined>;
   /** The publishing thread's own workspace, from durable host state; undefined while it is not active. */
   readonly resolveThreadWorkspace: (thread: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   readonly readProject: (projectId: string) => CanvasProjectRecord | undefined;

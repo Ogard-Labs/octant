@@ -1,4 +1,6 @@
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 import type { ReactNode } from "react";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ChevronDown, ChevronRight } from "../ui/icons";
 import "../styles/page-list.css";
@@ -14,6 +16,11 @@ export function PageSection(props: {
   readonly ariaLabel?: string;
   /** Why its rows are here, once for all of them, after the name. */
   readonly note?: string | undefined;
+  /**
+   * The state every row in the part shares, drawn before its name as on a Board
+   * lane. Every part of a page has one or none has, so their names start together.
+   */
+  readonly mark?: { readonly state: StatusPresentation; readonly still: boolean } | undefined;
   readonly count?: number;
   /** What acts on the whole part, before its count. */
   readonly actions?: ReactNode;
@@ -34,6 +41,9 @@ export function PageSection(props: {
       data-folded={fold?.open === false ? "true" : undefined}
     >
       <div className="page-section__head">
+        {props.mark === undefined ? null : (
+          <StatusMark state={props.mark.state} still={props.mark.still} />
+        )}
         <h2 className="page-section__name">
           {fold === undefined ? (
             props.label

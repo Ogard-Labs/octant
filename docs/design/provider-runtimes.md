@@ -148,7 +148,7 @@ approval reaches `session/request_permission` on the parent's session as
 or input, and the child's entries never reach the parent's updates. The
 maintainer accepted that: such a request, one naming a tool call Octant
 never saw and carrying no title, is shown through the ordinary approval path
-as "A Mistral Vibe subagent asks to run a tool. Vibe doesn't say which." with
+as "An agent Mistral Vibe started asks to run a tool. Vibe doesn't say which." with
 Allow and Deny, and the thread's level decides it as any other request
 (`unnamedPermissionDescription` on the profile; another agent's such request
 still fails the turn). Wherever the subagents run, `VIBE_AGENT_PATHS`,
@@ -707,17 +707,22 @@ the turn keeps running while OpenCode retries. Queueing, lifecycle, part start a
 usage totals report nothing (each step reports its own usage); any other
 event is ignored ([Reading what a runtime sends](#reading-what-a-runtime-sends)). Approvals map
 through 2.0.22's `permission.asked` event and its reply route, whose body
-is `{decision}`. An approval is answered `once` unless approvals are
-remembered for the Project and the person let OpenCode run as itself
+is `{decision}`. An approval is answered `once` unless the host's default is
+`project-default` and the person let OpenCode run as itself
 ([Key providers](#key-providers)): `always` saves a grant in OpenCode's data
 directory, which it shares with the person's own use, outside Octant's
 revocation. A Code thread's approval is answered `once` on either of the
 thread's settings, whatever the host's default
 ([The thread's own persistence](runtime-acp.md#the-threads-own-persistence)), and does not
-say a grant is saved. In Work it is answered `always` (built): the answer is journaled
+say a grant is saved. In a folder thread it is answered `always` (built): the answer is journaled
 like any other, and the approval's description says the grant lives in
 OpenCode's own settings for the repository, where clearing it is the way to
-revoke it. OpenCode then makes later matching edits without asking and
+revoke it. It is the one case where a plain allow is kept at **One action at a
+time**, so the info mark of How long approvals last says it too, beside the
+general threads and Octant's own agent, which offer Allow for this session at
+either choice (2026-12-28). A helper's allow is answered `once` on either
+setting (maintainer decision, 2026-12-29).
+OpenCode then makes later matching edits without asking and
 settles other pending requests the grant covers, so the files an `always`
 answer names, and those of a request OpenCode settled by itself, stay
 admitted by the file-change check while the native process that earned them
@@ -2114,7 +2119,7 @@ starts a Code session at the same level, and a Work turn journals `shell` and
   (`change-work-thread-access`, journaled on the thread); raising a thread or
   the Settings default to Full access is open to a local window and to a device the host's own person paired, as in Code (maintainer decision, 2026-11-12). A caller with narrower authority than the thread (a goal-loop round,
   a routine, a delegated turn) runs the turn at the thread's level clamped to
-  its own (`clampWorkAccess`).
+  its own (`clampFolderThreadAccess`).
 
 - **Developer tools:** a Work Project's switch
   (`change-work-project-developer-tools`, journaled as

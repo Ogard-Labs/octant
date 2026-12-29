@@ -1,3 +1,5 @@
+import { FolderBoundRoute } from "./threadRoute";
+import { THREAD_ROUTE } from "./threadProtocol";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { UtcTimestamp } from "./events";
@@ -27,9 +29,7 @@ export * from "./canvasBrand";
 export * from "./canvasCardFields";
 export * from "./canvasIdentity";
 import { CanvasDesignBrand, canvasBrandUsesLookFields } from "./canvasBrand";
-import { ChatThreadId } from "./chat";
-import { CodeThreadId } from "./code";
-import { WorkThreadId } from "./workThreads";
+import { ThreadId } from "./threadId";
 import { HostId } from "./host";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
@@ -54,7 +54,7 @@ const strict = { parseOptions: { onExcessProperty: "error" as const } };
 // theme, version 17 a design's declared image assets, version 18 a design
 // that runs script, version 19 the tabs and columns layout groups, diagram
 // styles, and the plan's Gantt view, version 20 a Chat Canvas owned by
-// its thread rather than a Chat Project, and version 21 design frame notes,
+// its thread rather than a memory Project, and version 21 design frame notes,
 // brand tokens, captured-page assets, and diagram node icons, details, and
 // nested groups, which the
 // definition filters below admit only under those declared versions.
@@ -327,8 +327,8 @@ export const CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION = 19;
 // the plan's Gantt view shipped with the layout groups and share their floor.
 export const CANVAS_DIAGRAM_STYLES_SCHEMA_VERSION = CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION;
 // A Chat Canvas whose provenance names its thread and no Project
-// (`projectId: null`): the Canvas belongs to the thread, as a Chat thread
-// outside a Chat Project has no Project to hold it.
+// (`projectId: null`): the Canvas belongs to the thread, as a text thread
+// outside a memory Project has no Project to hold it.
 export const CANVAS_THREAD_OWNED_SCHEMA_VERSION = 20;
 // The design fields wave 2 shares: a frame's notes, a design's brand tokens
 // (`theme: "brand"`), a captured page as a design asset, and a diagram node's
@@ -531,7 +531,7 @@ export function canvasProvenanceIsThreadOwned(provenance: {
   readonly mode?: unknown;
   readonly projectId?: unknown;
 }): boolean {
-  return provenance.mode === "chat" && provenance.projectId === null;
+  return provenance.mode === THREAD_ROUTE.text && provenance.projectId === null;
 }
 
 /** Whether a block uses a metric field introduced at the metric-trend version. */
@@ -739,24 +739,24 @@ const CanvasProvenanceCommon = {
 } as const;
 
 export const CanvasProvenance = Schema.Union([
-  // A Chat Canvas belongs to its thread's Chat Project, or, when the thread
+  // A Chat Canvas belongs to its thread's memory Project, or, when the thread
   // is in none, to the thread alone (`projectId: null`, from
   // `CANVAS_THREAD_OWNED_SCHEMA_VERSION`). Work and Code always have a Project.
   Schema.Struct({
     ...CanvasProvenanceCommon,
-    mode: Schema.Literal("chat"),
+    mode: Schema.Literal(THREAD_ROUTE.text),
     projectId: Schema.NullOr(ProjectId),
-    threadId: ChatThreadId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
     ...CanvasProvenanceCommon,
-    mode: Schema.Literal("work"),
-    threadId: WorkThreadId,
+    mode: Schema.Literal(THREAD_ROUTE.folder),
+    threadId: ThreadId,
   }),
   Schema.Struct({
     ...CanvasProvenanceCommon,
-    mode: Schema.Literal("code"),
-    threadId: CodeThreadId,
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
+    threadId: ThreadId,
   }),
 ]);
 export type CanvasProvenance = typeof CanvasProvenance.Type;
@@ -3473,7 +3473,7 @@ export type CanvasKeptImage = typeof CanvasKeptImage.Type;
  * Where a declared image comes from. A `generated-image` is a completed image
  * an image job made in a thread of the Canvas's own Project, named by its
  * attachment id. A `project-file` is a path relative to the folder a Work
- * thread is bound to or the checkout a Code thread is bound to; a Chat
+ * thread is bound to or the checkout a checkout thread is bound to; a Chat
  * Project has no folder, so it never resolves one. The definition holds only
  * the reference: the host resolves it under the thread's authority each time
  * the design is drawn, and the bytes are never journaled. A `browser-capture`
@@ -3729,6 +3729,12 @@ export type CanvasDesignAssetMark = typeof CanvasDesignAssetMark.Type;
 export const CanvasDesignAssetMarks = Schema.Literals(["labelled", "recorded"]);
 export type CanvasDesignAssetMarks = typeof CanvasDesignAssetMarks.Type;
 
+/**
+ * What the version shows was made on another of the person's computers and is
+ * on its way from there, or may be, so it is worth asking again in a while.
+ */
+const OnItsWay = Schema.optional(Schema.Literal(true));
+
 export const CanvasDesignAssetResolution = Schema.Union([
   Schema.Struct({
     assetId: CanvasDesignAssetId,
@@ -3745,6 +3751,7 @@ export const CanvasDesignAssetResolution = Schema.Union([
     assetId: CanvasDesignAssetId,
     status: Schema.Literal("unavailable"),
     reason: CanvasDesignAssetUnavailableReason,
+    onItsWay: OnItsWay,
   }),
 ]);
 export type CanvasDesignAssetResolution = typeof CanvasDesignAssetResolution.Type;
@@ -3765,6 +3772,7 @@ export const CanvasDesignFontFaceResolution = Schema.Union([
     family: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
     status: Schema.Literal("unavailable"),
     reason: CanvasDesignAssetUnavailableReason,
+    onItsWay: OnItsWay,
   }),
 ]);
 export type CanvasDesignFontFaceResolution = typeof CanvasDesignFontFaceResolution.Type;
@@ -4476,7 +4484,7 @@ export type CanvasDesignRunOutcome = typeof CanvasDesignRunOutcome.Type;
  * carries becomes the page.
  */
 export const PublishedSnapshotRunRequest = Schema.Struct({
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   threadId: GuidString,
   toolCallId: boundedNonEmptyText(255),
 });
@@ -4565,7 +4573,7 @@ export type CanvasImageBadge = typeof CanvasImageBadge.Type;
  * it, exactly as a design's asset of the same kind resolves, so a kept copy
  * and a capture are refused in Chat. A picture is named on the block rather
  * than in the source manifest because a manifest entry names a Project, and a
- * Canvas its Chat thread owns has none. The definition holds only the
+ * Canvas its text thread owns has none. The definition holds only the
  * reference; the bytes are never journaled.
  */
 /**
@@ -4701,6 +4709,7 @@ export const CanvasVideoTicketOutcome = Schema.Union([
     kind: Schema.Literal("unavailable"),
     canvasId: CanvasId,
     reason: CanvasNonEmptyText,
+    onItsWay: OnItsWay,
   }),
 ]);
 export type CanvasVideoTicketOutcome = typeof CanvasVideoTicketOutcome.Type;

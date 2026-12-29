@@ -2,7 +2,7 @@ import type { SidebarRowLayouts } from "@octant/contracts";
 import type { SidebarRowLayoutView } from "@octant/domain";
 import { useContext, useEffect, useRef } from "react";
 import { useSidebarRowPreviewThreads } from "../projects/SidebarRowCustomizer";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { SidebarRowLayoutEditor, type SidebarRowPreviewThread } from "./SidebarRowLayoutDialog";
 import { SidebarRowPreviewSourceContext } from "./sidebarRowPreviewSource";
 import "../styles/sidebar-row-layout.css";
@@ -26,7 +26,7 @@ function targetViewForSetting(
   return undefined;
 }
 
-const NO_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
+const NO_THREADS: ReadonlyArray<ThreadNavigationItem> = [];
 
 /**
  * Settings › Sidebar › Thread rows: the row layout editor on the page itself,

@@ -111,7 +111,7 @@ describe("Home's issue rows", () => {
               },
             ] as never,
           }),
-          codeProjects: [
+          checkoutProjects: [
             {
               id: projectId,
               type: "code",

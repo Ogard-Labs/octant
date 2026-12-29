@@ -12,7 +12,7 @@ import { IdleCompactions } from "./idleCompaction";
 import type { SessionCompactionService } from "./sessionCompaction";
 
 const subject = decodeContextSubjectRef({
-  aggregateType: "code-thread",
+  aggregateType: "thread.checkout",
   aggregateId: "11111111-1111-4111-8111-111111111111",
 });
 const windowId = decodeWindowId("82000000-0000-4000-8000-000000000001");
@@ -86,7 +86,7 @@ describe("compacting a thread that has gone quiet", () => {
       accountCompaction: { [ownAccount]: { autoCompactIdleMinutes: 15 } },
     };
     const other = decodeContextSubjectRef({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: "11111111-1111-4111-8111-111111111112",
     });
     const starts: Array<Start> = [];
@@ -325,7 +325,7 @@ describe("compacting a thread that has gone quiet", () => {
     for (let index = 0; index < 500; index += 1) {
       idle.turnEnded({
         subject: decodeContextSubjectRef({
-          aggregateType: "chat-thread",
+          aggregateType: "thread.text",
           aggregateId: `11111111-1111-4111-8111-${String(index).padStart(12, "0")}`,
         }),
         endedAt,

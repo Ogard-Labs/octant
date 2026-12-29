@@ -1,19 +1,19 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "./threadProtocol";
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { ThreadId } from "./threadId";
 import {
-  ChatThreadId,
-  ChatTranscriptSearchMatchRange,
-  ChatTurnId,
-  MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
-  MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
-} from "./chat";
+  FolderlessTranscriptSearchMatchRange,
+  FolderlessTurnId,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
+} from "./folderlessThreads";
 import { CanvasId } from "./canvasIdentity";
-import { CodeThreadId } from "./code";
 import { CodeOperationId } from "./codeOperations";
 import { ProjectId } from "./projects";
-import { WorkThreadId } from "./workThreads";
-import { WorkTurnId } from "./workTurns";
+import { FolderTurnId } from "./folderTurns";
 
 /**
  * Work and Code message search answer with the same bounds as Chat's, so one
@@ -24,69 +24,68 @@ const TranscriptSearchHitFields = {
   title: NonEmptyTrimmedString,
   /**
    * Where the thread is listed: `archived` under Archived, `active` with the
-   * live threads. A Code thread that is waiting or interrupted is listed with
+   * live threads. A checkout thread that is waiting or interrupted is listed with
    * the live threads, so it reads `active`.
    */
   lifecycle: Schema.Literals(["active", "archived"]),
   projectId: ProjectId,
-  snippet: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH)),
+  snippet: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_SNIPPET_LENGTH)),
   matchRanges: Schema.optional(
-    Schema.Array(ChatTranscriptSearchMatchRange).check(Schema.isMaxLength(8)),
+    Schema.Array(FolderlessTranscriptSearchMatchRange).check(Schema.isMaxLength(8)),
   ),
 };
 
 /** One Work message match: the turn whose prompt or reply holds the text. */
-export const WorkTranscriptSearchHit = Schema.Struct({
-  threadId: WorkThreadId,
-  turnId: WorkTurnId,
+export const FolderTranscriptSearchHit = Schema.Struct({
+  threadId: ThreadId,
+  turnId: FolderTurnId,
   ...TranscriptSearchHitFields,
 });
-export type WorkTranscriptSearchHit = typeof WorkTranscriptSearchHit.Type;
+export type FolderTranscriptSearchHit = typeof FolderTranscriptSearchHit.Type;
 
-export const WorkTranscriptSearch = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
-  hits: Schema.Array(WorkTranscriptSearchHit).check(
-    Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS),
+export const FolderTranscriptSearch = Schema.Struct({
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  hits: Schema.Array(FolderTranscriptSearchHit).check(
+    Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS),
   ),
   truncated: Schema.Boolean,
 });
-export type WorkTranscriptSearch = typeof WorkTranscriptSearch.Type;
+export type FolderTranscriptSearch = typeof FolderTranscriptSearch.Type;
 
 /**
  * One Code message match: the provider turn, named by its operation, whose
  * prompt or reply holds the text.
  */
-export const CodeTranscriptSearchHit = Schema.Struct({
-  threadId: CodeThreadId,
+export const CheckoutTranscriptSearchHit = Schema.Struct({
+  threadId: ThreadId,
   operationId: CodeOperationId,
   ...TranscriptSearchHitFields,
 });
-export type CodeTranscriptSearchHit = typeof CodeTranscriptSearchHit.Type;
+export type CheckoutTranscriptSearchHit = typeof CheckoutTranscriptSearchHit.Type;
 
-export const CodeTranscriptSearch = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
-  hits: Schema.Array(CodeTranscriptSearchHit).check(
-    Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS),
+export const CheckoutTranscriptSearch = Schema.Struct({
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  hits: Schema.Array(CheckoutTranscriptSearchHit).check(
+    Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS),
   ),
   truncated: Schema.Boolean,
 });
-export type CodeTranscriptSearch = typeof CodeTranscriptSearch.Type;
+export type CheckoutTranscriptSearch = typeof CheckoutTranscriptSearch.Type;
 
-export const decodeWorkTranscriptSearch = Schema.decodeUnknownSync(
-  WorkTranscriptSearch,
+export const decodeFolderTranscriptSearch = Schema.decodeUnknownSync(
+  FolderTranscriptSearch,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeTranscriptSearch = Schema.decodeUnknownSync(
-  CodeTranscriptSearch,
+export const decodeCheckoutTranscriptSearch = Schema.decodeUnknownSync(
+  CheckoutTranscriptSearch,
   STRICT_DECODE_OPTIONS,
 );
 
 /**
- * Search across every mode: one host read that matches thread titles, the
- * person's prompts, the replies, and what tools did (a step's summary, the
- * files it wrote, a terminal's output) in Chat, Work and Code at once.
+ * One host read finds titles, messages and tool output across all threads,
+ * including step summaries, written files and terminal output.
  */
-export const THREAD_SEARCH_SCOPES = ["all", "chat", "work", "code"] as const;
+export const THREAD_SEARCH_SCOPES = ["all", ...THREAD_ROUTES] as const;
 export const ThreadSearchScope = Schema.Literals(THREAD_SEARCH_SCOPES);
 export type ThreadSearchScope = typeof ThreadSearchScope.Type;
 
@@ -121,43 +120,45 @@ const ThreadSearchHitFields = {
   imported: Schema.optional(Schema.Literal(true)),
 };
 
-export const ChatThreadSearchHit = Schema.Struct({
-  mode: Schema.Literal("chat"),
-  threadId: ChatThreadId,
-  turnId: Schema.optional(ChatTurnId),
+export const FolderlessThreadSearchHit = Schema.Struct({
+  mode: Schema.Literal(THREAD_ROUTE.text),
+  threadId: ThreadId,
+  turnId: Schema.optional(FolderlessTurnId),
   ...ThreadSearchHitFields,
-  // A Chat thread may sit in no Project.
+  // A text thread may sit in no Project.
   projectId: Schema.optional(ProjectId),
 });
 
-export const WorkThreadSearchHit = Schema.Struct({
-  mode: Schema.Literal("work"),
-  threadId: WorkThreadId,
-  turnId: Schema.optional(WorkTurnId),
+export const FolderThreadSearchHit = Schema.Struct({
+  mode: Schema.Literal(THREAD_ROUTE.folder),
+  threadId: ThreadId,
+  turnId: Schema.optional(FolderTurnId),
   ...ThreadSearchHitFields,
 });
 
-export const CodeThreadSearchHit = Schema.Struct({
-  mode: Schema.Literal("code"),
-  threadId: CodeThreadId,
+export const CheckoutThreadSearchHit = Schema.Struct({
+  mode: Schema.Literal(THREAD_ROUTE.checkout),
+  threadId: ThreadId,
   operationId: Schema.optional(CodeOperationId),
   ...ThreadSearchHitFields,
 });
 
 export const ThreadSearchHit = Schema.Union([
-  ChatThreadSearchHit,
-  WorkThreadSearchHit,
-  CodeThreadSearchHit,
+  FolderlessThreadSearchHit,
+  FolderThreadSearchHit,
+  CheckoutThreadSearchHit,
 ]);
 export type ThreadSearchHit = typeof ThreadSearchHit.Type;
 
 export const ThreadSearch = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
   scope: ThreadSearchScope,
-  hits: Schema.Array(ThreadSearchHit).check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_HITS)),
+  hits: Schema.Array(ThreadSearchHit).check(
+    Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS),
+  ),
   truncated: Schema.Boolean,
   /** Modes the host could not search for this caller; their threads are not in `hits`. */
-  unavailable: Schema.Array(Schema.Literals(["chat", "work", "code"])),
+  unavailable: Schema.Array(ThreadRoute),
 });
 export type ThreadSearch = typeof ThreadSearch.Type;
 
@@ -175,11 +176,11 @@ export const MAX_THREAD_FIND_MATCHES = 500;
  * host ranks them. Only a thread the caller lists is searched.
  */
 export const ThreadFind = Schema.Struct({
-  query: Schema.String.check(Schema.isMaxLength(MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
+  query: Schema.String.check(Schema.isMaxLength(MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH)),
   scope: ThreadSearchScope,
   hits: Schema.Array(ThreadSearchHit).check(Schema.isMaxLength(MAX_THREAD_FIND_MATCHES)),
   truncated: Schema.Boolean,
-  unavailable: Schema.Array(Schema.Literals(["chat", "work", "code"])),
+  unavailable: Schema.Array(ThreadRoute),
 });
 export type ThreadFind = typeof ThreadFind.Type;
 export const decodeThreadFind = Schema.decodeUnknownSync(ThreadFind, STRICT_DECODE_OPTIONS);

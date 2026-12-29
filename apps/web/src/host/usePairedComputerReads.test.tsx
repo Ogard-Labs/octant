@@ -2,10 +2,11 @@ import * as pairedReads from "@octant/client-runtime/paired-computer-reads";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import { createHostReadModelCache } from "@octant/client-runtime/host-federation-merged-reads";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
+import { decodeTodoListView } from "@octant/contracts/todos";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useRemoteTodoProjects } from "../todos/useRemoteTodoProjects";
-import { createPairedComputerCodeClients } from "./pairedComputerCodeClients";
+import { createPairedComputerCheckoutThreadClients } from "./pairedComputerCheckoutThreadClients";
 import { pairedComputerNavigation } from "./pairedComputerNavigation";
 import { createRefreshTicks, usePairedComputerReads } from "./usePairedComputerReads";
 
@@ -160,7 +161,7 @@ it("shares the navigation cursor until reconnect and remembers an older computer
 it("only shares concurrent project discovery reads, keeping command refreshes independent", async () => {
   const host = computer(1);
   const reader = pairedComputerNavigation(host.bridge);
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   const bootstrap = vi.spyOn(surface.project, "bootstrap").mockRejectedValue(new Error("offline"));
   const first = reader.listProjects();
   expect(pairedComputerNavigation(host.bridge).listProjects()).toBe(first);
@@ -174,7 +175,7 @@ it("does not reuse a pending Project read after reconnect when only the project 
   vi.useFakeTimers();
   const host = computer(1);
   const transports = { list: () => [host], get: () => host } as unknown as HostFederationTransports;
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   const delayed = Promise.withResolvers<Response>();
   host.projects.mockImplementationOnce(() => delayed.promise);
   const { rerender } = renderHook(
@@ -226,7 +227,7 @@ it("the sidebar can join a paired Code read but command refreshes always reach t
   vi.useFakeTimers();
   const host = computer(1);
   const { result } = mount(host);
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   await advance(14_000);
   const active = Promise.withResolvers<Response>();
   host.read.mockImplementationOnce(() => active.promise);
@@ -331,7 +332,7 @@ it("recovers from failed surface reads and stale sidebar rows independently", as
   const host = computer(1);
   const { result } = mount(host);
   await advance(14_000);
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   host.read.mockRejectedValueOnce(new Error("offline"));
   await expect(surface.code.navigation()).rejects.toThrow();
   await advance(1_000);
@@ -676,7 +677,7 @@ it("uses a newer command refresh that arrives while the sidebar waits for Inbox"
   vi.useFakeTimers();
   const host = computer(1);
   const { result } = mount(host);
-  const surface = createPairedComputerCodeClients(host.bridge);
+  const surface = createPairedComputerCheckoutThreadClients(host.bridge);
   await advance(14_000);
   await surface.code.navigation();
   const delayed = Promise.withResolvers<Response>();
@@ -688,4 +689,479 @@ it("uses a newer command refresh that arrives while the sidebar waits for Inbox"
   await advance();
   expect(result.current.items[0]?.title).toBe("Updated by command");
   expect(host.read).toHaveBeenCalledTimes(3);
+});
+
+it("distinguishes optional reads, live monitoring, bytes and reconnect traffic for one vs three simulated computers across visible, covered, hidden and restored states", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+
+  async function measureFleet(computerCount: 1 | 3) {
+    const hosts = Array.from({ length: computerCount }, (_, index) => computer(index + 1));
+    await serveUnchangedNavigation(hosts, 4);
+    const counters = new Map<
+      string,
+      {
+        liveMonitoringRequests: number;
+        liveMonitoringBytes: number;
+        optionalProjectRequests: number;
+        optionalProjectBytes: number;
+      }
+    >();
+    const byteLength = async (response: Response): Promise<number> =>
+      (await response.clone().arrayBuffer()).byteLength;
+    const sumMonitoring = () => ({
+      requests: [...counters.values()].reduce((sum, c) => sum + c.liveMonitoringRequests, 0),
+      bytes: [...counters.values()].reduce((sum, c) => sum + c.liveMonitoringBytes, 0),
+    });
+    for (const host of hosts) {
+      const entry = {
+        liveMonitoringRequests: 0,
+        liveMonitoringBytes: 0,
+        optionalProjectRequests: 0,
+        optionalProjectBytes: 0,
+      };
+      counters.set(host.hostId, entry);
+      const originalFetch = host.connection.authenticatedFetch;
+      host.connection.authenticatedFetch = async (input) => {
+        const response = await originalFetch(input);
+        const bytes = await byteLength(response);
+        if (input.path === "/api/projects/bootstrap") {
+          entry.optionalProjectRequests += 1;
+          entry.optionalProjectBytes += bytes;
+        } else {
+          entry.liveMonitoringRequests += 1;
+          entry.liveMonitoringBytes += bytes;
+        }
+        return response;
+      };
+    }
+
+    const { result, changed, unmount } = mount(...hosts);
+    await advance();
+    expect(result.current.items).toHaveLength(computerCount * 4);
+
+    // 1. Visible foreground idle minute: bounded incremental monitoring, zero optional project reads.
+    const beforeVisible = sumMonitoring();
+    await advance(60_000);
+    const afterVisible = sumMonitoring();
+    const visibleIdleRequests = afterVisible.requests - beforeVisible.requests;
+    const visibleIdleBytes = afterVisible.bytes - beforeVisible.bytes;
+    const visibleOptionalRequests = [...counters.values()].reduce(
+      (sum, c) => sum + c.optionalProjectRequests,
+      0,
+    );
+
+    // 2. Repeated switches + optional To-dos project discovery on the first computer.
+    const beforeOptional = [...counters.values()].reduce(
+      (sum, c) => sum + c.optionalProjectRequests,
+      0,
+    );
+    const primary = hosts[0];
+    if (!primary) throw new Error("Expected at least one simulated computer");
+    const reader = pairedComputerNavigation(primary.bridge);
+    await reader.listProjects();
+    await reader.forSidebar();
+    await reader.forTodos();
+    const afterOptional = [...counters.values()].reduce(
+      (sum, c) => sum + c.optionalProjectRequests,
+      0,
+    );
+
+    // 3. Covered window (still visible in DOM, but blurred / covered by another window):
+    // stays bounded with incremental delta reads and zero optional reads, distinct from hidden.
+    focus.mockReturnValue(false);
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    const beforeCovered = sumMonitoring();
+    const beforeCoveredOptional = [...counters.values()].reduce(
+      (sum, c) => sum + c.optionalProjectRequests,
+      0,
+    );
+    await advance(60_000);
+    const afterCovered = sumMonitoring();
+    const coveredIdleRequests = afterCovered.requests - beforeCovered.requests;
+    const coveredIdleBytes = afterCovered.bytes - beforeCovered.bytes;
+    const coveredOptionalDelta =
+      [...counters.values()].reduce((sum, c) => sum + c.optionalProjectRequests, 0) -
+      beforeCoveredOptional;
+
+    // 4. Hidden window (`visibilityState === "hidden"`) for one minute:
+    // zero live monitoring requests and zero bytes while hidden.
+    const beforeHidden = sumMonitoring();
+    visibility.mockReturnValue("hidden");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await advance(60_000);
+    const afterHidden = sumMonitoring();
+    const hiddenRequests = afterHidden.requests - beforeHidden.requests;
+    const hiddenBytes = afterHidden.bytes - beforeHidden.bytes;
+
+    // 5. Restored window + reconnect on primary computer: fresh read on reconnect, bounded recovery.
+    const beforeRestore = sumMonitoring();
+    visibility.mockReturnValue("visible");
+    focus.mockReturnValue(true);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await advance();
+    primary.state.kind = "stale";
+    changed();
+    expect(
+      result.current.items
+        .filter((row) => row.ref.hostId === primary.hostId)
+        .every((row) => row.readOnly),
+    ).toBe(true);
+    primary.state.kind = "ready";
+    primary.connection.session.mockReturnValue({});
+    changed();
+    await advance();
+    expect(
+      result.current.items
+        .filter((row) => row.ref.hostId === primary.hostId)
+        .every((row) => !row.readOnly),
+    ).toBe(true);
+    const afterRestore = sumMonitoring();
+    const restoreAndReconnectRequests = afterRestore.requests - beforeRestore.requests;
+    const restoreAndReconnectBytes = afterRestore.bytes - beforeRestore.bytes;
+
+    unmount();
+    return {
+      computerCount,
+      visibleIdleRequests,
+      visibleIdleBytes,
+      visibleOptionalRequests,
+      optionalDelta: afterOptional - beforeOptional,
+      coveredIdleRequests,
+      coveredIdleBytes,
+      coveredOptionalDelta,
+      hiddenRequests,
+      hiddenBytes,
+      restoreAndReconnectRequests,
+      restoreAndReconnectBytes,
+      perClient: [...counters.entries()].map(([hostId, counts]) => ({ hostId, ...counts })),
+    };
+  }
+
+  const single = await measureFleet(1);
+  const triple = await measureFleet(3);
+
+  // Visible foreground idle monitoring scales linearly with connected computers; optional reads stay zero.
+  expect(single.visibleIdleRequests).toBe(8);
+  expect(triple.visibleIdleRequests).toBe(24);
+  expect(single.visibleOptionalRequests).toBe(0);
+  expect(triple.visibleOptionalRequests).toBe(0);
+  expect(single.optionalDelta).toBe(1);
+  expect(triple.optionalDelta).toBe(1);
+  expect(triple.visibleIdleBytes).toBeGreaterThan(single.visibleIdleBytes);
+
+  // Covered (unfocused but still visible) windows remain bounded with incremental polling and zero optional reads.
+  expect(single.coveredIdleRequests).toBe(8);
+  expect(triple.coveredIdleRequests).toBe(24);
+  expect(single.coveredOptionalDelta).toBe(0);
+  expect(triple.coveredOptionalDelta).toBe(0);
+  expect(single.coveredIdleBytes).toBeGreaterThan(0);
+  expect(triple.coveredIdleBytes).toBeGreaterThan(single.coveredIdleBytes);
+
+  // Hidden windows send zero live monitoring requests and zero bytes regardless of fleet size.
+  expect(single.hiddenRequests).toBe(0);
+  expect(single.hiddenBytes).toBe(0);
+  expect(triple.hiddenRequests).toBe(0);
+  expect(triple.hiddenBytes).toBe(0);
+
+  // Restoring visibility and reconnecting triggers fresh reads and clears stale markers.
+  expect(single.restoreAndReconnectRequests).toBeGreaterThanOrEqual(4);
+  expect(triple.restoreAndReconnectRequests).toBeGreaterThan(single.restoreAndReconnectRequests);
+  expect(single.restoreAndReconnectBytes).toBeGreaterThan(0);
+  expect(triple.restoreAndReconnectBytes).toBeGreaterThan(single.restoreAndReconnectBytes);
+  for (const client of triple.perClient) {
+    expect(client.liveMonitoringBytes).toBeGreaterThan(0);
+  }
+});
+
+it("shares one scheduler, transport subscription and eligible reads across sidebar and To-dos in both mount orders over two 30-second cycles", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const runOrder = async (mountTodosFirst: boolean) => {
+    const host = computer(1);
+    const linked = decodeTodoListView({
+      kind: "todo-list",
+      hostId: host.hostId,
+      todos: [
+        {
+          id: "55555555-5555-4555-8555-555555555551",
+          title: "Track paired code thread",
+          notes: "",
+          projects: [],
+          tags: [],
+          state: "open",
+          threads: [{ hostId: host.hostId, mode: "code", threadId }],
+          rank: 0,
+          version: 1,
+          createdAt: "2026-12-26T10:00:00.000Z",
+          updatedAt: "2026-12-26T10:00:00.000Z",
+        },
+      ],
+    }).todos;
+    const cache = createHostReadModelCache();
+    const ticks = createRefreshTicks();
+    const listeners = new Set<() => void>();
+    const transports = {
+      list: () => [host],
+      get: (id: string) => (id === host.hostId ? host : undefined),
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    } as unknown as HostFederationTransports;
+
+    const first = mountTodosFirst
+      ? renderHook(() => useRemoteTodoProjects(transports, 0, linked))
+      : renderHook(() =>
+          usePairedComputerReads({ transports, cache, onRefreshStarted: ticks.tick }),
+        );
+    const second = mountTodosFirst
+      ? renderHook(() =>
+          usePairedComputerReads({ transports, cache, onRefreshStarted: ticks.tick }),
+        )
+      : renderHook(() => useRemoteTodoProjects(transports, 0, linked));
+    await advance();
+
+    // Only one transport subscription and one shared interval timer for both consumers.
+    expect(listeners.size).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
+    // Initial mount shares the single Code navigation read, while sidebar asks for pending requests and To-dos asks for Projects.
+    expect(host.read).toHaveBeenCalledTimes(1);
+    expect(host.pending).toHaveBeenCalledTimes(2);
+    expect(host.projects).toHaveBeenCalledTimes(1);
+    expect(ticks.read()).toBe(1);
+
+    // Advance through two 30-second cycles (60s total):
+    // Sidebar keeps its 15s schedule (0, 15, 30, 45, 60 = 5 ticks).
+    // To-dos keeps its 30s schedule (0, 30, 60 = 3 Project reads) and reuses sidebar's Code nav reads on 0/30/60.
+    await advance(60_000);
+    expect(ticks.read()).toBe(5);
+    expect(host.read).toHaveBeenCalledTimes(5);
+    expect(host.projects).toHaveBeenCalledTimes(3);
+    expect(host.pending).toHaveBeenCalledTimes(6);
+
+    // Hiding pauses polling completely; resuming refreshes once and shares the resumed Code nav read.
+    visibility.mockReturnValue("hidden");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    await advance(60_000);
+    expect(host.read).toHaveBeenCalledTimes(5);
+    expect(host.projects).toHaveBeenCalledTimes(3);
+
+    visibility.mockReturnValue("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await advance();
+    expect(vi.getTimerCount()).toBe(1);
+    expect(host.read).toHaveBeenCalledTimes(6);
+    expect(host.projects).toHaveBeenCalledTimes(4);
+
+    // Removing the first consumer preserves the second; removing the last releases all timers and listeners.
+    first.unmount();
+    expect(listeners.size).toBe(1);
+    expect(vi.getTimerCount()).toBe(1);
+    await advance(30_000);
+    if (mountTodosFirst) {
+      // Sidebar remains on 15s schedule; no further Project reads from unmounted To-dos.
+      expect(host.read).toHaveBeenCalledTimes(8);
+      expect(host.projects).toHaveBeenCalledTimes(4);
+    } else {
+      // To-dos remains on 30s schedule; no further sidebar pending reads.
+      expect(host.projects).toHaveBeenCalledTimes(5);
+      expect(host.pending).toHaveBeenCalledTimes(7);
+    }
+
+    second.unmount();
+    expect(listeners.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+    const readsAtUnmount = host.read.mock.calls.length;
+    const projectsAtUnmount = host.projects.mock.calls.length;
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    await advance(60_000);
+    expect(host.read.mock.calls.length).toBe(readsAtUnmount);
+    expect(host.projects.mock.calls.length).toBe(projectsAtUnmount);
+  };
+
+  await runOrder(false);
+  await runOrder(true);
+});
+
+it("prevents a slow or failed pre-command navigation result from beating a newer command refresh in sidebar and To-dos", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const reader = pairedComputerNavigation(host.bridge);
+  const slowPreCommand = Promise.withResolvers<Response>();
+  host.read
+    .mockImplementationOnce(() => slowPreCommand.promise)
+    .mockResolvedValueOnce(navigation("After command"));
+
+  const sidebarPromise = reader.forSidebar();
+  const todosPromise = reader.forTodos();
+  await advance();
+  expect(host.read).toHaveBeenCalledTimes(1);
+
+  // Command refresh always hits the host and finishes before the slow pre-command read.
+  const commandResult = await reader.refresh();
+  expect(commandResult.threads[0]?.title).toBe("After command");
+  expect(host.read).toHaveBeenCalledTimes(2);
+
+  // Even when the slow pre-command read rejects last, neither sidebar nor To-dos adopts the stale failure.
+  slowPreCommand.reject(new Error("stale pre-command failure"));
+  const [sidebarResult, todosResult] = await Promise.all([sidebarPromise, todosPromise]);
+  expect(sidebarResult.navigation.threads[0]?.title).toBe("After command");
+  expect(todosResult.threads[0]?.title).toBe("After command");
+});
+
+it("isolates a slow computer across placement-only and sidebar subscribers and releases work when both unmount", async () => {
+  vi.useFakeTimers();
+  const slow = computer(1);
+  const healthy = computer(2);
+  const delayedProjects = Promise.withResolvers<Response>();
+  slow.projects.mockImplementationOnce(() => delayedProjects.promise);
+  healthy.projects.mockResolvedValue(
+    Response.json({
+      active: [
+        {
+          id: "20000000-0000-4000-8000-000000000009",
+          name: "Healthy Project",
+          type: "code",
+          lifecycle: "active",
+          pinned: false,
+          rank: "0/1",
+          version: 1,
+          createdAt: "2026-12-26T10:00:00.000Z",
+          updatedAt: "2026-12-26T10:00:00.000Z",
+          binding: { canonicalRoot: "/tmp/healthy" },
+          bindingRevisionId: "30000000-0000-4000-8000-000000000009",
+          codeAccessPersistence: "current-session",
+        },
+      ],
+      archived: [],
+      availability: [],
+      memory: [],
+    }),
+  );
+  const listeners = new Set<() => void>();
+  const transports = {
+    list: () => [slow, healthy],
+    get: (id: string) => (id === slow.hostId ? slow : id === healthy.hostId ? healthy : undefined),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as HostFederationTransports;
+
+  // Placement-only subscriber requests only Projects for linked hosts (zero thread nav reads).
+  const placementHosts = new Set<string>([slow.hostId, healthy.hostId]);
+  const placement = renderHook(() =>
+    useRemoteTodoProjects(transports, 0, undefined, placementHosts),
+  );
+  await advance();
+  expect(placement.result.current.projects.map((entry) => entry.hostId)).toEqual([healthy.hostId]);
+  expect(slow.read).not.toHaveBeenCalled();
+  expect(healthy.read).not.toHaveBeenCalled();
+  expect(listeners.size).toBe(1);
+  expect(vi.getTimerCount()).toBe(1);
+
+  // Reconnect slow computer with the SAME session object; late Project answer from before reconnect is dropped.
+  slow.state.kind = "stale";
+  act(() => listeners.forEach((listener) => listener()));
+  slow.state.kind = "ready";
+  act(() => listeners.forEach((listener) => listener()));
+  await advance();
+  expect(slow.projects).toHaveBeenCalledTimes(2);
+  delayedProjects.resolve(
+    Response.json({
+      active: [
+        {
+          id: "20000000-0000-4000-8000-000000000099",
+          name: "Stale Project",
+          type: "code",
+          lifecycle: "active",
+          pinned: false,
+          rank: "0/1",
+          version: 1,
+          createdAt: "2026-12-26T10:00:00.000Z",
+          updatedAt: "2026-12-26T10:00:00.000Z",
+          binding: { canonicalRoot: "/tmp/stale" },
+          bindingRevisionId: "30000000-0000-4000-8000-000000000099",
+          codeAccessPersistence: "current-session",
+        },
+      ],
+      archived: [],
+      availability: [],
+      memory: [],
+    }),
+  );
+  await advance();
+  expect(placement.result.current.projects.map((entry) => entry.project.name)).toEqual([
+    "Healthy Project",
+  ]);
+
+  placement.unmount();
+  expect(listeners.size).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("keeps To-dos on its exact staggered 30-second deadline even when Sidebar mounts earlier or unmounts right before the deadline", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const host = computer(1);
+  const cache = createHostReadModelCache();
+  const ticks = createRefreshTicks();
+  const listeners = new Set<() => void>();
+  const transports = {
+    list: () => [host],
+    get: (id: string) => (id === host.hostId ? host : undefined),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as HostFederationTransports;
+
+  // Sidebar mounts at t=0s (15s cadence).
+  const sidebar = renderHook(() =>
+    usePairedComputerReads({ transports, cache, onRefreshStarted: ticks.tick }),
+  );
+  await advance(0);
+  expect(ticks.read()).toBe(1);
+
+  // To-dos mounts 1s later at t=1s (30s cadence -> next deadline at t=31s).
+  await advance(1_000);
+  const todos = renderHook(() => useRemoteTodoProjects(transports, 0, []));
+  await advance(0);
+  expect(host.projects).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(1);
+
+  // Advance to t=30s: Sidebar refreshed at 15s and 30s; To-dos still waits for t=31s.
+  await advance(29_000);
+  expect(ticks.read()).toBe(3);
+  expect(host.projects).toHaveBeenCalledTimes(1);
+
+  // Unmount Sidebar at t=30s, 1s before To-dos' deadline: To-dos still fires at exact t=31s.
+  sidebar.unmount();
+  expect(vi.getTimerCount()).toBe(1);
+  await advance(1_000);
+  expect(host.projects).toHaveBeenCalledTimes(2);
+
+  // Subsequent To-dos refresh remains on its 30s cadence (t=61s).
+  await advance(30_000);
+  expect(host.projects).toHaveBeenCalledTimes(3);
+
+  todos.unmount();
+  expect(listeners.size).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
 });

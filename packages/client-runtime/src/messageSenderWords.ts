@@ -6,6 +6,7 @@ import type {
   MessageSender,
   MessageSenderKind,
   ThreadSentMessageReceipt,
+  WorkerWake,
 } from "@octant/contracts/message-sender";
 import { parseAgentThreadMessage } from "@octant/domain/agent-thread-message";
 import {
@@ -107,6 +108,27 @@ function after(kind: string, name: string | undefined): string {
   return name === undefined ? kind : `${kind} · ${name}`;
 }
 
+/** What a coordinator was woken for: which worker, what it did, and how many more changed. */
+function workerWakeTitle(worker: WorkerWake, thread: string | undefined, say: Say): string {
+  const { change, computer, others } = worker;
+  const name =
+    computer === undefined
+      ? (thread ?? say`a worker`)
+      : thread === undefined
+        ? say`a worker on ${computer}`
+        : say`${thread} on ${computer}`;
+  const changes: Readonly<Record<WorkerWake["change"], () => string>> = {
+    finished: () => say`Octant woke this thread · ${name} finished its turn`,
+    failed: () => say`Octant woke this thread · ${name} stopped with an error`,
+    "needs-person": () => say`Octant woke this thread · ${name} needs you`,
+    settled: () => say`Octant woke this thread · ${name} was settled`,
+    asked: () => say`Octant woke this thread · ${name} asked a question`,
+    "changed-model": () => say`Octant woke this thread · ${name} moved to another model`,
+  };
+  const title = changes[change]();
+  return others === undefined ? title : say`${title} · ${String(others)} more`;
+}
+
 /** The name at the start of the line. */
 export function messageSenderTitle(
   sender: MessageSender,
@@ -138,6 +160,7 @@ export function messageSenderTitle(
         ? say`An outside agent`
         : say`${sender.name} · outside agent`;
     case "wake":
+      if (sender.worker !== undefined) return workerWakeTitle(sender.worker, thread, say);
       return sender.textNotKept === true
         ? thread === undefined
           ? say`Octant woke this thread · another thread left a message`
@@ -201,12 +224,18 @@ export function messageSenderLabel(
   return firstWords === undefined ? who : `${who} ${firstWords}`;
 }
 
-/** How the closed line's message begins, from the sender's words or the prompt that held them. */
+/**
+ * How the closed line's message begins, from the sender's words or the prompt
+ * that held them. A worker's wake has none: its title says what Octant's
+ * sentence to the coordinator would only repeat.
+ */
 export function messageSenderFirstWords(
   sender: MessageSender,
   text: string | undefined,
 ): string | undefined {
-  return sender.textNotKept === true || text === undefined ? undefined : messageFirstWords(text);
+  return sender.textNotKept === true || sender.worker !== undefined || text === undefined
+    ? undefined
+    : messageFirstWords(text);
 }
 
 /**
@@ -232,20 +261,36 @@ export function sameMessageSender(left: MessageSender, right: MessageSender): bo
     left.threadId === right.threadId &&
     left.computer === right.computer &&
     left.name === right.name &&
-    left.confirmedByPerson === right.confirmedByPerson
+    left.confirmedByPerson === right.confirmedByPerson &&
+    left.worker?.threadId === right.worker?.threadId &&
+    left.worker?.change === right.worker?.change
   );
 }
 
-/** The thread that wrote the message, or whose message a wake is about: the one to open from it. */
-export function messageSenderThreadId(sender: MessageSender): string | undefined {
-  const opens: ReadonlyArray<MessageSenderKind> = [
+/** The thread at the other end of a message: its id, and whose word that id is. */
+export type MessageThread = Pick<MessageSender, "kind" | "threadId">;
+
+/**
+ * The thread that wrote the message, or the one a wake is about: the one to
+ * name in it and to open from it. A routine, an outside agent and Navigator
+ * are no threads.
+ */
+export function messageSenderThread(sender: MessageSender): MessageThread {
+  const { kind, worker } = sender;
+  if (worker !== undefined) {
+    return {
+      kind: worker.computer === undefined ? "worker" : "computer",
+      threadId: worker.threadId,
+    };
+  }
+  const threads: ReadonlyArray<MessageSenderKind> = [
     "thread",
     "coordinator",
     "worker",
     "computer",
     "wake",
   ];
-  return opens.includes(sender.kind) ? sender.threadId : undefined;
+  return { kind, threadId: threads.includes(kind) ? sender.threadId : undefined };
 }
 
 /** "Sent to <thread>", for a message this thread's own tool call sent. */
@@ -262,9 +307,7 @@ export function sentMessageTitle(
   }
   const thread = threadName(place);
   if (thread === undefined) {
-    return refused
-      ? say`Not sent to a thread you cannot open here`
-      : say`Sent to a thread you cannot open here`;
+    return refused ? say`Not sent to another thread` : say`Sent to another thread`;
   }
   return refused ? say`Not sent to ${thread}` : say`Sent to ${thread}`;
 }

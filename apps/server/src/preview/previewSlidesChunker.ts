@@ -11,8 +11,8 @@ import {
   type SlideTable,
 } from "@octant/contracts/previews";
 import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
-import { unmergedSlideCell, type SlideTablePreview } from "../work/workSlideTable";
-import { readWorkZip } from "../work/workZipPort";
+import { unmergedSlideCell, type SlideTablePreview } from "../folder/workSlideTable";
+import { readWorkZip } from "../folder/workZipPort";
 import {
   computePreviewSourceVersionFromBytes,
   samePreviewSourceVersion,

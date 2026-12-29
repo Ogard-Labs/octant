@@ -5,13 +5,13 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeAggregateVersion } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
 import type { ThreadRestRow } from "../app/threadRestRowActions";
-import { ChatThreadActionsMenu } from "../chat/ChatThreadActionsMenu";
+import { FolderlessThreadActionsMenu } from "../folderless/FolderlessThreadActionsMenu";
 import { ThreadSnoozeHost, ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { ThreadHeaderActionsMenu } from "./ThreadHeaderActionsMenu";
 
 const threadId = "00000000-0000-4000-8000-000000000901";
-const chatView = {
+const folderlessView = {
   thread: { id: threadId, title: "Launch plan" },
 } as never;
 
@@ -27,7 +27,7 @@ function handlers() {
 }
 
 const exportClient = { exportThread: vi.fn(), readToolCallRecords: vi.fn() };
-const chatMenu = <ChatThreadActionsMenu exportClient={exportClient} view={chatView} />;
+const chatMenu = <FolderlessThreadActionsMenu exportClient={exportClient} view={folderlessView} />;
 const codeMenu = <ThreadHeaderActionsMenu mode="code" threadId={threadId} title="Launch plan" />;
 
 function headerMenu(
@@ -94,7 +94,7 @@ describe("the row's actions in a thread header's menu", () => {
     expect(actions[handler]).toHaveBeenCalledExactlyOnceWith(...args);
   });
 
-  it("offers a Code thread's pending checks beside the times, and snoozes the version it opened on", async () => {
+  it("offers a checkout thread's pending checks beside the times, and snoozes the version it opened on", async () => {
     const user = userEvent.setup();
     const codeVersion = decodeAggregateVersion(8);
     const choice = {

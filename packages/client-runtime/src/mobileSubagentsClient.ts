@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { AgentObservedChild, decodeHostAnswer } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -182,8 +184,8 @@ export type MobileSubagentStop =
   | { readonly status: "stop-requested" }
   | { readonly status: "refused"; readonly message: string };
 
-const STOP_REFUSED = "The subagent could not be stopped. Nothing changed.";
-const STOP_NOT_LIVE = "This subagent already finished.";
+const STOP_REFUSED = "The agent could not be stopped. Nothing changed.";
+const STOP_NOT_LIVE = "This agent already finished.";
 const LIVE_TASKS_NOT_STOPPED =
   "The background tasks were not stopped. A running turn keeps them; stop the turn first.";
 
@@ -241,7 +243,7 @@ export type MobileSubagentSteer =
 export const MAX_MOBILE_SUBAGENT_NOTE_CHARACTERS = 4_096;
 
 const STEER_NOT_SENT = "The note was not sent. Nothing changed.";
-const STEER_STALE = "This subagent changed since the phone read it. Try again.";
+const STEER_STALE = "This agent changed since the phone read it. Try again.";
 
 /**
  * Sends the person's note to a running subagent, through the routes a window
@@ -321,13 +323,13 @@ export type MobileLiveTasksRead =
   | { readonly status: "refused" }
   | { readonly status: "unavailable" };
 
-function liveTasksPath(mode: "code" | "work"): string {
-  return mode === "code" ? "/api/code-live-tasks" : "/api/work-live-tasks";
+function liveTasksPath(mode: FolderBoundRoute): string {
+  return mode === THREAD_ROUTE.checkout ? "/api/code-live-tasks" : "/api/work-live-tasks";
 }
 
 export async function readMobileLiveTasks(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly signal?: AbortSignal;
 }): Promise<MobileLiveTasksRead> {
@@ -369,7 +371,7 @@ export async function readMobileLiveTasks(input: {
 /** Stops a thread's live tasks, with the provider session that runs them. */
 export async function stopMobileLiveTasks(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "code" | "work";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
 }): Promise<MobileSubagentStop> {
   const refused = "The background tasks could not be stopped. Nothing changed.";
@@ -379,7 +381,8 @@ export async function stopMobileLiveTasks(input: {
       path: `${liveTasksPath(input.mode)}/stop`,
       contentType: "application/json",
       body: JSON.stringify({
-        kind: input.mode === "code" ? "stop-code-live-tasks" : "stop-work-live-tasks",
+        kind:
+          input.mode === THREAD_ROUTE.checkout ? "stop-code-live-tasks" : "stop-work-live-tasks",
         threadId: input.threadId,
       }),
     });

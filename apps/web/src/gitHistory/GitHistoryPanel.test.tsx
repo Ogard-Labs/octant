@@ -3,9 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeGitHistoryQuery, decodeGitHistoryResult } from "@octant/contracts/git-history";
 import { GitHistoryPanel } from "./GitHistoryPanel";
-import { DiffDisplayMaskContext } from "../code/diffDisplayMask";
+import { DiffDisplayMaskContext } from "../checkout/diffDisplayMask";
 
-vi.mock("../code/MonacoDiffAdapter", () => ({
+vi.mock("../checkout/MonacoDiffAdapter", () => ({
   MonacoDiffAdapter: (props: {
     readonly modelUriBase: string;
     readonly original: string;

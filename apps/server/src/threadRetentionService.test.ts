@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -6,14 +7,18 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasId,
   decodeCanvasVersion,
-  decodeChatThread,
-  decodeChatThreadId,
+  decodeThreadWithoutFolder,
+  decodeThreadId,
   decodeProject,
   decodeProjectId,
 } from "@octant/contracts";
 import { decodeThreadRetentionThreadId } from "@octant/contracts/thread-retention";
 import { afterEach, describe, expect, it } from "vitest";
-import { writeChatContent, readChatThread, readChatThreads } from "./persistence/chatProjection";
+import {
+  writeFolderlessContent,
+  readThreadWithoutFolder,
+  readThreadsWithoutFolder,
+} from "./persistence/folderlessThreadProjection";
 import { Journal } from "./persistence/journal";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
 import { rebuildProjection } from "./persistence/projection";
@@ -47,7 +52,7 @@ afterEach(() => {
 function openHarness(
   options: {
     readonly clock?: () => string;
-    readonly workThreads?: ReadonlyArray<{
+    readonly folderThreads?: ReadonlyArray<{
       readonly id: string;
       readonly projectId: string;
       readonly updatedAt: string;
@@ -86,17 +91,21 @@ function openHarness(
   const navigator = new JournalNavigatorAssistantBindingStore({ journal });
   const forgottenProjects: string[] = [];
   const forgottenPresentation: Array<string> = [];
+  for (const thread of options.folderThreads ?? [])
+    connection
+      .prepare(`
+      INSERT INTO thread_projection (
+        stream, thread_id, project_id, lifecycle, schema_version, thread_json,
+        aggregate_version, updated_at, last_sequence
+      ) VALUES ('thread.folder', ?, ?, 'active', 1, '{}', 1, ?, 1)
+    `)
+      .run(thread.id, thread.projectId, thread.updatedAt);
   const service = new ThreadRetentionService({
     connection,
     journal,
     navigatorThreadId: () => navigator.read(),
     clock: options.clock ?? (() => now),
     uuid: randomUUID,
-    listWorkThreads: () =>
-      (options.workThreads ?? []).map((thread) => ({
-        ...thread,
-        projectId: decodeProjectId(thread.projectId),
-      })),
     forgetThreadPresentation: (threads) => {
       forgottenPresentation.push(
         ...threads.map((thread) => `${thread.mode}:${String(thread.threadId)}`),
@@ -148,8 +157,8 @@ function pending(eventName: string, payload: unknown) {
   };
 }
 
-function chatThread(threadId: string, title: string) {
-  return decodeChatThread({
+function folderlessThread(threadId: string, title: string) {
+  return decodeThreadWithoutFolder({
     id: threadId,
     title,
     lifecycle: "active",
@@ -164,7 +173,7 @@ function chatThread(threadId: string, title: string) {
   });
 }
 
-function seedChatThread(
+function seedFolderlessThread(
   journal: Journal,
   connection: SqliteConnection,
   threadId: string,
@@ -172,16 +181,16 @@ function seedChatThread(
   body: string,
 ): void {
   journal.append({
-    aggregate: { aggregateType: "chat-thread", aggregateId: threadId },
+    aggregate: { aggregateType: "thread.text", aggregateId: threadId },
     expectedVersion: 0,
     events: [
-      pending("chat.thread-created@1", {
+      pending("thread.created@1", {
         kind: "thread-created",
-        thread: chatThread(threadId, title),
+        thread: folderlessThread(threadId, title),
       }),
     ],
   });
-  writeChatContent(connection, {
+  writeFolderlessContent(connection, {
     contentId: randomUUID(),
     threadId,
     role: "user",
@@ -192,18 +201,37 @@ function seedChatThread(
 }
 
 describe("ThreadRetentionService", () => {
+  it("refuses a rule or purge for a deleted folder snapshot even when its history remains", async () => {
+    const { service, connection, journal } = openHarness({
+      folderThreads: [
+        { id: ids.thread, projectId: "c1000000-0000-4000-8000-0000000000c1", updatedAt: now },
+      ],
+    });
+    connection
+      .prepare("UPDATE thread_projection SET lifecycle = 'deleted' WHERE thread_id = ?")
+      .run(ids.thread);
+    const head = journal.headSequence();
+    const scope = { kind: "thread", mode: "work", threadId: ids.thread } as const;
+    const refused = { kind: "refused", reason: "unknown-thread" };
+    expect(
+      service.setWindow({ scope, window: { kind: "duration-days", days: 7 } }, "local-window"),
+    ).toMatchObject(refused);
+    expect(await service.purge({ scope, confirm: true }, "local-window")).toMatchObject(refused);
+    expect(journal.headSequence()).toBe(head);
+  });
+
   it("keeps Navigator out of retention settings and both direct and host purges", async () => {
     let time = now;
     const { connection, journal, navigator, service, forgottenPresentation } = openHarness({
       clock: () => time,
     });
-    seedChatThread(journal, connection, ids.thread, "Navigator", "private");
-    seedChatThread(journal, connection, ids.other, "Ordinary", "old");
+    seedFolderlessThread(journal, connection, ids.thread, "Navigator", "private");
+    seedFolderlessThread(journal, connection, ids.other, "Ordinary", "old");
     const scope = { kind: "thread", mode: "chat", threadId: ids.thread } as const;
     const window = { kind: "duration-days", days: 7 } as const;
     // An earlier host could already have saved a window for the private conversation.
     service.setWindow({ scope, window }, "local-window");
-    navigator.bind({ threadId: decodeChatThreadId(ids.thread), boundAt: now });
+    navigator.bind({ threadId: decodeThreadId(ids.thread), boundAt: now });
     expect(service.readState().windows).toEqual([]);
     const refused = { kind: "refused", reason: "unknown-thread" };
     const head = journal.headSequence();
@@ -220,7 +248,9 @@ describe("ThreadRetentionService", () => {
     expect(forgottenPresentation).toEqual([`chat:${ids.other}`]);
     const reopened = new JournalNavigatorAssistantBindingStore({ journal });
     expect(reopened.read()).toBe(ids.thread);
-    expect(readChatThread(connection, decodeChatThreadId(ids.thread))?.title).toBe("Navigator");
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))?.title).toBe(
+      "Navigator",
+    );
   });
 
   it("refuses a remote principal and a purge without confirmation", async () => {
@@ -256,8 +286,8 @@ describe("ThreadRetentionService", () => {
 
   it("purges a named thread from ordinary reads and from the journal so a rebuild cannot resurrect it", async () => {
     const { connection, journal, service, runtime } = openHarness();
-    seedChatThread(journal, connection, ids.thread, "Secret title", "user said a secret");
-    seedChatThread(journal, connection, ids.other, "Keep this one", "other body");
+    seedFolderlessThread(journal, connection, ids.thread, "Secret title", "user said a secret");
+    seedFolderlessThread(journal, connection, ids.other, "Keep this one", "other body");
     const report = await service.purge(
       { scope: { kind: "thread", mode: "chat", threadId: ids.thread }, confirm: true },
       "local-window",
@@ -266,12 +296,14 @@ describe("ThreadRetentionService", () => {
       operation: "purge-threads",
       purged: [{ mode: "chat", threadId: ids.thread }],
     });
-    expect(readChatThread(connection, decodeChatThreadId(ids.thread))).toBeUndefined();
-    expect(readChatThreads(connection).map((thread) => String(thread.id))).toEqual([ids.other]);
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))).toBeUndefined();
+    expect(readThreadsWithoutFolder(connection).map((thread) => String(thread.id))).toEqual([
+      ids.other,
+    ]);
     expect(
       (
         connection
-          .prepare("SELECT COUNT(*) AS count FROM chat_content_store WHERE thread_id = ?")
+          .prepare("SELECT COUNT(*) AS count FROM text_content_store WHERE thread_id = ?")
           .get(ids.thread) as { readonly count: number }
       ).count,
     ).toBe(0);
@@ -279,7 +311,7 @@ describe("ThreadRetentionService", () => {
       (
         connection
           .prepare(
-            "SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'chat-thread' AND aggregate_id = ?",
+            "SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'thread.text' AND aggregate_id = ?",
           )
           .get(ids.thread) as { readonly count: number }
       ).count,
@@ -287,8 +319,10 @@ describe("ThreadRetentionService", () => {
     const chat = runtime.projections.get("chat");
     if (chat === undefined) throw new Error("chat projection must be registered");
     rebuildProjection({ connection, journal, projection: chat, clock: () => now });
-    expect(readChatThread(connection, decodeChatThreadId(ids.thread))).toBeUndefined();
-    expect(readChatThread(connection, decodeChatThreadId(ids.other))?.title).toBe("Keep this one");
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.thread))).toBeUndefined();
+    expect(readThreadWithoutFolder(connection, decodeThreadId(ids.other))?.title).toBe(
+      "Keep this one",
+    );
   });
 
   it("erases a Project's memory and Canvases completely on a Project-scoped purge", async () => {
@@ -301,10 +335,10 @@ describe("ThreadRetentionService", () => {
     seedProject(connection, projectId);
     connection
       .prepare(
-        `INSERT INTO code_thread_projection (
-          thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        `INSERT INTO thread_projection (
+          stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES (?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('thread.checkout', ?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
       )
       .run(ids.thread, projectId, past);
     service.setWindow(
@@ -330,7 +364,7 @@ describe("ThreadRetentionService", () => {
       .prepare(
         `INSERT INTO event_quarantine (projection_name, global_sequence, event_id, reason, observed_at)
          SELECT 'canvas', global_sequence, event_id, 'projection-application-failed', ?
-         FROM event_journal WHERE aggregate_type = 'canvas' AND aggregate_id = ?`,
+         FROM event_journal WHERE stream = 'canvas' AND aggregate_id = ?`,
       )
       .run(now, canvasId);
     expect(runtime.canvasProjection.getById(decodeCanvasId(canvasId))).toBeDefined();
@@ -349,8 +383,8 @@ describe("ThreadRetentionService", () => {
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type IN ('project-memory', 'canvas-comments', 'artifact-mirror', 'canvas-refresh')
-            OR (aggregate_type = 'canvas' AND aggregate_id = '${canvasId}')`,
+         WHERE stream IN ('project-memory', 'canvas-comments', 'artifact-mirror', 'canvas-refresh')
+            OR (stream = 'canvas' AND aggregate_id = '${canvasId}')`,
       ),
     ).toBe(0);
     expect(count(connection, "SELECT COUNT(*) AS count FROM project_memory_projection")).toBe(0);
@@ -360,8 +394,8 @@ describe("ThreadRetentionService", () => {
       count(
         connection,
         `SELECT COUNT(*) AS count FROM aggregate_heads
-         WHERE aggregate_type IN ('project-memory', 'canvas-comments', 'artifact-mirror')
-            OR (aggregate_type = 'canvas' AND aggregate_id = '${canvasId}')`,
+         WHERE stream IN ('project-memory', 'canvas-comments', 'artifact-mirror')
+            OR (stream = 'canvas' AND aggregate_id = '${canvasId}')`,
       ),
     ).toBe(0);
     expect(count(connection, "SELECT COUNT(*) AS count FROM event_quarantine")).toBe(0);
@@ -392,7 +426,7 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, runtime, service } = openHarness();
     const projectId = "c1000000-0000-4000-8000-0000000000a1";
     const canvasId = "c1000000-0000-4000-8000-0000000000a3";
-    seedChatThread(journal, connection, ids.thread, "Has an artifact", "body");
+    seedFolderlessThread(journal, connection, ids.thread, "Has an artifact", "body");
     appendCanvas(journal, canvasId, projectId, ids.thread);
     expect(runtime.canvasProjection.getById(decodeCanvasId(canvasId))).toBeDefined();
     await service.purge(
@@ -406,7 +440,7 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, canvasNetwork, service } = openHarness();
     const canvasId = decodeCanvasId("c1000000-0000-4000-8000-0000000000a3");
     const keptCanvasId = decodeCanvasId("c1000000-0000-4000-8000-0000000000a4");
-    seedChatThread(journal, connection, ids.thread, "Has an artifact", "body");
+    seedFolderlessThread(journal, connection, ids.thread, "Has an artifact", "body");
     appendCanvas(journal, String(canvasId), "c1000000-0000-4000-8000-0000000000a1", ids.thread);
     canvasNetwork.set(canvasId, true);
     canvasNetwork.set(keptCanvasId, true);
@@ -448,10 +482,10 @@ describe("ThreadRetentionService", () => {
     expect(() => canvasNetwork.set(canvasId, true)).not.toThrow();
   });
 
-  it("erases the Canvas a purged Chat thread outside every Project owned, from the journal and the live projection", async () => {
+  it("erases the Canvas a purged text thread outside every Project owned, from the journal and the live projection", async () => {
     const { connection, journal, runtime, service } = openHarness();
     const canvasId = "c1000000-0000-4000-8000-0000000000a5";
-    seedChatThread(journal, connection, ids.thread, "Has its own artifact", "body");
+    seedFolderlessThread(journal, connection, ids.thread, "Has its own artifact", "body");
     appendCanvas(journal, canvasId, null, ids.thread);
     expect(
       runtime.canvasProjection.byThread({ mode: "chat", projectId: null, threadId: ids.thread }),
@@ -465,7 +499,7 @@ describe("ThreadRetentionService", () => {
       connection
         .prepare(
           `SELECT count(*) AS remaining FROM event_journal
-           WHERE aggregate_type = 'canvas' AND aggregate_id = ?`,
+           WHERE stream = 'canvas' AND aggregate_id = ?`,
         )
         .get(canvasId),
     ).toEqual({ remaining: 0 });
@@ -565,7 +599,7 @@ function appendRaw(
   const inserted = connection
     .prepare(
       `INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version,
+        event_id, stream, aggregate_id, aggregate_version, event_name, event_version,
         correlation_id, actor_kind, actor_id, occurred_at, payload_json, host_id
       ) VALUES (?, ?, ?, 1, ?, 1, ?, 'system', ?, ?, ?, 'local')`,
     )
@@ -581,46 +615,46 @@ function appendRaw(
     );
   connection
     .prepare(
-      `INSERT INTO aggregate_heads (aggregate_type, aggregate_id, aggregate_version, last_sequence)
+      `INSERT INTO aggregate_heads (stream, aggregate_id, aggregate_version, last_sequence)
        VALUES (?, ?, 1, ?)`,
     )
     .run(aggregateType, aggregateId, Number(inserted.lastInsertRowid));
 }
 
 describe("a purged thread's presentation choices", () => {
-  const purge = (service: ThreadRetentionService, mode: "chat" | "work" | "code") =>
+  const purge = (service: ThreadRetentionService, mode: ThreadRoute) =>
     service.purge(
       { scope: { kind: "thread", mode, threadId: ids.thread }, confirm: true },
       "local-window",
     );
 
-  it("leave with a purged Chat thread", async () => {
+  it("leave with a purged text thread", async () => {
     const { connection, journal, service, forgottenPresentation } = openHarness();
-    seedChatThread(journal, connection, ids.thread, "Gone", "body");
-    seedChatThread(journal, connection, ids.other, "Kept", "body");
+    seedFolderlessThread(journal, connection, ids.thread, "Gone", "body");
+    seedFolderlessThread(journal, connection, ids.other, "Kept", "body");
     await purge(service, "chat");
     expect(forgottenPresentation).toEqual([`chat:${ids.thread}`]);
   });
 
-  it("leave with a purged Work thread", async () => {
+  it("leave with a purged folder thread", async () => {
     const projectId = "c1000000-0000-4000-8000-0000000000c1";
     const { service, forgottenPresentation } = openHarness({
-      workThreads: [{ id: ids.thread, projectId, updatedAt: now }],
+      folderThreads: [{ id: ids.thread, projectId, updatedAt: now }],
     });
     await purge(service, "work");
     expect(forgottenPresentation).toEqual([`work:${ids.thread}`]);
   });
 
-  it("leave with a purged Code thread", async () => {
+  it("leave with a purged checkout thread", async () => {
     const projectId = "c1000000-0000-4000-8000-0000000000c2";
     const { connection, service, forgottenPresentation } = openHarness();
     seedProject(connection, projectId);
     connection
       .prepare(
-        `INSERT INTO code_thread_projection (
-          thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        `INSERT INTO thread_projection (
+          stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES (?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('thread.checkout', ?, ?, 'checkout-a', 'active', 1, '{}', 1, ?, 1)`,
       )
       .run(ids.thread, projectId, now);
     await purge(service, "code");
@@ -633,7 +667,7 @@ describe("a purged thread's presentation choices", () => {
     const stopped = "Octant cannot read its delegation state at /tmp/delegations.json.";
     const reached: Array<string> = [];
     const { service, forgottenPresentation } = openHarness({
-      workThreads: [
+      folderThreads: [
         { id: ids.thread, projectId, updatedAt: earlier },
         { id: ids.other, projectId, updatedAt: earlier },
       ],
@@ -717,7 +751,7 @@ describe("workflow records in a purge", () => {
     return count(
       connection,
       `SELECT COUNT(*) AS count FROM event_journal
-       WHERE aggregate_type LIKE 'scripted-workflow-%'
+       WHERE stream LIKE 'scripted-workflow-%'
          AND json_extract(payload_json, '$.projectId') = '${project}'`,
     );
   }
@@ -752,7 +786,7 @@ describe("workflow records in a purge", () => {
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'scripted-workflow-released-turn'`,
+         WHERE stream = 'scripted-workflow-released-turn'`,
       ),
     ).toBe(1);
     expect(log).toEqual([`quiet project:${projectId}`, `end project:${projectId}`]);
@@ -770,7 +804,7 @@ describe("workflow records in a purge", () => {
     const { quiesceWorkflows } = quiesceLog();
     const { connection, service } = openHarness({
       quiesceWorkflows,
-      workThreads: [
+      folderThreads: [
         { id: String(ids.thread), projectId, updatedAt: earlier },
         { id: keptThread, projectId, updatedAt: now },
       ],
@@ -800,14 +834,14 @@ describe("workflow records in a purge", () => {
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'scripted-workflow-thread-link'`,
+         WHERE stream = 'scripted-workflow-thread-link'`,
       ),
     ).toBe(0);
     expect(
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'scripted-workflow-released-turn' AND aggregate_id = '${keptThread}'`,
+         WHERE stream = 'scripted-workflow-released-turn' AND aggregate_id = '${keptThread}'`,
       ),
     ).toBe(1);
   });
@@ -816,7 +850,7 @@ describe("workflow records in a purge", () => {
     const steps: string[] = [];
     const { log, quiesceWorkflows } = quiesceLog();
     const { connection, service } = openHarness({
-      workThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
+      folderThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
       quiesceWorkflows: async (scope) => {
         const held = await quiesceWorkflows(scope);
         steps.push("quiet");
@@ -841,7 +875,7 @@ describe("workflow records in a purge", () => {
     expect(
       count(
         connection,
-        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type LIKE 'scripted-workflow-%'`,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE stream LIKE 'scripted-workflow-%'`,
       ),
     ).toBe(1);
   });
@@ -851,7 +885,7 @@ describe("workflow records in a purge", () => {
     const { log, quiesceWorkflows } = quiesceLog(() => refuse);
     const removed: string[] = [];
     const { connection, service } = openHarness({
-      workThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
+      folderThreads: [{ id: String(ids.thread), projectId, updatedAt: now }],
       quiesceWorkflows,
       purgeThreadArtifacts: async ({ beforeRemoval, threadId }) => {
         await beforeRemoval();
@@ -885,7 +919,7 @@ describe("workflow records in a purge", () => {
     );
     const { connection, service } = openHarness({
       quiesceWorkflows,
-      workThreads: [
+      folderThreads: [
         { id: String(ids.thread), projectId, updatedAt: earlier },
         { id: ids.other, projectId, updatedAt: earlier },
       ],
@@ -919,14 +953,14 @@ describe("workflow records in a purge", () => {
     expect(
       count(
         connection,
-        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-run'`,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'scripted-workflow-run'`,
       ),
     ).toBe(0);
     expect(
       count(
         connection,
         `SELECT COUNT(*) AS count FROM event_journal
-         WHERE aggregate_type = 'scripted-workflow-released-turn' AND aggregate_id = '${ids.other}'`,
+         WHERE stream = 'scripted-workflow-released-turn' AND aggregate_id = '${ids.other}'`,
       ),
     ).toBe(1);
   });
@@ -936,7 +970,7 @@ describe("workflow records in a purge", () => {
     const { quiesceWorkflows } = quiesceLog();
     const { connection, journal, service } = openHarness({
       quiesceWorkflows,
-      workThreads: [{ id: String(ids.thread), projectId, updatedAt: earlier }],
+      folderThreads: [{ id: String(ids.thread), projectId, updatedAt: earlier }],
       purgeCanvasFiles: () => {
         if (failFiles) throw new Error("The artifact folder could not be removed.");
       },
@@ -969,7 +1003,7 @@ describe("workflow records in a purge", () => {
     expect(
       count(
         connection,
-        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-definition'`,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'scripted-workflow-definition'`,
       ),
     ).toBe(1);
 
@@ -985,7 +1019,7 @@ describe("workflow records in a purge", () => {
     );
     const { connection, service } = openHarness({
       quiesceWorkflows,
-      workThreads: [
+      folderThreads: [
         { id: String(ids.thread), projectId, updatedAt: earlier },
         { id: ids.other, projectId, updatedAt: earlier },
       ],
@@ -1020,7 +1054,7 @@ describe("workflow records in a purge", () => {
     expect(
       count(
         connection,
-        `SELECT COUNT(*) AS count FROM event_journal WHERE aggregate_type = 'scripted-workflow-definition'`,
+        `SELECT COUNT(*) AS count FROM event_journal WHERE stream = 'scripted-workflow-definition'`,
       ),
     ).toBe(1);
     expect(log.filter((line) => line.startsWith("quiet")).length).toBe(

@@ -1033,9 +1033,9 @@ describe("scripted workflow run driver", () => {
 describe("a Code step's new thread", () => {
   const FOLDER = "/Users/octant/.octant-worktrees/repo/left-behind";
 
-  /** A Code Project's run whose first step's creation left a folder, so it paused as checkout-pending. */
+  /** A checkout Project's run whose first step's creation left a folder, so it paused as checkout-pending. */
   async function pausedOnCheckout(h: ScriptedTestHarness): Promise<string> {
-    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.checkoutProjects.add(PROJECT_ID);
     const runId = await h.start(h.enable());
     h.receiver.plan({ threadAnswer: { status: "checkout-pending", folders: [FOLDER] } });
     h.script(runId).agent("triage", { brief: "Triage it." });
@@ -1046,7 +1046,7 @@ describe("a Code step's new thread", () => {
 
   it("a Code step claims a Code identity", async () => {
     const h = newHarness();
-    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.checkoutProjects.add(PROJECT_ID);
     const runId = await h.start(h.enable());
     h.receiver.plan({ endsWith: { kind: "completed" } });
     h.script(runId).agent("triage", { brief: "Triage it." });
@@ -1134,7 +1134,7 @@ describe("a Code step's new thread", () => {
 
   it("an earlier creation is recovered before the step creates that thread again", async () => {
     const h = newHarness();
-    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.checkoutProjects.add(PROJECT_ID);
     const runId = await h.start(h.enable());
     const thread = scriptedWorkflowNewThreadId(runId, 1, 1);
     h.receiver.plan({ threadRefusal: "draining" });
@@ -1154,7 +1154,7 @@ describe("a Code step's new thread", () => {
 
   it("a recovery that cannot read waits and tries again", async () => {
     const h = newHarness();
-    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.checkoutProjects.add(PROJECT_ID);
     const runId = await h.start(h.enable());
     const thread = scriptedWorkflowNewThreadId(runId, 1, 1);
     h.receiver.plan({ threadRefusal: "draining" });
@@ -1213,7 +1213,7 @@ describe("a Code step's new thread", () => {
 
   it("a creation whose records cannot be read records nothing and is looked at again later", async () => {
     const h = newHarness();
-    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.checkoutProjects.add(PROJECT_ID);
     const runId = await h.start(h.enable());
     h.receiver.plan({ threadAnswer: { status: "read-failed", file: "/data/receipt.json" } });
     h.script(runId).agent("triage", { brief: "Triage it." });

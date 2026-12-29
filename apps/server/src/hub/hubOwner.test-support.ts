@@ -321,7 +321,7 @@ export class TestPostureHost implements OwnerPostureHost {
     // where its Project remembers it. The test host has no Projects, so it asks
     // for the default to be set on the Project first.
     if (
-      request.subject.kind === "code-thread" &&
+      request.subject.kind === "thread.checkout" &&
       request.posture === "full-access" &&
       "persistence" in request &&
       request.persistence === "project-default"

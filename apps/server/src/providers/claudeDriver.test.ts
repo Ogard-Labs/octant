@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
@@ -22,7 +23,7 @@ import {
 import {
   renderProviderContextSections,
   renderProviderTurnPrompt,
-} from "@octant/provider-sdk/chat-conformance";
+} from "@octant/provider-sdk/thread-conformance";
 import type {
   ProviderBackgroundWork,
   ProviderServerPlacement,
@@ -93,7 +94,7 @@ import {
   createProviderRuntimeLifecyclePort,
   ProviderRuntimeRegistry,
 } from "./providerRuntimeRegistry";
-import { draftGitText } from "../code/codeGitDraftService";
+import { draftGitText } from "../checkout/codeGitDraftService";
 import { makeContextSummaryGenerator } from "../context/contextSummaryGenerator";
 import { completeOnceOutcome } from "../harness/nativeHarnessSingleShot";
 import { makeThreadHandOffCompletion } from "../threadHandOffCompletion";
@@ -499,10 +500,7 @@ function harness(
   };
 }
 
-async function acquire(
-  driver: ReturnType<typeof makeClaudeDriver>,
-  mode?: "chat" | "work" | "code",
-) {
+async function acquire(driver: ReturnType<typeof makeClaudeDriver>, mode?: ThreadRoute) {
   const scope = await Effect.runPromise(Scope.make());
   const connection = await Effect.runPromise(
     driver
@@ -1105,6 +1103,47 @@ describe("Claude execution policy", () => {
     }
   });
 
+  it("names a folder outside the Project by its name alone in Work, where no path is shown", async () => {
+    const f = harness();
+    const acquired = await acquire(f.driver, "work");
+    try {
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      const asked = Effect.runPromise(
+        Stream.runHead(
+          Stream.unwrap(acquired.connection.subscribe).pipe(
+            Stream.filter((event) => event.kind === "approval-request"),
+          ),
+        ),
+      );
+      const signal = new AbortController();
+      const call = { toolName: "Bash", input: { command: "git status" }, toolUseId: "work-shell" };
+      await expect(
+        f.opens[0]!.preToolUse({
+          ...call,
+          sessionId: "sdk-session-1",
+          projectRoot: "/tmp/octant-claude-elsewhere",
+          signal: signal.signal,
+        }),
+      ).resolves.toEqual({ behavior: "ask" });
+      const answered = f.opens[0]!.canUseTool({ ...call, signal: signal.signal });
+      expect(Option.getOrUndefined(await asked)).toMatchObject({
+        description:
+          "Claude is working in octant-claude-elsewhere, outside the Project's folders. Allowing once covers this call only. Bash · git status",
+      });
+      signal.abort();
+      await answered;
+    } finally {
+      await acquired.close();
+    }
+  });
+
   it("lets Claude work from a folder outside the Project outside Strict: unasked at Full access, after one ask below it", async () => {
     const elsewhere = "/tmp/octant-claude-elsewhere";
     const signal = new AbortController().signal;
@@ -1177,7 +1216,13 @@ describe("Claude execution policy", () => {
       });
       const raised = Option.getOrUndefined(await approvalEvent);
       if (raised?.kind !== "approval-request") throw new Error("Expected an approval card");
-      expect(raised.description).toContain(elsewhere);
+      expect(raised.description).toBe(
+        `Claude is working in ${elsewhere}, outside the Project's folders. Allowing once covers this call only. Bash · git status`,
+      );
+      expect(raised.sessionAnswer).toBe("offered");
+      expect(raised.sessionDescription).toBe(
+        `Claude is working in ${elsewhere}, outside the Project's folders. Allowing once covers this call only. Allowing for the session, where the card offers it, lets Claude keep working there. Bash · git status`,
+      );
       await Effect.runPromise(
         gated.acquired.connection.answerApproval({
           sessionId,
@@ -5371,7 +5416,7 @@ describe("Claude artifact delivery", () => {
 
   async function launch(
     f: ReturnType<typeof harness>,
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     executionPolicy: "plan" | "approval-gated" | "full-access",
     nativeArtifacts: boolean,
   ) {
@@ -5451,7 +5496,7 @@ describe("Claude artifact delivery", () => {
     const cases: ReadonlyArray<{
       readonly why: string;
       readonly f: ReturnType<typeof harness>;
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly policy: "plan" | "approval-gated";
     }> = [
       {
@@ -10697,7 +10742,7 @@ describe("Claude Code's own permission modes and sandbox outside Strict", () => 
   } as ProviderNativeSetup;
 
   async function opened(
-    mode: "chat" | "work" | "code",
+    mode: ThreadRoute,
     executionPolicy: ProviderExecutionPolicy,
     strict: boolean,
     extra: {
@@ -10718,7 +10763,7 @@ describe("Claude Code's own permission modes and sandbox outside Strict", () => 
     const mode = (
       policy: ProviderExecutionPolicy,
       strict: boolean,
-      octantMode: "chat" | "work" | "code" = "code",
+      octantMode: ThreadRoute = "code",
       autoApprove = false,
     ) =>
       claudeExecutionOptions(policy, autoApprove, octantMode, "darwin", strict, readsHome)
@@ -10782,7 +10827,7 @@ describe("Claude Code's own permission modes and sandbox outside Strict", () => 
 
   it("keeps Octant's sandbox configuration under Strict, in Chat and for a chosen sandbox policy, and drops it for Work and Code outside Strict", () => {
     const configures = (input: {
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly strict: boolean;
       readonly sandboxPolicySelected?: boolean;
     }) =>
@@ -11006,7 +11051,7 @@ describe("Claude artifacts outside Strict", () => {
 
   it("offers the tool on the account's switch alone, in every mode, and never on an API key", () => {
     const offers = (
-      mode: "chat" | "work" | "code",
+      mode: ThreadRoute,
       executionPolicy: ProviderExecutionPolicy,
       strict: boolean,
       threadChoseArtifacts = false,

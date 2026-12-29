@@ -1,12 +1,13 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunParentThreadId,
   decodeProjectId,
   type HiddenProviderModelRef,
-  type OctantMode,
+  type ThreadRoute,
   type PeerCapabilityTarget,
   type ProjectId,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   AGENT_MENTION_MAX_RESPONSE_BYTES,
@@ -16,8 +17,8 @@ import {
 import {
   readThreadsScopeAllowsProject,
   windowAdmitsProject,
-  workAccessOfPosture,
-  workAccessWithin,
+  folderThreadAccessOfPosture,
+  folderThreadAccessWithin,
 } from "@octant/domain";
 import {
   agentMentionModelId,
@@ -32,7 +33,7 @@ import type { RemoteAgentRunDelegationPort } from "./agentRunRemoteDelegation";
 
 interface Source {
   readonly projectId?: ProjectId;
-  readonly ceiling: WorkAccess;
+  readonly ceiling: FolderThreadAccess;
 }
 
 type MentionLinks = Pick<RemoteAgentRunDelegationPort, "mayReachMembers"> & {
@@ -47,10 +48,10 @@ interface AgentMentionDependencies {
   readonly persistence: Pick<PersistenceService, "readProject">;
   readonly readWindowReach: WindowReachReader;
   readonly isPersonDevice: (scope: WindowId) => boolean;
-  readonly modeEnabled: (mode: OctantMode) => boolean;
+  readonly modeEnabled: (mode: ThreadRoute) => boolean;
   readonly parentTools: (
     id: string,
-    mode: OctantMode,
+    mode: ThreadRoute,
   ) =>
     | {
         readonly carriesTools: boolean;
@@ -153,7 +154,7 @@ function sourceFor(
   )
     return undefined;
   let projectId = request.projectId === undefined ? undefined : decodeProjectId(request.projectId);
-  let ceiling: WorkAccess = "plan";
+  let ceiling: FolderThreadAccess = "plan";
   if (request.threadId !== undefined) {
     const parent = deps.admission.authorizeCreation({
       parentThreadId: decodeAgentRunParentThreadId(request.threadId),
@@ -176,8 +177,8 @@ function sourceFor(
         : decodeProjectId(parent.parentRoute.projectId);
     const tools = deps.parentTools(request.threadId, request.mode);
     if (!tools?.carriesTools) return undefined;
-    if (request.mode !== "chat" && !tools.inPlan) {
-      ceiling = workAccessOfPosture(parent.liveAuthority.executionPolicy);
+    if (request.mode !== THREAD_ROUTE.text && !tools.inPlan) {
+      ceiling = folderThreadAccessOfPosture(parent.liveAuthority.executionPolicy);
     }
   } else if (projectId !== undefined && !device) {
     const reach = deps.readWindowReach(windowId);
@@ -263,7 +264,7 @@ export function createAgentMentionSearch(deps: AgentMentionDependencies): AgentM
     const { projects, targets, ceiling } = result.response;
     if (
       ceiling === undefined ||
-      !workAccessWithin(ceiling, source.ceiling) ||
+      !folderThreadAccessWithin(ceiling, source.ceiling) ||
       !projects.some((project) => project.projectId === projectId)
     )
       return undefined;

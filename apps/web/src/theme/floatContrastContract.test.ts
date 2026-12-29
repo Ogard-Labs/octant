@@ -259,16 +259,16 @@ const surface = read("styles/surface.css");
 const code = read("styles/code.css");
 const shell = read("styles/shell.css");
 const settings = read("styles/settings.css");
-const github = read("code/github-repository-picker.css");
+const github = read("checkout/github-repository-picker.css");
 const menuRow = read("ui/shadcn/menu-row.ts");
 const fieldPaint = read("ui/shadcn/field-paint.ts");
 const button = read("ui/shadcn/button.tsx");
 const workList = read("styles/work-list.css");
-const pullRequests = read("code/pull-request-page.css");
+const pullRequests = read("checkout/pull-request-page.css");
 const environment = read("styles/environment.css");
 const bootstrap = read("styles/repository-bootstrap-dialog.css");
-const chat = read("styles/chat.css");
-const mention = read("chat/thread-mention-option.css");
+const chat = read("styles/conversation.css");
+const mention = read("folderless/thread-mention-option.css");
 const LISTBOX_LIT = '[data-slot="listbox-option"]:is(:hover, [data-active="true"])';
 
 const META = /var\(--(octant-text-muted|oct-meta|muted-foreground)\)/;
@@ -683,6 +683,26 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
         const row = view.child(declarations(table, `.surface-table__row${state}`));
         expect(
           score(row.child(meta), [row], ground),
+          `${preset.id} ${state}`,
+        ).toBeGreaterThanOrEqual(TEXT);
+      }
+    }
+  });
+
+  it("keeps the word of a sidebar row's action readable on every lit row in every preset", () => {
+    const action = declarations(shell, ".sidebar-navigation__thread-action--inline");
+    for (const preset of THEME_PRESETS) {
+      if (!preset.supportedModes.includes(scheme)) continue;
+      const view = root(scheme, preset.id);
+      const ground = parseColor(view.get("--octant-sidebar"));
+      for (const state of [
+        ':is(:hover, [aria-expanded="true"])',
+        '[data-selected="true"]',
+        '[aria-current="page"]',
+      ]) {
+        const row = view.child(declarations(shell, `.sidebar-navigation__thread${state}`));
+        expect(
+          score(row.child(action), [row], ground),
           `${preset.id} ${state}`,
         ).toBeGreaterThanOrEqual(TEXT);
       }

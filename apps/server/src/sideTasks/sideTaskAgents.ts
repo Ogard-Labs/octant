@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAgentRunId,
   decodeAgentRunParentThreadId,
@@ -6,7 +7,7 @@ import {
   type AgentRunId,
   type AgentRunLifecycleStatus,
   type AgentRunResultDeliveryOutcome,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
 } from "@octant/contracts";
 import {
@@ -32,7 +33,7 @@ interface SideTaskThreadStanding {
   readonly projectId?: ProjectId | undefined;
   /**
    * Whether the thread's own agent could put the outside-content question to
-   * its person at the thread's level. A Work or Code thread in Plan asks
+   * its person at the thread's level. A folder or checkout thread in Plan asks
    * nobody, so a yes on the card would start what that agent could not.
    */
   readonly personAnswersOutsideContent: boolean;
@@ -53,7 +54,7 @@ export interface SideTaskAgentPorts {
   readonly gatesFor: (scope: {
     readonly windowId: string;
     readonly parentThreadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly askOutsideContent?: (question: string, signal?: AbortSignal) => Promise<boolean>;
   }) => AgentRunDelegationGates;
@@ -167,11 +168,11 @@ function threadStanding(
       parent.parentRoute.projectId === undefined
         ? undefined
         : decodeProjectId(parent.parentRoute.projectId),
-    // A Chat thread's grant is fixed at Plan and its turns still ask their
-    // person. A Work or Code thread in Plan has no ask, so its agent is
+    // A text thread's grant is fixed at Plan and its turns still ask their
+    // person. A folder or checkout thread in Plan has no ask, so its agent is
     // refused there and a click is too.
     personAnswersOutsideContent:
-      parent.parentMode === "chat" || parent.liveAuthority.executionPolicy !== "plan",
+      parent.parentMode === THREAD_ROUTE.text || parent.liveAuthority.executionPolicy !== "plan",
   };
 }
 

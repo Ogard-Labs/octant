@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -38,6 +39,7 @@ import {
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
 import { browserSurfaceReachNote, browserSurfaceStatusNote } from "./threadSurfacePresentation";
+import { BrowserDownloads } from "./BrowserDownloads";
 import { BrowserSavedLoginSheet } from "./BrowserSavedLoginSheet";
 import { BrowserRecordingPlayer } from "./BrowserRecordingPlayer";
 import { t, tShared } from "../language/translate";
@@ -47,6 +49,10 @@ export interface BrowserSurfacePanelProps {
   readonly threadId: string;
   readonly mode: MobileInboxMode;
   readonly reach: RemoteThreadSurfaceReach;
+  readonly downloadScope?:
+    | { readonly mode: typeof THREAD_ROUTE.checkout; readonly checkoutId: string }
+    | { readonly mode: typeof THREAD_ROUTE.folder; readonly projectId: string }
+    | undefined;
   /** Person-paired devices can hold a live Browser page via touch and keyboard input. */
   readonly actsAsHostPerson?: boolean;
   /**
@@ -87,6 +93,12 @@ export function pairedControlEndedMessage(reason: PairedBrowserEndReason): strin
 
 export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const { colors } = useTheme();
+  const downloadScope =
+    props.actsAsHostPerson &&
+    props.reach === "interactive" &&
+    props.mode === props.downloadScope?.mode
+      ? { ...props.downloadScope, threadId: props.threadId }
+      : undefined;
   const [view, setView] = useState<MobileBrowserSurfaceView | undefined>();
   const [busy, setBusy] = useState(false);
   // A take-over waits for the agent's running step before the page is held.
@@ -104,7 +116,11 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const [typedText, setTypedText] = useState("");
   const [savedLoginOpen, setSavedLoginOpen] = useState(false);
   const [captures, setCaptures] = useState<ReadonlyArray<BrowserCapture>>([]);
-  const [downloads, setDownloads] = useState<ReadonlyArray<MobileBrowserDownloadEntry>>([]);
+  const [downloads, setDownloads] = useState<{
+    readonly threadId: string;
+    readonly transport: MobileRemoteTransport;
+    readonly items: ReadonlyArray<MobileBrowserDownloadEntry>;
+  }>();
   const [activeMedia, setActiveMedia] = useState<{
     readonly captureId: string;
     readonly mediaType: string;
@@ -151,7 +167,11 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           loadMobileBrowserDownloads(props.transport, props.threadId),
         ]).then(([nextCaptures, nextDownloads]) => {
           setCaptures(nextCaptures);
-          setDownloads(nextDownloads);
+          setDownloads({
+            transport: props.transport,
+            threadId: props.threadId,
+            items: nextDownloads.filter((entry) => String(entry.threadId) === props.threadId),
+          });
         });
       }
     } catch (cause) {
@@ -292,7 +312,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   const watching =
     props.compact === undefined &&
     props.actsAsHostPerson === true &&
-    props.mode !== "chat" &&
+    props.mode !== THREAD_ROUTE.text &&
     view?.presentation === "headless" &&
     view.status === "showing" &&
     pairedLease === undefined &&
@@ -507,7 +527,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
   // Login permission belongs to a Work or Code task's page in the desktop's
   // own Browser: the host has no brokered fill on a headless page.
   const savedLoginMode =
-    props.mode === "chat" || view?.presentation === "headless" ? undefined : props.mode;
+    props.mode === THREAD_ROUTE.text || view?.presentation === "headless" ? undefined : props.mode;
   const canHold =
     props.actsAsHostPerson === true &&
     props.compact === undefined &&
@@ -885,37 +905,16 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           })}
         </View>
       ) : null}
-      {downloads.length > 0 ? (
-        <View style={{ gap: mobileSpacing.xs }} testID="mobile-browser-surface-downloads">
-          <Text
-            style={[mobileTypography.caption, { color: colors.textSecondary, fontWeight: "600" }]}
-          >{t`Downloads (${String(downloads.length)})`}</Text>
-          {downloads.slice(0, 8).map((entry, index) => (
-            <View
-              key={`${entry.origin}-${String(index)}`}
-              style={{
-                paddingHorizontal: mobileSpacing.sm,
-                paddingVertical: mobileSpacing.xs,
-                borderRadius: radii.sm,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: colors.hairline,
-                backgroundColor: colors.surface,
-              }}
-            >
-              <Text
-                numberOfLines={1}
-                style={[mobileTypography.caption, { color: colors.textPrimary }]}
-              >
-                {entry.kind === "saved" ? entry.path : entry.name}
-              </Text>
-              <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-                {entry.kind === "saved"
-                  ? t`${String(Math.max(1, Math.round(entry.sizeBytes / 1024)))} KB · ${entry.mediaType}`
-                  : t`Blocked (${entry.reason})`}
-              </Text>
-            </View>
-          ))}
-        </View>
+      {!appHidden &&
+      props.reach !== "unavailable" &&
+      downloads?.transport === props.transport &&
+      downloads.threadId === props.threadId ? (
+        <BrowserDownloads
+          key={JSON.stringify([props.transport.hostId, props.threadId, downloadScope])}
+          downloads={downloads.items}
+          transport={props.transport}
+          scope={downloadScope}
+        />
       ) : null}
       <Pressable onPress={() => void refresh()} testID="mobile-browser-surface-refresh">
         <Text style={styles.refresh}>{t("Refresh")}</Text>

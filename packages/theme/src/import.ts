@@ -185,7 +185,7 @@ const OCTANT_THEME_FORMAT = "octant-theme";
 const OCTANT_THEME_VERSION = 1;
 
 export function serializeOctantTheme(settings: ThemeSettings): string {
-  const validated = withoutPreviousGround(decodeThemeSettings(settings));
+  const validated = withoutRememberedGrounds(decodeThemeSettings(settings));
   return JSON.stringify(
     { format: OCTANT_THEME_FORMAT, version: OCTANT_THEME_VERSION, settings: validated },
     null,
@@ -194,13 +194,15 @@ export function serializeOctantTheme(settings: ThemeSettings): string {
 }
 
 /**
- * A theme file says what the window shows. What a plain page replaced is a
- * memory of these settings: in a file it would name a photo nobody is shown, and
- * an Octant from before it was kept would refuse the whole theme.
+ * A theme file says what the window shows. The grounds a person has left, and
+ * the one a plain page replaced, are a memory of these settings: in a file they
+ * would name a photo nobody is shown, and an Octant from before they were kept
+ * would refuse the whole theme.
  */
-function withoutPreviousGround(settings: ThemeSettings): ThemeSettings {
-  if (settings.appBackground.kind !== "none") return settings;
-  const { previous: _previous, ...plain } = settings.appBackground;
+function withoutRememberedGrounds(settings: ThemeSettings): ThemeSettings {
+  const { remembered: _remembered, ...ground } = settings.appBackground;
+  if (ground.kind !== "none") return { ...settings, appBackground: ground };
+  const { previous: _previous, ...plain } = ground;
   return { ...settings, appBackground: plain };
 }
 

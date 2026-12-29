@@ -9,7 +9,7 @@ import {
   Plus,
   Search,
 } from "../ui/icons";
-import { pullRequestStateMark, type PullRequestStateKind } from "../code/pullRequestState";
+import { pullRequestStateMark, type PullRequestStateKind } from "../checkout/pullRequestState";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import {

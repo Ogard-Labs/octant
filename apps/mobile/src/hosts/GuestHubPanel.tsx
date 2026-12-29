@@ -23,12 +23,14 @@ import {
 } from "./hubGuestFlow";
 import type { PhoneUnlockKey, UnlockKeyIdentity } from "./ownerUnlockKey";
 import { t, tShared } from "../language/translate";
+import { messageTime } from "../ui/turnTime";
 
 const POLL_MS = 3_000;
 
 // Defined here because the shared copy file is owned elsewhere in this change.
 const GUEST_JOIN_REFUSAL: Readonly<Record<GuestJoinRefusal, string>> = {
   "refused-code": t("That code was refused."),
+  "invitation-expired": t("This invitation expired. Get a new code on the hub."),
   "hub-declined": t("The hub declined this phone."),
   "hub-refused-join": t("The hub refused this phone."),
   "hub-answer-invalid": t("The hub's answer did not check out, so nothing was saved."),
@@ -45,6 +47,7 @@ type GuestPhase =
       readonly kind: "comparing";
       readonly hubName: string;
       readonly comparisonCode: string;
+      readonly expiresAt: string;
       readonly finish: () => ReturnType<Parameters<typeof finishGuestJoin>[0]["finish"]>;
       readonly attempt: AbortController;
       readonly unlock?: UnlockKeyIdentity;
@@ -55,7 +58,7 @@ type GuestPhase =
       readonly state: GuestHubState;
       readonly unlock?: UnlockKeyIdentity;
     }
-  | { readonly kind: "failed"; readonly message: string };
+  | { readonly kind: "failed"; readonly message: string; readonly expired?: boolean };
 
 export interface GuestHubPanelProps {
   readonly registry: MobileHostRegistry;
@@ -203,6 +206,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         kind: "comparing",
         hubName: started.hubName,
         comparisonCode: started.comparisonCode,
+        expiresAt: started.expiresAt,
         finish: started.finish,
         attempt,
         ...(unlock === undefined ? {} : { unlock }),
@@ -237,7 +241,9 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           return;
         }
         if (outcome.status === "refused") {
-          setPhase({ kind: "failed", message: GUEST_JOIN_REFUSAL[outcome.kind] });
+          const expired = outcome.kind === "invitation-expired";
+          if (expired) setCode("");
+          setPhase({ kind: "failed", message: GUEST_JOIN_REFUSAL[outcome.kind], expired });
           return;
         }
         setPhase({
@@ -334,6 +340,15 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
       {phase.kind === "comparing" ? (
         <View style={styles.box} testID="mobile-guest-hub-comparing">
           <Text style={styles.boxTitle}>{t("Approve on the hub")}</Text>
+          <Text style={styles.body}>
+            {[
+              deviceLabel,
+              phase.unlock === undefined
+                ? t("Guest access requested")
+                : t("Owner access requested"),
+              t`Invitation expires ${messageTime(phase.expiresAt, new Date())}`,
+            ].join(" · ")}
+          </Text>
           <Text
             style={styles.body}
           >{t`Comparison code ${phase.comparisonCode} · ${phase.hubName}. Approve only if the hub shows the same code.`}</Text>
@@ -389,7 +404,9 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
             style={styles.button}
             testID="mobile-guest-hub-retry"
           >
-            <Text style={styles.buttonLabel}>{t("Try again")}</Text>
+            <Text style={styles.buttonLabel}>
+              {phase.expired ? t("Use a new code") : t("Try again")}
+            </Text>
           </Pressable>
         </View>
       ) : null}

@@ -1,3 +1,4 @@
+import { THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 /*
  * The mock computer's Git for committing, pushing and switching branch from
  * the phone: one small checkout per sample thread that remembers what was
@@ -172,7 +173,7 @@ export function createMockCodeCommit(input: {
     }
     if (path === "/api/code/operation-approvals/confirmations")
       return { approvalId: globalThis.crypto.randomUUID() };
-    if (path !== "/api/code/commands") return undefined;
+    if (path !== THREAD_COMMAND_PATH.checkout) return undefined;
     const command = JSON.parse(body) as MockGitCommand;
     if (command.kind === "list-code-worktree-refs") {
       const held = new Set([...checkouts.values()].map(({ branch }) => branch));

@@ -1,19 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { decodePreviewHostId } from "@octant/contracts/previews";
-import { WorkFilePreviewRefs } from "../work/workFilePreviewRefs";
+import { WorkFilePreviewRefs } from "../folder/workFilePreviewRefs";
 import { expect, it } from "vitest";
 import {
   decodeProject,
   decodeWorkArtifactMutationFrame,
-  type WorkProject,
+  type FolderProject,
 } from "@octant/contracts";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
-import { WorkArtifactProjection } from "../work/workArtifactProjection";
+import { WorkArtifactProjection } from "../folder/workArtifactProjection";
 import { workArtifactPreviewSource } from "./workFiles";
 
 const now = "2026-11-06T12:00:00.000Z";
 const actor = { kind: "local-user", actorId: "11111111-1111-4111-8111-111111111111" };
-function project(extraRevision: number | null = 1, bindingRevision = 1): WorkProject {
+function project(extraRevision: number | null = 1, bindingRevision = 1): FolderProject {
   const root = bindingRevision === 1 ? "/work" : "/relocated";
   const value = decodeProject({
     id: "22222222-2222-4222-8222-222222222222",
@@ -132,7 +132,7 @@ it("binds ordinary Work files to the listed folder addition and the complete tar
     hostId: decodePreviewHostId(actor.actorId),
     uuid: randomUUID,
   });
-  const mint = (p: WorkProject, path: string) => ({
+  const mint = (p: FolderProject, path: string) => ({
     ...refs.mint(p.id, path, p),
     kind: "file" as const,
     projectId: p.id,

@@ -50,9 +50,25 @@ describe("file input status and person review", () => {
         refresh={() => undefined}
       />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent("Arming");
-    expect(screen.queryByRole("button", { name: "Review and re-arm" })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Noting what is there");
+    expect(
+      screen.queryByRole("button", { name: "Review and turn on again" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Check input status" })).toBeEnabled();
+  });
+  it("says that a resumed automation's folder still cannot be read", () => {
+    render(
+      <AutomationFileSourceStatus
+        automation={definition}
+        source={{ ...held, phase: "arming", reason: "source-limit", heldFiles: [] }}
+        execute={async () => ({ kind: "automation-resumed", automation: definition })}
+        refresh={() => undefined}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Input unavailable");
+    expect(screen.getByRole("region", { name: "File input" })).toHaveTextContent(
+      "Choose a smaller folder or narrower filters",
+    );
   });
   it("raises or clears the routine's activity history with the exact version it shows", async () => {
     const execute = vi.fn<AutomationCenterController["execute"]>(async () => ({
@@ -96,6 +112,78 @@ describe("file input status and person review", () => {
       "Activity history cleared.",
     );
   });
+  it("says a paused automation is paused, and offers the review of what waits once it is on", () => {
+    const page = (automation: typeof definition, source: AutomationFileSourceSummary) => (
+      <AutomationFileSourceStatus
+        automation={automation}
+        source={source}
+        execute={async () => ({ kind: "automation-resumed", automation: definition })}
+        refresh={() => undefined}
+      />
+    );
+    const paused = { ...definition, lifecycle: "paused" as const };
+    const view = render(
+      page(paused, { ...held, phase: "paused", reason: "input-changed-while-running" }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Paused");
+    expect(view.container).not.toHaveTextContent("your review");
+    expect(
+      screen.queryByRole("button", { name: "Review and turn on again" }),
+    ).not.toBeInTheDocument();
+    expect(view.container).toHaveTextContent(
+      "Octant looks at the folder again when you resume the automation.",
+    );
+    // Work that went on when it was paused is nothing to finish now.
+    view.rerender(page(paused, { ...held, phase: "paused", reason: "known-activity" }));
+    expect(view.container).not.toHaveTextContent("Finish or stop the Project's work");
+    view.rerender(page(definition, { ...held, reason: "input-changed-while-running" }));
+    expect(screen.getByRole("status")).toHaveTextContent("Input held for review");
+    expect(screen.getByRole("button", { name: "Review and turn on again" })).toBeEnabled();
+    // Work that still goes on once it is on does have to finish.
+    view.rerender(page(definition, { ...held, reason: "known-activity" }));
+    expect(view.container).toHaveTextContent(
+      "Finish or stop the Project's work and its cleanup, then check this input again. A thread may still be writing after its first answer.",
+    );
+    expect(view.container).toHaveTextContent(
+      "The first check only notes what is there and starts nothing. Files that change while the automation or its Project is busy are held for review.",
+    );
+  });
+  it.each([
+    [
+      "with runs left",
+      { phase: "watching" as const, heldDigest: undefined },
+      "It then watches again after one quiet check, and files that came meanwhile wait for your review.",
+    ],
+    ["with held files", { phase: "held" as const }, "It still waits for your review."],
+    [
+      "with an edit behind a full history",
+      { phase: "needs-rearm" as const, reason: "activity-history-limit" as const },
+      "It still waits for your review.",
+    ],
+    [
+      "out of runs",
+      {
+        phase: "needs-rearm" as const,
+        reason: "automatic-start-limit" as const,
+        remainingStarts: 0,
+        heldDigest: undefined,
+      },
+      "It still waits for your review.",
+    ],
+  ])("says what a cleared history leads to %s", (_state, change, words) => {
+    render(
+      <AutomationFileSourceStatus
+        automation={definition}
+        source={{ ...held, heldFiles: [], ...change } as AutomationFileSourceSummary}
+        execute={async () => ({ kind: "automation-resumed", automation: definition })}
+        refresh={() => undefined}
+      />,
+    );
+    const notes = screen.getByRole("region", { name: "Activity history" });
+    expect(notes).toHaveTextContent("Clear only once");
+    expect(notes).toHaveTextContent(words);
+    if (!words.startsWith("It then watches")) expect(notes).not.toHaveTextContent("then watches");
+  });
   it("shows the held names and finite allowance before an exact explicit choice, with keyboard close", async () => {
     const execute = vi.fn<AutomationCenterController["execute"]>(async () => ({
       kind: "automation-resumed",
@@ -109,16 +197,22 @@ describe("file input status and person review", () => {
         refresh={() => undefined}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Review and re-arm" }));
+    await userEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
     const dialog = screen.getByRole("dialog", { name: "Review file input" });
     expect(dialog).toHaveTextContent("invoice.txt");
-    expect(dialog).toHaveTextContent("new allowance of 8 automatic runs");
+    expect(dialog).toHaveTextContent("1 changed file that still exists:");
+    expect(dialog).toHaveTextContent(
+      "These changes may come from outside or from the automation itself. Octant cannot tell which program wrote them.",
+    );
+    expect(dialog).toHaveTextContent(
+      "Run once starts one new thread with these settings. Skip only notes what is there now and starts nothing. Either way its count of runs starts again, up to 8.",
+    );
     await waitFor(() => expect(screen.getByRole("button", { name: "Close review" })).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(execute).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Review and re-arm" }));
-    await userEvent.click(screen.getByRole("button", { name: "Skip these changes and re-arm" }));
+    await userEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Skip these changes and turn on" }));
     expect(execute).toHaveBeenCalledWith(
       {
         kind: "rearm-file-automation",
@@ -129,7 +223,14 @@ describe("file input status and person review", () => {
         batchDigest: held.reviewDigest,
         disposition: "skip",
       },
-      "Input skipped and automation re-armed.",
+      "The files were skipped and the automation is on again.",
+    );
+    // That one run may have been its last, so the notice does not call it on.
+    await userEvent.click(await screen.findByRole("button", { name: "Review and turn on again" }));
+    await userEvent.click(screen.getByRole("button", { name: "Run once and turn on" }));
+    expect(execute).toHaveBeenLastCalledWith(
+      expect.objectContaining({ disposition: "run-once" }),
+      "The files started one run.",
     );
   });
   it("does not reuse a displayed choice after the host observation changes", async () => {
@@ -146,7 +247,7 @@ describe("file input status and person review", () => {
         refresh={refresh}
       />,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Review and re-arm" }));
+    await userEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
     view.rerender(
       <AutomationFileSourceStatus
         automation={definition}
@@ -156,7 +257,7 @@ describe("file input status and person review", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("input review changed");
-    expect(screen.queryByRole("button", { name: "Run once and re-arm" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run once and turn on" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Refresh details and history" }));
     expect(refresh).toHaveBeenCalledOnce();
     expect(execute).not.toHaveBeenCalled();
@@ -209,10 +310,10 @@ describe("file input status and person review", () => {
       );
     }
     render(<ActualControl />);
-    await userEvent.click(await screen.findByRole("button", { name: "Review and re-arm" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Review and turn on again" }));
     vi.useFakeTimers();
-    fireEvent.click(screen.getByRole("button", { name: "Skip these changes and re-arm" }));
-    expect(screen.getByRole("button", { name: "Run once and re-arm" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Skip these changes and turn on" }));
+    expect(screen.getByRole("button", { name: "Run once and turn on" })).toBeDisabled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_001);
     });
@@ -221,10 +322,10 @@ describe("file input status and person review", () => {
     expect(screen.getByRole("button", { name: "Refresh details and history" })).toBeEnabled();
     expect(mutations).toBe(1);
     fireEvent.click(screen.getByRole("button", { name: "Close review" }));
-    fireEvent.click(screen.getByRole("button", { name: "Review and re-arm" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
     expect(screen.getByRole("button", { name: "Refresh details and history" })).toBeEnabled();
     expect(
-      screen.queryByRole("button", { name: "Skip these changes and re-arm" }),
+      screen.queryByRole("button", { name: "Skip these changes and turn on" }),
     ).not.toBeInTheDocument();
     expect(mutations).toBe(1);
     await act(async () => {

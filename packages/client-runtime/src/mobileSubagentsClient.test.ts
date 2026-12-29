@@ -48,7 +48,7 @@ const observed = {
   modelId: "claude-sonnet",
   task: "Search the codebase for callers",
   lifecycleStatus: "running",
-  latestSummary: "Reading apps/server/src/codeRoutes.ts",
+  latestSummary: "Reading apps/server/src/checkoutThreadRoutes.ts",
   firstObservedAt: at,
   updatedAt: later,
   historyStatus: "partial",
@@ -106,7 +106,7 @@ describe("a thread's subagents on the phone", () => {
           status: "running",
           providerInstanceId: provider,
           modelId: "claude-sonnet",
-          latest: "Reading apps/server/src/codeRoutes.ts",
+          latest: "Reading apps/server/src/checkoutThreadRoutes.ts",
           startedAt: at,
           updatedAt: later,
           stoppable: true,
@@ -192,7 +192,7 @@ describe("a thread's subagents on the phone", () => {
       }),
     ).toEqual({
       status: "refused",
-      message: "This subagent changed since the phone read it. Try again.",
+      message: "This agent changed since the phone read it. Try again.",
     });
     expect(
       await steerMobileSubagent({
@@ -209,7 +209,7 @@ describe("a thread's subagents on the phone", () => {
         subagent: { id: "obs-2", origin: "provider-started" },
         message: "Hold on.",
       }),
-    ).toEqual({ status: "refused", message: "This subagent already finished." });
+    ).toEqual({ status: "refused", message: "This agent already finished." });
     expect(sent.map(({ path, body }) => ({ path, body }))[0]).toEqual({
       path: "/api/agent-runs/steer",
       body: { runId, expectedVersion: 4, message: "Use pnpm." },
@@ -272,7 +272,7 @@ describe("a thread's subagents on the phone", () => {
         threadId,
         subagent: { id: "obs-1", origin: "provider-started" },
       }),
-    ).toEqual({ status: "refused", message: "This subagent already finished." });
+    ).toEqual({ status: "refused", message: "This agent already finished." });
     expect(sent.map(({ path, body }) => ({ path, body }))).toEqual([
       { path: "/api/agent-runs/cancel", body: { runId, scope: "self" } },
       {

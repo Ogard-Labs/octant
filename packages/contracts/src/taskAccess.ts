@@ -13,7 +13,8 @@ import {
 const label = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256));
 export const TaskAccessSubject = ContextSubjectRef.check(
   Schema.makeFilter(
-    (subject) => subject.aggregateType === "code-thread" || subject.aggregateType === "work-thread",
+    (subject) =>
+      subject.aggregateType === "thread.checkout" || subject.aggregateType === "thread.folder",
   ),
 );
 

@@ -192,7 +192,7 @@ export function ObservedChildDetail(props: {
   const child = props.child;
   const usage = observedChildUsageLine(child.usage);
   return (
-    <section aria-label="Observed child" className="agent-run-detail">
+    <section aria-label="Observed agent" className="agent-run-detail">
       <div className="agent-run-detail__nav">
         <OctantButton onClick={props.onBack} size="xs" variant="ghost">
           <ArrowLeft aria-hidden="true" size={16} />
@@ -200,7 +200,7 @@ export function ObservedChildDetail(props: {
         </OctantButton>
       </div>
       <header className="agent-run-detail__header">
-        <h2 className="agent-run-detail__title">{child.task ?? `Child ${child.childAgentId}`}</h2>
+        <h2 className="agent-run-detail__title">{child.task ?? `Agent ${child.childAgentId}`}</h2>
         <p className="agent-run-detail__status">
           <SubagentStatusIcon lifecycleStatus={child.lifecycleStatus} />
           {subagentStatusWord(child.lifecycleStatus)}
@@ -222,9 +222,9 @@ export function ObservedChildDetail(props: {
         <p className="agent-run-detail__fact">
           {usage === undefined ? "Usage not reported" : `Usage: ${usage}`}
         </p>
-        <p className="agent-run-detail__fact">Child: {child.childAgentId}</p>
+        <p className="agent-run-detail__fact">Agent: {child.childAgentId}</p>
         {child.parentChildAgentId === undefined ? null : (
-          <p className="agent-run-detail__fact">Parent child: {child.parentChildAgentId}</p>
+          <p className="agent-run-detail__fact">Started by agent: {child.parentChildAgentId}</p>
         )}
         <p className="agent-run-detail__fact">
           First observed: {child.firstObservedAt} · Updated: {child.updatedAt}
@@ -244,7 +244,7 @@ export function ObservedChildDetail(props: {
         )}
         <p className="agent-run-detail__note">
           {child.historyStatus === "conflicted"
-            ? "Conflicting observations; the child's current state is unknown."
+            ? "Conflicting reports; this agent's current state is unknown."
             : child.historyStatus === "truncated"
               ? "Observation history is truncated."
               : "Only reported activity is shown. History is incomplete."}

@@ -6,7 +6,8 @@ import {
   PositiveInt,
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./checkoutThreads";
 import {
   DEVICE_HOLD_MAX_MS,
   DeviceFoldDegrees,
@@ -337,7 +338,7 @@ export const AppleBuildRequest = Schema.Struct({
   actionId: ToolActionId,
   correlationId: CorrelationId,
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   kind: AppleBuildActionKind,
   platform: ApplePlatform,
@@ -382,7 +383,7 @@ export const AppleSimulatorRequest = Schema.Struct({
   actionId: ToolActionId,
   correlationId: CorrelationId,
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   kind: AppleSimulatorActionKind,
   simulatorId: AppleSimulatorId,
@@ -529,7 +530,7 @@ export const AppleDiscoveryRequest = Schema.Struct({
   actionId: ToolActionId,
   correlationId: CorrelationId,
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   projectPath: AppleProjectPathInput,
 });

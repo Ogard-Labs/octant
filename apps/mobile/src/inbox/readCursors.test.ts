@@ -184,4 +184,36 @@ describe("pruning what this phone has read", () => {
     const pruned = pruneReadCursors(marked, new Map([["studio:code", new Set<string>()]]));
     expect(isUnread(pruned, row("a", 4))).toBe(false);
   });
+
+  it("does not mark a coordinator unread for a routine background exchange alone", () => {
+    const cursors = seedRead(NO_READ_CURSORS, [row("coord", 4)]);
+    const routineRow = { ...row("coord", 5), routineBackgroundOnly: true as const };
+    expect(isUnread(cursors, routineRow)).toBe(false);
+    // An explicit unread mark still wins over routineBackgroundOnly.
+    const explicit = markUnread(cursors, routineRow);
+    expect(isUnread(explicit, routineRow)).toBe(true);
+  });
+
+  it("preserves an unread non-routine reply when a routine background turn finishes afterward", () => {
+    const cursors = seedRead(NO_READ_CURSORS, [row("coord", 4)]);
+    // A user-initiated reply landed at seq 5, then a routine background turn finished at seq 6.
+    const afterRoutine = {
+      ...row("coord", 6),
+      routineBackgroundOnly: true as const,
+      notableLastSequence: 5,
+    };
+    // Read cursor is still 4: the earlier unread reply at seq 5 stays unread.
+    expect(isUnread(cursors, afterRoutine)).toBe(true);
+    // Once read through seq 5 (e.g. from the host or this phone), the later routine turn at seq 6 stays read.
+    expect(
+      isUnread(cursors, {
+        ...row("coord", 6, "studio", { readThrough: 5 }),
+        routineBackgroundOnly: true as const,
+        notableLastSequence: 5,
+      }),
+    ).toBe(false);
+    // Opening the thread marks it read through seq 6.
+    const opened = markRead(cursors, afterRoutine);
+    expect(isUnread(opened, afterRoutine)).toBe(false);
+  });
 });

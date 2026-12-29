@@ -381,6 +381,27 @@ describe("WorkflowReauthorizeSheet", () => {
     });
   });
 
+  it("says that a disabled workflow's run goes on once it is reauthorized", () => {
+    render(
+      <WorkflowReauthorizeSheet
+        open
+        onClose={vi.fn()}
+        onReauthorize={vi.fn(async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }))}
+        read={{
+          status: "ready",
+          value: { ...workflowRevisionFixture(), definitionActive: false },
+        }}
+      />,
+    );
+    // The host lifts the hold for this run alone, so nobody has to enable the workflow first.
+    expect(
+      screen.getByText(
+        "The workflow is disabled and starts no new runs. Reauthorizing lets this one run go on.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/until it is enabled/)).toBeNull();
+  });
+
   it("says which hard refusal stopped a reauthorize", async () => {
     const user = userEvent.setup();
     render(

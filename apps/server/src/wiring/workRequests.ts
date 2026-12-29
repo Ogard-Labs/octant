@@ -1,45 +1,49 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { readAgentThread } from "../threadReadAuthority";
 import { decisionKeyFor } from "../turnDecisions/decisionHistory";
-import { ChatDecisionSuggestions } from "../turnDecisions/chatDecisionSuggestions";
+import { FolderlessDecisionSuggestions } from "../turnDecisions/folderlessDecisionSuggestions";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { randomUUID } from "node:crypto";
 import {
   decodeAgentRunParentThreadId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProjectId,
   decodeWindowId,
-  decodeWorkThreadId,
   type WindowId,
   type AgentRun,
   type AgentRunId,
   type PendingRequest,
   type ProjectSummary,
   type ServiceOffer,
-  type WorkThread,
-  type WorkThreadId,
+  type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import type { ClientPrincipal } from "../clientPrincipal";
 import { createWorkOverviewRouteHandler } from "../workOverviewRoutes";
 import { createDesignSystemRouteHandler } from "../designSystemRoutes";
 import { DesignSystemFiles } from "../designSystems/designSystemFiles";
-import { joinWorkThreadBoardPullRequests } from "../code/threadBoardPullRequestJoin";
+import { joinFolderBoardPullRequests } from "../checkout/threadBoardPullRequestJoin";
 import {
   composeWorkBoardEvidence,
   type WorkBoardRuntimeActivity,
-  type WorkBoardThread,
-  WorkThreadBoardService,
-} from "../work/workThreadBoardService";
-import { WorkPromotionApplicationService } from "../work/workPromotionApplicationService";
-import { createWorkPromotionCodeThreadPort } from "../work/workPromotionCodeThreadPort";
-import { WorkPromotionEventStore } from "../work/workPromotionEventStore";
-import { createWorkPromotionProjectPort } from "../work/workPromotionProjectPort";
-import { WorkPromotionProjection } from "../work/workPromotionProjection";
-import { WorkPromotionService } from "../work/workPromotionService";
+  type FolderBoardThread,
+  FolderBoardService,
+} from "../folder/folderBoardService";
+import { WorkPromotionApplicationService } from "../folder/workPromotionApplicationService";
+import { createFolderPromotionCheckoutThreadPort } from "../folder/folderPromotionCheckoutThreadPort";
+import { WorkPromotionEventStore } from "../folder/workPromotionEventStore";
+import { createWorkPromotionProjectPort } from "../folder/workPromotionProjectPort";
+import { WorkPromotionProjection } from "../folder/workPromotionProjection";
+import { WorkPromotionService } from "../folder/workPromotionService";
 import { createWorkPromotionRouteHandler } from "../workPromotionRoutes";
-import { WorkRequestApplicationService } from "../work/workRequestApplicationService";
+import { WorkRequestApplicationService } from "../folder/workRequestApplicationService";
 import { createWorkRequestRouteHandler } from "../workRequestRoutes";
 import { createActiveWorkRouteHandler } from "../activeWork/activeWorkRoutes";
-import { activeWorkProject, chatActiveWork, workActiveWork } from "../activeWork/activeWorkRow";
+import {
+  activeWorkProject,
+  folderlessActiveWork,
+  workActiveWork,
+} from "../activeWork/activeWorkRow";
 import { ActiveWorkService } from "../activeWork/activeWorkService";
 import { createFleetActivityRouteHandler } from "../fleetActivityRoutes";
 import { createThreadListRouteHandler } from "../threadListRoutes";
@@ -60,19 +64,25 @@ import { waitingAsksFrom, type WaitingAskThread } from "../waitingAsks";
 import type { ContextWiring } from "./context";
 import type { BrowserWiring } from "./browser";
 import { createThreadSearchRouteHandler } from "../threadSearchRoutes";
-import { createWorkThreadRouteHandler } from "../workThreadRoutes";
+import { createFolderThreadRouteHandler } from "../folderThreadRoutes";
 import { createSidebarBackgroundRouteHandler } from "../theme/sidebarBackgroundRoutes";
 import { SidebarBackgroundStore } from "../theme/backgroundStore";
 import {
   listChildPendingRequests,
   windowMayListChildThread,
 } from "../agentRun/childPendingRequests";
-import { listWorkFolderTopLevel } from "../work/workProjectStatusReader";
+import { listWorkFolderTopLevel } from "../folder/workProjectStatusReader";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import { listWorkTurnDecisions, workTurnDecision } from "../turnDecisions/workTurnDecisions";
+import { listFolderTurnDecisions, folderTurnDecision } from "../turnDecisions/folderTurnDecisions";
 import { DecisionReviews, type DecisionReviewDependencies } from "../turnDecisions/decisionReviews";
 import { replyBeforeTurnDecision } from "@octant/domain/turn-decision-policy";
-import { defaultShellSettings, workProjectKeepsStatusFile } from "@octant/domain";
+import {
+  defaultShellSettings,
+  hasThreadCheckout,
+  hasThreadFolder,
+  threadRoute,
+  workProjectKeepsStatusFile,
+} from "@octant/domain";
 import {
   authorizeAgentRunCancellation,
   authorizeAgentRunParentThread,
@@ -90,10 +100,10 @@ import type { AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 import type { WorkspaceWiring } from "./workspace";
 import type { ProvidersWiring } from "./providers";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { HarnessStateWiring } from "./harnessState";
-import type { ChatWiring } from "./chat";
-import type { WorkWiring } from "./work";
+import type { FolderlessThreadWiring } from "./folderlessThreads";
+import type { FolderThreadWiring } from "./folderThreads";
 import type { ThreadSecretService } from "../threadSecrets/threadSecretService";
 import type { WorkFilesWiring } from "./workFiles";
 
@@ -140,14 +150,14 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
   > &
   Pick<ProvidersWiring, "providerDataDirectory"> &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     | "activeWorkProjects"
-    | "baseRouteCodeService"
+    | "baseRouteCheckoutThreadService"
     | "codeActiveWorkForWindow"
     | "codeOperationRuntime"
-    | "codeTurnDecisions"
+    | "checkoutTurnDecisions"
     | "listCodeWorkerRequests"
-    | "routeCodeService"
+    | "routeCheckoutThreadService"
   > &
   Pick<
     HarnessStateWiring,
@@ -156,14 +166,14 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     | "nativeHarnessQuestions"
     | "nativeHarnessSessions"
   > &
-  Pick<ChatWiring, "chatService"> &
+  Pick<FolderlessThreadWiring, "folderlessThreadService"> &
   Pick<
-    WorkWiring,
-    | "observeWorkThreadRuntime"
+    FolderThreadWiring,
+    | "observeFolderThreadRuntime"
     | "workflowService"
     | "workCoordinatorService"
-    | "workThreadService"
-    | "workThreadServiceWithWorkflows"
+    | "folderThreadService"
+    | "folderThreadServiceWithWorkflows"
   > &
   Pick<WorkFilesWiring, "workResearchProjection"> &
   Pick<ContextWiring, "windowCanOpenThread"> &
@@ -172,8 +182,8 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     FoundationsWiring,
     | "workArtifactProjection"
     | "workCoordinatorProjection"
-    | "workThreadProjection"
-    | "workTurnProjection"
+    | "folderThreadProjection"
+    | "folderTurnProjection"
   >;
 
 export function wireWorkRequests(deps: WorkRequestsDependencies) {
@@ -185,7 +195,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     agentRunPersistence,
     decisionReviewModelPort,
     isProjectPolicyTargetAllowed,
-    baseRouteCodeService,
+    baseRouteCheckoutThreadService,
     browserToolApprovalService,
     extensionToolApprovalService,
     serviceOffers,
@@ -193,10 +203,10 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     projectMemoryAccess,
     routineProposalService,
     activeWorkProjects,
-    chatService,
+    folderlessThreadService,
     codeActiveWorkForWindow,
     codeOperationRuntime,
-    codeTurnDecisions,
+    checkoutTurnDecisions,
     listCodeWorkerRequests,
     gitObservationPort,
     goalService,
@@ -204,11 +214,11 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     nativeHarnessApprovals,
     nativeHarnessQuestions,
     nativeHarnessSessions,
-    observeWorkThreadRuntime,
+    observeFolderThreadRuntime,
     persistence,
     projectService,
     providerDataDirectory,
-    routeCodeService,
+    routeCheckoutThreadService,
     windowAuthorityStore,
     workArtifactProjection,
     workCoordinatorProjection,
@@ -218,10 +228,10 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workProjectStatusReader,
     workRequestService,
     workResearchProjection,
-    workThreadProjection,
-    workThreadService,
-    workThreadServiceWithWorkflows,
-    workTurnProjection,
+    folderThreadProjection,
+    folderThreadService,
+    folderThreadServiceWithWorkflows,
+    folderTurnProjection,
   } = deps;
 
   const workPromotionProjection = new WorkPromotionProjection();
@@ -240,8 +250,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   });
   const workPromotionService = new WorkPromotionService({
     projects: workPromotionProjectPort,
-    codeThreads: createWorkPromotionCodeThreadPort({
-      codeService: routeCodeService,
+    checkoutThreads: createFolderPromotionCheckoutThreadPort({
+      checkoutThreadService: routeCheckoutThreadService,
       clock: () => new Date().toISOString(),
     }),
     projection: workPromotionProjection,
@@ -270,12 +280,13 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workRequestService.interruptProject(project.id);
   });
   projectService.onAccessLimitChanged((project, actor) => {
-    if (project.type === "work") workThreadService.lowerThreadsToProjectLimit(project.id, actor);
+    if (project.type === THREAD_ROUTE.folder)
+      folderThreadService.lowerThreadsToProjectLimit(project.id, actor);
   });
   const workRequestApplication = new WorkRequestApplicationService({
     requests: workRequestService,
     projects: projectService,
-    threads: workThreadService,
+    threads: folderThreadService,
   });
   const workRequestRoutes = createWorkRequestRouteHandler({
     service: workRequestApplication,
@@ -290,7 +301,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   // Whether a window may open a Work or Code parent: the project binding, not
   // the harness session route, which also requires the thread to be the open
   // surface and would hide the row everywhere except the thread already open.
-  const windowMayOpenWorkOrCodeThread = (input: {
+  const windowMayOpenWorkspaceThread = (input: {
     readonly threadId: string;
     readonly windowId: string;
   }) =>
@@ -300,21 +311,14 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           persistence.connection
             .prepare("SELECT 1 FROM thread_purge_tombstone WHERE thread_id = ?")
             .get(threadId) !== undefined,
-        codeThread: (threadId) => {
-          try {
-            return persistence.readCodeThread(decodeCodeThreadId(threadId));
-          } catch {
-            // A Work thread id is not a Code thread id.
-            return undefined;
-          }
-        },
-        workThread: (threadId) => {
-          try {
-            return workThreadProjection.read(decodeWorkThreadId(threadId));
-          } catch {
-            // Neither mode owns this id.
-            return undefined;
-          }
+        thread: (threadId) => {
+          const thread = readAgentThread(persistence, threadId);
+          if (!thread || !hasThreadFolder(thread)) return undefined;
+          return {
+            mode: hasThreadCheckout(thread) ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder,
+            projectId: thread.projectId,
+            lifecycle: thread.lifecycle,
+          };
         },
         workspace: (windowId) => readWindowReach(decodeWindowId(windowId)),
         hasActiveProject: (projectId, mode) => projectService.hasActiveProject(projectId, mode),
@@ -332,7 +336,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     parentThreadTitle: (run: AgentRun) =>
       resolveAgentRunParentThreadTitle({
         persistence,
-        workThreadProjection,
+        folderThreadProjection,
         parentThreadId: run.parentThreadId,
         mode: run.routingReceipt.mode,
       }),
@@ -357,7 +361,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     ...(await listChildPendingRequests(
       {
         ...childRunReads,
-        authorizeThread: windowMayOpenWorkOrCodeThread,
+        authorizeThread: windowMayOpenWorkspaceThread,
       },
       { kind: "local-window", windowId: String(windowId) },
     )),
@@ -366,11 +370,11 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         approvals: nativeHarnessApprovals,
         sessions: nativeHarnessSessions,
         threadFacts: ({ threadId, mode }) =>
-          resolveHarnessThreadFacts({ persistence, workThreadProjection, threadId, mode }),
+          resolveHarnessThreadFacts({ persistence, folderThreadProjection, threadId, mode }),
         authorizeThread: ({ threadId, mode, windowId: asking }) =>
-          mode === "chat"
-            ? chatService.listsActiveThread(threadId)
-            : windowMayOpenWorkOrCodeThread({ threadId, windowId: asking }),
+          mode === THREAD_ROUTE.text
+            ? folderlessThreadService.listsActiveThread(threadId)
+            : windowMayOpenWorkspaceThread({ threadId, windowId: asking }),
       },
       String(windowId),
     )),
@@ -379,11 +383,11 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         questions: nativeHarnessQuestions,
         sessions: nativeHarnessSessions,
         threadFacts: ({ threadId, mode }) =>
-          resolveHarnessThreadFacts({ persistence, workThreadProjection, threadId, mode }),
+          resolveHarnessThreadFacts({ persistence, folderThreadProjection, threadId, mode }),
         // Only a Work lead's question is listed, so the reach is a Work
         // parent's: the window's binding to the thread's project.
         authorizeThread: ({ threadId, windowId: asking }) =>
-          windowMayOpenWorkOrCodeThread({ threadId, windowId: asking }),
+          windowMayOpenWorkspaceThread({ threadId, windowId: asking }),
       },
       String(windowId),
     )),
@@ -399,29 +403,27 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       const project = persistence.readProject(decodeProjectId(projectId));
       return (
         project !== undefined &&
-        project.type !== "chat" &&
+        project.type !== THREAD_ROUTE.text &&
         isProjectPolicyTargetAllowed(project, providerInstanceId, modelId)
       );
     },
     readOpen: (decision) => {
       if (attention.resolved(decisionKeyFor(decision))) return undefined;
-      if (decision.mode === "work") {
-        const thread = workThreadProjection
-          .list()
-          .find((candidate) => String(candidate.id) === String(decision.threadId));
-        if (thread === undefined) return undefined;
-        const turns = workTurnProjection.listForThread(thread.id);
-        const open = workTurnDecision(thread, turns);
+      if (decision.mode === THREAD_ROUTE.folder) {
+        const thread = folderThreadProjection.read(decodeThreadId(decision.threadId));
+        if (thread === undefined || thread.lifecycle === "deleted") return undefined;
+        const turns = folderTurnProjection.listForThread(thread.id);
+        const open = folderTurnDecision(thread, turns);
         if (String(open?.answer.turnId) !== String(decision.answer.turnId)) return undefined;
         return { context: replyBeforeTurnDecision(turns.at(-1)?.response ?? "") };
       }
-      const thread = persistence.readCodeThread(decision.answer.threadId);
-      const open = thread === undefined ? undefined : codeTurnDecisions.forThread(thread);
+      const thread = persistence.readThreadWithCheckout(decision.answer.threadId);
+      const open = thread === undefined ? undefined : checkoutTurnDecisions.forThread(thread);
       if (thread === undefined || String(open?.operationId) !== String(decision.answer.operationId))
         return undefined;
       return {
         context: replyBeforeTurnDecision(
-          codeTurnDecisions.replyOf(thread.id, decision.answer.operationId) ?? "",
+          checkoutTurnDecisions.replyOf(thread.id, decision.answer.operationId) ?? "",
         ),
       };
     },
@@ -429,33 +431,17 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   // An ask's thread as a row names it: active threads only, since an archived
   // thread's asks are withdrawn and a deleted one has nothing to open.
   const readWaitingAskThread = (threadId: string): WaitingAskThread | undefined => {
-    const read = <T>(decode: () => T | undefined): T | undefined => {
-      try {
-        return decode();
-      } catch {
-        return undefined;
-      }
-    };
-    const chat = read(() => persistence.readChatThread(decodeChatThreadId(threadId)));
-    if (chat !== undefined) {
-      return chat.lifecycle !== "active"
-        ? undefined
-        : {
-            mode: "chat",
-            title: chat.title,
-            ...(chat.projectId === undefined ? {} : { projectId: String(chat.projectId) }),
-          };
+    try {
+      const thread = persistence.readThread(decodeThreadId(threadId));
+      if (thread?.lifecycle !== "active") return undefined;
+      return {
+        mode: threadRoute(thread),
+        title: thread.title,
+        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+      };
+    } catch {
+      return undefined;
     }
-    const work = read(() => workThreadProjection.read(decodeWorkThreadId(threadId)));
-    if (work !== undefined) {
-      return work.lifecycle !== "active"
-        ? undefined
-        : { mode: "work", title: work.title, projectId: String(work.projectId) };
-    }
-    const code = read(() => persistence.readCodeThread(decodeCodeThreadId(threadId)));
-    return code === undefined || code.lifecycle !== "active"
-      ? undefined
-      : { mode: "code", title: code.title, projectId: String(code.projectId) };
   };
   const serviceOffersForWindow = async (
     windowId: WindowId,
@@ -480,37 +466,37 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       return live === undefined ? [] : [live];
     });
   };
-  const chatDecisions = new ChatDecisionSuggestions({
-    threads: () => chatService.navigationRows(),
-    listed: (id) => chatService.listsActiveThread(id),
-    read: (id) => chatService.readForTools(id),
+  const folderlessDecisions = new FolderlessDecisionSuggestions({
+    threads: () => folderlessThreadService.navigationRows(),
+    listed: (id) => folderlessThreadService.listsActiveThread(id),
+    read: (id) => folderlessThreadService.readForTools(id),
   });
   const pendingRequestService = new PendingRequestService({
     reviews: decisionReviews,
     deferrals: attention,
     readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-    work: async (windowId, history) => [
+    [THREAD_ROUTE.folder]: async (windowId, history) => [
       ...(await workRequestApplication.listPendingForWindow(windowId)),
-      ...(await listWorkTurnDecisions(
+      ...(await listFolderTurnDecisions(
         {
           projects: (id) => projectService.bootstrap(id),
           threads: async (id) =>
-            workThreadServiceWithWorkflows.listActiveThreads !== undefined
-              ? { threads: workThreadServiceWithWorkflows.listActiveThreads(id) }
-              : await workThreadServiceWithWorkflows.navigation(id),
-          turns: (threadId) => workTurnProjection.listForThread(threadId),
+            folderThreadServiceWithWorkflows.listActiveThreads !== undefined
+              ? { threads: folderThreadServiceWithWorkflows.listActiveThreads(id) }
+              : await folderThreadServiceWithWorkflows.navigation(id),
+          turns: (threadId) => folderTurnProjection.listForThread(threadId),
         },
         windowId,
         history,
       )),
     ],
-    code: async (windowId, history) => [
+    [THREAD_ROUTE.checkout]: async (windowId, history) => [
       ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
       ...(await listCodeWorkerRequests(windowId)),
-      ...(await codeTurnDecisions.listForWindow(windowId, history)),
+      ...(await checkoutTurnDecisions.listForWindow(windowId, history)),
     ],
-    chat: () => chatService.listPendingQuestions(),
-    chatSuggestions: (threadId) => chatDecisions.list(threadId),
+    [THREAD_ROUTE.text]: () => folderlessThreadService.listPendingQuestions(),
+    folderlessSuggestions: (threadId) => folderlessDecisions.list(threadId),
     children: childPendingForReader,
     ...(scriptedWorkflowQuestions === undefined
       ? {}
@@ -556,7 +542,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       codePending: async (windowId) => [
         ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
         ...(await listCodeWorkerRequests(windowId)),
-        ...(await codeTurnDecisions.listForWindow(windowId)).filter(
+        ...(await checkoutTurnDecisions.listForWindow(windowId)).filter(
           (row) => row.kind !== "decision" || !attention.resolved(decisionKeyFor(row)),
         ),
       ],
@@ -591,10 +577,10 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           readWaitingAskThread,
         );
       },
-      chat: () =>
-        typeof chatService.runningThreads === "function"
-          ? chatService.runningThreads()
-          : chatService
+      [THREAD_ROUTE.text]: () =>
+        typeof folderlessThreadService.runningThreads === "function"
+          ? folderlessThreadService.runningThreads()
+          : folderlessThreadService
               .navigation()
               .threads.filter((thread) => thread.executing)
               .map((thread) => ({
@@ -605,26 +591,30 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
                   ? {}
                   : { turnStartedAt: thread.turnStartedAt }),
               })),
-      work: async (windowId) =>
-        workThreadServiceWithWorkflows.runningThreads !== undefined
-          ? await workThreadServiceWithWorkflows.runningThreads(windowId)
-          : runningThreadsFromNavigation(await workThreadServiceWithWorkflows.navigation(windowId)),
-      code: async (windowId) =>
-        typeof baseRouteCodeService.runningThreads === "function"
-          ? await baseRouteCodeService.runningThreads(windowId)
-          : runningThreadsFromNavigation(await baseRouteCodeService.navigation(windowId)),
+      [THREAD_ROUTE.folder]: async (windowId) =>
+        folderThreadServiceWithWorkflows.runningThreads !== undefined
+          ? await folderThreadServiceWithWorkflows.runningThreads(windowId)
+          : runningThreadsFromNavigation(
+              await folderThreadServiceWithWorkflows.navigation(windowId),
+            ),
+      [THREAD_ROUTE.checkout]: async (windowId) =>
+        typeof baseRouteCheckoutThreadService.runningThreads === "function"
+          ? await baseRouteCheckoutThreadService.runningThreads(windowId)
+          : runningThreadsFromNavigation(await baseRouteCheckoutThreadService.navigation(windowId)),
       projectName: (projectId) => persistence.readProject(projectId)?.name,
     }),
     windowAuthorityStore,
   });
-  const listCodeThreads = baseRouteCodeService.listSearchableThreads;
+  const listThreadsWithCheckout = baseRouteCheckoutThreadService.listSearchableThreads;
   const threadSearchRoutes = createThreadSearchRouteHandler({
     sources: {
       search: (query, visible, limit, order) =>
         persistence.searchThreads(query, visible, limit, order),
-      chat: () => chatService.listSearchableThreads(),
-      work: (windowId) => workThreadService.listSearchableThreads(windowId),
-      ...(listCodeThreads === undefined ? {} : { code: (windowId) => listCodeThreads(windowId) }),
+      [THREAD_ROUTE.text]: () => folderlessThreadService.listSearchableThreads(),
+      [THREAD_ROUTE.folder]: (windowId) => folderThreadService.listSearchableThreads(windowId),
+      ...(listThreadsWithCheckout === undefined
+        ? {}
+        : { code: (windowId) => listThreadsWithCheckout(windowId) }),
     },
     windowAuthorityStore,
   });
@@ -632,45 +622,46 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const threadListRoutes = createThreadListRouteHandler({
     service: new ThreadListService({
       now: Date.now,
-      chat: {
-        listSearchableThreads: () => chatService.listSearchableThreads(),
-        navigation: () => chatService.navigation(),
-        navigationRows: () => chatService.navigationRows(),
+      [THREAD_ROUTE.text]: {
+        listSearchableThreads: () => folderlessThreadService.listSearchableThreads(),
+        navigation: () => folderlessThreadService.navigation(),
+        navigationRows: () => folderlessThreadService.navigationRows(),
       },
-      work: workThreadService,
-      code: routeCodeService,
+      [THREAD_ROUTE.folder]: folderThreadService,
+      [THREAD_ROUTE.checkout]: routeCheckoutThreadService,
     }),
     readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     windowAuthorityStore,
   });
-  const observeWorkBoardRuntime = (threadId: WorkThreadId): WorkBoardRuntimeActivity => {
-    const activity = observeWorkThreadRuntime(threadId) ?? {
+  const observeWorkBoardRuntime = (threadId: ThreadId): WorkBoardRuntimeActivity => {
+    const activity = observeFolderThreadRuntime(threadId) ?? {
       executing: false,
       awaitingInput: false,
       interrupted: false,
     };
-    const thread = workThreadProjection.read(threadId);
+    const thread = folderThreadProjection.read(threadId);
     return thread === undefined
       ? activity
       : {
           ...activity,
           decisionPending:
-            workTurnDecision(thread, workTurnProjection.listForThread(threadId)) !== undefined,
+            folderTurnDecision(thread, folderTurnProjection.listForThread(threadId)) !== undefined,
         };
   };
-  const isWorkCoordinator = (thread: WorkThread): boolean => {
+  const isWorkCoordinator = (thread: ThreadWithFolderGrant): boolean => {
     const designation = workCoordinatorProjection.readDesignation(thread.projectId);
     return (
       designation?.kind === "designated" &&
       String(designation.coordinatorThreadId) === String(thread.id)
     );
   };
-  const workBoardThread = (
-    thread: WorkThread,
+  const folderBoardThread = (
+    thread: ThreadWithFolderGrant,
     project: ProjectSummary | undefined,
     followUp: boolean,
-  ): WorkBoardThread => {
-    const currentRevisionId = project?.type === "work" ? project.bindingRevisionId : undefined;
+  ): FolderBoardThread => {
+    const currentRevisionId =
+      project?.type === THREAD_ROUTE.folder ? project.bindingRevisionId : undefined;
     return {
       thread,
       project: { id: thread.projectId, name: project?.name ?? thread.title },
@@ -685,7 +676,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   };
   const workActiveWorkForWindow = async (windowId: WindowId) => {
     const [navigation, projectById] = await Promise.all([
-      workThreadServiceWithWorkflows.navigation(windowId),
+      folderThreadServiceWithWorkflows.navigation(windowId),
       activeWorkProjects(),
     ]);
     const threads = new Map(
@@ -693,11 +684,18 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         .filter((thread) => thread.completedAt === undefined)
         .map((thread) => [String(thread.id), thread] as const),
     );
-    const board = await new WorkThreadBoardService({
+    const coordinatorIds = new Set([
+      ...(navigation.coordinatorThreadIds ?? []).map(String),
+      ...(navigation.projectConversationIds ?? []).map(String),
+    ]);
+    const runtimeByThread = new Map(
+      navigation.runtime.map((entry) => [String(entry.threadId), entry] as const),
+    );
+    const board = await new FolderBoardService({
       threads: {
         list: () =>
           [...threads.values()].map((thread) =>
-            workBoardThread(thread, projectById.get(String(thread.projectId)), false),
+            folderBoardThread(thread, projectById.get(String(thread.projectId)), false),
           ),
       },
       evidence: {
@@ -705,7 +703,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         // board dates it; the rest decides no state, and the rows show none.
         forThread: (entry) =>
           composeWorkBoardEvidence({
-            turns: workTurnProjection.listForThread(entry.thread.id),
+            turns: folderTurnProjection.listForThread(entry.thread.id),
             pendingRequests: workRequestService.listForThread(
               entry.thread.projectId,
               entry.thread.id,
@@ -719,20 +717,24 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           }),
       },
       runtime: { observe: observeWorkBoardRuntime },
-      pullRequests: { forThread: joinWorkThreadBoardPullRequests },
+      pullRequests: { forThread: joinFolderBoardPullRequests },
     }).query({ version: 1 });
     return board.cards.flatMap((card) => {
       const thread = threads.get(String(card.threadId));
-      return thread === undefined
-        ? []
-        : [
-            workActiveWork({
-              card,
-              updatedAt: thread.updatedAt,
-              quietUpdate: thread.quietUpdate,
-              ...activeWorkProject(projectById.get(String(thread.projectId))),
-            }),
-          ];
+      if (thread === undefined) return [];
+      const runtime = runtimeByThread.get(String(card.threadId));
+      return [
+        workActiveWork({
+          card,
+          updatedAt: thread.updatedAt,
+          quietUpdate: thread.quietUpdate,
+          ...(coordinatorIds.has(String(card.threadId)) ? { coordinator: true } : {}),
+          ...(runtime?.coordinatorProgress === undefined
+            ? {}
+            : { coordinatorProgress: runtime.coordinatorProgress }),
+          ...activeWorkProject(projectById.get(String(thread.projectId))),
+        }),
+      ];
     });
   };
   const routineThreadIds = () =>
@@ -747,10 +749,10 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const activeWorkRoutes = createActiveWorkRouteHandler({
     service: new ActiveWorkService({
       readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-      code: codeActiveWorkForWindow,
-      work: workActiveWorkForWindow,
-      chat: (visibility) =>
-        chatService.navigation(visibility).threads.map((thread) => {
+      [THREAD_ROUTE.checkout]: codeActiveWorkForWindow,
+      [THREAD_ROUTE.folder]: workActiveWorkForWindow,
+      [THREAD_ROUTE.text]: (visibility) =>
+        folderlessThreadService.navigation(visibility).threads.map((thread) => {
           const named =
             thread.projectId === undefined ? undefined : persistence.readProject(thread.projectId);
           const project =
@@ -759,7 +761,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
             threadId: String(thread.id),
             title: thread.title,
             ...project,
-            facts: chatActiveWork(thread, project.project),
+            facts: folderlessActiveWork(thread, project.project),
           };
         }),
       subagents: () => {
@@ -779,14 +781,12 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
               authorizeAgentRunCancellation({
                 persistence,
                 readWindowReach,
-                workThreadProjection,
                 run,
                 windowId,
               }) &&
               authorizeAgentRunParentThread({
                 persistence,
                 readWindowReach,
-                workThreadProjection,
                 parentThreadId: run.parentThreadId,
                 windowId,
               }),
@@ -797,34 +797,34 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     }),
     windowAuthorityStore,
   });
-  const archivedWorkThreads = workThreadServiceWithWorkflows.archivedThreads?.bind(
-    workThreadServiceWithWorkflows,
+  const archivedFolderThreads = folderThreadServiceWithWorkflows.archivedThreads?.bind(
+    folderThreadServiceWithWorkflows,
   );
-  const readWorkThread = workThreadServiceWithWorkflows.thread?.bind(
-    workThreadServiceWithWorkflows,
+  const readThreadWithFolderGrant = folderThreadServiceWithWorkflows.thread?.bind(
+    folderThreadServiceWithWorkflows,
   );
-  const workThreadRoutes = createWorkThreadRouteHandler({
+  const folderThreadRoutes = createFolderThreadRouteHandler({
     readPositions: (mode) => deps.threadReadPositionService.positions(mode),
     hubActScope: hubActScopeSlot.current,
     service: {
-      bootstrap: (windowId) => workThreadServiceWithWorkflows.bootstrap(windowId),
-      navigation: (windowId) => workThreadServiceWithWorkflows.navigation(windowId),
-      settings: () => workThreadServiceWithWorkflows.settings(),
+      bootstrap: (windowId) => folderThreadServiceWithWorkflows.bootstrap(windowId),
+      navigation: (windowId) => folderThreadServiceWithWorkflows.navigation(windowId),
+      settings: () => folderThreadServiceWithWorkflows.settings(),
       // Without this the route answers 503 in the real app: the hook exposes the
       // read, but only a service that names it here reaches the route.
-      ...(archivedWorkThreads === undefined ? {} : { archivedThreads: archivedWorkThreads }),
-      ...(readWorkThread === undefined ? {} : { thread: readWorkThread }),
+      ...(archivedFolderThreads === undefined ? {} : { archivedThreads: archivedFolderThreads }),
+      ...(readThreadWithFolderGrant === undefined ? {} : { thread: readThreadWithFolderGrant }),
       execute: (windowId, command, context) =>
-        workThreadServiceWithWorkflows.execute(windowId, command, context),
+        folderThreadServiceWithWorkflows.execute(windowId, command, context),
       readCoordinator: (windowId, projectId) =>
         workCoordinatorService.readView(windowId, projectId),
       executeCoordinator: (windowId, command, actor) =>
         workCoordinatorService.execute(windowId, command, actor),
       executeCoordinatorProposal: (windowId, command, actor) =>
         workCoordinatorService.resolveProposal(windowId, command, actor),
-      searchTranscript: (windowId, query) => workThreadService.searchTranscript(windowId, query),
+      searchTranscript: (windowId, query) => folderThreadService.searchTranscript(windowId, query),
       queryBoard: async (windowId, query) => {
-        const bootstrap = await workThreadServiceWithWorkflows.bootstrap(windowId);
+        const bootstrap = await folderThreadServiceWithWorkflows.bootstrap(windowId);
         const projects = await projectService.bootstrap(windowId);
         const projectById = new Map(
           projects.active.map((project) => [String(project.id), project] as const),
@@ -841,7 +841,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           [...new Set(openThreads.map((thread) => String(thread.projectId)))].map(
             async (projectId) => {
               const project = projectById.get(projectId);
-              if (project?.type !== "work" || !workProjectKeepsStatusFile(project)) return;
+              if (project?.type !== THREAD_ROUTE.folder || !workProjectKeepsStatusFile(project))
+                return;
               dueByProject.set(
                 projectId,
                 await workProjectStatusReader.hasDueItems(
@@ -861,14 +862,14 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           }
         }
         const boardThreads = openThreads.map((thread) =>
-          workBoardThread(
+          folderBoardThread(
             thread,
             projectById.get(String(thread.projectId)),
             dueByProject.get(String(thread.projectId)) === true &&
               newestByProject.get(String(thread.projectId)) === String(thread.id),
           ),
         );
-        const board = new WorkThreadBoardService({
+        const board = new FolderBoardService({
           threads: { list: () => boardThreads },
           finishedReceipts: {
             read: (threadId) => finishedReceipts.boardMark(String(threadId)),
@@ -876,7 +877,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           evidence: {
             forThread: (entry) =>
               composeWorkBoardEvidence({
-                turns: workTurnProjection.listForThread(entry.thread.id),
+                turns: folderTurnProjection.listForThread(entry.thread.id),
                 pendingRequests: workRequestService.listForThread(
                   entry.thread.projectId,
                   entry.thread.id,
@@ -898,7 +899,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
               }),
           },
           runtime: { observe: observeWorkBoardRuntime },
-          pullRequests: { forThread: joinWorkThreadBoardPullRequests },
+          pullRequests: { forThread: joinFolderBoardPullRequests },
           clock: () => new Date().toISOString(),
         });
         return board.query(query);
@@ -909,7 +910,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   });
   const workOverviewRoutes = createWorkOverviewRouteHandler({
     artifacts: workArtifactProjection,
-    threads: workThreadService,
+    threads: folderThreadService,
     workflows: workflowService,
     projects: projectService,
     requests: workRequestService,
@@ -945,7 +946,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     workRequestRoutes,
     threadListRoutes,
     threadSearchRoutes,
-    workThreadRoutes,
+    folderThreadRoutes,
   };
 }
 

@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { ProjectId } from "./projects";
 import { WindowId } from "./shell";
 import { UtcTimestamp } from "./events";
@@ -57,7 +57,7 @@ export type CommandCredentialBinding = typeof CommandCredentialBinding.Type;
 export const CommandCredentialRequest = Schema.Struct({
   requestId: RequestId,
   binding: CommandCredentialBinding,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   expiresAt: UtcTimestamp,
   executionPolicy: Schema.Literals(["full-access", "approval-gated", "auto-accept-edits"]),
   strict: Schema.optional(Schema.Boolean),
@@ -99,7 +99,7 @@ export const CommandCredentialCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("review"),
     bindingId: BindingId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: OperationId,
   }),
   Schema.Struct({
@@ -151,7 +151,7 @@ export const CommandCredentialJournalRecord = Schema.Union([
     requestId: RequestId,
     bindingId: BindingId,
     revision: PositiveInt,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     windowId: WindowId,
     status: Schema.Literals([
       "approved",

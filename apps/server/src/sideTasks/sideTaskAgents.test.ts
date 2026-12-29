@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeNativeHarnessSlotCandidate,
@@ -67,8 +68,8 @@ const liveProjectId = "00000000-0000-4000-8000-0000000000b2";
 
 interface ThreadState {
   /** The offering thread's mode, Chat unless named. */
-  mode?: "chat" | "work" | "code";
-  /** The level the thread runs at now. A Chat thread's grant reads Plan at every level. */
+  mode?: ThreadRoute;
+  /** The level the thread runs at now. A text thread's grant reads Plan at every level. */
   level?: AgentRunAuthority["executionPolicy"];
   /** The Project the thread is in now. */
   projectId?: string;
@@ -521,11 +522,11 @@ describe("a refused start, in words for the person at the card", () => {
 
   it("passes on the sentence the host already wrote for a person", () => {
     expect(
-      refusedFor("helper-runs-refused", "This thread’s profile does not allow starting helpers."),
+      refusedFor("helper-runs-refused", "This thread’s profile does not allow starting agents."),
     ).toEqual({
       kind: "refused",
       reason: "unavailable",
-      message: "This thread’s profile does not allow starting helpers.",
+      message: "This thread’s profile does not allow starting agents.",
     });
     expect(
       refusedFor("unavailable", "This computer is about to update. Try again in a few minutes.")

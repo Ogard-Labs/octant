@@ -1,17 +1,21 @@
 import {
+  CANVAS_IMAGE_BLOCK_ASSET_ID,
   CanvasChoiceAnswersOutcome,
   CanvasChoiceAnswersReviseCommand as CanvasChoiceAnswersReviseCommandSchema,
   CanvasChoiceAnswersReviseResult,
   CanvasCreateResult,
+  CanvasDesignAssetsOutcome,
   CanvasDesignRunOutcome,
   CanvasDiagramLayoutReviseResult,
   CanvasExportDecideResult,
   CanvasExportOfferList,
   CanvasExportPrepareResult,
   CanvasGetOutcome,
+  CanvasHistoryOutcome,
   CanvasHtmlFileResult,
   CanvasHtmlImportResult,
   CanvasThreadReferenceCardsOutcome,
+  CanvasVideoTicketOutcome,
   decodeCanvasCreateRequest,
   decodeCanvasDesignRunRequest,
   decodeCanvasDocumentReviseCommand,
@@ -28,7 +32,7 @@ import {
   type CanvasExportPrepareRequest,
   type CanvasHtmlFileRequest,
   type CanvasPlanTaskReviseCommand,
-  type OctantMode,
+  type ThreadRoute,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -59,6 +63,7 @@ import {
   type CanvasTagCommand,
 } from "@octant/contracts/canvas-tags";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
+import { readMobileVideoRanges } from "./videoGenerationClient";
 
 /**
  * Canvas and Artifact library reads and host-person mutations from a phone,
@@ -70,7 +75,7 @@ import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxCli
 export async function listMobileThreadCanvases(
   transport: MobileRemoteTransport,
   input: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly projectId: string | null | undefined;
   },
@@ -125,10 +130,107 @@ export async function loadMobileCanvas(
     path: `/api/canvas/get?${params.toString()}`,
     ...(signal === undefined ? {} : { signal }),
   });
-  return decodeOkJson(
+  const outcome = await decodeOkJson(
     response,
     decodeHostAnswer(CanvasGetOutcome),
     "Could not load this artifact from the host.",
+  );
+  if (
+    outcome.kind === "ready" &&
+    (outcome.version.canvasId !== canvasId ||
+      (versionId !== undefined && outcome.version.versionId !== versionId))
+  ) {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The computer returned a different artifact version.",
+    );
+  }
+  return outcome;
+}
+
+export async function loadMobileCanvasHistory(
+  transport: MobileRemoteTransport,
+  canvasId: string,
+  signal?: AbortSignal,
+): Promise<CanvasHistoryOutcome> {
+  const params = new URLSearchParams({ canvasId });
+  const answer = await decodeOkJson(
+    await transport.authenticatedFetch({
+      method: "GET",
+      path: `/api/canvas/history?${params.toString()}`,
+      ...(signal === undefined ? {} : { signal }),
+    }),
+    decodeHostAnswer(CanvasHistoryOutcome),
+    "Could not load the artifact history.",
+  );
+  if (answer.kind === "ready" && answer.history.canvasId !== canvasId) {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The computer returned a different artifact history.",
+    );
+  }
+  return answer;
+}
+
+/** Use block identity, never a job, file path or URL supplied by a document. */
+type MobileCanvasBlockRef = Pick<CanvasDesignRunRequest, "canvasId" | "versionId" | "blockId">;
+
+function sameBlock(a: MobileCanvasBlockRef, b: MobileCanvasBlockRef): boolean {
+  return a.canvasId === b.canvasId && a.versionId === b.versionId && a.blockId === b.blockId;
+}
+
+export async function loadMobileCanvasImage(
+  transport: MobileRemoteTransport,
+  block: MobileCanvasBlockRef,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const { canvasId, versionId, blockId } = block;
+  const params = new URLSearchParams({ canvasId, versionId, blockId, marks: "recorded" });
+  const outcome = await decodeOkJson(
+    await transport.authenticatedFetch({
+      method: "GET",
+      path: `/api/canvas/design-assets?${params.toString()}`,
+      signal,
+    }),
+    decodeHostAnswer(CanvasDesignAssetsOutcome),
+    "Could not load the artifact image.",
+  );
+  if (outcome.kind !== "ready" || !sameBlock(outcome, block)) return undefined;
+  const asset = outcome.assets.find((entry) => entry.assetId === CANVAS_IMAGE_BLOCK_ASSET_ID);
+  return asset?.status === "resolved" &&
+    asset.mark === undefined &&
+    asset.mediaType.startsWith("image/") &&
+    asset.data.length > 0
+    ? `data:${asset.mediaType};base64,${asset.data}`
+    : undefined;
+}
+
+export async function readMobileCanvasVideo(
+  transport: MobileRemoteTransport,
+  block: MobileCanvasBlockRef,
+  signal: AbortSignal,
+  write: (bytes: Uint8Array) => void,
+): Promise<void> {
+  if (signal.aborted) throw new Error("The clip was closed.");
+  const { canvasId, versionId, blockId } = block;
+  const outcome = await decodeOkJson(
+    await transport.authenticatedFetch({
+      method: "POST",
+      path: "/api/canvas/video-ticket",
+      contentType: "application/json",
+      body: JSON.stringify({ canvasId, versionId, blockId }),
+      signal,
+    }),
+    decodeHostAnswer(CanvasVideoTicketOutcome),
+    "Could not open the artifact video.",
+  );
+  if (outcome.kind !== "ready" || !sameBlock(outcome, block)) {
+    throw new MobileInboxFailure("unavailable", "This video is unavailable.");
+  }
+  await readMobileVideoRanges(
+    transport,
+    { url: outcome.url, expiresAt: outcome.expiresAt },
+    { signal, write },
   );
 }
 
@@ -216,11 +318,18 @@ export async function listMobileCanvasPublicShares(
     path: `/api/canvas/public-shares?${params.toString()}`,
     ...(signal === undefined ? {} : { signal }),
   });
-  return decodeOkJson(
+  const result = await decodeOkJson(
     response,
     decodeHostAnswer(CanvasPublicShareList),
     "Could not load public links from the host.",
   );
+  if (result.canvasId !== canvasId || result.shares.some((share) => share.canvasId !== canvasId)) {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The computer returned public links for a different artifact.",
+    );
+  }
+  return result;
 }
 
 export async function loadMobileCanvasExportOffers(
@@ -386,11 +495,25 @@ export async function loadMobileCanvasHtmlFile(
   if (answer.status === "refused") {
     return {
       kind: "refused",
-      code: answer.httpStatus === 401 || answer.httpStatus === 403 ? "unavailable" : "unavailable",
+      code: "unavailable",
       message: answer.message,
     };
   }
-  return decodeBody(answer.body, decodeHostAnswer(CanvasHtmlFileResult), "Artifact HTML snapshot");
+  const result = decodeBody(
+    answer.body,
+    decodeHostAnswer(CanvasHtmlFileResult),
+    "Artifact HTML snapshot",
+  );
+  if (
+    result.kind !== "refused" &&
+    (result.canvasId !== request.canvasId || result.versionId !== request.versionId)
+  ) {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The computer returned a different artifact version.",
+    );
+  }
+  return result;
 }
 
 /** Creates a blank or prompt-seeded Canvas on the host (`POST /api/canvas/create`). */
@@ -430,11 +553,18 @@ export async function runMobileCanvasDesign(
     }
     return { kind: "unavailable", canvasId: decoded.canvasId, reason: answer.message };
   }
-  return decodeBody(
+  const result = decodeBody(
     answer.body,
     decodeHostAnswer(CanvasDesignRunOutcome),
     "Artifact design preview",
   );
+  if (result.kind === "ready" && !sameBlock(result, decoded)) {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The computer returned a different artifact preview.",
+    );
+  }
+  return result;
 }
 
 const DESIGN_PAGE_PATH_PATTERN = /^(\/api\/canvas\/design-page)(\?ticket=[A-Za-z0-9_-]{43})$/;
@@ -522,11 +652,18 @@ export async function loadMobileCanvasChoiceAnswers(
     path: `/api/canvas/choice-answers?${params.toString()}`,
     ...(signal === undefined ? {} : { signal }),
   });
-  return decodeOkJson(
+  const result = await decodeOkJson(
     response,
     decodeHostAnswer(CanvasChoiceAnswersOutcome),
     "Could not load the artifact's choice answers from the host.",
   );
+  if (result.kind === "ready" && result.canvasId !== canvasId) {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The computer returned answers for a different artifact.",
+    );
+  }
+  return result;
 }
 
 /** Records or clears choice block answers (`POST /api/canvas/choice-answers-revise`). */
@@ -549,11 +686,18 @@ export async function reviseMobileCanvasChoiceAnswers(
       message: answer.message,
     };
   }
-  return decodeBody(
+  const result = decodeBody(
     answer.body,
     decodeHostAnswer(CanvasChoiceAnswersReviseResult),
     "Artifact choice answer",
   );
+  if (result.kind === "accepted" && result.canvasId !== command.canvasId) {
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The computer confirmed answers for a different artifact.",
+    );
+  }
+  return result;
 }
 
 /** Reads the host's kept snapshot of a Claude artifact (`POST /api/artifacts/claude-snapshot`). */

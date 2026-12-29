@@ -14,7 +14,7 @@ import { moveWithinTabList } from "../ui/base/radioGroupKeys";
 import {
   loadGithubRecentRepositories,
   loadGithubRepositories,
-} from "../code/githubRepositoriesReadAhead";
+} from "../checkout/githubRepositoriesReadAhead";
 import { loadLinearIssues } from "../linear/linearIssuesReadAhead";
 import { PopupSkeletonRows } from "../ui/base/PopupSkeletonRows";
 

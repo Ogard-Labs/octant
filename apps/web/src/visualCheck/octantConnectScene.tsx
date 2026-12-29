@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ReplicaStoreSettingsClient } from "@octant/client-runtime/replica-store-settings-client";
 import { decodeReplicaStoreSettingsView } from "@octant/contracts/replica-store-settings";
 import { settingId } from "../settings/registry";
@@ -140,6 +141,45 @@ const standing = (now: Readonly<Record<string, unknown>>): typeof ANSWERS => ({
 const WAITING = standing({ kind: "waiting", code: "4829 1536" });
 const STARTED_OVER = standing({ kind: "replaced", at: ago(65 * 60_000), kept: false });
 
+const PAGES = {
+  terms: "https://octant.example.com/terms",
+  privacy: "https://octant.example.com/privacy",
+};
+
+/** New terms that nobody has accepted, on an account that somebody asked to have deleted. */
+const LEAVING: typeof ANSWERS = {
+  ...ANSWERS,
+  "connect-status": () => {
+    const status = ANSWERS["connect-status"]?.() as Readonly<Record<string, unknown>>;
+    return {
+      ...status,
+      asking: [],
+      signedIn: {
+        ...(status["signedIn"] as Readonly<Record<string, unknown>>),
+        goesAt: ago(-5 * 24 * 60 * 60_000),
+        terms: { ...PAGES, from: "2026-10-01" },
+      },
+    };
+  },
+  "connect-command": () => ({
+    status: "ok",
+    connect: LEAVING["connect-status"]?.(),
+    leaving: "now",
+  }),
+  "connect-library": () => ({ ...LIBRARY, standing: "off", computers: [] }),
+};
+
+/** Nobody signed in, where Octant comes with a service of its own. */
+const SIGNED_OUT: typeof ANSWERS = {
+  "connect-status": () => ({
+    standing: { kind: "unknown" },
+    asking: [],
+    reachable: true,
+    remoteAccess: "on",
+    profile: { kind: "off" },
+  }),
+};
+
 /** A sign-in that ended: the form again, with the address it had. */
 const ENDED: typeof ANSWERS = {
   "connect-status": () => ({
@@ -167,6 +207,7 @@ const ENDED: typeof ANSWERS = {
       email: true,
       provider: { name: "Google" },
     },
+    terms: { ...PAGES, from: "2026-10-01" },
   }),
 };
 
@@ -191,14 +232,40 @@ const LIBRARY = {
   earlier: 0,
 };
 const CODE = "7KQM-42XH-9TBC-RD5W-V8NE-3JZP-60GY";
+const MB = 1024 ** 2;
+const kept = (id: number, versions: number, megabytes: number, title?: string) => ({
+  canvasId: `0000000${id}-0000-4000-8000-000000000000`,
+  ...(title === undefined ? {} : { title }),
+  versions,
+  mark: "m",
+  bytes: Math.round(megabytes * MB),
+});
+/** What takes the room, the largest first, with a title too long for its row. */
+const ROOM = {
+  artifacts: [
+    kept(1, 14, 388.2, "Product film for the autumn launch"),
+    kept(2, 1, 214, "Interview with the first customers"),
+    kept(3, 32, 141.6, "Brand book"),
+    kept(4, 9, 96.4, "What we learned from a year of weekly releases, and what to do otherwise"),
+    kept(5, 3, 71, "Launch review"),
+    kept(6, 118, 38.5, "Roadmap"),
+    kept(7, 2, 12.1),
+    { ...kept(8, 5, 4.3), isPurged: true },
+    kept(9, 6, 0.9, "Weekly numbers"),
+  ],
+  ownBytes: 2 * MB,
+  goingBytes: 6 * MB,
+  shutBytes: 0,
+};
 const library = (now: Readonly<Record<string, unknown>>): typeof ANSWERS => ({
   ...ANSWERS,
   "connect-library": () => ({ ...LIBRARY, ...now }),
   "connect-library-command": () => ({
     status: "ok",
     library: { ...LIBRARY, ...now },
-    count: { versions: 1_204, bytes: 38 * 1024 ** 2 },
+    count: { versions: 1_204, bytes: 38 * MB },
     code: CODE,
+    room: ROOM,
   }),
 });
 /** Artifacts kept in step through Octant Connect, and a computer where nothing is sent yet. */
@@ -211,14 +278,64 @@ const NOT_SYNCING = library({
   deleted: { at: ago(26 * 60 * 60_000), on: "Studio" },
 });
 
+/** Another computer asked this one to sign in, and the sign-in is not finished yet. */
+const SIGNING_IN: typeof ANSWERS = {
+  ...ANSWERS,
+  status: () => ({
+    hub: { enabled: false },
+    spoke: { membership: "none" },
+    provision: {
+      hub: { enabled: false, offers: [] },
+      direct: { enabled: true, offers: [] },
+      targets: [{ memberId: "studio", name: "Studio" }],
+      spoke: { offering: false, autoApply: [], proposals: [] },
+    },
+    signIn: {
+      hub: [],
+      targets: [],
+      spoke: {
+        accepting: true,
+        direct: true,
+        requests: [
+          {
+            from: "Studio",
+            requestId: "99999999-9999-4999-8999-999999999999",
+            state: "accepted",
+            kind: "codex-subscription",
+            guidance: "Open a terminal on this computer and run codex login.",
+            expiresAt: ago(-10 * 60_000),
+          },
+        ],
+      },
+    },
+  }),
+  "sign-in-check": () => ({ status: "pending" }),
+};
+
+const NEARLY_FULL = {
+  ...library({
+    standing: "in-step",
+    space: { bytes: 975 * MB, mostBytes: 1024 * MB, level: "low" },
+  }),
+  ...standing({ kind: "in" }),
+};
+
 const STATES = {
   in: ANSWERS,
   waiting: WAITING,
   "started-over": STARTED_OVER,
   ended: ENDED,
+  "signed-out": SIGNED_OUT,
+  leaving: LEAVING,
   syncing: SYNCING,
   "not-syncing": NOT_SYNCING,
+  "signing-in": SIGNING_IN,
+  "nearly-full": NEARLY_FULL,
 };
+
+const SYNC_STATES: ReadonlySet<string> = new Set(["syncing", "not-syncing", "nearly-full"]);
+/** Those looked at in the section itself, which stands on another tab than the list. */
+const SECTION_STATES: ReadonlySet<string> = new Set(["ended", "signed-out", "leaving"]);
 
 /** What the window asks on any page: about a new device, or about another list in place of its own. */
 export function OctantConnectQuestionScene(props: { readonly state?: keyof typeof STATES }) {
@@ -230,6 +347,7 @@ export function OctantConnectQuestionScene(props: { readonly state?: keyof typeo
       <ConnectInWindow
         addComputerThroughConnect={undefined}
         hub={hub}
+        onOpenRoom={noop}
         onOpenSettings={noop}
         stack={undefined}
       />
@@ -250,7 +368,7 @@ const NO_STORE: ReplicaStoreSettingsClient = {
       syncOn: false,
       version: 0,
       hostId: "local",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       credentialStore: "available",
       replicaMember: false,
     }),
@@ -279,7 +397,8 @@ const bridge = (answers: typeof ANSWERS): Partial<OctantHostBridge> => ({
 export function OctantConnectScene(props: { readonly state?: keyof typeof STATES }) {
   const [hostBridge] = useState(() => bridge(STATES[props.state ?? "in"]));
   const [stack] = useState(connectStack);
-  const isSync = props.state === "syncing" || props.state === "not-syncing";
+  const isSync = props.state !== undefined && SYNC_STATES.has(props.state);
+  const isSection = props.state !== undefined && SECTION_STATES.has(props.state);
   return (
     <HostFederationStackContext.Provider value={stack}>
       <SettingsView
@@ -287,7 +406,8 @@ export function OctantConnectScene(props: { readonly state?: keyof typeof STATES
         hostBridge={hostBridge as OctantHostBridge}
         initialDeepLink={{
           section: "remote-access",
-          ...(props.state === "ended" ? { setting: settingId("connect-address") } : {}),
+          ...(isSection ? { setting: settingId("connect-address") } : {}),
+          ...(props.state === "signing-in" ? { setting: settingId("direct-setup-offers") } : {}),
           ...(isSync ? { setting: settingId("sync-store") } : {}),
         }}
         nativeBoundsAvailable

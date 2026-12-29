@@ -31,7 +31,11 @@ session, credentials, local paths or raw forge response crosses the link.
 Review and merge confirmation name possible new test skips in the available
 diff for the reviewed revision, as one warning
 [notice row](../../DESIGN.md#octantalert) in the panel or the confirmation it
-stands in. Show the file and line alongside each name.
+stands in. On the desktop and in a browser its title counts them ("3 possible
+new test skips"). The phone's title has no count ("Possible new test skips");
+its notice names the first three and says how many more there are. Show the
+file and line alongside each name. A list too long for the row scrolls, ends on
+a whole line and fades there while more lies below (2026-12-28).
 Look for added, literal JavaScript and TypeScript test or suite declarations
 with `.skip` or an `x` prefix. Discount matching removals in the same file,
 including moves across hunks. Ignore stale evidence. Apply the review's
@@ -72,7 +76,7 @@ Strict approval, even with reviewer changes. A numbered update sends the body
 as written.
 
 When a GitHub pull request is created from the thread's primary checkout,
-the existing `code.operation-event-recorded@1` result records `openedBy` as
+the existing `thread.checkout.operation-event-recorded@1` result records `openedBy` as
 `person` for the person's Create or `agent` for a tool call. The summary keeps
 the first recorded opener alongside the latest result. Older events replay
 with the opener unknown. Only a matching repository, number and delivery
@@ -291,11 +295,11 @@ hold for every action in it:
   `code-pull-request-link` stream (`PullRequestLinkService`) is the single forge
   identity owner—recording links on creation or first observation, backfilling
   missing forge IDs idempotently once, updating display fields via
-  `code.pull-request-link-display-updated@1` when an observation reports a
+  `checkout.pull-request-link-display-updated@1` when an observation reports a
   renamed or transferred owner/name while preserving the link, threads, watches,
   and switches, and reconciling duplicate pre-backfill links resolving to the
   same PR node ID within a Project by keeping the earliest link, appending
-  `code.pull-request-link-merged-into@1` to the later link without deleting
+  `checkout.pull-request-link-merged-into@1` to the later link without deleting
   journal history, moving its linked threads to the survivor, keeping Merge when
   ready, Auto-fix, and pull-request watch ON only when ON in both links, turning
   mixed switches OFF, and notifying affected threads naming each disabled switch
@@ -346,9 +350,9 @@ hold for every action in it:
   that host, names no repository.
 
   The journal keeps `@1` wherever the identity fits it and adds `@2` where a
-  nested path cannot: `code.pull-request-link-created@2`,
-  `code.pull-request-link-display-updated@2`,
-  `code.project-pull-request-merge-recorded@2`, `…-action-recorded@2`,
+  nested path cannot: `checkout.pull-request-link-created@2`,
+  `checkout.pull-request-link-display-updated@2`,
+  `checkout.project-pull-request-merge-recorded@2`, `…-action-recorded@2`,
   `…-stack-rebase-recorded@2`, and `@2` of the Merge when ready, Auto-fix and
   watch switch records, whose target is `{ projectId, repositoryPath, number }`.
   A writer appends `@1` when the repository is on `github` with one owner and
@@ -858,7 +862,7 @@ hold for every action in it:
       The phone keeps the forge, host, full repository path and number
       together for navigation, stored reviews, confirmations and actions.
       Each review, comment or state change attempt is journaled as
-      `code.project-pull-request-action-recorded@2`, refusals included, with
+      `checkout.project-pull-request-action-recorded@2`, refusals included, with
       the host the Project resolved and no text; a Project whose GitLab host
       cannot be found without asking `glab` again records nothing, since
       there is no repository to name. The outcome carries no message, so
@@ -888,9 +892,13 @@ hold for every action in it:
     closed](../architecture.md#hard-lines)). The reviewer: "The reviewer does
     not run on GitLab merge requests yet." (HTTP 400, reason `unsupported`;
     later layer, same line; it never reads a merge request or sends one to a
-    model). The Guide and the reviewer first check that the window may access
-    the Project and only then ask which forge it is on; a window without
-    access gets the ordinary not-authorized answer. The refusals apply to a
+    model). Turning the reviewer off is never refused for this: one that was on
+    before the Project moved to GitLab can be turned off for the Project and
+    for one thread, and the Project's refused read carries the saved settings
+    beside the reason, so that its page can show them (2026-12-28). The Guide
+    and the reviewer first check that the window may access the Project and
+    only then ask which forge it is on; a window without access gets the
+    ordinary not-authorized answer. The refusals apply to a
     Project on an address GitLab's name vouches for, or one a GitLab read has
     resolved since the host started (the memory counts only while the remotes
     are unchanged); GitHub is asked first, so a Project with GitHub remotes is
@@ -977,7 +985,7 @@ hold for every action in it:
   host holds there too; an extended merge the person declined sends nothing.
   Its merge, stack and Merge when ready records name the thread's agent as the
   actor, not the person's window. GitHub's merge record
-  (`code.project-pull-request-merge-recorded@1`) has no field for which stored
+  (`checkout.project-pull-request-merge-recorded@1`) has no field for which stored
   choice allowed an agent's merge, so on the extended path that is not yet
   recorded. Rationale: the Project switch covers
   every thread in that Project; a routine's choice covers only the thread one
@@ -1235,24 +1243,27 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   merge rules above. A paired client's merge needs no owner unlock: the
   authenticated device is the person, and the reviewed-head confirmation and
   the required-checks gate are the whole of the check (maintainer decision,
-  2026-11-12). Built: a device the host's own person paired merges as a local
-  window does, with no unlock, and so does an owner device the host honors as
-  its person (maintainer decision, 2026-11-30). Not built yet: the host switch
-  below still exists, and while it is on a host asks the merge of any other
-  paired client the hub's roster introduced for a fresh unlock on one of its
-  owner devices first
-  ([Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
+  2026-11-12). Built: a device the host's own person paired at Full access
+  merges as a local window does, with no unlock, and so does an owner device
+  the host honors as its person (maintainer decision, 2026-11-30). No other
+  device can merge yet, one the host knows only through the hub's roster
+  included: the merge routes are in no remote action catalogue, so the host
+  refuses such a device before it reads the switch below, with an unlock or
+  without one. The same merge sent as a checkout operation is refused from it too,
+  where **Agents may merge** used to let it through (2026-12-28;
+  [Hub and spokes: owner devices](hub-and-spokes.md#owner-devices)).
   **Owner unlock before a phone or browser merges** is a host switch, off by
   default and set only from a window on that host
-  (`POST /api/desktop/hub/paired-merge-unlock`; each change is journaled), so
-  no paired client is locked out until the person turns it on. While it is on,
-  the merge, stack, and Merge when ready routes answer a hub-introduced
-  client's request that carries no valid unlock with `owner-unlock-required`, a plain
-  reason, and the host's hub member id, before the service is reached, so
-  nothing merges. The owner device asks the host's owner route
-  (`/api/hub/owner/challenge`, a signed member request) for a challenge bound
-  to the merge route's own method, path, and body hash; only an owner on the
-  host's own list gets one. Its unlock key signs it (the phone's
+  (`POST /api/desktop/hub/paired-merge-unlock`; each change is journaled). It
+  changes nothing for now, and its row and its answers say so (2026-12-28). The
+  ask behind it is built and waits until such a device may merge: while the
+  switch is on, the merge, stack, and Merge when ready routes answer a
+  hub-introduced client's request that carries no valid unlock with
+  `owner-unlock-required`, a plain reason, and the host's hub member id, before
+  the service is reached, so nothing merges. The owner device asks the host's
+  owner route (`/api/hub/owner/challenge`, a signed member request) for a
+  challenge bound to the merge route's own method, path, and body hash; only an
+  owner on the host's own list gets one. Its unlock key signs it (the phone's
   biometric-gated key, or the browser's passkey for the origin that served the
   page), and the client sends the same body again with the proof in
   `x-octant-owner-unlock`. The host consumes the challenge, checks the proof
@@ -1262,7 +1273,8 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   A missing, unreadable, replayed, expired, mismatched, unverified, or unlisted
   unlock is refused with its reason. The reviewed-head confirmation and the
   required-checks gate still apply after it. A local window's click and a
-  merge from a device the host's own person paired need no unlock. Hub and peer hosts never merge on a person's behalf.
+  merge from a device the host's own person paired at Full access need no
+  unlock. Hub and peer hosts never merge on a person's behalf.
   Rationale for the narrower choices taken: the proof names no owner, because
   the challenge was issued to one owner the owner route authenticated, so the
   host takes that owner and its key from its own list and never from the
@@ -1272,7 +1284,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   ready off merges nothing, so it asks no unlock. A stack asks one unlock for
   the whole stack, because its body names every pull request and is checked
   whole before anything merges. The switch is offered only beside a host's
-  owner devices; a host left in no hub with it on refuses every paired merge
+  owner devices; a host left in no hub with it on refuses every such merge
   with `no-owner-list` rather than merging without an owner.
 - **Stack.** The command lists one to ten pull requests bottom first, each
   with the head the person reviewed. The server reads every one first and
@@ -1375,7 +1387,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     Outcomes are `rebased`, `up-to-date`, `refused`, `conflict`,
     `push-refused`, `timed-out`, `unavailable`, and `busy`.
   - **Journal.** Every attempt that passes authorization appends
-    `code.project-pull-request-stack-rebase-recorded@1` on its own aggregate,
+    `checkout.project-pull-request-stack-rebase-recorded@1` on its own aggregate,
     read by no projection: the Project, repository, base branch and tip, each
     layer's number, head repository, branch, and old and new head, the result,
     and the actor (the person, or the device paired as the person). A run
@@ -1445,7 +1457,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   Every command then names its host itself; for an active Enterprise profile,
   `prepareGhProfileEnvironment` sets `GH_HOST` to that host again.
 - **Record.** Every attempt that reaches the server merge path appends one
-  `code.project-pull-request-merge-recorded@1` event, as its own aggregate,
+  `checkout.project-pull-request-merge-recorded@1` event, as its own aggregate,
   before the outcome returns: the local user as actor, the Project, the
   repository, the number, the method, the approved head SHA, and the result
   (merged, refused with its reason, unavailable with its reason, or failed as
@@ -1488,7 +1500,7 @@ pull-request tool under the rule in "Merging on the person's say". A device
 the host's own person paired at Full acts here as a local window does and is
 journaled as that device; a device paired below Full, a hub-introduced device
 and an agent grant are refused before anything decodes. Every attempt that reaches
-the server appends `code.project-pull-request-action-recorded@1` as its own
+the server appends `checkout.project-pull-request-action-recorded@1` as its own
 aggregate before the answer returns: the local user, the Project, the
 repository, the number, the action, the label names, the length of a comment
 (never its text), and the result.
@@ -1508,7 +1520,7 @@ on an open issue; the computer's own issue browsers stay read-only.
 - **Who.** The person's tap is the approval, so only a local window or a device
   the host's own person paired at Full gets past the route. A device below
   Full, a hub-introduced device and an agent grant are refused before anything
-  decodes. Agents keep their own narrower rule under Linked issues below.
+  decodes. Agents keep their own narrower rule under Issue writes below.
   An answer goes on when the phone's connection drops. The host asks before
   each thing it sends whether that device may still answer, so one revoked
   while the issue was being read is refused `not-authorized` with nothing sent.
@@ -1650,6 +1662,22 @@ CI or reviewers should be woken, not left polling; maintainer request,
   belongs to, in the hairline receipt frame the files a turn changed have.
   **Merge when ready** can appear alongside it. A notice for the same pull
   request replaces both.
+- **The same offer at the coordinator** (maintainer decision, 2026-12-28). A
+  coordinator's transcript ends with the Auto-fix offers its own workers still
+  have open, in one receipt frame titled **Workers' pull requests**. Each row
+  names the worker, which it opens, and the pull request, with **Start Auto-fix**
+  and **Not now**. Two or more also have **Start Auto-fix for all N**, one click
+  that starts them one after another. They are the workers' own offers and no new
+  ones. Every start names that worker's thread and pull request, and the host
+  checks it as it checks a start in the worker's thread. An answer in either place
+  answers both. One the host refuses keeps its row with the reason, and the rest
+  start. What was started is named until the conversation goes on. The offers
+  stand here only in a window on the computer that runs the coordinator; a
+  paired browser shows each one in its worker's own thread. There is no shortcut
+  and no Enter here either. The list leaves out a
+  settled worker, a pull request that is merged or closed, and one Auto-fix
+  already watches. Nothing tells the coordinator's agent about the offers, and it
+  cannot answer one.
 
 - **GitLab Merge when ready.** A local window or the host person's Full
   pairing can use the switch. An agent uses `merge` with `auto` under the merge rule above. Both pin the reviewed
@@ -1810,8 +1838,8 @@ CI or reviewers should be woken, not left polling; maintainer request,
   accounts go to the same thread for triage once per GitHub ID. An open inline thread from
   another author waits for a person to resolve it. Its comments cannot spend the repair
   budget. Each started turn carrying review feedback, including an inline review thread,
-  spends one of the **Wakes per pull-request watch** set in Settings for this enrollment,
-  including after restart. When more feedback arrives at the limit, or two consecutive quiet
+  spends one of the **Turns per pull-request watch** set in Settings for this enrollment,
+  counted apart from the thread's own watch, including after restart. When more feedback arrives at the limit, or two consecutive quiet
   polls after a repair see the same head and the same previously handled failures, the watch
   stops and requests a human follow-up in **Needs me**. The host stops babysitting when it
   observes an open, non-draft, mergeable head with passing selected checks, cleared
@@ -2057,12 +2085,12 @@ CI or reviewers should be woken, not left polling; maintainer request,
   and any approval are journaled on the thread.
 - **Record.** Every switch change and every wake appends one event on the
   `code-project-pull-request-switches` aggregate type, each its own aggregate:
-  `code.project-pull-request-merge-when-ready-recorded@1` (enabled with method
+  `checkout.project-pull-request-merge-when-ready-recorded@1` (enabled with method
   and head, disabled, merged, turned off by the forge),
-  `code.project-pull-request-auto-fix-recorded@1` (enabled, disabled, woke
+  `checkout.project-pull-request-auto-fix-recorded@1` (enabled, disabled, woke
   with the head, failure identities, attempt, and whether the turn started,
   was refused, or was never sent because the mark was refused; stopped with
-  its reason), and `code.project-pull-request-watch-recorded@1` (enabled with
+  its reason), and `checkout.project-pull-request-watch-recorded@1` (enabled with
   its baseline signals, disabled, woke with the head, signal identities, wake
   number, and result; stopped with its reason). A merge or close journals
   `woke` with its one `merged` (keyed by the merge commit, or the head when
@@ -2272,17 +2300,18 @@ take is refused rather than ignored.
   `github-projects`, `github-issue`, `github-pull-request`, or
   `github-search`) before the model receives it, and a read that cannot be
   journaled is withheld.
-- **Linked issues.** On a thread linked to issues, the same family adds
-  `comment` and `close` (as completed) for a linked issue of the delivery
-  repository, and `octant_linear` adds `set-state` and `comment` for a linked
-  Linear issue. Reach is the thread's linked issues only. The server decides
+- **Issue writes.** The same family adds `create`, `comment` and `close` (as
+  completed) for issues of the delivery repository, and `octant_linear` adds
+  `create`, `set-state` and `comment` for issues in the Project's Linear
+  scope, linked to the thread or not. The server decides
   before any call, after the same per-call authorization a read gets: Plan
   refuses, Full access writes, and below it the person is asked with the
-  whole text unless the Project's Agents may update linked
-  issues is on (it is when never set (maintainer decision, 2026-12-07)) and the thread has read no outside content under Strict
+  whole text unless the Project's Agents may create and update issues is on
+  (it is when never set (maintainer decision, 2026-12-07)). Under Strict a new
+  or unlinked issue still asks below Full access, and so does any issue once
+  the thread has read outside content
   (`decideAgentIssueUpdate`, the pull-request comment rule). Only a window
-  on the host or a device the person paired may allow the ask, and the links
-  are read again once it is allowed. The tools reach the host's checks and
+  on the host or a device the person paired may allow the ask. The tools reach the host's checks and
   writes through one injected port (`LinkedIssueUpdatePort`), never the
   tracker services themselves. The Linear plugin's write operations are
   refused on the client-facing integration route for every client, because

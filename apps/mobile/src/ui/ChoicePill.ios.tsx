@@ -22,19 +22,20 @@ import {
   font,
   foregroundStyle,
   lineLimit,
-  underline,
 } from "@expo/ui/swift-ui/modifiers";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { useTheme } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";
+import { choiceMenuLabel, choicePillLabels } from "./choicePillLabels";
 import { FILTER_WORD } from "./filterLine";
 import { systemSymbol } from "./symbols";
+import { MIN_TAP_TARGET } from "./touchTarget";
 
 /** The system's own pull-down button, with its choice checked in the menu. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const { colors, scheme, surfaceStyle } = useTheme();
   const glass = surfaceStyle !== "flat" && isLiquidGlassAvailable();
-  const chosen = props.options.find((option) => option.id === props.selected);
+  const { label, spoken } = choicePillLabels(props);
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   const look = props.look ?? "pill";
   const setting = look === "setting";
@@ -54,19 +55,22 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             modifiers={
               setting
                 ? [
-                    padding({ horizontal: 10, vertical: 5 }),
-                    frame({ minHeight: 44 }),
+                    padding({ horizontal: 16, vertical: 5 }),
+                    frame({ minHeight: MIN_TAP_TARGET }),
                     contentShape(shapes.rectangle()),
                   ]
-                : look === "filter"
-                  ? [frame({ minHeight: FILTER_WORD.height }), contentShape(shapes.rectangle())]
-                  : []
+                : look === "pill"
+                  ? []
+                  : [
+                      frame({ minHeight: look === "filter" ? FILTER_WORD.height : MIN_TAP_TARGET }),
+                      contentShape(shapes.rectangle()),
+                    ]
             }
           >
             {setting ? (
               <Text
                 modifiers={[
-                  font({ textStyle: "subheadline" }),
+                  font({ textStyle: "callout" }),
                   foregroundStyle(colors.textPrimary),
                   fixedSize({ horizontal: false, vertical: true }),
                 ]}
@@ -80,23 +84,24 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
                 look === "title"
                   ? font({ textStyle: "title2", weight: "semibold" })
                   : font({ textStyle: "subheadline", weight: "medium" }),
-                foregroundStyle(look === "title" ? colors.textPrimary : ink),
+                foregroundStyle(look === "title" ? colors.accent : ink),
                 setting ? fixedSize({ horizontal: false, vertical: true }) : lineLimit(1),
-                ...(look === "title" ? [underline({ isActive: true, pattern: "solid" })] : []),
               ]}
             >
-              {chosen?.label ?? props.title}
+              {label}
             </Text>
-            <Image color={ink} size={10} systemName="chevron.down" />
+            <Image
+              color={look === "title" ? colors.accent : ink}
+              size={look === "title" ? 13 : 10}
+              systemName="chevron.down"
+            />
           </HStack>
         }
         modifiers={[
           ...(look === "pill"
             ? [buttonStyle(glass ? "glass" : "bordered"), buttonBorderShape("capsule")]
             : [buttonStyle("plain")]),
-          accessibilityLabel(
-            chosen === undefined ? props.title : `${props.title}, ${chosen.label}`,
-          ),
+          accessibilityLabel(spoken),
           accessibilityIdentifier(props.testID),
         ]}
       >
@@ -105,7 +110,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             <Toggle
               isOn={option.id === props.selected}
               key={option.id}
-              label={option.label}
+              label={choiceMenuLabel(option)}
               onIsOnChange={() => props.onSelect(option.id)}
             />
           ))}

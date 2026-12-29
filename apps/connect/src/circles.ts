@@ -65,6 +65,7 @@ export class Circles {
   readonly #changed: (accountId: string) => void;
   readonly #proves: (entryId: string) => boolean;
   readonly #tellWaysIn: (email: string, what: WayInChange) => void;
+  readonly #tellStays: (email: string) => void;
   /** Counted apart for whoever proved to be the person, so somebody in their mail uses up nothing of theirs. */
   readonly #newLists: WindowCounter;
   /** By the entry that asks, so each has one open. */
@@ -79,12 +80,15 @@ export class Circles {
     readonly proves: (entryId: string) => boolean;
     /** Mails the person that ways to sign in went, with a computer or as a list was put back. */
     readonly tellWaysIn: (email: string, what: WayInChange) => void;
+    /** Mails the person that the account stays, since what ordered it to go was taken off. */
+    readonly tellStays: (email: string) => void;
   }) {
     this.#store = options.store;
     this.#clock = options.clock;
     this.#changed = options.changed;
     this.#proves = options.proves;
     this.#tellWaysIn = options.tellWaysIn;
+    this.#tellStays = options.tellStays;
     this.#newLists = new WindowCounter({ clock: options.clock, ...NEW_LISTS });
   }
 
@@ -170,14 +174,20 @@ export class Circles {
       return { status: "refused", kind: "bad-proof" };
     }
     const fingerprint = keyFingerprint(publicKey);
-    const entries = this.#store.circleNamed(circleId)?.entries ?? [];
-    const seen = connectCircleUntil(entries, { publicKey, fingerprint });
+    const { departures } = this.#store;
+    const entries = this.#store.circleNamed(circleId)?.entries ?? departures.endedList(circleId);
+    const seen = connectCircleUntil(entries ?? [], { publicKey, fingerprint });
     return seen === undefined
       ? { status: "refused", kind: "not-found" }
       : { status: "ok", entries: [...seen] };
   }
 
-  async write(asking: StoredEntry, write: ConnectCircleWrite): Promise<Outcome> {
+  /** `within` does something else together with the writing, both or neither. */
+  async write(
+    asking: StoredEntry,
+    write: ConnectCircleWrite,
+    within: (writes: () => Outcome) => Outcome = (writes) => writes(),
+  ): Promise<Outcome> {
     if (!connectRoleMay(asking.role, "accept-others") && !takesItselfOut(asking, write)) {
       return "not-allowed";
     }
@@ -197,6 +207,8 @@ export class Circles {
     if (startOver || stored === undefined) {
       const own = asking.memberKey;
       if (own === undefined) return "invalid";
+      // It ended with the account it was of, and its computers are to learn that.
+      if (this.#store.departures.endedList(circle.id) !== undefined) return "not-found";
       const proven = this.#proves(asking.entryId);
       if (known?.accountId === accountId) {
         const list = connectListPutUpAgain({
@@ -229,38 +241,48 @@ export class Circles {
         if (this.#newLists.take(`${accountId} ${String(proven)}`) > 0) return "too-many";
       }
     }
-    const written = this.#store.writeCircle(accountId, held, circle);
-    if (written !== "written") return written === "changed" ? "circle-changed" : "not-allowed";
+    const checked = circle;
+    const refused = within(() => {
+      const written = this.#store.writeCircle(accountId, held, checked);
+      if (written === "written") return undefined;
+      return written === "changed" ? "circle-changed" : "not-allowed";
+    });
+    if (refused !== undefined) return refused;
     for (const [entryId, { accountId: owner, join }] of this.#joins) {
       if (owner !== accountId) continue;
       const isIn = circle.members.has(keyFingerprint(join.member.publicKey));
       if (isIn || startOver) this.#joins.delete(entryId);
     }
     if (known?.replacedAt !== undefined) this.#removeWaysInSince(asking, known.replacedAt);
-    if (!startOver) this.#removePasskeys(asking, before, circle);
+    if (!startOver) this.#undo(asking, before, circle);
     this.#changed(accountId);
     return undefined;
   }
 
   /**
-   * A computer that another one took off could have been in the wrong hands, so
-   * what it added to sign in with goes too. One that takes itself off leaves
-   * its passkeys, and so does signing out everywhere: the person signs in
-   * again with them.
+   * What another one took off could have been in the wrong hands, so what a
+   * computer added to sign in with goes too, and an account that it ordered to
+   * go stays. One that takes itself off leaves both, and so does signing out
+   * everywhere: the person signs in again with those passkeys.
    */
-  #removePasskeys(
+  #undo(
     { accountId, email }: StoredEntry,
     before: ReadonlyMap<string, ConnectCircleMember>,
     circle: ConnectCircle,
   ): void {
     if (!connectCircleIsLive(circle)) return;
-    const takenOff = [...before].flatMap(([key, { role }]) =>
-      role === "computer" && !circle.members.has(key) && !connectMemberLeft(circle, key)
-        ? [key]
-        : [],
+    const takenOff = [...before].filter(
+      ([key]) => !circle.members.has(key) && !connectMemberLeft(circle, key),
     );
-    if (this.#store.removePasskeysAddedBy(accountId, takenOff) > 0) {
+    const computers = takenOff.flatMap(([key, { role }]) => (role === "computer" ? [key] : []));
+    if (this.#store.removePasskeysAddedBy(accountId, computers) > 0) {
       this.#tellWaysIn(email, "passkey-removed");
+    }
+    const { departures } = this.#store;
+    const orderedBy = departures.order(accountId)?.by;
+    if (takenOff.some(([key]) => key === orderedBy)) {
+      departures.takeBackOrder(accountId);
+      this.#tellStays(email);
     }
   }
 

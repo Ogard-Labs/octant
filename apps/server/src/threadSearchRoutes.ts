@@ -1,10 +1,12 @@
+import { isThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeProjectId,
   decodeThreadFind,
   decodeThreadSearch,
   MAX_THREAD_FIND_MATCHES,
-  MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
-  MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
+  MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   MAX_THREAD_SEARCH_PROJECTS,
   THREAD_SEARCH_SCOPES,
   type ThreadSearch,
@@ -44,9 +46,11 @@ export interface ThreadSearchSources {
    * absent, and a mode whose listing fails is reported unavailable; neither
    * stops the others from being searched.
    */
-  readonly chat?: (windowId: WindowId) => ReadonlyArray<SearchableThread>;
-  readonly work?: (windowId: WindowId) => ReadonlyArray<SearchableThread>;
-  readonly code?: (windowId: WindowId) => Promise<ReadonlyArray<SearchableThread>>;
+  readonly [THREAD_ROUTE.text]?: (windowId: WindowId) => ReadonlyArray<SearchableThread>;
+  readonly [THREAD_ROUTE.folder]?: (windowId: WindowId) => ReadonlyArray<SearchableThread>;
+  readonly [THREAD_ROUTE.checkout]?: (
+    windowId: WindowId,
+  ) => Promise<ReadonlyArray<SearchableThread>>;
 }
 
 export interface ThreadSearchRouteDependencies {
@@ -102,13 +106,14 @@ export function createThreadSearchRouteHandler(dependencies: ThreadSearchRouteDe
     if (parsed.status === "refused") return failure("invalid", parsed.message, 400, origin);
     // Constrain both global search and find before querying the index. Even
     // a hit limit or an empty query must not disclose a private conversation.
-    const { chat } = dependencies.sources;
+    const textThreads = dependencies.sources[THREAD_ROUTE.text];
     const sources =
-      chat === undefined || boundPrincipalIsThePerson(request)
+      textThreads === undefined || boundPrincipalIsThePerson(request)
         ? dependencies.sources
         : {
             ...dependencies.sources,
-            chat: (id: WindowId) => chat(id).filter((thread) => !thread.toolsOff),
+            [THREAD_ROUTE.text]: (id: WindowId) =>
+              textThreads(id).filter((thread) => !thread.toolsOff),
           };
     if (parsed.thread !== undefined) {
       const found = await findInThread(sources, windowId, parsed, parsed.thread);
@@ -146,19 +151,20 @@ function parseSearchRequest(url: URL): ParsedSearch {
   }
   const threads = url.searchParams.getAll("thread");
   if (threads.length > 0) {
-    const thread = /^(chat|work|code):([0-9a-f-]{36})$/.exec(threads[0] ?? "");
+    const thread = /^([^:]+):([0-9a-f-]{36})$/.exec(threads[0] ?? "");
     const query = (url.searchParams.get("q") ?? "").trim();
     if (
       threads.length > 1 ||
       thread === null ||
+      !isThreadRoute(thread[1]) ||
       url.searchParams.has("scope") ||
       url.searchParams.has("project") ||
       url.searchParams.getAll("q").length !== 1 ||
-      query.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH
+      query.length > MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH
     ) {
       return { status: "refused", message: "Search request is invalid." };
     }
-    const mode = thread[1] as ThreadSearchMode;
+    const mode = thread[1];
     return {
       status: "parsed",
       query,
@@ -170,7 +176,7 @@ function parseSearchRequest(url: URL): ParsedSearch {
     return { status: "refused", message: "Search request is invalid." };
   }
   const query = (url.searchParams.get("q") ?? "").trim();
-  if (query.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
+  if (query.length > MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
     return { status: "refused", message: "Search query is too long." };
   }
   const scope = url.searchParams.get("scope") ?? "all";
@@ -198,7 +204,9 @@ async function searchAcrossModes(
   request: SearchRequest,
 ): Promise<unknown> {
   const modes: ReadonlyArray<ThreadSearchMode> =
-    request.scope === "all" ? ["chat", "work", "code"] : [request.scope];
+    request.scope === "all"
+      ? [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout]
+      : [request.scope];
   if (request.query.length === 0) {
     return { query: "", scope: request.scope, hits: [], truncated: false, unavailable: [] };
   }
@@ -211,7 +219,11 @@ async function searchAcrossModes(
       continue;
     }
     for (const thread of threads) {
-      if (thread.lifecycle !== "active" && thread.lifecycle !== "archived" && mode !== "code") {
+      if (
+        thread.lifecycle !== "active" &&
+        thread.lifecycle !== "archived" &&
+        mode !== THREAD_ROUTE.checkout
+      ) {
         continue;
       }
       if (
@@ -230,7 +242,7 @@ async function searchAcrossModes(
       threadId: thread.id,
       updatedAt: thread.updatedAt,
     })),
-    MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
+    MAX_FOLDERLESS_TRANSCRIPT_SEARCH_HITS,
   );
   const hits = found.matches.flatMap((match) =>
     hitOf(match, listed.get(`${match.mode}:${match.threadId}`)),
@@ -282,7 +294,11 @@ async function findInThread(
 function hitOf(match: ThreadSearchRows["matches"][number], thread: SearchableThread | undefined) {
   if (thread === undefined) return [];
   const anchorKey =
-    match.field === "canvas" ? "canvasId" : match.mode === "code" ? "operationId" : "turnId";
+    match.field === "canvas"
+      ? "canvasId"
+      : match.mode === THREAD_ROUTE.checkout
+        ? "operationId"
+        : "turnId";
   return [
     {
       mode: match.mode,
@@ -290,13 +306,15 @@ function hitOf(match: ThreadSearchRows["matches"][number], thread: SearchableThr
       ...(match.anchorId === "" ? {} : { [anchorKey]: match.anchorId }),
       ...(match.visualTurnId === undefined
         ? {}
-        : { [match.mode === "code" ? "operationId" : "turnId"]: match.visualTurnId }),
+        : {
+            [match.mode === THREAD_ROUTE.checkout ? "operationId" : "turnId"]: match.visualTurnId,
+          }),
       field: match.field,
       ...(match.canvasTitle === undefined || match.canvasTitle.trim() === ""
         ? {}
         : { canvasTitle: match.canvasTitle.trim() }),
       title: thread.title,
-      // A waiting or interrupted Code thread is listed with the live ones.
+      // A waiting or interrupted checkout thread is listed with the live ones.
       lifecycle: thread.lifecycle === "archived" ? "archived" : "active",
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       updatedAt: thread.updatedAt,
@@ -313,9 +331,9 @@ async function listMode(
   windowId: WindowId,
 ): Promise<ReadonlyArray<SearchableThread> | undefined> {
   try {
-    if (mode === "chat") return sources.chat?.(windowId);
-    if (mode === "work") return sources.work?.(windowId);
-    return await sources.code?.(windowId);
+    if (mode === THREAD_ROUTE.text) return sources[THREAD_ROUTE.text]?.(windowId);
+    if (mode === THREAD_ROUTE.folder) return sources[THREAD_ROUTE.folder]?.(windowId);
+    return await sources[THREAD_ROUTE.checkout]?.(windowId);
   } catch {
     // A mode that cannot list for this caller (not ready, or refused) is
     // reported unavailable rather than failing the search of the others.

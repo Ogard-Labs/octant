@@ -1,4 +1,4 @@
-import { WorkerOfStrip } from "../code/CoordinatorWorkersPanel";
+import { WorkerOfStrip } from "../checkout/CoordinatorWorkersPanel";
 import {
   decodePaneId,
   decodeWorkspaceLayoutNode,
@@ -32,7 +32,7 @@ const splitNodeId = "00000000-0000-4000-8000-000000000610";
 
 function chatTab(index: number) {
   return {
-    kind: "chat-thread" as const,
+    kind: "thread" as const,
     id: `00000000-0000-4000-8000-00000000094${String(index)}`,
     threadId: `00000000-0000-4000-8000-00000000095${String(index)}`,
     mode: "chat" as const,
@@ -40,7 +40,7 @@ function chatTab(index: number) {
   };
 }
 
-/** The focused thread's controls: a Code thread's, with Environment, unless `environment` is false. */
+/** The focused thread's controls: a checkout thread's, with Environment, unless `environment` is false. */
 function paneTools(
   options: { readonly environment?: boolean; readonly sidePanelShown?: boolean } = {},
 ) {
@@ -82,9 +82,9 @@ function headerControls(pane: HTMLElement): ReadonlyArray<string | null> {
     .map((button) => button.getAttribute("aria-label"));
 }
 
-function codeThreadTab() {
+function checkoutThreadTab() {
   return {
-    kind: "code-overview" as const,
+    kind: "thread" as const,
     id: "00000000-0000-4000-8000-000000000961",
     mode: "code" as const,
     threadId: "00000000-0000-4000-8000-000000000962",
@@ -314,7 +314,7 @@ describe("tabs side by side", () => {
 
 describe("a pane's tab bar", () => {
   const tab = (index: number) => ({
-    kind: "chat-thread" as const,
+    kind: "thread" as const,
     id: `00000000-0000-4000-8000-00000000074${String(index)}`,
     threadId: `00000000-0000-4000-8000-00000000075${String(index)}`,
     mode: "chat" as const,
@@ -475,7 +475,7 @@ describe("SplitWorkspace", () => {
         nodeId: "00000000-0000-4000-8000-000000000611",
         paneId: String(firstPaneId),
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000613",
           mode: "chat",
           threadId: "00000000-0000-4000-8000-000000000614",
@@ -488,7 +488,7 @@ describe("SplitWorkspace", () => {
         nodeId: "00000000-0000-4000-8000-000000000621",
         paneId: String(firstPaneId),
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000623",
           mode: "chat",
           threadId: "00000000-0000-4000-8000-000000000624",
@@ -541,7 +541,7 @@ describe("SplitWorkspace", () => {
     const threadId = "00000000-0000-4000-8000-000000000614";
     const hostId = "22222222-3333-4444-8555-666666666666";
     const surface = {
-      kind: "code-overview",
+      kind: "thread",
       id: "00000000-0000-4000-8000-000000000613",
       mode: "code",
       threadId,
@@ -586,7 +586,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId,
@@ -628,7 +628,7 @@ describe("SplitWorkspace", () => {
         nodeId: "00000000-0000-4000-8000-000000000611",
         paneId: String(firstPaneId),
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000613",
           mode: "code",
           threadId,
@@ -672,7 +672,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId,
@@ -768,7 +768,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId,
@@ -827,7 +827,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId,
@@ -861,7 +861,7 @@ describe("SplitWorkspace", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: String(firstPaneId),
       surface: {
-        kind: "code-overview",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "code",
         threadId: "00000000-0000-4000-8000-000000000614",
@@ -1006,7 +1006,7 @@ describe("SplitWorkspace", () => {
             kind: "pane",
             nodeId: "00000000-0000-4000-8000-000000000611",
             paneId: String(firstPaneId),
-            surface: codeThreadTab(),
+            surface: checkoutThreadTab(),
           })}
           mode="code"
           renderSurface={(surface) => surface.title}
@@ -1029,7 +1029,7 @@ describe("SplitWorkspace", () => {
     expect(tools.onTogglePanel).toHaveBeenCalledWith(firstPaneId, "side", side, false);
   });
 
-  it("offers a Chat thread and a Code thread a place in their header for their own menu, before the panel toggles", () => {
+  it("offers a text thread and a checkout thread a place in their header for their own menu, before the panel toggles", () => {
     function ThreadMenu() {
       const place = useContext(ThreadHeaderActionsContext);
       if (place === undefined) return <span>No place offered</span>;
@@ -1071,13 +1071,13 @@ describe("SplitWorkspace", () => {
         <SplitWorkspace
           {...splitCallbacks()}
           activePaneId={firstPaneId}
-          layout={single(codeThreadTab())}
+          layout={single(checkoutThreadTab())}
           mode="code"
           renderSurface={() => <ThreadMenu />}
         />
       </PaneDockToolsContext.Provider>,
     );
-    // A Code thread's Share as link, Export and Hand off stand in the same place.
+    // A checkout thread's Share as link, Export and Hand off stand in the same place.
     expect(screen.queryByText("No place offered")).toBeNull();
     const codePane = screen.getByRole("region", { name: "Workspace pane: Code task" });
     const codePlace = within(codePane)
@@ -1097,13 +1097,13 @@ describe("SplitWorkspace", () => {
         <SplitWorkspace
           {...splitCallbacks()}
           activePaneId={firstPaneId}
-          layout={restingSplit(codeThreadTab())}
+          layout={restingSplit(checkoutThreadTab())}
           mode="chat"
           renderSurface={(surface) => surface.title}
         />
       </PaneDockToolsContext.Provider>,
     );
-    // The focused Chat thread has no Environment; the resting Code thread has
+    // The focused text thread has no Environment; the resting checkout thread has
     // Environment, bottom panel (left) and side panel (right) from its mode.
     expect(headerControls(screen.getByRole("region", { name: "Workspace pane: Chat 0" }))).toEqual([
       "Show bottom panel",
@@ -1121,7 +1121,7 @@ describe("SplitWorkspace", () => {
     expect(tools.onTogglePanel).toHaveBeenCalledWith(secondPaneId, "side", side, true);
   });
 
-  it("offers a resting Chat thread none of the focused Code thread's controls", () => {
+  it("offers a resting text thread none of the focused checkout thread's controls", () => {
     render(
       <PaneDockToolsContext.Provider value={paneTools()}>
         <SplitWorkspace
@@ -1505,7 +1505,7 @@ describe("SplitWorkspace", () => {
         nodeId: split.first.nodeId,
         paneId: split.first.paneId,
         surface: {
-          kind: "work-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000613",
           mode: "work",
           threadId: "00000000-0000-4000-8000-000000000614",
@@ -1610,7 +1610,7 @@ describe("SplitWorkspace", () => {
           <SplitWorkspace
             {...splitCallbacks()}
             activePaneId={secondPaneId}
-            layout={restingSplit(codeThreadTab())}
+            layout={restingSplit(checkoutThreadTab())}
             mode="code"
             renderSurface={(surface) => surface.title}
           />
@@ -1692,7 +1692,7 @@ describe("SplitWorkspace", () => {
           <SplitWorkspace
             {...splitCallbacks()}
             activePaneId={firstPaneId}
-            layout={restingSplit(codeThreadTab())}
+            layout={restingSplit(checkoutThreadTab())}
             mode="code"
             renderSurface={(surface) => surface.title}
           />
@@ -1784,7 +1784,7 @@ describe("a thread header that runs out of room", () => {
           {...splitCallbacks()}
           activePaneId={secondPaneId}
           contextLabel="Octant"
-          layout={restingSplit(codeThreadTab())}
+          layout={restingSplit(checkoutThreadTab())}
           mode="code"
           renderSurface={(surface) => surface.title}
         />
@@ -1844,7 +1844,7 @@ describe("a thread header that runs out of room", () => {
   });
 
   it("lets the state's word come back before the Project's name", () => {
-    const tab = codeThreadTab();
+    const tab = checkoutThreadTab();
     if (!("threadId" in tab)) throw new Error("Expected a thread tab");
     render(
       <SplitWorkspace
@@ -1882,7 +1882,7 @@ describe("a thread header that runs out of room", () => {
         {...splitCallbacks()}
         activePaneId={secondPaneId}
         contextLabel="Octant"
-        layout={restingSplit(codeThreadTab())}
+        layout={restingSplit(checkoutThreadTab())}
         mode="code"
         renderSurface={(surface) => surface.title}
       />,
@@ -1911,7 +1911,7 @@ describe("a thread header that runs out of room", () => {
         {...splitCallbacks()}
         activePaneId={secondPaneId}
         contextLabel="Octant"
-        layout={restingSplit(codeThreadTab())}
+        layout={restingSplit(checkoutThreadTab())}
         mode="code"
         renderSurface={(surface) => surface.title}
       />,
@@ -2000,7 +2000,7 @@ async function openPaneMenu(
 
 describe("SplitWorkspace in a window showing several Projects", () => {
   const workTab = (index: number) => ({
-    kind: "work-thread" as const,
+    kind: "thread" as const,
     id: `00000000-0000-4000-8000-00000000070${String(index)}`,
     threadId: `00000000-0000-4000-8000-00000000071${String(index)}`,
     mode: "work" as const,

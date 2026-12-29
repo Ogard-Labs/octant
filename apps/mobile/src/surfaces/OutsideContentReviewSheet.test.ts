@@ -57,6 +57,7 @@ const markedState: ThreadExternalContentState = {
 async function mountSheet(props: {
   readonly transport: MobileRemoteTransport;
   readonly actsAsHostPerson: boolean;
+  readonly atFullAccess?: boolean;
   readonly onUpdated?: (state: ThreadExternalContentState) => void;
   readonly onClose?: () => void;
 }) {
@@ -77,6 +78,7 @@ async function mountSheet(props: {
           threadId,
           state: markedState,
           actsAsHostPerson: props.actsAsHostPerson,
+          atFullAccess: props.atFullAccess ?? false,
           watchingOnly: false,
           onUpdated: props.onUpdated ?? vi.fn(),
         }),
@@ -136,6 +138,40 @@ describe("OutsideContentReviewSheet", () => {
     );
     expect(onClose).toHaveBeenCalled();
   });
+
+  it.each([
+    {
+      atFullAccess: false,
+      says: "Until the mark is cleared, some of Octant's own tools ask again before they act.",
+    },
+    {
+      atFullAccess: true,
+      says: "With Full access, Octant's own tools don't ask because of the mark, unless Strict is on.",
+    },
+  ])(
+    "says what the mark does with Full access $atFullAccess, and promises no more",
+    async ({ atFullAccess, says }) => {
+      const asked = vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
+      const container = await mountSheet({
+        transport: { hostId: "host-1", authenticatedFetch: async () => new Response("") },
+        actsAsHostPerson: true,
+        atFullAccess,
+      });
+      expect(container.textContent).toContain(
+        "This thread has read content Octant didn't write, which can try to steer the agent.",
+      );
+      expect(container.textContent).toContain(says);
+      await act(async () => {
+        container
+          .querySelector('[data-testid="mobile-outside-content-clear"]')
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      });
+      // The question before clearing names no rule that ends with the mark.
+      expect(asked.mock.calls[0]?.[1]).toBe(
+        "Only clear this if you have reviewed the thread and trust what it read. The agent keeps what it read, and new outside content marks the thread again.",
+      );
+    },
+  );
 
   it("hides the clear action for non-host-person sessions", async () => {
     const transport: MobileRemoteTransport = {

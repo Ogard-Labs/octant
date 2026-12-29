@@ -12,14 +12,14 @@ import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasDefinition, CanvasId } from "./canvas";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import {
   OrchestrationInstructionsText,
   PersonInstructionsText,
   ProjectInstructionsText,
 } from "./octantInstructions";
 import { PersonMemoryEntry, PersonMemorySharedEntry } from "./personMemory";
-import { ProjectId, ProjectMemoryView } from "./projects";
+import { ProjectId, ProjectMemoryView, ProjectType } from "./projects";
 import { ReviewFlowsDocument } from "./reviewFlows";
 import { ThreadExportBundle } from "./threadExport";
 import { ThreadPurgeTombstone, ThreadRetentionWindowEntry } from "./threadRetention";
@@ -47,7 +47,7 @@ export type HostExportHeader = typeof HostExportHeader.Type;
 export const HostExportProject = Schema.Struct({
   projectId: ProjectId,
   name: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
-  type: Schema.Literals(["chat", "work", "code"]),
+  type: ProjectType,
   lifecycle: Schema.Literals(["active", "archived"]),
 });
 export type HostExportProject = typeof HostExportProject.Type;
@@ -65,7 +65,7 @@ export type HostExportProjectMemory = typeof HostExportProjectMemory.Type;
 export const HostExportCanvas = Schema.Struct({
   canvasId: CanvasId,
   projectId: Schema.NullOr(ProjectId),
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   updatedAt: UtcTimestamp,
   definition: CanvasDefinition,
@@ -77,8 +77,8 @@ export type HostExportCanvas = typeof HostExportCanvas.Type;
  * and provider configuration are unrepresentable.
  */
 export const HostExportSettingsSummary = Schema.Struct({
-  chatEnabled: Schema.Boolean,
-  workEnabled: Schema.Boolean,
+  textThreadsEnabled: Schema.Boolean,
+  folderThreadsEnabled: Schema.Boolean,
   themeMode: Schema.Literals(["system", "light", "dark", "unknown"]),
   streamReplies: Schema.optional(Schema.Boolean),
 });

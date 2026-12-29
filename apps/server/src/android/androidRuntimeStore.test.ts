@@ -2,11 +2,11 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { decodeCodeThreadId, decodeCodeCheckoutId } from "@octant/contracts";
+import { decodeThreadId, decodeCodeCheckoutId } from "@octant/contracts";
 import { AndroidRuntimeStore } from "./androidRuntimeStore";
 
 const scope = {
-  threadId: decodeCodeThreadId("10000000-0000-4000-8000-000000000001"),
+  threadId: decodeThreadId("10000000-0000-4000-8000-000000000001"),
   checkoutId: decodeCodeCheckoutId("10000000-0000-4000-8000-000000000002"),
 };
 const roots: string[] = [];
@@ -29,7 +29,7 @@ describe("Android artifact ownership", () => {
     expect(
       await restarted.readArtifact("android-screenshot-test", {
         ...scope,
-        threadId: decodeCodeThreadId("10000000-0000-4000-8000-000000000003"),
+        threadId: decodeThreadId("10000000-0000-4000-8000-000000000003"),
       }),
     ).toBeUndefined();
     expect(

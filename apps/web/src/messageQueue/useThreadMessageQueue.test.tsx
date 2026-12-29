@@ -6,6 +6,7 @@ import {
   type ThreadMessageQueueResult,
 } from "@octant/contracts";
 import { useThreadMessageQueue } from "./useThreadMessageQueue";
+import { decideFollowUpSubmission } from "./followUpPolicy";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
 import { createComposerThreadDraftStore } from "../composer/composerThreadDraftStore";
 import { readQueueReceipts } from "./threadMessageQueueReceipts";
@@ -393,6 +394,415 @@ describe("host-owned follow-up queues", () => {
     expect(result.current.uncertain).toBe(false);
   });
 
+  it("does not repeat refusal attachment cleanup after remount when receipt removal initially fails", async () => {
+    const host = queueTestHost();
+    host.execute.mockImplementationOnce(async (command) => ({
+      status: "refused",
+      requestId: command.requestId,
+      reason: "queue-full",
+    }));
+    const firstRefused = vi.fn();
+    const first = renderHook(() => useThreadMessageQueue({ mode: "code", threadId, client: host }));
+    await waitFor(() => expect(first.result.current.available).toBe(true));
+    const remove = vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    try {
+      await act(async () => {
+        await first.result.current.enqueue(
+          { mode: "code", prompt: "Original" },
+          undefined,
+          firstRefused,
+        );
+      });
+      expect(first.result.current.uncertain).toBe(true);
+      expect(firstRefused).toHaveBeenCalledOnce();
+    } finally {
+      remove.mockRestore();
+    }
+    first.unmount();
+
+    const recoveredRefused = vi.fn();
+    const reopened = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: recoveredRefused,
+      }),
+    );
+    await waitFor(() => expect(reopened.result.current.uncertain).toBe(true));
+    await act(async () => {
+      await reopened.result.current.retry();
+    });
+    expect(recoveredRefused).not.toHaveBeenCalled();
+    expect(host.execute).toHaveBeenCalledOnce();
+    expect(reopened.result.current.uncertain).toBe(false);
+  });
+
+  it("invokes refusal cleanup strictly once when two consumers concurrently retry the same refused receipt", async () => {
+    const host = queueTestHost();
+    host.execute.mockRejectedValueOnce(new Error("offline"));
+    const initial = renderHook(() =>
+      useThreadMessageQueue({ mode: "code", threadId, client: host }),
+    );
+    await waitFor(() => expect(initial.result.current.available).toBe(true));
+    await act(async () => {
+      expect(await initial.result.current.enqueue({ mode: "code", prompt: "Retry once" })).toBe(
+        "unknown",
+      );
+    });
+    const command = host.execute.mock.calls[0]?.[0];
+    if (command === undefined) throw new Error("Expected enqueue");
+    initial.unmount();
+
+    const response = Promise.withResolvers<ThreadMessageQueueResult>();
+    host.execute.mockImplementationOnce(() => response.promise);
+    const onRefused = vi.fn();
+    const consumerA = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: onRefused,
+      }),
+    );
+    const consumerB = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: onRefused,
+      }),
+    );
+    await waitFor(() =>
+      expect(consumerA.result.current.uncertain && consumerB.result.current.uncertain).toBe(true),
+    );
+
+    let retryA = Promise.resolve();
+    let retryB = Promise.resolve();
+    act(() => {
+      retryA = consumerA.result.current.retry();
+      retryB = consumerB.result.current.retry();
+    });
+    await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      response.resolve({
+        status: "refused",
+        requestId: command.requestId,
+        reason: "queue-full",
+      });
+      await Promise.all([retryA, retryB]);
+    });
+
+    expect(onRefused).toHaveBeenCalledOnce();
+    expect(host.execute).toHaveBeenCalledTimes(2);
+    expect(consumerA.result.current.uncertain).toBe(false);
+    expect(consumerB.result.current.uncertain).toBe(false);
+  });
+
+  it.each(["recoverer-first-concurrent", "recoverer-first-alone", "owner-first"] as const)(
+    "runs the mounted submitter's refusal callback instead of orphan cleanup on %s refusal",
+    async (order) => {
+      const host = queueTestHost();
+      host.execute.mockRejectedValueOnce(new Error("offline"));
+      const ownerAccepted = vi.fn();
+      const ownerRefused = vi.fn();
+      const orphanRefused = vi.fn();
+
+      const owner = renderHook(() =>
+        useThreadMessageQueue({
+          mode: "code",
+          threadId,
+          client: host,
+          onRecoveredRefused: orphanRefused,
+        }),
+      );
+      await waitFor(() => expect(owner.result.current.available).toBe(true));
+      await act(async () => {
+        expect(
+          await owner.result.current.enqueue(
+            { mode: "code", prompt: "With attachment" },
+            ownerAccepted,
+            ownerRefused,
+          ),
+        ).toBe("unknown");
+      });
+      const command = host.execute.mock.calls[0]?.[0];
+      if (command === undefined) throw new Error("Expected enqueue");
+      expect(owner.result.current.uncertain).toBe(true);
+      expect(ownerRefused).not.toHaveBeenCalled();
+
+      const recoverer = renderHook(() =>
+        useThreadMessageQueue({
+          mode: "code",
+          threadId,
+          client: host,
+          onRecoveredRefused: orphanRefused,
+        }),
+      );
+      await waitFor(() => expect(recoverer.result.current.uncertain).toBe(true));
+
+      const response = Promise.withResolvers<ThreadMessageQueueResult>();
+      host.execute.mockImplementationOnce(() => response.promise);
+      let firstRetry = Promise.resolve();
+      let secondRetry = Promise.resolve();
+      act(() => {
+        if (order === "owner-first") {
+          firstRetry = owner.result.current.retry();
+          secondRetry = recoverer.result.current.retry();
+        } else if (order === "recoverer-first-concurrent") {
+          firstRetry = recoverer.result.current.retry();
+          secondRetry = owner.result.current.retry();
+        } else {
+          firstRetry = recoverer.result.current.retry();
+        }
+      });
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+
+      await act(async () => {
+        response.resolve({
+          status: "refused",
+          requestId: command.requestId,
+          reason: "queue-full",
+        });
+        await Promise.all([firstRetry, secondRetry]);
+      });
+
+      expect(ownerRefused).toHaveBeenCalledOnce();
+      expect(orphanRefused).not.toHaveBeenCalled();
+      expect(ownerAccepted).not.toHaveBeenCalled();
+      expect(owner.result.current.uncertain).toBe(false);
+      expect(recoverer.result.current.uncertain).toBe(false);
+    },
+  );
+
+  it("notifies the mounted submitter cleanly when a recovering consumer settles an acceptance first", async () => {
+    const host = queueTestHost();
+    host.execute.mockImplementationOnce(async (command) => {
+      host.apply(command);
+      throw new Error("lost response");
+    });
+    const ownerAccepted = vi.fn();
+    const ownerRefused = vi.fn();
+    const orphanRefused = vi.fn();
+
+    const owner = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: orphanRefused,
+      }),
+    );
+    await waitFor(() => expect(owner.result.current.available).toBe(true));
+    await act(async () => {
+      expect(
+        await owner.result.current.enqueue(
+          { mode: "code", prompt: "Accepted by peer" },
+          ownerAccepted,
+          ownerRefused,
+        ),
+      ).toBe("unknown");
+    });
+    expect(owner.result.current.uncertain).toBe(true);
+    expect(ownerAccepted).not.toHaveBeenCalled();
+
+    const recoverer = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: orphanRefused,
+      }),
+    );
+    await waitFor(() => expect(recoverer.result.current.uncertain).toBe(true));
+
+    await act(async () => {
+      await recoverer.result.current.retry();
+    });
+
+    expect(ownerAccepted).toHaveBeenCalledOnce();
+    expect(ownerRefused).not.toHaveBeenCalled();
+    expect(orphanRefused).not.toHaveBeenCalled();
+    expect(owner.result.current.uncertain).toBe(false);
+    expect(recoverer.result.current.uncertain).toBe(false);
+    expect(owner.result.current.snapshot?.items).toHaveLength(1);
+    expect(recoverer.result.current.snapshot?.items).toHaveLength(1);
+  });
+
+  it.each(["concurrent", "sequential"] as const)(
+    "never invokes refusal cleanup when another consumer accepts and removes the receipt (%s retry)",
+    async (timing) => {
+      const host = queueTestHost();
+      host.execute.mockImplementationOnce(async (command) => {
+        host.apply(command);
+        throw new Error("lost response");
+      });
+      const initial = renderHook(() =>
+        useThreadMessageQueue({ mode: "code", threadId, client: host }),
+      );
+      await waitFor(() => expect(initial.result.current.available).toBe(true));
+      await act(async () => {
+        expect(
+          await initial.result.current.enqueue({ mode: "code", prompt: "Accepted once" }),
+        ).toBe("unknown");
+      });
+      const command = host.execute.mock.calls[0]?.[0];
+      if (command === undefined) throw new Error("Expected enqueue");
+      initial.unmount();
+
+      const onRefused = vi.fn();
+      const consumerA = renderHook(() =>
+        useThreadMessageQueue({
+          mode: "code",
+          threadId,
+          client: host,
+          onRecoveredRefused: onRefused,
+        }),
+      );
+      const consumerB = renderHook(() =>
+        useThreadMessageQueue({
+          mode: "code",
+          threadId,
+          client: host,
+          onRecoveredRefused: onRefused,
+        }),
+      );
+      await waitFor(() =>
+        expect(consumerA.result.current.uncertain && consumerB.result.current.uncertain).toBe(true),
+      );
+
+      if (timing === "concurrent") {
+        const response = Promise.withResolvers<ThreadMessageQueueResult>();
+        host.execute.mockImplementationOnce(() => response.promise);
+        let retryA = Promise.resolve();
+        let retryB = Promise.resolve();
+        act(() => {
+          retryA = consumerA.result.current.retry();
+          retryB = consumerB.result.current.retry();
+        });
+        await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+        await act(async () => {
+          response.resolve(host.apply(command));
+          await Promise.all([retryA, retryB]);
+        });
+      } else {
+        await act(async () => {
+          await consumerA.result.current.retry();
+        });
+        expect(consumerA.result.current.uncertain).toBe(false);
+        // Consumer B still holds its stale pending receipt and retries after A deleted it.
+        await act(async () => {
+          await consumerB.result.current.retry();
+        });
+      }
+
+      expect(onRefused).not.toHaveBeenCalled();
+      expect(consumerA.result.current.uncertain).toBe(false);
+      expect(consumerB.result.current.uncertain).toBe(false);
+      expect(consumerB.result.current.snapshot?.items).toHaveLength(1);
+    },
+  );
+
+  it.each(["thread", "host"] as const)(
+    "does not clear the newly active draft when a late acceptance resolves after switching %s",
+    async (switchKind) => {
+      const host = queueTestHost();
+      const response = Promise.withResolvers<ThreadMessageQueueResult>();
+      host.execute.mockImplementationOnce(() => response.promise);
+      const otherThreadId = "22222222-2222-4222-8222-222222222222";
+      const clearFirst = vi.fn();
+      const clearSecond = vi.fn();
+      const view = renderHook(
+        (props: {
+          readonly hostId: string;
+          readonly activeThreadId: string;
+          readonly clear: () => void;
+          readonly text: string;
+        }) =>
+          useThreadMessageQueue({
+            hostId: props.hostId,
+            mode: "work",
+            threadId: props.activeThreadId,
+            client: host,
+            draft: { text: props.text, revision: 1, clear: props.clear },
+          }),
+        {
+          initialProps: {
+            hostId: "local",
+            activeThreadId: threadId,
+            clear: clearFirst,
+            text: "First thread draft",
+          },
+        },
+      );
+      await waitFor(() => expect(view.result.current.available).toBe(true));
+      let submission = Promise.resolve<unknown>(undefined);
+      act(() => {
+        submission = view.result.current.enqueue(
+          { mode: "work", prompt: "First thread draft" },
+          undefined,
+          undefined,
+          { text: "First thread draft", revision: 1 },
+        );
+      });
+      await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+      const command = host.execute.mock.calls[0]?.[0];
+      if (command === undefined) throw new Error("Expected enqueue");
+
+      view.rerender({
+        hostId: switchKind === "host" ? "remote-mac" : "local",
+        activeThreadId: switchKind === "thread" ? otherThreadId : threadId,
+        clear: clearSecond,
+        text: "Second destination draft",
+      });
+      await waitFor(() => expect(view.result.current.available).toBe(true));
+
+      await act(async () => {
+        response.resolve(host.apply(command));
+        await submission;
+      });
+      expect(clearFirst).not.toHaveBeenCalled();
+      expect(clearSecond).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the queued item recoverable when Send now is refused", async () => {
+    const host = queueTestHost();
+    const { result } = renderHook(() =>
+      useThreadMessageQueue({ mode: "code", threadId, client: host }),
+    );
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await act(async () => {
+      expect(
+        await result.current.enqueue(
+          { mode: "code", prompt: "Wait for next" },
+          undefined,
+          undefined,
+          undefined,
+          "next-turn",
+        ),
+      ).toBe("accepted");
+    });
+    const messageId = result.current.snapshot?.items[0]?.messageId;
+    if (messageId === undefined) throw new Error("Expected queued item");
+    host.execute.mockImplementationOnce(async (command) => ({
+      status: "refused",
+      requestId: command.requestId,
+      reason: "invalid-payload",
+      message: "This computer's Octant does not offer Send now yet. Update it to use Send now.",
+    }));
+    await act(async () => {
+      expect(await result.current.change({ kind: "send-now", messageId })).toBe("refused");
+    });
+    expect(result.current.snapshot?.items).toHaveLength(1);
+    expect(result.current.snapshot?.items[0]?.payload?.prompt).toBe("Wait for next");
+    expect(result.current.message).toContain("does not offer Send now yet");
+    expect(host.execute).toHaveBeenCalledTimes(2);
+  });
+
   it("reports an unavailable host and retains the last authoritative snapshot", async () => {
     const host = queueTestHost();
     const { result } = renderHook(() =>
@@ -470,5 +880,52 @@ describe("host-owned follow-up queues", () => {
     } finally {
       setVisible(true);
     }
+  });
+
+  it("restores an unchanged paused snapshot after the queue client temporarily disappears so follow-ups still enqueue", async () => {
+    const host = queueTestHost();
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope: { mode: "code", threadId: decodeMentionableThreadId(threadId) },
+        version: 3,
+        paused: true,
+        items: [],
+      }),
+    );
+    const view = renderHook(
+      ({ client }: { readonly client: ReturnType<typeof queueTestHost> | undefined }) =>
+        useThreadMessageQueue({ mode: "code", threadId, client }),
+      { initialProps: { client: host as ReturnType<typeof queueTestHost> | undefined } },
+    );
+    await waitFor(() => expect(view.result.current.snapshot?.paused).toBe(true));
+    expect(
+      decideFollowUpSubmission({
+        activeTurn: false,
+        compactionSend: "none",
+        queue: view.result.current,
+        turnSendPreference: "queue",
+      }),
+    ).toEqual({ kind: "enqueue", timing: undefined });
+
+    view.rerender({ client: undefined });
+    await waitFor(() => {
+      expect(view.result.current.available).toBe(false);
+      expect(view.result.current.snapshot).toBeUndefined();
+    });
+
+    // Host still has the exact same unchanged snapshot (version 3, paused: true).
+    view.rerender({ client: host });
+    await waitFor(() => {
+      expect(view.result.current.available).toBe(true);
+      expect(view.result.current.snapshot?.paused).toBe(true);
+    });
+    expect(
+      decideFollowUpSubmission({
+        activeTurn: false,
+        compactionSend: "none",
+        queue: view.result.current,
+        turnSendPreference: "queue",
+      }),
+    ).toEqual({ kind: "enqueue", timing: undefined });
   });
 });

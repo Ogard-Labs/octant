@@ -360,6 +360,30 @@ it("keeps a place's everyday actions in its bar and the ones it marks in the men
   expect(pressed).toEqual(["Activity"]);
 });
 
+it("keeps an iOS search button on pushed lists and divides More into inline groups", async () => {
+  const options = await render({
+    title: "Artifacts",
+    search: { placeholder: "Search artifacts", onChangeText: vi.fn() },
+  });
+  expect(options.headerSearchBarOptions?.placement).toBe("integratedButton");
+  const [menu] = barItems(
+    await render({
+      title: "Threads",
+      place: true,
+      actions: [
+        { ...action("Select"), folds: true },
+        { ...action("Overview"), folds: true, startsSection: true },
+        { ...action("Archived"), folds: true, startsSection: true },
+      ],
+    }),
+  );
+  if (menu?.type !== "menu") throw new Error("Expected More");
+  expect(
+    menu.menu.items.map((entry) =>
+      entry.type === "submenu" && entry.inline ? entry.items.map((item) => item.label) : [],
+    ),
+  ).toEqual([["Select"], ["Overview"], ["Archived"]]);
+});
 it("sizes a title to the bar of the column it heads, not the window", async () => {
   native.frameWidth = 340;
   const column = await render({
@@ -414,6 +438,19 @@ it("gives a page on the workbench's stage its whole bar on an iPad, where no tab
   // Back and the bar's margins, and nothing else.
   expect(titleWidth(native.options)).toBe(744 - 112);
 });
+
+it.each(["ios", "android"])(
+  "clears the destination when the keyboard closes on %s",
+  async (platform) => {
+    native.platform.OS = platform;
+    const typing = await render({ title: "New thread", subtitle: "Atlas · Studio" });
+    act(() => root?.unmount());
+    // The native stack merges the next options into those already on this screen.
+    const finished = { ...typing, ...(await render({ title: "New thread" })) };
+    expect(finished.headerTitle ?? finished.title).toBe("New thread");
+    expect(finished.unstable_headerLeftItems?.(BAR) ?? []).toEqual([]);
+  },
+);
 
 it("clears the search button of the page it takes over from, since options merge", async () => {
   const options = await render({ title: "Octant", place: true });

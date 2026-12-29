@@ -1,4 +1,4 @@
-import { MAX_CHAT_NAVIGATION_THREADS } from "@octant/contracts/chat";
+import { MAX_FOLDERLESS_NAVIGATION_THREADS } from "@octant/contracts/folderless-threads";
 import type { ListChanges, ListChangesKeys } from "@octant/contracts/list-changes";
 import { MAX_THREAD_LIST_ROWS } from "@octant/contracts/thread-list";
 
@@ -96,7 +96,8 @@ export function applyListChanges<T extends ListValue>(
   // must still respect the same bounds, even if both parts were valid alone.
   if (
     (merged.rows?.length ?? 0) > MAX_THREAD_LIST_ROWS ||
-    (merged.runtime === undefined && (merged.threads?.length ?? 0) > MAX_CHAT_NAVIGATION_THREADS)
+    (merged.runtime === undefined &&
+      (merged.threads?.length ?? 0) > MAX_FOLDERLESS_NAVIGATION_THREADS)
   ) {
     throw new Error("List changes exceed the page limit.");
   }

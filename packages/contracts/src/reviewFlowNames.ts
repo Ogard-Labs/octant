@@ -31,7 +31,7 @@ export const ReviewFlowName = Schema.Trimmed.check(
 export type ReviewFlowName = typeof ReviewFlowName.Type;
 
 /**
- * A Code Project's own Review flows choice. Off is the only stored value: a
+ * A checkout Project's own Review flows choice. Off is the only stored value: a
  * Project not listed uses Settings. Off sends no block to any thread of the
  * Project and refuses `flow` on a `start` there.
  */

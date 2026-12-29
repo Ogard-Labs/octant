@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "../../styles/workflow-runs.css";
 import type {
   ScriptedWorkflowRouteButton,
@@ -10,7 +11,7 @@ import { ScriptedWorkflowCommandResult } from "@octant/contracts/scripted-workfl
 import { Schema } from "effect";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "../../markdown/Markdown";
-import { preventPermissionEnter } from "../../ui/base/AskAnswer";
+import { onFirstPress, preventPermissionEnter } from "../../ui/base/AskAnswer";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
@@ -30,10 +31,14 @@ import {
   workflowButtonLabel,
   workflowButtonNote,
   workflowOverlayWords,
+  workflowPauseExplanation,
   workflowPauseMessage,
   workflowRefusalWords,
+  workflowRunButtons,
   workflowRunDuration,
+  workflowRunOverlay,
   workflowRunState,
+  workflowSignalOpen,
   workflowStepDuration,
   workflowStepState,
 } from "./workflowPresentation";
@@ -72,11 +77,13 @@ export interface WorkflowRunDetailProps {
     value: unknown,
   ) => Promise<WorkflowCommandOutcome>;
   readonly onOpenThread: (thread: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly title: string;
   }) => void;
   readonly onOpenLimits: () => void;
+  /** Opens the setting that turns Workflows on. */
+  readonly onOpenSwitch: () => void;
 }
 
 /** Where an agent step's turn stands before it runs; once it does, the step's own mark says so. */
@@ -125,11 +132,6 @@ function PullRequestWait({ wait }: { readonly wait: ScriptedWorkflowRouteWait })
   );
 }
 
-const LIMIT_WORDS = {
-  steps: "the steps per run limit",
-  "agent-turns": "the agent turns per run limit",
-} as const;
-
 function useCommandNotice() {
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const settle = (outcome: WorkflowCommandOutcome): void => {
@@ -155,28 +157,36 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
     ...(props.projectName === undefined ? [] : [props.projectName]),
     ...(origin === undefined ? [] : [origin]),
   ];
-  const admits = run.admits ?? [];
+  const admits = workflowRunButtons(run);
   const [confirming, setConfirming] = useState<ScriptedWorkflowRouteButton | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const { notice, settle } = useCommandNotice();
   const pause = run.pause;
-  const overlay = workflowOverlayWords(run);
+  const asks = props.answer.question !== undefined;
+  // What the person can answer below also counts while Workflows is off.
+  const answersBelow =
+    asks || props.answer.waits.some((wait) => workflowSignalOpen(wait, props.now));
+  const overlay = workflowOverlayWords(run, answersBelow);
   // The block under the title says why the run stands still, so the state beside it does not.
   const explained = pause !== undefined || overlay !== undefined;
+  const suspended = workflowRunOverlay(run) === "suspended";
   const notes = admits.flatMap((button) => {
     const note = workflowButtonNote(button, pause);
     return note === undefined ? [] : [{ button, note }];
   });
   // Stop run ends what the others go on with, so it stands last, quiet and
-  // apart from them. The host lists the rest in the order its table gives, so
-  // the first of those is the one filled button.
+  // apart from them. The host lists the rest in the order its table gives.
   const answers = admits.filter((button) => button !== "cancel");
   const canStop = answers.length < admits.length;
-  const primaryButton = answers[0];
-  const onlyStop = canStop && primaryButton === undefined;
+  const onlyStop = canStop && answers.length === 0;
+  // One button on the page is filled: a question's first choice or a signal's
+  // Send, else the way to the setting the run needs first (the switch, or the
+  // limit its own pause says to raise), else the first answer the host lists.
+  const settingFirst = suspended || (overlay === undefined && pause?.limit !== undefined);
+  const primaryButton = asks || settingFirst ? undefined : answers[0];
   // A run that only goes on, or waits for its question below, has Stop run at
   // the head's end; alone under the facts it read as a line of text.
-  const stopInHead = onlyStop && pause === undefined;
+  const stopInHead = onlyStop && pause === undefined && !suspended;
   const orderedButtons: ReadonlyArray<ScriptedWorkflowRouteButton> =
     canStop && !stopInHead ? [...answers, "cancel"] : answers;
 
@@ -236,17 +246,28 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
       {overlay === undefined ? null : (
         <section aria-label={overlay.heading} className="workflow-detail__pause">
           <h3>{overlay.heading}</h3>
-          <p>{overlay.explanation}</p>
+          {overlay.cause === undefined ? null : <p>{overlay.cause}</p>}
+          {overlay.message === undefined ? null : <p className="oct-meta">{overlay.message}</p>}
+          {overlay.explanation === undefined ? null : <p>{overlay.explanation}</p>}
         </section>
       )}
-      {pause === undefined ? null : (
+      {pause === undefined || overlay !== undefined ? null : (
         <WorkflowPause onlyStop={onlyStop} onOpenLimits={props.onOpenLimits} pause={pause} />
       )}
 
-      {orderedButtons.length === 0 && notice === undefined ? null : (
+      {orderedButtons.length === 0 && !suspended && notice === undefined ? null : (
         <div className="workflow-detail__answers">
-          {orderedButtons.length === 0 ? null : (
+          {orderedButtons.length === 0 && !suspended ? null : (
             <div aria-label="Run actions" className="workflow-detail__buttons" role="group">
+              {suspended ? (
+                <OctantButton
+                  onClick={props.onOpenSwitch}
+                  type="button"
+                  variant={answersBelow ? "outline" : "default"}
+                >
+                  Open Settings
+                </OctantButton>
+              ) : null}
               {orderedButtons.map((button) => (
                 <OctantButton
                   className={button === "cancel" ? "workflow-detail__stop" : undefined}
@@ -348,19 +369,11 @@ function WorkflowPause(props: {
   return (
     <section aria-label={words.heading} className="workflow-detail__pause">
       <h3>{words.heading}</h3>
-      {pause.limit === undefined ? (
-        <p>{words.explanation}</p>
-      ) : props.onlyStop ? (
-        <p>
-          The run is at {LIMIT_WORDS[pause.limit]}, which is at its maximum. Only Stop run is left.
-        </p>
-      ) : (
-        <>
-          <p>The run reached {LIMIT_WORDS[pause.limit]}. Raise it to let the run go on.</p>
-          <OctantButton onClick={props.onOpenLimits} type="button" variant="outline">
-            Open Limits in Settings
-          </OctantButton>
-        </>
+      <p>{workflowPauseExplanation(pause, props.onlyStop)}</p>
+      {pause.limit === undefined || props.onlyStop ? null : (
+        <OctantButton onClick={props.onOpenLimits} type="button">
+          Open Limits in Settings
+        </OctantButton>
       )}
       {message === undefined ? null : <p className="oct-meta">{message}</p>}
       {pause.scheduledAt === undefined ? null : (
@@ -591,6 +604,15 @@ function StepRecord(props: {
   );
 }
 
+/** Which of the choices the field is for: a button that waits for it says so nowhere else. */
+function reasonLabel(choices: ReadonlyArray<string>): string {
+  const quoted = choices.map((choice) => `“${choice}”`);
+  const last = quoted.at(-1) ?? "";
+  return `Reason, needed for ${
+    quoted.length < 2 ? last : `${quoted.slice(0, -1).join(", ")} and ${last}`
+  }`;
+}
+
 function WorkflowQuestionForm(props: {
   readonly question: ScriptedWorkflowRouteQuestion;
   readonly onAnswer: WorkflowRunDetailProps["onAnswer"];
@@ -603,7 +625,8 @@ function WorkflowQuestionForm(props: {
     { readonly choice: string; readonly reason?: string } | undefined
   >(undefined);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
-  const asksReason = question.choices.some((choice) => choice.requireReason === true);
+  const askingReason = question.choices.filter((choice) => choice.requireReason === true);
+  const reasonId = `workflow-reason-${question.requestId}`;
 
   const answer = async (choice: string, why: string | undefined): Promise<void> => {
     setSending(true);
@@ -650,13 +673,13 @@ function WorkflowQuestionForm(props: {
             ))}
         </ul>
       )}
-      {asksReason ? (
+      {askingReason.length > 0 ? (
         <>
-          <label className="oct-meta" htmlFor={`workflow-reason-${question.requestId}`}>
-            Reason
+          <label className="oct-meta" htmlFor={reasonId} id={`${reasonId}-label`}>
+            {reasonLabel(askingReason.map((choice) => choice.label ?? choice.value))}
           </label>
           <OctantTextarea
-            id={`workflow-reason-${question.requestId}`}
+            id={reasonId}
             onChange={(event) => setReason(event.currentTarget.value)}
             rows={2}
             value={reason}
@@ -668,13 +691,17 @@ function WorkflowQuestionForm(props: {
           const needsReason = choice.requireReason === true;
           return (
             <OctantButton
+              // The field's name says why the button waits, heard with the button too.
+              aria-describedby={needsReason ? `${reasonId}-label` : undefined}
               disabled={
                 sending ||
                 (confirmation && lost !== undefined) ||
                 (needsReason && reason.trim() === "")
               }
               key={choice.value}
-              onClick={() => void answer(choice.value, needsReason ? reason.trim() : undefined)}
+              onClick={onFirstPress(
+                () => void answer(choice.value, needsReason ? reason.trim() : undefined),
+              )}
               onKeyDown={
                 confirmation && choice.value === "Run" ? preventPermissionEnter : undefined
               }

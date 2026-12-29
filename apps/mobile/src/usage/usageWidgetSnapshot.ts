@@ -7,8 +7,8 @@ import { t } from "../language/translate";
 /**
  * An `@` followed by a dotted domain, anywhere in the text: "me@example.com",
  * "Work (me@example.com)", and a full-width `＠` all match; "@handle" alone has
- * no dotted domain and does not. The widget's Swift side applies the same
- * pattern again when it reads the snapshot (`UsageWidgetSnapshot.swift`).
+ * no dotted domain and does not. The native widgets apply the same
+ * rule when reading the snapshot.
  */
 const EMAIL_ADDRESS = /[@＠][\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+/u;
 
@@ -44,10 +44,10 @@ export interface UsageWidgetComputerV1 {
 }
 
 /**
- * The usage snapshot the phone writes for the iOS Home Screen widget. It holds
+ * The usage snapshot the phone writes for native Usage widgets. It holds
  * no email address, no account, plan, or computer identifier, and no address:
- * only what the Usage screen shows in words. Decoded by `UsageWidgetSnapshotV1`
- * in Swift; a change here is a new version.
+ * only what the Usage screen shows in words. Swift and Kotlin decode this
+ * same shape. A change here is a new version.
  */
 export interface UsageWidgetSnapshotV1 {
   readonly version: 1;
@@ -71,7 +71,7 @@ export interface UsageWidgetComputerRead {
 const NEUTRAL_PROVIDER_NAME = t("Provider account");
 const OLD_SUFFIX = " (old)";
 
-function providerName(driverKind: string | undefined): string {
+export function providerName(driverKind: string | undefined): string {
   if (driverKind === undefined) return NEUTRAL_PROVIDER_NAME;
   try {
     return driverLabel(decodeProviderDriverKind(driverKind));
@@ -125,7 +125,7 @@ export function buildUsageWidgetSnapshot(input: {
     version: 1,
     updatedAt: input.updatedAt.toISOString(),
     computers: input.computers.map((computer) => ({
-      label: computer.label,
+      label: looksLikeEmailAddress(computer.label) ? t("Your computer") : computer.label,
       accounts: computer.accounts.flatMap((account) => {
         const built = widgetAccount(account, computer.names);
         return built === undefined ? [] : [built];

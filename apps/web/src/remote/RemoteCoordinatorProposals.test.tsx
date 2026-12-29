@@ -1,4 +1,5 @@
-import { decodeCodePlannerView, decodeCodeThread } from "@octant/contracts";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { decodeCodePlannerView, decodeThreadWithCheckout } from "@octant/contracts";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RemoteCoordinatorProposals } from "./RemoteCoordinatorProposals";
@@ -7,7 +8,7 @@ const now = "2026-11-10T12:00:00.000Z";
 const PROJECT = "40000000-0000-4000-8000-000000000001";
 const COORDINATOR = "20000000-0000-4000-8000-000000000001";
 
-const coordinator = decodeCodeThread({
+const coordinator = decodeThreadWithCheckout({
   id: COORDINATOR,
   projectId: PROJECT,
   bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -221,7 +222,7 @@ describe("a coordinator's proposals on a paired browser", () => {
         proposalId: pending.proposal.id,
         expectedVersion: 1,
         creation: expect.objectContaining({
-          kind: "create-managed-code-thread",
+          kind: THREAD_COMMAND.checkout.createManaged,
           projectId: PROJECT,
           providerInstanceId: "60000000-0000-4000-8000-000000000002",
           modelId: "model-b",
@@ -240,6 +241,30 @@ describe("a coordinator's proposals on a paired browser", () => {
     expect(executeOperation).toHaveBeenCalledWith(
       expect.objectContaining({ kind: "start-provider-turn", threadId: workerId }),
     );
+  });
+
+  it("answers nothing to the second press of a double click, which lands on the next worker", async () => {
+    const readPlanner = vi.fn(async () =>
+      decodeCodePlannerView({
+        designation: { kind: "none", projectId: PROJECT, updatedAt: now },
+        designationVersion: 0,
+        proposals: [proposal("01"), proposal("02")],
+      }),
+    );
+    const execute = vi.fn();
+    const executePlannerProposal = vi.fn(async () => ({ status: "declined" }));
+    render(
+      <RemoteCoordinatorProposals
+        actsAsHostPerson
+        client={{ readPlanner, execute, executePlannerProposal } as never}
+        thread={coordinator}
+      />,
+    );
+    const card = await screen.findByRole("article", { name: "Proposed worker: Worker 02" });
+    for (const name of ["Decline", "Approve and start"])
+      fireEvent.click(within(card).getByRole("button", { name }), { detail: 2 });
+    expect(executePlannerProposal).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it("declines a worker from a browser the person paired and creates nothing", async () => {

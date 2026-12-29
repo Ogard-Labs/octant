@@ -50,8 +50,8 @@ export function OwnerPostureSection({ spokes }: { readonly spokes: ReadonlyArray
       setTargets(result.targets);
       setMessage(
         result.targets.length === 0
-          ? "No active Work or Code threads or Projects on this computer."
-          : "Choose the Work thread, Code thread or Code Project to change.",
+          ? "No threads or Projects with adjustable access on this computer."
+          : "Choose the thread or Project to change.",
       );
     } else setMessage(result.message);
     setBusy(false);
@@ -75,8 +75,8 @@ export function OwnerPostureSection({ spokes }: { readonly spokes: ReadonlyArray
   return (
     <SettingsSection title="Owner access recovery">
       <p className="settings-section-line">
-        Change a Work or Code thread's level, or a Code Project's remembered Full access. Full
-        access asks for a fresh unlock for this choice. Running turns keep their current level.
+        Change a thread’s access level or a Project’s remembered Full access. Full access asks for a
+        fresh unlock for this choice. Running turns keep their current level.
       </p>
       <OwnerComputerPicker
         label="Recovery computer"
@@ -106,7 +106,7 @@ export function OwnerPostureSection({ spokes }: { readonly spokes: ReadonlyArray
                   { id: "", label: "Choose a thread or Project" },
                   ...targets.map((target) => ({
                     id: JSON.stringify(target.posture.subject),
-                    label: `${target.posture.subject.kind === "project" ? "Project" : target.posture.subject.kind === "work-thread" ? "Work thread" : "Thread"}: ${target.title}`,
+                    label: `${target.posture.subject.kind === "project" ? "Project" : "Thread"}: ${target.title}`,
                   })),
                 ]}
                 onValueChange={(key) => {
@@ -146,7 +146,7 @@ export function OwnerPostureSection({ spokes }: { readonly spokes: ReadonlyArray
               >
                 Apply level
               </OctantButton>
-              {selected.posture.subject.kind === "code-thread" && host !== undefined ? (
+              {selected.posture.subject.kind === "thread.checkout" && host !== undefined ? (
                 <OwnerThreadWakeControls
                   key={`${host.memberId}:${String(selected.posture.subject.threadId)}`}
                   client={host.client}

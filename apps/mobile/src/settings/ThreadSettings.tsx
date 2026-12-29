@@ -18,7 +18,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { TurnSendSetting } from "./TurnSendSetting";
 import { t } from "../language/translate";
 
-/** The same choices as Thread views, a thread's details and Activity's own menu, in one place. */
+/** The same choices as Thread views, a thread's details and Overview's own menu, in one place. */
 export function ThreadSettings() {
   const { colors } = useTheme();
   const { preferences, setThreadArrangement } = useAppearance();
@@ -29,7 +29,7 @@ export function ThreadSettings() {
     <>
       <ListSection
         title={t("Thread list")}
-        footer={t("Saved filters and collections are under the sliders in Threads.")}
+        footer={t("Open Thread views in Threads to manage saved filters and collections.")}
       >
         <View style={[styles.arrangement, { borderBottomColor: colors.hairline }]}>
           <SegmentedControl
@@ -50,7 +50,7 @@ export function ThreadSettings() {
       />
       <ReplyDetailDefaults computers={sources} />
       <TurnSendSetting />
-      <ListSection title={t("Activity shows")} footer={t("Decisions always appear first.")}>
+      <ListSection title={t("Overview shows")} footer={t("Decisions always appear first.")}>
         <ActivityChoices last />
       </ListSection>
     </>

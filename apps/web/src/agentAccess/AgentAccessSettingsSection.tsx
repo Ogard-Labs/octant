@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AgentGrantClient } from "@octant/client-runtime/agent-grant-client";
 import {
   AGENT_GRANT_LEVELS,
@@ -19,7 +20,7 @@ import {
 } from "@octant/contracts";
 import { accessLevelName } from "@octant/domain/access-level-names";
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
-import { useFullAccessWarning } from "../code/FullAccessWarning";
+import { useFullAccessWarning } from "../checkout/FullAccessWarning";
 import { failureMessage } from "../lib/failureMessage";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
@@ -37,7 +38,7 @@ import {
   OctantFieldLabel,
 } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
-import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_LABELS } from "../shell/threadScopeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
@@ -260,13 +261,13 @@ export function AgentAccessSettingsSection(props: {
   return (
     <SettingsSection title="Agent access">
       <div className="setgroup">
-        {/* The grants lead the group, so "No agent has a grant." is its first
-            row, as every empty line in Settings is; under the add row it read
+        {/* The grants lead the group, so the line that says none has access is its
+            first row, as every empty line in Settings is; under the add row it read
             as a plain row of its own. */}
         {grants === undefined ? (
           <SettingsState kind="loading">Reading agent grants…</SettingsState>
         ) : grants.length === 0 ? (
-          <SettingsState kind="empty">No agent has a grant.</SettingsState>
+          <SettingsState kind="empty">No agent or app has been given access yet.</SettingsState>
         ) : null}
         {[...active, ...revoked].map((view) => (
           <SettingRow
@@ -647,7 +648,7 @@ function GrantForm(props: {
     scope?.projects.map(String) ?? [],
   );
   const [modes, setModes] = useState<ReadonlyArray<AgentGrantMode>>(
-    scope?.modes ?? ["code", "work"],
+    scope?.modes ?? [THREAD_ROUTE.checkout, THREAD_ROUTE.folder],
   );
   const [level, setLevel] = useState<AgentGrantLevel>(scope?.highestLevel ?? "ask-first");
   // A grant reaches several Projects, so its Full access is this machine's
@@ -668,7 +669,7 @@ function GrantForm(props: {
     on
       ? [...values.filter((entry) => entry !== value), value]
       : values.filter((entry) => entry !== value);
-  const needsProject = modes.some((mode) => mode !== "chat");
+  const needsProject = modes.some((mode) => mode !== THREAD_ROUTE.text);
   const dayCount = Number(days);
   const daysValid = Number.isInteger(dayCount) && dayCount >= 1 && dayCount <= 90;
   // A typed number of days that cannot be one is said under its field: at
@@ -683,7 +684,7 @@ function GrantForm(props: {
     name.trim().length === 0
       ? "Add a name for this grant."
       : modes.length === 0
-        ? "Choose a thread type."
+        ? "Choose a thread scope."
         : needsProject && projects.length === 0
           ? "Choose a Project for general or folder threads."
           : props.initial === undefined && !daysValid
@@ -787,14 +788,14 @@ function GrantForm(props: {
               ))}
             </fieldset>
             <fieldset className="settings-form-dialog__choices">
-              <legend>Thread types</legend>
+              <legend>Thread scopes</legend>
               {AGENT_GRANT_MODES.map((mode) => (
                 <label className="host-settings__controls" key={mode}>
                   <OctantCheckbox
                     checked={modes.includes(mode)}
                     onChange={(event) => setModes(toggle(modes, mode, event.currentTarget.checked))}
                   />
-                  {THREAD_TYPE_LABELS[mode]}
+                  {THREAD_SCOPE_LABELS[mode]}
                 </label>
               ))}
             </fieldset>
@@ -883,13 +884,13 @@ function OneTimeCredentials(props: {
   const id = useId();
   const [copiedField, setCopiedField] = useState<"code" | "direct">();
   const { connectionCode, directKey } = props.oneTime;
-  const codeCommand =
+  const checkoutThreadCommand =
     connectionCode === undefined ? undefined : `octant agent-access join ${connectionCode}`;
   const directText =
     directKey === undefined
       ? undefined
       : `${directKey.endpoint}\nAuthorization: Bearer ${directKey.key}`;
-  if (codeCommand === undefined && directText === undefined) return null;
+  if (checkoutThreadCommand === undefined && directText === undefined) return null;
   const copyText = (field: "code" | "direct", value: string) => {
     void navigator.clipboard
       ?.writeText(value)
@@ -898,7 +899,7 @@ function OneTimeCredentials(props: {
   };
   return (
     <div className="settings-panel__stack">
-      {codeCommand === undefined ? null : (
+      {checkoutThreadCommand === undefined ? null : (
         <OctantField>
           <OctantFieldLabel htmlFor={`${id}-code`}>
             On the agent's computer, run this within five minutes
@@ -908,11 +909,11 @@ function OneTimeCredentials(props: {
             readOnly
             rows={3}
             spellCheck={false}
-            value={codeCommand}
+            value={checkoutThreadCommand}
           />
           <div className="host-settings__controls">
             <OctantButton
-              onClick={() => copyText("code", codeCommand)}
+              onClick={() => copyText("code", checkoutThreadCommand)}
               size="sm"
               type="button"
               variant="secondary"
@@ -982,7 +983,7 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
       ? "never used"
       : `last used ${new Date(view.lastUsedAt).toLocaleString()} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
   return [
-    `${grant.scope.modes.map((mode) => THREAD_TYPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
+    `${grant.scope.modes.map((mode) => THREAD_SCOPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
     `up to ${accessLevelName(grant.scope.highestLevel)}`,
     grant.scope.threads === "own" ? "only its own threads" : "every thread in its Projects",
     grant.state === "revoked"

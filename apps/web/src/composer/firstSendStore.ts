@@ -1,3 +1,5 @@
+import { defaultDraftScope } from "./threadDraftScopes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { TodoListHostClient } from "@octant/client-runtime/todo-client";
 import {
   composerStashRecoveryKey,
@@ -10,7 +12,11 @@ import {
   withFirstSendDrafts,
   type ComposerDraftRecovery,
 } from "./composerStashStore";
-import { chatBeforeDispatch, type FirstSendIdentity, type FirstSendReceipt } from "./firstSend";
+import {
+  folderlessBeforeDispatch,
+  type FirstSendIdentity,
+  type FirstSendReceipt,
+} from "./firstSend";
 import { canRecoverFirstSend, holdFirstSend } from "./firstSendLock";
 import { newThreadDraftScope, type NewTaskDrafts } from "./useNewTaskPrompt";
 
@@ -58,13 +64,13 @@ function key(receipt: FirstSendReceipt) {
 
 function sameAttempt(saved: FirstSendIdentity, expected: FirstSendIdentity) {
   switch (saved.mode) {
-    case "chat":
-      return expected.mode === "chat" && saved.submissionId === expected.submissionId;
-    case "code":
-      return expected.mode === "code" && saved.operationId === expected.operationId;
-    case "work":
+    case THREAD_ROUTE.text:
+      return expected.mode === THREAD_ROUTE.text && saved.submissionId === expected.submissionId;
+    case THREAD_ROUTE.checkout:
+      return expected.mode === THREAD_ROUTE.checkout && saved.operationId === expected.operationId;
+    case THREAD_ROUTE.folder:
       return (
-        expected.mode === "work" &&
+        expected.mode === THREAD_ROUTE.folder &&
         saved.authorityHostId === expected.authorityHostId &&
         saved.requestId === expected.requestId &&
         saved.turnId === expected.turnId
@@ -154,7 +160,7 @@ async function reserveDrafts(
       // time for another edit. That revision belongs to the next draft.
       const previous =
         generation !== drafts.generation(scope) ||
-        (scope === mode && originRecord?.location.projectId !== origin.projectId)
+        (scope === defaultDraftScope(mode) && originRecord?.location.projectId !== origin.projectId)
           ? undefined
           : originRecord;
       const matches =
@@ -411,7 +417,7 @@ export async function restoreFirstSend(
     const record = await records.read(key(receipt));
     if (!owns(record, receipt) || receipt.phase === "sending") return false;
     if (destination === undefined) {
-      if (receipt.phase !== "preparing" && !chatBeforeDispatch(receipt)) return false;
+      if (receipt.phase !== "preparing" && !folderlessBeforeDispatch(receipt)) return false;
       records.save({
         id: crypto.randomUUID(),
         source: {

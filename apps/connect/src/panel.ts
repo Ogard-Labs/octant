@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sansFace from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2" with { type: "file" };
 import monoFace from "@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2" with { type: "file" };
-import { CONNECT_CODE_LIFETIME_MS } from "@octant/contracts/octant-connect";
+import {
+  CONNECT_CODE_LIFETIME_MS,
+  type ConnectRefusalKind,
+} from "@octant/contracts/octant-connect";
 import {
   type ConnectPendingCode,
   readConnectTypedCode,
@@ -12,9 +15,22 @@ import {
 import { Schema } from "effect";
 import { addressKey, readAddress } from "./address.ts";
 import { SIGN_UP_MODES, SIGN_UP_NUMBERS } from "./admissions.ts";
+import {
+  type Allowance,
+  ALLOWANCE_NUMBERS,
+  type AllowanceChange,
+  type AllowanceNumber,
+  type OwnNumber,
+  readDay,
+  readMost,
+  readPlanName,
+  STANDARD_PLAN,
+  typeMost,
+} from "./allowances.ts";
 import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
 import { authenticatorSetup, authenticatorStep, mintAuthenticatorSecret } from "./authenticator.ts";
 import type { PanelConfig } from "./config.ts";
+import { UNUSED_MONTHS } from "./departures.ts";
 import { hmacBase64Url, mintDigits, mintToken, sameText, sha256Hex } from "./keys.ts";
 import { type Clock, WindowCounter } from "./limits.ts";
 import { panelCodeMail, panelWaysMail, type PanelWayChange, time } from "./mail.ts";
@@ -26,11 +42,13 @@ import {
   read,
   usePasskeyOptions,
 } from "./passkeys.ts";
+import { FORGOTTEN } from "./operators.ts";
 import type { Pulse } from "./pulse.ts";
 import type { ConnectRelay } from "./relay.ts";
 import type { SignIn } from "./signIn.ts";
 import type { ConnectStore } from "./store.ts";
 import type { Tally } from "./tally.ts";
+import { readTerms } from "./terms.ts";
 import { CertificateWatch, readVitals } from "./vitals.ts";
 import { checkAssertion, readNewPasskey } from "./webauthn.ts";
 
@@ -83,7 +101,14 @@ const ABOUT_AN_ADDRESS = [
   "unblock",
   "sign-out",
   "delete-account",
+  "forget",
 ] as const;
+const Most = Schema.String.check(Schema.isMaxLength(20));
+const LastDay = Schema.String.check(Schema.isMaxLength(10));
+/** As they are typed, like on the server. An empty one is the standard. */
+const PlanNumbers = Schema.Array(
+  Schema.Struct({ number: Schema.Literals(ALLOWANCE_NUMBERS), most: Most }),
+).check(Schema.isMaxLength(ALLOWANCE_NUMBERS.length));
 const decodeAct = Schema.decodeUnknownSync(
   Schema.Union([
     Schema.Struct({ act: Schema.Literals(ABOUT_AN_ADDRESS), email: text(320) }),
@@ -93,12 +118,84 @@ const decodeAct = Schema.decodeUnknownSync(
       perDay: People,
       mostPeople: People,
     }),
+    Schema.Struct({ act: Schema.Literal("add-plan"), name: text(80), numbers: PlanNumbers }),
+    Schema.Struct({
+      act: Schema.Literal("change-plan"),
+      plan: text(64),
+      /** Only a new one, so that a form from before takes no other change back. */
+      name: Schema.optional(text(80)),
+      numbers: PlanNumbers,
+    }),
+    Schema.Struct({ act: Schema.Literal("remove-plan"), plan: text(64) }),
+    /** Which plan one account has. */
+    Schema.Struct({
+      act: Schema.Literal("plan"),
+      email: text(320),
+      plan: text(64),
+      lastDay: LastDay,
+    }),
+    /** What one account has of its own. An empty one goes by its plan. */
+    Schema.Struct({
+      act: Schema.Literal("allowance"),
+      email: text(320),
+      numbers: Schema.Array(
+        Schema.Struct({
+          number: Schema.Literals(ALLOWANCE_NUMBERS),
+          most: Most,
+          lastDay: LastDay,
+        }),
+      ).check(Schema.isMinLength(1), Schema.isMaxLength(ALLOWANCE_NUMBERS.length)),
+    }),
+    /**
+     * The two pages, and the day that the terms on the first of them hold from.
+     * What is left out stays as it is.
+     */
+    Schema.Struct({
+      act: Schema.Literal("terms"),
+      terms: Schema.optional(text(500)),
+      privacy: Schema.optional(text(500)),
+      from: Schema.optional(LastDay),
+    }),
+    Schema.Struct({ act: Schema.Literal("no-terms") }),
+    /** Without a number no account is deleted for not being used. */
+    Schema.Struct({
+      act: Schema.Literal("unused"),
+      months: Schema.optional(
+        Schema.Int.check(
+          Schema.isBetween({ minimum: UNUSED_MONTHS.least, maximum: UNUSED_MONTHS.most }),
+        ),
+      ),
+    }),
     Schema.Struct({ act: Schema.Literal("remove-passkey"), name: Name }),
     Schema.Struct({ act: Schema.Literal("remove-authenticator") }),
   ]),
   strict,
 );
 type Act = ReturnType<typeof decodeAct>;
+type ActOf<Name extends Act["act"]> = Extract<Act, { readonly act: Name }>;
+/** What to write down of a change, or why there was none. */
+type Changed =
+  | string
+  | { readonly kind: ConnectRefusalKind }
+  /** The panel's page alone knows this one. */
+  | { readonly kind: "plan-name-taken" };
+
+/** Numbers as somebody would type them. */
+const typed = (numbers: Partial<Allowance>): Partial<Record<AllowanceNumber, string>> =>
+  Object.fromEntries(
+    ALLOWANCE_NUMBERS.flatMap((number) => {
+      const most = numbers[number];
+      return most === undefined ? [] : [[number, typeMost(number, most)]];
+    }),
+  );
+
+/** A plan and what is new about its numbers, for the log. */
+const named = (name: string, change: AllowanceChange): string => {
+  const said = [...change].map(
+    ([number, most]) => `${number} ${most === undefined ? "standard" : typeMost(number, most)}`,
+  );
+  return said.length === 0 ? name : `${name}: ${said.join(", ")}`;
+};
 
 /** What answers somebody who has not opened it yet. */
 const OPENS: ReadonlySet<string> = new Set([
@@ -251,7 +348,9 @@ export class Panel {
       if (session === undefined) return refusal("not-signed-in");
       if (url.pathname === "/panel/state") return answer(await this.#state(session));
       if (url.pathname === "/panel/people") {
-        return answer(this.#people(url.searchParams.get("find") ?? ""));
+        return answer(
+          this.#people(url.searchParams.get("find") ?? "", url.searchParams.get("plan") ?? ""),
+        );
       }
       return refusal("not-found");
     }
@@ -602,9 +701,11 @@ export class Panel {
       )
       .slice(0, BUSIEST_SHOWN);
     const emails = store.emailsOf(busiest.map(({ accountId }) => accountId));
-    const { admissions, library, operators } = store;
+    const { admissions, allowances, departures, library, operators, terms } = store;
+    const current = terms.current();
     const app = operators.authenticator();
     const { allBytes, takes } = library.rules();
+    const having = allowances.accountsByPlan();
     return {
       status: "ok",
       at: clock(),
@@ -630,6 +731,15 @@ export class Panel {
       certificateEndsAt: await this.#certificate.end(clock()),
       backedUpAt: store.backedUpAt(),
       library: { takes, used: library.spaceOfAll().bytes, total: allBytes },
+      /** The standard is the first of them. */
+      plans: allowances.plans().map(({ name, numbers, planId }) => ({
+        plan: planId,
+        name,
+        accounts: having.get(planId) ?? 0,
+        numbers: typed(numbers),
+      })),
+      ...(current === undefined ? {} : { terms: { ...current, ...terms.progress(current.from) } }),
+      unusedMonths: departures.unusedMonths(),
       passkeys: operators.passkeys().map(({ addedAt, lastUsedAt, name }) => ({
         name,
         addedAt,
@@ -643,25 +753,180 @@ export class Panel {
     };
   }
 
-  #people(find: string): object {
+  #people(find: string, plan: string): object {
     const { relay, store } = this.#on;
+    const { allowances, departures, terms } = store;
     const online = new Map(relay.use().accounts.map((each) => [each.accountId, each.connections]));
     const kept = new Map(store.library.accounts().map((each) => [each.accountId, each.bytes]));
     // One more than is shown, to say that there are more.
-    const people = store.people(find.trim().toLowerCase().slice(0, 320), PEOPLE_SHOWN + 1);
+    const people = store.people(
+      find.trim().toLowerCase().slice(0, 320),
+      PEOPLE_SHOWN + 1,
+      plan === "" ? undefined : plan,
+    );
     return {
       status: "ok",
       more: people.length > PEOPLE_SHOWN,
-      people: people.slice(0, PEOPLE_SHOWN).map(({ accountId, ...person }) => ({
-        ...person,
-        hasAccount: accountId !== undefined,
-        connected: accountId !== undefined && online.has(accountId),
-        libraryBytes: kept.get(accountId ?? "") ?? 0,
-      })),
+      people: people.slice(0, PEOPLE_SHOWN).map(({ accountId, ...person }) => {
+        if (accountId === undefined) {
+          return { ...person, hasAccount: false, connected: false, libraryBytes: 0, numbers: {} };
+        }
+        const { room } = allowances.of(accountId);
+        const held = allowances.heldPlan(accountId);
+        return {
+          ...person,
+          hasAccount: true,
+          connected: online.has(accountId),
+          libraryBytes: kept.get(accountId) ?? 0,
+          ...(Number.isFinite(room) ? { mostBytes: room } : {}),
+          plan: { plan: held?.planId ?? STANDARD_PLAN, lastDay: held?.lastDay },
+          numbers: Object.fromEntries(
+            [...allowances.own(accountId)].map(([number, { lastDay, most }]) => [
+              number,
+              { most: typeMost(number, most), lastDay },
+            ]),
+          ),
+          accepted: terms.accepted(accountId),
+          goesAt: departures.order(accountId)?.dueAt,
+        };
+      }),
     };
   }
 
   // What it does.
+
+  /** A day that was typed and is still to come. Undefined when it is neither that nor empty. */
+  #dayTyped(day: string): { readonly lastDay: string | undefined } | undefined {
+    const lastDay = readDay(day);
+    const fits = lastDay !== undefined && !this.#on.store.allowances.isOver(lastDay);
+    return day === "" || fits ? { lastDay } : undefined;
+  }
+
+  /**
+   * What is new among the numbers that were typed for a plan, all of them or
+   * none. An empty one goes by the standard, which itself has every number.
+   */
+  #numbersTyped(
+    numbers: ActOf<"add-plan">["numbers"],
+    before: Partial<Allowance>,
+    isStandard: boolean,
+  ): AllowanceChange | undefined {
+    const change = new Map<AllowanceNumber, number | undefined>();
+    for (const { most: amount, number } of numbers) {
+      const isEmpty = amount.trim() === "";
+      const held = before[number];
+      // It is shown with three decimals at most, so what says the same as before is the same.
+      const isSame = held === undefined ? isEmpty : typeMost(number, held) === amount.trim();
+      const most = isSame ? held : readMost(number, amount);
+      if (isEmpty ? isStandard : !isSame && most === undefined) return undefined;
+      if (most !== held) change.set(number, most);
+    }
+    return change;
+  }
+
+  #addPlan({ name: typedName, numbers }: ActOf<"add-plan">): Changed {
+    const { allowances } = this.#on.store;
+    const name = readPlanName(typedName);
+    const change = this.#numbersTyped(numbers, {}, false);
+    if (name === undefined || change === undefined) return { kind: "invalid" };
+    const plan = allowances.makePlan(name, change);
+    return plan === undefined ? { kind: "plan-name-taken" } : named(name, change);
+  }
+
+  #changePlan({ name: typedName, numbers, plan: planId }: ActOf<"change-plan">): Changed {
+    const { allowances } = this.#on.store;
+    const plan = allowances.plan(planId);
+    if (plan === undefined) return { kind: "not-found" };
+    const name = typedName === undefined ? plan.name : readPlanName(typedName);
+    const change = this.#numbersTyped(numbers, plan.numbers, planId === STANDARD_PLAN);
+    if (name === undefined || change === undefined) return { kind: "invalid" };
+    if (name === plan.name && change.size === 0) return { kind: "not-found" };
+    const did = allowances.changePlan(planId, { name, numbers: change });
+    if (did === "name-taken") return { kind: "plan-name-taken" };
+    if (did === "not-found") return { kind: did };
+    return named(name === plan.name ? name : `${plan.name}, now ${name}`, change);
+  }
+
+  #removePlan({ plan: planId }: ActOf<"remove-plan">): Changed {
+    const { allowances } = this.#on.store;
+    const plan = allowances.plan(planId);
+    if (planId === STANDARD_PLAN) return { kind: "invalid" };
+    const had = allowances.removePlan(planId);
+    if (plan === undefined || had === undefined) return { kind: "not-found" };
+    return `${plan.name}, which ${String(had.length)} had`;
+  }
+
+  /** Which plan one account has from now on. */
+  #givePlan({ email: typedEmail, lastDay: day, plan: planId }: ActOf<"plan">): Changed {
+    const { store } = this.#on;
+    const { allowances } = store;
+    const email = addressKey(typedEmail) ?? "";
+    const accountId = store.accountId(email);
+    const plan = allowances.plan(planId);
+    if (accountId === undefined || plan === undefined) return { kind: "not-found" };
+    const last = this.#dayTyped(day);
+    if (last === undefined || (planId === STANDARD_PLAN && day !== "")) return { kind: "invalid" };
+    const held = allowances.heldPlan(accountId);
+    if ((held?.planId ?? STANDARD_PLAN) === planId && held?.lastDay === last.lastDay) {
+      return { kind: "not-found" };
+    }
+    allowances.givePlan(accountId, { planId, lastDay: last.lastDay });
+    return `${email}: ${plan.name}${last.lastDay === undefined ? "" : ` until ${last.lastDay}`}`;
+  }
+
+  /** Keeps all of the numbers that were typed for one account or none of them. */
+  #changeNumbers({ email: typedEmail, numbers }: ActOf<"allowance">): Changed {
+    const { store } = this.#on;
+    const { allowances } = store;
+    const email = addressKey(typedEmail) ?? "";
+    const accountId = store.accountId(email);
+    if (accountId === undefined) return { kind: "not-found" };
+    const before = allowances.own(accountId);
+    const said: string[] = [];
+    const changes: Array<readonly [AllowanceNumber, OwnNumber | undefined]> = [];
+    for (const { lastDay: day, most: amount, number } of numbers) {
+      const isEmpty = amount.trim() === "";
+      const held = before.get(number);
+      const isSame = held !== undefined && typeMost(number, held.most) === amount.trim();
+      const most = isSame ? held.most : readMost(number, amount);
+      const last = this.#dayTyped(day);
+      // Without a number there is nothing that a last day could be of.
+      if (last === undefined || (isEmpty ? day !== "" : most === undefined)) {
+        return { kind: "invalid" };
+      }
+      const { lastDay } = last;
+      if (held?.most === most && held?.lastDay === lastDay) continue;
+      const until = lastDay === undefined ? "" : ` until ${lastDay}`;
+      said.push(`${number} ${most === undefined ? "by the plan" : typeMost(number, most)}${until}`);
+      changes.push([number, most === undefined ? undefined : { most, lastDay }]);
+    }
+    if (changes.length === 0) return { kind: "not-found" };
+    for (const [number, own] of changes) allowances.setOwn(accountId, number, own);
+    return `${email}: ${said.join(", ")}`;
+  }
+
+  #setTerms({ from, privacy, terms: page }: ActOf<"terms">): Changed {
+    const { terms } = this.#on.store;
+    const held = terms.current();
+    const next = readTerms({
+      terms: page ?? held?.terms ?? "",
+      privacy: privacy ?? held?.privacy ?? "",
+      from: from ?? held?.from ?? "",
+    });
+    if (typeof next === "string") return { kind: "invalid" };
+    if (held?.from === next.from && held.terms === next.terms && held.privacy === next.privacy) {
+      return { kind: "not-found" };
+    }
+    terms.set(next);
+    return `that hold from ${next.from}: ${next.terms} and ${next.privacy}`;
+  }
+
+  #setUnused({ months }: ActOf<"unused">): Changed {
+    const { departures } = this.#on.store;
+    if (departures.unusedMonths() === months) return { kind: "not-found" };
+    departures.setUnusedMonths(months);
+    return months === undefined ? "are kept" : `are deleted after ${String(months)} months`;
+  }
 
   #do(act: Act, session: Session): Response {
     const { relay, signIn, store } = this.#on;
@@ -679,6 +944,33 @@ export class Panel {
       admissions.setRules({ mode, mostPeople, perDay });
       const about = `${mode}, ${String(perDay)} a day, ${String(mostPeople)} in all`;
       return done("sign-up", about, true);
+    }
+    const changed = (what: Changed): Response => {
+      if (typeof what === "string") return done(act.act, what, true);
+      return what.kind === "plan-name-taken"
+        ? answer({ status: "refused", ...what }, 409)
+        : refusal(what.kind);
+    };
+    switch (act.act) {
+      case "add-plan":
+        return changed(this.#addPlan(act));
+      case "change-plan":
+        return changed(this.#changePlan(act));
+      case "remove-plan":
+        return changed(this.#removePlan(act));
+      case "plan":
+        return changed(this.#givePlan(act));
+      case "allowance":
+        return changed(this.#changeNumbers(act));
+      case "terms":
+        return changed(this.#setTerms(act));
+      case "no-terms": {
+        const had = store.terms.current() !== undefined;
+        store.terms.set(undefined);
+        return done(act.act, "", had);
+      }
+      case "unused":
+        return changed(this.#setUnused(act));
     }
     if (act.act === "remove-passkey" || act.act === "remove-authenticator") {
       const about = act.act === "remove-passkey" ? act.name : "";
@@ -712,6 +1004,8 @@ export class Panel {
         return done(act.act, email, store.signOutAddress(email) > 0);
       case "delete-account":
         return done(act.act, email, store.deleteAccount(email));
+      case "forget":
+        return done(act.act, FORGOTTEN, store.forget(email));
     }
   }
 }

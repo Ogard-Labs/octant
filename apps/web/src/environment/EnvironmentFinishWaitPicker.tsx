@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/environment.css";
 import type { AutomationClient } from "@octant/client-runtime";
 import type {
@@ -81,7 +83,7 @@ export function EnvironmentFinishWaitPicker(props: {
   readonly client: AutomationClient;
   readonly threadId: string;
   readonly projectId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly existingRoutines: ReadonlyArray<AutomationSummary>;
   readonly busy: boolean;
   readonly onSubmit: (request: AutomationFollowUpRequest) => void;
@@ -295,7 +297,7 @@ export function EnvironmentFinishWaitPicker(props: {
                 ]
               : visibleTargets.map((entry) => ({
                   id: String(entry.threadId),
-                  label: `${entry.title} (${entry.mode} · ${TARGET_STATUS_LABEL[entry.status]})`,
+                  label: `${entry.title} (${TARGET_STATUS_LABEL[entry.status]})`,
                 }))
           }
           value={targetId}
@@ -325,7 +327,7 @@ export function EnvironmentFinishWaitPicker(props: {
           <span>
             {condition === "done"
               ? "That thread is already settled. Wait for it to settle again, or act now."
-              : "That thread already finished its last turn. Arming waits for its next finished turn, or you can act now."}
+              : "That thread already finished its last turn. Wait for its next one to finish, or act now."}
           </span>
           {action === "run-routine" &&
           selectedRoutine !== undefined &&
@@ -344,7 +346,7 @@ export function EnvironmentFinishWaitPicker(props: {
         </OctantAlert>
       ) : null}
 
-      {mode === "chat" ? null : (
+      {mode === THREAD_ROUTE.text ? null : (
         <div className="environment-follow-up-picker__field">
           <label htmlFor={ids.action}>Then</label>
           <OctantSelectField
@@ -395,10 +397,10 @@ export function EnvironmentFinishWaitPicker(props: {
 
       <p className="environment-follow-up-picker__note">
         {selectedTarget?.memberId !== undefined
-          ? mode === "chat"
+          ? mode === THREAD_ROUTE.text
             ? "Checks that computer periodically. Runs once in this thread using its model and account. Expires after 7 days."
             : "Checks that computer periodically. Runs once at Ask first (no unattended Full access), using this thread's model and account. Expires after 7 days."
-          : mode === "chat"
+          : mode === THREAD_ROUTE.text
             ? "Runs once in this thread using its model and account. Expires after 7 days."
             : "Runs once at Ask first (no unattended Full access), using this thread's model and account. Expires after 7 days."}
       </p>

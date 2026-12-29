@@ -1,6 +1,8 @@
+import { threadCommandDecoder, threadCommandKind } from "./threadCommandSchema";
+import { THREAD_COMMAND, THREAD_PROTOCOL } from "./threadProtocol";
 import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import {
   CodeOwnerMergeUnlockRefusal,
   CodeProjectPullRequestForgeTarget,
@@ -109,13 +111,13 @@ export const CodeProjectPullRequestAutoFixCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("enable"),
     target: CodeProjectPullRequestForgeTarget,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     babysit: Schema.optional(PullRequestBabysitRules),
     expectedStoppedAt: Schema.optional(UtcTimestamp),
   }),
   Schema.Struct({
     kind: Schema.Literal("disable"),
-    threadId: Schema.optional(CodeThreadId),
+    threadId: Schema.optional(ThreadId),
     target: CodeProjectPullRequestForgeTarget,
   }),
 ]);
@@ -188,7 +190,7 @@ export const CodeProjectPullRequestAutoFixState = Schema.Union([
   Schema.Struct({ status: Schema.Literal("off") }),
   Schema.Struct({
     status: Schema.Literal("on"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     enabledAt: UtcTimestamp,
     babysit: Schema.optional(PullRequestBabysitRules),
     pausedFor: Schema.optional(CodeProjectPullRequestAutoFixPauseReason),
@@ -210,7 +212,7 @@ export const CodeProjectPullRequestAutoFixState = Schema.Union([
   }),
   Schema.Struct({
     status: Schema.Literal("stopped"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     reason: CodeProjectPullRequestAutoFixStopReason,
     babysit: Schema.optional(PullRequestBabysitRules),
     readyHeadSha: Schema.optional(boundedNonEmptyText(64)),
@@ -276,23 +278,23 @@ export const CodeProjectPullRequestSwitchOutcome = Schema.Union([
 export type CodeProjectPullRequestSwitchOutcome = typeof CodeProjectPullRequestSwitchOutcome.Type;
 
 /**
- * A window saying its person is composing in a Code thread. Auto-fix holds
+ * A window saying its person is composing in a checkout thread. Auto-fix holds
  * its wake back while this is recent, so it never talks over the person.
  */
-export const CodeThreadComposerActivity = Schema.Struct({
-  threadId: CodeThreadId,
+export const CheckoutThreadComposerActivity = Schema.Struct({
+  threadId: ThreadId,
 });
-export type CodeThreadComposerActivity = typeof CodeThreadComposerActivity.Type;
+export type CheckoutThreadComposerActivity = typeof CheckoutThreadComposerActivity.Type;
 
 /** Pull requests one thread's waiting row and its details name. */
-export const MAX_CODE_THREAD_PULL_REQUEST_WAITS = 32;
+export const MAX_CHECKOUT_THREAD_PULL_REQUEST_WAITS = 32;
 
 /**
- * One pull request a Code thread waits on between turns: the agent's own
+ * One pull request a checkout thread waits on between turns: the agent's own
  * watch, or Auto-fix or babysitting this thread repairs. Merge when ready is
  * the pull request's, so it is never a thread's wait.
  */
-export const CodeThreadPullRequestWait = Schema.Struct({
+export const ThreadPullRequestWait = Schema.Struct({
   kind: Schema.Literals(["watch", "auto-fix", "babysit"]),
   target: CodeProjectPullRequestForgeTarget,
   /** When it was turned on; a stop names it, so it never ends a later one. */
@@ -315,55 +317,52 @@ export const CodeThreadPullRequestWait = Schema.Struct({
   ),
   endsAt: Schema.optional(UtcTimestamp),
 });
-export type CodeThreadPullRequestWait = typeof CodeThreadPullRequestWait.Type;
+export type ThreadPullRequestWait = typeof ThreadPullRequestWait.Type;
 
-export const CodeThreadPullRequestWaits = Schema.Struct({
-  threadId: CodeThreadId,
-  waits: Schema.Array(CodeThreadPullRequestWait).check(
-    Schema.isMaxLength(MAX_CODE_THREAD_PULL_REQUEST_WAITS),
+export const ThreadPullRequestWaits = Schema.Struct({
+  threadId: ThreadId,
+  waits: Schema.Array(ThreadPullRequestWait).check(
+    Schema.isMaxLength(MAX_CHECKOUT_THREAD_PULL_REQUEST_WAITS),
   ),
 });
-export type CodeThreadPullRequestWaits = typeof CodeThreadPullRequestWaits.Type;
+export type ThreadPullRequestWaits = typeof ThreadPullRequestWaits.Type;
 
 /** The person stops one of a thread's own waits. Babysitting stops as Auto-fix. */
-export const StopCodeThreadPullRequestWait = Schema.Struct({
-  kind: Schema.Literal("stop-code-thread-pull-request-wait"),
-  threadId: CodeThreadId,
+export const StopThreadPullRequestWait = Schema.Struct({
+  kind: threadCommandKind(THREAD_COMMAND.checkout.stopPullRequestWait),
+  threadId: ThreadId,
   wait: Schema.Literals(["watch", "auto-fix"]),
   target: CodeProjectPullRequestForgeTarget,
   since: UtcTimestamp,
 });
-export type StopCodeThreadPullRequestWait = typeof StopCodeThreadPullRequestWait.Type;
+export type StopThreadPullRequestWait = typeof StopThreadPullRequestWait.Type;
 
-export const StopCodeThreadPullRequestWaitResult = Schema.Struct({
-  kind: Schema.Literal("code-thread-pull-request-wait-stopped"),
+export const StopThreadPullRequestWaitResult = Schema.Struct({
+  kind: Schema.Literal(THREAD_PROTOCOL.pullRequestWaitStopped),
   /** False when that wait had already ended, or a later one took its place. */
   stopped: Schema.Boolean,
 });
-export type StopCodeThreadPullRequestWaitResult = typeof StopCodeThreadPullRequestWaitResult.Type;
+export type StopThreadPullRequestWaitResult = typeof StopThreadPullRequestWaitResult.Type;
 
-export const decodeCodeThreadPullRequestWaits = Schema.decodeUnknownSync(
-  CodeThreadPullRequestWaits,
+export const decodeThreadPullRequestWaits = Schema.decodeUnknownSync(
+  ThreadPullRequestWaits,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeStopCodeThreadPullRequestWait = Schema.decodeUnknownSync(
-  StopCodeThreadPullRequestWait,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeStopThreadPullRequestWait = threadCommandDecoder(StopThreadPullRequestWait);
 
 export const CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED =
-  "code.project-pull-request-merge-when-ready-recorded@1";
+  "checkout.project-pull-request-merge-when-ready-recorded@1";
 export const CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED =
-  "code.project-pull-request-auto-fix-recorded@1";
+  "checkout.project-pull-request-auto-fix-recorded@1";
 export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED =
-  "code.project-pull-request-watch-recorded@1";
+  "checkout.project-pull-request-watch-recorded@1";
 /** `@2` of each switch record: written only when the target does not fit `@1`. */
 export const CODE_PROJECT_PULL_REQUEST_MERGE_WHEN_READY_RECORDED_V2 =
-  "code.project-pull-request-merge-when-ready-recorded@2";
+  "checkout.project-pull-request-merge-when-ready-recorded@2";
 export const CODE_PROJECT_PULL_REQUEST_AUTO_FIX_RECORDED_V2 =
-  "code.project-pull-request-auto-fix-recorded@2";
+  "checkout.project-pull-request-auto-fix-recorded@2";
 export const CODE_PROJECT_PULL_REQUEST_WATCH_RECORDED_V2 =
-  "code.project-pull-request-watch-recorded@2";
+  "checkout.project-pull-request-watch-recorded@2";
 /**
  * Every GitHub switch and watch event shares this aggregate type. GitLab's
  * `@2` events live on their own aggregate below, so the GitHub fold
@@ -404,7 +403,7 @@ export type CodeProjectPullRequestMergeWhenReadyRecorded =
  */
 export const CodeProjectPullRequestAutoFixRecorded = Schema.Struct({
   target: CodeProjectPullRequestSwitchTarget,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   change: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("enabled"),
@@ -489,7 +488,7 @@ export type CodeProjectPullRequestWatchStopReason =
  */
 export const CodeProjectPullRequestWatchRecorded = Schema.Struct({
   target: CodeProjectPullRequestSwitchTarget,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   change: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("enabled"),
@@ -599,8 +598,8 @@ export const decodeCodeProjectPullRequestSwitchOutcome = Schema.decodeUnknownSyn
   CodeProjectPullRequestSwitchOutcome,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodeThreadComposerActivity = Schema.decodeUnknownSync(
-  CodeThreadComposerActivity,
+export const decodeCheckoutThreadComposerActivity = Schema.decodeUnknownSync(
+  CheckoutThreadComposerActivity,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeCodeProjectPullRequestMergeWhenReadyRecorded = Schema.decodeUnknownSync(

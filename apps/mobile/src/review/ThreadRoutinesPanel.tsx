@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { Text } from "../ui/Text";
@@ -27,7 +29,8 @@ import { useAutomationChange } from "../automations/useAutomationChange";
 import { MOBILE_COPY } from "../copy";
 import { mobileId } from "../runtime/mobileId";
 import { ToolButton } from "../ui/ToolButton";
-import { spokenLabels } from "../language/translate";
+import { routineScopeLabel, type ThreadRoutineScope } from "./threadRoutineScope";
+import { spokenLabels, t } from "../language/translate";
 
 const REFRESH_MS = 10_000;
 
@@ -42,20 +45,58 @@ const commandBase = (routine: MobileThreadRoutine) => ({
  * computer decides each change. The panel shows nothing when the thread has no
  * automation, and keeps the last answer when a read fails.
  */
-export function ThreadRoutinesPanel(props: {
-  readonly transport: MobileRemoteTransport;
+interface ThreadRoutinesProps {
+  readonly scope?: ThreadRoutineScope | undefined;
   readonly threadId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   /** Opens the automation's own page. */
   readonly onOpen?: ((target: AutomationTarget) => void) | undefined;
-}) {
+}
+export function ThreadRoutinesPanel(
+  props: ThreadRoutinesProps & {
+    readonly transport: MobileRemoteTransport | undefined;
+  },
+) {
+  const { scope, transport, mode, projectId, threadId } = props;
   const { colors } = useTheme();
-  const { transport, threadId, mode, projectId } = props;
-  const [read, setRead] = useState<{
-    readonly threadId: string;
+  const missingProject = mode !== THREAD_ROUTE.text && projectId === undefined;
+  if (!transport || scope?.connected === false || missingProject) {
+    if (!scope) return null;
+    return (
+      <View style={{ gap: mobileSpacing.xs }} testID="mobile-thread-routines-unavailable">
+        <Text style={{ color: colors.textSecondary, ...mobileTypography.caption }}>
+          {routineScopeLabel(scope)}
+        </Text>
+        <Text style={{ color: colors.textPrimary }}>
+          {missingProject && scope.connected
+            ? t("Refresh this thread to find its project and automations.")
+            : t("Reconnect to see this thread’s automations.")}
+        </Text>
+        <ToolButton label={t("Try again")} onPress={scope.onRefresh} />
+      </View>
+    );
+  }
+  return (
+    <ThreadRoutines
+      key={JSON.stringify([transport.hostId, mode, projectId, threadId])}
+      {...props}
+      transport={transport}
+    />
+  );
+}
+
+function ThreadRoutines(
+  props: ThreadRoutinesProps & { readonly transport: MobileRemoteTransport },
+) {
+  const { colors } = useTheme();
+  const { transport, threadId, mode, projectId, scope } = props;
+  const [lastRead, setRead] = useState<{
+    readonly transport: MobileRemoteTransport;
+    readonly status: "loaded" | "truncated" | "failed" | "refused";
     readonly routines: ReadonlyArray<MobileThreadRoutine>;
   }>();
+  const read = lastRead?.transport === transport ? lastRead : undefined;
   const { busy, change, outcome } = useAutomationChange(transport.hostId);
   const reload = useRef<() => Promise<void>>(undefined);
   const send = async (command: AutomationClientCommand, done: string) => {
@@ -78,28 +119,19 @@ export function ThreadRoutinesPanel(props: {
         ...(projectId === undefined ? {} : { projectId }),
       });
       if (!disposed && run === generation) {
-        switch (result.status) {
-          // A list cut short still says what it read; it is true, if not whole.
-          case "loaded":
-          case "truncated":
-            setRead((previous) =>
-              previous?.threadId === threadId && samePolledValue(previous.routines, result.routines)
-                ? previous
-                : { threadId, routines: result.routines },
-            );
-            break;
-          // The host does not let this phone read routines, so none are shown.
-          case "refused":
-            setRead((previous) =>
-              previous?.threadId === threadId && previous.routines.length === 0
-                ? previous
-                : { threadId, routines: [] },
-            );
-            break;
-          // A failed read keeps the last answer; the next poll tries again.
-          case "failed":
-            break;
-        }
+        setRead((last) => {
+          const previous = last?.transport === transport ? last : undefined;
+          // Only a failed read may retain what we just showed. A refusal removes it.
+          const routines =
+            result.status === "failed"
+              ? (previous?.routines ?? [])
+              : result.status === "refused"
+                ? []
+                : result.routines;
+          return previous?.status === result.status && samePolledValue(previous.routines, routines)
+            ? previous
+            : { transport, status: result.status, routines };
+        });
         if (isActive()) timer = setTimeout(() => void load(), REFRESH_MS);
       }
     };
@@ -121,11 +153,57 @@ export function ThreadRoutinesPanel(props: {
       subscription?.remove();
     };
   }, [transport, threadId, mode, projectId]);
-  const routines = read?.threadId === threadId ? read.routines : [];
-  if (routines.length === 0) return null;
+  const routines = read?.routines ?? [];
+  const stale = read?.status === "failed" || read?.status === "refused";
+  const viewOnly = scope?.watchingOnly === true || scope?.actsAsHostPerson === false;
+  const hint =
+    read?.status === "refused"
+      ? AUTOMATIONS_COPY.notRead.refused
+      : read?.status === "failed"
+        ? t("Refresh to check this thread’s automations before making changes.")
+        : read?.status === "truncated"
+          ? AUTOMATIONS_COPY.truncated
+          : viewOnly && routines.length > 0
+            ? t("This session can view automations. Make changes on the computer.")
+            : undefined;
+  if (!hint && routines.length === 0 && !scope?.onCoordinator) return null;
   return (
     <View style={{ gap: mobileSpacing.sm }} testID="mobile-thread-routines">
-      <OutcomeNote outcome={outcome} />
+      {scope === undefined ? null : (
+        <Text style={{ color: colors.textSecondary, ...mobileTypography.caption }}>
+          {routineScopeLabel(scope)}
+        </Text>
+      )}
+      {scope?.onCoordinator === undefined ? null : (
+        <View style={{ gap: mobileSpacing.xs }}>
+          <Text style={{ color: colors.textSecondary }}>
+            {mode === THREAD_ROUTE.checkout
+              ? t("Open the coordinator to see worker proposals and playbooks.")
+              : t("Open the coordinator to see worker proposals.")}
+          </Text>
+          <ToolButton
+            label={t("Open coordinator")}
+            onPress={scope.onCoordinator}
+            testID="mobile-thread-routines-coordinator"
+          />
+        </View>
+      )}
+      {hint ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: stale ? colors.warning : colors.textSecondary }}
+        >
+          {hint}
+        </Text>
+      ) : null}
+      {stale ? (
+        <ToolButton
+          label={t("Refresh")}
+          onPress={() => void reload.current?.()}
+          testID="mobile-thread-routines-refresh"
+        />
+      ) : null}
+      {read === undefined || read.status === "refused" ? null : <OutcomeNote outcome={outcome} />}
       {routines.map((routine) => (
         <View
           key={routine.id}
@@ -159,40 +237,47 @@ export function ThreadRoutinesPanel(props: {
                 testID={`mobile-thread-routine-open-${routine.id}`}
               />
             )}
-            <ToolButton
-              accessibilityLabel={AUTOMATIONS_COPY.actionOn(
-                routine.paused ? AUTOMATIONS_COPY.resume : AUTOMATIONS_COPY.pause,
-                routine.name,
-              )}
-              disabled={busy}
-              label={routine.paused ? AUTOMATIONS_COPY.resume : AUTOMATIONS_COPY.pause}
-              onPress={() =>
-                void send(
-                  {
-                    kind: routine.paused ? "resume-automation" : "pause-automation",
-                    ...commandBase(routine),
-                  } as AutomationClientCommand,
-                  routine.paused ? AUTOMATIONS_COPY.done.resumed : AUTOMATIONS_COPY.done.paused,
-                )
-              }
-              testID={`mobile-thread-routine-toggle-${routine.id}`}
-            />
-            <ToolButton
-              accessibilityLabel={AUTOMATIONS_COPY.actionOn(AUTOMATIONS_COPY.runNow, routine.name)}
-              disabled={busy}
-              label={AUTOMATIONS_COPY.runNow}
-              onPress={() =>
-                void send(
-                  {
-                    kind: "run-now-automation",
-                    ...commandBase(routine),
-                    runNowRequestId: decodeAutomationRunNowRequestId(mobileId()),
-                  },
-                  AUTOMATIONS_COPY.done.runRequested,
-                )
-              }
-              testID={`mobile-thread-routine-run-${routine.id}`}
-            />
+            {stale || viewOnly ? null : (
+              <>
+                <ToolButton
+                  accessibilityLabel={AUTOMATIONS_COPY.actionOn(
+                    routine.paused ? AUTOMATIONS_COPY.resume : AUTOMATIONS_COPY.pause,
+                    routine.name,
+                  )}
+                  disabled={busy}
+                  label={routine.paused ? AUTOMATIONS_COPY.resume : AUTOMATIONS_COPY.pause}
+                  onPress={() =>
+                    void send(
+                      {
+                        kind: routine.paused ? "resume-automation" : "pause-automation",
+                        ...commandBase(routine),
+                      } as AutomationClientCommand,
+                      routine.paused ? AUTOMATIONS_COPY.done.resumed : AUTOMATIONS_COPY.done.paused,
+                    )
+                  }
+                  testID={`mobile-thread-routine-toggle-${routine.id}`}
+                />
+                <ToolButton
+                  accessibilityLabel={AUTOMATIONS_COPY.actionOn(
+                    AUTOMATIONS_COPY.runNow,
+                    routine.name,
+                  )}
+                  disabled={busy}
+                  label={AUTOMATIONS_COPY.runNow}
+                  onPress={() =>
+                    void send(
+                      {
+                        kind: "run-now-automation",
+                        ...commandBase(routine),
+                        runNowRequestId: decodeAutomationRunNowRequestId(mobileId()),
+                      },
+                      AUTOMATIONS_COPY.done.runRequested,
+                    )
+                  }
+                  testID={`mobile-thread-routine-run-${routine.id}`}
+                />
+              </>
+            )}
           </View>
         </View>
       ))}

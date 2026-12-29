@@ -1,28 +1,43 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NextMessageSuggestionsSetting } from "@octant/contracts/shell";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow } from "./primitives";
 
-const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+const ALL_MODES: ReadonlyArray<ThreadRoute> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 const MODE_ROWS: Readonly<
-  Record<OctantMode, { readonly label: string; readonly where: string; readonly settingId: string }>
+  Record<
+    ThreadRoute,
+    {
+      readonly label: string;
+      readonly where: string;
+      /** Which threads the row is for, where its name does not say. */
+      readonly note?: string;
+      readonly settingId: string;
+    }
+  >
 > = {
-  chat: {
+  [THREAD_ROUTE.text]: {
     label: "Suggest my next message",
     where: "in text conversations",
-    settingId: "next-message-suggestions-chat",
+    settingId: "next-message-suggestions-text",
   },
-  work: {
+  [THREAD_ROUTE.folder]: {
     label: "Suggest my next message",
     where: "in folder threads",
-    settingId: "next-message-suggestions-work",
+    settingId: "next-message-suggestions-folder",
   },
-  code: {
+  [THREAD_ROUTE.checkout]: {
     label: "In general threads",
     where: "in general threads",
-    settingId: "next-message-suggestions-code",
+    note: "Every thread except text conversations and folder threads.",
+    settingId: "next-message-suggestions-checkout",
   },
 };
 
@@ -37,16 +52,16 @@ const EVERY_MODE: NextMessageSuggestionsSetting = { enabled: true, modes: ALL_MO
 
 /**
  * Settings › Threads: the one choice of where suggestions come from, and
- * whether general threads offer them. The earlier thread kinds keep a switch
- * of their own beside their other defaults.
+ * whether general threads offer them. Each optional scope has its own
+ * switch beside its other defaults.
  */
 export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSettingsProps) {
   const setting = props.value ?? EVERY_MODE;
   return (
     <>
       <SettingRow
-        description="Needs Tools on, and “Prefer provider” may add to your plan or API usage."
-        more="In reply works with every provider and stays available as a fallback. Tab or Right Arrow fills your draft without sending, and Escape hides the suggestions."
+        description="Suggests what to write next; Prefer provider may add to your plan or API usage."
+        more="With In reply, the agent writes the suggestions at the end of its answer, whatever the provider. With Prefer provider, the provider makes them in a request of its own, or the agent writes them where it cannot. Tab or Right Arrow puts one in your draft without sending it, and Escape hides them. Conversations with Tools off get none."
         focused={props.focusedSetting === "next-message-suggestions"}
         label="Suggest my next message"
         scope="app"
@@ -71,21 +86,22 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
           }
         />
       </SettingRow>
-      <NextMessageSuggestionsModeSetting {...props} mode="code" />
+      <NextMessageSuggestionsModeSetting {...props} mode={THREAD_ROUTE.checkout} />
     </>
   );
 }
 
 /** Whether one kind of thread offers suggestions; its choice is kept while they are off. */
 export function NextMessageSuggestionsModeSetting(
-  props: NextMessageSuggestionsSettingsProps & { readonly mode: OctantMode },
+  props: NextMessageSuggestionsSettingsProps & { readonly mode: ThreadRoute },
 ) {
   const setting = props.value ?? EVERY_MODE;
   const row = MODE_ROWS[props.mode];
+  const description = setting.enabled ? row.note : "Turn on suggestions first.";
   return (
     <SettingRow
       dependent={setting.enabled ? "active" : "inactive"}
-      description={setting.enabled ? undefined : "Turn on suggestions first."}
+      description={description}
       focused={props.focusedSetting === row.settingId}
       label={row.label}
       scope="app"
@@ -94,7 +110,7 @@ export function NextMessageSuggestionsModeSetting(
       <OctantSwitch
         checked={setting.modes.includes(props.mode)}
         disabled={!setting.enabled}
-        {...(setting.enabled ? {} : { describedBy: `${row.settingId}-description` })}
+        {...(description === undefined ? {} : { describedBy: `${row.settingId}-description` })}
         label={`Suggest my next message ${row.where}`}
         onCheckedChange={(on) =>
           props.onChange({

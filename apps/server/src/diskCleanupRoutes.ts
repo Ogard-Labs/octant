@@ -9,8 +9,11 @@ import {
 import { UtcTimestamp } from "@octant/contracts";
 import { Schema } from "effect";
 import type { XcodeDerivedData } from "./apple/xcodeDerivedData";
-import type { HostWorktreeScan as Scanned } from "./code/hostWorktreeDiscovery";
-import type { HostWorktreeRemoval, HostWorktreeRemovalRequest } from "./code/hostWorktreeRemoval";
+import type { HostWorktreeScan as Scanned } from "./checkout/hostWorktreeDiscovery";
+import type {
+  HostWorktreeRemoval,
+  HostWorktreeRemovalRequest,
+} from "./checkout/hostWorktreeRemoval";
 import { principalActsAsHostPerson } from "./clientPrincipal";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "./shellRoutes";

@@ -132,7 +132,9 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
           const next = decodeSelectValue(value);
           changeValue(next);
         }}
-        value={encodeSelectValue(selectedId)}
+        // No option matches: nothing is chosen. Told of a value that has left the
+        // list, Base UI chose the select's first value again by itself.
+        value={selectedOption === undefined ? null : encodeSelectValue(selectedId)}
       >
         <SelectTrigger
           aria-describedby={props["aria-describedby"]}

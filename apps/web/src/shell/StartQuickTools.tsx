@@ -1,6 +1,7 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectBrowserClient } from "@octant/client-runtime/project-browser-client";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
-import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/code";
+import { decodeCodeTerminalId, type CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { HostId } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
@@ -14,6 +15,7 @@ import { serverCodeProjectFor, useServerCodeProjects } from "../projects/serverP
 import { useCloudMachineProjectWakeStatus } from "../projects/useCloudMachineProjectWake";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import "../styles/start-quick-tools.css";
 
@@ -80,7 +82,7 @@ export function StartQuickTools(props: {
   // folder here, and the browser would be this computer's, so neither is offered.
   const serverProjects = useServerCodeProjects();
   const serverProject = serverCodeProjectFor(
-    serverProjects.allProjects ?? [...serverProjects.projects, ...serverProjects.workProjects],
+    serverProjects.allProjects ?? [...serverProjects.projects, ...serverProjects.folderProjects],
     props.projectId,
   );
   const onServer = serverProject !== undefined;
@@ -124,7 +126,6 @@ export function StartQuickTools(props: {
     let inFlight = false;
     const read = () => {
       if (inFlight) return;
-      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       inFlight = true;
       void client
         .execute({ kind: "list-running", projectId: props.projectId })
@@ -140,20 +141,12 @@ export function StartQuickTools(props: {
           inFlight = false;
         });
     };
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") read();
-    };
-    read();
-    const timer = globalThis.setInterval(read, RUNNING_SHELLS_REFRESH_MS);
-    if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", onVisibility);
-    }
+    const stopRefresh = scheduleVisibleInterval(read, RUNNING_SHELLS_REFRESH_MS, {
+      runImmediately: true,
+    });
     return () => {
       current = false;
-      globalThis.clearInterval(timer);
-      if (typeof document !== "undefined") {
-        document.removeEventListener("visibilitychange", onVisibility);
-      }
+      stopRefresh();
     };
   }, [awakeRevision, listShown, props.projectId, services?.projectTerminalClient]);
 
@@ -321,7 +314,11 @@ export function StartQuickTools(props: {
             <ZenProjectResearchDock
               client={services.projectBrowserClient}
               dock={{
-                project: { hostId: services.hostId, projectId: props.projectId, mode: "code" },
+                project: {
+                  hostId: services.hostId,
+                  projectId: props.projectId,
+                  mode: THREAD_ROUTE.checkout,
+                },
                 width: MIN_ZEN_RESEARCH_DOCK_WIDTH,
                 collapsed: false,
               }}

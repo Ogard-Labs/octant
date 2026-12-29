@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import "../styles/environment.css";
 import "../styles/automation.css";
 import type { AutomationClient } from "@octant/client-runtime";
@@ -154,7 +155,7 @@ function dueOrder(summary: AutomationSummary): number {
  * moved or cancelled. With none there is no row, unless the first read failed
  * and nobody knows: Environment's Add menu starts one, and the form it asks for
  * opens here. Follow up later and New automation are built by the host from
- * this thread's Project and mode. A Chat thread's new automation runs in that
+ * this thread's Project and mode. A text thread's new automation runs in that
  * thread; a Chat routine that starts a new thread per run is made in
  * Automations.
  *
@@ -165,7 +166,7 @@ export function EnvironmentRoutines(props: {
   readonly client: AutomationClient;
   readonly threadId: string;
   readonly projectId: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly onOpenRoutine?: (automationId: string) => void;
   /** The form the Add menu asked for; each new request opens it here. */
   readonly request?: RoutineRequest | undefined;

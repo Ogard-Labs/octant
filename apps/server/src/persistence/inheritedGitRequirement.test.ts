@@ -2,17 +2,17 @@ import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCodeSettingsUpdated } from "@octant/contracts";
+import { decodeCheckoutSettingsUpdated } from "@octant/contracts";
 import { Effect, Result } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import { CODE_SETTINGS_AGGREGATE_ID } from "./codeProjection";
+import { CHECKOUT_SETTINGS_AGGREGATE_ID } from "./checkoutThreadProjection";
 import { makePersistenceLive, Persistence, type PersistenceService } from "./persistenceService";
 import { openSqlite } from "./sqlitePort";
 
 const settingsAggregate = {
-  aggregateType: "code-settings",
-  aggregateId: String(CODE_SETTINGS_AGGREGATE_ID),
+  aggregateType: "checkout-settings",
+  aggregateId: String(CHECKOUT_SETTINGS_AGGREGATE_ID),
 };
 const whileOnByDefault = "2026-11-20T09:00:00.000Z";
 const sinceOffByDefault = "2026-12-10T09:00:00.000Z";
@@ -51,14 +51,14 @@ async function started<A>(directory: string, use: (store: PersistenceService) =>
 }
 
 function save(store: PersistenceService, occurredAt: string, requireGitRepository: boolean): void {
-  const version = store.readCodeSettings()?.aggregateVersion ?? 0;
+  const version = store.readCheckoutSettings()?.aggregateVersion ?? 0;
   store.journal.append({
     aggregate: settingsAggregate,
     expectedVersion: version,
     events: [
       {
         eventId: randomUUID(),
-        eventName: "code.settings-updated@1",
+        eventName: "checkout.settings-updated@1",
         eventVersion: 1,
         correlationId: randomUUID(),
         actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
@@ -85,7 +85,7 @@ const history = (store: PersistenceService) =>
     .replayAggregate({ ...settingsAggregate, afterVersion: 0, limit: 100 })
     .map(({ actor, payload }) => ({
       by: actor.kind,
-      required: decodeCodeSettingsUpdated(payload).settings.requireGitRepository,
+      required: decodeCheckoutSettingsUpdated(payload).settings.requireGitRepository,
     }));
 
 describe("a Git requirement stored while it was on by default", () => {
@@ -95,7 +95,7 @@ describe("a Git requirement stored while it was on by default", () => {
       save(store, whileOnByDefault, true);
       // A later save of something else carried the same value along.
       save(store, sinceOffByDefault, true);
-      return store.readCodeSettings()?.settings;
+      return store.readCheckoutSettings()?.settings;
     });
 
     const corrected = await started(directory, (store) => {
@@ -106,7 +106,7 @@ describe("a Git requirement stored while it was on by default", () => {
         { by: "local-user", required: true },
         { by: "system", required: false },
       ]);
-      return store.readCodeSettings()?.settings;
+      return store.readCheckoutSettings()?.settings;
     });
     expect(corrected).toEqual({
       ...saved,
@@ -117,7 +117,7 @@ describe("a Git requirement stored while it was on by default", () => {
 
     await started(directory, (store) => {
       expect(history(store)).toHaveLength(3);
-      expect(store.readCodeSettings()?.settings).toEqual(corrected);
+      expect(store.readCheckoutSettings()?.settings).toEqual(corrected);
     });
   });
 
@@ -128,7 +128,7 @@ describe("a Git requirement stored while it was on by default", () => {
 
     await started(directory, (store) => {
       expect(history(store)).toHaveLength(3);
-      expect(store.readCodeSettings()?.settings.requireGitRepository).toBe(true);
+      expect(store.readCheckoutSettings()?.settings.requireGitRepository).toBe(true);
     });
   });
 
@@ -150,7 +150,7 @@ describe("a Git requirement stored while it was on by default", () => {
 
     await started(directory, (store) => {
       expect(history(store)).toHaveLength(saves.length);
-      expect(store.readCodeSettings()?.settings.requireGitRepository).toBe(true);
+      expect(store.readCheckoutSettings()?.settings.requireGitRepository).toBe(true);
     });
   });
 
@@ -165,13 +165,13 @@ describe("a Git requirement stored while it was on by default", () => {
       .prepare(
         `UPDATE event_journal
          SET payload_json = json_remove(payload_json, '$.settings.requireGitRepository')
-         WHERE aggregate_type = 'code-settings' AND aggregate_version = 1`,
+         WHERE stream = 'checkout-settings' AND aggregate_version = 1`,
       )
       .run();
     stored.close();
 
     await started(directory, (store) => {
-      expect(store.readCodeSettings()?.settings.requireGitRepository).toBe(false);
+      expect(store.readCheckoutSettings()?.settings.requireGitRepository).toBe(false);
     });
   });
 

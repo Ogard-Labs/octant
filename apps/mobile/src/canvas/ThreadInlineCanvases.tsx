@@ -47,19 +47,13 @@ interface UnconfirmedInlineChoiceSend {
   readonly canvasSelections: ReadonlyArray<CanvasContextSelection>;
 }
 
-const MODE_THREAD_LABELS: Readonly<Record<MobileInboxMode, string>> = {
-  chat: t("the Chat thread"),
-  work: t("the Work thread"),
-  code: t("the Code thread"),
-};
-
 interface InlineSettings {
   readonly transport: MobileRemoteTransport;
   readonly origin: string | undefined;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
   readonly canMutate: boolean;
-  readonly onOpenCanvases: () => void;
+  readonly onOpenCanvases: (canvasId: string) => void;
   readonly focusVisualId?: string | undefined;
   readonly onVisualOffset?: ((offset: number) => void) | undefined;
 }
@@ -338,14 +332,13 @@ function ThreadCanvasItem({
                 ? t("This session cannot send answers to this thread.")
                 : undefined
           }
-          threadLabel={MODE_THREAD_LABELS[mode]}
           transport={transport}
         />
       ))}
       {designBlocks.length === 0 && compactChoices.length === 0 ? (
         <Pressable
           accessibilityRole="button"
-          onPress={props.onOpenCanvases}
+          onPress={() => props.onOpenCanvases(String(item.canvasId))}
           style={[
             styles.openChip,
             { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },

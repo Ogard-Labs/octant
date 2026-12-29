@@ -90,7 +90,10 @@ the Project, and open with how long they have waited. Its first line counts what
 waits ("2 waiting for you", "Nothing waits for you"), so its open cards need no
 heading of their own, while Suggested and Later keep theirs.
 
-On the active card show the question and numbered choices together.
+On the active card show the question and numbered choices together. The age,
+the question, the choices' numbers, the field and the foot's first action start
+on one edge, with 8px between the question, the choices, the field and the foot.
+A choice's fill reaches out past that edge on both sides (2026-12-29).
 Mark the recommendation without selecting it. **Summary** expands
 in place to show the recommendation, the agent's reason when supplied, and
 what follows from the proposed choice. Ask agents for a concrete next step
@@ -99,7 +102,10 @@ and its effect or tradeoff when known. Selecting another option updates
 option details beside their choices. **Next step** explains how to send the
 current draft. Never attribute an option's outcome to a custom reply, invent
 a consequence or call a model to fill a gap. Toggling the summary preserves
-drafts and sends nothing. Keep urgency, earlier turns, second opinions and
+drafts and sends nothing. Every action on the card's foot shows its name at any
+width (2026-12-28: a narrow panel left a bubble and an arrow to guess at). In a
+narrow panel their icons go first, and then the foot takes a second line. Only
+the card's own menu is a bare ellipsis. Keep urgency, earlier turns, second opinions and
 full approval actions visible.
 
 For a Work or Code decision show the one to four options the agent supplied.

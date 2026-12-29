@@ -52,7 +52,7 @@ function seededResponse(): UsageQueryResponse {
       {
         reconciliationId: "rec-1" as UsageReconciliationId,
         subject: {
-          aggregateType: "chat-thread" as AggregateType,
+          aggregateType: "thread.text" as AggregateType,
           aggregateId: "thread-1" as AggregateId,
         },
         providerInstanceId: "provider-1" as ProviderInstanceId,
@@ -123,7 +123,7 @@ function seededResponse(): UsageQueryResponse {
     ],
     topConsumers: [
       {
-        subjectType: "chat-thread" as AggregateType,
+        subjectType: "thread.text" as AggregateType,
         subjectId: "thread-1" as AggregateId,
         inputTokens: 100,
         outputTokens: 50,
@@ -330,7 +330,7 @@ describe("UsageDashboard", () => {
     const table = await screen.findByLabelText("Top usage consumers");
     expect(within(table).getByText("thread-1")).toBeInTheDocument();
     expect(within(table).getByText("Text conversation")).toBeInTheDocument();
-    expect(within(table).queryByText("chat-thread")).not.toBeInTheDocument();
+    expect(within(table).queryByText("thread.text")).not.toBeInTheDocument();
   });
 
   it("shows an empty state when no records match", async () => {
@@ -472,7 +472,7 @@ describe("UsageDashboard", () => {
     expect(client.export).toHaveBeenCalled();
   });
 
-  it.each(["Reset all usage", "Purge older than 30 days"])(
+  it.each(["Delete all usage data", "Delete older than 30 days"])(
     "cancels %s safely by keyboard and restores its opener",
     async (action) => {
       const user = userEvent.setup();
@@ -495,26 +495,30 @@ describe("UsageDashboard", () => {
     },
   );
 
-  it("requires confirmation before resetting usage", async () => {
+  it("requires confirmation before deleting all usage data", async () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     await screen.findByText("Total requests");
-    await user.click(screen.getByRole("button", { name: /Reset all usage/ }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Reset all usage?");
-    await user.click(screen.getByRole("button", { name: "Reset all usage" }));
+    await user.click(screen.getByRole("button", { name: /Delete all usage data/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Delete all usage data?");
+    await user.click(screen.getByRole("button", { name: "Delete all usage data" }));
     expect(client.reset).toHaveBeenCalled();
+    expect(await screen.findByText("Deleted all usage data: 1 record.")).toBeVisible();
   });
 
-  it("requires confirmation before purging old records", async () => {
+  it("requires confirmation before deleting old records", async () => {
     const user = userEvent.setup();
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     await screen.findByText("Total requests");
-    await user.click(screen.getByRole("button", { name: /Purge older than 30 days/ }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Purge old usage records?");
-    await user.click(screen.getByRole("button", { name: "Purge old usage records" }));
+    await user.click(screen.getByRole("button", { name: /Delete older than 30 days/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Delete usage data older than 30 days?",
+    );
+    await user.click(screen.getByRole("button", { name: "Delete older than 30 days" }));
     expect(client.retain).toHaveBeenCalled();
+    expect(await screen.findByText("Deleted 1 record older than 30 days.")).toBeVisible();
   });
 
   it("keeps export a quiet toolbar menu and erasure off the old danger class", async () => {
@@ -525,10 +529,10 @@ describe("UsageDashboard", () => {
     const exportMenu = screen.getByRole("button", { name: "Export usage" });
     expect(exportMenu.closest(".surface-toolbar")).not.toBeNull();
     expect(screen.queryByRole("region", { name: "Export" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Purge older than 30 days/ })).not.toHaveClass(
+    expect(screen.getByRole("button", { name: /Delete older than 30 days/ })).not.toHaveClass(
       "usage-dashboard__danger",
     );
-    expect(screen.getByRole("button", { name: /Reset all usage/ })).not.toHaveClass(
+    expect(screen.getByRole("button", { name: /Delete all usage data/ })).not.toHaveClass(
       "usage-dashboard__danger",
     );
   });
@@ -539,7 +543,7 @@ describe("UsageDashboard", () => {
     expect(await screen.findByLabelText("Filter by provider instance id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by model id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by computer ID")).toBeInTheDocument();
-    expect(screen.getByLabelText("Filter by thread type")).toBeInTheDocument();
+    expect(screen.getByLabelText("Filter by thread scope")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by project id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by thread id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by request shape")).toBeInTheDocument();

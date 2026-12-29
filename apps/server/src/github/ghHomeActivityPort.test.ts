@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import type { GhCommandPort, GhCommandResult } from "../code/ghPullRequestPort";
+import type { GhCommandPort, GhCommandResult } from "../checkout/ghPullRequestPort";
 import { GhHomeActivityPort } from "./ghHomeActivityPort";
 
 const signal = new AbortController().signal;

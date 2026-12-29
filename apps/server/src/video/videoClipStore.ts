@@ -32,6 +32,66 @@ export interface VideoClipRange {
   readonly size: number;
 }
 
+export interface VideoClipStream {
+  readonly body: ReadableStream<Uint8Array>;
+  readonly size: number;
+}
+
+/** Reads `[start, end]` inclusive, clamped to the file, for a byte-range response. */
+export async function readVideoFileRange(
+  path: string,
+  range: { readonly start: number; readonly end: number },
+): Promise<VideoClipRange | undefined> {
+  let handle;
+  try {
+    handle = await open(path, "r");
+  } catch {
+    return undefined;
+  }
+  try {
+    const size = (await handle.stat()).size;
+    if (range.start >= size || range.start > range.end) return undefined;
+    const end = Math.min(range.end, size - 1);
+    const bytes = new Uint8Array(end - range.start + 1);
+    await handle.read(bytes, 0, bytes.byteLength, range.start);
+    return { bytes, start: range.start, end, size };
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
+/** Streams a whole file, bounded by the read rather than held in memory. */
+export async function streamVideoFile(path: string): Promise<VideoClipStream | undefined> {
+  let handle;
+  try {
+    handle = await open(path, "r");
+  } catch {
+    return undefined;
+  }
+  const size = (await handle.stat()).size;
+  const body = new ReadableStream<Uint8Array>({
+    pull: async (controller) => {
+      try {
+        const chunk = new Uint8Array(1024 * 1024);
+        const { bytesRead } = await handle.read(chunk, 0, chunk.byteLength);
+        if (bytesRead === 0) {
+          await handle.close().catch(() => undefined);
+          controller.close();
+          return;
+        }
+        controller.enqueue(chunk.subarray(0, bytesRead));
+      } catch (error) {
+        await handle.close().catch(() => undefined);
+        controller.error(error);
+      }
+    },
+    cancel: async () => {
+      await handle.close().catch(() => undefined);
+    },
+  });
+  return { body, size };
+}
+
 /**
  * Generated clips under the host's data directory, one file per clip, named
  * by the clip id inside a folder per thread so a thread delete removes them
@@ -58,7 +118,8 @@ export class VideoClipStore {
     return join(this.#root, String(scopeId));
   }
 
-  #clipPath(scopeId: ImageGenerationScopeId, clipId: VideoClipId): string {
+  /** Where a clip lies. Nothing writes to a finished one again. */
+  pathOf(scopeId: ImageGenerationScopeId, clipId: VideoClipId): string {
     return join(this.#scopeDirectory(scopeId), `${String(clipId)}${CLIP_EXTENSION}`);
   }
 
@@ -76,7 +137,7 @@ export class VideoClipStore {
     if (this.#purgedScopes.has(scopeKey)) return { status: "refused", reason: "purged" };
     this.#openWrites.set(scopeKey, (this.#openWrites.get(scopeKey) ?? 0) + 1);
     const directory = this.#scopeDirectory(scopeId);
-    const target = this.#clipPath(scopeId, clipId);
+    const target = this.pathOf(scopeId, clipId);
     const temporary = `${target}.partial`;
     try {
       await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -104,7 +165,7 @@ export class VideoClipStore {
 
   async size(scopeId: ImageGenerationScopeId, clipId: VideoClipId): Promise<number | undefined> {
     try {
-      const info = await stat(this.#clipPath(scopeId, clipId));
+      const info = await stat(this.pathOf(scopeId, clipId));
       return info.isFile() ? info.size : undefined;
     } catch {
       return undefined;
@@ -117,22 +178,7 @@ export class VideoClipStore {
     clipId: VideoClipId,
     range: { readonly start: number; readonly end: number },
   ): Promise<VideoClipRange | undefined> {
-    let handle;
-    try {
-      handle = await open(this.#clipPath(scopeId, clipId), "r");
-    } catch {
-      return undefined;
-    }
-    try {
-      const size = (await handle.stat()).size;
-      if (range.start >= size || range.start > range.end) return undefined;
-      const end = Math.min(range.end, size - 1);
-      const bytes = new Uint8Array(end - range.start + 1);
-      await handle.read(bytes, 0, bytes.byteLength, range.start);
-      return { bytes, start: range.start, end, size };
-    } finally {
-      await handle.close().catch(() => undefined);
-    }
+    return readVideoFileRange(this.pathOf(scopeId, clipId), range);
   }
 
   async readAll(
@@ -145,45 +191,15 @@ export class VideoClipStore {
   }
 
   async remove(scopeId: ImageGenerationScopeId, clipId: VideoClipId): Promise<void> {
-    await rm(this.#clipPath(scopeId, clipId), { force: true });
+    await rm(this.pathOf(scopeId, clipId), { force: true });
   }
 
-  /**
-   * Streams a whole clip for a download or save, bounded by the read rather
-   * than held in memory.
-   */
+  /** Streams a whole clip for a download or save. */
   async stream(
     scopeId: ImageGenerationScopeId,
     clipId: VideoClipId,
-  ): Promise<{ readonly body: ReadableStream<Uint8Array>; readonly size: number } | undefined> {
-    let handle;
-    try {
-      handle = await open(this.#clipPath(scopeId, clipId), "r");
-    } catch {
-      return undefined;
-    }
-    const size = (await handle.stat()).size;
-    const body = new ReadableStream<Uint8Array>({
-      pull: async (controller) => {
-        try {
-          const chunk = new Uint8Array(1024 * 1024);
-          const { bytesRead } = await handle.read(chunk, 0, chunk.byteLength);
-          if (bytesRead === 0) {
-            await handle.close().catch(() => undefined);
-            controller.close();
-            return;
-          }
-          controller.enqueue(chunk.subarray(0, bytesRead));
-        } catch (error) {
-          await handle.close().catch(() => undefined);
-          controller.error(error);
-        }
-      },
-      cancel: async () => {
-        await handle.close().catch(() => undefined);
-      },
-    });
-    return { body, size };
+  ): Promise<VideoClipStream | undefined> {
+    return streamVideoFile(this.pathOf(scopeId, clipId));
   }
 
   /** Removes every clip of a thread, for a thread delete. */

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import type {
   Playbook,
   PlaybookPersonCommand,
@@ -14,6 +14,8 @@ import { AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
 import { AskSlot } from "../surfaces/AskSlot";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Text, TextInput } from "../ui/Text";
+import { ToolButton } from "../ui/ToolButton";
+import { routineScopeLabel, type ThreadRoutineScope } from "./threadRoutineScope";
 import type { CoordinatorPlaybooksState, WaitingPlaybookAsk } from "./useCoordinatorPlaybooks";
 import { t, tShared } from "../language/translate";
 
@@ -29,7 +31,7 @@ const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>>
 const RESULT_SOURCE_WORDS: Readonly<
   Record<NonNullable<PlaybookRunStepState["resultSource"]>, string>
 > = {
-  helper: t("result from a helper"),
+  helper: t("result from an agent"),
   coordinator: t("result from the coordinator"),
   person: t("answered by you"),
   agent: t("answered by an agent"),
@@ -40,7 +42,7 @@ function stepStateText(state: PlaybookRunStepState | undefined): string {
   const parts = [STEP_STATE_WORDS[status]];
   if (state?.resultSource !== undefined) parts.push(RESULT_SOURCE_WORDS[state.resultSource]);
   if (state?.unanswered === "timed-out") parts.push(t("timed out"));
-  else if (state?.unanswered === "withdrawn") parts.push("withdrawn");
+  else if (state?.unanswered === "withdrawn") parts.push(t("withdrawn"));
   if (state?.failure !== undefined) {
     if (state.failure.reason === "timed-out") parts.push(t("timed out"));
     else if (state.failure.reason === "result-mismatch") parts.push(t("result mismatch"));
@@ -197,7 +199,11 @@ export function PlaybookAskCards(props: {
   readonly watchingOnly: boolean;
   readonly allowMutations?: boolean;
 }) {
-  const canAct = props.actsAsHostPerson && !props.watchingOnly && props.allowMutations !== false;
+  const canAct =
+    props.actsAsHostPerson &&
+    !props.watchingOnly &&
+    props.allowMutations !== false &&
+    !props.playbooks.readProblem;
   if (props.playbooks.waitingAsks.length === 0) return null;
   return (
     <>
@@ -227,6 +233,7 @@ export function PlaybookAskCards(props: {
  * (with confirmed Delete for host-person sessions).
  */
 export function CoordinatorPlaybooksSheet(props: {
+  readonly scope?: ThreadRoutineScope;
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly coordinatorThreadId: string;
@@ -236,7 +243,19 @@ export function CoordinatorPlaybooksSheet(props: {
   readonly allowMutations?: boolean;
 }) {
   const { colors } = useTheme();
-  const canAct = props.actsAsHostPerson && !props.watchingOnly && props.allowMutations !== false;
+  const { scope, playbooks } = props;
+  const disconnected = props.allowMutations === false || scope?.connected === false;
+  const problem =
+    playbooks.readProblem === "refused"
+      ? t("This computer has not granted access to these playbooks. Check access on the computer.")
+      : disconnected
+        ? t("Reconnect to check playbook runs and make changes.")
+        : playbooks.readProblem === "failed"
+          ? t("Refresh to check the latest playbook steps before making changes.")
+          : !props.actsAsHostPerson || props.watchingOnly
+            ? t("This session is view-only. Manage playbooks on the computer.")
+            : undefined;
+  const canAct = problem === undefined;
   const view = props.playbooks.view;
   const liveRuns = props.playbooks.liveRuns;
   const settledRuns = (view?.runs ?? []).filter((run) => run.settled !== undefined);
@@ -266,7 +285,7 @@ export function CoordinatorPlaybooksSheet(props: {
         onPress: () =>
           void props.playbooks.execute({
             kind: "delete-playbook",
-            threadId: decodeCodeThreadId(props.coordinatorThreadId),
+            threadId: decodeThreadId(props.coordinatorThreadId),
             name: playbook.name,
           }),
       },
@@ -281,6 +300,26 @@ export function CoordinatorPlaybooksSheet(props: {
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.sheetContent}>
+        {scope === undefined ? null : (
+          <Text style={[styles.meta, { color: colors.textSecondary }]}>
+            {routineScopeLabel(scope)}
+          </Text>
+        )}
+        {problem === undefined ? null : (
+          <View style={styles.section}>
+            <Text style={[styles.meta, { color: colors.warning }]} accessibilityLiveRegion="polite">
+              {problem}
+            </Text>
+            <ToolButton
+              label={t("Refresh")}
+              onPress={() => {
+                if (disconnected) scope?.onRefresh();
+                playbooks.refresh();
+              }}
+              testID="mobile-playbooks-refresh"
+            />
+          </View>
+        )}
         {props.playbooks.message === undefined ? null : (
           <Text
             accessibilityLiveRegion="polite"
@@ -290,193 +329,203 @@ export function CoordinatorPlaybooksSheet(props: {
             {tShared(props.playbooks.message)}
           </Text>
         )}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{t("Runs")}</Text>
-          {liveRuns.length === 0 ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              {t("No playbook is running.")}
-            </Text>
-          ) : (
-            liveRuns.map((run) => (
-              <View
-                key={String(run.playbookRunId)}
-                style={[
-                  styles.runCard,
-                  { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
-                ]}
-                testID={`mobile-playbook-run-${String(run.playbookRunId)}`}
-              >
-                <View style={styles.runHeader}>
-                  <Text style={[styles.runName, { color: colors.textStrong }]}>{run.name}</Text>
-                  {canAct ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      disabled={props.playbooks.busy}
-                      onPress={() => confirmStopRun(run)}
-                      style={[
-                        styles.compactButton,
-                        {
-                          borderColor: colors.hairlineStrong,
-                          opacity: props.playbooks.busy ? 0.5 : 1,
-                        },
-                      ]}
-                      testID={`mobile-playbook-stop-${String(run.playbookRunId)}`}
-                    >
-                      <Text style={[styles.compactLabel, { color: colors.textPrimary }]}>
-                        {t("Stop run…")}
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-                <View style={styles.stepList}>
-                  {run.steps.map((step, index) => {
-                    const stepNumber = index + 1;
-                    const stepState = run.stepStates.find((entry) => entry.step === stepNumber);
-                    const status = stepState?.status ?? "pending";
-                    const canRetry =
-                      canAct &&
-                      status === "failed" &&
-                      stepState !== undefined &&
-                      stepState.attempt >= playbookStepAttemptsAllowed(step, stepState);
-                    return (
-                      <View
-                        key={stepNumber}
-                        style={[styles.stepRow, { borderTopColor: colors.hairline }]}
-                      >
-                        <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>
-                          {String(stepNumber)}. {step.title}
-                        </Text>
-                        <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                          {stepStateText(stepState)}
-                        </Text>
-                        {stepState?.failure?.errors !== undefined &&
-                        stepState.failure.errors.length > 0 ? (
-                          <Text style={[styles.meta, { color: colors.danger }]}>
-                            {stepState.failure.errors.join("\n")}
-                          </Text>
-                        ) : null}
-                        {canRetry ? (
-                          <Pressable
-                            accessibilityLabel={t`Retry step: ${step.title}`}
-                            accessibilityRole="button"
-                            disabled={props.playbooks.busy}
-                            onPress={() =>
-                              void props.playbooks.execute({
-                                kind: "retry-step",
-                                threadId: run.threadId,
-                                playbookRunId: run.playbookRunId,
-                                step: stepNumber,
-                              })
-                            }
-                            style={[
-                              styles.compactButton,
-                              {
-                                alignSelf: "flex-start",
-                                borderColor: colors.hairlineStrong,
-                                opacity: props.playbooks.busy ? 0.5 : 1,
-                              },
-                            ]}
-                            testID={`mobile-playbook-retry-${String(run.playbookRunId)}-${String(stepNumber)}`}
-                          >
-                            <Text style={[styles.compactLabel, { color: colors.textPrimary }]}>
-                              {t("Retry step")}
-                            </Text>
-                          </Pressable>
-                        ) : null}
-                      </View>
-                    );
-                  })}
-                </View>
-              </View>
-            ))
-          )}
-        </View>
-        {settledRuns.length === 0 ? null : (
-          <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-              {t("Recent runs")}
-            </Text>
-            {settledRuns.slice(0, 5).map((run) => {
-              const doneCount = run.stepStates.filter((entry) => entry.status === "done").length;
-              return (
-                <View
-                  key={String(run.playbookRunId)}
-                  style={[
-                    styles.savedRow,
-                    { backgroundColor: colors.surface, borderColor: colors.hairline },
-                  ]}
-                >
-                  <View style={styles.savedBody}>
-                    <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>
-                      {run.name}
-                    </Text>
-                    <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                      {run.settled?.status === "completed"
-                        ? t`Completed · ${String(doneCount)}/${String(run.steps.length)} steps`
-                        : t`Stopped · ${String(doneCount)}/${String(run.steps.length)} steps`}
-                    </Text>
-                  </View>
-                </View>
-              );
-            })}
-          </View>
-        )}
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-            {t("Saved playbooks")}
-          </Text>
-          {view === undefined ? (
+        {view === undefined ? (
+          problem === undefined ? (
             <Text style={[styles.empty, { color: colors.textSecondary }]}>
               {t("Loading playbooks…")}
             </Text>
-          ) : view.playbooks.length === 0 ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              {t("This Project has no playbooks. Ask the coordinator to save a plan as one.")}
-            </Text>
-          ) : (
-            view.playbooks.map((playbook) => (
-              <View
-                key={String(playbook.id)}
-                style={[
-                  styles.savedRow,
-                  { backgroundColor: colors.surface, borderColor: colors.hairline },
-                ]}
-                testID={`mobile-playbook-saved-${playbook.name}`}
-              >
-                <View style={styles.savedBody}>
-                  <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>
-                    {playbook.name}
-                  </Text>
-                  <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {playbook.steps.length === 1
-                      ? t`${playbook.steps.length} step`
-                      : t`${playbook.steps.length} steps`}
-                  </Text>
-                </View>
-                {canAct ? (
-                  <Pressable
-                    accessibilityLabel={t`Delete ${playbook.name}`}
-                    accessibilityRole="button"
-                    disabled={props.playbooks.busy}
-                    onPress={() => confirmDeletePlaybook(playbook)}
+          ) : null
+        ) : (
+          <>
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+                {t("Runs")}
+              </Text>
+              {liveRuns.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.textSecondary }]}>
+                  {t("No playbook is running.")}
+                </Text>
+              ) : (
+                liveRuns.map((run) => (
+                  <View
+                    key={String(run.playbookRunId)}
                     style={[
-                      styles.compactButton,
-                      {
-                        borderColor: colors.hairlineStrong,
-                        opacity: props.playbooks.busy ? 0.5 : 1,
-                      },
+                      styles.runCard,
+                      { backgroundColor: colors.surface, borderColor: colors.hairlineStrong },
                     ]}
-                    testID={`mobile-playbook-delete-${playbook.name}`}
+                    testID={`mobile-playbook-run-${String(run.playbookRunId)}`}
                   >
-                    <Text style={[styles.compactLabel, { color: colors.danger }]}>
-                      {t("Delete")}
-                    </Text>
-                  </Pressable>
-                ) : null}
+                    <View style={styles.runHeader}>
+                      <Text style={[styles.runName, { color: colors.textStrong }]}>{run.name}</Text>
+                      {canAct ? (
+                        <Pressable
+                          accessibilityRole="button"
+                          disabled={props.playbooks.busy}
+                          onPress={() => confirmStopRun(run)}
+                          style={[
+                            styles.compactButton,
+                            {
+                              borderColor: colors.hairlineStrong,
+                              opacity: props.playbooks.busy ? 0.5 : 1,
+                            },
+                          ]}
+                          testID={`mobile-playbook-stop-${String(run.playbookRunId)}`}
+                        >
+                          <Text style={[styles.compactLabel, { color: colors.textPrimary }]}>
+                            {t("Stop run…")}
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                    <View style={styles.stepList}>
+                      {run.steps.map((step, index) => {
+                        const stepNumber = index + 1;
+                        const stepState = run.stepStates.find((entry) => entry.step === stepNumber);
+                        const status = stepState?.status ?? "pending";
+                        const canRetry =
+                          canAct &&
+                          status === "failed" &&
+                          stepState !== undefined &&
+                          stepState.attempt >= playbookStepAttemptsAllowed(step, stepState);
+                        return (
+                          <View
+                            key={stepNumber}
+                            style={[styles.stepRow, { borderTopColor: colors.hairline }]}
+                          >
+                            <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>
+                              {String(stepNumber)}. {step.title}
+                            </Text>
+                            <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                              {stepStateText(stepState)}
+                            </Text>
+                            {stepState?.failure?.errors !== undefined &&
+                            stepState.failure.errors.length > 0 ? (
+                              <Text style={[styles.meta, { color: colors.danger }]}>
+                                {stepState.failure.errors.join("\n")}
+                              </Text>
+                            ) : null}
+                            {canRetry ? (
+                              <Pressable
+                                accessibilityLabel={t`Retry step: ${step.title}`}
+                                accessibilityRole="button"
+                                disabled={props.playbooks.busy}
+                                onPress={() =>
+                                  void props.playbooks.execute({
+                                    kind: "retry-step",
+                                    threadId: run.threadId,
+                                    playbookRunId: run.playbookRunId,
+                                    step: stepNumber,
+                                  })
+                                }
+                                style={[
+                                  styles.compactButton,
+                                  {
+                                    alignSelf: "flex-start",
+                                    borderColor: colors.hairlineStrong,
+                                    opacity: props.playbooks.busy ? 0.5 : 1,
+                                  },
+                                ]}
+                                testID={`mobile-playbook-retry-${String(run.playbookRunId)}-${String(stepNumber)}`}
+                              >
+                                <Text style={[styles.compactLabel, { color: colors.textPrimary }]}>
+                                  {t("Retry step")}
+                                </Text>
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ))
+              )}
+            </View>
+            {settledRuns.length === 0 ? null : (
+              <View style={styles.section}>
+                <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+                  {t("Recent runs")}
+                </Text>
+                {settledRuns.slice(0, 5).map((run) => {
+                  const doneCount = run.stepStates.filter(
+                    (entry) => entry.status === "done",
+                  ).length;
+                  return (
+                    <View
+                      key={String(run.playbookRunId)}
+                      style={[
+                        styles.savedRow,
+                        { backgroundColor: colors.surface, borderColor: colors.hairline },
+                      ]}
+                    >
+                      <View style={styles.savedBody}>
+                        <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>
+                          {run.name}
+                        </Text>
+                        <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                          {run.settled?.status === "completed"
+                            ? t`Completed · ${String(doneCount)}/${String(run.steps.length)} steps`
+                            : t`Stopped · ${String(doneCount)}/${String(run.steps.length)} steps`}
+                        </Text>
+                      </View>
+                    </View>
+                  );
+                })}
               </View>
-            ))
-          )}
-        </View>
+            )}
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+                {t("Saved playbooks")}
+              </Text>
+              {view.playbooks.length === 0 ? (
+                <Text style={[styles.empty, { color: colors.textSecondary }]}>
+                  {t("This Project has no playbooks. Ask the coordinator to save a plan as one.")}
+                </Text>
+              ) : (
+                view.playbooks.map((playbook) => (
+                  <View
+                    key={String(playbook.id)}
+                    style={[
+                      styles.savedRow,
+                      { backgroundColor: colors.surface, borderColor: colors.hairline },
+                    ]}
+                    testID={`mobile-playbook-saved-${playbook.name}`}
+                  >
+                    <View style={styles.savedBody}>
+                      <Text style={[styles.stepTitle, { color: colors.textPrimary }]}>
+                        {playbook.name}
+                      </Text>
+                      <Text style={[styles.meta, { color: colors.textSecondary }]}>
+                        {playbook.steps.length === 1
+                          ? t`${playbook.steps.length} step`
+                          : t`${playbook.steps.length} steps`}
+                      </Text>
+                    </View>
+                    {canAct ? (
+                      <Pressable
+                        accessibilityLabel={t`Delete ${playbook.name}`}
+                        accessibilityRole="button"
+                        disabled={props.playbooks.busy}
+                        onPress={() => confirmDeletePlaybook(playbook)}
+                        style={[
+                          styles.compactButton,
+                          {
+                            borderColor: colors.hairlineStrong,
+                            opacity: props.playbooks.busy ? 0.5 : 1,
+                          },
+                        ]}
+                        testID={`mobile-playbook-delete-${playbook.name}`}
+                      >
+                        <Text style={[styles.compactLabel, { color: colors.danger }]}>
+                          {t("Delete")}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))
+              )}
+            </View>
+          </>
+        )}
       </ScrollView>
     </BottomSheet>
   );

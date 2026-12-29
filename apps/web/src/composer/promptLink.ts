@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { cleanLinkedPrompt } from "@octant/domain/linked-prompt-policy";
 import type { ConnectedGitHubRepository } from "@octant/contracts/projects";
 
@@ -8,7 +10,7 @@ import type { ConnectedGitHubRepository } from "@octant/contracts/projects";
 export const MAX_PROMPT_LINK_LENGTH = 16_384;
 
 export interface PromptLinkInput {
-  readonly mode: "code" | "work" | "chat";
+  readonly mode: ThreadRoute;
   readonly words: string;
   readonly nightly: boolean;
   /** Present for the link with Project and model. */
@@ -40,7 +42,7 @@ export function buildPromptLink(input: PromptLinkInput): PromptLinkResult {
   const query = new URLSearchParams();
   const repository = input.project?.connectedRepository;
   if (input.project !== undefined) {
-    if (repository !== undefined && input.mode === "code") {
+    if (repository !== undefined && input.mode === THREAD_ROUTE.checkout) {
       query.set("repo", `${repository.owner}/${repository.repository}`);
     } else {
       query.set("projectId", input.project.id);

@@ -14,8 +14,8 @@ import {
   type StatusGlyph as StatusGlyphName,
   type StatusTone,
 } from "@octant/theme/status-presentation";
-import { pullRequestStateMark } from "../code/pullRequestState";
-import { stackPlaceSentence } from "../code/stackPlace";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
+import { stackPlaceSentence } from "../checkout/stackPlace";
 import { Bot, Clock, Layers, Network, Monitor, Terminal, Issue, Devices } from "../ui/icons";
 import { issueForgeState } from "../ui/forgeState";
 import type { ThreadRowIssueKey } from "./threadRowPullRequests";
@@ -103,6 +103,18 @@ function subagentCountWords(count: number): string {
  */
 function nameFloor(name: string | undefined, letters = 5): { readonly "data-floor"?: "none" } {
   return name === undefined || [...name].length <= letters ? { "data-floor": "none" } : {};
+}
+
+/**
+ * An issue key as its team prefix and its number. The prefix gives way from its
+ * start in a narrow sidebar ("…FORM-12345") and the number never does: "PLAT…"
+ * named no issue. A key with no prefix ("#3") is its number alone.
+ */
+function issueKeyParts(reference: string): { readonly prefix: string; readonly number: string } {
+  const split = reference.lastIndexOf("-") + 1;
+  return split > 0 && split < reference.length
+    ? { prefix: reference.slice(0, split), number: reference.slice(split) }
+    : { prefix: "", number: reference };
 }
 
 /** The longest branch a row writes out before it folds the middle away. */
@@ -492,6 +504,8 @@ export function SidebarThreadRowContent(props: {
   readonly state?: SidebarThreadRowState;
   /** What a running turn is doing, in plain words, on the row's last line. */
   readonly activity?: string;
+  /** Host-derived timestamped progress line on a coordinator or Project conversation row. */
+  readonly coordinatorProgress?: string;
   /** The server a server Project's running turn is on, named beside its activity. */
   readonly host?: string;
   /** A coordinator's workers that its row stands for, counted beside the title. */
@@ -637,7 +651,31 @@ export function SidebarThreadRowContent(props: {
   const pullRequestChecksNote = (checks: ThreadRowPullRequest["checks"] | undefined): string =>
     checks === undefined || checks === "unknown" ? "" : ` · ${CHECKS_WORDS[checks]}`;
 
-  const renderPullRequestNode = (display: SidebarRowPullRequestDisplay): ReactNode =>
+  const stackNode =
+    props.stack === undefined ? null : (
+      <span
+        aria-label={stackWords(props.stack)}
+        className="sidebar-navigation__thread-count"
+        data-count="stack"
+        role="img"
+        title={stackPlaceSentence(props.stack)}
+      >
+        <Layers aria-hidden="true" size={16} />
+        <span aria-hidden="true">{String(props.stack.size)}</span>
+      </span>
+    );
+  // Beside the key of the thread's issue the stack's size stands after it, in
+  // one run that lets the size leave before the key is cut.
+  const stackFollowsIssue = (items: ReadonlyArray<SidebarRowSlotItem>): boolean =>
+    props.issueKey !== undefined &&
+    !resting &&
+    ["pull-request", "linked-issues"].every((field) =>
+      items.some((item) => item.kind === "field" && item.field === field),
+    );
+  const renderPullRequestNode = (
+    display: SidebarRowPullRequestDisplay,
+    withStack = true,
+  ): ReactNode =>
     props.pullRequest === undefined && props.stack === undefined ? null : (
       <>
         {props.pullRequest === undefined || pullRequestMark === undefined ? null : (
@@ -682,22 +720,11 @@ export function SidebarThreadRowContent(props: {
             ) : null}
           </span>
         )}
-        {props.stack === undefined ? null : (
-          <span
-            aria-label={stackWords(props.stack)}
-            className="sidebar-navigation__thread-count"
-            data-count="stack"
-            role="img"
-            title={stackPlaceSentence(props.stack)}
-          >
-            <Layers aria-hidden="true" size={16} />
-            <span aria-hidden="true">{String(props.stack.size)}</span>
-          </span>
-        )}
+        {withStack ? stackNode : null}
       </>
     );
 
-  const pullRequestNode = renderPullRequestNode("icon-and-number");
+  const pullRequestNode = renderPullRequestNode("icon-and-number", props.issueKey === undefined);
 
   // One chip for the thread's issues, read the way the pull request's is
   // (a number, then "+2"): one ticket, the key of the issue it belongs to, then how many
@@ -709,7 +736,9 @@ export function SidebarThreadRowContent(props: {
         +{String(issueCount)}
       </span>
     );
-  const issuesNode =
+  const issueKeyText =
+    props.issueKey === undefined ? undefined : issueKeyParts(props.issueKey.reference);
+  const issuesChip =
     issuesWordsForChip === undefined ? null : (
       <span
         aria-label={issuesWordsForChip}
@@ -718,7 +747,6 @@ export function SidebarThreadRowContent(props: {
         data-forge-state={
           props.issueKey === undefined ? undefined : issueForgeState(props.issueKey.state)
         }
-        {...(props.issueKey === undefined ? {} : nameFloor(props.issueKey.reference))}
         role="img"
         title={[
           props.issueKey?.name,
@@ -730,18 +758,38 @@ export function SidebarThreadRowContent(props: {
           .join(" · ")}
       >
         <Issue aria-hidden="true" size={16} />
-        {props.issueKey === undefined ? (
+        {issueKeyText === undefined ? (
           <span aria-hidden="true">{String(issueCount)}</span>
         ) : resting ? (
           moreIssues
         ) : (
           <span aria-hidden="true" className="sidebar-navigation__thread-issue">
-            <span className="sidebar-navigation__thread-issue-key">{props.issueKey.reference}</span>
+            <span className="sidebar-navigation__thread-issue-key">
+              {issueKeyText.prefix === "" ? null : (
+                <span className="sidebar-navigation__thread-issue-prefix">
+                  <span>
+                    <bdi>{issueKeyText.prefix}</bdi>
+                  </span>
+                </span>
+              )}
+              <span>{issueKeyText.number}</span>
+            </span>
             {moreIssues}
           </span>
         )}
       </span>
     );
+
+  const renderIssuesNode = (withStack: boolean): ReactNode =>
+    issuesChip === null || props.issueKey === undefined || resting ? (
+      issuesChip
+    ) : (
+      <span className="sidebar-navigation__thread-issue-run">
+        {issuesChip}
+        {withStack ? stackNode : null}
+      </span>
+    );
+  const issuesNode = renderIssuesNode(true);
 
   const terminalsNode =
     terminalCount <= 0 ? null : (
@@ -859,6 +907,7 @@ export function SidebarThreadRowContent(props: {
       item: SidebarRowSlotItem,
       key: string,
       placement: StatePlacement,
+      line: ReadonlyArray<SidebarRowSlotItem>,
     ): ReactNode => {
       if (item.kind === "spacer") {
         return <span aria-hidden="true" className="sidebar-navigation__thread-spacer" key={key} />;
@@ -963,11 +1012,11 @@ export function SidebarThreadRowContent(props: {
         case "pull-request":
           return (
             <Fragment key={key}>
-              {renderPullRequestNode(item.display ?? "icon-and-number")}
+              {renderPullRequestNode(item.display ?? "icon-and-number", !stackFollowsIssue(line))}
             </Fragment>
           );
         case "linked-issues":
-          return <Fragment key={key}>{issuesNode}</Fragment>;
+          return <Fragment key={key}>{renderIssuesNode(stackFollowsIssue(line))}</Fragment>;
         case "running-terminals":
           return <Fragment key={key}>{terminalsNode}</Fragment>;
         case "running-subagents":
@@ -1131,12 +1180,12 @@ export function SidebarThreadRowContent(props: {
                   }
                 >
                   {run.map((item, index) =>
-                    renderSlotItem(item, `${key}-${String(index)}`, placement),
+                    renderSlotItem(item, `${key}-${String(index)}`, placement, run),
                   )}
                 </span>
                 <span className="sidebar-navigation__thread-end">
                   {end.map((item, index) =>
-                    renderSlotItem(item, `${key}-end-${String(index)}`, placement),
+                    renderSlotItem(item, `${key}-end-${String(index)}`, placement, end),
                   )}
                   {placement === "leads" ? whenNode : null}
                 </span>
@@ -1154,7 +1203,7 @@ export function SidebarThreadRowContent(props: {
               key={key}
             >
               {items.map((item, index) =>
-                renderSlotItem(item, `${key}-${String(index)}`, "beside-title"),
+                renderSlotItem(item, `${key}-${String(index)}`, "beside-title", items),
               )}
               {key === "top" && foldTimeOntoTop ? (
                 <span className="sidebar-navigation__thread-end">
@@ -1182,6 +1231,13 @@ export function SidebarThreadRowContent(props: {
             </span>
           );
         })}
+        {props.coordinatorProgress === undefined ? null : (
+          <span className="sidebar-navigation__thread-detail" data-coordinator-progress="true">
+            <span className="sidebar-navigation__thread-activity" title={props.coordinatorProgress}>
+              {props.coordinatorProgress}
+            </span>
+          </span>
+        )}
       </span>
     );
   }
@@ -1260,6 +1316,14 @@ export function SidebarThreadRowContent(props: {
         </span>
       ) : null}
       {hasDetail ? <span className="sidebar-navigation__thread-detail">{detailNode}</span> : null}
+      {props.coordinatorProgress === undefined ||
+      props.coordinatorProgress === props.activity ? null : (
+        <span className="sidebar-navigation__thread-detail" data-coordinator-progress="true">
+          <span className="sidebar-navigation__thread-activity" title={props.coordinatorProgress}>
+            {props.coordinatorProgress}
+          </span>
+        </span>
+      )}
     </span>
   );
 }

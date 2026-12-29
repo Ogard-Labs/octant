@@ -52,10 +52,10 @@ describe("provider cloud journal", () => {
       });
       store.put(job);
       connection
-        .prepare(`INSERT INTO code_thread_projection (
-        thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+        .prepare(`INSERT INTO thread_projection (
+        stream, thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
         aggregate_version, updated_at, last_sequence
-      ) VALUES (?, ?, ?, 'active', 1, '{}', 1, ?, 1)`)
+      ) VALUES ('thread.checkout', ?, ?, ?, 'active', 1, '{}', 1, ?, 1)`)
         .run(job.threadId, job.projectId, randomUUID(), now);
       store.recordCreateDispatch(job);
       store.recordCreateDispatch(job);
@@ -65,7 +65,7 @@ describe("provider cloud journal", () => {
         FROM usage_record_projection WHERE request_shape = 'provider-cloud-turn'`)
           .all();
       expect(usageRows()).toEqual([
-        { subject_type: "code-thread", subject_id: job.threadId, quality: "unavailable" },
+        { subject_type: "thread.checkout", subject_id: job.threadId, quality: "unavailable" },
       ]);
       const recovered = new ProviderCloudSessionStore(input);
       expect(recovered.enabled(instanceId)).toBe(true);
@@ -82,7 +82,6 @@ describe("provider cloud journal", () => {
         journal,
         clock: () => now,
         uuid: randomUUID,
-        listWorkThreads: () => [],
       });
       await retention.purge(
         {
@@ -98,11 +97,11 @@ describe("provider cloud journal", () => {
       expect(recovered.get(job.id)).toBeUndefined();
       expect(recovered.enabled(instanceId)).toBe(true);
       expect(usageRows()).toEqual([
-        { subject_type: "code-thread", subject_id: null, quality: "unavailable" },
+        { subject_type: "thread.checkout", subject_id: null, quality: "unavailable" },
       ]);
       rebuildProjection({ connection, journal, projection: usage, clock: () => now });
       expect(usageRows()).toEqual([
-        { subject_type: "code-thread", subject_id: null, quality: "unavailable" },
+        { subject_type: "thread.checkout", subject_id: null, quality: "unavailable" },
       ]);
     } finally {
       connection.close();

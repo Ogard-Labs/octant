@@ -1,12 +1,14 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
   decodeBrowserThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeWindowId,
-  decodeWorkThreadId,
-  type CodeThread,
+  type ThreadWithCheckout,
   type WindowId,
-  type WorkThread,
+  type ThreadWithFolderGrant,
+  type ProviderInstanceId,
+  type Thread,
 } from "@octant/contracts";
 import type { CredentialRequestReference } from "@octant/contracts/credential-request";
 import type { ThreadSecretPurpose } from "@octant/contracts/thread-secrets";
@@ -74,7 +76,7 @@ export type ThreadSecretsDependencies = Pick<ServerStart, "options" | "persisten
     | "processAuthorityTime"
     | "windowAuthorityStore"
   > &
-  Pick<FoundationsWiring, "browserAuthority" | "workThreadProjection"> & {
+  Pick<FoundationsWiring, "browserAuthority" | "folderThreadProjection"> & {
     readonly readReference?:
       | ((
           reference: CredentialRequestReference,
@@ -127,8 +129,8 @@ export function wireThreadSecrets(deps: ThreadSecretsDependencies) {
     ...(deps.readReference === undefined ? {} : { readReference: deps.readReference }),
     ...(deps.browse === undefined ? {} : { browse: deps.browse }),
     threadTitle: (threadId) =>
-      persistence.readCodeThread(decodeCodeThreadId(threadId))?.title ??
-      deps.workThreadProjection.read(decodeWorkThreadId(threadId))?.title,
+      persistence.readThreadWithCheckout(decodeThreadId(threadId))?.title ??
+      deps.folderThreadProjection.read(decodeThreadId(threadId))?.title,
     mayAnswer: reach.mayAnswer,
     onAsked: deps.onWaitingAsk,
     onChanged: () => deps.machineChangeFeed.publish(["tool-approvals"]),
@@ -189,7 +191,7 @@ export function threadSecretReach(
 }
 
 /**
- * A message sent now on a Code or Work thread closes that thread's waiting
+ * A message sent now on a checkout or folder thread closes that thread's waiting
  * secret cards, when its sender may answer an approval card there. The queue
  * route passes no agent's grant, and a Read only device cannot send; a device
  * only the hub introduced must also be inside its Act item for the thread's
@@ -201,7 +203,7 @@ export function closeSecretCardsOnMessage(sources: {
   readonly hubActScope: () => HubActScopePort | undefined;
 }): (sent: ThreadMessageSentNow) => void {
   return ({ scope, hubIntroduced }) => {
-    if (scope.mode !== "code" && scope.mode !== "work") return;
+    if (scope.mode !== THREAD_ROUTE.checkout && scope.mode !== THREAD_ROUTE.folder) return;
     const threadId = String(scope.threadId);
     if (
       hubIntroduced &&
@@ -239,7 +241,7 @@ export interface ThreadSecretTurnFacts {
   readonly composition: NativeHarnessComposition | undefined;
   readonly resolveStrict: (threadId: string) => boolean;
   readonly keepsSandbox: (threadId: string) => boolean;
-  readonly isHarnessProvider: (providerInstanceId: CodeThread["providerInstanceId"]) => boolean;
+  readonly isHarnessProvider: (providerInstanceId: ProviderInstanceId) => boolean;
   readonly windowCurrent: (windowId: WindowId) => boolean;
   readonly browserOrigin?:
     | ((windowId: WindowId, threadId: string) => string | undefined)
@@ -260,7 +262,7 @@ export interface ThreadSecretTurnFacts {
  */
 function commandsConfined(
   facts: ThreadSecretTurnFacts,
-  thread: Pick<CodeThread, "providerInstanceId"> & { readonly id: unknown },
+  thread: Pick<Thread, "providerInstanceId"> & { readonly id: unknown },
   posture: ProviderExecutionPolicy,
 ): boolean {
   const threadId = String(thread.id);
@@ -275,19 +277,19 @@ function commandsConfined(
 }
 
 /**
- * The operations for one Code turn, or undefined where nobody could answer its
+ * The operations for one checkout turn, or undefined where nobody could answer its
  * card. Plan is refused at each call instead, so moving a thread into Plan and
  * back leaves the tool as the provider's session first saw it.
  */
 /**
- * What a Code thread's turn could hand a handle to, by the handle's purpose.
+ * What a checkout thread's turn could hand a handle to, by the handle's purpose.
  * One for no purpose goes to Octant Browser or, off a disposable desktop,
  * Computer use; a webhook signing secret goes to a routine proposal, only in
  * a turn whose routine tool may spend a card's handle (the same test the
  * routine tool applies). Read at each request, so an allowlist changed since
  * the turn started counts.
  */
-export function codeThreadUsesHandle(input: {
+export function checkoutThreadUsesHandle(input: {
   readonly service: { readonly hasConsumer: (purpose?: ThreadSecretPurpose) => boolean };
   readonly toolConstraints: () => ReadonlyArray<string>;
   readonly desktopBound: boolean;
@@ -312,7 +314,7 @@ export function codeThreadUsesHandle(input: {
  */
 export function isCoordinatorHostTurn(
   windowId: WindowId,
-  thread: Pick<CodeThread, "coordinator" | "coordinatorThreadId">,
+  thread: Pick<ThreadWithCheckout, "coordinator" | "coordinatorThreadId">,
 ): boolean {
   return (
     isRoutineHostScope(windowId) &&
@@ -320,12 +322,12 @@ export function isCoordinatorHostTurn(
   );
 }
 
-export function codeThreadSecrets(
+export function checkoutThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
     readonly windowId: WindowId;
-    readonly thread: CodeThread;
-    readonly readThread: () => CodeThread | undefined;
+    readonly thread: ThreadWithCheckout;
+    readonly readThread: () => ThreadWithCheckout | undefined;
     readonly folders: ReadonlyArray<string>;
     readonly operationId?: string | undefined;
     /** A routine's turn has nobody at a window to answer a card. */
@@ -345,7 +347,7 @@ export function codeThreadSecrets(
   const [cwd, ...extraRoots] = folders;
   const threadId = String(thread.id);
   const lifetime = new AbortController();
-  const current = (): CodeThread | undefined => {
+  const current = (): ThreadWithCheckout | undefined => {
     const now = input.readThread();
     return now !== undefined &&
       !lifetime.signal.aborted &&
@@ -385,7 +387,7 @@ export function codeThreadSecrets(
           if (now === undefined || now.executionPolicy === "plan") return undefined;
           const taint = facts.readThreadTaint?.(threadId);
           return {
-            mode: "code",
+            mode: THREAD_ROUTE.checkout,
             strict: facts.resolveStrict(threadId),
             commandsConfined: commandsConfined(facts, now, now.executionPolicy),
             fullAccess: now.executionPolicy === "full-access",
@@ -408,7 +410,7 @@ export function codeThreadSecrets(
         : {
             commands: {
               prepare: ({ command, hostNote, signal }) =>
-                composition.prepareCodeCommand({
+                composition.prepareCheckoutCommand({
                   thread: current() ?? thread,
                   checkoutRoot: cwd,
                   extraFolders: extraRoots,
@@ -432,13 +434,13 @@ export function codeThreadSecrets(
   );
 }
 
-/** The operations for one Work turn, on the same terms. */
-export function workThreadSecrets(
+/** The operations for one folder turn, on the same terms. */
+export function folderThreadSecrets(
   facts: ThreadSecretTurnFacts,
   input: {
     readonly windowId: WindowId;
-    readonly thread: WorkThread;
-    readonly readThread: () => WorkThread | undefined;
+    readonly thread: ThreadWithFolderGrant;
+    readonly readThread: () => ThreadWithFolderGrant | undefined;
     readonly projectRoot: string;
     readonly extraFolders?: ReadonlyArray<string> | undefined;
     readonly turnId: string;
@@ -453,7 +455,7 @@ export function workThreadSecrets(
   const { thread, windowId } = input;
   const threadId = String(thread.id);
   const lifetime = new AbortController();
-  const current = (): WorkThread | undefined => {
+  const current = (): ThreadWithFolderGrant | undefined => {
     const now = input.readThread();
     return now !== undefined &&
       !lifetime.signal.aborted &&
@@ -488,7 +490,7 @@ export function workThreadSecrets(
           if (now === undefined || posture === "plan") return undefined;
           const taint = facts.readThreadTaint?.(threadId);
           return {
-            mode: "work",
+            mode: THREAD_ROUTE.folder,
             strict: facts.resolveStrict(threadId),
             commandsConfined: commandsConfined(facts, now, posture),
             fullAccess: posture === "full-access",
@@ -511,7 +513,7 @@ export function workThreadSecrets(
         : {
             commands: {
               prepare: ({ command, hostNote, signal }) =>
-                composition.prepareWorkCommand({
+                composition.prepareFolderCommand({
                   thread: current() ?? thread,
                   projectRoot: cwd,
                   extraFolders: extraRoots,
@@ -553,7 +555,7 @@ export function childThreadSecrets(
   const { host } = input;
   const windowId = host.window();
   if (
-    host.mode === "chat" ||
+    host.mode === THREAD_ROUTE.text ||
     !host.attended() ||
     windowId === undefined ||
     !facts.windowCurrent(windowId) ||
@@ -566,12 +568,12 @@ export function childThreadSecrets(
   const lifetime = new AbortController();
   const { composition } = facts;
   const shell =
-    mode === "code" && host.authority.shell
+    mode === THREAD_ROUTE.checkout && host.authority.shell
       ? composition?.shellForChild?.({ run: host.run, authority: host.authority })
       : undefined;
   const prepareChild = composition?.prepareChildCommand;
   const commands =
-    mode === "code" && shell !== undefined && prepareChild !== undefined
+    mode === THREAD_ROUTE.checkout && shell !== undefined && prepareChild !== undefined
       ? {
           prepare: ({
             command,
@@ -599,7 +601,7 @@ export function childThreadSecrets(
       windowId: String(windowId),
       threadId: host.runId,
       cardThreadId: host.parentThreadId,
-      cardReasonPrefix: `Subagent (${host.run.role})`,
+      cardReasonPrefix: `Agent (${host.run.role})`,
       turnId: host.runId,
       authority: (): ThreadSecretAuthority | undefined => {
         const owner = host.window();

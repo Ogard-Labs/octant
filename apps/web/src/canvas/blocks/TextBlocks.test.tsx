@@ -41,7 +41,7 @@ describe("TextBlocks", () => {
     expect(
       messages.map((message) => [
         message.querySelector(".canvas-transcript-message__speaker")?.textContent,
-        message.querySelector(".chat-rich-text")?.textContent,
+        message.querySelector(".thread-rich-text")?.textContent,
       ]),
     ).toEqual([
       ["You", "Why does the sidebar jump?"],

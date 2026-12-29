@@ -1,7 +1,7 @@
 import type { ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { ExtensionProviderFamily, ExtensionSelection } from "@octant/contracts/extensions";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -66,7 +66,7 @@ function pack(extensionId: string, slug: string, activation: typeof on = on) {
 
 function fixture(
   options: {
-    readonly mode?: OctantMode;
+    readonly mode?: ThreadRoute;
     readonly linear?: typeof on;
     readonly pins?: ReadonlyArray<string>;
     readonly offers?: ReadonlyArray<string>;
@@ -244,7 +244,7 @@ describe("servers a thread's next turn needs signed in", () => {
     ]);
   });
 
-  it("names the server a Work turn's new-task draft selected, which its resume sends again", async () => {
+  it("names the server a folder turn's new-task draft selected, which its resume sends again", async () => {
     const test = fixture({ mode: "work", pins: [linear] });
     // Rebinding the draft's selection keeps the pin from being counted twice.
     await expect(test.read([test.selection(docs, "docs", test.draftEpoch)])).resolves.toEqual([
@@ -270,6 +270,7 @@ describe("servers a thread's next turn needs signed in", () => {
 
 describe("what a thread's next turn runs as", () => {
   const records = (
+    route: ThreadRoute,
     options: {
       readonly onServer?: boolean;
       readonly strict?: boolean;
@@ -287,9 +288,18 @@ describe("what a thread's next turn runs as", () => {
       modelId: "model-a",
     };
     return createThreadMcpSignInThreads({
-      readChatThread: () => ({ ...base, toolsOff: options.toolsOff }) as never,
-      readWorkThread: () => ({ ...base, access: "ask" }) as never,
-      readCodeThread: () => ({ ...base, executionPolicy: "approval-gated" }) as never,
+      readThread: () =>
+        ({
+          ...base,
+          ...(route === "chat"
+            ? { toolsOff: options.toolsOff }
+            : route === "work"
+              ? { access: "ask-first" }
+              : {
+                  checkoutId: "95000000-0000-4000-8000-000000000004",
+                  executionPolicy: "approval-gated",
+                }),
+        }) as never,
       driverKind: () => ("driverKind" in options ? options.driverKind : "openai-compatible"),
       onServer: () => options.onServer ?? false,
       strict: () => options.strict ?? false,
@@ -300,33 +310,42 @@ describe("what a thread's next turn runs as", () => {
   };
 
   it("does not offer sign-in for Tools off", () => {
-    expect(records({ toolsOff: true })("chat", threadId)).toBeUndefined();
+    expect(records("chat", { toolsOff: true })("chat", threadId)).toBeUndefined();
+  });
+
+  it("refuses a different route for the same ID before consulting Project pins", () => {
+    expect(records("chat")("work", threadId)).toBeUndefined();
+    expect(records("work")("code", threadId)).toBeUndefined();
+    expect(records("code")("chat", threadId)).toBeUndefined();
   });
 
   it("takes the Project's pins for Work and Code, and none for Chat", () => {
-    const read = records();
-    expect(read("work", threadId)?.pinnedExtensionIds).toEqual([linear]);
-    expect(read("code", threadId)?.pinnedExtensionIds).toEqual([linear]);
-    expect(read("chat", threadId)).toMatchObject({ projectId, pinnedExtensionIds: [] });
+    expect(records("work")("work", threadId)?.pinnedExtensionIds).toEqual([linear]);
+    expect(records("code")("code", threadId)?.pinnedExtensionIds).toEqual([linear]);
+    expect(records("chat")("chat", threadId)).toMatchObject({ projectId, pinnedExtensionIds: [] });
   });
 
-  it("marks a Work or Code thread in a server Project, which carries hosted connectors only", () => {
-    const read = records({ onServer: true });
-    expect(read("work", threadId)).toMatchObject({ onServer: true, pinnedExtensionIds: [linear] });
-    expect(read("code", threadId)).toMatchObject({ onServer: true, pinnedExtensionIds: [linear] });
+  it("marks a folder or checkout thread in a server Project, which carries hosted connectors only", () => {
+    expect(records("work", { onServer: true })("work", threadId)).toMatchObject({
+      onServer: true,
+      pinnedExtensionIds: [linear],
+    });
+    expect(records("code", { onServer: true })("code", threadId)).toMatchObject({
+      onServer: true,
+      pinnedExtensionIds: [linear],
+    });
   });
 
   it.each([
     ["the model is known not to carry Octant's tools", { carriesTools: false }],
     ["the provider is gone", { driverKind: undefined }],
   ])("has no extension tools when %s", (_why, options) => {
-    expect(records(options)("work", threadId)).toBeUndefined();
-    expect(records(options)("code", threadId)).toBeUndefined();
+    expect(records("work", options)("work", threadId)).toBeUndefined();
+    expect(records("code", options)("code", threadId)).toBeUndefined();
   });
 
   it("has no extension tools in any mode under Strict on Windows", () => {
-    const read = records({ strict: true, platform: "win32" });
     for (const mode of ["chat", "work", "code"] as const)
-      expect(read(mode, threadId)).toBeUndefined();
+      expect(records(mode, { strict: true, platform: "win32" })(mode, threadId)).toBeUndefined();
   });
 });

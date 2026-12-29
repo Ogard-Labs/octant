@@ -1,8 +1,14 @@
+import { SpendCeilingProjection } from "./spendCeilingProjection";
+import { ContextProjection } from "./contextProjection";
+import { AggregateHeadsProjection } from "./aggregateHeadsProjection";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  CodeUsageProjection,
+  UsageProjection,
   readUsageRecord,
   queryUsageRecords,
   readAllUsageRecords,
@@ -16,7 +22,7 @@ import { aggregateUsage } from "./usageAggregation";
 import { recordsToCsv, recordsToJson, SENSITIVE_EXPORT_FIELDS } from "./usageExport";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
-import { catchUpProjection, rebuildProjection } from "./projection";
+import { ProjectionRegistry, catchUpProjection, rebuildProjection } from "./projection";
 import { createPhase1RuntimeRegistries } from "./runtimeRegistry";
 import { USAGE_PROJECTION_SCHEMA_VERSION } from "./usagePersistenceSchema";
 import { openSqlite, type SqliteConnection } from "./sqlitePort";
@@ -48,14 +54,21 @@ afterEach(() => {
 });
 
 /**
- * A store from before the upgrade that drops the Full access column. Today's
- * views write the turns such a test puts in it, so the store also takes the one
- * later migration the Code view needs for its own table. The upgrade then
- * applies the rest.
+ * Seed the old Full access column using the modern journal envelope. Only
+ * project usage while composing this fixture, as the checkout projection
+ * still has the historical table names. Upgrade in the original order.
  */
 const BEFORE_FULL_ACCESS_COLUMN_DROPPED = MIGRATIONS.filter(
-  (migration) => migration.version <= 110 || migration.name === "record_code_thread_last_turn",
+  (migration) => migration.version <= 150 && migration.version !== 111,
 );
+
+function upgradeUsageFixture(connection: SqliteConnection) {
+  // Migration 111 recognizes precisely the name used when these reports
+  // were written. Migration 151 then upgrades those same journal rows.
+  connection.exec(`UPDATE event_journal SET event_name = 'code.operation-event-recorded@1'
+    WHERE event_name = 'thread.checkout.operation-event-recorded@1'`);
+  applyMigrations(connection, MIGRATIONS, () => now);
+}
 
 function openDatabase(migrations: typeof MIGRATIONS = MIGRATIONS): {
   connection: SqliteConnection;
@@ -70,7 +83,15 @@ function openDatabase(migrations: typeof MIGRATIONS = MIGRATIONS): {
   const journal = new Journal({
     connection,
     registry: runtime.events,
-    projections: runtime.projections,
+    projections:
+      migrations === BEFORE_FULL_ACCESS_COLUMN_DROPPED
+        ? new ProjectionRegistry()
+            .register(new AggregateHeadsProjection())
+            .register(new ContextProjection())
+            .register(new UsageProjection())
+            .register(new SpendCeilingProjection())
+            .register(new CodeUsageProjection())
+        : runtime.projections,
     clock: () => now,
   });
   return { connection, journal };
@@ -79,7 +100,7 @@ function openDatabase(migrations: typeof MIGRATIONS = MIGRATIONS): {
 function contextManifestFixture() {
   return {
     id: ids.manifest,
-    subject: { aggregateType: "chat-thread", aggregateId: ids.aggregate },
+    subject: { aggregateType: "thread.text", aggregateId: ids.aggregate },
     providerInstanceId: ids.provider,
     modelId: "gpt-4o",
     entries: [
@@ -189,12 +210,12 @@ function seedChildRunRequest(
   connection: SqliteConnection,
   runId: string,
   parentThreadId: string,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): void {
   connection
     .prepare(`
       INSERT INTO event_journal (
-        event_id, aggregate_type, aggregate_id, aggregate_version, event_name,
+        event_id, stream, aggregate_id, aggregate_version, event_name,
         event_version, correlation_id, actor_kind, actor_id, occurred_at, payload_json
       ) VALUES (?, 'agent-run', ?, 1, 'agent.run-requested@1', 1, ?, 'system', ?, ?, ?)
     `)
@@ -247,7 +268,7 @@ describe("UsageProjection", () => {
     expect(records.map((record) => record.plannedInputTokens)).toEqual([undefined, undefined]);
   });
 
-  it("includes reported Code turn usage once after later reports and replay", () => {
+  it("includes reported checkout turn usage once after later reports and replay", () => {
     const { connection, journal } = openDatabase();
     const events = [
       {
@@ -265,7 +286,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: 0,
       events: events.map((event, index) =>
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: index + 1,
@@ -276,7 +297,7 @@ describe("UsageProjection", () => {
     });
     const expected = [
       expect.objectContaining({
-        subject: { aggregateType: "code-thread", aggregateId: ids.aggregate },
+        subject: { aggregateType: "thread.checkout", aggregateId: ids.aggregate },
         providerInstanceId: ids.provider,
         modelId: "code-model",
         inputTokens: 30,
@@ -307,7 +328,7 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("prices a Code turn at its latest report's own cost and keeps it through replay", () => {
+  it("prices a checkout turn at its latest report's own cost and keeps it through replay", () => {
     const { connection, journal } = openDatabase();
     const events = [
       {
@@ -337,7 +358,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: 0,
       events: events.map((event, index) =>
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: index + 1,
@@ -358,7 +379,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: events.length,
       events: [
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: events.length + 1,
@@ -371,7 +392,7 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("records a Code turn's cache and reasoning tokens from its latest report, as Chat and Work do, through replay", () => {
+  it("records a checkout turn's cache and reasoning tokens from its latest report, as Chat and Work do, through replay", () => {
     const { connection, journal } = openDatabase();
     const events = [
       {
@@ -403,7 +424,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: 0,
       events: events.map((event, index) =>
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: index + 1,
@@ -431,7 +452,7 @@ describe("UsageProjection", () => {
       aggregate: { aggregateType: "code-operation", aggregateId: ids.usage },
       expectedVersion: events.length,
       events: [
-        pending("code.operation-event-recorded@1", {
+        pending("thread.checkout.operation-event-recorded@1", {
           threadId: ids.aggregate,
           operationId: ids.usage,
           cursor: events.length + 1,
@@ -448,7 +469,7 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("reproduces each Code turn's journaled cost on rebuild and never prices a report journaled without one", () => {
+  it("reproduces each checkout turn's journaled cost on rebuild and never prices a report journaled without one", () => {
     const { connection, journal } = openDatabase();
     const turn = (operationId: string, usage: object) =>
       journal.append({
@@ -466,7 +487,7 @@ describe("UsageProjection", () => {
           usage,
           { kind: "operation-state", state: "completed" },
         ].map((event, index) =>
-          pending("code.operation-event-recorded@1", {
+          pending("thread.checkout.operation-event-recorded@1", {
             threadId: ids.aggregate,
             operationId,
             cursor: index + 1,
@@ -475,7 +496,7 @@ describe("UsageProjection", () => {
           }),
         ),
       });
-    // Journaled before Code turns were priced: a provider figure and a priced
+    // Journaled before checkout turns were priced: a provider figure and a priced
     // model, but no ledger cost, so the turn stays as unpriced as it was.
     turn(ids.usage, { kind: "usage", inputTokens: 100_000, outputTokens: 10_000, costUsd: 0.6 });
     // Priced against an earlier table revision than the one in force now.
@@ -505,14 +526,14 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("records a Code turn that reached its provider and reported no usage as unreported and unpriced, and none that failed before", () => {
+  it("records a checkout turn that reached its provider and reported no usage as unreported and unpriced, and none that failed before", () => {
     const { connection, journal } = openDatabase();
     const turn = (operationId: string, events: ReadonlyArray<object>) =>
       journal.append({
         aggregate: { aggregateType: "code-operation", aggregateId: operationId },
         expectedVersion: 0,
         events: events.map((event, index) =>
-          pending("code.operation-event-recorded@1", {
+          pending("thread.checkout.operation-event-recorded@1", {
             threadId: ids.aggregate,
             operationId,
             cursor: index + 1,
@@ -600,7 +621,7 @@ describe("UsageProjection", () => {
           { kind: "usage", inputTokens: 30, outputTokens: 6 },
           { kind: "operation-state", state: "completed" },
         ].map((event, index) =>
-          pending("code.operation-event-recorded@1", {
+          pending("thread.checkout.operation-event-recorded@1", {
             threadId: ids.aggregate,
             operationId,
             cursor: index + 1,
@@ -622,7 +643,7 @@ describe("UsageProjection", () => {
       )
       .run(ids.usage2);
 
-    applyMigrations(connection, MIGRATIONS, () => now);
+    upgradeUsageFixture(connection);
 
     const columns = connection
       .prepare("PRAGMA table_info(usage_record_projection)")
@@ -674,7 +695,7 @@ describe("UsageProjection", () => {
           },
           { kind: "operation-state", state: "completed" },
         ].map((event, index) =>
-          pending("code.operation-event-recorded@1", {
+          pending("thread.checkout.operation-event-recorded@1", {
             threadId: ids.aggregate,
             operationId,
             cursor: index + 1,
@@ -694,7 +715,7 @@ describe("UsageProjection", () => {
     // A turn that recorded no level, which the earlier rule read as below Full access.
     level.run(null, ids.usage3);
 
-    applyMigrations(connection, MIGRATIONS, () => now);
+    upgradeUsageFixture(connection);
 
     const kept = () =>
       connection
@@ -711,10 +732,10 @@ describe("UsageProjection", () => {
     connection.close();
   });
 
-  it("keeps a guarded Code turn still open at the upgrade out of a lifetime ceiling once restart recovery settles it", () => {
+  it("keeps a guarded checkout turn still open at the upgrade out of a lifetime ceiling once restart recovery settles it", () => {
     const { connection, journal } = openDatabase(BEFORE_FULL_ACCESS_COLUMN_DROPPED);
     const event = (operationId: string, cursor: number, body: Record<string, unknown>) =>
-      pending("code.operation-event-recorded@1", {
+      pending("thread.checkout.operation-event-recorded@1", {
         threadId: ids.aggregate,
         operationId,
         cursor,
@@ -748,7 +769,7 @@ describe("UsageProjection", () => {
     openTurn(ids.usage, "approval-gated");
     openTurn(ids.usage2, "full-access");
 
-    applyMigrations(connection, MIGRATIONS, () => now);
+    upgradeUsageFixture(connection);
     for (const operationId of [ids.usage, ids.usage2])
       journal.append({
         aggregate: { aggregateType: "code-operation", aggregateId: operationId },
@@ -774,7 +795,7 @@ describe("UsageProjection", () => {
     });
     service.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "code-thread", threadId: ids.aggregate as never },
+      scope: { kind: "thread", threadType: "thread.checkout", threadId: ids.aggregate as never },
       expectedVersion: 0 as never,
       policy: { tokenBudget: 1_000 },
       window: { kind: "lifetime" },
@@ -783,7 +804,7 @@ describe("UsageProjection", () => {
       service.admit({
         reservationId: crypto.randomUUID() as never,
         threadId: ids.aggregate,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         turnUpperBoundTokens: 100,
       });
     // The settled Full access turn was measured, so its missing report refuses.
@@ -797,7 +818,7 @@ describe("UsageProjection", () => {
   });
 
   it("keeps the rows OpenCode wrote with reasoning apart from output when the upgrade starts counting reasoning inside it", () => {
-    const { connection } = openDatabase(MIGRATIONS.filter((migration) => migration.version <= 110));
+    const { connection } = openDatabase(BEFORE_FULL_ACCESS_COLUMN_DROPPED);
     const openCode = "63000000-0000-4000-8000-0000000000c1";
     connection
       .prepare(
@@ -812,13 +833,13 @@ describe("UsageProjection", () => {
         request_shape, quality, input_tokens, output_tokens, reasoning_tokens,
         planned_input_tokens, variance_tokens, schema_version, attribution_json,
         observed_at, last_sequence, host_id
-      ) VALUES (?, 'chat-thread', ?, ?, 'model', 'chat-turn', 'exact', 10, 5, ?, 10, 0, 2, '[]', ?, 1, 'local')`,
+      ) VALUES (?, 'thread.text', ?, ?, 'model', 'chat-turn', 'exact', 10, 5, ?, 10, 0, 2, '[]', ?, 1, 'local')`,
     );
     row.run(ids.usage, ids.aggregate, openCode, 3, now);
     row.run(ids.usage2, ids.aggregate, openCode, null, now);
     row.run(ids.usage3, ids.aggregate, ids.provider, 3, now);
 
-    applyMigrations(connection, MIGRATIONS, () => now);
+    upgradeUsageFixture(connection);
 
     expect(
       connection.prepare("SELECT reconciliation_id FROM usage_reasoning_outside_output").all(),
@@ -922,7 +943,7 @@ describe("UsageProjection", () => {
     expect(record!.plannedInputTokens).toBe(50);
     expect(record!.varianceTokens).toBe(0);
     expect(record!.quality).toBe("exact");
-    expect(record!.subject.aggregateType).toBe("chat-thread");
+    expect(record!.subject.aggregateType).toBe("thread.text");
     expect("aggregateId" in record!.subject).toBe(true);
     expect((record!.subject as { readonly aggregateId: string }).aggregateId).toBe(ids.aggregate);
   });
@@ -1063,7 +1084,7 @@ describe("queryUsageRecords", () => {
 
     const { records } = queryUsageRecords(
       connection,
-      { subjectAggregateType: "chat-thread", subjectAggregateId: ids.aggregate },
+      { subjectAggregateType: "thread.text", subjectAggregateId: ids.aggregate },
       100,
       0,
       unfiledScope,
@@ -1130,7 +1151,7 @@ describe("usage project scope", () => {
   const scopeIds = {
     project: "63000000-0000-4000-8000-000000000010",
     otherProject: "63000000-0000-4000-8000-000000000011",
-    workThread: "63000000-0000-4000-8000-000000000012",
+    folderThread: "63000000-0000-4000-8000-000000000012",
     workUsage: "63000000-0000-4000-8000-000000000014",
   } as const;
 
@@ -1163,13 +1184,13 @@ describe("usage project scope", () => {
       );
   }
 
-  /** Appends the authoritative `work.thread-created@1` the host records. */
-  function seedWorkThread(journal: Journal, threadId: string, projectId: string): void {
+  /** Appends the authoritative `thread.created@1` the host records. */
+  function seedFolderThread(journal: Journal, threadId: string, projectId: string): void {
     journal.append({
-      aggregate: { aggregateType: "work-thread", aggregateId: threadId },
+      aggregate: { aggregateType: "thread.folder", aggregateId: threadId },
       expectedVersion: 0,
       events: [
-        pending("work.thread-created@1", {
+        pending("thread.created@1", {
           kind: "thread-created",
           thread: {
             id: threadId,
@@ -1195,11 +1216,11 @@ describe("usage project scope", () => {
 
   it("keeps a Project's Work usage out of an unfiled window", () => {
     const { connection, journal } = openDatabase();
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
-      subjectType: "work-thread",
-      subjectId: scopeIds.workThread,
+      subjectType: "thread.folder",
+      subjectId: scopeIds.folderThread,
       sequence: 10,
     });
 
@@ -1208,16 +1229,16 @@ describe("usage project scope", () => {
 
   it("reads a Project's own Work usage in that Project's window", () => {
     const { connection, journal } = openDatabase();
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
-      subjectType: "work-thread",
-      subjectId: scopeIds.workThread,
+      subjectType: "thread.folder",
+      subjectId: scopeIds.folderThread,
       sequence: 10,
     });
 
     expect(subjectIds(connection, { kind: "projects", projectIds: [scopeIds.project] })).toEqual([
-      scopeIds.workThread,
+      scopeIds.folderThread,
     ]);
     expect(
       subjectIds(connection, { kind: "projects", projectIds: [scopeIds.otherProject] }),
@@ -1226,11 +1247,11 @@ describe("usage project scope", () => {
 
   it("partitions the ledger so no row is visible to both scopes or to neither", () => {
     const { connection, journal } = openDatabase();
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
-      subjectType: "work-thread",
-      subjectId: scopeIds.workThread,
+      subjectType: "thread.folder",
+      subjectId: scopeIds.folderThread,
       sequence: 10,
     });
     seedUsageRow(connection, {
@@ -1244,15 +1265,15 @@ describe("usage project scope", () => {
     const filed = subjectIds(connection, { kind: "projects", projectIds: [scopeIds.project] });
 
     expect(unfiled.filter((subject) => filed.includes(subject))).toEqual([]);
-    expect([...unfiled, ...filed].sort()).toEqual([scopeIds.workThread, ids.aggregate].sort());
+    expect([...unfiled, ...filed].sort()).toEqual([scopeIds.folderThread, ids.aggregate].sort());
   });
 
   it("places a child run's usage in its parent thread's Project and nowhere else", () => {
     const { connection, journal } = openDatabase();
     const childRun = "63000000-0000-4000-8000-000000000031";
     const unfiledChild = "63000000-0000-4000-8000-000000000032";
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
-    seedChildRunRequest(connection, childRun, scopeIds.workThread, "work");
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
+    seedChildRunRequest(connection, childRun, scopeIds.folderThread, "work");
     // A child of a thread the host cannot place in any Project.
     seedChildRunRequest(connection, unfiledChild, ids.aggregate, "chat");
     seedUsageRow(connection, {
@@ -1279,14 +1300,18 @@ describe("usage project scope", () => {
 
   it("places a de-linked row with the unfiled usage and in no Project's usage", () => {
     const { connection, journal } = openDatabase();
-    seedWorkThread(journal, scopeIds.workThread, scopeIds.project);
+    seedFolderThread(journal, scopeIds.folderThread, scopeIds.project);
     seedUsageRow(connection, {
       reconciliationId: scopeIds.workUsage,
-      subjectType: "work-thread",
-      subjectId: scopeIds.workThread,
+      subjectType: "thread.folder",
+      subjectId: scopeIds.folderThread,
       sequence: 10,
     });
-    for (const [index, subjectType] of ["chat-thread", "code-thread", "work-thread"].entries()) {
+    for (const [index, subjectType] of [
+      "thread.text",
+      "thread.checkout",
+      "thread.folder",
+    ].entries()) {
       seedUsageRow(connection, {
         reconciliationId: `63000000-0000-4000-8000-0000000000${20 + index}`,
         subjectType,
@@ -1300,7 +1325,7 @@ describe("usage project scope", () => {
     const unfiled = subjectIds(connection, unfiledScope);
     const filed = subjectIds(connection, { kind: "projects", projectIds: [scopeIds.project] });
     expect(unfiled).toEqual(["de-linked", "de-linked", "de-linked"]);
-    expect(filed).toEqual([scopeIds.workThread]);
+    expect(filed).toEqual([scopeIds.folderThread]);
     expect(readAllUsageRecords(connection)).toHaveLength(4);
   });
 });
@@ -1413,7 +1438,7 @@ describe("usage aggregation", () => {
     expect(aggregation.cumulative).toHaveLength(1);
     expect(aggregation.cumulative[0]!.cumulativeInputTokens).toBe(50);
     expect(aggregation.topConsumers).toHaveLength(1);
-    expect(aggregation.topConsumers[0]!.subjectType).toBe("chat-thread");
+    expect(aggregation.topConsumers[0]!.subjectType).toBe("thread.text");
   });
 
   it("aggregates measured advanced dimensions without treating unknown as zero", () => {

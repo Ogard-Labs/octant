@@ -23,7 +23,7 @@ import { recipesOf } from "./writingWorkflowsSkill.test-support";
 /*
  * The example a person reads in the workflow guide, end to end: the skill's
  * reviewed-fix recipe saved as a Project's file, described and run by the real
- * worker, its agent steps sent as real Code turns to the scripted provider,
+ * worker, its agent steps sent as real checkout turns to the scripted provider,
  * and its question answered as the person's window answers it. CI sets
  * `OCTANT_REQUIRE_WORKFLOW_WORKER=1`, so a missing Electron fails there.
  */
@@ -92,7 +92,7 @@ withWorker("the workflow skill's examples", () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  /** A Code Project holding the example as its file, enabled by the person's window. */
+  /** A checkout Project holding the example as its file, enabled by the person's window. */
   async function exampleHost() {
     if (electron === undefined) throw new Error("expected the Electron binary");
     const host = await RealWorkflowHost.create();
@@ -101,10 +101,10 @@ withWorker("the workflow skill's examples", () => {
     host.realPolicy = true;
     host.workers = makeTestWorkers({ electron, workerEntryPoint });
     await host.start();
-    host.otherProjectRoots.set(host.codeProjectId, host.codeRoot);
+    host.otherProjectRoots.set(host.checkoutProjectId, host.codeRoot);
     const workflows = host.toolService;
-    workflows.held.add(host.codeProjectId);
-    await workflows.write(NAME, exampleSource(), host.codeProjectId);
+    workflows.held.add(host.checkoutProjectId);
+    await workflows.write(NAME, exampleSource(), host.checkoutProjectId);
     host.provider.respond = provider;
     return { host, workflows };
   }
@@ -112,10 +112,15 @@ withWorker("the workflow skill's examples", () => {
   /** Enables the file, starts it with the report and waits for its question. */
   async function startedAtQuestion() {
     const { host, workflows } = await exampleHost();
-    const enabled = await workflows.enableAs(workflows.window, NAME, undefined, host.codeProjectId);
+    const enabled = await workflows.enableAs(
+      workflows.window,
+      NAME,
+      undefined,
+      host.checkoutProjectId,
+    );
     expect(enabled).toMatchObject({ status: "enabled" });
     const started = await workflows.service.start(workflows.window, {
-      projectId: host.codeProjectId,
+      projectId: host.checkoutProjectId,
       name: NAME,
       input: { report: REPORT },
       commandId: randomUUID(),
@@ -132,7 +137,7 @@ withWorker("the workflow skill's examples", () => {
   it("the example validates through the real worker with two agent steps and one question", async () => {
     const { host, workflows } = await exampleHost();
 
-    const checked = await workflows.definitions.check(host.codeProjectId, NAME);
+    const checked = await workflows.definitions.check(host.checkoutProjectId, NAME);
 
     expect(checked).toMatchObject({
       status: "valid",
@@ -154,8 +159,8 @@ withWorker("the workflow skill's examples", () => {
             arguments: { operation: "validate", file: name },
           }
         : { kind: "text", text: "Checked." };
-    const thread = await host.createWorkThread();
-    const turn = await host.startWorkTurnAs(
+    const thread = await host.createFolderThread();
+    const turn = await host.startFolderTurnAs(
       "window",
       thread,
       "[fx:check-tests] Check the workflow.",

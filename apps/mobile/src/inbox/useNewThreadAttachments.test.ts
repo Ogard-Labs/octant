@@ -70,8 +70,11 @@ it("holds a chosen file until the thread exists, then sends it there and keeps n
     status: "ok",
     uploaded: [{ id: "attachment-1", displayName: "error.jpg" }],
   });
-  await expect(files.upload(transport, "thread-1")).resolves.toEqual(["attachment-1"]);
+  await act(async () => {
+    await expect(files.upload(transport, "thread-1")).resolves.toEqual(["attachment-1"]);
+  });
   expect(uploadAll).toHaveBeenCalledWith({
+    onProgress: expect.any(Function),
     mode: "chat",
     transport,
     threadId: "thread-1",
@@ -91,7 +94,9 @@ it("keeps a file added while a send is on its way, which that send never carried
     status: "ok",
     uploaded: [{ id: "attachment-1", displayName: "error.jpg" }],
   });
-  await files.upload(transport, "thread-1");
+  await act(async () => {
+    await files.upload(transport, "thread-1");
+  });
 
   pick.mockResolvedValueOnce(photo("late.jpg"));
   await act(async () => files.pick("library"));
@@ -110,7 +115,9 @@ it("fails the send with the computer's reason and keeps the files for the next t
     message: "That file is too large.",
     rejected: true,
   });
-  await expect(files.upload(transport, "thread-1")).rejects.toThrow("That file is too large.");
+  await act(async () => {
+    await expect(files.upload(transport, "thread-1")).rejects.toThrow("That file is too large.");
+  });
   expect(files.held).toHaveLength(1);
   expect(discard).not.toHaveBeenCalled();
 });
@@ -126,13 +133,29 @@ it("retries only missing files on the same checkout thread and keeps the origina
     message: "Offline",
     uploaded: [{ id: "map" }],
   });
-  await expect(files.upload(transport, "trip", files.held, "code")).rejects.toThrow("Offline");
+  await act(async () => {
+    await expect(files.upload(transport, "trip", files.held, "code")).rejects.toThrow("Offline");
+  });
   expect(files.held).toHaveLength(2);
+  const current = uploadAll.mock.calls.at(-1)?.[0] as {
+    onProgress: (index: number, state: string) => void;
+  };
+  await act(async () => {
+    current.onProgress(0, "uploaded");
+    current.onProgress(1, "uploading");
+  });
+  expect(files.held.map(({ id }) => files.progress.get(id))).toEqual(["uploaded", "uploading"]);
+  await act(async () => {
+    current.onProgress(1, "failed");
+  });
+  expect(files.held.map(({ id }) => files.progress.get(id))).toEqual(["uploaded", "failed"]);
   uploadAll.mockResolvedValueOnce({ status: "ok", uploaded: [{ id: "hotel" }] });
-  await expect(files.upload(transport, "trip", files.held, "code")).resolves.toEqual([
-    "map",
-    "hotel",
-  ]);
+  await act(async () => {
+    await expect(files.upload(transport, "trip", files.held, "code")).resolves.toEqual([
+      "map",
+      "hotel",
+    ]);
+  });
   expect(uploadAll).toHaveBeenLastCalledWith(
     expect.objectContaining({
       mode: "code",
@@ -141,10 +164,16 @@ it("retries only missing files on the same checkout thread and keeps the origina
     }),
   );
   uploadAll.mockResolvedValueOnce({ status: "ok", uploaded: [{ id: "a" }, { id: "b" }] });
-  await expect(
-    files.upload({ ...transport, hostId: "another-host" }, "trip", files.held, "code"),
-  ).resolves.toEqual(["a", "b"]);
+  await act(async () => {
+    await expect(
+      files.upload({ ...transport, hostId: "another-host" }, "trip", files.held, "code"),
+    ).resolves.toEqual(["a", "b"]);
+  });
   expect(uploadAll).toHaveBeenLastCalledWith(expect.objectContaining({ existingCount: 0 }));
+  await act(async () => {
+    current.onProgress(1, "uploaded");
+  });
+  expect(files.progress.size).toBe(0);
 });
 
 it("deletes the copy of a file taken off the message, and takes no more than a message carries", async () => {

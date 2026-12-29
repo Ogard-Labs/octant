@@ -9,7 +9,7 @@ const designStudio = decodeWorkspacePreset({
   displayName: "Design studio",
   summary: "A browser, an overview and a side chat for design work.",
   mode: "code",
-  panes: ["code-overview", "browser", "side-chat"],
+  panes: ["thread", "browser", "side-chat"],
   defaultSkills: [],
 });
 
@@ -27,7 +27,7 @@ describe("choosing a workspace preset", () => {
 
     const entry = screen.getByRole("listitem");
     expect(entry).toHaveTextContent("Opens:");
-    expect(within(entry).getByText("Overview")).toBeInTheDocument();
+    expect(within(entry).getByText("Thread")).toBeInTheDocument();
     expect(within(entry).getByText("Browser")).toBeInTheDocument();
     expect(within(entry).getByText("Side chat")).toBeInTheDocument();
     expect(entry).not.toHaveTextContent("code-overview");

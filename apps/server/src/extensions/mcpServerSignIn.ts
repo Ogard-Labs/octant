@@ -585,7 +585,7 @@ export class McpServerSignIn {
     )
       return refused(
         "unavailable",
-        "Choose a client secret from a linked secret store on this host.",
+        "Choose a client secret from a password manager linked on this computer.",
       );
     const secretRef =
       input.authentication === "none"
@@ -638,7 +638,7 @@ export class McpServerSignIn {
       // later clear:none therefore cannot prove that this UUID is safe to reuse.
       const linking = this.#options.linkedSecrets?.point(secretRef, input.secret).catch(() => ({
         status: "uncertain" as const,
-        message: "The linked secret store is unavailable.",
+        message: "The linked password manager is unavailable.",
       }));
       let timer: ReturnType<typeof setTimeout> | undefined;
       let pointed: Awaited<typeof linking>;
@@ -668,7 +668,7 @@ export class McpServerSignIn {
           .catch(() => undefined);
         return refused(
           "unavailable",
-          "The secret store did not finish. Your client setup was not changed. Try again; the pending reference will not be reused.",
+          "The password manager did not finish. Your client setup was not changed. Try again; the pending reference will not be reused.",
         );
       }
       if (pointed.status === "uncertain") {
@@ -1124,7 +1124,7 @@ export class McpServerSignIn {
       return refused("unavailable", "No loopback port was free for the sign-in callback.");
     }
     const redirectUri = `http://${setup?.redirectHostname ?? "127.0.0.1"}:${port}/oauth/callback`;
-    let deviceCodeClientRegistered = canTryDeviceCode;
+    let deviceCheckoutThreadClientRegistered = canTryDeviceCode;
     let registered: { kind: "registered"; clientId: string } | { kind: "refused"; message: string };
     if (setup !== undefined) {
       registered = { kind: "registered", clientId: setup.clientId };
@@ -1136,7 +1136,7 @@ export class McpServerSignIn {
         true,
       );
       if (registered.kind !== "registered") {
-        deviceCodeClientRegistered = false;
+        deviceCheckoutThreadClientRegistered = false;
         registered = await this.#register(
           discovered.registrationEndpoint ?? "",
           redirectUri,
@@ -1155,7 +1155,7 @@ export class McpServerSignIn {
     if (registered.kind !== "registered") return refused("issuer-unsupported", registered.message);
     if (
       canTryDeviceCode &&
-      deviceCodeClientRegistered &&
+      deviceCheckoutThreadClientRegistered &&
       discovered.deviceAuthorizationEndpoint !== undefined
     ) {
       const deviceDescriptor: HostOAuthDescriptor = {

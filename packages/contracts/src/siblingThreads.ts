@@ -1,3 +1,5 @@
+import { FolderBoundRoute } from "./threadRoute";
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateId, CorrelationId, UtcTimestamp } from "./events";
@@ -17,7 +19,7 @@ import {
 } from "./threadMention";
 
 /**
- * The threads tool: a Work or Code turn's view of the other open threads of
+ * The threads tool: a folder or checkout turn's view of the other open threads of
  * its own Project, and in Code its messaging channel and the planner's board.
  * `list` names the threads, `read` returns the bounded window a `#thread`
  * mention resolves, `wait` blocks until one stops working, `send` leaves one a
@@ -87,7 +89,7 @@ export const THREADS_TOOL_BOARD_ALLOWLIST_ENTRY = "octant_threads.board";
 export const SiblingThreadState = Schema.Literals(["working", "waiting-for-person", "idle"]);
 export type SiblingThreadState = typeof SiblingThreadState.Type;
 
-/** A Work or Code thread the threads tool names; a Project holds threads of one mode. */
+/** A folder or checkout thread the threads tool names; a Project holds threads of one mode. */
 export const SiblingThreadId = Schema.String.pipe(
   Schema.check(Schema.isGUID()),
   Schema.brand("SiblingThreadId"),
@@ -128,7 +130,7 @@ export const AnySiblingThreadReference = Schema.Union([
 ]);
 export type AnySiblingThreadReference = typeof AnySiblingThreadReference.Type;
 
-/** What kind of open Work or Code thread a `list` row names. Child runs are never listed. */
+/** What kind of open folder or checkout thread a `list` row names. Child runs are never listed. */
 export const SiblingThreadKind = Schema.Literals([
   "thread",
   "coordinator",
@@ -218,7 +220,7 @@ export const SiblingThreadMemberMayDo = Schema.Struct({
         Schema.Struct({
           projectId: ProjectId,
           name: SiblingThreadTitle,
-          mode: Schema.Literals(["work", "code"]),
+          mode: FolderBoundRoute,
         }),
       ).check(Schema.isMaxLength(256)),
       truncated: Schema.optional(Schema.Literal(true)),
@@ -260,7 +262,7 @@ export const SiblingThreadMemberSummary = Schema.Struct({
 export type SiblingThreadMemberSummary = typeof SiblingThreadMemberSummary.Type;
 
 /**
- * One open Work or Code thread returned by `list`. The optional facts come
+ * One open folder or checkout thread returned by `list`. The optional facts come
  * from the host's shared `activeWorkRow` builder; linked pull requests and
  * issues carry identifiers alone, never titles (which outsiders write).
  */
@@ -269,8 +271,8 @@ export const SiblingThreadRow = Schema.Struct({
   title: SiblingThreadTitle,
   state: SiblingThreadState,
   stateChangedAt: UtcTimestamp,
-  /** Authoritative thread mode when the peer reports it; avoids misclassifying plain-folder Code threads. */
-  mode: Schema.optional(Schema.Literals(["code", "work"])),
+  /** Authoritative thread mode when the peer reports it; avoids misclassifying plain-folder checkout threads. */
+  mode: Schema.optional(Schema.Literals([THREAD_ROUTE.checkout, THREAD_ROUTE.folder])),
   /** True when the thread has at least one completed turn; distinguishes idle new threads from finished ones. */
   hasCompletedTurn: Schema.optional(Schema.Boolean),
   kind: Schema.optional(SiblingThreadKind),
@@ -314,6 +316,8 @@ export const SiblingThreadsToolResult = Schema.Union([
     status: Schema.Literal("waited"),
     reference: AnySiblingThreadReference,
     state: SiblingThreadState,
+    /** Set when the wait ended because the person wrote to the waiting thread. */
+    endedBy: Schema.optional(Schema.Literal("person-message")),
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),

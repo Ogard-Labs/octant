@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useContext, useState } from "react";
 import { copyText } from "../transcript/TurnActionMenu";
 import { Link } from "../ui/icons";
@@ -45,7 +46,8 @@ export function usePromptLinkActions(binding: ComposerStashBinding): void {
       : {
           project: {
             id: location.projectId,
-            connectedRepository: project?.type === "code" ? project.connectedRepository : undefined,
+            connectedRepository:
+              project?.type === THREAD_ROUTE.checkout ? project.connectedRepository : undefined,
           },
         }),
     provider,

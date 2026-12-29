@@ -1,6 +1,5 @@
 import { useMemo } from "react";
 import {
-  Platform,
   Pressable,
   StyleSheet,
   type AccessibilityActionEvent,
@@ -11,8 +10,7 @@ import { Icon } from "./Icon";
 import { LiquidGlassSurface } from "./LiquidGlassSurface";
 import type { MobileIconName } from "./symbols";
 import { useTheme, withAlpha } from "../../design-system";
-
-const MIN_TAP_TARGET = Platform.OS === "android" ? 48 : 44;
+import { MIN_TAP_TARGET } from "./touchTarget";
 
 export type { MobileIconName } from "./symbols";
 

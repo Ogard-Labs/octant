@@ -10,6 +10,7 @@
 
 import Foundation
 import ImageIO
+import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
@@ -75,9 +76,84 @@ private enum ShareStageError: Error {
   }
 }
 
+// A receipt for the committed manifest. Neither the view nor its accessibility
+// tree receives names, URLs, text, file paths, or destinations.
+private struct ShareReceipt {
+  let count: Int
+  let bytes: Int
+}
+
+private final class StagingProgress: ObservableObject {
+  enum State {
+    case saving
+    case saved(ShareReceipt)
+    case failed(String)
+  }
+
+  @Published var state: State = .saving
+
+  var message: String {
+    switch state {
+    case .saving: return OutsideWords.text("Saving…")
+    case .saved: return OutsideWords.text("Saved. Open Octant to send.")
+    case .failed(let message): return message
+    }
+  }
+}
+
+private struct ShareReceiptView: View {
+  @ObservedObject var progress: StagingProgress
+  let finish: () -> Void
+
+  var body: some View {
+    GeometryReader { space in
+      ScrollView {
+        VStack(spacing: 16) {
+          HStack(spacing: 8) {
+            OctantMark().frame(width: 24, height: 24).accessibilityHidden(true)
+            Text(verbatim: "Octant").font(.headline)
+          }
+          switch progress.state {
+          case .saving:
+            ProgressView().accessibilityHidden(true)
+          case .saved(let receipt):
+            let count = OutsideWords.text("Items: {0}", receipt.count)
+            let size = ByteCountFormatter.string(fromByteCount: Int64(receipt.bytes), countStyle: .file)
+            Label("\(count) · \(size)", systemImage: "checkmark.circle.fill")
+              .font(.subheadline.weight(.medium))
+              .monospacedDigit()
+              .padding(.horizontal, 16)
+              .padding(.vertical, 12)
+              .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+          case .failed:
+            Image(systemName: "exclamationmark.circle").foregroundStyle(.secondary).accessibilityHidden(true)
+          }
+          Text(progress.message).font(.body)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+          if case .saving = progress.state {
+            EmptyView()
+          } else {
+            Button(action: finish) {
+              Text(OutsideWords.text("Done")).font(.body.weight(.semibold))
+                .foregroundStyle(Color(uiColor: .systemBackground))
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(Color.primary, in: Capsule())
+            }
+            .buttonStyle(.plain)
+          }
+        }
+        .frame(maxWidth: 320)
+        .padding(24)
+        .frame(maxWidth: .infinity, minHeight: space.size.height)
+      }
+      .scrollBounceBehavior(.basedOnSize)
+    }
+  }
+}
+
 public final class ShareViewController: UIViewController {
-  private let statusLabel = UILabel()
-  private let doneButton = UIButton(type: .system)
+  private let progress = StagingProgress()
   private var started = false
 
   public override func viewDidLoad() {
@@ -97,59 +173,33 @@ public final class ShareViewController: UIViewController {
   private func configureView() {
     view.backgroundColor = .systemBackground
 
-    let card = UIStackView()
-    card.axis = .vertical
-    card.alignment = .center
-    card.spacing = 16
-    card.translatesAutoresizingMaskIntoConstraints = false
-
-    let titleLabel = UILabel()
-    titleLabel.text = "Octant"
-    titleLabel.font = .preferredFont(forTextStyle: .headline)
-    titleLabel.adjustsFontForContentSizeCategory = true
-
-    statusLabel.text = OutsideWords.text("Saving…")
-    statusLabel.font = .preferredFont(forTextStyle: .body)
-    statusLabel.textColor = .secondaryLabel
-    statusLabel.textAlignment = .center
-    statusLabel.numberOfLines = 0
-    statusLabel.adjustsFontForContentSizeCategory = true
-
-    var config = UIButton.Configuration.filled()
-    config.title = OutsideWords.text("Done")
-    config.cornerStyle = .capsule
-    doneButton.configuration = config
-    doneButton.isEnabled = false
-    doneButton.addTarget(self, action: #selector(finishShare), for: .touchUpInside)
-
-    card.addArrangedSubview(titleLabel)
-    card.addArrangedSubview(statusLabel)
-    card.addArrangedSubview(doneButton)
-    view.addSubview(card)
-
+    let receipt = ShareReceiptView(progress: progress) { [weak self] in
+      self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+    }
+    let controller = UIHostingController(rootView: receipt)
+    addChild(controller)
+    controller.view.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(controller.view)
     NSLayoutConstraint.activate([
-      card.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-      card.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor, constant: 16),
-      card.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor, constant: -16),
+      controller.view.topAnchor.constraint(equalTo: view.topAnchor),
+      controller.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      controller.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      controller.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
     ])
-  }
-
-  @objc private func finishShare() {
-    extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
+    controller.didMove(toParent: self)
   }
 
   @MainActor
   private func stageIncomingShare() async {
     let providers = collectProviders()
     do {
-      try await stageProviders(providers)
-      statusLabel.text = OutsideWords.text("Saved. Open Octant to send.")
+      progress.state = .saved(try await stageProviders(providers))
     } catch let error as ShareStageError {
-      statusLabel.text = error.message
+      progress.state = .failed(error.message)
     } catch {
-      statusLabel.text = ShareStageError.unavailable.message
+      progress.state = .failed(ShareStageError.unavailable.message)
     }
-    doneButton.isEnabled = true
+    UIAccessibility.post(notification: .announcement, argument: progress.message)
   }
 
   private func collectProviders() -> [NSItemProvider] {
@@ -197,7 +247,7 @@ public final class ShareViewController: UIViewController {
     }
   }
 
-  private func stageProviders(_ providers: [NSItemProvider]) async throws {
+  private func stageProviders(_ providers: [NSItemProvider]) async throws -> ShareReceipt {
     guard !providers.isEmpty else { throw ShareStageError.noSupportedItems }
     guard providers.count <= ShareLimits.maxItems else { throw ShareStageError.tooManyItems }
 
@@ -243,6 +293,7 @@ public final class ShareViewController: UIViewController {
       excludeFromBackup(tmpURL)
       try FileManager.default.moveItem(at: tmpURL, to: finalURL)
       protect(finalURL)
+      return ShareReceipt(count: manifestItems.count, bytes: totalBytes)
     } catch {
       try? FileManager.default.removeItem(at: folder)
       throw error

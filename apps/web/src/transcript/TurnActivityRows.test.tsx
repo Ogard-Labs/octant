@@ -77,7 +77,7 @@ it("keeps what the turn's calls sent to other threads in sight when its steps ar
     </ReplyDetailContext>,
   );
   const line = await screen.findByRole("button", {
-    name: "Not sent to a thread you cannot open here. Refused. That thread is archived.",
+    name: "Not sent to another thread. Refused. That thread is archived.",
   });
   expect(line).toBeVisible();
   expect(line.closest("details")).toBeNull();

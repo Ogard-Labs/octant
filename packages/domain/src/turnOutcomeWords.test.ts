@@ -1,7 +1,7 @@
 import { decodeDiagnosticFailureCode, decodeUtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
-  chatAttemptFailureSentence,
+  folderlessAttemptFailureSentence,
   reviewVerdictWords,
   STOPPED_BY_ANOTHER,
   stoppedByPerson,
@@ -33,7 +33,7 @@ describe("How long a turn ran", () => {
   });
 });
 
-describe("Why a Chat attempt failed", () => {
+describe("Why a folderless attempt failed", () => {
   it("prefers the host's own words, then the process's, then the code's sentence", () => {
     const diagnostic = {
       stage: "launch",
@@ -42,20 +42,24 @@ describe("Why a Chat attempt failed", () => {
     } as const;
     const failure = { code: decodeDiagnosticFailureCode("rate-limited") };
     expect(
-      chatAttemptFailureSentence({ ...failure, diagnostic, message: "This folder is missing." }),
+      folderlessAttemptFailureSentence({
+        ...failure,
+        diagnostic,
+        message: "This folder is missing.",
+      }),
     ).toBe("This folder is missing.");
-    expect(chatAttemptFailureSentence({ ...failure, diagnostic })).toBe(
+    expect(folderlessAttemptFailureSentence({ ...failure, diagnostic })).toBe(
       "Provider authentication is required.",
     );
-    expect(chatAttemptFailureSentence(failure)).toBe(
+    expect(folderlessAttemptFailureSentence(failure)).toBe(
       "The provider is rate-limited; retry shortly.",
     );
   });
 
   it("still says so for a code nobody wrote a sentence for", () => {
-    expect(chatAttemptFailureSentence({ code: decodeDiagnosticFailureCode("some-new-slug") })).toBe(
-      "The turn failed.",
-    );
+    expect(
+      folderlessAttemptFailureSentence({ code: decodeDiagnosticFailureCode("some-new-slug") }),
+    ).toBe("The turn failed.");
   });
 });
 
@@ -82,6 +86,23 @@ describe("What the person stopped", () => {
     // A Stop asked for as the turn finished or failed did not end it.
     expect(stoppedByPerson({ status: "completed", stopRequested: true, text: "" })).toBe(false);
     expect(stoppedByPerson({ status: "failed", stopRequested: true, text: "" })).toBe(false);
+  });
+
+  it.each([
+    "Turn was cancelled.",
+    "Turn was cancelled before provider launch.",
+    "Turn was cancelled during provider acquisition.",
+    "Turn was cancelled before provider send.",
+    "Code turn was cancelled.",
+    "Code turn was cancelled before provider launch.",
+    "Code turn was cancelled during provider acquisition.",
+    "Code turn was cancelled before provider send.",
+    "The provider attempt was stopped by force.",
+  ])("recognizes a saved Stop and keeps any remaining explanation for %s", (message) => {
+    const text = `${message}\n  More information.`;
+    expect(stoppedByPerson({ status: "interrupted", text })).toBe(true);
+    expect(withoutPersonStop(text)).toBe("More information.");
+    expect(withoutPersonStop(`Earlier: ${message}`)).toBe(`Earlier: ${message}`);
   });
 
   it("does not take an agent's or the host's Stop for theirs, though a Stop is on record", () => {

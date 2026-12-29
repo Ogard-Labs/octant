@@ -101,14 +101,16 @@ describe("OctantNumberStepper as a field", () => {
     render(
       <OctantNumberStepper
         field
-        label="Message wakes per hour"
+        label="Times messages may start a thread in an hour"
         max={99}
         min={1}
         onChange={onChange}
         value={30}
       />,
     );
-    const input = screen.getByRole("spinbutton", { name: "Message wakes per hour" });
+    const input = screen.getByRole("spinbutton", {
+      name: "Times messages may start a thread in an hour",
+    });
     await user.clear(input);
     await user.type(input, "999999");
     expect(screen.getByRole("alert")).toHaveTextContent("Up to 99");

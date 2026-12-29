@@ -1,3 +1,4 @@
+import type { DesignLayerSummary } from "@octant/domain";
 import { useId, useState } from "react";
 import {
   ArrowUp,
@@ -12,7 +13,9 @@ import {
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
+import { numberSameNames } from "../numberSameNames";
 import type { DesignStudioAgentOutcome } from "./designStudioHost";
+import { studioLayerRole, studioLayerWords } from "./studioLayerRole";
 import type { StudioMark, StudioMarkKind, StudioPick, StudioTool } from "./studioTypes";
 
 const MARK_TOOLS: ReadonlyArray<{
@@ -51,17 +54,62 @@ const PICK_ACTIONS: ReadonlyArray<
   { id: "translate", label: "Translate…", draft: "Translate the text in what I picked into " },
 ];
 
-export function studioPickLabel(pick: StudioPick, frameTitle: (frameId: string) => string): string {
+/** Finds a layer of any frame in the design; nothing when an edit has removed it. */
+export type StudioLayerLookup = (
+  frameId: string,
+  layerId: string,
+) => DesignLayerSummary | undefined;
+
+/**
+ * What a picked part is called on its chip, in the words of its row under
+ * Layers. The agent is sent the layer's id instead (`studioPickLine`); a person
+ * has never seen that.
+ */
+export function studioPickLabel(
+  pick: StudioPick,
+  frameTitle: (frameId: string) => string,
+  layerOf: StudioLayerLookup,
+): string {
   switch (pick.kind) {
     case "frame":
       return frameTitle(pick.frameId);
-    case "layer":
-      return `#${pick.layerId}`;
-    case "region":
-      return pick.layerIds.length === 1
-        ? `Region with #${pick.layerIds[0] ?? ""}`
-        : `Region with ${String(pick.layerIds.length)} layers`;
+    case "layer": {
+      const layer = layerOf(pick.frameId, pick.layerId);
+      if (layer === undefined) return "Deleted layer";
+      const kind = studioLayerRole(layer).name;
+      const words = studioLayerWords(layer);
+      return words === undefined ? kind : `${kind} · ${words}`;
+    }
+    case "region": {
+      const [first, ...further] = pick.layerIds;
+      if (first === undefined) return "Region";
+      if (further.length > 0) return `Region · ${String(pick.layerIds.length)} layers`;
+      const layer = layerOf(pick.frameId, first);
+      if (layer === undefined) return "Region";
+      return `Region · ${studioLayerWords(layer) ?? studioLayerRole(layer).name}`;
+    }
   }
+}
+
+/**
+ * What every chip is called. Two that would read the same say which frame they
+ * are on when those differ, and otherwise count in the order they were picked,
+ * so each Remove says which one it drops.
+ */
+export function studioPickLabels(
+  picks: ReadonlyArray<StudioPick>,
+  frameTitle: (frameId: string) => string,
+  layerOf: StudioLayerLookup,
+): ReadonlyArray<string> {
+  const plain = picks.map((pick) => studioPickLabel(pick, frameTitle, layerOf));
+  const named = picks.map((pick, index) => {
+    const label = plain[index] ?? "";
+    const elsewhere = picks.some(
+      (other, at) => plain[at] === label && other.frameId !== pick.frameId,
+    );
+    return elsewhere && pick.kind !== "frame" ? `${label} · ${frameTitle(pick.frameId)}` : label;
+  });
+  return numberSameNames(named);
 }
 
 /**
@@ -76,6 +124,7 @@ export function StudioAskBar({
   tool,
   markKind,
   frameTitle,
+  layerOf,
   onSetTool,
   onSetMarkKind,
   onRemovePick,
@@ -88,6 +137,7 @@ export function StudioAskBar({
   readonly tool: StudioTool;
   readonly markKind: StudioMarkKind;
   readonly frameTitle: (frameId: string) => string;
+  readonly layerOf: StudioLayerLookup;
   readonly onSetTool: (tool: StudioTool) => void;
   readonly onSetMarkKind: (kind: StudioMarkKind) => void;
   readonly onRemovePick: (index: number) => void;
@@ -101,6 +151,7 @@ export function StudioAskBar({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | undefined>(undefined);
   const empty = prompt.trim() === "";
+  const labels = studioPickLabels(picks, frameTitle, layerOf);
   const send = async (request = prompt.trim()) => {
     if (busy || request === "") return;
     setBusy(true);
@@ -125,20 +176,23 @@ export function StudioAskBar({
     >
       <div className="design-studio__ask-row">
         <ul aria-label="Picked" className="design-studio__ask-picks">
-          {picks.map((pick, index) => (
-            <li className="design-studio__ask-chip" key={`${pick.kind}:${String(index)}`}>
-              <span>{studioPickLabel(pick, frameTitle)}</span>
-              <OctantButton
-                aria-label={`Remove ${studioPickLabel(pick, frameTitle)}`}
-                onClick={() => onRemovePick(index)}
-                size="icon-xs"
-                type="button"
-                variant="ghost"
-              >
-                <X aria-hidden="true" size={12} />
-              </OctantButton>
-            </li>
-          ))}
+          {picks.map((pick, index) => {
+            const label = labels[index] ?? "";
+            return (
+              <li className="design-studio__ask-chip" key={`${pick.kind}:${String(index)}`}>
+                <span>{label}</span>
+                <OctantButton
+                  aria-label={`Remove ${label}`}
+                  onClick={() => onRemovePick(index)}
+                  size="icon-xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <X aria-hidden="true" size={12} />
+                </OctantButton>
+              </li>
+            );
+          })}
           {marks.length === 0 ? null : (
             <li className="design-studio__ask-chip">
               <span>{marks.length === 1 ? "1 mark" : `${String(marks.length)} marks`}</span>

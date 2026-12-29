@@ -3,11 +3,12 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCodeThreadId, decodeWorkspaceTabId } from "@octant/contracts";
+import { decodeThreadId, decodeWorkspaceTabId } from "@octant/contracts";
 import { afterAll, expect, it } from "vitest";
 import { SCALE_FIXTURE } from "./scaleFixture";
 import { scaleReads, withScaleHost } from "./scaleHarness.test-support";
 import { createStatementCounter } from "./statementCounter.test-support";
+import { startStreamingTurns } from "./streamingTurns.test-support";
 
 // Evidence, not a gate: wall time differs between runners, so this reports the
 // median and 90th percentile of each host read over the seeded store and the
@@ -50,22 +51,30 @@ it.skipIf(!enabled)(
         copyFileSync(databasePath, join(out, "data", "octant.sqlite3"));
         const stalls = monitorEventLoopDelay({ resolution: 5 });
         stalls.enable();
-        const reads: Record<string, { medianMs: number; p90Ms: number; runs: number }> = {};
+        const reads: Record<
+          string,
+          { medianMs: number; p90Ms: number; runs: number; meanBytes: number }
+        > = {};
         for (const read of scaleReads(summary)) {
           const times: Array<number> = [];
+          let totalBytes = 0;
           for (let run = 0; run < WARM_UP_RUNS + MEASURED_RUNS; run += 1) {
             const started = performance.now();
             const response = await get(read.path);
             if (response.status !== 200)
               throw new Error(`${read.name} answered ${response.status}`);
-            await response.arrayBuffer();
-            if (run >= WARM_UP_RUNS) times.push(performance.now() - started);
+            const body = await response.arrayBuffer();
+            if (run >= WARM_UP_RUNS) {
+              times.push(performance.now() - started);
+              totalBytes += body.byteLength;
+            }
           }
           times.sort((a, b) => a - b);
           reads[read.name] = {
             medianMs: percentile(times, 0.5),
             p90Ms: percentile(times, 0.9),
             runs: times.length,
+            meanBytes: Math.round(totalBytes / Math.max(1, times.length)),
           };
         }
         // Alternate targets so a repeat read of the current thread cannot stand
@@ -73,19 +82,31 @@ it.skipIf(!enabled)(
         // thread and last page through their own authority, including body delivery.
         const targets = [summary.liveCode.threadId, summary.sampledCode.threadId];
         expect(targets[0]).not.toEqual(targets[1]);
-        async function switches(read: typeof get, open?: (threadId: string) => Promise<void>) {
+        async function switches(
+          read: typeof get,
+          options?: {
+            readonly open?: (threadId: string) => Promise<void>;
+            readonly beforeRound?: (round: number) => void;
+          },
+        ) {
           const times: number[] = [];
+          let totalBytes = 0;
           for (let round = 0; round < WARM_UP_RUNS + MEASURED_RUNS; round += 1) {
+            options?.beforeRound?.(round);
             for (const id of targets) {
               const started = performance.now();
-              if (open) await open(id);
+              if (options?.open) await options.open(id);
               const thread = `/api/code/threads/${id}`;
+              let bytes = 0;
               for (const path of [thread, `${thread}/conversation/window?limit=30`]) {
                 const response = await read(path);
                 if (response.status !== 200) throw new Error(`${path} answered ${response.status}`);
-                await response.arrayBuffer();
+                bytes += (await response.arrayBuffer()).byteLength;
               }
-              if (round >= WARM_UP_RUNS) times.push(performance.now() - started);
+              if (round >= WARM_UP_RUNS) {
+                times.push(performance.now() - started);
+                totalBytes += bytes;
+              }
             }
           }
           times.sort((a, b) => a - b);
@@ -93,6 +114,7 @@ it.skipIf(!enabled)(
             medianMs: percentile(times, 0.5),
             p90Ms: percentile(times, 0.9),
             runs: times.length,
+            meanBytes: Math.round(totalBytes / Math.max(1, times.length)),
           };
         }
         const pairedCodeSwitch = await switches(get);
@@ -101,7 +123,7 @@ it.skipIf(!enabled)(
         // session already has access and has no local workspace to persist.
         const { workspace, workspaceVersion } = await windowShell.bootstrap();
         let version = workspaceVersion;
-        const localCodeSwitch = await switches(windowGet, async (threadId) => {
+        const openLocalThread = async (threadId: string) => {
           const opened = await windowShell.execute({
             kind: "apply-workspace-operation",
             windowId: workspace.windowId,
@@ -110,9 +132,9 @@ it.skipIf(!enabled)(
               kind: "switch-project-surface",
               mode: "code",
               surface: {
-                kind: "code-overview",
+                kind: "thread",
                 mode: "code",
-                threadId: decodeCodeThreadId(threadId),
+                threadId: decodeThreadId(threadId),
                 id: decodeWorkspaceTabId(randomUUID()),
                 title: "Measured thread",
               },
@@ -120,13 +142,41 @@ it.skipIf(!enabled)(
           });
           if (opened.kind !== "workspace-replaced") throw new Error("Thread did not open");
           version = opened.version;
-        });
+        };
+        const localCodeSwitch = await switches(windowGet, { open: openLocalThread });
+
+        // Measure the same alternating local and paired host switches while
+        // other agents stream scripted replies through the host.
+        const streaming = await startStreamingTurns({ windowGet, summary, persistence });
+        let burstRound = 0;
+        let pairedCodeSwitchDuringStreaming: Awaited<ReturnType<typeof switches>>;
+        let localCodeSwitchDuringStreaming: Awaited<ReturnType<typeof switches>>;
+        try {
+          pairedCodeSwitchDuringStreaming = await switches(get, {
+            beforeRound: () => streaming.burst(burstRound++),
+          });
+          localCodeSwitchDuringStreaming = await switches(windowGet, {
+            open: openLocalThread,
+            beforeRound: () => streaming.burst(burstRound++),
+          });
+        } finally {
+          streaming.stop();
+        }
         stalls.disable();
         return {
+          warmupRuns: WARM_UP_RUNS,
+          measuredRuns: MEASURED_RUNS,
+          transport: {
+            local: "in-process-local-http",
+            paired: "in-process-simulated-paired-session",
+          },
           threads: summary.threads,
           reads,
           pairedCodeSwitch,
           localCodeSwitch,
+          pairedCodeSwitchDuringStreaming,
+          localCodeSwitchDuringStreaming,
+          streamingTurns: { code: streaming.code, work: streaming.work },
           longestEventLoopStallMs: stalls.max / 1e6,
         };
       },

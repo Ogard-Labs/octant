@@ -45,9 +45,11 @@ describe("the Inbox's finished threads", () => {
     expect(screen.queryByText(/waiting on you/)).toBeNull();
     // The heading names the group and why its threads are there, as the Board's lane does.
     expect(within(list).getByRole("heading", { name: "Finished" })).toBeVisible();
+    // Needs you has no mark, so no heading of the page has one and their names start together.
+    expect(document.querySelector(".page-section__head > .status-mark")).toBeNull();
     expect(within(list).getByText("Not settled yet")).toBeVisible();
     // The heading says it once; the rows under it do not repeat it.
-    expect(list.querySelectorAll('.status-mark[data-tone="positive"]')).toHaveLength(0);
+    expect(list.querySelectorAll('.page-list .status-mark[data-tone="positive"]')).toHaveLength(0);
   });
 
   it("says on a finished row what the thread made, and nothing where the host has no fresh count", async () => {
@@ -112,13 +114,13 @@ describe("the Inbox's finished threads", () => {
     const parser = code("01", "Fix the parser");
     const brief = work("03", "Quarterly brief");
     const source = finished([parser], [brief]);
-    const all = await source.loadCode({ version: 1 });
+    const all = await source.loadCheckout({ version: 1 });
     const undo: Array<() => void> = [];
     const settleListed = vi.fn(({ mode }: { readonly mode: "code" | "work" }) =>
       mode === "work"
         ? undefined
         : async (onUndone: () => void) => {
-            source.loadCode.mockResolvedValue({ ...all, cards: [] });
+            source.loadCheckout.mockResolvedValue({ ...all, cards: [] });
             undo.push(onUndone);
             return true;
           },
@@ -136,7 +138,7 @@ describe("the Inbox's finished threads", () => {
       expect(screen.getByRole("button", { name: /^Quarterly brief/ })).toHaveFocus(),
     );
 
-    source.loadCode.mockResolvedValue(all);
+    source.loadCheckout.mockResolvedValue(all);
     act(() => undo[0]?.());
     expect(await screen.findByRole("button", { name: "Settle: Fix the parser" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Finished (2)" })).toBeVisible();
@@ -144,10 +146,10 @@ describe("the Inbox's finished threads", () => {
 
   it("moves the focus to the page's title when the last finished thread is settled", async () => {
     const source = finished([code("01", "Fix the parser")]);
-    const all = await source.loadCode({ version: 1 });
+    const all = await source.loadCheckout({ version: 1 });
     inbox(source, {
       settleListed: () => async () => {
-        source.loadCode.mockResolvedValue({ ...all, cards: [] });
+        source.loadCheckout.mockResolvedValue({ ...all, cards: [] });
         return true;
       },
     });

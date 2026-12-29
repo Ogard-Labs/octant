@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_AUTOMATION_INTERVAL_MINUTES,
   MIN_AUTOMATION_INTERVAL_MINUTES,
@@ -27,7 +29,11 @@ import {
 } from "@octant/contracts";
 import { NEEDS_YOU_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
-import { accessLevelName, accessLevelReceiptName } from "./accessLevelNames";
+import {
+  accessLevelName,
+  accessLevelReceiptName,
+  receiptCapabilitiesText,
+} from "./accessLevelNames";
 import {
   intervalCadence,
   routineScheduleLabel,
@@ -35,6 +41,7 @@ import {
   weekdayList,
 } from "./routineSchedule";
 import { inEnglish, type LabelLanguage, type Say } from "./say";
+import { THREAD_SCOPE_LABELS } from "./threadScopeLabels";
 
 /**
  * Pure presentation and form policy for the Automation Center. Everything the
@@ -108,7 +115,7 @@ export function automationRunResultLabel(outcome: AutomationRunResultOutcome): s
 }
 
 export function automationModeLabel(mode: AutomationMode): string {
-  return mode === "chat" ? "Chat" : mode === "work" ? "Work" : "Code";
+  return THREAD_SCOPE_LABELS[mode];
 }
 
 export function automationMissedRunPolicyLabel(policy: AutomationMissedRunPolicy): string {
@@ -129,7 +136,7 @@ const blockReasonLabels: Record<AutomationBlockReason, string> = {
   "delivery-target-invalid": "Review the automation and confirm its settings again.",
   "full-access-ineligible":
     "An earlier rule kept automations from Full access, so this run did not start.",
-  "unsupported-mode": "This mode is not supported for automations.",
+  "unsupported-mode": "Automations are unavailable for this thread.",
   "automation-recursion": "Automation-created work cannot manage automations.",
   "thread-unavailable":
     "The follow-up did not run: its thread was gone, archived, or in another Project.",
@@ -260,22 +267,14 @@ export function automationFinishWaitSummary(
 
 // ── Authority summary ────────────────────────────────────────────────────────
 
-const authorityCapabilityKeys = [
-  "filesystem",
-  "shell",
-  "git",
-  "network",
-  "tools",
-  "subagents",
-] as const;
-
+/**
+ * The level and what the runs may use. How long an approval lasts is left out:
+ * the run's own thread, the computer's setting and the provider decide it, and
+ * the receipt's `permissionPersistence` knows none of them.
+ */
 export function automationAuthoritySummary(profile: AutomationAuthorityProfileReceipt): string {
   const effective = profile.effective;
-  const capabilities = authorityCapabilityKeys.filter((key) => effective[key]);
-  const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
-  const persistence =
-    effective.permissionPersistence === "current-session" ? "this session only" : "Project default";
-  return `${accessLevelReceiptName(effective.executionPolicy)} · ${capabilityText} · ${persistence}`;
+  return `${accessLevelReceiptName(effective.executionPolicy)} · ${receiptCapabilitiesText(effective)}`;
 }
 
 // ── Ordinary-thread navigation targets ──────────────────────────────────────
@@ -334,14 +333,108 @@ export interface AutomationThreadOption {
   readonly title: string;
 }
 
+/**
+ * An active named Code coordinator thread on an authorized Project of this
+ * window whose Playbooks can be managed from the Automation Center.
+ * Routing-only Project conversations and ordinary threads are excluded.
+ */
+export interface AutomationCoordinatorOption {
+  readonly hostId: string;
+  readonly projectId: string;
+  readonly projectName: string;
+  readonly threadId: string;
+  readonly title: string;
+}
+
+/**
+ * Resolve the exact coordinator thread for a linked same-thread Code routine
+ * using strict computer, Project and thread identity. Works even before the
+ * routine's first run and never guesses a replacement by name or Project.
+ */
+export function resolveAutomationPlaybookTarget(
+  automation: {
+    readonly hostId: string;
+    readonly mode: AutomationMode;
+    readonly projectId: string;
+    readonly targetPolicy?: string | undefined;
+    readonly originThreadId?: string | undefined;
+  },
+  coordinators: ReadonlyArray<AutomationCoordinatorOption>,
+): AutomationCoordinatorOption | undefined {
+  if (
+    automation.mode !== THREAD_ROUTE.checkout ||
+    automation.targetPolicy !== "same-thread" ||
+    automation.originThreadId === undefined
+  ) {
+    return undefined;
+  }
+  const hostId = String(automation.hostId);
+  const projectId = String(automation.projectId);
+  const originThreadId = String(automation.originThreadId);
+  return coordinators.find(
+    (candidate) =>
+      String(candidate.hostId) === hostId &&
+      String(candidate.projectId) === projectId &&
+      String(candidate.threadId) === originThreadId,
+  );
+}
+
+/**
+ * Disambiguate coordinator Playbook choices by Project and thread title,
+ * escalating the distinguishing thread/Project/computer qualifier whenever
+ * shorter prefixes still collide.
+ */
+export function formatCoordinatorPlaybookChoiceLabel(
+  coordinator: AutomationCoordinatorOption,
+  all: ReadonlyArray<AutomationCoordinatorOption>,
+): string {
+  const base = `${coordinator.projectName} · ${coordinator.title}`;
+  const peers = all.filter(
+    (other) =>
+      (String(other.hostId) !== String(coordinator.hostId) ||
+        String(other.projectId) !== String(coordinator.projectId) ||
+        String(other.threadId) !== String(coordinator.threadId)) &&
+      `${other.projectName} · ${other.title}` === base,
+  );
+  if (peers.length === 0) return base;
+  const tagOf = (
+    candidate: AutomationCoordinatorOption,
+    kind: "prefix" | "affix" | "full",
+  ): string => {
+    const id = String(candidate.threadId);
+    if (kind === "prefix") return id.slice(0, 8);
+    if (kind === "affix" && id.length > 16) return `${id.slice(0, 8)}…${id.slice(-8)}`;
+    return id;
+  };
+  const isUnique = (format: (candidate: AutomationCoordinatorOption) => string): boolean => {
+    const own = format(coordinator);
+    return peers.every((other) => format(other) !== own);
+  };
+  for (const kind of ["prefix", "affix", "full"] as const) {
+    if (isUnique((candidate) => tagOf(candidate, kind))) {
+      return `${base} (${tagOf(coordinator, kind)})`;
+    }
+  }
+  const qualifiers = [String(coordinator.threadId)];
+  if (peers.some((other) => String(other.projectId) !== String(coordinator.projectId))) {
+    qualifiers.push(String(coordinator.projectId));
+  }
+  if (peers.some((other) => String(other.hostId) !== String(coordinator.hostId))) {
+    qualifiers.push(String(coordinator.hostId));
+  }
+  return `${base} (${qualifiers.join(" · ")})`;
+}
+
 export interface AutomationEditorCatalog {
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
   /** The open threads this window lists, for a routine that runs in one. */
   readonly threads?: ReadonlyArray<AutomationThreadOption>;
+  /** Eligible named Code coordinators in this authorized window for Playbooks. */
+  readonly coordinators?: ReadonlyArray<AutomationCoordinatorOption>;
   readonly hosts: readonly AutomationHostOption[];
   readonly projects: readonly AutomationProjectOption[];
   /**
-   * The Work and Code Projects a workflow can run in: every active one with a
+   * The folder and checkout Projects a workflow can run in: every active one with a
    * folder. A routine needs complete binding facts for its Project, and a Code
    * Project no thread has prepared lacks them, so `projects` left it out and
    * the Workflows page said there were no Projects while one was open.
@@ -349,7 +442,7 @@ export interface AutomationEditorCatalog {
   readonly workflowProjects?: ReadonlyArray<{
     readonly projectId: string;
     readonly name: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
   }>;
   readonly executionProfiles: readonly AutomationExecutionProfileOption[];
   readonly authorityProfiles: readonly AutomationAuthorityProfileOption[];
@@ -439,8 +532,7 @@ export type AutomationDraftBuildResult =
 export const MAX_AUTOMATION_NAME_LENGTH = 255;
 export const MAX_AUTOMATION_PROMPT_LENGTH = 8_192;
 
-const CONTRACT_ISSUE =
-  "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.";
+const CONTRACT_ISSUE = "Choose matching settings for the same computer, Project and thread.";
 
 function isStrictUtcInstant(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
@@ -542,8 +634,8 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
   if (input.trigger.kind !== "thread-finished") {
     issues.push(...automationTriggerIssues(input.trigger));
   }
-  if (input.trigger.kind === "file-arrival" && input.mode === "chat")
-    issues.push("File arrivals start Work or Code automations, not Chat automations.");
+  if (input.trigger.kind === "file-arrival" && input.mode === THREAD_ROUTE.text)
+    issues.push("File arrivals require a Project with a folder.");
   if (!input.runConfirmed) issues.push("Confirm the run settings before saving.");
 
   if (issues.length > 0) return { kind: "invalid", issues: dedupe(issues) };
@@ -570,8 +662,8 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
       // destination the person chose, without inferring a goal from the task.
       summary:
         targetPolicy === "same-thread"
-          ? `Each run continues in the selected ${automationModeLabel(input.mode)} thread.`
-          : `Each run starts a new ${automationModeLabel(input.mode)} thread.`,
+          ? "Each run continues in the selected thread."
+          : "Each run starts a new thread.",
       confirmed: true,
       confirmedBy: input.actorId,
       confirmedAt: input.now,
@@ -579,20 +671,26 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
     trigger: normalizedTrigger(input.trigger),
     missedRunPolicy: followUp ? "run-once" : input.missedRunPolicy,
     targetPolicy,
-    ...(input.mode === "chat" || input.runLevel === undefined || input.runLevel === "thread"
+    ...(input.mode === THREAD_ROUTE.text ||
+    input.runLevel === undefined ||
+    input.runLevel === "thread"
       ? {}
       : input.runLevel === "project"
         ? { projectLevel: "opted-in" }
         : { runLevel: input.runLevel }),
-    ...(input.quietWhenNothingToDo && input.mode !== "chat" ? { quietWhenNothingToDo: true } : {}),
-    ...(input.mergesItsPullRequests === true && input.mode === "code"
+    ...(input.quietWhenNothingToDo && input.mode !== THREAD_ROUTE.text
+      ? { quietWhenNothingToDo: true }
+      : {}),
+    ...(input.mergesItsPullRequests === true && input.mode === THREAD_ROUTE.checkout
       ? { agentMerge: "allowed" }
       : {}),
     ...(input.freshSessionEachRun === true && targetPolicy === "same-thread" && !followUp
       ? { sessionPolicy: "fresh-each-run" }
       : {}),
     // The host checks again that the thread coordinates and keeps it.
-    ...(input.playbookName !== undefined && input.mode === "code" && targetPolicy === "same-thread"
+    ...(input.playbookName !== undefined &&
+    input.mode === THREAD_ROUTE.checkout &&
+    targetPolicy === "same-thread"
       ? { playbookName: input.playbookName }
       : {}),
   };
@@ -610,7 +708,7 @@ function dedupe(issues: readonly string[]): readonly string[] {
 /**
  * Client-side mirror of the server's definition policy: every selection must
  * name the same host, mode, and Project, and Work authority must carry the
- * shell and Git every Work turn holds, or the routine would never run. The
+ * shell and Git every folder turn holds, or the routine would never run. The
  * server re-validates authoritatively on save and again at every run.
  */
 function crossConsistencyIssues(input: AutomationDraftFormInput): readonly string[] {
@@ -628,11 +726,11 @@ function crossConsistencyIssues(input: AutomationDraftFormInput): readonly strin
         execution.mode !== input.mode ||
         (project !== undefined && execution.projectId !== project.projectId))) ||
     (authority !== undefined &&
-      input.mode === "work" &&
+      input.mode === THREAD_ROUTE.folder &&
       !(authority.effective.shell && authority.effective.git)) ||
     // A Chat routine keeps Chat's authority: no folder, shell, or Git.
     (authority !== undefined &&
-      input.mode === "chat" &&
+      input.mode === THREAD_ROUTE.text &&
       (authority.effective.filesystem ||
         authority.effective.shell ||
         authority.effective.git ||

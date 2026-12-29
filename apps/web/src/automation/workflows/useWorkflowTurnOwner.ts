@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
 import {
   useWorkflowRunsAccess,
@@ -9,9 +10,9 @@ const UNKNOWN: WorkflowTurnOwnerRead = { status: "unknown" };
 const LOADING: WorkflowTurnOwnerRead = { status: "loading" };
 
 const identityKey = (turn: WorkflowTurnIdentity): string =>
-  turn.mode === "work"
-    ? `work:${turn.threadId}:${turn.turnId}`
-    : `code:${turn.threadId}:${turn.operationId}`;
+  turn.mode === THREAD_ROUTE.folder
+    ? `thread.folder:${turn.threadId}:${turn.turnId}`
+    : `thread.checkout:${turn.threadId}:${turn.operationId}`;
 
 /**
  * Whether a workflow run owns the turn a thread shows. It reads once per turn

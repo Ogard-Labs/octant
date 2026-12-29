@@ -68,7 +68,7 @@ function wordsOutside(): ReadonlyArray<Pair> {
     say`Usage`,
     say`See how much of each plan's limits your provider accounts have used.`,
     say`No plan usage to show right now.`,
-    say`Turn on “Show usage in the Home Screen widget” in Octant’s Usage page.`,
+    say`Turn on “Show usage in widgets” in Octant’s Usage page.`,
     // Notification buttons
     say`Review`,
     say`Reply`,
@@ -82,6 +82,7 @@ function wordsOutside(): ReadonlyArray<Pair> {
     say`Start Draft`,
     say`Review Decisions`,
     // The share sheet
+    say`Items: {0}`,
     say`Saving…`,
     say`Saved. Open Octant to send.`,
     say`Could not save shared items for Octant.`,

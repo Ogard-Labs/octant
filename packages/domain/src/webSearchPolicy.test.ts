@@ -5,7 +5,7 @@ import {
   decideWebSearchSettings,
   eligibleWebSearchBackends,
   webSearchBackendEligibility,
-  webSearchSettingsFromChatAddress,
+  webSearchSettingsFromFolderlessAddress,
 } from "./webSearchPolicy";
 
 const MIGRATED_ID = "00000000-0000-4000-8000-0000000000a1" as WebSearchBackendEntry["id"];
@@ -112,7 +112,7 @@ describe("saving web search settings", () => {
     ).toMatchObject({
       kind: "refused",
       code: "address-required",
-      message: "SearXNG needs the address of its instance.",
+      message: "SearXNG needs an address.",
     });
   });
 
@@ -126,7 +126,7 @@ describe("saving web search settings", () => {
 
 describe("the list a host reads before its person saved one", () => {
   it("turns Chat's SearXNG address into one entry under Any with no statements made", () => {
-    expect(webSearchSettingsFromChatAddress("https://search.example/", MIGRATED_ID)).toEqual({
+    expect(webSearchSettingsFromFolderlessAddress("https://search.example/", MIGRATED_ID)).toEqual({
       policy: "any",
       backends: [
         {
@@ -142,11 +142,11 @@ describe("the list a host reads before its person saved one", () => {
   });
 
   it("holds no entries for a host with no SearXNG address", () => {
-    expect(webSearchSettingsFromChatAddress(undefined, MIGRATED_ID)).toEqual({
+    expect(webSearchSettingsFromFolderlessAddress(undefined, MIGRATED_ID)).toEqual({
       policy: "any",
       backends: [],
     });
-    expect(webSearchSettingsFromChatAddress("  ", MIGRATED_ID).backends).toEqual([]);
+    expect(webSearchSettingsFromFolderlessAddress("  ", MIGRATED_ID).backends).toEqual([]);
   });
 });
 

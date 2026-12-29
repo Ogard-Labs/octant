@@ -46,7 +46,7 @@ export function ProviderToolVerification(props: ProviderToolVerificationProps) {
       <ProviderFact label="Tool support">
         {verified.length > 0
           ? `Verified (${verified.length} ${noun}${verified.length > 1 ? "s" : ""})`
-          : `Chat only until you verify a ${noun}`}
+          : `No tools until you verify a ${noun}`}
       </ProviderFact>
       {modelIds.length === 0 ? (
         <span>
@@ -106,7 +106,7 @@ function toolCheckResult(
   if (outcome === "unsupported") {
     return {
       tone: "neutral",
-      text: `${modelId} answered without calling a tool, so it stays Chat only.`,
+      text: `${modelId} answered without calling a tool. Tools stay off.`,
     };
   }
   return { tone: "warning", text: `Octant couldn't verify ${modelId}. Try again later.` };

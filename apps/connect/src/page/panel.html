@@ -188,7 +188,13 @@
           </section>
           <div class="pair wide-first">
             <section class="card" aria-labelledby="may-title">
-              <h2 id="may-title">Who may sign in</h2>
+              <div class="head">
+                <h2 id="may-title">Who may sign in</h2>
+                <label id="by-plan" hidden>
+                  <span class="unseen">Which plan to show</span>
+                  <select id="plan-shown"></select>
+                </label>
+              </div>
               <form id="add">
                 <label>
                   <span class="unseen">Find or add an email address</span>
@@ -212,39 +218,110 @@
                 <ul id="blocked" class="rows"></ul>
               </details>
             </section>
-            <section class="card" aria-labelledby="sign-up-title">
-              <h2 id="sign-up-title">Sign-up</h2>
-              <form id="sign-up">
-                <fieldset>
-                  <legend>Who may sign up</legend>
-                  <label class="choice">
-                    <input type="radio" name="mode" value="closed" />
-                    <span>Closed<small>Only addresses you add may sign in.</small></span>
-                  </label>
-                  <label class="choice">
-                    <input type="radio" name="mode" value="waiting" />
-                    <span
-                      >Waiting list<small>New addresses wait until you let them in.</small></span
-                    >
-                  </label>
-                  <label class="choice">
-                    <input type="radio" name="mode" value="open" />
-                    <span>Open<small>Anyone with an email address may sign in.</small></span>
-                  </label>
-                </fieldset>
-                <div class="numbers">
+            <div class="stack">
+              <section class="card" aria-labelledby="sign-up-title">
+                <h2 id="sign-up-title">Sign-up</h2>
+                <form id="sign-up">
+                  <fieldset>
+                    <legend>Who may sign up</legend>
+                    <label class="choice">
+                      <input type="radio" name="mode" value="closed" />
+                      <span>Closed<small>Only addresses you add may sign in.</small></span>
+                    </label>
+                    <label class="choice">
+                      <input type="radio" name="mode" value="waiting" />
+                      <span
+                        >Waiting list<small>New addresses wait until you let them in.</small></span
+                      >
+                    </label>
+                    <label class="choice">
+                      <input type="radio" name="mode" value="open" />
+                      <span>Open<small>Anyone with an email address may sign in.</small></span>
+                    </label>
+                  </fieldset>
+                  <div class="numbers">
+                    <label>
+                      New people a day
+                      <input id="per-day" type="number" min="1" max="100000" required />
+                    </label>
+                    <label>
+                      People in all
+                      <input id="most-people" type="number" min="1" max="100000" required />
+                    </label>
+                  </div>
+                  <button type="submit">Save</button>
+                </form>
+              </section>
+              <section class="card" aria-labelledby="plans-title">
+                <h2 id="plans-title">Plans</h2>
+                <p class="quiet">
+                  What an account may keep and share. The first one is for everybody you give no
+                  other. Nothing is deleted when you lower a number.
+                </p>
+                <ul id="plans" class="rows"></ul>
+                <button id="plan-add" type="button">Add a plan</button>
+                <form id="plan-new" class="allowance" aria-label="A new plan" hidden></form>
+              </section>
+              <section class="card" aria-labelledby="terms-title">
+                <h2 id="terms-title">Terms</h2>
+                <p id="terms-sum" class="quiet"></p>
+                <form id="terms" class="allowance">
                   <label>
-                    New people a day
-                    <input id="per-day" type="number" min="1" max="100000" required />
+                    Address of the terms
+                    <input
+                      id="terms-page"
+                      type="url"
+                      autocomplete="off"
+                      required
+                      maxlength="300"
+                      pattern="https://.+"
+                      title="An address that begins with https://"
+                      placeholder="https://"
+                    />
                   </label>
                   <label>
-                    People in all
-                    <input id="most-people" type="number" min="1" max="100000" required />
+                    Address of the privacy notice
+                    <input
+                      id="terms-privacy"
+                      type="url"
+                      autocomplete="off"
+                      required
+                      maxlength="300"
+                      pattern="https://.+"
+                      title="An address that begins with https://"
+                      placeholder="https://"
+                    />
                   </label>
-                </div>
-                <button type="submit">Save</button>
-              </form>
-            </section>
+                  <label>
+                    The day the terms hold from
+                    <input id="terms-from" type="date" required />
+                  </label>
+                  <p class="quiet">
+                    Every way to sign in links both pages, and signing in accepts the terms. Another
+                    day makes them a new version, and every account gets one mail about it. Give
+                    people 30 days.
+                  </p>
+                  <div class="acts">
+                    <button type="submit">Save</button>
+                    <button id="terms-none" class="danger" type="button" hidden>Take away</button>
+                  </div>
+                </form>
+              </section>
+              <section class="card" aria-labelledby="unused-title">
+                <h2 id="unused-title">Accounts nobody uses</h2>
+                <form id="unused" class="allowance">
+                  <label>
+                    Delete after this many months
+                    <input id="unused-months" type="number" min="6" max="120" placeholder="Never" />
+                  </label>
+                  <p class="quiet">
+                    A computer that is switched on uses its account. People get a mail 30 days
+                    before, and keep theirs by signing in. Leave it empty to keep every account.
+                  </p>
+                  <div class="acts"><button type="submit">Save</button></div>
+                </form>
+              </section>
+            </div>
           </div>
         </section>
 

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import {
   decodeThreadListFailure,
@@ -5,7 +6,7 @@ import {
   THREAD_LIST_PATH,
 } from "@octant/contracts/thread-list";
 import type { ThreadListPage } from "@octant/contracts/thread-list";
-import type { OctantMode, WindowId } from "@octant/contracts";
+import type { ThreadRoute, WindowId } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { createLocalWindowReadRoute } from "./localWindowReadRoute";
 import {
@@ -17,7 +18,11 @@ import { boundPrincipalSharesReadState } from "./principalRouteContext";
 import { withReadState } from "./threadReads/readStateRows";
 import type { WindowAuthorityStore } from "./windowAuthorityStore";
 
-const MODE_NAMES: ReadonlyArray<ThreadListMode> = ["chat", "work", "code"];
+const MODE_NAMES: ReadonlyArray<ThreadListMode> = [
+  THREAD_ROUTE.text,
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+];
 
 /**
  * The one query this read takes. Each key appears once; `before` resumes a
@@ -55,7 +60,7 @@ export interface ThreadListRouteDependencies {
    * How far the host's own person has read each thread. Rows go out with it
    * only to that person's windows and the devices they paired.
    */
-  readonly readPositions?: (mode: OctantMode) => ReadonlyMap<string, ThreadReadState>;
+  readonly readPositions?: (mode: ThreadRoute) => ReadonlyMap<string, ThreadReadState>;
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly now?: () => number;
 }

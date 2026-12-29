@@ -110,7 +110,7 @@ const parentCommit = (aggregateId: string): CommittedAppend =>
     events: [
       {
         eventName: "chat.turn-updated@1",
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId,
         payload: {},
       } as EventEnvelope,
@@ -655,7 +655,7 @@ describe("AgentResultDeliveryService", () => {
           aggregateId: String(run.parentThreadId),
           payload: {
             compactionId: "00000000-0000-4000-8000-0000000000c1",
-            subject: { aggregateType: "chat-thread", aggregateId: String(run.parentThreadId) },
+            subject: { aggregateType: "thread.text", aggregateId: String(run.parentThreadId) },
             reason: "summary-failed",
             sessionMayHaveChanged: false,
             failedAt: "2026-07-18T21:00:00.000Z",

@@ -1,11 +1,12 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ComponentProps } from "react";
-import { CodeOverview } from "../code/CodeOverview";
+import { CodeOverview } from "../checkout/CodeOverview";
 import { ProjectOverview } from "../projects/ProjectOverview";
 import { CODE_PROJECT, codeProjectClient } from "./fixtures";
 import { PROJECT_PAGE_AVAILABILITY, PROJECT_PAGE_CONTROLLER } from "./projectPageFixtures";
 
 /**
- * A Code Project's own page as the window draws it: the Project named in the
+ * A checkout Project's own page as the window draws it: the Project named in the
  * pane's header with the switch between its views, then the page under it.
  */
 
@@ -18,10 +19,10 @@ const PROJECT_CLIENT = codeProjectClient();
 export function ProjectPageScene(
   props: Pick<
     ComponentProps<typeof ProjectOverview>,
-    "modelRoles" | "providerSnapshot" | "reviewFlowsSettings"
+    "modelRoles" | "providerSnapshot" | "pullRequestReviewClient" | "reviewFlowsSettings"
   >,
 ) {
-  if (CODE_PROJECT.type !== "code") return null;
+  if (CODE_PROJECT.type !== THREAD_ROUTE.checkout) return null;
   return (
     <ProjectOverview
       availability={PROJECT_PAGE_AVAILABILITY}
@@ -29,6 +30,7 @@ export function ProjectPageScene(
         <CodeOverview
           controller={PROJECT_PAGE_CONTROLLER}
           onNewThread={noop}
+          onOpenModelRoles={noop}
           onOpenThread={noop}
           projectId={CODE_PROJECT.id}
           projectName={CODE_PROJECT.name}
@@ -42,6 +44,7 @@ export function ProjectPageScene(
       onArchive={noop}
       onAutoReviewerChange={accepted}
       onBrandKitChange={accepted}
+      onCodeIssueUpdatesChange={accepted}
       onColorChange={accepted}
       onCrossProjectThreadReadsChange={accepted}
       onNewThread={noop}

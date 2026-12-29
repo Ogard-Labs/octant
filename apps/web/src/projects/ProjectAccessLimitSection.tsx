@@ -1,9 +1,10 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ProjectAccessLimit, ProjectSummary } from "@octant/contracts/projects";
 import { projectAccessLimitName } from "@octant/domain/guardrail-policy";
 import { useId, useState } from "react";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
-type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "work" | "code" }>;
+type BoundProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 const NO_LIMIT = "none";
 
@@ -48,8 +49,8 @@ export function ProjectAccessLimitSection(props: ProjectAccessLimitSectionProps)
         value={props.project.accessLimit ?? NO_LIMIT}
       />
       <span className="text-xs text-muted-foreground" id={detailId}>
-        Holds every thread and automation here. Threads above it move to Ask first, and stay there
-        if you raise it.
+        No thread or automation here gets more access than this. Threads above it move to Ask first,
+        and stay there if you raise it.
       </span>
     </>
   );

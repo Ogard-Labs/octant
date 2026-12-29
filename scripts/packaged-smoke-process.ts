@@ -116,7 +116,7 @@ export interface ColdLaunchPhase {
 
 /**
  * Where a cold launch spent its time, from the moment the smoke started the
- * app. Each phase is its first occurrence: a later Chat refresh sends the same
+ * app. Each phase is its first occurrence: a later thread refresh sends the same
  * request again and says nothing about launch.
  */
 export function coldLaunchPhases(input: {
@@ -128,23 +128,23 @@ export function coldLaunchPhases(input: {
   const first = (layer: HostInteractionMark["layer"], name: string) =>
     input.marks.find((mark) => mark.layer === layer && mark.name === name)?.at;
   const since = (at: number | undefined) => (at === undefined ? undefined : at - input.launchedAt);
-  const failedAt = first("renderer", "chat-bootstrap-failed");
+  const failedAt = first("renderer", "thread-bootstrap-failed");
   return [
     { phase: "desktop starts the host", sinceLaunchMs: since(first("server", "host-start")) },
     { phase: "host listening", sinceLaunchMs: since(input.hostListeningAt) },
     { phase: "server.ready", sinceLaunchMs: since(input.serverReadyAt) },
     { phase: "window opened", sinceLaunchMs: since(first("native-window", "ready-to-show")) },
     {
-      phase: "Chat bootstrap request sent",
-      sinceLaunchMs: since(first("renderer", "chat-bootstrap-sent")),
+      phase: "Thread bootstrap request sent",
+      sinceLaunchMs: since(first("renderer", "thread-bootstrap-sent")),
     },
     {
-      phase: "Chat bootstrap answered",
-      sinceLaunchMs: since(first("renderer", "chat-bootstrap-answered")),
+      phase: "Thread bootstrap answered",
+      sinceLaunchMs: since(first("renderer", "thread-bootstrap-answered")),
     },
     ...(failedAt === undefined
       ? []
-      : [{ phase: "Chat bootstrap failed", sinceLaunchMs: since(failedAt) }]),
+      : [{ phase: "Thread bootstrap failed", sinceLaunchMs: since(failedAt) }]),
   ];
 }
 

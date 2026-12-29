@@ -2,8 +2,8 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeCodeThreadId } from "@octant/contracts";
-import { AgentRunChildCodeThreads } from "./agentRunChildCodeThreads";
+import { decodeThreadId } from "@octant/contracts";
+import { AgentRunChildCheckoutThreads } from "./agentRunChildCheckoutThreads";
 import {
   childDebugTools,
   childLanguageTools,
@@ -41,7 +41,7 @@ const checkout = {
 } as never;
 
 function threadsFor(owned = true) {
-  return new AgentRunChildCodeThreads({
+  return new AgentRunChildCheckoutThreads({
     readThread: (id) => (String(id) === CHILD_PARENT ? parent : undefined),
     readCheckout: () => checkout,
     verifiedHead: async () => (owned ? "a".repeat(40) : undefined),
@@ -84,9 +84,9 @@ describe("a Code child's own thread", () => {
     expect(child?.folder).toBe(root);
     if (child === undefined) throw new Error("Expected a child thread.");
     // Nothing can name it until a child's tool holds it, and nothing after.
-    expect(threads.readThread(decodeCodeThreadId(CHILD_RUN))).toBeUndefined();
+    expect(threads.readThread(decodeThreadId(CHILD_RUN))).toBeUndefined();
     const release = threads.hold(host);
-    expect(threads.readThread(decodeCodeThreadId(CHILD_RUN))).toBeDefined();
+    expect(threads.readThread(decodeThreadId(CHILD_RUN))).toBeDefined();
     expect(threads.parentOf(CHILD_RUN)).toBe(CHILD_PARENT);
     expect((await threads.resolveRoot(child.thread, "a.ts" as never))?.rootPath).toBe(root);
     expect(await threads.resolveRoot(child.thread, "/etc/passwd" as never)).toBeUndefined();
@@ -98,7 +98,7 @@ describe("a Code child's own thread", () => {
     expect(elsewhere.executionPolicy).toBe("plan");
     expect(String(elsewhere.checkoutId)).not.toBe(String(child.checkout.id));
     release();
-    expect(threads.readThread(decodeCodeThreadId(CHILD_RUN))).toBeUndefined();
+    expect(threads.readThread(decodeThreadId(CHILD_RUN))).toBeUndefined();
   });
 
   it("reads as gone once the child loses its grant, and has no root its run does not own", async () => {
@@ -110,7 +110,7 @@ describe("a Code child's own thread", () => {
     threads.hold(host);
     expect(await threads.resolveRoot(child.thread, "a.ts" as never)).toBeUndefined();
     held = false;
-    expect(threads.readThread(decodeCodeThreadId(CHILD_RUN))).toBeUndefined();
+    expect(threads.readThread(decodeThreadId(CHILD_RUN))).toBeUndefined();
     expect(threads.readThreads()).toEqual([]);
   });
 
@@ -224,7 +224,7 @@ describe("a Code child's terminal", () => {
     expect(terminals.launch).not.toHaveBeenCalled();
     answer = "approved";
     expect((await tools?.execute(run))?.isError).toBe(false);
-    expect(ask.mock.calls[0]?.[0].summary).toContain("bun run dev");
+    expect(ask.mock.calls[0]?.[0].summary).toBe("bun run dev");
     expect(terminals.launch.mock.calls[0]?.[0]).toMatchObject({
       cwd: root,
       executionPolicy: "approval-gated",

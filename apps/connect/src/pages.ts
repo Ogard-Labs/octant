@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ConnectWayBack } from "@octant/contracts/octant-connect";
+import type { ConnectTerms, ConnectWayBack } from "@octant/contracts/octant-connect";
 import { PRIVATE_HEADERS } from "./answers.ts";
 import { type BackTo, backTo, loopbackOrigin } from "./passkeys.ts";
 import type { ProviderReturn, SignIn } from "./signIn.ts";
+import type { ConnectStore } from "./store.ts";
 
 const contentPolicy = (formAction: string) =>
   [
@@ -19,9 +20,11 @@ const contentPolicy = (formAction: string) =>
 const HTML = "text/html; charset=utf-8";
 const SCRIPT = "text/javascript; charset=utf-8";
 const asset = (name: string) => readFileSync(join(import.meta.dirname, "page", name), "utf8");
+/** The two pages somebody can sign in on. What signing in accepts goes where this stands. */
 const PASSKEY_PAGE = asset("passkey.html");
+const OWN_PAGE = asset("index.html");
+const TERMS_PLACE = "<!-- terms -->";
 const ASSETS: ReadonlyMap<string, { readonly type: string; readonly text: string }> = new Map([
-  ["/", { type: HTML, text: asset("index.html") }],
   ["/page.css", { type: "text/css; charset=utf-8", text: asset("page.css") }],
   ["/page.js", { type: SCRIPT, text: asset("page.js") }],
   ["/request.js", { type: SCRIPT, text: asset("request.js") }],
@@ -59,6 +62,21 @@ function message(title: string, body: string, options: PageOptions = {}): Respon
     options,
   );
 }
+
+/** Written into a page here and by no script, so that nobody signs in on one without it. */
+function termsLine(terms: ConnectTerms | undefined, address: string): string {
+  if (terms === undefined) return "";
+  const link = (href: string, words: string) =>
+    `<a href="${Bun.escapeHTML(href)}" target="_blank" rel="noreferrer">${words}</a>`;
+  return `<p class="terms">By signing in you accept the ${link(terms.terms, "terms")} of ${Bun.escapeHTML(new URL(address).host)}. Its ${link(terms.privacy, "privacy notice")} says what it keeps about you.</p>`;
+}
+
+/** Said before the browser leaves for a provider, where nothing of this service can be read. */
+const beforeProvider = (requestId: string, line: string) =>
+  message(
+    "Sign in to Octant",
+    `${line}<a class="button" href="/sign-in/provider?request=${encodeURIComponent(requestId)}&amp;go=1">Continue</a><p>If you did not just press this in Octant, close this page.</p>`,
+  );
 
 /** What `back.js` submits or follows by itself, and the person can press when it could not. */
 function backButton(to: BackTo): string {
@@ -119,24 +137,37 @@ function providerDone(returned: ProviderReturn): Response {
 export async function handlePages(
   request: Request,
   url: URL,
-  signIn: SignIn,
-  address: string,
+  {
+    address,
+    signIn,
+    store,
+  }: { readonly address: string; readonly signIn: SignIn; readonly store: ConnectStore },
 ): Promise<Response | undefined> {
   if (request.method !== "GET") return undefined;
   const held = ASSETS.get(url.pathname);
   if (held !== undefined) return page(held.text, held.type);
+  const requestId = url.searchParams.get("request") ?? "";
+  /** Nothing for somebody who adds a way to sign in, since they signed in before that. */
+  const line = () =>
+    signIn.opened(requestId) === "adds" ? "" : termsLine(store.terms.current(), address);
+  const withTerms = (text: string) => text.replace(TERMS_PLACE, line);
+  if (url.pathname === "/") return page(withTerms(OWN_PAGE), HTML);
 
   if (url.pathname === "/sign-in/passkey") {
-    const back = signIn.passkeyTrip(url.searchParams.get("request") ?? "");
-    return back === undefined ? ended() : page(PASSKEY_PAGE, HTML, { back });
+    const back = signIn.passkeyTrip(requestId);
+    return back === undefined ? ended() : page(withTerms(PASSKEY_PAGE), HTML, { back });
   }
 
   const secure = address.startsWith("https:");
   const cookieName = secure ? "__Host-octant-connect-trip" : "octant-connect-trip";
   if (url.pathname === "/sign-in/provider") {
+    if (signIn.opened(requestId) !== undefined && url.searchParams.get("go") !== "1") {
+      const said = line();
+      if (said !== "") return beforeProvider(requestId, said);
+    }
     let trip;
     try {
-      trip = await signIn.leaveForProvider(url.searchParams.get("request") ?? "");
+      trip = await signIn.leaveForProvider(requestId);
     } catch {
       return message(
         "The provider did not answer",

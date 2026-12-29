@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeNarrationOffer,
   SPEECH_SYNTHESIS_MAX_AUDIO_BYTES,
@@ -109,7 +110,8 @@ export class ThreadNarration {
         if (ready === undefined) {
           return {
             status: "refused",
-            reason: "Configure a text-to-speech endpoint and voice in Voice settings.",
+            reason:
+              "Choose a provider's voice under Read aloud with in Settings › Voice, images & video first.",
           };
         }
         const target = destination(ready);
@@ -315,7 +317,7 @@ export class ThreadNarration {
     });
     const port: MediaToolHostPort = {
       turn: {
-        mode: input.threadKind === "work-thread" ? "work" : "code",
+        mode: input.threadKind === "thread.folder" ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout,
         hasFolder: true,
         unattended: false,
         inPlan: () => input.posture() === "refuse",

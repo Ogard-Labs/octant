@@ -196,7 +196,7 @@ export default function ContinueElsewhereDialog(
       {link === undefined ? (
         <p>
           A browser thread link is unavailable for this connection. Use the existing paired app and
-          select this {props.mode} thread: {props.threadId}.
+          select this thread: {props.threadId}.
         </p>
       ) : (
         <>

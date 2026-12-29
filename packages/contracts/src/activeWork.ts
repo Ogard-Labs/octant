@@ -8,9 +8,10 @@ import {
 import { UtcTimestamp } from "./events";
 import { GithubRepositoryName, GithubRepositoryOwner } from "./githubCatalogue";
 import { LinearIssueIdentifier } from "./linearIssues";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 import { ThreadBoardDerivation } from "./threadBoard";
+import { CoordinatorProgressLine } from "./threadLiveTurn";
 
 /** Rows one host answers, most pressing first; the rest are said with `truncated`. */
 export const MAX_ACTIVE_WORK_ROWS = 200;
@@ -60,7 +61,7 @@ export type ActiveWorkIssue = typeof ActiveWorkIssue.Type;
  */
 export const ActiveWorkRow = Schema.Struct({
   kind: ActiveWorkKind,
-  mode: OctantMode,
+  mode: ThreadRoute,
   /** The thread to open; a subagent's is the thread it works for. */
   threadId: GuidString,
   /** The run a subagent row is, so one thread's subagents stay apart. */
@@ -81,6 +82,7 @@ export const ActiveWorkRow = Schema.Struct({
     Schema.isMaxLength(MAX_ACTIVE_WORK_LINKS),
   ),
   issues: Schema.Array(ActiveWorkIssue).check(Schema.isMaxLength(MAX_ACTIVE_WORK_LINKS)),
+  coordinatorProgress: Schema.optional(CoordinatorProgressLine),
   updatedAt: UtcTimestamp,
 });
 export type ActiveWorkRow = typeof ActiveWorkRow.Type;

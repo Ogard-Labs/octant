@@ -27,7 +27,11 @@ function byThread(messages: ReadonlyArray<WaitingMessage>) {
     if (group) group.push(message);
     else groups.set(id, [message]);
   }
-  return [...groups.values()];
+  // Show the reason the person came here first. Leave each thread's actual
+  // delivery order, and the relative order of equally urgent groups, alone.
+  return [...groups.values()].sort(
+    (a, b) => Number(b[0]?.refused !== undefined) - Number(a[0]?.refused !== undefined),
+  );
 }
 
 /**
@@ -82,6 +86,7 @@ export function OutboxEntry(props: {
       />
       <BottomSheet
         visible={openAt === place}
+        size={blocked > 0 ? "full" : "half"}
         onClose={() => showAt(undefined)}
         title={t("Outbox")}
         testID="mobile-outbox"
@@ -106,7 +111,17 @@ function OutboxMessages(props: {
 }) {
   const { hosts, health } = useMobileSession();
   const { rows, hostLabel, lastStanding } = useMobileThreads();
-  const { editStart, messages, progress, remove, tryAgain, unsaved } = useOutbox();
+  const {
+    editStart,
+    messages,
+    progress,
+    discard,
+    deleting,
+    undoDiscard,
+    tryAgain,
+    repairFile,
+    unsaved,
+  } = useOutbox();
   const { colors } = useTheme();
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: space.lg }}>
@@ -169,11 +184,7 @@ function OutboxMessages(props: {
             <ListRow
               label={title}
               accessibilityLabel={row ? t`Open ${title} on ${computer}` : undefined}
-              detail={
-                start?.ownFolder === true
-                  ? computer
-                  : `${computer} · ${MOBILE_COPY.outboxModes[mode]}`
-              }
+              detail={computer}
               last
               onPress={row ? () => props.onOpenThread(row) : undefined}
               testID={`mobile-outbox-open-${first.id}`}
@@ -194,7 +205,10 @@ function OutboxMessages(props: {
                       editStart(message);
                     }
               }
-              onDelete={(message) => remove(message.id)}
+              deleting={deleting}
+              onUndo={undoDiscard}
+              onDelete={discard}
+              onRepair={canRetry && host?.keyId === first.pairing.keyId ? repairFile : undefined}
               onTryAgain={canRetry ? tryAgain : undefined}
             />
           </ListSection>

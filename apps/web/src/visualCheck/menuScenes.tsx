@@ -1,12 +1,21 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { CommandPaletteDialog } from "../palette/CommandPaletteDialog";
 import { buildOctantCommands } from "../palette/buildOctantCommands";
 import { ComposerAttachButton, type ComposerThreadAction } from "../composer/ComposerAttachButton";
 import { ComposerInput } from "../composer/ComposerInput";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { ThreadInfo } from "../composer/ThreadInfo";
+import {
+  ComposerContextMeterGate,
+  ComposerContextMeterProvider,
+} from "../context/composerContextMeterScope";
+import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
 import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
 import { RailAccount } from "../shell/SidebarProfile";
 import { SidebarRail } from "../shell/SidebarRail";
+import { ThreadNotesProvider, type ThreadNotesServices } from "../threadNotes/ThreadNotes";
+import { ThreadStatsProvider } from "../threadStats/threadStatsScope";
 import { TurnActionMenu } from "../transcript/TurnActionMenu";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { Archive, Bookmark, Globe, Info, Layers, ListChecks } from "../ui/icons";
@@ -59,9 +68,9 @@ function AccountMenuScene() {
 
 function MessageMenuScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           <TurnActionMenu
             actions={[
               { label: "Fork from here", value: "fork" },
@@ -83,7 +92,7 @@ function MessageMenuScene() {
   );
 }
 
-/** Everything a Code thread's + menu can hold, registered as its controls do. */
+/** Everything a checkout thread's + menu can hold, registered as its controls do. */
 const ADD_ACTIONS: ReadonlyArray<ComposerThreadAction> = [
   { icon: <ListChecks size={16} />, label: "Propose plan", onSelect: noop },
   { icon: <Layers size={16} />, label: "Preview comparison…", onSelect: noop },
@@ -107,10 +116,10 @@ const ADD_ACTIONS: ReadonlyArray<ComposerThreadAction> = [
 
 function AddMenuScene() {
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll" />
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll" />
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         input={
           <ComposerInput
             aria-label="Follow-up message"
@@ -132,7 +141,7 @@ function AddMenuScene() {
 
 const PALETTE_THREADS = SIDEBAR_THREADS.filter((thread) => !("shelf" in thread)).map((thread) => ({
   ...thread,
-  mode: "code" as const,
+  mode: THREAD_ROUTE.checkout,
 }));
 
 const PALETTE_COMMANDS = buildOctantCommands({
@@ -157,7 +166,7 @@ const PALETTE_COMMANDS = buildOctantCommands({
   projects: [CODE_PROJECT, STOREFRONT].map((project) => ({
     projectId: String(project.id),
     name: project.name,
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
   })),
   onOpenProject: noop,
   skills: [],
@@ -181,9 +190,104 @@ function PaletteScene() {
   );
 }
 
+const never = () => new Promise<never>(() => undefined);
+const THREAD_NOTES: ThreadNotesServices = {
+  add: never,
+  edit: never,
+  notes: never,
+  recap: never,
+  remove: never,
+};
+
+/** A thread's panel, opened the way the person opens it: from the plus. */
+function ThreadInfoScene() {
+  const threadId = "visual-thread-info";
+  return (
+    <ThreadStatsProvider
+      subjectKey={threadId}
+      summary={{
+        turns: [],
+        turnCount: 3,
+        usage: { inputTokens: 48_000, cacheReadInputTokens: 44_160, outputTokens: 3_100 },
+        metrics: {
+          turns: 3,
+          measuredTurns: 3,
+          precision: "exact",
+          decodeOutputTokens: 410,
+          decodeMs: 10_000,
+          toolMs: 0,
+          timeToFirstTokenTotalMs: 2_700,
+        },
+      }}
+    >
+      <ComposerContextMeterProvider status="not-planned" subjectKey={threadId}>
+        <ComposerContextMeterGate enabled>
+          <ThreadNotesProvider services={THREAD_NOTES}>
+            <section aria-label="Thread conversation" className="checkout-workspace">
+              <div className="checkout-workspace__conversation transcript-scroll" />
+              <ThreadComposer
+                className="thread-composer checkout-workspace__composer thread-column"
+                info={
+                  <ThreadInfo notes={{ threadId }}>
+                    <ContinueElsewhere
+                      groups={[]}
+                      mode="code"
+                      onPolicyChange={noop}
+                      onProviderChange={noop}
+                      policy="preserve"
+                      selected={{ providerInstanceId: "claude" as never, modelId: "opus" as never }}
+                      threadId={threadId}
+                    />
+                  </ThreadInfo>
+                }
+                input={
+                  <ComposerInput
+                    aria-label="Follow-up message"
+                    className="composer-input"
+                    onChange={noop}
+                    placeholder="Reply…"
+                    value=""
+                  />
+                }
+                notices={[]}
+                presentation="follow-up"
+                row={{
+                  actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+                  attach: <ComposerAttachButton onFileSelected={noop} />,
+                }}
+              />
+            </section>
+          </ThreadNotesProvider>
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>
+    </ThreadStatsProvider>
+  );
+}
+
+/** The page settles a scene twice, and a second press would close the panel again. */
+const pressed = new WeakSet<Element>();
+
+async function openThreadInfo(): Promise<void> {
+  const plus = '[aria-label="Add attachment or thread action"]';
+  await drawn(plus)();
+  const button = document.querySelector<HTMLElement>(plus);
+  if (button !== null && !pressed.has(button)) {
+    pressed.add(button);
+    button.click();
+    await drawn('[role="menuitem"]')();
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((row) => row.textContent === "Thread info")
+      ?.click();
+  }
+  await drawn(".thread-info__panel:not([hidden])")();
+  // Without the keyboard on it, the plus is drawn by the open panel alone.
+  button?.blur();
+}
+
 export const MENU_RENDERERS = [
   { id: "menu-account", render: () => <AccountMenuScene /> },
   { id: "menu-add", render: () => <AddMenuScene /> },
+  { id: "menu-thread-info", render: () => <ThreadInfoScene />, settled: openThreadInfo },
   { id: "menu-message", render: () => <MessageMenuScene /> },
   { id: "menu-palette", render: () => <PaletteScene />, settled: drawn(".command-palette") },
   {

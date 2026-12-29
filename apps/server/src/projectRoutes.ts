@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   boundPrincipalIsRestricted,
   boundPrincipalIsAgent,
@@ -13,7 +14,7 @@ import {
   decodeProjectMemoryProposalDecision,
   decodeProjectMemoryProposalDecisionResult,
   decodeProjectMemoryProposalList,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectCommand,
   decodeProjectId,
   type ProjectFailure,
@@ -21,7 +22,7 @@ import {
   type ProjectRepositoriesList,
   type WindowId,
 } from "@octant/contracts";
-import type { CodeEnvironmentServiceApi } from "./codeEnvironmentService";
+import type { CheckoutEnvironmentServiceApi } from "./checkoutEnvironmentService";
 import { authenticateProjectRequest } from "./projectBindingRoutes";
 import { readPrincipalRouteContext } from "./principalRouteContext";
 import type { ProjectIconReader } from "./projectIcon";
@@ -40,7 +41,7 @@ const HEADERS = "content-type, x-octant-window-capability";
 
 export interface ProjectRouteDependencies {
   readonly service: ProjectServiceApi;
-  readonly environmentService: CodeEnvironmentServiceApi;
+  readonly environmentService: CheckoutEnvironmentServiceApi;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Absent on a host with no icon lookup: every Project then has no icon. */
   readonly icons?: ProjectIconReader;
@@ -48,13 +49,13 @@ export interface ProjectRouteDependencies {
   readonly customIcons?: Pick<ProjectCustomIconStore, "write" | "remove">;
   /** Memory changes agents asked for, answered by the window whose turn raised them. */
   readonly memoryProposals?: Pick<ProjectMemoryProposalService, "list" | "decide">;
-  /** Read-only bounded repository discovery for a bound Code Project. */
+  /** Read-only bounded repository discovery for a bound checkout Project. */
   readonly listRepositories?: (
     windowId: WindowId,
     projectId: ProjectId,
     signal: AbortSignal,
   ) => Promise<ProjectRepositoriesList>;
-  /** Read-only first-run provider folder discovery and one-click Code Project import. */
+  /** Read-only first-run provider folder discovery and one-click checkout Project import. */
   readonly providerFolderScan?: ProviderFolderScanApi;
   readonly maxRequestBodySize?: number;
   readonly now?: () => number;
@@ -191,15 +192,15 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
     }
 
     try {
-      // A device only the hub introduced starts Code threads only in a
-      // Project the member's Act item names, so the Code Projects it reads
+      // A device only the hub introduced starts checkout threads only in a
+      // Project the member's Act item names, so the checkout Projects it reads
       // are those, read at this request; the Code route refuses the rest.
       const actScope = boundPrincipalIsHubIntroduced(request)
         ? dependencies.hubActScope?.()
         : undefined;
       const outsideAct = (project: { readonly id: unknown; readonly type: string }) =>
         actScope !== undefined &&
-        project.type === "code" &&
+        project.type === THREAD_ROUTE.checkout &&
         hubActRefusal(actScope, String(project.id), "start") !== undefined;
       if (isBootstrap) {
         const bootstrap = await dependencies.service.bootstrap(windowId);
@@ -228,7 +229,8 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
             // Bootstrap and internal policy reads still need the binding.
             // Project suggestions must never offer another thread's folder.
             (project) =>
-              !outsideAct(project) && (project.type === "chat" || project.origin !== "scratch"),
+              !outsideAct(project) &&
+              (project.type === THREAD_ROUTE.text || project.origin !== "scratch"),
           ),
           200,
           origin,
@@ -363,13 +365,9 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         if (threadValue !== null) {
           let threadId;
           try {
-            threadId = decodeCodeThreadId(threadValue);
+            threadId = decodeThreadId(threadValue);
           } catch {
-            return response(
-              { category: "invalid", message: "Code thread ID is invalid." },
-              400,
-              origin,
-            );
+            return response({ category: "invalid", message: "Thread ID is invalid." }, 400, origin);
           }
           return response(
             await dependencies.environmentService.observeThread(
@@ -556,7 +554,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Code Project's access grant is decided on the host.",
+            message: "Access to this Project is decided on the computer itself.",
           },
           403,
           origin,
@@ -574,14 +572,14 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           (await dependencies.service.search("")).some(
             (project) =>
               String(project.id) === String(command.projectId) &&
-              project.type !== "chat" &&
+              project.type !== THREAD_ROUTE.text &&
               project.defaultStrict === true,
           ))
       ) {
         return response(
           {
             category: "unauthorized",
-            message: "A Project's Strict default is turned off on the host.",
+            message: "A Project's Strict default is turned off on the computer itself.",
           },
           403,
           origin,
@@ -597,13 +595,13 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Project's actions are set on the host.",
+            message: "A Project's actions are set on the computer itself.",
           },
           403,
           origin,
         );
       }
-      // A Work Project's Developer tools switch is the person's, set at a
+      // A folder Project's Developer tools switch is the person's, set at a
       // window on this host and journaled as the host's local user with the
       // time, so a paired device does not set it on their behalf.
       if (
@@ -613,7 +611,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Work Project's Developer tools are turned on at the host.",
+            message: "Turn on Developer tools for this Project on the host.",
           },
           403,
           origin,
@@ -630,7 +628,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Code Project's desktop recipe is set on the host.",
+            message: "The desktop recipe for this Project is set on the computer itself.",
           },
           403,
           origin,
@@ -644,7 +642,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Project's Linear binding is set on the host.",
+            message: "A Project's Linear binding is set on the computer itself.",
           },
           403,
           origin,
@@ -696,7 +694,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Project's trust in a provider's own setup is set on the host.",
+            message: "A Project's trust in a provider's own setup is set on the computer itself.",
           },
           403,
           origin,
@@ -713,8 +711,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message:
-              "Whether a Project takes delegated Code work is set by this computer's person.",
+            message: "Only this computer’s owner can allow the Project to accept delegated work.",
           },
           403,
           origin,
@@ -731,7 +728,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "Whether a Project uses its own toolchain is set on the host.",
+            message: "Whether a Project uses its own toolchain is set on the computer itself.",
           },
           403,
           origin,
@@ -757,16 +754,16 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
             category: "unauthorized",
             message:
               command.kind === "change-code-project-agent-merge"
-                ? "Whether agents may merge is set on the host."
+                ? "Whether agents may merge is set on the computer itself."
                 : command.kind === "change-code-project-agent-pull-request-comments"
-                  ? "Whether agents may comment on pull requests is set on the host."
+                  ? "Whether agents may comment on pull requests is set on the computer itself."
                   : command.kind === "change-code-project-agent-default-branch-push"
-                    ? "Whether agents may push to the default branch is set on the host."
+                    ? "Whether agents may push to the default branch is set on the computer itself."
                     : command.kind === "change-code-project-issue-updates"
-                      ? "Whether Octant updates linked issues is set on the host."
+                      ? "Whether Octant and agents update issues is set on the computer itself."
                       : command.kind === "change-project-cross-project-thread-reads"
-                        ? "Whether agents in other Projects may read threads here is set on the host."
-                        : "Whether agents may write Project memory without asking is set on the host.",
+                        ? "Whether agents in other Projects may read threads here is set on the computer itself."
+                        : "Whether agents may write Project memory without asking is set on the computer itself.",
           },
           403,
           origin,
@@ -781,7 +778,10 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         (!principalActsAsHostPerson(principal) || isAgentGrantSession(principal))
       ) {
         return response(
-          { category: "unauthorized", message: "A Project's highest level is set on the host." },
+          {
+            category: "unauthorized",
+            message: "A Project's highest level is set on the computer itself.",
+          },
           403,
           origin,
         );
@@ -936,7 +936,7 @@ async function changeIcon(input: {
   const principal = readPrincipalRouteContext(request)?.principal;
   if (principal !== undefined && !principalActsAsHostPerson(principal)) {
     return response(
-      { category: "unauthorized", message: "A Project's icon is chosen on the host." },
+      { category: "unauthorized", message: "A Project's icon is chosen on the computer itself." },
       403,
       origin,
     );

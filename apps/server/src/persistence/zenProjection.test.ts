@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   LOCAL_HOST_ID,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeProviderInstanceId,
   decodeWindowId,
   decodeZenChecklistItemId,
@@ -260,7 +260,7 @@ describe("Zen timer projection", () => {
   it("replays a saved recipe and its placed card exactly after a projection rebuild", () => {
     const store = openStore();
     const initial = createZenSpace(windowId, LOCAL_HOST_ID);
-    const assistantThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000311");
+    const assistantThreadId = decodeThreadId("00000000-0000-4000-8000-000000000311");
     const providerInstanceId = decodeProviderInstanceId("00000000-0000-4000-8000-000000000312");
     const recipeSpace: ZenSpace = {
       ...initial,

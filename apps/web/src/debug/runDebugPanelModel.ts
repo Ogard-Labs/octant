@@ -31,11 +31,11 @@ export function refusalText(reason: CodeDebugRefusalReason): string {
     case "checkout-unavailable":
       return "The thread's checkout is unavailable.";
     case "no-debug-adapter":
-      return "No debug adapter for this configuration is installed and switched on for Code. Add one in Settings › Editor & terminal.";
+      return "No debug adapter for this configuration is installed and switched on for this thread. Add one in Settings › Editor & terminal.";
     case "unsupported-platform":
       return "This computer cannot debug this program. Debugging runs on macOS and Linux, and on Windows outside Strict; native programs are not debugged on macOS yet.";
     case "mode-prohibited":
-      return "Debugging is available in Code threads only.";
+      return "Open a thread with a checkout to debug.";
     case "plan-read-only":
       return "Plan access is read-only, so nothing can be started. Change the access level to debug.";
     case "local-host-required":

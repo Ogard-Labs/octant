@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash, randomUUID } from "node:crypto";
 import { ProviderToolAnswer, type WindowId } from "@octant/contracts";
 import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
@@ -191,7 +192,7 @@ export function documentToolsForTurn(
 function admitted(input: DocumentAgentTurn) {
   const { turn, scope, connector } = input;
   if (
-    (turn.mode !== "work" && turn.mode !== "code") ||
+    (turn.mode !== THREAD_ROUTE.folder && turn.mode !== THREAD_ROUTE.checkout) ||
     turn.mode !== scope.mode ||
     scope.actor !== "agent" ||
     !scope.turnId ||
@@ -255,7 +256,7 @@ function admitted(input: DocumentAgentTurn) {
 const refused = { status: "refused" } as const;
 const fitsProviderAnswer = Schema.is(ProviderToolAnswer.fields.resultJson);
 
-/** Private Work and Code turn adapter. No binding means no definition and no provider traffic. */
+/** Private folder and checkout turn adapter. No binding means no definition and no provider traffic. */
 export function createCloudDocumentAgentTools(
   input: DocumentAgentTurn,
 ): AppManagedToolSet | undefined {

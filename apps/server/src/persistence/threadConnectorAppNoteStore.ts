@@ -1,9 +1,10 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { CONNECTOR_APP_NOTE_MAX_BYTES } from "@octant/contracts/connector-apps";
 import { decodeContextSubjectRef, type ProviderContextBlock } from "@octant/contracts";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import { isDeletingOrPurgedSubject } from "./agentRunContentStore";
 import type { SqliteConnection } from "./sqlitePort";
-import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
+import { THREAD_STREAM_BY_ROUTE } from "./threadIdentity";
 
 /**
  * The note a connector app left for the model, one per app call. A store and
@@ -11,7 +12,7 @@ import { THREAD_AGGREGATE_TYPE_BY_MODE } from "./threadIdentity";
  * destroy, and a rebuild must not clear what no replay can restore. The next
  * note from the same call replaces it; an empty one removes it.
  */
-export type ConnectorAppNoteMode = "chat" | "work" | "code";
+export type ConnectorAppNoteMode = ThreadRoute;
 
 export interface ConnectorAppNoteKey {
   readonly mode: ConnectorAppNoteMode;
@@ -51,7 +52,7 @@ export function writeThreadConnectorAppNote(
     return { status: "refused", reason: "too-large" };
   }
   const subject = decodeContextSubjectRef({
-    aggregateType: THREAD_AGGREGATE_TYPE_BY_MODE[input.mode],
+    aggregateType: THREAD_STREAM_BY_ROUTE[input.mode],
     aggregateId: input.threadId,
   });
   // A late note must not bring content back while a deletion runs or after a purge.

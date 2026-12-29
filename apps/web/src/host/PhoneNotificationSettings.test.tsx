@@ -11,6 +11,9 @@ const off = {
   android: "not-stored",
 };
 
+/** Phones hear from this computer: the switch is on and a service sends. */
+const sending = { ...off, enabled: true, route: "service", service: "https://octant.example" };
+
 function makeHub(
   responses: Partial<
     Record<HubAdministrationOperation, { readonly status: number; readonly body: unknown }>
@@ -47,7 +50,7 @@ describe("PhoneNotificationSettings", () => {
     const { container } = render(<PhoneNotificationSettings hub={hub} />);
     expect(
       await screen.findByText(
-        /Phone audience off\. A trial group is required\. .*0 iOS · 0 Android/,
+        /sends to no phones right now\. Only a trial group of phones may get them\. .*0 iOS, 0 Android/,
       ),
     ).toBeTruthy();
     // The host's own term for a trial group is not a word a person knows.
@@ -64,55 +67,91 @@ describe("PhoneNotificationSettings", () => {
       deviceIds: ["private-device"],
     };
     const { hub } = makeHub({
-      "push-sender-status": { status: 200, body: { pushSender: off, readiness } },
+      "push-sender-status": { status: 200, body: { pushSender: sending, readiness } },
     });
     const { container } = render(<PhoneNotificationSettings hub={hub} />);
     expect(
-      await screen.findByText(/Trial group of 4 phones\. Registered in this audience/),
+      await screen.findByText(/Trial group of 4 phones\. Set up to receive them/),
     ).toBeTruthy();
-    expect(container.textContent).toContain("2 iOS · 1 Android. Last delivery failed on 1 phone.");
+    expect(container.textContent).toContain("2 iOS, 1 Android. The last try failed on 1 phone.");
     expect(container.textContent).not.toContain("private-device");
   });
 
   it.each([
-    [{ ...blocked, audience: "invalid" }, "Invalid phone audience. Delivery blocked."],
+    [{ ...blocked, audience: "invalid" }, "not valid, so nothing is sent."],
     [
       { ...blocked, audience: "on", pilotRequired: false },
-      "Phone audience unrestricted. Registered in this audience",
+      "Every phone you pair can get them. Set up to receive them",
     ],
-    [{ ...blocked, registrations: null }, "Registration counts unavailable."],
+    [{ ...blocked, registrations: null }, "How many are set up to receive them is not known."],
     [
       { ...blocked, registrations: { ios: -1, android: 2, lastFailed: 0 } },
-      "Registration counts unavailable.",
+      "How many are set up to receive them is not known.",
     ],
     [
       { ...blocked, registrations: { ios: 1, android: 0, lastFailed: 0 } },
-      "Phone audience unavailable.",
+      "Octant cannot tell which phones get them right now.",
     ],
-    [{ ...blocked, audience: "on" }, "Phone audience unavailable."],
-    [{ ...blocked, audience: "pilot", pilotSize: 0 }, "Phone audience unavailable."],
-    [undefined, "Phone audience unavailable."],
+    [{ ...blocked, audience: "on" }, "Octant cannot tell which phones get them right now."],
+    [
+      { ...blocked, audience: "pilot", pilotSize: 0 },
+      "Octant cannot tell which phones get them right now.",
+    ],
+    [undefined, "Octant cannot tell which phones get them right now."],
   ] as const)("handles incomplete or restricted audience data %#", async (readiness, expected) => {
     const { hub } = makeHub({
-      "push-sender-status": { status: 200, body: { pushSender: off, readiness } },
+      "push-sender-status": { status: 200, body: { pushSender: sending, readiness } },
     });
     render(<PhoneNotificationSettings hub={hub} />);
     expect(await screen.findByText(expected, { exact: false })).toBeTruthy();
     expect(
       screen.getByRole("switch", { name: "Phone notifications" }).getAttribute("aria-checked"),
-    ).toBe("false");
+    ).toBe("true");
   });
+
+  it.each([
+    [{}, "This computer sends nothing while Send to paired phones is off."],
+    [
+      { enabled: true },
+      "This computer sends nothing until you add an Apple push key or a Google service account.",
+    ],
+    [{ enabled: true, ios: "stored" }, "Every iPhone you pair can get them."],
+    [{ enabled: true, android: "stored" }, "Every Android phone you pair can get them."],
+    [{ enabled: true, ios: "stored", android: "stored" }, "Every phone you pair can get them."],
+  ])(
+    "says who receives them only while this computer can send, and always the counts %#",
+    async (change, who) => {
+      const readiness = {
+        audience: "on",
+        pilotRequired: false,
+        pilotSize: null,
+        registrations: { ios: 2, android: 1, lastFailed: 0 },
+      };
+      const { hub } = makeHub({
+        "push-sender-status": {
+          status: 200,
+          body: { pushSender: { ...off, ...change }, readiness },
+        },
+      });
+      render(<PhoneNotificationSettings hub={hub} />);
+      expect(
+        await screen.findByText(
+          `${who} Set up to receive them: 2 iOS, 1 Android. None failed at the last try.`,
+        ),
+      ).toBeVisible();
+    },
+  );
 
   it("drops the previous audience when the status refresh fails", async () => {
     const { hub } = makeHub({
       "push-sender-status": { status: 200, body: { pushSender: off, readiness: blocked } },
     });
     const view = render(<PhoneNotificationSettings hub={hub} />);
-    expect(await screen.findByText(/Phone audience off/)).toBeTruthy();
+    expect(await screen.findByText(/sends to no phones right now/)).toBeTruthy();
     const failed = makeHub({ "push-sender-status": { status: 503, body: {} } });
     view.rerender(<PhoneNotificationSettings hub={failed.hub} />);
     expect(await screen.findByText(/settings could not be read/)).toBeTruthy();
-    expect(screen.queryByText(/Phone audience off/)).toBeNull();
+    expect(screen.queryByText(/sends to no phones right now/)).toBeNull();
   });
 
   it("starts off on any host, turns on direct sending, and shows only whether credentials are stored", async () => {
@@ -197,7 +236,7 @@ describe("PhoneNotificationSettings", () => {
     });
     const { container, unmount } = render(<PhoneNotificationSettings hub={hub} />);
     expect(
-      await screen.findByText(/They go through octant.example, which can't read the text/),
+      await screen.findByText(/Notifications go through octant.example, which can't read the text/),
     ).toBeVisible();
     const fold = () => container.querySelector("details.setfold") as HTMLDetailsElement;
     expect(fold().open).toBe(false);
@@ -282,9 +321,13 @@ describe("PhoneNotificationSettings", () => {
     expect(await screen.findByText(/not a key Apple or Google issues/)).toBeTruthy();
   });
 
-  it("shows a host-only note when opened from a paired browser without the local desktop bridge", () => {
+  it("says where to set phone notifications up when a browser, which cannot, shows the page", () => {
     render(<PhoneNotificationSettings />);
-    expect(screen.getByText(/set up on the computer running Octant/i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "To set up phone notifications, open this page in the Octant app on the computer that runs your threads.",
+      ),
+    ).toBeTruthy();
   });
 
   it("starts the Apple key form with the Octant app's bundle ID and hints, without refusing, when an extension's ID is entered", async () => {

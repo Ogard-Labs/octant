@@ -28,7 +28,7 @@ import { OctantPopover } from "../ui/base/OctantPopover";
 import { ProjectMark } from "./ProjectMark";
 
 const GitHubRepositoryOnboardingFlow = lazy(() =>
-  import("../code/GitHubRepositoryOnboarding").then((module) => ({
+  import("../checkout/GitHubRepositoryOnboarding").then((module) => ({
     default: module.GitHubRepositoryOnboardingFlow,
   })),
 );
@@ -47,7 +47,7 @@ export type ComposerProjectEntry =
   | { readonly kind: "unfiled"; readonly clearSelection?: boolean }
   | { readonly kind: "scratch-folder" }
   | { readonly kind: "add-folder" }
-  /** A Code Project bound to a folder on one of the person's servers, listed with where it is. */
+  /** A checkout Project bound to a folder on one of the person's servers, listed with where it is. */
   | {
       readonly kind: "server-project";
       readonly projectId: ProjectId;
@@ -88,7 +88,7 @@ export interface ComposerProjectSelectorProps {
   readonly selection?: ComposerProjectSelection;
   readonly onSelect: (entry: ComposerProjectEntry) => void;
   readonly onAddFolder: () => void;
-  readonly onOpenCodeSettings?: () => void;
+  readonly onOpenCheckoutSettings?: () => void;
   readonly github?: ComposerProjectGithubSource;
   readonly disabled?: boolean;
   /**
@@ -644,11 +644,11 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
               </div>
             )}
           </OctantListbox>
-          {props.onOpenCodeSettings === undefined ? null : (
+          {props.onOpenCheckoutSettings === undefined ? null : (
             <OctantButton
               onClick={() => {
                 close();
-                props.onOpenCodeSettings?.();
+                props.onOpenCheckoutSettings?.();
               }}
               size="sm"
               type="button"

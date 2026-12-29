@@ -1,3 +1,4 @@
+import { THREAD_REFUSAL, THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_CONVERSATION_INPUTS,
   MAX_CONVERSATION_INPUT_SELECTIONS,
@@ -23,7 +24,7 @@ import {
   type AgentRunWorkspaceReceipt,
   type MultiModelPoolCandidate,
   type MultiModelRouteDecisionReceipt,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderContextBlock,
   type ProviderModelCapability,
   type WorktreeReceiptId,
@@ -46,9 +47,9 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 export type AgentRunCreationRejectionReason =
   | "code-worktree-unsupported"
-  | "code-worktree-unverified"
-  | "chat-role-unsupported"
-  | "code-role-unsupported"
+  | typeof THREAD_REFUSAL.worktreeUnverified
+  | typeof THREAD_REFUSAL.textRoleUnsupported
+  | typeof THREAD_REFUSAL.checkoutRoleUnsupported
   | "provider-not-ready"
   | "pool-request-invalid"
   | "pool-routing-unavailable"
@@ -124,7 +125,7 @@ export interface AgentRunWorktreeReceiptPort {
 export interface AgentRunParentContextPort {
   readonly resolve: (input: {
     readonly parentThreadId: AgentRunParentThreadId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
   }) =>
     | ReadonlyArray<ProviderContextBlock>
     | AdmittedParentSelection
@@ -264,24 +265,24 @@ export function buildAgentRunRequestCommand(
   const { request } = input;
   const workspaceReceipt = resolveWorkspaceReceipt(input);
 
-  if (request.mode === "chat") {
+  if (request.mode === THREAD_ROUTE.text) {
     if (request.role !== "research") {
       throw new AgentRunCreationRejected(
-        "chat-role-unsupported",
-        "Chat AgentRun children are limited to the research role in this slice.",
+        THREAD_REFUSAL.textRoleUnsupported,
+        "Subagents in this thread are limited to the research role.",
       );
     }
-  } else if (request.mode === "code") {
+  } else if (request.mode === THREAD_ROUTE.checkout) {
     if (request.role !== "implementation" && request.role !== "review") {
       throw new AgentRunCreationRejected(
-        "code-role-unsupported",
-        "Code AgentRun children are limited to implementation or review roles in this slice.",
+        THREAD_REFUSAL.checkoutRoleUnsupported,
+        "Subagents in this thread are limited to implementation or review roles.",
       );
     }
-  } else if (request.mode !== "work") {
+  } else if (request.mode !== THREAD_ROUTE.folder) {
     throw new AgentRunCreationRejected(
       "workspace-unsupported",
-      "AgentRun creation supports Chat virtual, Work binding, and verified Code worktree children.",
+      "Subagents require a conversation without a folder, a Project folder or a verified worktree.",
     );
   }
 
@@ -468,7 +469,7 @@ function resolveAdmittedContext(
  */
 export function resolveParentContextSelection(
   port: AgentRunParentContextPort | undefined,
-  input: { readonly parentThreadId: AgentRunParentThreadId; readonly mode: OctantMode },
+  input: { readonly parentThreadId: AgentRunParentThreadId; readonly mode: ThreadRoute },
 ): AdmittedParentSelection {
   const resolved = port?.resolve(input);
   if (resolved !== undefined && "unavailable" in resolved) {
@@ -496,8 +497,8 @@ function resolveWorkspaceReceipt(
       assertAgentRunSandboxEqualOrNarrower({ childWorkspace: input.admittedWorkspace });
     } catch {
       throw new AgentRunCreationRejected(
-        input.admittedWorkspace.kind === "code-worktree"
-          ? "code-worktree-unverified"
+        input.admittedWorkspace.kind === THREAD_WORKSPACE.checkout
+          ? THREAD_REFUSAL.worktreeUnverified
           : "wider-than-parent",
         "The admitted child workspace is not equal-or-narrower than its parent.",
       );
@@ -505,15 +506,18 @@ function resolveWorkspaceReceipt(
     return input.admittedWorkspace;
   }
   const { request } = input;
-  if (request.mode === "chat" && request.workspace.kind === "chat-virtual") {
-    return { kind: "chat-virtual", mode: "chat" };
+  if (request.mode === THREAD_ROUTE.text && request.workspace.kind === THREAD_WORKSPACE.text) {
+    return { kind: THREAD_WORKSPACE.text, mode: THREAD_ROUTE.text };
   }
 
-  if (request.mode === "code" && request.workspace.kind === "code-worktree") {
+  if (
+    request.mode === THREAD_ROUTE.checkout &&
+    request.workspace.kind === THREAD_WORKSPACE.checkout
+  ) {
     if (input.worktreeReceipts === undefined) {
       throw new AgentRunCreationRejected(
         "code-worktree-unsupported",
-        "This host cannot verify managed worktree receipts for Code AgentRun children.",
+        "This host cannot verify a subagent’s managed worktree.",
       );
     }
     const resolved = input.worktreeReceipts.resolveVerifiedIsolation({
@@ -522,13 +526,13 @@ function resolveWorkspaceReceipt(
     });
     if (resolved === undefined) {
       throw new AgentRunCreationRejected(
-        "code-worktree-unverified",
-        "Code AgentRun children require a verified isolated worktree receipt.",
+        THREAD_REFUSAL.worktreeUnverified,
+        "Subagents in this thread require a verified isolated worktree.",
       );
     }
     const workspaceReceipt: AgentRunWorkspaceReceipt = {
-      kind: "code-worktree",
-      mode: "code",
+      kind: THREAD_WORKSPACE.checkout,
+      mode: THREAD_ROUTE.checkout,
       projectId: decodeProjectId(resolved.projectId),
       checkoutRoot: resolved.checkoutRoot,
       worktreeRoot: resolved.worktreeRoot,
@@ -538,8 +542,8 @@ function resolveWorkspaceReceipt(
       assertAgentRunSandboxEqualOrNarrower({ childWorkspace: workspaceReceipt });
     } catch {
       throw new AgentRunCreationRejected(
-        "code-worktree-unverified",
-        "Code AgentRun children require an equal-or-narrower isolated worktree sandbox.",
+        THREAD_REFUSAL.worktreeUnverified,
+        "A subagent’s isolated worktree cannot have broader permissions than its parent.",
       );
     }
     return workspaceReceipt;
@@ -547,7 +551,7 @@ function resolveWorkspaceReceipt(
 
   throw new AgentRunCreationRejected(
     "workspace-unsupported",
-    "AgentRun creation supports Chat virtual, Work binding, and verified Code worktree children.",
+    "Subagents require a conversation without a folder, a Project folder or a verified worktree.",
   );
 }
 

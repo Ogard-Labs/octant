@@ -1,6 +1,6 @@
 import { createLocalServerClient, type LocalServerClient } from "@octant/client-runtime";
 import type {
-  CodeThreadId,
+  ThreadId,
   LocalServerFailure,
   LocalServerListenerId,
   LocalServerOpenTarget,
@@ -37,7 +37,7 @@ export interface LocalServersController {
 
 export interface LocalServersControllerOptions {
   readonly client?: LocalServerClient;
-  readonly threadId?: CodeThreadId | undefined;
+  readonly threadId?: ThreadId | undefined;
   readonly projectId?: ProjectId | undefined;
   /** True only while local servers may be observed at all. */
   readonly enabled: boolean;

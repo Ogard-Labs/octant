@@ -1,9 +1,9 @@
 import { folderVerification, turnVerification, verificationNeeds } from "./turnVerification";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { GitObservationPort } from "../code/gitObservationPort";
-import { GitMutationPort } from "../code/gitMutationPort";
-import { GitService } from "../code/gitService";
+import { GitObservationPort } from "../checkout/gitObservationPort";
+import { GitMutationPort } from "../checkout/gitMutationPort";
+import { GitService } from "../checkout/gitService";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,7 +32,7 @@ import {
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 import { approvedWorkingFolderChoices } from "../approvedWorkingFolders";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { createNativeHarnessShell } from "../harness/nativeHarnessShell";
 import type { NativeHarnessShellPort, NativeHarnessShellRun } from "../harness/nativeHarnessTools";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
@@ -59,7 +59,7 @@ const ACTOR = decodeActor({
 });
 const PROJECT_ID = decodeProjectId("11111111-1111-4111-8111-111111111111");
 const THREAD_ID = "22222222-2222-4222-8222-222222222222";
-const WORK_THREAD_ID = "33333333-3333-4333-8333-333333333333";
+const FOLDER_THREAD_ID = "33333333-3333-4333-8333-333333333333";
 
 const tempDirs: string[] = [];
 const openConnections: Array<{ close(): void }> = [];
@@ -81,13 +81,13 @@ function openTestJournal() {
   const registry = registerFinishedReceiptEvents(new EventRegistry())
     .register("project.created@1", 1, Schema.Unknown)
     .register("project.binding-relinked@1", 1, Schema.Unknown)
-    .register("code.operation-event-recorded@1", 1, Schema.Unknown)
-    .register("code.file-reference-updated@1", 1, Schema.Unknown)
-    .register("work.thread-created@1", 1, Schema.Unknown)
-    .register("work.thread-updated@1", 1, Schema.Unknown)
-    .register("work.turn-accepted@1", 1, Schema.Unknown)
-    .register("work.turn-updated@1", 1, Schema.Unknown)
-    .register("work.artifact-mutation-recorded@1", 1, Schema.Unknown)
+    .register("thread.checkout.operation-event-recorded@1", 1, Schema.Unknown)
+    .register("thread.checkout.file-reference-updated@1", 1, Schema.Unknown)
+    .register("thread.created@1", 1, Schema.Unknown)
+    .register("thread.updated@1", 1, Schema.Unknown)
+    .register("thread.folder.turn-accepted@1", 1, Schema.Unknown)
+    .register("thread.folder.turn-updated@1", 1, Schema.Unknown)
+    .register("folder.artifact-mutation-recorded@1", 1, Schema.Unknown)
     .register(TOOL_EFFECT_EVENT_NAMES.intended, 1, Schema.Unknown)
     .register(TOOL_EFFECT_EVENT_NAMES.settled, 1, Schema.Unknown);
   const journal = new Journal({
@@ -647,7 +647,7 @@ describe("octant_report_finished tool and receipt store", () => {
       // Below Full access, each check asks the person under the thread's rules.
       const guardedTool = createReportFinishedTool({
         mode: "work",
-        threadId: WORK_THREAD_ID,
+        threadId: FOLDER_THREAD_ID,
         projectId: String(PROJECT_ID),
         turnId: "work-turn-1",
         readPosture: () => "approval-gated",
@@ -668,7 +668,7 @@ describe("octant_report_finished tool and receipt store", () => {
       });
       expect(guardedOutcome.isError).toBeUndefined();
       expect(asked).toEqual(["Run check: check-doc"]);
-      expect(store.boardMark(WORK_THREAD_ID)?.provenCount).toBe(1);
+      expect(store.boardMark(FOLDER_THREAD_ID)?.provenCount).toBe(1);
     } finally {
       unsubscribe();
     }
@@ -897,7 +897,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -926,7 +926,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -988,7 +988,7 @@ describe("octant_report_finished tool and receipt store", () => {
       expect(unauthenticated?.status).toBe(401);
 
       const forbidden = await route(
-        new Request(`http://127.0.0.1:4123/api/finished-receipts/${WORK_THREAD_ID}`, {
+        new Request(`http://127.0.0.1:4123/api/finished-receipts/${FOLDER_THREAD_ID}`, {
           headers: { "x-octant-window-capability": capability },
         }),
       );
@@ -1054,7 +1054,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1086,7 +1086,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1129,7 +1129,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "code.operation-event-recorded@1",
+            eventName: "thread.checkout.operation-event-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1210,7 +1210,7 @@ describe("octant_report_finished tool and receipt store", () => {
           events: [
             {
               eventId: decodeEventId(randomUUID()),
-              eventName: "code.file-reference-updated@1",
+              eventName: "thread.checkout.file-reference-updated@1",
               eventVersion: 1,
               correlationId: decodeCorrelationId(randomUUID()),
               actor: ACTOR,
@@ -1267,7 +1267,7 @@ describe("octant_report_finished tool and receipt store", () => {
     }
   });
 
-  it("marks a Work receipt stale when a sibling Work thread edits files in the same Project folder, while keeping distinct folders isolated", async () => {
+  it("marks a Work receipt stale when a sibling folder thread edits files in the same Project folder, while keeping distinct folders isolated", async () => {
     const { journal } = openTestJournal();
     const { store, unsubscribe } = makeStore(journal);
     try {
@@ -1279,19 +1279,19 @@ describe("octant_report_finished tool and receipt store", () => {
       const otherProjectId = decodeProjectId("11111111-1111-4111-8111-111111111199");
       const extraFolderId = `folder_${"b".repeat(64)}`;
 
-      const registerWorkThread = (input: {
+      const registerFolderThread = (input: {
         readonly id: string;
         readonly projectId: string;
         readonly workingFolderId?: string;
         readonly workingDirectory?: string;
       }) => {
         journal.append({
-          aggregate: { aggregateType: "work-thread", aggregateId: decodeAggregateId(input.id) },
+          aggregate: { aggregateType: "thread.folder", aggregateId: decodeAggregateId(input.id) },
           expectedVersion: decodeAggregateVersion(0),
           events: [
             {
               eventId: decodeEventId(randomUUID()),
-              eventName: "work.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: decodeCorrelationId(randomUUID()),
               actor: ACTOR,
@@ -1300,6 +1300,8 @@ describe("octant_report_finished tool and receipt store", () => {
                 kind: "thread-created",
                 thread: {
                   id: input.id,
+                  version: 1,
+                  access: "ask-first",
                   projectId: input.projectId,
                   ...(input.workingFolderId === undefined
                     ? {}
@@ -1314,28 +1316,28 @@ describe("octant_report_finished tool and receipt store", () => {
         });
       };
 
-      registerWorkThread({
+      registerFolderThread({
         id: workSameFolderA,
         projectId: String(PROJECT_ID),
         workingDirectory: "docs",
       });
-      registerWorkThread({
+      registerFolderThread({
         id: workSameFolderB,
         projectId: String(PROJECT_ID),
         workingDirectory: "docs",
       });
-      registerWorkThread({
+      registerFolderThread({
         id: workExtraFolder,
         projectId: String(PROJECT_ID),
         workingFolderId: extraFolderId,
         workingDirectory: "docs",
       });
-      registerWorkThread({
+      registerFolderThread({
         id: workDisjointSubdir,
         projectId: String(PROJECT_ID),
         workingDirectory: "notes",
       });
-      registerWorkThread({
+      registerFolderThread({
         id: workOtherProject,
         projectId: String(otherProjectId),
         workingDirectory: "docs",
@@ -1373,7 +1375,7 @@ describe("octant_report_finished tool and receipt store", () => {
       await recordReceiptFor(workDisjointSubdir, String(PROJECT_ID));
       await recordReceiptFor(workOtherProject, String(otherProjectId));
 
-      // Sibling Work thread B writes a file in the shared Project folder (`docs`).
+      // Sibling folder thread B writes a file in the shared Project folder (`docs`).
       journal.append({
         aggregate: {
           aggregateType: "work-turn",
@@ -1383,7 +1385,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1556,14 +1558,14 @@ describe("octant_report_finished tool and receipt store", () => {
       const extraThread = "33333333-3333-4333-8333-333333333402";
       const extraFolderId = `folder_${"c".repeat(64)}`;
 
-      const registerWorkThread = (id: string, workingFolderId?: string) => {
+      const registerFolderThread = (id: string, workingFolderId?: string) => {
         journal.append({
-          aggregate: { aggregateType: "work-thread", aggregateId: decodeAggregateId(id) },
+          aggregate: { aggregateType: "thread.folder", aggregateId: decodeAggregateId(id) },
           expectedVersion: decodeAggregateVersion(0),
           events: [
             {
               eventId: decodeEventId(randomUUID()),
-              eventName: "work.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: decodeCorrelationId(randomUUID()),
               actor: ACTOR,
@@ -1572,6 +1574,8 @@ describe("octant_report_finished tool and receipt store", () => {
                 kind: "thread-created",
                 thread: {
                   id,
+                  version: 1,
+                  access: "ask-first",
                   projectId: String(PROJECT_ID),
                   ...(workingFolderId === undefined ? {} : { workingFolderId }),
                   workingDirectory: ".",
@@ -1582,8 +1586,8 @@ describe("octant_report_finished tool and receipt store", () => {
         });
       };
 
-      registerWorkThread(mainThread);
-      registerWorkThread(extraThread, extraFolderId);
+      registerFolderThread(mainThread);
+      registerFolderThread(extraThread, extraFolderId);
 
       const { shell } = makeShell(() => ({
         status: "ran",
@@ -1625,7 +1629,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.artifact-mutation-recorded@1",
+            eventName: "folder.artifact-mutation-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1662,7 +1666,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.artifact-mutation-recorded@1",
+            eventName: "folder.artifact-mutation-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1701,7 +1705,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.artifact-mutation-recorded@1",
+            eventName: "folder.artifact-mutation-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1733,7 +1737,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.artifact-mutation-recorded@1",
+            eventName: "folder.artifact-mutation-recorded@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1825,14 +1829,14 @@ describe("octant_report_finished tool and receipt store", () => {
       const explicitMainThread = "33333333-3333-4333-8333-333333333502";
       const extraFolderThread = "33333333-3333-4333-8333-333333333503";
 
-      const registerWorkThread = (id: string, workingFolderId?: string) => {
+      const registerFolderThread = (id: string, workingFolderId?: string) => {
         journal.append({
-          aggregate: { aggregateType: "work-thread", aggregateId: decodeAggregateId(id) },
+          aggregate: { aggregateType: "thread.folder", aggregateId: decodeAggregateId(id) },
           expectedVersion: decodeAggregateVersion(0),
           events: [
             {
               eventId: decodeEventId(randomUUID()),
-              eventName: "work.thread-created@1",
+              eventName: "thread.created@1",
               eventVersion: 1,
               correlationId: decodeCorrelationId(randomUUID()),
               actor: ACTOR,
@@ -1841,6 +1845,8 @@ describe("octant_report_finished tool and receipt store", () => {
                 kind: "thread-created",
                 thread: {
                   id,
+                  version: 1,
+                  access: "ask-first",
                   projectId: String(PROJECT_ID),
                   ...(workingFolderId === undefined ? {} : { workingFolderId }),
                   workingDirectory: "docs",
@@ -1851,9 +1857,9 @@ describe("octant_report_finished tool and receipt store", () => {
         });
       };
 
-      registerWorkThread(implicitMainThread);
-      registerWorkThread(explicitMainThread, String(mainChoiceV1.id));
-      registerWorkThread(extraFolderThread, String(extraChoiceV1.id));
+      registerFolderThread(implicitMainThread);
+      registerFolderThread(explicitMainThread, String(mainChoiceV1.id));
+      registerFolderThread(extraFolderThread, String(extraChoiceV1.id));
 
       const { shell } = makeShell(() => ({
         status: "ran",
@@ -1899,7 +1905,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,
@@ -1933,7 +1939,7 @@ describe("octant_report_finished tool and receipt store", () => {
         events: [
           {
             eventId: decodeEventId(randomUUID()),
-            eventName: "work.turn-updated@1",
+            eventName: "thread.folder.turn-updated@1",
             eventVersion: 1,
             correlationId: decodeCorrelationId(randomUUID()),
             actor: ACTOR,

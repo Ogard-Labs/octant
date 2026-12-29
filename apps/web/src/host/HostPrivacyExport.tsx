@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { HostExportClientResult } from "@octant/client-runtime/host-control-client";
 import { OctantButton } from "../ui/base/OctantButton";
+import { saveFile } from "../ui/saveFile";
 import { SettingRow, SettingsState } from "../settings/primitives";
 
 type ExportState =
@@ -39,26 +40,12 @@ export function useHostPrivacyExport(
           setState({ kind: "refused", text: REFUSAL[result.reason] });
           return;
         }
-        if (typeof URL.createObjectURL !== "function") {
-          setState({
-            kind: "error",
-            text: "The export could not be completed. Nothing was saved.",
-          });
-          return;
-        }
-        const blob = new Blob([result.payload], { type: "application/x-ndjson" });
-        const url = URL.createObjectURL(blob);
-        try {
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = "octant-host-export.ndjson";
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-        setState({ kind: "saved" });
+        const bundle = new Blob([result.payload], { type: "application/x-ndjson" });
+        setState(
+          saveFile("octant-host-export.ndjson", bundle)
+            ? { kind: "saved" }
+            : { kind: "error", text: "The export could not be completed. Nothing was saved." },
+        );
       })
       .catch(() => {
         setState({

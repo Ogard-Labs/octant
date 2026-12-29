@@ -7,7 +7,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { decodeCodeBootstrap, decodeCodeProjectPullRequestView } from "@octant/contracts";
+import { decodeCheckoutThreadBootstrap, decodeCodeProjectPullRequestView } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Alert, AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -44,8 +44,8 @@ const context = vi.hoisted(() => {
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: async () => ({ rows: context.rows, failures: [] }),
-  fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: async () => [],
+  fetchMobileFolderProjects: async () => [],
+  fetchMobileCheckoutProjects: async () => [],
 }));
 vi.mock("../inbox/MobileThreadsContext", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../inbox/MobileThreadsContext")>();
@@ -129,7 +129,7 @@ vi.mock("../hosts/HostsScreen", () => ({ HostsScreen: () => null }));
 vi.mock("../hosts/expoOwnerUnlockPorts", () => ({ createExpoPhoneUnlockKey: () => undefined }));
 vi.mock("../todos/TodosScreen", () => ({ TodosScreen: () => null }));
 vi.mock("../inbox/ThreadRowActionsSheet", () => ({ ThreadRowActionsSheet: () => null }));
-vi.mock("../inbox/CodeCheckoutSheet", () => ({ CodeCheckoutSheet: () => null }));
+vi.mock("../inbox/CheckoutSheet", () => ({ CheckoutSheet: () => null }));
 vi.mock("../ui/ModelPickerSheet", () => ({ ModelPickerSheet: () => null }));
 vi.mock("../inbox/NewThreadScreen", () => ({ NewThreadScreen: () => null }));
 vi.mock("../inbox/ThreadScreen", () => ({
@@ -335,7 +335,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     expect(rowsIn("ready")).toEqual(["mobile-pr-row-812"]);
     expect(rowsIn("in-progress")).toEqual(["mobile-pr-row-44", "mobile-pr-row-809"]);
     const failing = seen("mobile-pr-row-815")?.getAttribute("aria-label") ?? "";
-    expect(failing).toContain("4 of 6 passed");
+    expect(failing).toContain("2 failed of 6");
     expect(failing).toContain("Babysitting");
     expect(failing).toContain("Studio Mac");
     expect(seen("mobile-pr-row-44")?.getAttribute("aria-label")).toContain("Merge queued");
@@ -371,6 +371,9 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await press("mobile-pr-row-44");
     expect(seen("mobile-pr-merge-when-ready-off")).toBeUndefined();
     await press("mobile-pr-merge-when-ready-open");
+    expect(seen("mobile-pr-merge-target")?.textContent).toContain("acme/octant");
+    expect(seen("mobile-pr-merge-target")?.textContent).toContain("→ main");
+    expect(seen("mobile-pr-merge-recheck")).toBeUndefined();
     await press("mobile-pr-merge-confirm");
     expect(seen("mobile-pr-merge-when-ready-off")).toBeDefined();
     // Opened again, from a list that does not know of the switch yet.
@@ -419,6 +422,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
   });
 
   it("lists pull requests from two computers in one list, grouped by repository", async () => {
+    await press("mobile-prs-filters");
     await press("mobile-prs-group-by");
     await press("mobile-prs-group-by-repository");
     expect(rowsIn("repo-acme-octant")).toEqual([
@@ -466,10 +470,13 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
   });
 
   it("a saved view restores its search, filters, sort and scope", async () => {
+    await press("mobile-prs-filters");
     await press("mobile-prs-group-by");
     await press("mobile-prs-group-by-repository");
     await press("mobile-prs-filter-state");
     await press("mobile-prs-filter-state-draft");
+    expect(seen("mobile-prs-filters")?.textContent).toContain("Filters · 2");
+    expect(seen("mobile-prs-filter-value")?.textContent).toContain("Draft");
     await press("mobile-prs-sort");
     await press("mobile-prs-sort-stalest");
     await press("mobile-prs-filter-host");
@@ -497,15 +504,22 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     // Restore the saved view and confirm scope, filter, sort, and grouping return.
     await press("mobile-prs-views");
     await press("mobile-prs-saved-view-0");
+    expect(seen("mobile-prs-filters")?.textContent).toContain("Filters · 4");
     expect(seen("mobile-pr-row-809")).toBeDefined();
     expect(seen("mobile-pr-row-812")).toBeUndefined();
     expect(seen("mobile-pr-row-44")).toBeUndefined();
+    await press("mobile-prs-filter-reset");
+    expect(seen("mobile-pr-row-812")).toBeDefined();
+    expect(seen("mobile-prs-filter-reset")).toBeUndefined();
   });
 
   it("shows the reviewed head before approving and reports the host's answer", async () => {
     await press("mobile-pr-row-815");
     await press("mobile-pr-tab-conversation");
+    expect(seen("mobile-pr-tab-conversation")?.getAttribute("aria-label")).toBe("Conversation");
+    expect(seen("mobile-pr-review-account")?.textContent).toContain("alex · github.com");
     await press("mobile-pr-action-approve");
+    expect(seen("mobile-pr-review-preview")?.textContent).toContain("alex · github.com");
     expect(seen("mobile-pr-review-preview")?.textContent).toContain("bbbbbbb");
     expect(seen("mobile-pr-action-notice")).toBeUndefined();
     await press("mobile-pr-review-confirm");
@@ -558,6 +572,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     );
     await press("mobile-pr-merge-when-ready-open");
     expect(seen("mobile-pr-merge-skips")?.textContent).toContain("shows the review");
+    expect(seen("mobile-pr-merge-recheck")).toBeDefined();
     expect(seen("mobile-pr-detail")?.textContent).not.toContain("opens the list");
     await press("mobile-pr-merge-cancel");
     await press("mobile-pr-merge-open");
@@ -587,11 +602,20 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
   });
 
   it("filters to pull requests waiting on the person's review", async () => {
+    await press("mobile-prs-filters");
     await press("mobile-prs-filter-review");
     await press("mobile-prs-filter-review-needs-my-review");
     expect(seen("mobile-pr-row-815")).toBeDefined();
     expect(seen("mobile-pr-row-812")).toBeUndefined();
     expect(seen("mobile-pr-row-44")).toBeUndefined();
+  });
+
+  it("returns to All changed files after jumping to the next file from Overview", async () => {
+    await press("mobile-pr-row-815");
+    await press("mobile-pr-next-review");
+    expect(seen("mobile-pr-unified-diff")).toBeDefined();
+    await press("mobile-pr-file-diff-back");
+    expect(seen("mobile-pr-files")).toBeDefined();
   });
 
   it("renders the description task list and opens a changed file in the native diff view", async () => {
@@ -600,7 +624,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     const description = seen("mobile-pr-description")?.textContent ?? "";
     expect(description).toContain("☑");
     expect(description).toContain("☐");
-    expect(seen("mobile-pr-start-code-thread")).toBeDefined();
+    expect(seen("mobile-pr-start-thread")).toBeDefined();
 
     await press("mobile-pr-tab-changes");
     expect(seen("mobile-pr-commit-0")).toBeDefined();
@@ -620,8 +644,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
         method: "GET",
         path: "/api/code/bootstrap",
       });
-      const codeThread = decodeCodeBootstrap(await response.json()).threads[0];
-      if (!codeThread) throw new Error("Missing sample checkout");
+      const checkoutThread = decodeCheckoutThreadBootstrap(await response.json()).threads[0];
+      if (!checkoutThread) throw new Error("Missing sample checkout");
       await act(async () =>
         root.render(
           createElement(ThemeProvider, {
@@ -631,12 +655,12 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
               activePane: "review",
               hasGitCheckout: true,
               mode: "code",
-              codeThread,
-              threadId: codeThread.id,
+              checkoutThread,
+              threadId: checkoutThread.id,
               transport,
               focusDiff: {
                 requestId: "request",
-                checkoutId: matching ? codeThread.checkoutId : "another",
+                checkoutId: matching ? checkoutThread.checkoutId : "another",
                 path: "apps/mobile/src/inbox/ThreadScreen.tsx",
               },
               views: [],
@@ -661,8 +685,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       method: "GET",
       path: "/api/code/bootstrap",
     });
-    const codeThread = decodeCodeBootstrap(await response.json()).threads[0];
-    if (!codeThread) throw new Error("Missing sample checkout");
+    const checkoutThread = decodeCheckoutThreadBootstrap(await response.json()).threads[0];
+    if (!checkoutThread) throw new Error("Missing sample checkout");
     const offer = vi.fn();
     await act(async () =>
       root.render(
@@ -674,8 +698,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
             activePane: "review",
             hasGitCheckout: true,
             mode: "code",
-            codeThread,
-            threadId: codeThread.id,
+            checkoutThread,
+            threadId: checkoutThread.id,
             transport,
             views: [],
             tools: [],
@@ -689,18 +713,21 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       ),
     );
     await settle();
-    return { codeThread, offer };
+    return { checkoutThread, offer };
   }
 
   it("offers the working-tree file currently on screen to the desktop after moving between diffs", async () => {
     const transport = scenario.transports[0];
     if (!transport) throw new Error("Missing sample computer");
-    const { codeThread, offer } = await showChanges(transport);
+    const { checkoutThread, offer } = await showChanges(transport);
     await press("mobile-pane-review-file-0");
     await press("mobile-pr-file-next");
     await press("mobile-pane-review-continue-on-desktop");
     expect(offer).toHaveBeenCalledWith({
-      diff: { checkoutId: codeThread.checkoutId, path: "apps/mobile/src/inbox/ThreadScreen.tsx" },
+      diff: {
+        checkoutId: checkoutThread.checkoutId,
+        path: "apps/mobile/src/inbox/ThreadScreen.tsx",
+      },
     });
   });
 
@@ -836,11 +863,21 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       const sheet = seen("mobile-pr-checks-sheet")?.textContent;
       expect(sheet).toContain("Build");
       expect(sheet).toContain("Integration");
+      expect(sheet).toContain("2 failed of 6");
+      expect(sheet).toContain("No details link");
       expect(sheet).not.toContain("Unit tests");
       await press("mobile-pr-check-row-0");
       expect(alert).toHaveBeenCalledWith(
         "Open check details?",
         expect.stringContaining("ci.example.org"),
+        expect.any(Array),
+      );
+      await press("mobile-pr-checks-show-all");
+      expect(seen("mobile-pr-checks-sheet")?.textContent).toContain("Unit tests");
+      await press("mobile-pr-checks-open-runs");
+      expect(alert).toHaveBeenLastCalledWith(
+        "Open check details?",
+        expect.stringContaining("github.com"),
         expect.any(Array),
       );
     } finally {
@@ -953,13 +990,13 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await press("mobile-pr-row-812");
     expect(seen("mobile-pr-host-stale")).toBeDefined();
     expect(seen("mobile-pr-merge-open")).toBeUndefined();
-    expect(seen("mobile-pr-start-code-thread")).toBeUndefined();
+    expect(seen("mobile-pr-start-thread")).toBeUndefined();
 
     rateLimited = false;
     await press("mobile-pr-refresh");
     expect(seen("mobile-pr-host-stale")).toBeUndefined();
     expect(seen("mobile-pr-merge-open")).toBeDefined();
-    expect(seen("mobile-pr-start-code-thread")).toBeDefined();
+    expect(seen("mobile-pr-start-thread")).toBeDefined();
 
     await press("mobile-pr-tab-conversation");
     await press("mobile-pr-action-approve");
@@ -1035,6 +1072,13 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       await press("mobile-pr-file-0");
       await press("mobile-diff-line-RIGHT-6");
       await setField("mobile-pr-line-comment-input", "Is there a timeout?");
+      const diffBefore = seen("mobile-pr-unified-diff");
+      await press("mobile-pr-file-focus");
+      expect(seen("mobile-pr-unified-diff")).toBe(diffBefore);
+      expect((seen("mobile-pr-line-comment-input") as HTMLTextAreaElement)?.value).toBe(
+        "Is there a timeout?",
+      );
+      await press("mobile-pr-file-focus");
       await restart();
       expect(context.reviews?.resumes()).toMatchObject([{ reviewed: 1, total: 2, drafts: 1 }]);
       await press("mobile-pr-row-815");
@@ -1307,7 +1351,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     await press("mobile-pr-comment-reactions-0-pick-EYES");
     expect(seen("mobile-pr-comment-reactions-0-EYES")?.textContent).toContain("1");
 
-    // 6. Start "Work on this pull request" and navigate straight into the new Code thread.
+    // 6. Start "Work on this pull request" and navigate straight into the new checkout thread.
     await press("mobile-pr-tab-overview");
     await press("mobile-pr-work-on-pr");
     expect(seen("thread")?.textContent).toBe("60000000-0000-4000-8000-000000000812");
@@ -1408,6 +1452,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       });
       await settle();
       expect(seen("mobile-pr-review-confirm")?.getAttribute("aria-disabled")).toBe("true");
+      expect(seen("mobile-pr-review-preview")?.textContent).toContain("New revision 9999999");
       await press("mobile-pr-review-confirm");
       expect(postedActions).toHaveLength(0);
       await press("mobile-pr-review-cancel");
@@ -1426,6 +1471,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       await press("mobile-pr-tab-conversation");
 
       // Draft text stays preserved, flagged as written on the older commit.
+      expect(seen("mobile-pr-review-reset")?.textContent).toContain("aaaaaaa → 9999999");
       expect(seen("mobile-pr-draft-comment-0")?.textContent).toContain("Check this boundary");
       expect(seen("mobile-pr-draft-comments-stale-notice")).toBeDefined();
       expect(seen("mobile-pr-draft-comment-stale-0")?.textContent).toContain("aaaaaaa");
@@ -1678,6 +1724,9 @@ describe("pull requests saved on the phone", () => {
       await press(rowId);
       expect(asked).toEqual([studio]);
       expect(seen("mobile-pull-request-saved-page")?.textContent).toContain("Read-only until");
+      expect(seen("mobile-pull-request-saved-page")?.textContent).toContain(
+        "Last loaded details and diff only.",
+      );
       expect(seen("mobile-pr-detail")?.textContent).toContain(row.title);
       expect(seen("mobile-pr-merge-open")).toBeUndefined();
       await press("mobile-pr-tab-changes");
@@ -1848,11 +1897,14 @@ describe("Merge when ready's off switch", () => {
 });
 
 it("opens a GitLab merge request from Needs my review, reviews its head and confirms only an allowed method", async () => {
+  await press("mobile-prs-filters");
   await press("mobile-prs-filter-review");
   await press("mobile-prs-filter-review-needs-my-review");
   expect(seen("mobile-mr-row-12")?.textContent).toContain("!12");
   await press("mobile-mr-row-12");
-  expect(seen("mobile-pr-detail")?.textContent).toContain("Open on GitLab");
+  expect(seen("mobile-pr-detail")?.textContent).not.toContain("Open on GitLab");
+  await press("mobile-pr-links");
+  expect(seen("mobile-pr-links-link-open")?.textContent).toContain("Open on GitLab");
   for (const action of [
     "tab-guide",
     "edit-open",
@@ -1924,7 +1976,8 @@ it("keeps a read-only pairing out of forge accounts and GitLab writes", async ()
   try {
     await mount();
     await press("mobile-mr-row-12");
-    expect(seen("mobile-pr-detail")?.textContent).toContain("!12");
+    expect(seen("mobile-pr-links")?.getAttribute("aria-label")).toContain("!12");
+    expect(seen("mobile-pr-detail")?.textContent).not.toContain("!12");
     expect(seen("mobile-pr-merge")).toBeUndefined();
     expect(seen(`mobile-mr-auto-fix-on-${unlistedThread}`)).toBeUndefined();
     expect(seen(`mobile-pr-babysit-on-${unlistedThread}`)).toBeUndefined();
@@ -2095,7 +2148,9 @@ it("confirms a nested GitLab stack with each reviewed head and reports a train h
   await press("mobile-pr-merge-refresh");
   expect(seen("mobile-pr-rebase-stack-open")).toBeUndefined();
   await press("mobile-pr-merge-stack-open");
-  expect(seen("mobile-pr-stack")?.textContent).toContain("!12 (fffffff), !13 (ddddddd)");
+  expect(seen("mobile-pr-stack")?.textContent).toContain(
+    "!12 feature/review-filters (fffffff), !13 feature/labels (ddddddd)",
+  );
   await press("mobile-pr-merge-stack-confirm");
   expect(merges).toMatchObject([
     {

@@ -500,7 +500,7 @@ describe("the buttons and waits a run answer carries", () => {
     expect(foundRun(service, runId).steps.items[0]?.agent).toMatchObject({ position: "ended" });
   });
 
-  it("a Code Project's agent step names its Code thread once it exists and its turn wait carries the Code mode", async () => {
+  it("a checkout Project's agent step names its checkout thread once it exists and its turn wait carries the Code mode", async () => {
     const h = newHarness();
     const runId = await h.start(h.enable("triage"), "start-code-position");
     h.receiver.plan({ reply: "All good." });
@@ -515,7 +515,7 @@ describe("the buttons and waits a run answer carries", () => {
         readProviderInstance: () => undefined,
         offeredModelIds: () => undefined,
         readThread: () => undefined,
-        readCodeThread: (id) =>
+        readThreadWithCheckout: (id) =>
           threadExists && id === threadOf()
             ? { access: "approval", providerInstanceId: "p", modelId: "m" }
             : undefined,
@@ -574,7 +574,7 @@ describe("the buttons and waits a run answer carries", () => {
     await second.settle(claimed);
   });
 
-  it("names the run that owns a Work turn and reads a released turn as not owned", async () => {
+  it("names the run that owns a folder turn and reads a released turn as not owned", async () => {
     const h = newHarness();
     const { runId, turn } = await runningAgentStep(h);
     const service = serviceOn(h);

@@ -414,18 +414,28 @@ function redactTargetedRuntimeEvent(event: ProviderRuntimeEvent): ProviderRuntim
     case "approval-request": {
       const action = redactBounded(event.action);
       const description = redactBounded(event.description);
+      const sessionDescription =
+        event.sessionDescription === undefined
+          ? undefined
+          : redactBounded(event.sessionDescription);
       const plan =
         event.levelChange?.plan === undefined
           ? undefined
           : redactHostSecrets(event.levelChange.plan).slice(0, MAX_PROVIDER_PLAN_CHARACTERS);
       const levelChanged = event.levelChange !== undefined && plan !== event.levelChange.plan;
-      if (action === event.action && description === event.description && !levelChanged) {
+      if (
+        action === event.action &&
+        description === event.description &&
+        sessionDescription === event.sessionDescription &&
+        !levelChanged
+      ) {
         return event;
       }
       return {
         ...event,
         action,
         description,
+        ...(sessionDescription === undefined ? {} : { sessionDescription }),
         ...(event.levelChange === undefined
           ? {}
           : {

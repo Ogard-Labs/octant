@@ -1,3 +1,4 @@
+import { FolderBoundRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -101,7 +102,7 @@ export type BrowserFlowSummary = typeof BrowserFlowSummary.Type;
 /** A chosen existing task. This names authority; it never creates a task or changes its model. */
 export const BrowserFlowTask = Schema.Struct({
   threadId: BrowserThreadId,
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   modelId: ProviderModelId,
   accessLabel: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(80)),
@@ -154,7 +155,7 @@ export const BrowserFlowsCommand = Schema.Union([
     projectId: ProjectId,
     name: BrowserFlowName,
     threadId: BrowserThreadId,
-    mode: Schema.Literals(["work", "code"]),
+    mode: FolderBoundRoute,
   }),
   Schema.Struct({
     kind: Schema.Literal("start-run"),

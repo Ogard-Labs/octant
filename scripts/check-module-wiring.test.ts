@@ -33,8 +33,8 @@ function server(content: string): ScannedFile {
 describe("findUnregisteredRouteModules", () => {
   it("rejects a route module the server never imports", () => {
     const violations = findUnregisteredRouteModules([
-      server(`import { createChatRouteHandler } from "./chatRoutes";`),
-      { path: "apps/server/src/chatRoutes.ts", content: "export const a = 1;" },
+      server(`import { createFolderlessThreadRouteHandler } from "./folderlessThreadRoutes";`),
+      { path: "apps/server/src/folderlessThreadRoutes.ts", content: "export const a = 1;" },
       { path: "apps/server/src/goal/goalRoutes.ts", content: "export const b = 1;" },
     ]);
 
@@ -67,10 +67,12 @@ describe("findUnregisteredRouteModules", () => {
         content: `import { createGoalRouteHandler } from "../goal/goalRoutes";`,
       },
       { path: "apps/server/src/goal/goalRoutes.ts", content: "export const b = 1;" },
-      { path: "apps/server/src/chatRoutes.ts", content: "export const a = 1;" },
+      { path: "apps/server/src/folderlessThreadRoutes.ts", content: "export const a = 1;" },
     ]);
 
-    expect(violations.map(({ path }) => path)).toEqual(["apps/server/src/chatRoutes.ts"]);
+    expect(violations.map(({ path }) => path)).toEqual([
+      "apps/server/src/folderlessThreadRoutes.ts",
+    ]);
   });
 
   it("does not follow imports from modules outside the wiring folder", () => {
@@ -346,18 +348,18 @@ describe("findUnreachableModules", () => {
   it("treats a side-effect import from product code as real reachability", () => {
     const violations = findUnreachableModules([
       {
-        path: "apps/server/src/work/workMutationService.ts",
+        path: "apps/server/src/folder/workMutationService.ts",
         content: `import "./workFormatAdapters";`,
       },
       {
-        path: "apps/server/src/work/workFormatAdapters.ts",
+        path: "apps/server/src/folder/workFormatAdapters.ts",
         content: `import "./workImageAdapter";`,
       },
-      { path: "apps/server/src/work/workImageAdapter.ts", content: "export const a = 1;" },
+      { path: "apps/server/src/folder/workImageAdapter.ts", content: "export const a = 1;" },
     ]);
 
     expect(violations.map(({ path }) => path)).not.toContain(
-      "apps/server/src/work/workImageAdapter.ts",
+      "apps/server/src/folder/workImageAdapter.ts",
     );
   });
 
@@ -870,18 +872,18 @@ describe("findWiringCycleDebt", () => {
       .join("\n")}\n}\n`,
   });
   const wiring = (getters: ReadonlyArray<string>): ScannedFile => ({
-    path: "apps/server/src/wiring/chat.ts",
-    content: `export type ChatDependencies = {\n${getters
+    path: "apps/server/src/wiring/folderlessThreads.ts",
+    content: `export type FolderlessThreadDependencies = {\n${getters
       .map(
         (getter) =>
-          `  /** Wired by wireWork; read only after startup. */\n  readonly ${getter}: () => A;`,
+          `  /** Wired by wireFolderThreads; read only after startup. */\n  readonly ${getter}: () => A;`,
       )
       .join("\n")}\n};\n`,
   });
 
   it("accepts the counts the ceiling names", () => {
     const violations = findWiringCycleDebt(
-      [server(""), lateBindings(["one", "two"]), wiring(["workTurnService"])],
+      [server(""), lateBindings(["one", "two"]), wiring(["folderTurnService"])],
       { lateCells: 2, forwardGetters: 1 },
     );
 
@@ -917,7 +919,7 @@ describe("findWiringCycleDebt", () => {
         server(""),
         lateBindings([]),
         {
-          path: "apps/server/src/wiring/code.ts",
+          path: "apps/server/src/wiring/checkoutThreads.ts",
           content: "export interface Clock {\n  readonly clock: () => string;\n}\n",
         },
       ],

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeTaskAccessQuery, decodeTaskAccessSnapshot } from "./taskAccess";
 const subject = {
-  aggregateType: "code-thread",
+  aggregateType: "thread.checkout",
   aggregateId: "82000000-0000-4000-8000-000000000002",
 };
 const snapshot = () => ({
@@ -24,14 +24,14 @@ const snapshot = () => ({
 describe("bounded descriptive task access contract", () => {
   it("keeps Code/Work reads independent of a context plan and accepts explicit unknown facts", () => {
     expect(decodeTaskAccessQuery({ subject, view: "task-access" }).subject.aggregateType).toBe(
-      "code-thread",
+      "thread.checkout",
     );
     expect(
       decodeTaskAccessQuery({
-        subject: { ...subject, aggregateType: "work-thread" },
+        subject: { ...subject, aggregateType: "thread.folder" },
         view: "task-access",
       }).subject.aggregateType,
-    ).toBe("work-thread");
+    ).toBe("thread.folder");
     expect(decodeTaskAccessSnapshot(snapshot())).toMatchObject({
       effectiveContext: "unknown",
       default: { status: "unknown" },
@@ -55,7 +55,7 @@ describe("bounded descriptive task access contract", () => {
       expect(() => decodeTaskAccessSnapshot({ ...snapshot(), browser })).toThrow();
   });
   it("rejects other subjects, forged identity/access and an accidental mutation-shaped query", () => {
-    for (const aggregateType of ["chat-thread", "project", "agent-run"])
+    for (const aggregateType of ["thread.text", "project", "agent-run"])
       expect(() =>
         decodeTaskAccessQuery({ subject: { ...subject, aggregateType }, view: "task-access" }),
       ).toThrow();

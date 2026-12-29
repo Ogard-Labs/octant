@@ -7,15 +7,14 @@ import {
   type OwnerApprovalAuditRecord,
   type OwnerApprovalAction,
 } from "@octant/contracts/owner-approvals";
-import { HubMemberId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
+import { HubMemberId, decodeThreadId } from "@octant/contracts";
 import { Schema } from "effect";
 import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
 import { createOwnerApprovalHost } from "./ownerApprovalHost";
 
 function fixture(mode: "code" | "work" = "code", shell = false) {
   const memberId = Schema.decodeUnknownSync(HubMemberId)(randomUUID());
-  const threadId =
-      mode === "code" ? decodeCodeThreadId(randomUUID()) : decodeWorkThreadId(randomUUID()),
+  const threadId = decodeThreadId(randomUUID()),
     requestId = randomUUID(),
     projectId = randomUUID();
   let version = 1,

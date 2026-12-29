@@ -10,7 +10,7 @@ import {
   EventActor,
   NATIVE_HARNESS_SESSION_EVENT_NAMES,
   type NativeHarnessInteractionSource,
-  type OctantMode,
+  type ThreadRoute,
   type Questionnaire,
 } from "@octant/contracts";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
@@ -103,7 +103,7 @@ function fixture() {
   const stores = openStores(connection);
   const ask = (
     input: {
-      readonly mode?: OctantMode;
+      readonly mode?: ThreadRoute;
       readonly threadId?: string;
       readonly summary?: string;
       readonly child?: boolean;
@@ -253,7 +253,7 @@ describe("a pending harness approval across a host restart", () => {
   it("withdraws what a lead in a remote folder left parked, so no answer reaches its ended turn", () => {
     const before = fixture();
     void before.ask({ mode: "code" });
-    // A local Code thread restarted beside it keeps its lead's approval for
+    // A local checkout thread restarted beside it keeps its lead's approval for
     // the person's resume.
     void before.ask({ mode: "code", threadId: otherThread });
     void before.questions.ask({
@@ -396,7 +396,7 @@ describe("the rows a window lists for a waiting harness approval", () => {
         projectId,
         threadId: thread,
         threadTitle: "Quarterly report",
-        text: "bash: bun run test",
+        text: "Run a shell command: bun run test",
         requestedAt: now,
       },
     ]);
@@ -461,7 +461,9 @@ describe("the rows a window lists for a waiting harness approval", () => {
       summary: "edit: /Users/me/report.md from https://example.com/x",
     });
     const [request] = await listLeadApprovalRequests(rowSources(stores), windowId);
-    expect(request?.text).toBe("edit: [redacted path] from [redacted reference]");
+    expect(request?.text).toBe(
+      "Run a shell command: edit: [redacted path] from [redacted reference]",
+    );
   });
 
   it("marks an approval a restart left behind as lost", async () => {
@@ -477,7 +479,7 @@ describe("the rows a window lists for a Work lead's waiting question", () => {
   function askQuestion(
     stores: ReturnType<typeof fixture>,
     input: {
-      readonly mode?: OctantMode;
+      readonly mode?: ThreadRoute;
       readonly child?: boolean;
       readonly prompt?: string;
       readonly signal?: AbortSignal;

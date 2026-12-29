@@ -76,7 +76,7 @@ function makeId(prefix: string): string {
 const spaceId = () => makeId("11111111") as typeof ZenSpaceId.Type;
 const elementId = () => makeId("22222222") as typeof ZenElementId.Type;
 const windowId = () => makeId("33333333");
-const chatThreadId = () => makeId("44444444");
+const folderlessThreadId = () => makeId("44444444");
 const projectId = () => makeId("55555555");
 
 describe("ZenGeometry", () => {
@@ -310,6 +310,19 @@ describe("ZEN_BUILTIN_BACKGROUNDS", () => {
   });
 });
 
+describe("a built-in photograph", () => {
+  it("has a light print of its own beside the dark one", () => {
+    const photographs = ZEN_BUILTIN_BACKGROUNDS.filter(({ group }) => group !== "abstract");
+    expect(photographs).toHaveLength(11);
+    for (const { id, ...preset } of photographs) {
+      expect(preset).toMatchObject({
+        src: `zen-backgrounds/${id}.jpg`,
+        lightSrc: `zen-backgrounds/${id}-light.jpg`,
+      });
+    }
+  });
+});
+
 describe("ZenAppearance", () => {
   it("accepts default appearance", () => {
     expect(decodeAppearance(DEFAULT_ZEN_APPEARANCE)).toEqual(DEFAULT_ZEN_APPEARANCE);
@@ -354,7 +367,7 @@ describe("ZenSourceContext", () => {
       mode: "chat",
       projectId: null,
       threadKind: "chat",
-      threadId: chatThreadId(),
+      threadId: folderlessThreadId(),
     });
     expect(ctx.hostId).toBe("local");
     expect(ctx.mode).toBe("chat");
@@ -366,7 +379,7 @@ describe("ZenSourceContext", () => {
       mode: "code",
       projectId: projectId(),
       threadKind: "code",
-      threadId: chatThreadId(),
+      threadId: folderlessThreadId(),
       worktreeId: "wt-1",
     });
     expect(ctx.projectId).toBe(projectId());
@@ -380,7 +393,7 @@ describe("ZenSourceContext", () => {
         mode: "chat",
         projectId: null,
         threadKind: "chat",
-        threadId: chatThreadId(),
+        threadId: folderlessThreadId(),
         extra: true,
       }),
     ).toThrow();
@@ -397,7 +410,7 @@ describe("ZenElementPayload", () => {
         mode: "chat",
         projectId: null,
         threadKind: "chat",
-        threadId: chatThreadId(),
+        threadId: folderlessThreadId(),
       },
       geometry: { x: 100, y: 100, width: 400, height: 300 },
       zIndex: 1,
@@ -805,10 +818,10 @@ describe("ZenResearchDock", () => {
     mode: "code",
     projectId: projectId(),
     threadKind: "code",
-    threadId: chatThreadId(),
+    threadId: folderlessThreadId(),
   };
 
-  it("docks onto the browsing context of a Work or Code thread", () => {
+  it("docks onto the browsing context of a folder or checkout thread", () => {
     const dock = decodeResearchDock({
       sourceContext: codeSource,
       width: 480,
@@ -818,7 +831,7 @@ describe("ZenResearchDock", () => {
     expect(dock.collapsed).toBe(false);
   });
 
-  it("refuses to dock onto a Chat thread, which has no browsing context", () => {
+  it("refuses to dock onto a text thread, which has no browsing context", () => {
     expect(() =>
       decodeResearchDock({
         sourceContext: {
@@ -826,7 +839,7 @@ describe("ZenResearchDock", () => {
           mode: "chat",
           projectId: null,
           threadKind: "chat",
-          threadId: chatThreadId(),
+          threadId: folderlessThreadId(),
         },
         width: 480,
         collapsed: false,
@@ -921,7 +934,7 @@ describe("ZenSpace", () => {
       viewport: { panX: 10, panY: 20, scale: 1.1 },
       appearance: DEFAULT_ZEN_APPEARANCE,
       assistant: {
-        threadId: chatThreadId(),
+        threadId: folderlessThreadId(),
         providerId: "openai",
         modelId: "gpt-4o",
       },
@@ -1231,7 +1244,7 @@ describe("ZenCommand", () => {
       command: "bind-assistant",
       spaceId: spaceId(),
       assistant: {
-        threadId: chatThreadId(),
+        threadId: folderlessThreadId(),
         providerId: "openai",
         modelId: "gpt-4o",
       },
@@ -1466,7 +1479,7 @@ describe("Zen Assistant typed actions", () => {
     expect(decodeAssistantSearch({ query: "release" })).toEqual({ query: "release" });
     expect(
       decodeAssistantAttach({
-        catalogRef: `chat:${chatThreadId()}`,
+        catalogRef: `chat:${folderlessThreadId()}`,
         expectedVersion: 2,
       }),
     ).toMatchObject({ expectedVersion: 2 });
@@ -1486,7 +1499,7 @@ describe("Zen Assistant typed actions", () => {
     expect(() => decodeAssistantSearch({ query: "release", windowId: windowId() })).toThrow();
     expect(() =>
       decodeAssistantAttach({
-        catalogRef: `chat:${chatThreadId()}`,
+        catalogRef: `chat:${folderlessThreadId()}`,
         expectedVersion: 2,
         spaceId: spaceId(),
         sourceContext: {
@@ -1494,7 +1507,7 @@ describe("Zen Assistant typed actions", () => {
           mode: "chat",
           projectId: null,
           threadKind: "chat",
-          threadId: chatThreadId(),
+          threadId: folderlessThreadId(),
         },
       }),
     ).toThrow();

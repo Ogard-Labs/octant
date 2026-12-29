@@ -67,7 +67,7 @@ const event = (id: string): AutomationIntegrationEvent => ({
 
 async function fixture(
   missedRunPolicy: "skip" | "run-once" = "skip",
-  options: { readonly sibling?: AutomationId } = {},
+  options: { readonly sibling?: AutomationId; readonly heldWhileAway?: boolean } = {},
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-routine-events-"));
   directories.push(directory);
@@ -131,6 +131,7 @@ async function fixture(
       identity,
       label: "Fixture completed events",
       semantics: "append",
+      ...(options.heldWhileAway === undefined ? {} : { heldWhileAway: options.heldWhileAway }),
       current: () => allowed,
       acknowledge: (ids) => {
         acknowledged.push(...ids);
@@ -313,6 +314,22 @@ describe("durable routine integration polling", () => {
         if (occurrence?.kind === "integration-event")
           expect(occurrence.source.event.id).toBe("missed-2");
       }
+      f.sources.stop();
+    },
+  );
+
+  it.each(["skip", "run-once"] as const)(
+    "starts from what a source held while the host was away, whatever Missed runs says (%s)",
+    async (policy) => {
+      const f = await fixture(policy, { heldWhileAway: true });
+      await f.poll([event("old")]);
+      f.advance(24 * 60 * 60_000);
+      await f.poll([event("old"), event("held-1"), event("held-2")]);
+      expect(f.projection.getEventSource(f.definition.id)).toMatchObject({
+        coverageGap: false,
+        pending: [{ id: "held-2" }],
+      });
+      expect(f.offers).toHaveBeenCalledOnce();
       f.sources.stop();
     },
   );

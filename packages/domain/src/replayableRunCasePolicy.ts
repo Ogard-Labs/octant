@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   MAX_REPLAYABLE_RUN_CASES,
   MAX_REPLAYABLE_RUN_CASE_REQUEST_LENGTH,
@@ -7,7 +8,7 @@ import {
 } from "@octant/contracts";
 
 export interface ReplayableRunCaseThreadRef {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
 }
 

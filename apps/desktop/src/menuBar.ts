@@ -8,7 +8,7 @@ import { displayLabelText } from "@octant/domain/display-masking-policy";
 import { shortAge } from "@octant/domain/short-age";
 import { desktopDisplayMask } from "./desktopDisplayMask";
 
-export type MenuBarThreadMode = FleetActivityThread["mode"];
+export type MenuBarThreadRoute = FleetActivityThread["mode"];
 
 import type {
   MenuBarNavigatorStatus,
@@ -31,7 +31,7 @@ export function openMenuBarOffer<T>(
 
 export interface MenuBarFleetThread {
   readonly offerWindowId?: string;
-  readonly mode: MenuBarThreadMode;
+  readonly mode: MenuBarThreadRoute;
   readonly threadId: string;
   readonly title: string;
   readonly projectName?: string;
@@ -168,19 +168,13 @@ export interface MenuBarItem {
   readonly enabled: boolean;
 }
 
-const MODE_LABELS: Record<MenuBarThreadMode, string> = {
-  chat: "Chat",
-  work: "Work",
-  code: "Code",
-};
-
 function threadLabel(thread: MenuBarRow, now: number): string {
   const title = thread.title.length > 44 ? `${thread.title.slice(0, 43)}…` : thread.title;
   const project =
     thread.projectName === undefined
       ? ""
       : ` · ${thread.projectName.length > 28 ? `${thread.projectName.slice(0, 27)}…` : thread.projectName}`;
-  const label = `${title} — ${MODE_LABELS[thread.mode]}${project}`;
+  const label = title + project;
   if (thread.state === "recent" || thread.state === "done") return label;
   if (thread.activitySource === "screen") return `${label} · seen in terminal`;
   const kind =
@@ -236,14 +230,15 @@ export function menuBarIndicator(
  * What the person can do about the mark. "Attention needed" alone named no
  * cause, and the diagnostics said only "yes": with four providers waiting for
  * setup the menu bar showed "!" for weeks and nothing said which screen held
- * the answer.
+ * the answer. The menu opens that screen itself, so its words leave the page
+ * out: a native menu takes the "&" in the page's name for a shortcut mark.
  */
 function attentionLabel(snapshot: LocalHostSnapshot): string {
   if (snapshot.attentionReason === "provider-stopped") {
     return "A provider stopped during a task";
   }
   if (snapshot.attentionReason === "provider-not-ready") {
-    return "A provider needs setup (Settings › Providers)";
+    return "A provider needs setup";
   }
   if (snapshot.activityUnconfirmed === true) return "The host did not answer";
   return "Attention needed";
@@ -299,10 +294,7 @@ export function buildMenuBarItems(
     items.push(
       {
         id: "status",
-        label:
-          snapshot.attentionReason === "provider-not-ready"
-            ? "A provider needs setup"
-            : attentionLabel(snapshot),
+        label: attentionLabel(snapshot),
         enabled: false,
       },
       provider
@@ -391,13 +383,16 @@ export function buildMenuBarItems(
 
 export function formatRedactedHostDiagnostics(snapshot: LocalHostSnapshot): string {
   const origin = snapshot.url === undefined ? "unavailable" : safeOrigin(snapshot.url);
+  // The diagnostics have no button that opens the page, so they name it.
+  const page =
+    snapshot.attentionReason === "provider-not-ready" ? " (Settings › Providers & Models)" : "";
   return [
     "Octant host diagnostics",
     `State: ${stateLabel(snapshot)}`,
     `Ownership: ${snapshot.ownership ?? "unavailable"}`,
     `Endpoint: ${origin}`,
     `Active agents: ${snapshot.activeAgentCount}`,
-    `Attention needed: ${snapshot.attentionRequired ? attentionLabel(snapshot) : "no"}`,
+    `Attention needed: ${snapshot.attentionRequired ? attentionLabel(snapshot) + page : "no"}`,
   ].join("\n");
 }
 

@@ -1,13 +1,17 @@
+import { randomBytes } from "node:crypto";
 import { AGENT_OAUTH_ROUTES, AGENT_OAUTH_SCOPE, AGENT_PROOF_HEADER } from "@octant/contracts";
 import {
+  AGENT_MCP_TOOLS,
   agentToolList,
   callAgentTool,
+  formatAgentToolResponse,
   initializeResult,
   type ToolAnswer,
 } from "@octant/cli/agent-tools";
 import { remoteAccessPausedResponse } from "../remote/remoteHttpAuthentication";
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import type { AgentAccessService } from "./agentAccessService";
+import type { AgentMutationReceiptService } from "./agentMutationReceiptService";
 import {
   agentToolPolicy,
   createAgentSession,
@@ -35,9 +39,12 @@ type JsonObject = Readonly<Record<string, unknown>>;
 export interface AgentAccessListenerRouteOptions {
   readonly service: AgentAccessService;
   readonly session: AgentSessionDependencies;
+  readonly mutationReceipts?: AgentMutationReceiptService;
   readonly version: string;
   readonly pollIntervalMs?: number;
   readonly events?: AgentEventRoutes;
+  /** Optional secret key for authenticating `list_threads` continuation cursors. */
+  readonly cursorKey?: Uint8Array;
   /**
    * Whether remote access is paused, read again once a request's body has
    * arrived: the pause may have been made while it was still uploading,
@@ -63,6 +70,7 @@ export function createAgentAccessListenerRouteHandler(
   facts?: Pick<RemoteRouteFacts, "sourceClass">,
   pauseSignal?: AbortSignal,
 ) => Promise<Response | undefined> {
+  const cursorKey = options.cursorKey ?? randomBytes(32);
   return async (request, facts, pauseSignal) => {
     const url = new URL(request.url);
     if (
@@ -217,80 +225,135 @@ export function createAgentAccessListenerRouteHandler(
     }
 
     const name = params?.["name"];
-    if (typeof name !== "string" || !agentToolList(policy).some((tool) => tool["name"] === name)) {
+    if (typeof name !== "string" || !AGENT_MCP_TOOLS.some((tool) => tool["name"] === name)) {
       return rpc(failure(id, -32602, `Unknown tool: ${String(name)}`));
     }
     // A grant revoked while the body uploaded, or since it was read, aborts
     // the signal the tool run binds to; refuse before the tool runs.
     if (authenticated.signal.aborted) return unauthorized();
+    const answer = (value: ToolAnswer) => complete(formatAgentToolResponse(value));
+    if (!agentToolList(policy).some((tool) => tool["name"] === name)) {
+      const denied: ToolAnswer = {
+        value:
+          name === "add_project"
+            ? "Adding a Project stays with the person, at the host."
+            : `This agent's grant does not include ${name === "restore_thread" ? "archive_thread" : name}.`,
+        isError: true,
+        errorCategory: "forbidden",
+      };
+      return rpc(answer(denied));
+    }
+    const toolArgs = asObject(params?.["arguments"]) ?? {};
+    const deferSseHeaders = typeof toolArgs["idempotencyKey"] === "string";
+    const readyToStream = Promise.withResolvers<void>();
     const streamAbort = new AbortController();
     const signal = AbortSignal.any([authenticated.signal, requestSignal, streamAbort.signal]);
-    const call = callAgentTool(name, asObject(params?.["arguments"]) ?? {}, {
+    const call = callAgentTool(name, toolArgs, {
       openSession: async () => createAgentSession({ grant, signal, deps: options.session }),
       signal,
       policy,
+      ...(options.mutationReceipts === undefined
+        ? {}
+        : { mutationReceipts: options.mutationReceipts.portForGrant(grant) }),
+      ...(deferSseHeaders ? { onReadyToStream: () => readyToStream.resolve() } : {}),
+      cursorKey,
+      includeLocalDeepLinks: sourceClass === "loopback",
       ...(options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs }),
     }).catch((error: unknown): ToolAnswer => ({
       value: `Octant could not finish this call: ${error instanceof Error ? error.message : String(error)}`,
       isError: true,
+      errorCategory: "failed",
     }));
-    const answer = (value: ToolAnswer) =>
-      complete({
-        content: [
-          {
-            type: "text",
-            text:
-              typeof value.value === "string" ? value.value : JSON.stringify(value.value, null, 2),
-          },
-        ],
-        ...(value.isError ? { isError: true } : {}),
-      });
     if (!(request.headers.get("accept") ?? "").includes("text/event-stream")) {
-      return rpc(answer(await call));
+      const resolved = await call;
+      if (resolved.unauthorized === true || authenticated.signal.aborted) return unauthorized();
+      return rpc(answer(resolved));
+    }
+    // For idempotent calls over SSE (including signed bridge coalescing), do not
+    // commit HTTP 200 SSE headers until authorization and coalescing resolve so
+    // a grant revoked in flight returns HTTP 401 unauthorized instead of 200 SSE.
+    if (deferSseHeaders) {
+      const gate = await Promise.race([
+        call.then((resolved) => ({ kind: "done" as const, resolved })),
+        readyToStream.promise.then(() => ({ kind: "stream" as const })),
+      ]);
+      if (gate.kind === "done") {
+        if (gate.resolved.unauthorized === true || authenticated.signal.aborted) {
+          return unauthorized();
+        }
+        return new Response(`event: message\ndata: ${JSON.stringify(answer(gate.resolved))}\n\n`, {
+          status: 200,
+          headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
+        });
+      }
+      if (authenticated.signal.aborted) return unauthorized();
     }
     // A waiting call can outlast the server's idle limit, so the answer comes
     // as one server-sent event after comment frames that keep the line open.
     const encoder = new TextEncoder();
     let closed = false;
     let keepalive: ReturnType<typeof setInterval> | undefined;
+    let onRevoked: (() => void) | undefined;
     const stopKeepalive = () => {
       if (keepalive !== undefined) {
         clearInterval(keepalive);
         keepalive = undefined;
       }
     };
+    const cleanup = () => {
+      stopKeepalive();
+      if (onRevoked !== undefined) {
+        authenticated.signal.removeEventListener("abort", onRevoked);
+        onRevoked = undefined;
+      }
+    };
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
+        const finish = (payload: JsonObject) => {
+          cleanup();
+          if (closed) return;
+          closed = true;
+          try {
+            controller.enqueue(
+              encoder.encode(`event: message\ndata: ${JSON.stringify(payload)}\n\n`),
+            );
+            controller.close();
+          } catch {
+            // The client disconnected before the final frame was written.
+          }
+        };
+        onRevoked = () => {
+          finish(failure(id, -32001, "unauthorized"));
+        };
+        if (authenticated.signal.aborted) {
+          onRevoked();
+          return;
+        }
+        authenticated.signal.addEventListener("abort", onRevoked, { once: true });
         keepalive = setInterval(() => {
           if (closed) {
-            stopKeepalive();
+            cleanup();
             return;
           }
           try {
             controller.enqueue(encoder.encode(": keepalive\n\n"));
           } catch {
             closed = true;
-            stopKeepalive();
+            cleanup();
             streamAbort.abort();
           }
         }, KEEPALIVE_MS);
         keepalive.unref?.();
         void call
           .then((value) => {
-            stopKeepalive();
-            if (closed) return;
-            closed = true;
-            try {
-              controller.enqueue(
-                encoder.encode(`event: message\ndata: ${JSON.stringify(answer(value))}\n\n`),
-              );
-              controller.close();
-            } catch {
-              // The client disconnected before the final frame was written.
-            }
+            finish(
+              value.unauthorized === true || authenticated.signal.aborted
+                ? failure(id, -32001, "unauthorized")
+                : answer(value),
+            );
           })
           .catch(() => {
-            stopKeepalive();
+            cleanup();
             if (closed) return;
             closed = true;
             try {
@@ -302,7 +365,7 @@ export function createAgentAccessListenerRouteHandler(
       },
       cancel() {
         closed = true;
-        stopKeepalive();
+        cleanup();
         streamAbort.abort();
       },
     });

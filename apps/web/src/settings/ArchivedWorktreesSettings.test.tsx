@@ -2,13 +2,13 @@ import type {
   ArchivedWorktree,
   RemoveArchivedWorktreeResult,
 } from "@octant/contracts/archived-worktrees";
-import { decodeCodeThreadId, decodeProjectId } from "@octant/contracts";
+import { decodeThreadId, decodeProjectId } from "@octant/contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ArchivedWorktreesSettings } from "./ArchivedWorktreesSettings";
 
-const threadId = decodeCodeThreadId("77000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("77000000-0000-4000-8000-000000000001");
 const projectId = decodeProjectId("77000000-0000-4000-8000-000000000002");
 const worktree: ArchivedWorktree = {
   threadId,

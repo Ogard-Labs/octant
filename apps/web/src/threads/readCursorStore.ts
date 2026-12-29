@@ -1,8 +1,9 @@
+import { readThreadPreference } from "./threadPreferenceMigration";
 import type { ReadCursorSync } from "./threadReadSync";
 
 /**
- * Per-thread record of activity the user has seen. It is shared by Chat, Work
- * and Code: unread has the same product meaning in every surface.
+ * Per-thread record of activity the user has seen. Every binding shares the
+ * same rules for unread activity.
  *
  * Journal positions are each host's own, so the record is kept per host. A host
  * also has a baseline, where its threads stood when this client first saw it:
@@ -78,7 +79,7 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 function readRaw(storage: Pick<Storage, "getItem"> | undefined, storageKey: string): string | null {
   if (storage === undefined) return null;
   try {
-    return storage.getItem(storageKey);
+    return readThreadPreference(storage, storageKey);
   } catch {
     return null;
   }
@@ -295,7 +296,7 @@ export function createReadCursorStore<ThreadId>(options: {
       // Skip re-parsing the persisted map when storage still holds the exact
       // payload we last wrote or restored, while still merging any external
       // write that landed before its async `storage` event reached this window.
-      const latestRaw = storage.getItem(options.storageKey);
+      const latestRaw = readThreadPreference(storage, options.storageKey);
       const latest = latestRaw === persistedRaw ? persistedRecord : parseRecord(latestRaw, hostId);
       let persisted = latest.state;
       for (const change of pending) persisted = applyChange(persisted, change);
@@ -420,20 +421,30 @@ export function createReadCursorStore<ThreadId>(options: {
       lastSequence > readThrough(state.baseline, state.cursors, String(threadId)),
     mark: (threadId, sequence) => {
       const key = String(threadId);
-      record({ kind: "mark", key, sequence }, true);
+      const moved = record({ kind: "mark", key, sequence }, true);
       // Opening a thread posts its read even when this window already had it,
       // so a Mark unread another window put on the host is cleared.
       if (synced(key)) {
+        const clearingHostMark = options.sync !== undefined && !announcedToHost.has(key);
         announcedToHost.add(key);
         options.sync?.moved(key, sequence);
+        if (!moved && clearingHostMark) {
+          state = { ...state, cursors: new Map(state.cursors) };
+          announce();
+        }
       }
     },
     markDeferred: (threadId, sequence) => {
       const key = String(threadId);
       const moved = record({ kind: "mark", key, sequence }, false);
       if ((moved || !announcedToHost.has(key)) && synced(key)) {
+        const clearingHostMark = options.sync !== undefined && !announcedToHost.has(key);
         announcedToHost.add(key);
         options.sync?.moved(key, sequence);
+        if (!moved && clearingHostMark) {
+          state = { ...state, cursors: new Map(state.cursors) };
+          scheduleFlush();
+        }
       }
     },
     // Unlike a stream update, explicitly marking unread promises restart

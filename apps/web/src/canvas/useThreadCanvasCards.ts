@@ -3,14 +3,14 @@ import type {
   CanvasOriginThreadId,
   CanvasThreadReferenceCard,
 } from "@octant/contracts/canvas-cards";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useEffect, useRef, useState } from "react";
 import { watchThreadCanvasCards } from "./watchThreadCanvasCards";
 
 export interface ThreadCanvasCardsInput {
   readonly client: CanvasClient | undefined;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** Undefined while the thread is still loading; nothing is read until it is known. */
   readonly threadId: CanvasOriginThreadId | undefined;
   readonly projectId: ProjectId | null;

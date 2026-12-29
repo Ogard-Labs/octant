@@ -1,4 +1,6 @@
-import { createElement } from "react";
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
@@ -15,7 +17,45 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/tokens")),
 }));
 
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
 describe("mobile privacy settings", () => {
+  it.each(["applied", "unavailable"] as const)(
+    "explains the device response (%s) without promising protection if applying fails",
+    async (response) => {
+      const element = document.createElement("div");
+      const root = createRoot(element);
+      const screenshotPrivacy = createSecureWindowScreenshotPrivacyPort(
+        { setSecureWindow: async () => response, keyStorageProtection: async () => "unknown" },
+        "app-switcher-and-recording",
+      );
+      await act(async () =>
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(PrivacySecurityPanel, {
+              hostHealth: "ready",
+              integrity: createUnavailableDeviceIntegrityPort(),
+              keyStorage: createUnavailableKeyStorageProtectionPort(),
+              screenshotPrivacy,
+            }),
+          }),
+        ),
+      );
+      const find = (id: string) =>
+        element.querySelector<HTMLElement>(`[data-testid="mobile-screenshot-${id}"]`);
+      await act(async () => find("hide-recents")?.click());
+      expect(find("native-apply")?.textContent).toBe(
+        response === "applied"
+          ? "Screenshot setting applied."
+          : "This device couldn’t apply the screenshot setting.",
+      );
+      expect(find("coverage") !== null).toBe(response === "applied");
+      expect(element.textContent).not.toContain("Native apply");
+      act(() => root.unmount());
+    },
+  );
+
   it("explains unavailable capture protection before offering a privacy preference", () => {
     const markup = renderToStaticMarkup(
       createElement(ThemeProvider, {

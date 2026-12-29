@@ -57,7 +57,7 @@ export class ClaudeResumeIdentityJournal {
       .prepare(
         `SELECT payload_json
          FROM event_journal
-         WHERE aggregate_type = ? AND aggregate_version > 0 AND event_name = ? AND event_version = 1
+         WHERE stream = ? AND aggregate_version > 0 AND event_name = ? AND event_version = 1
            AND json_extract(payload_json, '$.providerInstanceId') = ?
            AND json_extract(payload_json, '$.sdkSessionId') = ?
          ORDER BY global_sequence DESC
@@ -97,7 +97,7 @@ export class ClaudeResumeIdentityJournal {
       .prepare(
         `SELECT payload_json
          FROM event_journal
-         WHERE aggregate_type = ? AND aggregate_version > 0 AND event_name = ? AND event_version = 1
+         WHERE stream = ? AND aggregate_version > 0 AND event_name = ? AND event_version = 1
            AND json_extract(payload_json, '$.providerInstanceId') = ?
          ORDER BY global_sequence ASC`,
       )
@@ -125,7 +125,7 @@ export class ClaudeResumeIdentityJournal {
       .prepare(
         `SELECT aggregate_version
          FROM aggregate_heads
-         WHERE aggregate_type = ? AND aggregate_id = ?`,
+         WHERE stream = ? AND aggregate_id = ?`,
       )
       .get(AGGREGATE_TYPE, aggregateId) as { readonly aggregate_version: number } | undefined;
     this.#persistence.journal.append({

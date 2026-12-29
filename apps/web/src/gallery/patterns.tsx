@@ -89,7 +89,7 @@ function SettingsGroup() {
             atDefault={waiting === 8}
             defaultValue="8"
             description="How many wake-ups an agent may have waiting in one thread."
-            label="Wake-ups waiting per thread"
+            label="Wake-ups an agent may set in one thread"
             more={
               <p>
                 Missed wake-ups count. A recurring wake-up may come due as often as every minute.
@@ -99,7 +99,7 @@ function SettingsGroup() {
             settingId="gallery-wakeups"
           >
             <OctantNumberStepper
-              label="Wake-ups waiting per thread"
+              label="Wake-ups an agent may set in one thread"
               max={64}
               min={1}
               onChange={setWaiting}
@@ -121,21 +121,9 @@ const PAGE_TABLE_NOW = Date.parse("2026-12-01T12:00:00.000Z");
  */
 function PageTable() {
   const rows = [
-    ["Summarize the design", "Design chat · Chat · Atlas", "Atlas", "running", 20],
-    [
-      "Compare the two pricing pages",
-      "Pricing review · Chat · Storefront",
-      "Storefront",
-      "completed",
-      60,
-    ],
-    [
-      "List the open accessibility issues",
-      "Release checklist · Code · Octant",
-      "Octant",
-      "failed",
-      1080,
-    ],
+    ["Summarize the design", "Design · Atlas", "Atlas", "running", 20],
+    ["Compare the two pricing pages", "Pricing review · Storefront", "Storefront", "completed", 60],
+    ["List the open accessibility issues", "Release checklist · Octant", "Octant", "failed", 1080],
   ] as const;
   return (
     <div className="gallery-page-table">

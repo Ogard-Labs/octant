@@ -5,7 +5,8 @@ import { useAppearance } from "../appearance/AppearanceContext";
 import { READING_SPEEDS } from "../appearance/AppearanceStore";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { ListRow, ListSection } from "../ui/NativeChrome";
-import { t, tShared } from "../language/translate";
+import { t } from "../language/translate";
+import { voiceProblem, voiceSource } from "../voice/voiceSource";
 
 interface VoiceComputer {
   readonly hostId: string;
@@ -23,10 +24,11 @@ export function voiceStateWords(status: SpeechCapabilityStatus | undefined): {
   readonly value: string;
   readonly detail?: string;
 } {
-  if (status === undefined) return { value: t("Not connected") };
-  if (status.status === "ready") return { value: t("Ready") };
-  if (status.status === "unconfigured") return { value: t("Not set up") };
-  return { value: t("Not available"), detail: status.reason };
+  if (status === undefined) return { value: t("Not connected"), detail: voiceProblem(status) };
+  if (status.status === "ready") return { value: t("Ready"), detail: voiceSource(status) };
+  if (status.status === "unconfigured")
+    return { value: t("Not set up"), detail: voiceProblem(status) };
+  return { value: t("Not available"), detail: voiceProblem(status) };
 }
 
 /** Which computers turn speech into text or read a reply aloud for this phone. */
@@ -44,7 +46,8 @@ export function VoiceSettings(props: {
         : { detail: undefined, value: t("Checking…") };
       return (
         <ListRow
-          detail={tShared(detail)}
+          detail={detail}
+          detailLines={3}
           key={hostId}
           label={label}
           last={index === props.computers.length - 1}
@@ -65,7 +68,9 @@ export function VoiceSettings(props: {
       </ListSection>
       <ListSection
         title={t("Read aloud")}
-        footer={t("Listen to a reply with Read aloud under it. The computer’s own voice speaks.")}
+        footer={t(
+          "Read aloud uses the voice set on the thread’s computer. It requires Full access.",
+        )}
       >
         {rows("synthesis")}
       </ListSection>
@@ -93,6 +98,7 @@ function useVoiceStatuses(computers: ReadonlyArray<VoiceComputer>, refreshKey: s
   );
   useEffect(() => {
     const controller = new AbortController();
+    setStatuses(new Map());
     for (const { hostId, transport } of computers) {
       const asked =
         transport === undefined

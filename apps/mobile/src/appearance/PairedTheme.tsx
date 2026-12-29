@@ -56,7 +56,7 @@ export function PairedTheme(props: { readonly children: ReactNode }) {
         : t("Default palette")
     : transport && !error && value === undefined
       ? t("Connecting…")
-      : t("Using phone colours");
+      : t("Using device colours");
 
   return (
     <Source.Provider value={{ hosts, status }}>
@@ -81,10 +81,10 @@ export function ThemeSourceSection() {
       setFailed(true);
     }
   };
-  const phone = t("This phone");
+  const device = t("This device");
   const selected = source
     ? (hosts.find((host) => pairing(host) === source)?.label ?? t("Unavailable"))
-    : phone;
+    : device;
   return (
     <ListSection
       title={t("Colours")}
@@ -92,7 +92,7 @@ export function ThemeSourceSection() {
         failed
           ? t("Couldn’t save the colour source. Try again.")
           : t(
-              "Follow a computer’s palette and accent. Light and dark mode, materials and wallpaper stay on this phone.",
+              "Follow a computer’s palette and accent. Light and dark mode, materials and wallpaper stay on this device.",
             )
       }
     >
@@ -107,7 +107,7 @@ export function ThemeSourceSection() {
       />
       {expanded
         ? [
-            { label: phone, id: undefined },
+            { label: device, id: undefined },
             ...hosts.map((host) => ({ label: host.label, id: pairing(host) })),
           ].map((option, index) => (
             <ListRow

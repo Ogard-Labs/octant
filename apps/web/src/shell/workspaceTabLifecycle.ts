@@ -1,5 +1,5 @@
-import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { decodeThreadId, type ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId } from "@octant/contracts/projects";
 import type {
   PaneId,
@@ -7,7 +7,7 @@ import type {
   WorkspacePane,
   WorkspaceTab,
 } from "@octant/contracts/shell";
-import { workspaceWelcomeSurface } from "@octant/domain/shell-policy";
+import { workspaceWelcomeTitle } from "@octant/domain/shell-policy";
 
 export function activeSurfaceTitle(
   layout: WorkspaceLayoutNode,
@@ -39,37 +39,26 @@ export function workspaceSurfaceTitle(
   if (surface.kind === "code-terminal") {
     return runningPrograms?.get(String(surface.id)) ?? surface.title;
   }
-  if (
-    (surface.kind === "chat-thread" ||
-      surface.kind === "work-thread" ||
-      surface.kind === "code-overview") &&
-    !("hostId" in surface && surface.hostId !== undefined)
-  ) {
+  if (surface.kind === "thread" && !("hostId" in surface && surface.hostId !== undefined)) {
     return liveThreadTitles?.get(String(surface.threadId)) ?? surface.title;
   }
-  // Old layouts keep their original titles on disk. Only replace built-in
-  // welcome names, leaving named panes and actual thread titles alone.
-  if (
-    surface.kind === "welcome" &&
-    (surface.title === workspaceWelcomeSurface(surface.mode, surface.id).title ||
-      (surface.mode === "code" && surface.title === "Welcome to Code"))
-  ) {
-    return "New thread";
-  }
+  if (surface.kind === "welcome") return workspaceWelcomeTitle(surface.mode, surface.title);
   return surface.title;
 }
 
-export function activeChatThreadTabId(
+export function activeFolderlessThreadTabId(
   layout: WorkspaceLayoutNode,
   activePaneId: PaneId,
-): ChatThreadId | undefined {
+): ThreadId | undefined {
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
-  if (surface?.kind === "agent-run" && surface.mode === "chat") {
+  if (surface?.kind === "agent-run" && surface.mode === THREAD_ROUTE.text) {
     // A subagent's pane belongs to the thread that started it, so the dock
     // and its tools stay on that thread while the subagent is in front.
-    return decodeChatThreadId(String(surface.parentThreadId));
+    return decodeThreadId(String(surface.parentThreadId));
   }
-  return surface?.kind === "chat-thread" ? surface.threadId : undefined;
+  return surface?.kind === "thread" && surface.mode === THREAD_ROUTE.text
+    ? surface.threadId
+    : undefined;
 }
 
 export function activeDraftProjectId(
@@ -91,42 +80,42 @@ export function activeDraftTabKey(
 }
 
 /**
- * The local Code thread the active pane is showing. When the active pane shows
+ * The local checkout thread the active pane is showing. When the active pane shows
  * a utility surface (Browser, Files, Side Chat, Preview) instead, the Code
  * thread visible in a sibling pane stays active so its transcript is not
  * unloaded just because the user clicked into the other pane.
  */
-export function activeCodeThreadTabId(
+export function activeCheckoutThreadTabId(
   layout: WorkspaceLayoutNode,
   activePaneId: PaneId,
-): CodeThreadId | undefined {
+): ThreadId | undefined {
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
-  const focused = localCodeThreadTabId(surface);
+  const focused = localCheckoutThreadTabId(surface);
   if (focused !== undefined) return focused;
-  if (surface?.kind === "agent-run" && surface.mode === "code") {
-    // The subagent's own parent, not whichever Code thread is first in view.
-    return decodeCodeThreadId(String(surface.parentThreadId));
+  if (surface?.kind === "agent-run" && surface.mode === THREAD_ROUTE.checkout) {
+    // The subagent's own parent, not whichever checkout thread is first in view.
+    return decodeThreadId(String(surface.parentThreadId));
   }
   switch (surface?.kind) {
     case "browser":
     case "files":
     case "side-chat":
     case "preview":
-      return visibleLocalCodeThreadTabId(layout);
+      return visibleLocalCheckoutThreadTabId(layout);
     default:
       return undefined;
   }
 }
 
 /**
- * Every local Code thread this window has open, in any pane of the Code tree.
+ * Every local checkout thread this window has open, in any pane of the Code tree.
  *
  * Keyed on the thread, not the surface: a thread's overview, terminal,
  * and workbench are several views of one conversation, and giving each its own
  * controller would open the same thread's stream several times over.
  */
-export function openLocalCodeThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<CodeThreadId> {
-  const open: CodeThreadId[] = [];
+export function openLocalCheckoutThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<ThreadId> {
+  const open: ThreadId[] = [];
   collect(layout);
   return open;
 
@@ -143,10 +132,10 @@ export function openLocalCodeThreadIds(layout: WorkspaceLayoutNode): ReadonlyArr
   }
 }
 
-function openCodeTabThreadId(surface: WorkspaceTab): CodeThreadId | undefined {
-  const local = localCodeThreadTabId(surface);
+function openCodeTabThreadId(surface: WorkspaceTab): ThreadId | undefined {
+  const local = localCheckoutThreadTabId(surface);
   if (local !== undefined) return local;
-  // An Apple workbench surface is bound to a Code thread like the others. The
+  // An Apple workbench surface is bound to a checkout thread like the others. The
   // active-thread lookup leaves it out because focus resting there does not
   // make it the thread in view; it still needs that thread's own controller.
   if (surface.kind !== "apple-workbench") return undefined;
@@ -154,11 +143,12 @@ function openCodeTabThreadId(surface: WorkspaceTab): CodeThreadId | undefined {
   return surface.threadId;
 }
 
-function localCodeThreadTabId(surface: WorkspaceTab | undefined): CodeThreadId | undefined {
+function localCheckoutThreadTabId(surface: WorkspaceTab | undefined): ThreadId | undefined {
   if (surface !== undefined && "hostId" in surface && surface.hostId !== undefined)
     return undefined;
   switch (surface?.kind) {
-    case "code-overview":
+    case "thread":
+      return surface.mode === THREAD_ROUTE.checkout ? surface.threadId : undefined;
     case "code-file":
     case "code-terminal":
     case "code-test":
@@ -171,22 +161,26 @@ function localCodeThreadTabId(surface: WorkspaceTab | undefined): CodeThreadId |
   }
 }
 
-function visibleLocalCodeThreadTabId(layout: WorkspaceLayoutNode): CodeThreadId | undefined {
+function visibleLocalCheckoutThreadTabId(layout: WorkspaceLayoutNode): ThreadId | undefined {
   if (layout.kind === "pane") {
-    return localCodeThreadTabId(layout.surface);
+    return localCheckoutThreadTabId(layout.surface);
   }
-  return visibleLocalCodeThreadTabId(layout.first) ?? visibleLocalCodeThreadTabId(layout.second);
+  return (
+    visibleLocalCheckoutThreadTabId(layout.first) ?? visibleLocalCheckoutThreadTabId(layout.second)
+  );
 }
 
-export function activeWorkThreadTabId(
+export function activeFolderThreadTabId(
   layout: WorkspaceLayoutNode,
   activePaneId: PaneId,
 ): string | undefined {
   const surface = findWorkspacePane(layout, activePaneId)?.surface;
-  if (surface?.kind === "agent-run" && surface.mode === "work") {
+  if (surface?.kind === "agent-run" && surface.mode === THREAD_ROUTE.folder) {
     return String(surface.parentThreadId);
   }
-  return surface?.kind === "work-thread" && surface.hostId === undefined
+  return surface?.kind === "thread" &&
+    surface.mode === THREAD_ROUTE.folder &&
+    surface.hostId === undefined
     ? String(surface.threadId)
     : undefined;
 }
@@ -227,10 +221,7 @@ export function openThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<string
  * say what happened to it.
  */
 export function openConversationIds(layout: WorkspaceLayoutNode): ReadonlyArray<string> {
-  return threadIdsIn(
-    layout,
-    ({ kind }) => kind === "chat-thread" || kind === "work-thread" || kind === "code-overview",
-  );
+  return threadIdsIn(layout, ({ kind }) => kind === "thread");
 }
 
 function threadIdsIn(

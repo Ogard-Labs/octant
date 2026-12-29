@@ -28,8 +28,8 @@ describe("buildChildRunStatusSummary", () => {
     const summary = buildChildRunStatusSummary([]);
 
     expect(summary.state).toBe("none");
-    expect(summary.label).toBe("No child runs · Idle");
-    expect(summary.detail).toBe("This thread has no outstanding child runs.");
+    expect(summary.label).toBe("No agents · Idle");
+    expect(summary.detail).toBe("No agents are at work in this thread.");
     expect(summary.stoppableRunIds).toEqual([]);
     expect(summary.confirmationRequired).toBe(false);
   });
@@ -43,7 +43,7 @@ describe("buildChildRunStatusSummary", () => {
 
     expect(summary.state).toBe("working");
     expect(summary.working).toBe(3);
-    expect(summary.label).toBe("3 child runs · Working");
+    expect(summary.label).toBe("3 agents · Working");
     expect(summary.detail).toBe("3 working on this thread.");
     expect(summary.currentTask).toBe("task a");
     expect(summary.currentRole).toBe("worker");
@@ -53,7 +53,7 @@ describe("buildChildRunStatusSummary", () => {
     const summary = buildChildRunStatusSummary([entry("a", "running"), entry("b", "waiting")]);
 
     expect(summary.state).toBe("waiting");
-    expect(summary.label).toBe("2 child runs · Waiting");
+    expect(summary.label).toBe("2 agents · Waiting");
     expect(summary.detail).toBe("1 working, 1 waiting on this thread.");
     expect(summary.currentTask).toBe("task b");
   });
@@ -67,7 +67,7 @@ describe("buildChildRunStatusSummary", () => {
 
     expect(summary.state).toBe("blocked");
     expect(summary.blocked).toBe(1);
-    expect(summary.label).toBe("3 child runs · Blocked");
+    expect(summary.label).toBe("3 agents · Blocked");
   });
 
   it("counts unacknowledged terminal results as outstanding", () => {
@@ -106,14 +106,14 @@ describe("buildChildRunStatusSummary", () => {
 
     expect(summary.stoppableRunIds).toEqual(["a"]);
     expect(summary.confirmationRequired).toBe(false);
-    expect(summary.label).toBe("1 child run · Working");
+    expect(summary.label).toBe("1 agent · Working");
   });
 
   it("says results need acknowledgement when nothing is live", () => {
     const summary = buildChildRunStatusSummary([entry("a", "completed", { required: true })]);
 
     expect(summary.state).toBe("none");
-    expect(summary.detail).toBe("1 finished child run needs acknowledgement.");
+    expect(summary.detail).toBe("1 finished agent needs acknowledgement.");
   });
 
   it("does not count an acknowledged blocked run as blocked", () => {
@@ -131,6 +131,6 @@ describe("buildChildRunStatusSummary", () => {
     expect(summary.blocked).toBe(0);
     expect(summary.outstanding).toBe(0);
     expect(summary.state).toBe("none");
-    expect(summary.label).toBe("No child runs · Idle");
+    expect(summary.label).toBe("No agents · Idle");
   });
 });

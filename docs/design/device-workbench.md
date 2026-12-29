@@ -885,7 +885,7 @@ package; the staged bytes are the host's platform package at that version.
 Its wrapper lifecycle script is never run. The CLI reference version in the
 release list does not count as an installed copy. Update stages the platform
 binary into the managed location on demand.
-Settings › Providers shows the installed and available versions, an Update
+Settings › Providers & Models shows the installed and available versions, an Update
 action, and the reason when a check or activation fails. A release that fails
 verification or does not start keeps the previous managed copy. Update never
 replaces a binary outside that managed location. Choosing Octant's copy
@@ -1101,16 +1101,16 @@ on a Mac.
   `apps/desktop/src/simulatorDeviceHelper.test.ts`, and
   `apps/desktop/src/simulatorDeviceBroker.test.ts`, the bounds and policy by
   `packages/domain/src/appleToolchainPolicy.test.ts`, and posture and parsing by
-  `apps/server/src/code/codeAppManagedTools.test.ts`.
+  `apps/server/src/checkout/codeAppManagedTools.test.ts`.
 - Agent claims, handoff, idle expiry, child cleanup and stale input have
   fake-backend coverage in `apps/server/src/deviceOwnership.test.ts`,
-  `apps/server/src/code/codeAppManagedTools.test.ts` and
+  `apps/server/src/checkout/codeAppManagedTools.test.ts` and
   `apps/server/src/agentRun/agentRunChildDevices.test.ts`. On a live device,
   check refusal from a second thread, pane input from a person, a fresh read
   before typing and reuse following shutdown.
 - When a device action asks is decided in
   `packages/domain/src/appleToolchainPolicy.test.ts` and driven through a turn
-  in `apps/server/src/code/codeOperationRuntime.test.ts`; who counts as the
+  in `apps/server/src/checkout/codeOperationRuntime.test.ts`; who counts as the
   person is in `apps/server/src/wiring/authority.test.ts`.
 - Holds, pinches, folds and pasted text are covered by
   `apps/desktop/src/managedSimulatorHelpers.test.ts`,
@@ -1249,8 +1249,15 @@ Full access runs it, and below Full access each command the agent types into
 it (`run` or `write`) asks the person in the thread with the command shown
 first; an approval for a command that starts the terminal also mints the
 host's one-use approval for that start. Reading and stopping it ask nothing.
-A host that cannot ask refuses it below Full access. The ask shows the whole
-command; one too long to show whole (over 8,192 characters) is refused. `run`
+A host that cannot ask refuses it below Full access. The ask shows all the agent
+would type. Only the one Return that sends it is left out; any other key stands
+in its place by name ("rm -rf bui[Tab]", "y[Return][Return]"), since it can
+change what runs or answer the next question, and so does a space at either end
+("my-app[Return][Space]"). A Return between two lines breaks them. Input that
+types no text is named by its keys ("Press Return", "Press Ctrl-L"), and what
+nobody could see is written out. A blank command, and one too long to show whole
+(over 8,192 characters, or about 2,000 in a Code thread), are refused unasked
+(2026-12-29). `run`
 waits up to 30 seconds for its command to finish; one still running then,
 such as a dev server started in the foreground, is left running, and `run`
 returns its output so far with `commandCompleted: false`, in Code, Work and a

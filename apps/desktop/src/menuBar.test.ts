@@ -88,7 +88,7 @@ describe("macOS menu-bar host controls", () => {
       identities: ["Sam"],
     });
     expect(items.find((item) => item.id === "thread")).toMatchObject({
-      label: "Review •••• — Work · •••• ••••",
+      label: "Review •••• · •••• ••••",
       thread: { threadId: row.threadId, mode: "work", offerWindowId: row.offerWindowId },
     });
     expect(JSON.stringify(items)).not.toMatch(/Sam|example|aaaaaa|bbbbbb/);
@@ -188,7 +188,7 @@ describe("macOS menu-bar host controls", () => {
     const items = buildMenuBarItems(snapshot, fleet.threads());
     expect(items.map((item) => item.label).filter(Boolean)).toEqual([
       "Needs you · 1",
-      "Review plan — Work · Reports",
+      "Review plan · Reports",
       "Open Inbox",
       "Bots",
       "Navigator",
@@ -196,9 +196,9 @@ describe("macOS menu-bar host controls", () => {
       "New thread…",
       "Search threads…",
       "Working · 1",
-      "Draft notes — Work · Reports",
+      "Draft notes · Reports",
       "Finished since you looked · 1",
-      "Fix startup — Code · Reports",
+      "Fix startup · Reports",
       "Local host",
       "Quit Octant",
     ]);
@@ -258,7 +258,7 @@ describe("macOS menu-bar host controls", () => {
       (item) => item.thread?.threadId === "t",
     );
     expect(row).toMatchObject({
-      label: "claude in a pane — Code · Reports · seen in terminal",
+      label: "claude in a pane · Reports · seen in terminal",
       toolTip: "Looks busy in a terminal pane · Octant does not notify for it",
     });
     expect(menuBarIndicator(snapshot, fleet.threads()).title).toBe("1");
@@ -336,16 +336,12 @@ describe("macOS menu-bar host controls", () => {
         .filter((row) => row.thread)
         .map((row) => row.label);
     expect(labels()).toEqual([
-      "Publish — Work · Reports · Permission · 8m",
-      "Question — Work · Reports · Input",
-      "Draft — Code · Reports · 8m",
+      "Publish · Reports · Permission · 8m",
+      "Question · Reports · Input",
+      "Draft · Reports · 8m",
     ]);
     fleet.observe(activity([]));
-    expect(labels()).toEqual([
-      "Publish — Work · Reports",
-      "Question — Work · Reports",
-      "Draft — Code · Reports",
-    ]);
+    expect(labels()).toEqual(["Publish · Reports", "Question · Reports", "Draft · Reports"]);
   });
 
   it("keeps Inbox within reach even when waiting rows overflow the menu", () => {
@@ -452,9 +448,13 @@ describe("macOS menu-bar host controls", () => {
         .find((item) => item.id === "local-host")
         ?.submenu?.find((item) => item.id === "status")?.label;
 
-    expect(status(needsSetup)).toBe("Status: A provider needs setup (Settings › Providers)");
+    // The menu opens the page itself, and a native menu would swallow the "&".
+    expect(status(needsSetup)).toBe("Status: A provider needs setup");
+    expect(buildMenuBarItems(needsSetup).find((item) => item.id === "providers")?.enabled).toBe(
+      true,
+    );
     expect(formatRedactedHostDiagnostics(needsSetup)).toContain(
-      "Attention needed: A provider needs setup (Settings › Providers)",
+      "Attention needed: A provider needs setup (Settings › Providers & Models)",
     );
     expect(status({ ...needsSetup, attentionReason: "provider-stopped" })).toBe(
       "Status: A provider stopped during a task",

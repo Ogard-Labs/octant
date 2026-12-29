@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ChatAttempt, WorkTurnState } from "@octant/contracts";
-import type { MobileCodeConversationTurn } from "@octant/client-runtime";
+import type { FolderlessAttempt, FolderTurnState } from "@octant/contracts";
+import type { MobileCheckoutConversationTurn } from "@octant/client-runtime";
 import {
   connectorAppAllowsLoad,
   connectorAppFrame,
@@ -9,10 +9,10 @@ import {
   connectorAppWebViewGrants,
 } from "./connectorApp";
 import {
-  chatAttemptActivity,
-  codeTurnActivity,
+  folderlessAttemptActivity,
+  checkoutTurnActivity,
   turnSubagents,
-  workTurnActivity,
+  folderTurnActivity,
 } from "./turnActivity";
 
 const tool = (toolName: string, state: "running" | "completed" | "failed", summary?: string) => ({
@@ -21,9 +21,9 @@ const tool = (toolName: string, state: "running" | "completed" | "failed", summa
   state,
   ...(summary === undefined ? {} : { summary }),
 });
-const work = (fields: object): WorkTurnState =>
-  ({ status: "running", updatedAt: "2026-11-25T08:00:00.000Z", ...fields }) as WorkTurnState;
-const code = (fields: Partial<MobileCodeConversationTurn>): MobileCodeConversationTurn => ({
+const work = (fields: object): FolderTurnState =>
+  ({ status: "running", updatedAt: "2026-11-25T08:00:00.000Z", ...fields }) as FolderTurnState;
+const code = (fields: Partial<MobileCheckoutConversationTurn>): MobileCheckoutConversationTurn => ({
   operationId: "op",
   status: "completed",
   prompt: "",
@@ -37,8 +37,8 @@ const code = (fields: Partial<MobileCodeConversationTurn>): MobileCodeConversati
 });
 
 describe("what a turn did", () => {
-  it("lists a Work turn's calls, plan and changed files as the host reports them", () => {
-    const activity = workTurnActivity(
+  it("lists a folder turn's calls, plan and changed files as the host reports them", () => {
+    const activity = folderTurnActivity(
       work({
         toolSteps: [tool("Read", "completed", "12 files"), tool("Bash", "running")],
         tasks: [
@@ -62,8 +62,8 @@ describe("what a turn did", () => {
     expect(activity.files).toEqual({ files: [{ path: "notes.md" }], total: 1, truncated: true });
   });
 
-  it("lists a Code turn's calls with what the reviewer decided, and its changed lines", () => {
-    const activity = codeTurnActivity(
+  it("lists a checkout turn's calls with what the reviewer decided, and its changed lines", () => {
+    const activity = checkoutTurnActivity(
       code({
         steps: [
           { kind: "tool", ...tool("Edit", "failed", "No match") },
@@ -101,10 +101,10 @@ describe("what a turn did", () => {
 
   it("does not call a step running once its turn is over", () => {
     const steps = [{ kind: "tool", ...tool("Bash", "running") }] as never;
-    expect(codeTurnActivity(code({ steps, status: "interrupted" }), false).calls[0]?.status).toBe(
-      "unfinished",
-    );
-    expect(codeTurnActivity(code({ steps, status: "incomplete" }), true).calls[0]?.status).toBe(
+    expect(
+      checkoutTurnActivity(code({ steps, status: "interrupted" }), false).calls[0]?.status,
+    ).toBe("unfinished");
+    expect(checkoutTurnActivity(code({ steps, status: "incomplete" }), true).calls[0]?.status).toBe(
       "running",
     );
     const tasks = [
@@ -112,7 +112,7 @@ describe("what a turn did", () => {
       { taskId: "2", state: "pending", summary: "Report" },
     ];
     const plan = (status: string) =>
-      workTurnActivity(work({ status, tasks })).plan.map((task) => `${task.state} ${task.text}`);
+      folderTurnActivity(work({ status, tasks })).plan.map((task) => `${task.state} ${task.text}`);
     expect(plan("running")).toEqual(["running Running the tests", "pending Report"]);
     expect(plan("cancelled")).toEqual(["unfinished Run", "pending Report"]);
   });
@@ -123,7 +123,7 @@ describe("what a turn did", () => {
       { kind: "tool", ...tool("Read", "failed", "File unavailable") },
     ] as never;
     expect(
-      codeTurnActivity(code({ steps, status: "interrupted" }), false).calls.map(
+      checkoutTurnActivity(code({ steps, status: "interrupted" }), false).calls.map(
         (call) => call.status,
       ),
     ).toEqual(["stopped", "failed"]);
@@ -131,7 +131,7 @@ describe("what a turn did", () => {
 
   it("reads a step Shield answered in Work as a review, in Shield's name", () => {
     const shield = { reviewer: "octant-shield", verdict: "deny", reason: "Outside the Project" };
-    const activity = workTurnActivity(
+    const activity = folderTurnActivity(
       work({
         toolSteps: [
           tool("Read", "completed"),
@@ -147,7 +147,7 @@ describe("what a turn did", () => {
   });
 
   it("keeps a Code call's own argument and how long it ran, and each file's repository", () => {
-    const activity = codeTurnActivity(
+    const activity = checkoutTurnActivity(
       code({
         steps: [
           {
@@ -196,13 +196,13 @@ describe("what a turn did", () => {
 
   it("a tool step with a kept app runs on the phone, and waits for Run in Strict", () => {
     const app = { connectorApp: { pageDigest: "a".repeat(64) } };
-    const workActivity = workTurnActivity(
+    const workActivity = folderTurnActivity(
       work({
         toolSteps: [tool("Read", "completed"), { ...tool("forecast", "completed"), ...app }],
       }),
     );
     expect(workActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
-    const codeActivity = codeTurnActivity(
+    const checkoutActivity = checkoutTurnActivity(
       code({
         steps: [
           { kind: "tool", ...tool("forecast", "completed"), ...app },
@@ -215,7 +215,7 @@ describe("what a turn did", () => {
       }),
       false,
     );
-    expect(codeActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
+    expect(checkoutActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
     expect(connectorAppOpening({ strict: false })).toBe("run");
     expect(connectorAppOpening({ strict: true })).toBe("wait");
   });
@@ -317,8 +317,8 @@ describe("what a turn did", () => {
     });
   });
 
-  it("reads a Chat attempt's tool calls, connector apps, reasoning time, and task progress", () => {
-    const activity = chatAttemptActivity({
+  it("reads a folderless attempt's tool calls, connector apps, reasoning time, and task progress", () => {
+    const activity = folderlessAttemptActivity({
       outcome: "streaming",
       toolSteps: [
         tool("search", "completed", "3 results"),
@@ -327,7 +327,7 @@ describe("what a turn did", () => {
       toolStepsTruncated: true,
       reasoningMs: 3_200,
       tasks: [{ taskId: "t1", state: "running", summary: "Check", runningSummary: "Checking…" }],
-    } as unknown as ChatAttempt);
+    } as unknown as FolderlessAttempt);
     expect(activity.calls).toEqual([
       { toolCallId: "search", name: "search", status: "done", summary: "3 results" },
       { toolCallId: "forecast", name: "forecast", status: "running", summary: "" },

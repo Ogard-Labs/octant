@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import {
   LocalServerHealth,
   LocalServerListenerId,
@@ -35,7 +35,7 @@ export type RemoteServerGrantId = typeof RemoteServerGrantId.Type;
 export const RemoteServerGrantSource = Schema.Union([
   Schema.Struct({
     surface: Schema.Literal("local-servers"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     projectId: ProjectId,
     listenerId: LocalServerListenerId,
   }),
@@ -66,7 +66,7 @@ export type RemoteServerGrantRequest = typeof RemoteServerGrantRequest.Type;
  */
 export const RemoteServerGrant = Schema.Struct({
   grantId: RemoteServerGrantId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   port: LocalServerPort,
 });
 export type RemoteServerGrant = typeof RemoteServerGrant.Type;
@@ -156,7 +156,7 @@ export type RemoteServerGrantEventName = (typeof REMOTE_SERVER_GRANT_EVENT_NAMES
 const GrantEventFields = {
   grantId: RemoteServerGrantId,
   deviceId: DeviceId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   port: LocalServerPort,
 } as const;
 

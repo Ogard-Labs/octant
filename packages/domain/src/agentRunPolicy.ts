@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRun,
   AgentRunAuthority,
@@ -387,19 +388,19 @@ export function assertAgentRunSandboxEqualOrNarrower(input: {
   readonly childWorkspace: AgentRun["workspaceReceipt"];
 }): void {
   const workspace = input.childWorkspace;
-  if (workspace.kind === "chat-virtual" || workspace.kind === "work-root") {
+  if (workspace.kind === THREAD_WORKSPACE.text || workspace.kind === THREAD_WORKSPACE.folder) {
     return;
   }
-  if (workspace.kind !== "code-worktree") {
+  if (workspace.kind !== THREAD_WORKSPACE.checkout) {
     reject("invalid-workspace", "Unsupported AgentRun workspace sandbox.");
   }
   if (!workspace.verified) {
-    reject("invalid-workspace", "Code worktree must be verified before execution.");
+    reject("invalid-workspace", "Worktree must be verified before execution.");
   }
   if (workspace.worktreeRoot === workspace.checkoutRoot) {
     reject(
       "invalid-workspace",
-      "Code child sandbox must be an isolated worktree, not the parent checkout.",
+      "The subagent needs an isolated worktree separate from the parent checkout.",
     );
   }
   if (
@@ -408,7 +409,7 @@ export function assertAgentRunSandboxEqualOrNarrower(input: {
     workspace.worktreeRoot.includes("\0") ||
     workspace.checkoutRoot.includes("\0")
   ) {
-    reject("invalid-workspace", "Code child sandbox paths are invalid.");
+    reject("invalid-workspace", "Child sandbox paths are invalid.");
   }
 }
 
@@ -556,18 +557,18 @@ export function validateWorkspaceReceipt(
   if (workspace.mode !== mode) {
     reject("invalid-workspace", "Workspace receipt mode must match routing mode.");
   }
-  if (workspace.kind === "chat-virtual" && mode !== "chat") {
-    reject("invalid-workspace", "Chat virtual workspace is only valid for chat mode.");
+  if (workspace.kind === THREAD_WORKSPACE.text && mode !== THREAD_ROUTE.text) {
+    reject("invalid-workspace", "A virtual workspace requires a thread without a folder.");
   }
-  if (workspace.kind === "work-root" && mode !== "work") {
-    reject("invalid-workspace", "Work root workspace is only valid for work mode.");
+  if (workspace.kind === THREAD_WORKSPACE.folder && mode !== THREAD_ROUTE.folder) {
+    reject("invalid-workspace", "A root workspace requires a folder grant.");
   }
-  if (workspace.kind === "code-worktree") {
-    if (mode !== "code") {
-      reject("invalid-workspace", "Code worktree workspace is only valid for code mode.");
+  if (workspace.kind === THREAD_WORKSPACE.checkout) {
+    if (mode !== THREAD_ROUTE.checkout) {
+      reject("invalid-workspace", "A worktree requires a checkout.");
     }
     if (!workspace.verified) {
-      reject("invalid-workspace", "Code worktree must be verified before execution.");
+      reject("invalid-workspace", "Worktree must be verified before execution.");
     }
     assertAgentRunSandboxEqualOrNarrower({ childWorkspace: workspace });
   }
@@ -867,7 +868,7 @@ export function evaluateAgentRunCommand(
         ) {
           reject(
             "unsupported-transition",
-            "A completed child requires an explicit follow-up message.",
+            "A finished agent needs a follow-up message to continue.",
           );
         }
         if (
@@ -881,7 +882,7 @@ export function evaluateAgentRunCommand(
         }
         const generation = (current.generation ?? 1) + 1;
         if (!Number.isSafeInteger(generation))
-          reject("unsupported-transition", "Child result generation limit reached.");
+          reject("unsupported-transition", "This agent cannot take another follow-up.");
         const {
           result: _result,
           resultDelivery: _delivery,

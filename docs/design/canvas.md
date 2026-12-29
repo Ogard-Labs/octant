@@ -530,8 +530,9 @@ carries a bespoke look when the blocks cannot.
 ### A document's column
 
 A Canvas that sets text is read as a document: its title, its contents list, its
-prose and what is read with it (facts, metrics, lists, charts, code, a decision
-form) stand in one 46rem column centred in the tab. A sheet, a table or a
+prose and what is read with it (facts, metrics, badges, progress, timelines,
+lists, charts, code, references, a decision form) stand in one 46rem column
+centred in the tab, with one left and one right edge. A sheet, a table or a
 comparison matrix is at least as wide as that column and grows out from its
 middle to its own width. A board, a deck, a design or a map takes the whole
 width under it. A Canvas without text, such as a board under its title, starts
@@ -598,7 +599,10 @@ exactly as brands did before looks.
 - **Typed blocks.** A Canvas wearing a look writes its scheme, its ground, and
   every role on its document (`canvasLookProperties`): the `--oct-*` roles,
   the app and control roles a few blocks read, the status tones, the series,
-  the scales, and the faces. Text, callouts, metrics, progress, status, charts, tables,
+  the scales, and the faces. That includes the ink the stylesheets mix faint
+  lines and fills from (`--oct-wash-ink`): a chart's gridlines, a card's edge and
+  a bar's track kept the app's ink before, and vanished on a light look in a dark
+  window (2026-12-28). Text, callouts, metrics, progress, status, charts, tables,
   diagrams, maps, plans, and math therefore draw in the look whatever the
   window's theme, and a formula keeps its math face. The window loads the
   look's faces from the app's own files. A deck's slides in Present, in the
@@ -1216,6 +1220,14 @@ and the envelope, refused every sheet with a cell.
   rows; at rest it is its title and its cells, with no empty row between them. A
   sheet to edit has its actions beside its title and the bar always in view. The block's own menu leads to it with
   **Formula bar and filter**, and where nothing can hover it is always drawn.
+  The actions of a sheet to edit stand in two groups that wrap whole: **Add
+  row** and **Add column**, then **Chart this**, **Summarize** and **Format**
+  for the selected cells, with **Delete row** last and 12px apart. It deletes one
+  row, the active cell's, also while cells in several rows are selected, so it
+  names that row by its number in the sheet ("Delete row 3") (2026-12-29). The
+  actions take the sheet's own ink and size, and only the title is muted
+  (2026-12-29: a delete stood between the two adds, and the row read as small
+  grey words). **Add sheet** after the tabs has the same look.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
   ascending and then descending, and **Filter rows**, a compact field at the
   right of the formula bar's row, keeps the rows any of whose cells holds the
@@ -1949,7 +1961,7 @@ screens — and which marks the flow `layout: "manual"` with the screen's
 `x`, `y`, `positioned`. The route is host-window only; a paired browser reads
 the board but does not move screens. Comments anchor to a flow's screens and
 edges through the existing node and edge anchors, so a comment on a screen
-stays on it through a revision and reads as no longer on the canvas when the
+stays on it through a revision and reads as no longer on the artifact when the
 screen is gone. A flow may also carry up to twelve numbered `annotations`
 (Canvas schema version 26, share version 15) pinned to its screens, drawn as
 callouts on the board nodes and listed with the screen's label under the
@@ -3414,7 +3426,7 @@ stays on its row through the reader's sort, filter, and grouping (all view
 state, never journaled; a table stores no default grouping) and through a revision
 that inserts, removes, or edits rows. A row without an id cannot be anchored
 and the renderer offers it no marker. A comment whose row is gone from the
-version on screen is shown as no longer on the canvas and is never dropped; the
+version on screen is shown as no longer on the artifact and is never dropped; the
 comment service does not check anchors against a version, because comments
 belong to the Canvas rather than one version. A comparison matrix does not use
 the table row model; its criteria already anchor through node ids. Shared
@@ -3434,14 +3446,28 @@ narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
 over it as a sheet, and the board keeps its size and can be panned out from
 under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
 words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
-segmented control, and its groups (the filter, the list or its empty line, the
-comment box) stand 12px apart.
+segmented control, and its groups (the filter, the list or its empty line, what
+is held back, the comment box) stand 12px apart. Opened on one part, the drawer
+has no line of its own naming that part, since each comment does, and so does the
+line in place of an empty list, which the name ends ("No open comments on Board ·
+Report.", "No comments yet on We ship on Friday.") (2026-12-29). The box alone
+would not do: a person can choose another part under **On**, and the list stays
+on the part the drawer was opened on. Under the list one line says how many
+comments the filter finds on other parts ("3 comments on other parts") with
+**Show all**, and is absent when there are none. When the part has left the
+artifact the line says "The part you opened is no longer on the artifact."
+instead and always offers **Show all**; the comment box waits for it, unless the
+person had already chosen another part.
 
 A thread is a short conversation on a card of its own (the surface fill, a 12px
 corner and 12px of padding, no outline or edge line). Its first line says what
 it is on and where it stands, in the meta ink of the interface face; a text is
 named by its opening words, since a document has many texts and "Rich text" said
-nothing about which. Each
+nothing about which. Parts that would read the same are counted in the order
+they stand on the artifact ("Table", "Table (2)"), so the list, the comment box,
+the marker beside each block and what the agent is told, beside the id, all name
+the same one (2026-12-29). The count is read off the version on screen and no
+comment stores it, so it changes when a part before it comes or goes. Each
 message follows under its writer: a round 24px mark (a person or the agent), the
 name in the medium weight, and when it was written (its age, the whole date in
 its title), then the words. Resolve and Delete are a tick and a bin at the end
@@ -3533,9 +3559,23 @@ mark is not a part, since its area or line is drawn over one block. The
 anchor's `blockId` is its first part's, so anything that places a comment by
 its block places this one where its first part is. In the comment box's first
 line, after the **On** picker, each further part is a chip with **Remove**, and
-**Add a part** adds one at a time; the picked anchor stays the first part, and a drawn mark
-waiting for its comment offers no further parts. The thread reads every part
-it names ("Revenue, Board · Report, and a part no longer on the canvas"),
+**Add a part** adds one at a time; the picked anchor stays the first part, and a
+drawn mark waiting for its comment offers no further parts. Until a comment is
+begun or a part picked, **On** offers the artifact's first part, and offers it
+anew once a comment begun on an offered part is sent. A part the person picked or
+opened the drawer on stays past a sent comment, until they pick another or, with
+nothing written, open the drawer on no part. What a begun comment is on
+changes only by the person's own hand: when the part under **On** leaves the
+artifact, the picker reads "Choose a part" and **Comment** waits for a choice,
+with the words and the further parts kept, and the same part is chosen again
+should it come back (2026-12-29). Beside a further
+part the control reads **Add**, so two short names and it share one line. No
+name is cut, since two parts may differ only in their last words: the line wraps
+before a name does, and a name longer than the line wraps too, so a person always
+sees what the comment will be on. The names in the list, and the words of a
+comment, wrap inside the drawer too, also where they are one long word
+(2026-12-29). The thread reads every part
+it names ("Revenue, Board · Report, and a part no longer on the artifact"),
 counts once on each block it names in the margin, and is listed when the
 drawer is opened on any of its parts. Send to agent names each part as it
 would alone and asks for those to change together, and the turn points at
@@ -3661,7 +3701,13 @@ without colour. **Accept all** and **Reject all** decide every change at once,
 and a decision can be changed until the last one is made: a decided change
 says so in its colour, and the answer it was given stands washed in that colour
 behind a check while the other steps back to a plain word, so the chosen one is
-the strong one. Each decision is journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
+the strong one. While a change lies below what the list shows, the footer says
+how many beside the count, such as "1 more change below", and the list ends on
+a hairline over the answers. Both keep their room, so nothing moves when the
+last change comes into view. The list's fade alone was no sign: where the cut
+fell between two changes it drew nothing, and four whole ones over
+**Accept all** read as all of them (2026-12-28).
+Each decision is journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
 as the review read them, so one made on a suggestion the agent has since
 replaced, or decided elsewhere since, is refused and the review reads the
 suggestion again. Decisions belong to the suggestion they were made on, so
@@ -3802,18 +3848,26 @@ In Grid a card is one surface: the preview, the title and its facts, and the
 person's tags as quiet chips under them. Adding a tag, **Export…** and
 **Versions…** wait in the card's menu, in its corner, which shows when the card
 is pointed at or focused. The preview fills the card's top edge to edge in
-both themes and leaves out the title the host's picture opens with, since the
-card names the artifact right under it. A Canvas that wears a look is pictured
-in that look. In dark, whether the app or the system chose it, the picture is
-dimmed to 72% brightness, so an artifact's white page is never the brightest
-thing on the page, and its drawing keeps its own colours (an inset dark well
-read as a second frame only the dark theme had). Measured: the title ink under
-it is 226 of 255, a dimmed neutral page 176, and a pure white one 184, about
-three fifths of the title's light; half brightness stood at 122 and drew every
-page as the same grey. An artifact the host drew nothing for shows a miniature
-of its kind, undimmed. A card keeps room for two title lines
-whatever its title, so the facts under the titles of one row stand level, and
-on a narrow card the edited age takes its own line rather than breaking. In
+both themes. The host frames it to what it draws: figures grow until the picture
+is filled, one that holds only figures stands in its middle, and it leaves out
+the artifact's title, since the card names the artifact right under it. A phone
+screen drawn at a page's size was a stamp in the corner of an empty sheet
+(2026-12-28). No words in it run into others or past what they belong to: a label
+is cut to the room it has, a figure whose labels share the width grows only as
+far as they keep that room, and a calendar's days stay square. Grown to fill the
+card, a sequence's names and messages lay over each other (2026-12-28). A Canvas
+that wears a look is pictured in that look. In dark,
+whether the app or the system chose it, the picture is dimmed to 78% brightness,
+so an artifact's white page is never the brightest thing on the page, and its
+drawing keeps its own colours (an inset dark well read as a second frame only
+the dark theme had). Measured: the title ink under it is 226 of 255, a dimmed
+neutral page 190, and a pure white one 199. At 86% a neutral page stood at 210
+and a row of cards outshone their titles, at 72% (176) paper read as a muddy
+grey card, and at half brightness (122) every page was the same grey
+(2026-12-28). An artifact the host drew nothing for shows a miniature of its
+kind, undimmed. A card keeps room for two title lines whatever its title, so the
+facts under the titles of one row stand level, and on a narrow card the edited
+age takes its own line rather than breaking. In
 List a row keeps a slot for its own actions (adding a tag, **Export…**,
 **Versions…**, 28px) and shows them on the row under the pointer or holding
 focus, as a pull request row does; on every row at once the list read as a
@@ -4084,7 +4138,8 @@ least one design declaring a `project-file` asset, the host reads each declared
 Project file under the version's unchanged authority and caps, computes its
 SHA-256 digest, and appends one `canvas.version-images-recorded@1` event to a
 separate per-Canvas aggregate (`canvas-version-images`, erased with the Canvas
-on thread and Project purge). No image bytes are ever journaled or copied. A
+on thread and Project purge). No image bytes are ever journaled, and none are copied
+except [for Octant Connect](#pictures-from-another-computer). A
 file whose change time (`ctime`) is later than the version's `createdAt` is
 recorded as `unavailable` rather than stamped as the original, so a replacement
 made between commit and read never masquerades as the version's image. Versions
@@ -4113,8 +4168,18 @@ preview miniature): without `marks`, a new host sends `missing` instead of
 `changed` and omits `mark` so older clients draw a placeholder; against an
 older host that refuses `marks` with 400, a newer client retries without it for
 the newest version only and leaves older versions and preview miniatures as
-placeholders. An
-authenticated snapshot carries a design's frames, static or running, from
+placeholders.
+
+<a id="pictures-from-another-computer"></a>
+
+**Where a computer keeps its artifacts in step through Octant Connect**, it holds a copy of
+what each version shows, its own and those of the person's other computers. [That copy stands
+in](connect-artifact-library.md#which-bytes-a-version-shows) for a file that changed, moved or
+went since the version was made. What is still to come from another computer is `unavailable`
+with `onItsWay`, and is drawn as not here yet until the window has asked again. A picture says so
+only to a client that sends `marks`. The agent's `preview` warns of none of those.
+
+An authenticated snapshot carries a design's frames, static or running, from
 share version 10, as the author wrote them. The secret filter reads values,
 not markup, so a Canvas that holds a design is shared only when the sharer
 acknowledges that its markup is shared as written
@@ -4289,7 +4354,7 @@ definition, so a Canvas written under an earlier version moves forward and can
 gain a design; a version append never moves a Canvas back. Agents writing
 a design can be silent for minutes while composing the tool call, so Chat and Work
 wait the stalled-turn limit for a provider event before cutting a turn off, as Code does.
-The limit is a setting in Settings › Providers & Models, 30 minutes by default,
+The limit is a setting in Settings › Orchestration › Stalled turns, 30 minutes by default,
 which may be turned off (maintainer request, 2026-11-12); see
 [Provider runtimes](provider-runtimes.md).
 Chromium stops painting sandboxed frames that are `inert` or have
@@ -5617,7 +5682,13 @@ agent co-editing cues without widening frame isolation.
   Hand `H`, Add Frame preset `F`, Box `R`, Text `T`, Comment `C`). A layer is
   listed by what it is and what it says ("Heading, Octant 2.0"), never by its
   tag; the tag and its id stand in monospace beside the picked layer's name in
-  **Inspect**.
+  **Inspect**. Only a layer with words of its own shows them: a container says
+  its kind and the name the design gives it ("Section, Hero"), because one that
+  repeated the text inside it made every row of a branch read the same
+  (2026-12-28). A container folds. The two outermost levels start unfolded and
+  what they hold starts folded; a layer picked on the board unfolds the way
+  down to it and its row scrolls into view, and while a group is folded its row
+  is marked for the layer inside it that is picked or pointed at.
   The Studio's bar is the Canvas bar's recipe. Its start holds the layers
   toggle, the name where nothing above says it, the page and frame pickers and
   the **Design** and **Run** switch; its middle, **Undo**, **Redo** and the one
@@ -5734,7 +5805,13 @@ agent co-editing cues without widening frame isolation.
   draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
   circle, a scribble, or a note, then prompt; the box is a small composer: what
   is picked as chips in its first line, the words, then the pointing tools, the
-  text actions, and Send at the end), **Critique**, **Explore
+  text actions, and Send at the end; since 2026-12-29 a chip names a layer as
+  its row under Layers does, its kind and then its own words, as in "Heading ·
+  Plan the trip together" or "Region · Grid", never by the id the agent is
+  sent; chips that would read the same add their frame's title when they are on
+  different frames, and otherwise a count in the order they were picked, as in
+  "Button · Choose plan (2)", and one whose layer is gone reads "Deleted
+  layer"), **Critique**, **Explore
   directions**, and, in Work and Code, **Start from a picture**. Each saves the
   person's Studio edits first and is then the person's ordinary message in the
   owning thread's queue, like **Send to agent**, run under that thread's own
@@ -6332,11 +6409,14 @@ withhold the result and ask the person to check the destination. History
 lacks the digest, frame IDs and link and cannot resolve a contradiction.
 
 A verified link receipt shows the approved version, format, destination and
-address. **Copy link** copies only that address, on request, without opening
-it or changing access. If copying fails, keep the address selectable and let
-the person try copying again. The result stays with the approved version even
-if a newer version arrives during delivery. A different Canvas, link update
-or frame selection cannot inherit the receipt or late clipboard feedback.
+address. For a public link it also says when that ends, or that it never does,
+as the service answered it, since that can be [sooner than what was
+chosen](connect-allowances.md#when-a-number-is-reached). **Copy link** copies
+only that address, on request, without opening it or changing access. If
+copying fails, keep the address selectable and let the person try copying
+again. The result stays with the approved version even if a newer version
+arrives during delivery. A different Canvas, link update or frame selection
+cannot inherit the receipt or late clipboard feedback.
 An unrecorded reply carries no record to verify. Show the destination’s
 reported link or refusal with the recording warning, without **Copy link**.
 Never show a conflicting link. Neither copying nor checking a result repeats

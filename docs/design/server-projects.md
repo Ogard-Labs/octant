@@ -903,7 +903,7 @@ Project's connection, under the same levels, approvals, and journal.
   makes nothing anywhere.
 - **Its identity.** The thread's checkout is a `remote-root` like the
   Project's, with an id that is a digest of the Project and the thread under
-  a label of its own, journaled as `code.checkout-observed@1` before the
+  a label of its own, journaled as `checkout.observed@1` before the
   thread. The thread's file tools, commands, terminals, and Git act in the
   worktree's folder; the folder is derived again from the Project and thread
   on each use, never read back from a record, and a thread holding another
@@ -1064,7 +1064,7 @@ Octant operates no hosted machines of its own; an Octant-operated hosted
 service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 
-- **Cloud machine provisioning** in Settings › Experimental starts off on each
+- **Create cloud machines** in Settings › Experimental starts off on each
   host. Creating a machine can start billing the person's cloud account. The
   host checks the switch before storing a new cloud account key or creating a
   machine, including on requests from paired devices. It checks again after

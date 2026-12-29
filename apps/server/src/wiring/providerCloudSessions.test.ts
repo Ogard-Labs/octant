@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWindowId,
   type ProviderExecutionPolicy,
@@ -24,7 +24,7 @@ vi.mock("../cloud/providerCloudSessionStore", () => ({ ProviderCloudSessionStore
 describe("cloud job thread authority", () => {
   it("keeps owned receipts and cancellation reachable after Plan while withholding new execution", () => {
     const windowId = decodeWindowId("a7550000-0000-4000-8000-000000000001");
-    const threadId = decodeCodeThreadId("a7550000-0000-4000-8000-000000000002");
+    const threadId = decodeThreadId("a7550000-0000-4000-8000-000000000002");
     const projectId = decodeProjectId("a7550000-0000-4000-8000-000000000003");
     const windows = new WindowAuthorityStore();
     windows.register({
@@ -41,7 +41,10 @@ describe("cloud job thread authority", () => {
       checkoutId: "fixture-checkout",
     };
     wireProviderCloudSessions({
-      persistence: { readCodeThread: () => thread, readProviderInstances: () => [] } as never,
+      persistence: {
+        readThreadWithCheckout: () => thread,
+        readProviderInstances: () => [],
+      } as never,
       codeProjectAccess: {
         standingAuthority: (_project: unknown, read: () => boolean) => read(),
         canAccessProject: () => true,

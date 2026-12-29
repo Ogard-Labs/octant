@@ -563,7 +563,7 @@ the model at another size.
   call proves only the model that made it. The command accepts only the models
   the endpoint lists or the profile configures, and only a Foundry profile's
   configured deployments, because its catalogue lists base models that are not
-  deployments. The model picker marks an unverified model "Chat only" with a "Verify
+  deployments. The model picker marks an unverified model "No tools" with a "Verify
   tools" action (in Chat, on the selected model), and Settings → Orchestration says the same for a slot's chosen model. The host also runs the
   verification by itself the first time a model is used, because it is a
   capability probe, not a grant; the manual action stays (maintainer request,
@@ -583,7 +583,7 @@ the model at another size.
   answer that does not change. The last run that left a model without tools
   is reported with the runtime as `toolChecks` (model, `unsupported` or
   `failed`, the reason, the time), kept in host memory, and the endpoint's
-  model row shows it beside "Chat only · Verify tools"; it grants and
+  model row shows it beside "No tools · Verify tools"; it grants and
   withholds nothing, since admission reads the verified set alone. The check
   is one request holding the echo tool and a two-word prompt. The endpoint
   may bill it, and spend ceilings do not count it, as they never counted the
@@ -880,7 +880,20 @@ the model at another size.
   shows the approval as a card in the stack above its composer, with the same
   choices, host ticks, and outside-content note as the Agents tab. Deny comes
   first and Allow once last. Allow for this session is a secondary choice
-  between them, omitted for single-use approvals. The card posts to
+  between them, omitted for single-use approvals.
+  A child's approval offers it only where the session view's `approvalAnswers`
+  marks it: `offered` beside Allow once, or `only` in its place where the
+  child's runtime has no one-call allow. An ask is marked `offered` only if
+  answers are kept when it is asked, so its words and its buttons agree; one
+  asked without the mark never gains it. The mark goes when answers stop being kept, and
+  the answer then covers one action. An `only` mark
+  stands as long as the ask waits, so its card never falls back to Allow once;
+  if answers stopped being kept meanwhile, the host refuses the allow, says so
+  and leaves the ask open. The field is read live from the calls that wait and
+  is never journaled. An older client drops it and shows Deny and Allow once,
+  which covers one action, or is refused with its reason where the mark was
+  `only`. A paired device below Full gets `host-only` instead for an ask it can
+  deny but not allow, and its card then offers Deny alone. The card posts to
   `POST /api/native-harness/sessions/:thread/approvals`, so the host
   checks the window and the principal before anything is decided, and a window
   or paired device keeps exactly the limits it has there. A decision, expiry, or
@@ -984,18 +997,20 @@ the model at another size.
   terminal a bare `octant` still prints the usage. A bare prompt is the
   session's first message, sent through the composer as if typed, and the
   session stays open; `--prompt` keeps running one turn and exiting, and the
-  two are refused together. The folder decides the thread: a Code or Work
-  Project holding the working directory gets a thread of its kind, anywhere
-  else a Chat thread. Started at a terminal inside a Git checkout that no
+  two are refused together. The terminal accepts `--mode auto`, `text`, `folder` or `checkout`.
+  Existing scripts can keep their published options. With the default
+  `auto`, the Project holding the working directory supplies the binding.
+  Otherwise the thread has no folder. Started at a terminal inside a Git checkout that no
   Project holds, without `--project` or `--json`, the terminal asks whether
-  to add the checkout's root as a Code Project. A yes sends the same
+  to add the checkout's root as a Project. A yes sends the same
   bind-and-create `octant project add` sends, so the host checks the folder
-  before binding it. A no adds nothing and keeps what the folder gave before:
-  Chat, or `--mode code`'s refusal. The question is asked again on the next
+  before binding it. Declining adds nothing. The default opens a
+  thread without a folder. An explicit `--mode checkout` still requires a
+  checkout. The question is asked again on the next
   start, because declining records nothing. The terminal registers a window authority with
   a renderer identity, like the desktop renderer, and `agentWindow.ts` opens
   the Project and then the thread in that window before driving it, because
-  Code checkouts, goals, and harness approvals are authorized against what a
+  Checkouts, goals, and harness approvals are authorized against what a
   window has open. `agentLiveFeed.ts` follows the thread's own live feed
   under that same window capability — the Chat events stream, the Work
   turn stream, or back-to-back replays of the running Code operation's
@@ -1175,15 +1190,15 @@ the model at another size.
   2. **Approval and question attention.** A pending approval, and the lead's
      own pending question, raise the same attention as a pending provider
      question: the thread's state, the Inbox, and the sidebar mark, and each
-     shows in the thread. `workThreadBoardService.test.ts` pins
+     shows in the thread. `folderBoardService.test.ts` pins
      that a Work thread parked on the lead's approval, live or after a
      restart, reads exactly as one parked on a question (same state, same
      board column), differing only in naming the wait an approval, and that
      one parked on the lead's question reads exactly as one parked on a Work
      question; `leadApprovalAttention.test.ts` pins when the lead's question
      counts (asked until answered, cancelled, or expired; never a
-     subagent's, nor one a restart left behind); `chatService.test.ts` and
-     `codeService.test.ts` pin the Chat and Code
+     subagent's, nor one a restart left behind); `folderlessThreadService.test.ts` and
+     `checkoutThreadService.test.ts` pin the Chat and Code
      navigation rows, `leadApprovalAttention.test.ts` and
      `pendingRequestRoutes.test.ts` the approval's Inbox row,
      `leadApprovalAttention.test.ts` the Work lead question's row (listed

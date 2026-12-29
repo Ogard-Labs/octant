@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema, SchemaTransformation } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
@@ -253,7 +254,7 @@ const RestartRecoveryHoldOnWire = BoundedLabel.pipe(
   ),
 );
 
-const RestartRecoveryMode = Schema.Literals(["chat", "work", "code"]);
+const RestartRecoveryMode = ThreadRoute;
 const MAX_RESTART_RECOVERY_THREADS = 500;
 
 /**
@@ -385,7 +386,7 @@ export type HostRestoreOutcome = typeof HostRestoreOutcome.Type;
 export const HOST_DRAIN_MAX_MINUTES = 60;
 
 /**
- * `octant server drain`. Draining refuses every new Chat, Work and Code turn
+ * `octant server drain`. Draining refuses every new folderless, folder and checkout turn
  * and routine run and lets running turns go on; reading changes nothing;
  * lifting admits new turns again. Canonical: docs/design/host-lifecycle.md
  * § Draining before an update.

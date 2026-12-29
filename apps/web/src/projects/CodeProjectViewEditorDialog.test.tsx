@@ -2,7 +2,7 @@ import { decodeProjectId } from "@octant/contracts/projects";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_PROJECT_VIEW_FILTERS, SHARED_VIEW_PREFIX } from "../code/codeProjectViewModel";
+import { DEFAULT_PROJECT_VIEW_FILTERS, SHARED_VIEW_PREFIX } from "../checkout/codeProjectViewModel";
 import CodeProjectViewEditorDialog from "./CodeProjectViewEditorDialog";
 
 const app = decodeProjectId("10000000-0000-4000-8000-000000000001");

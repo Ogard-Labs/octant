@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { decodeCodeThread } from "@octant/contracts";
+import { decodeThreadWithCheckout } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { PullRequestReviewPanel } from "./PullRequestReviewPanel";
 
@@ -56,7 +56,7 @@ const SAMPLE_DIFF = [
   " }",
 ].join("\n");
 
-const codeThread = decodeCodeThread({
+const checkoutThread = decodeThreadWithCheckout({
   id: THREAD_ID,
   projectId: PROJECT_ID,
   bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -102,13 +102,13 @@ function createTransport(input: {
       calls.push({ method: request.method, path: request.path, body: parsedBody });
 
       // The phone reads the one thread through its own route, never the
-      // bootstrap that lists every Code thread.
+      // bootstrap that lists every checkout thread.
       if (request.method === "GET" && request.path === `/api/code/threads/${THREAD_ID}`) {
         return Response.json({
-          thread: codeThread,
+          thread: checkoutThread,
           checkout: {
             id: CHECKOUT_ID,
-            repositoryId: codeThread.repositoryId,
+            repositoryId: checkoutThread.repositoryId,
             kind: "existing-worktree",
             availability: "available",
             head: { kind: "branch", name: "fix/auth-gate", oid: "a".repeat(40) },

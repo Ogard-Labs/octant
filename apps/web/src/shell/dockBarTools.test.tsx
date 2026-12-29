@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SidePanelPanes, type SidePanelPaneContent } from "./SidePanelPanes";
 import { AgentHierarchyPanel } from "../agents/AgentHierarchyPanel";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
-import { SideChatPanel } from "../chat/SideChatPanel";
+import { SideChatPanel } from "../folderless/SideChatPanel";
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import { decodeDesktopLease, type MentionableThreadId } from "@octant/contracts";
 import { DesktopToolbar } from "../desktop/DesktopPane";

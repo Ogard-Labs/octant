@@ -4,7 +4,6 @@ import type {
   AutomationEventSourceCheckpoint,
 } from "@octant/contracts";
 import { AUTOMATION_WEBHOOK_INTEGRATION_ID } from "@octant/contracts/automation";
-import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { PageSection } from "../surface/PageSection";
 import { StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -23,23 +22,19 @@ import {
   AutomationWebhookDeliveries,
   type LoadWebhookDeliveries,
 } from "./AutomationWebhookDeliveries";
+import { EVENT_SOURCE_PHASES } from "./eventSourcePhases";
 
 function notRunSentence(count: number, integrationId: string): string {
-  if (integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID)
-    return `${count} ${count === 1 ? "delivery" : "deliveries"} did not start a run since this automation was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`;
-  return `${count} ${count === 1 ? "event" : "events"} did not start a run since this automation was armed, because they did not match it.`;
+  // Each recent delivery says why, so the count does not.
+  const what =
+    integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+      ? `${count === 1 ? "1 delivery" : `${String(count)} deliveries`} started no run`
+      : `${count === 1 ? "1 event" : `${String(count)} events`} did not match and started no run`;
+  return `${what} since this automation was set up or last reviewed.`;
 }
 
-/** What a source is doing, as the states of every list are drawn. */
-const SOURCE_PHASES: Readonly<
-  Record<AutomationEventSourceCheckpoint["phase"], StatusPresentation>
-> = {
-  arming: { tone: "progress", glyph: "spinner", label: "Noting what is there" },
-  watching: { tone: "positive", glyph: "check-circle", label: "Watching" },
-  held: { tone: "held", glyph: "shield", label: "Held for your review" },
-  unavailable: { tone: "negative", glyph: "cross", label: "Unavailable" },
-  "needs-rearm": { tone: "held", glyph: "pause", label: "Stopped until you re-arm it" },
-};
+const AUTOMATION_CHANGED =
+  "The automation changed. Close this review and refresh its current state.";
 
 export function AutomationEventSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -81,6 +76,7 @@ export function AutomationEventSourceStatus(props: {
   async function rearm() {
     if (review === undefined || busy || stale || unconfirmed) return;
     setBusy(true);
+    setMessage(undefined);
     const result = await props.execute(
       {
         kind: "update-automation",
@@ -89,16 +85,22 @@ export function AutomationEventSourceStatus(props: {
         definition: automationDraftOfDefinition(review),
         rearmEvents: true,
       },
-      "Held events skipped. The automation is ready again with a fresh baseline.",
+      "The events that waited were skipped and the automation is on again.",
     );
     setBusy(false);
     if (result.kind === "automation-updated") {
       setReview(undefined);
       return;
     }
+    // A refusal turned nothing on and says why. Only an answer that was lost
+    // leaves it unknown whether the automation is on.
+    if (result.kind === "automation-command-failed") {
+      setMessage(result.reason === "stale-version" ? AUTOMATION_CHANGED : result.message);
+      return;
+    }
     setUnconfirmed(true);
     setMessage(
-      "Re-arm is unconfirmed. Refresh the automation and its history before another decision.",
+      "Octant could not confirm that the automation is on again. Refresh it and its history before you choose again.",
     );
   }
   return (
@@ -112,7 +114,7 @@ export function AutomationEventSourceStatus(props: {
               <StateCell
                 state={
                   automation.lifecycle === "enabled"
-                    ? SOURCE_PHASES[source?.phase ?? "arming"]
+                    ? EVENT_SOURCE_PHASES[source?.phase ?? "arming"]
                     : { tone: "neutral", glyph: "pause", label: "Paused" }
                 }
               />
@@ -143,27 +145,26 @@ export function AutomationEventSourceStatus(props: {
           {source.reason === "busy-input"
             ? "Events arrived during automation activity and need review."
             : source.reason === "activity-history-limit"
-              ? "This automation may still be active. Finish and review its threads and agents. If its history is full, archive it and make a new one."
+              ? "It may still be active: finish and review its threads and agents. If its history is full, archive it and make a new one."
               : source.reason === "routine-output"
                 ? "Events may come from automation output and need review."
                 : source.reason === "automatic-start-limit"
-                  ? "It has started as many runs as you allowed. Re-arm it to start the count again."
+                  ? automation.lifecycle === "paused"
+                    ? "It has started as many runs as you allowed. Resume it, then choose Review and turn on again."
+                    : "It has started as many runs as you allowed. Turn it on again to start a new count."
                   : source.reason === "source-limit"
-                    ? "Octant could not see everything from this source. Narrow it, or review and re-arm."
+                    ? "Octant could not see everything from this source. Narrow it, or review it and turn it on again."
                     : source.reason === "events-lost"
-                      ? "Octant stopped before it recorded events it had seen, so they will not run. Review the source, then re-arm."
+                      ? "Octant stopped before it recorded events it had seen, so they will not run. Review the source, then turn it on again."
                       : source.reason === "source-changed"
                         ? automation.trigger.integrationId === "gitlab"
-                          ? "The GitLab account or repository changed. Check the Project and its connection before you re-arm."
+                          ? "The GitLab account or repository changed. Check the Project and its connection before you turn it on again."
                           : "The source changed. Check its connection, and make a new automation for a different account or source."
                         : "The source is unavailable. Its place and allowance are kept."}
         </p>
       )}
       {source?.coverageGap ? (
-        <p>
-          Octant missed some events. Only the events it saw are known; unseen intermediate
-          assignments and CI attempts cannot be reconstructed.
-        </p>
+        <p>Octant may have missed events while it was not checking, and cannot get them back.</p>
       ) : null}
       {source?.pending.length ? (
         <ul>
@@ -182,13 +183,14 @@ export function AutomationEventSourceStatus(props: {
             setMessage(undefined);
           }}
         >
-          Review and re-arm
+          Review and turn on again
         </OctantButton>
       ) : null}
       {deliveries === undefined ? null : (
         <PageSection ariaLabel="Delivery history" label="Recent deliveries">
           <AutomationWebhookDeliveries
             automationId={automation.id}
+            countsLeftOut={(props.notRun ?? 0) > 0}
             load={deliveries}
             {...(props.format === undefined ? {} : { format: props.format })}
           />
@@ -210,23 +212,19 @@ export function AutomationEventSourceStatus(props: {
             {review.trigger.kind === "integration-event" &&
             review.trigger.integrationId === "gitlab" ? (
               <p>
-                Re-arming uses the Project’s current GitLab account and repository. Check both
-                before you continue.
+                Once it is on again it uses the Project’s current GitLab account and repository.
+                Check both before you continue.
               </p>
             ) : null}
             {review === undefined ? null : (
               <p>{automationAuthoritySummary(review.authorityProfile)}</p>
             )}
             <p>
-              Finish and review existing threads and their output. Re-arming skips all held events,
-              establishes a new baseline and restores the automatic allowance. It starts no thread
-              for existing events.
+              Finish and review the threads it has started first. Turning it on again skips the
+              events that wait and what is already at the source, and counts its runs from zero.
             </p>
             {message === undefined && !stale ? null : (
-              <OctantAlert tone="warning">
-                {message ??
-                  "The automation changed. Close this review and refresh its current state."}
-              </OctantAlert>
+              <OctantAlert tone="warning">{stale ? AUTOMATION_CHANGED : message}</OctantAlert>
             )}
             <OctantDialogFooter>
               <OctantButton
@@ -242,7 +240,7 @@ export function AutomationEventSourceStatus(props: {
                 disabled={busy || stale || unconfirmed}
                 onClick={() => void rearm()}
               >
-                Re-arm and skip held events
+                Turn on and skip the events that wait
               </OctantButton>
             </OctantDialogFooter>
           </OctantDialog>

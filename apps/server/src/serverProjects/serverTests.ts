@@ -3,17 +3,17 @@ import {
   MAX_REPOSITORY_TEST_OUTPUT_BYTES,
   type CodeRepositoryTestDefinition,
 } from "@octant/contracts";
-import type { CodeOperationServerTestPort } from "../code/codeOperationService";
+import type { CodeOperationServerTestPort } from "../checkout/codeOperationService";
 import {
   MAX_TEST_SOURCE_BYTES,
   OCTANT_TESTS_PATH,
   PACKAGE_JSON_PATH,
   RepositoryTestDiscoveryService,
-} from "../code/repositoryTestDiscoveryService";
+} from "../checkout/repositoryTestDiscoveryService";
 import {
   RepositoryTestRunner,
   type RepositoryTestProcessResult,
-} from "../code/repositoryTestRunner";
+} from "../checkout/repositoryTestRunner";
 import type { ServerCodeFiles } from "./serverCodeFiles";
 import type { ServerAddress, ServerConnection } from "./serverConnection";
 

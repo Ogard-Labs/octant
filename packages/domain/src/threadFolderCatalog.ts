@@ -1,4 +1,5 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   DEFAULT_THREAD_FOLDER_COLOUR,
   DEFAULT_THREAD_FOLDER_ICON,
@@ -19,7 +20,7 @@ import { sortThreadFolders } from "./threadFolderPolicy";
 /** Where a thread is: its computer, its kind and its id. */
 export interface ThreadFolderPlace {
   readonly hostId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }
 
@@ -32,7 +33,7 @@ export interface ComputerThreadFolders {
 /** Where a computer keeps its share of a folder. */
 export interface ThreadFolderPart {
   readonly hostId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly folder: ThreadFolder;
 }
 
@@ -59,14 +60,17 @@ export interface JoinedThreadFolders {
 export const threadFolderNameKey = (name: string): string => name.trim().normalize().toLowerCase();
 
 /** The lists a computer keeps. */
-export const THREAD_FOLDER_LISTS = ["work", "code"] as const satisfies ReadonlyArray<OctantMode>;
+export const THREAD_FOLDER_LISTS = [
+  THREAD_ROUTE.folder,
+  THREAD_ROUTE.checkout,
+] as const satisfies ReadonlyArray<ThreadRoute>;
 export type ThreadFolderList = (typeof THREAD_FOLDER_LISTS)[number];
 
-/** The list a computer files a thread in. Chat threads are filed with Work, as its sidebar lists them. */
-export const threadFolderList = (mode: OctantMode): ThreadFolderList =>
-  mode === "code" ? "code" : "work";
+/** The list a computer files a thread in. Text threads are filed with Work, as its sidebar lists them. */
+export const threadFolderList = (mode: ThreadRoute): ThreadFolderList =>
+  mode === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder;
 
-const memberKey = (hostId: string, mode: OctantMode, threadId: string) =>
+const memberKey = (hostId: string, mode: ThreadRoute, threadId: string) =>
   `${hostId}:${mode}:${threadId}`;
 
 /**
@@ -144,7 +148,7 @@ export type ThreadFolderChoice =
 /** What one computer is asked to do to file its share of the threads, one step for each list. */
 export interface ThreadFolderFilingStep {
   readonly hostId: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadIds: ReadonlyArray<string>;
   /** The folder there; `make` where that list has none of the name yet. */
   readonly into:

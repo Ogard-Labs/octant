@@ -1,11 +1,13 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { pendingQuestionDeferrals } from "../pendingQuestionDeferrals";
-import { WorkRequestEventStore } from "../work/workRequestEventStore";
-import { WorkRequestProjection } from "../work/workRequestProjection";
-import { WorkRequestRuntime } from "../work/workRequestRuntime";
-import { WorkRequestService, type WorkRequestLevelChangePort } from "../work/workRequestService";
-import type { RunningWorkTurnAccess } from "../work/workTurnService";
-import type { EventActor, WorkAccess } from "@octant/contracts";
+import { WorkRequestEventStore } from "../folder/workRequestEventStore";
+import { WorkRequestProjection } from "../folder/workRequestProjection";
+import { WorkRequestRuntime } from "../folder/workRequestRuntime";
+import { WorkRequestService, type WorkRequestLevelChangePort } from "../folder/workRequestService";
+import type { RunningFolderTurnAccess } from "../folder/folderTurnService";
+import type { EventActor, FolderThreadAccess } from "@octant/contracts";
 import { workApprovalPostureOf } from "@octant/domain";
 import type { ShieldReviewPort } from "../shield/octantShield";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -20,7 +22,7 @@ import { createTurnsAnsweredElsewhere } from "../automation/turnsAnsweredElsewhe
  * Code names its turn; Work's is the thread's latest turn.
  */
 export type DeclineReasonRecorder = (input: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly turnKey?: string;
   readonly messageId?: string;
@@ -29,7 +31,7 @@ export type DeclineReasonRecorder = (input: {
 }) => void;
 
 export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
-  Pick<FoundationsWiring, "workThreadProjection"> &
+  Pick<FoundationsWiring, "folderThreadProjection"> &
   Pick<AuthorityWiring, "codeActiveTurns"> &
   Pick<WorkspaceWiring, "planService">;
 
@@ -37,16 +39,16 @@ export type WorkRequestStateDependencies = Pick<ServerStart, "persistence"> &
  * Pending Work requests and the runtime that answers them. Provider drivers in
  * every mode report requests here, so the pair is built before any driver is.
  *
- * It also holds the access each running Work turn holds. The Work turn service
+ * It also holds the access each running folder turn holds. The folder turn service
  * records it and the native harness checks edits against it, and the harness
  * is built before Work, so the record lives here and the harness only reads.
  */
 export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
-  const { persistence, workThreadProjection, codeActiveTurns, planService } = deps;
-  const runningWorkTurns: RunningWorkTurnAccess = new Map();
+  const { persistence, folderThreadProjection, codeActiveTurns, planService } = deps;
+  const runningFolderTurns: RunningFolderTurnAccess = new Map();
   // A running turn is named by its own id, so a mark lasts only for it.
   const turnsAnsweredElsewhere = createTurnsAnsweredElsewhere((threadId) => {
-    const work = runningWorkTurns.get(threadId);
+    const work = runningFolderTurns.get(threadId);
     if (work !== undefined) return work.requestId;
     const code = codeActiveTurns.get(threadId);
     return code === undefined ? undefined : String(code.operationId);
@@ -67,21 +69,21 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
   const workRequestService = new WorkRequestService({
     projects: {
       projectType: (projectId) => persistence.readProject(projectId)?.type ?? "unknown",
-      isActiveWorkProject: (projectId) => {
+      isActiveFolderProject: (projectId) => {
         const project = persistence.readProject(projectId);
-        return project?.type === "work" && project.lifecycle === "active";
+        return project?.type === THREAD_ROUTE.folder && project.lifecycle === "active";
       },
       workCanonicalRoot: (projectId) => {
         const project = persistence.readProject(projectId);
-        if (project === undefined || project.type !== "work") return undefined;
+        if (project === undefined || project.type !== THREAD_ROUTE.folder) return undefined;
         const root = project.binding.canonicalRoot;
         return root.length > 0 ? root : undefined;
       },
-      threadProjectId: (threadId) => workThreadProjection.read(threadId)?.projectId,
+      threadProjectId: (threadId) => folderThreadProjection.read(threadId)?.projectId,
       threadProviderInstanceId: (threadId) =>
-        workThreadProjection.read(threadId)?.providerInstanceId,
+        folderThreadProjection.read(threadId)?.providerInstanceId,
       threadApprovalPosture: (threadId) => {
-        const thread = workThreadProjection.read(threadId);
+        const thread = folderThreadProjection.read(threadId);
         return thread === undefined ? undefined : workApprovalPostureOf(thread);
       },
     },
@@ -100,7 +102,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
       change: (input) =>
         workLevelChangeHolder.port?.change(input) ?? {
           status: "refused",
-          message: "Work is not ready to change the thread's level.",
+          message: "The thread is not ready for an access change.",
         },
       endTurn: (threadId) => workLevelChangeHolder.port?.endTurn(threadId),
       enteredPlanInPlace: (threadId) => workLevelChangeHolder.port?.enteredPlanInPlace?.(threadId),
@@ -110,7 +112,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     declineReasons: {
       record: (input) =>
         declineReasonHolder.record?.({
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: String(input.threadId),
           body: input.body,
           actor: input.actor,
@@ -127,26 +129,26 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
     requests: workRequestService,
     uuid: randomUUID,
     shield: () => workShieldHolder.port,
-    readThread: (threadId) => workThreadProjection.read(threadId),
+    readThread: (threadId) => folderThreadProjection.read(threadId),
     readPermissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,
     planService,
   });
   workRequestService.hydrate();
   workRequestService.interruptOnRestart();
   workRequestService.reconcileUnavailableRequests();
-  const runningWorkTurnAccess = (threadId: string): WorkAccess | undefined =>
-    runningWorkTurns.get(threadId)?.access;
-  /** The sandbox choice a running Work turn started with; undefined when none runs. */
-  const runningWorkTurnSandbox = (threadId: string): boolean | undefined => {
-    const running = runningWorkTurns.get(threadId);
+  const runningFolderTurnAccess = (threadId: string): FolderThreadAccess | undefined =>
+    runningFolderTurns.get(threadId)?.access;
+  /** The sandbox choice a running folder turn started with; undefined when none runs. */
+  const runningFolderTurnSandbox = (threadId: string): boolean | undefined => {
+    const running = runningFolderTurns.get(threadId);
     return running === undefined ? undefined : running.fullAccessSandbox === true;
   };
   return {
     // Decisions and quiet routine settlement must see the same live resolutions.
     decisionAttention: pendingQuestionDeferrals(persistence.journal, persistence.connection),
-    runningWorkTurnAccess,
-    runningWorkTurnSandbox,
-    runningWorkTurns,
+    runningFolderTurnAccess,
+    runningFolderTurnSandbox,
+    runningFolderTurns,
     turnsAnsweredElsewhere,
     workRequestRuntime,
     workLevelChangeHolder,

@@ -26,6 +26,7 @@ import { House } from "../../ui/icons";
 import { activityRangeLabel } from "../ActivityRangeField";
 import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
 import { HomeColumns } from "../HomeColumns";
+import { watchHomeGround } from "../homeGround";
 import { PROMISED_ROWS } from "../homeOutline";
 import { HomeCanvasBlockSection } from "./HomeCanvasBlockSection";
 import {
@@ -90,15 +91,20 @@ const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] a
 /** The reads whose rows say something the host's board answered. */
 const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as const;
 
-/** A Home with nothing on it yet: what it will show, once, in the page's middle. */
-function HomeNothingYet() {
+/**
+ * A Home with nothing on it: what it shows, once, in the page's middle. The
+ * title is the same on a first day as on any other: settled threads move to
+ * Archive by themselves, so a window that lists none does not tell a newcomer
+ * from someone who has been here for a year.
+ */
+function HomeNothing() {
   return (
     <div className="surface-page-empty">
       <OctantEmpty
-        detail="Threads that need you, work or finish are listed here, from every Project."
+        detail="Threads that need you, work or finish show here, from every Project."
         icon={<House size={24} />}
         layout="line"
-        title="Nothing here yet"
+        title="Nothing new right now"
       />
     </div>
   );
@@ -364,7 +370,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               arrange={arrange}
               emptySentence={
                 octants && read === "recent-threads"
-                  ? "Shown when the sidebar is hidden and nothing above it has a thread."
+                  ? "Your latest threads show here when neither Home nor the sidebar lists any."
                   : HOME_READ_EMPTY_SENTENCES[read]
               }
               {...(strip && props.timeframe !== undefined
@@ -481,10 +487,10 @@ export function HomeSectionsView(props: HomeSectionsProps) {
           <>
             <StaleReport onStale={props.onStale} stale={stale} />
             <HomeColumns
-              empty={answered ? <HomeNothingYet /> : undefined}
+              empty={answered ? <HomeNothing /> : undefined}
               main={columnOf("main")}
-              quiet={quiet}
               side={columnOf("side")}
+              watchGround={quiet ? watchHomeGround : undefined}
             />
             <OctantDialogPresence>
               {wholeList === undefined ? null : (

@@ -1,15 +1,16 @@
 // Holding the threads another member's agents started here to that member's
 // grant as it now stands, once the person lowers it.
 
-import type { ProjectId, WorkAccess } from "@octant/contracts";
-import { workAccessWithin } from "@octant/domain";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import type { ProjectId, FolderThreadAccess } from "@octant/contracts";
+import { folderThreadAccessWithin } from "@octant/domain";
 
-/** A Work or Code thread here, as the hold reads it. */
+/** A folder or checkout thread here, as the hold reads it. */
 export interface HeldThread {
   readonly threadId: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly projectId: ProjectId;
-  readonly level: WorkAccess;
+  readonly level: FolderThreadAccess;
 }
 
 export interface PeerGrantHoldDependencies {
@@ -20,9 +21,9 @@ export interface PeerGrantHoldDependencies {
   }>;
   readonly thread: (threadId: string) => HeldThread | undefined;
   /** The grant's level for that member in a Project now, or undefined where it names none. */
-  readonly grantLevel: (memberId: string, projectId: ProjectId) => WorkAccess | undefined;
+  readonly grantLevel: (memberId: string, projectId: ProjectId) => FolderThreadAccess | undefined;
   /** The same level change a person's own choice on the thread makes. */
-  readonly setLevel: (thread: HeldThread, level: WorkAccess) => Promise<void>;
+  readonly setLevel: (thread: HeldThread, level: FolderThreadAccess) => Promise<void>;
   /** Stops the thread's running turn, if any, and every child run it started. */
   readonly stop: (thread: HeldThread) => Promise<void>;
   /** The person's own Pause on the thread's queue: nothing queued starts until they resume it. */
@@ -46,7 +47,7 @@ export async function holdMemberThreadsToGrant(
   memberId: string,
 ): Promise<ReadonlyArray<string>> {
   const held: string[] = [];
-  const lowered = async (thread: HeldThread, level: WorkAccess): Promise<boolean> => {
+  const lowered = async (thread: HeldThread, level: FolderThreadAccess): Promise<boolean> => {
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
         await deps.setLevel(
@@ -70,7 +71,7 @@ export async function holdMemberThreadsToGrant(
     }
     if (thread === undefined) continue;
     const grantLevel = deps.grantLevel(memberId, thread.projectId);
-    if (grantLevel !== undefined && workAccessWithin(thread.level, grantLevel)) continue;
+    if (grantLevel !== undefined && folderThreadAccessWithin(thread.level, grantLevel)) continue;
     if (grantLevel === undefined || !(await lowered(thread, grantLevel))) {
       await deps.pauseQueue(thread).catch(() => undefined);
     }

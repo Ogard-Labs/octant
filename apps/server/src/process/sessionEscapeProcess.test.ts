@@ -13,8 +13,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
-import { LanguageServerProcessPort } from "../code/languageServerProcess";
-import { TerminalProcessPort } from "../code/terminalProcessPort";
+import { LanguageServerProcessPort } from "../checkout/languageServerProcess";
+import { TerminalProcessPort } from "../checkout/terminalProcessPort";
 import { makeProcessConfinementLive } from "./seatbeltProfile";
 
 // A child that forks, starts a session of its own in the fork, and lets the

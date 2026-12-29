@@ -145,7 +145,7 @@ describe("Browser selected-item consent", () => {
             : {
                 kind: "browser-credential-refused",
                 reason: "not-linked",
-                message: "Link the secret store again.",
+                message: "Link the password manager again.",
               },
       ),
     );
@@ -162,7 +162,7 @@ describe("Browser selected-item consent", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Login permission" }));
-    expect(await screen.findByText("Link the secret store again.")).toBeTruthy();
+    expect(await screen.findByText("Link the password manager again.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Revoke permission" })).toBeNull();
   });
 

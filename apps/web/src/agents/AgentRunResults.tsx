@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import type { AgentRunResultPacket } from "@octant/contracts";
 import { ChevronDown } from "../ui/icons";
 import { useId, useState, type ReactNode } from "react";
@@ -48,7 +49,7 @@ function ResultPacket(props: {
   const contentId = useId();
   const packet = props.packet;
   const canReview =
-    packet.workspace.kind === "code-worktree" &&
+    packet.workspace.kind === THREAD_WORKSPACE.checkout &&
     packet.files.reviewStatus === "available" &&
     packet.review !== undefined &&
     props.onReviewChanges !== undefined;
@@ -71,7 +72,7 @@ function ResultPacket(props: {
           <h4>Reported summary</h4>
           {packet.reportedSummary.status === "available" &&
           packet.reportedSummary.text !== undefined ? (
-            <Markdown body={packet.reportedSummary.text} className="chat-rich-text" />
+            <Markdown body={packet.reportedSummary.text} className="thread-rich-text" />
           ) : (
             <p>Summary unavailable</p>
           )}
@@ -222,8 +223,8 @@ function EvidenceReference(props: { readonly label: string; readonly reference: 
 
 export function agentResultWorkspaceLabel(packet: AgentRunResultPacket): string {
   const workspace = packet.workspace;
-  if (workspace.kind === "chat-virtual") return "Workspace: virtual chat; no filesystem workspace.";
-  if (workspace.kind === "work-root")
+  if (workspace.kind === THREAD_WORKSPACE.text) return "This agent has no folder access.";
+  if (workspace.kind === THREAD_WORKSPACE.folder)
     return `Workspace: ${workspace.canonicalRoot} · Binding: ${workspace.bindingRevisionId}`;
   return `Workspace: ${workspace.worktreeRoot} · Checkout: ${workspace.checkoutRoot} · ${workspace.verified ? "Verified workspace receipt" : "Unverified workspace receipt"}`;
 }

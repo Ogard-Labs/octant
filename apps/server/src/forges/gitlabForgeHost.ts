@@ -69,7 +69,7 @@ export function createGitlabForgeHost(options: {
    * it signs in to is known before glab is asked about it.
    */
   readonly otherForgeHostsSettled?: () => Promise<void>;
-  /** Every Code Project's observed remote URLs. */
+  /** Every checkout Project's observed remote URLs. */
   readonly projectRemotes: (signal: AbortSignal) => Promise<ReadonlyArray<string>>;
   readonly dataDirectory: string;
   readonly environment: NodeJS.ProcessEnv;

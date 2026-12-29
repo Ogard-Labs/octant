@@ -188,8 +188,8 @@ export interface ShieldTranscriptRecord {
   readonly summary: string;
   readonly decision: ShieldDecision;
   /**
-   * The call the approval was for and its tool, which key a Work turn's
-   * review row; a Code transcript appends the decision as its own row.
+   * The call the approval was for and its tool, which key a folder turn's
+   * review row; a checkout transcript appends the decision as its own row.
    */
   readonly requestId?: string | undefined;
   readonly toolName?: string | undefined;

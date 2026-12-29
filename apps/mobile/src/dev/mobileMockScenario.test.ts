@@ -1,11 +1,12 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { describe, expect, it } from "vitest";
 import {
-  decodeChatBootstrap,
+  decodeFolderlessThreadBootstrap,
   decodeCodeBoardView,
-  decodeCodeBootstrap,
+  decodeCheckoutThreadBootstrap,
   decodeProviderRegistrySnapshot,
   decodeThreadExportRequest,
-  decodeWorkThreadBootstrap,
+  decodeFolderThreadBootstrap,
   LOCAL_HOST_ID,
 } from "@octant/contracts";
 import type { FolderCandidateId } from "@octant/contracts/folder-browse";
@@ -22,25 +23,25 @@ import {
 import { shareMobileThreadSnapshot } from "@octant/client-runtime/thread-export-client";
 import { createMobileThreadVisitorLinksClient } from "@octant/client-runtime/thread-visitor-links-client";
 import {
-  changeMobileChatProvider,
+  changeMobileFolderlessProvider,
   createLocalUsageHistoryClient,
-  createMobileChatWithFirstTurn,
-  createMobileCodeFromPrompt,
+  createMobileTextThreadWithFirstTurn,
+  createMobileCheckoutThreadWithFirstTurn,
   createMobileProductFetch,
-  createMobileWorkFromPrompt,
+  createMobileFolderThreadWithFirstTurn,
   executeMobileGoalLoopCommand,
   executeMobileThreadGoalCommand,
   dismissMobileWorkQuestion,
-  fetchMobileCodeProjects,
-  fetchMobileWorkProjects,
+  fetchMobileCheckoutProjects,
+  fetchMobileFolderProjects,
   listAllHostsMobileInbox,
   listMobileCanvasPublicShares,
   listMobilePullRequests,
   listMobileWorkRequests,
   loadMobileCanvas,
-  loadMobileChatThread,
-  loadMobileCodeConversation,
-  mobileChatMessages,
+  loadMobileFolderlessThread,
+  loadMobileCheckoutConversation,
+  mobileTextMessages,
   MOBILE_PRODUCT_BASE_URL,
   mobileUsageAccounts,
   openMobileSideChat,
@@ -53,8 +54,8 @@ import {
   restoreArchivedMobileThread,
   setMobileThreadRest,
   searchMobileTranscripts,
-  sendMobileChatTurn,
-  sendMobileCodeTurn,
+  sendMobileFolderlessTurn,
+  sendMobileCheckoutTurn,
 } from "@octant/client-runtime";
 import { WORK_GOAL_LOOP_CEILING } from "@octant/domain";
 import {
@@ -64,7 +65,7 @@ import {
 } from "./mobileMockScenario";
 
 describe("mobile mock scenarios", () => {
-  it("answers message search in Work and Code as well as Chat", async () => {
+  it("finds messages across all thread bindings", async () => {
     const transport = createMobileMockScenario("full").transports[0]!;
 
     const work = await searchMobileTranscripts(transport, "press kit");
@@ -86,7 +87,7 @@ describe("mobile mock scenarios", () => {
     const threadId = "50000000-0000-4000-8000-000000000001";
     const read = await readMobileThreadGoal(transport, threadId);
     const goal = read.status === "ready" ? read.projection.goal : null;
-    if (goal === null) throw new Error("The sample Work thread has no goal.");
+    if (goal === null) throw new Error("The sample folder thread has no goal.");
     const pause = {
       kind: "pause-thread-goal",
       threadId: goal.threadId,
@@ -126,16 +127,16 @@ describe("mobile mock scenarios", () => {
     const inbox = await listAllHostsMobileInbox([transport]);
     expect(JSON.stringify(inbox)).not.toContain(sidecarThreadId);
 
-    const view = await loadMobileChatThread(transport, sidecarThreadId);
-    await sendMobileChatTurn({
+    const view = await loadMobileFolderlessThread(transport, sidecarThreadId);
+    await sendMobileFolderlessTurn({
       transport,
       threadId: sidecarThreadId,
       expectedVersion: view.thread.version,
       prompt: "Which hotel is missing?",
     });
-    const reply = mobileChatMessages(await loadMobileChatThread(transport, sidecarThreadId)).find(
-      (message) => message.targets?.reply !== undefined,
-    )?.targets?.reply;
+    const reply = mobileTextMessages(
+      await loadMobileFolderlessThread(transport, sidecarThreadId),
+    ).find((message) => message.targets?.reply !== undefined)?.targets?.reply;
     if (reply === undefined) throw new Error("The sample gave no reply to use.");
     expect(
       await prepareMobileSideChatReply(transport, { sidecarThreadId, sourceThreadId, ...reply }),
@@ -236,7 +237,7 @@ describe("mobile mock scenarios", () => {
           method: "POST",
           path: "/api/code/commands",
           body: JSON.stringify({
-            kind: "set-code-thread-auto-settle",
+            kind: WIRE_THREAD_COMMAND.checkout.setAutoSettle,
             threadId: thread.id,
             expectedVersion,
             autoSettle,
@@ -262,9 +263,9 @@ describe("mobile mock scenarios", () => {
     ]);
 
     const [chat, work, code] = await Promise.all([
-      chatResponse.json().then(decodeChatBootstrap),
-      workResponse.json().then(decodeWorkThreadBootstrap),
-      codeResponse.json().then(decodeCodeBootstrap),
+      chatResponse.json().then(decodeFolderlessThreadBootstrap),
+      workResponse.json().then(decodeFolderThreadBootstrap),
+      codeResponse.json().then(decodeCheckoutThreadBootstrap),
     ]);
 
     expect(chat.threads).toHaveLength(3);
@@ -276,19 +277,19 @@ describe("mobile mock scenarios", () => {
     expect(inbox.rows).toHaveLength(7);
   });
 
-  it("opens an old Code search hit on an earlier page and offers a waiting turn's resume", async () => {
+  it("opens an old checkout search hit on an earlier page and offers a waiting turn's resume", async () => {
     const transport = createMobileMockScenario("full").transports[0]!;
 
     const search = await searchMobileTranscripts(transport, "keychain");
     const hit = search.status === "ready" ? search.hits.find((h) => h.mode === "code") : undefined;
     expect(hit).toBeDefined();
-    const page = await loadMobileCodeConversation(transport, String(hit?.threadId), {
+    const page = await loadMobileCheckoutConversation(transport, String(hit?.threadId), {
       through: String(hit?.turnId),
     });
     expect(page).toMatchObject({ hasEarlier: false, hasLater: true });
     expect(page.turns.at(-1)?.prompt).toContain("keychain");
 
-    const waiting = await loadMobileCodeConversation(
+    const waiting = await loadMobileCheckoutConversation(
       transport,
       "60000000-0000-4000-8000-000000000002",
     );
@@ -298,21 +299,21 @@ describe("mobile mock scenarios", () => {
     });
   });
 
-  it("keeps mock Chat creations distinct and persists submitted turns", async () => {
+  it("keeps new folderless threads distinct and persists submitted turns", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
 
-    const first = await createMobileChatWithFirstTurn({
+    const first = await createMobileTextThreadWithFirstTurn({
       transport,
       prompt: "First mock turn",
     });
-    const second = await createMobileChatWithFirstTurn({
+    const second = await createMobileTextThreadWithFirstTurn({
       transport,
       prompt: "Second mock turn",
     });
 
     expect(first.threadId).not.toBe(second.threadId);
-    await expect(loadMobileChatThread(transport, first.threadId)).resolves.toMatchObject({
+    await expect(loadMobileFolderlessThread(transport, first.threadId)).resolves.toMatchObject({
       thread: { id: first.threadId },
       contents: expect.arrayContaining([
         expect.objectContaining({ role: "user", body: "First mock turn" }),
@@ -322,7 +323,7 @@ describe("mobile mock scenarios", () => {
         }),
       ]),
     });
-    await expect(loadMobileChatThread(transport, second.threadId)).resolves.toMatchObject({
+    await expect(loadMobileFolderlessThread(transport, second.threadId)).resolves.toMatchObject({
       thread: { id: second.threadId },
       contents: expect.arrayContaining([
         expect.objectContaining({ role: "user", body: "Second mock turn" }),
@@ -330,12 +331,12 @@ describe("mobile mock scenarios", () => {
     });
   });
 
-  it("persists mock Work creation data from the command and starts the prompt as its first turn", async () => {
+  it("persists folder thread data from the command and starts the prompt as its first turn", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
-    const projects = await fetchMobileWorkProjects(transport);
+    const projects = await fetchMobileFolderProjects(transport);
 
-    const row = await createMobileWorkFromPrompt({
+    const row = await createMobileFolderThreadWithFirstTurn({
       transport,
       prompt: "Prepare release notes",
       projectId: projects[0]!.projectId,
@@ -366,12 +367,12 @@ describe("mobile mock scenarios", () => {
     });
   });
 
-  it("launches a repository-backed Code task entirely inside the mock scenario", async () => {
+  it("launches a task in a repository entirely inside the mock scenario", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
-    const projects = await fetchMobileCodeProjects(transport);
+    const projects = await fetchMobileCheckoutProjects(transport);
 
-    const row = await createMobileCodeFromPrompt({
+    const row = await createMobileCheckoutThreadWithFirstTurn({
       transport,
       prompt: "Polish the phone Code flow",
       project: projects[0]!,
@@ -394,13 +395,13 @@ describe("mobile mock scenarios", () => {
     });
   });
 
-  it("keeps Code prompts and sample replies when the conversation is loaded again", async () => {
+  it("keeps checkout prompts and sample replies when the conversation is loaded again", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
-    const projects = await fetchMobileCodeProjects(transport);
+    const projects = await fetchMobileCheckoutProjects(transport);
     const threadId = "60000000-0000-4000-8000-000000000099";
 
-    await createMobileCodeFromPrompt({
+    await createMobileCheckoutThreadWithFirstTurn({
       transport,
       prompt: "Polish the phone Code flow",
       project: projects[0]!,
@@ -408,13 +409,13 @@ describe("mobile mock scenarios", () => {
       modelId: "balanced",
       threadId,
     });
-    await sendMobileCodeTurn({
+    await sendMobileCheckoutTurn({
       transport,
       threadId,
       prompt: "Also lint the new screen",
     });
 
-    await expect(loadMobileCodeConversation(transport, threadId)).resolves.toEqual({
+    await expect(loadMobileCheckoutConversation(transport, threadId)).resolves.toEqual({
       turns: [
         expect.objectContaining({
           prompt: "Polish the phone Code flow",
@@ -440,19 +441,19 @@ describe("the sample workspace a store reviewer browses", () => {
 
   it("shows a message sent in a seeded Chat after the conversation before it", async () => {
     const transport = createMobileMockScenario("full").transports[0]!;
-    const before = await loadMobileChatThread(transport, SAMPLE_CHAT_ID);
-    const seeded = mobileChatMessages(before).map((message) => message.content.body);
+    const before = await loadMobileFolderlessThread(transport, SAMPLE_CHAT_ID);
+    const seeded = mobileTextMessages(before).map((message) => message.content.body);
     expect(seeded.length).toBeGreaterThan(0);
 
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: before.thread.version,
       prompt: "What is left before Friday?",
     });
-    const after = mobileChatMessages(await loadMobileChatThread(transport, SAMPLE_CHAT_ID)).map(
-      (message) => message.content.body,
-    );
+    const after = mobileTextMessages(
+      await loadMobileFolderlessThread(transport, SAMPLE_CHAT_ID),
+    ).map((message) => message.content.body);
 
     expect(after.slice(0, seeded.length)).toEqual(seeded);
     expect(after.at(-2)).toBe("What is left before Friday?");
@@ -461,9 +462,9 @@ describe("the sample workspace a store reviewer browses", () => {
 
   it("keeps a sample model the person chooses for the next message and after a reload", async () => {
     const transport = createMobileMockScenario("full").transports[0]!;
-    const before = await loadMobileChatThread(transport, SAMPLE_CHAT_ID);
+    const before = await loadMobileFolderlessThread(transport, SAMPLE_CHAT_ID);
 
-    const changed = await changeMobileChatProvider({
+    const changed = await changeMobileFolderlessProvider({
       transport,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: before.thread.version,
@@ -471,14 +472,14 @@ describe("the sample workspace a store reviewer browses", () => {
       modelId: "thorough",
     });
     expect(changed.modelId).toBe("thorough");
-    await sendMobileChatTurn({
+    await sendMobileFolderlessTurn({
       transport,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: changed.version,
       prompt: "Summarise the open questions",
     });
 
-    const after = await loadMobileChatThread(transport, SAMPLE_CHAT_ID);
+    const after = await loadMobileFolderlessThread(transport, SAMPLE_CHAT_ID);
     expect(after.thread.modelId).toBe("thorough");
   });
 
@@ -493,7 +494,7 @@ describe("the sample workspace a store reviewer browses", () => {
       expect(age(row.freshness)).toBeGreaterThanOrEqual(0);
       expect(age(row.freshness)).toBeLessThan(30 * DAY);
     }
-    const code = decodeCodeBootstrap(
+    const code = decodeCheckoutThreadBootstrap(
       await (
         await transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" })
       ).json(),
@@ -514,26 +515,26 @@ describe("the sample workspace a store reviewer browses", () => {
     let now = new Date("2026-11-29T12:00:00.000Z");
     const live = createMobileMockScenario("full", { clock: () => now }).transports[0]!;
     now = new Date("2026-11-29T12:20:00.000Z");
-    const view = await loadMobileChatThread(live, SAMPLE_CHAT_ID);
-    await sendMobileChatTurn({
+    const view = await loadMobileFolderlessThread(live, SAMPLE_CHAT_ID);
+    await sendMobileFolderlessTurn({
       transport: live,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: view.thread.version,
       prompt: "Sent twenty minutes in",
     });
-    const sent = await loadMobileChatThread(live, SAMPLE_CHAT_ID);
+    const sent = await loadMobileFolderlessThread(live, SAMPLE_CHAT_ID);
     expect(sent.turns.at(-1)?.createdAt).toBe("2026-11-29T12:20:00.000Z");
     expect(sent.thread.updatedAt).toBe("2026-11-29T12:20:00.000Z");
 
     const fixed = createMobileMockScenario("full").transports[0]!;
-    const fixedView = await loadMobileChatThread(fixed, SAMPLE_CHAT_ID);
-    await sendMobileChatTurn({
+    const fixedView = await loadMobileFolderlessThread(fixed, SAMPLE_CHAT_ID);
+    await sendMobileFolderlessTurn({
       transport: fixed,
       threadId: SAMPLE_CHAT_ID,
       expectedVersion: fixedView.thread.version,
       prompt: "Sent on the fixed clock",
     });
-    expect((await loadMobileChatThread(fixed, SAMPLE_CHAT_ID)).turns.at(-1)?.createdAt).toBe(
+    expect((await loadMobileFolderlessThread(fixed, SAMPLE_CHAT_ID)).turns.at(-1)?.createdAt).toBe(
       "2026-08-10T09:30:00.000Z",
     );
   });
@@ -621,7 +622,7 @@ describe("the sample workspace a store reviewer browses", () => {
     expect(await add("octant")).toMatchObject({ status: "already-added", name: "Octant" });
     expect(await add("field-notes")).toMatchObject({ status: "created", name: "field-notes" });
     expect(await add("field-notes")).toMatchObject({ status: "already-added" });
-    expect((await fetchMobileCodeProjects(transport)).map((project) => project.name)).toContain(
+    expect((await fetchMobileCheckoutProjects(transport)).map((project) => project.name)).toContain(
       "field-notes",
     );
   });
@@ -657,7 +658,7 @@ describe("the sample workspace a store reviewer browses", () => {
     ).toBe(true);
   });
 
-  it("gives each Code thread the pull request the Pull requests list links to it", async () => {
+  it("gives each checkout thread the pull request the Pull requests list links to it", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
     const board = decodeCodeBoardView(
@@ -702,13 +703,16 @@ describe("the sample workspace a store reviewer browses", () => {
   it("reads as product content, naming no sample machinery", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
-    const chat = await loadMobileChatThread(transport, SAMPLE_CHAT_ID);
-    const code = await loadMobileCodeConversation(
+    const chat = await loadMobileFolderlessThread(transport, SAMPLE_CHAT_ID);
+    const code = await loadMobileCheckoutConversation(
       transport,
       "60000000-0000-4000-8000-000000000001",
     );
-    const created = await createMobileChatWithFirstTurn({ transport, prompt: "Plan the launch" });
-    const reply = await loadMobileChatThread(transport, created.threadId);
+    const created = await createMobileTextThreadWithFirstTurn({
+      transport,
+      prompt: "Plan the launch",
+    });
+    const reply = await loadMobileFolderlessThread(transport, created.threadId);
     const text = JSON.stringify([
       scenario.health,
       chat,

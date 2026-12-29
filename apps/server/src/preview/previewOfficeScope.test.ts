@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { decodePreviewTarget, decodePreviewSourceVersion } from "@octant/contracts/previews";
-import { decodeWorkThread, type WorkAccess } from "@octant/contracts";
+import { decodeThreadWithFolderGrant, type FolderThreadAccess } from "@octant/contracts";
 import { decodeWorkArtifactId } from "@octant/contracts/work-artifacts";
-import { type WorkArtifactEntry } from "../work/workArtifactProjection";
+import { type WorkArtifactEntry } from "../folder/workArtifactProjection";
 import {
   documentTask,
   workspaceFor,
@@ -13,7 +13,7 @@ import {
 } from "../documents/cloudDocumentScope.test-support";
 import { createOfficeScope } from "./previewOfficeScope";
 
-it("requires the same active local Work thread and refuses Done, Plan, a running Plan turn or a rebound Project", () => {
+it("requires the same active local folder thread and refuses Done, Plan, a running Plan turn or a rebound Project", () => {
   const { owner, work, context } = documentTask("work");
   const target = decodePreviewTarget({
     kind: "file",
@@ -23,9 +23,9 @@ it("requires the same active local Work thread and refuses Done, Plan, a running
     opaqueRef: randomUUID(),
     displayName: "draft.docx",
   });
-  const thread = decodeWorkThread({ ...work, access: "ask-first" });
+  const thread = decodeThreadWithFolderGrant({ ...work, access: "ask-first" });
   const readThread = vi.fn(() => thread);
-  const runningAccess = vi.fn((): WorkAccess | undefined => undefined);
+  const runningAccess = vi.fn((): FolderThreadAccess | undefined => undefined);
   const workspace = workspaceFor(context);
   const alias = documentTask("work").owner;
   const artifacts = new Map<WorkArtifactEntry["artifactId"], WorkArtifactEntry>();
@@ -34,7 +34,7 @@ it("requires the same active local Work thread and refuses Done, Plan, a running
       readProject: (id) => (id === owner.id ? owner : alias),
       readWindowWorkspace: () => ({ workspace, aggregateVersion: workspace.version }),
       readShellSettings: () => undefined,
-      readCodeThread: () => undefined,
+      readThreadWithCheckout: () => undefined,
     },
     artifacts: { snapshot: () => artifacts },
     readThread,
@@ -50,7 +50,7 @@ it("requires the same active local Work thread and refuses Done, Plan, a running
     { bindingRevisionId: work.id },
     { projectId: randomUUID() },
   ]) {
-    readThread.mockReturnValueOnce(decodeWorkThread({ ...thread, ...change }));
+    readThread.mockReturnValueOnce(decodeThreadWithFolderGrant({ ...thread, ...change }));
     expect(read()).toBeUndefined();
   }
   const artifactId = decodeWorkArtifactId(randomUUID());

@@ -15,6 +15,7 @@
  * pointer at durable evidence.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import {
   MAX_QUESTION_HEADER_LENGTH,
   MAX_QUESTION_OPTIONS,
@@ -40,7 +41,7 @@ import {
   ThreadGoalCriterionId,
   ThreadGoalEvidenceRef,
 } from "./goal";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { MAX_TOOL_EGRESS_HOST_LENGTH, ToolEgressPort, ToolEgressRuleHost } from "./toolEgressHost";
 import {
   NativeHarnessJob,
@@ -479,7 +480,7 @@ export const DEFAULT_WEB_SEARCH_RESULTS = 5;
 
 /**
  * Octant's one web search. The harness offers it as its own `web-search`
- * tool, and a Chat thread with research on is offered this same definition
+ * tool, and a text thread with research on is offered this same definition
  * whatever its provider, so a model meets one name, one schema, and one
  * result shape wherever it searches.
  */
@@ -1059,7 +1060,7 @@ export type NativeHarnessFollowUpSet = typeof NativeHarnessFollowUpSet.Type;
 
 /**
  * Exactly what activating a suggestion would create. A worktree needs a
- * checkout, so only a Code thread can be the target of one.
+ * checkout, so only a checkout thread can be the target of one.
  */
 export const NativeHarnessFollowUpCreation = Schema.Union([
   Schema.Struct({
@@ -1068,7 +1069,7 @@ export const NativeHarnessFollowUpCreation = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("new-thread"),
-    mode: OctantMode,
+    mode: ThreadRoute,
     projectId: Schema.optional(ProjectId),
     title: FollowUpTitle,
     /** Present once the thread exists; a preview has none. */
@@ -1076,7 +1077,7 @@ export const NativeHarnessFollowUpCreation = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("new-worktree"),
-    mode: Schema.Literal("code"),
+    mode: Schema.Literal(THREAD_ROUTE.checkout),
     projectId: ProjectId,
     title: FollowUpTitle,
     /** Present once the thread exists; a preview has none. */
@@ -1292,7 +1293,10 @@ export const NativeHarnessApproval = Schema.Struct({
     Schema.Trimmed.pipe(Schema.check(Schema.isNonEmpty()), Schema.check(Schema.isMaxLength(8_192))),
   ),
   status: NativeHarnessApprovalStatus,
-  /** Set on an approval that also covers the class for the session. */
+  /**
+   * Set on an approval that also covers the class for the session. On a
+   * child's approval, the child's own runtime keeps the answer.
+   */
   remembered: Schema.optional(Schema.Boolean),
   /**
    * Set when the thread has taken in outside content: the approval covers
@@ -1540,7 +1544,7 @@ export type NativeHarnessSessionStatus = typeof NativeHarnessSessionStatus.Type;
 export const NativeHarnessSession = Schema.Struct({
   id: NativeHarnessSessionId,
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   /** The lead's slot and the candidate it currently runs on. */
   leadSlotId: NativeHarnessSlotId,
@@ -1625,6 +1629,40 @@ export type NativeHarnessSessionCommandResult = typeof NativeHarnessSessionComma
 export const MAX_NATIVE_HARNESS_VIEW_ENTRIES = 50;
 
 /**
+ * The longer answer a child's waiting approval can take: `offered` beside the
+ * one-call allow, or `only` in its place, where the child's runtime has no
+ * one-call allow. An approval without an entry covers its one action.
+ */
+export const NativeHarnessApprovalSessionOffer = Schema.Struct({
+  approvalId: NativeHarnessApprovalId,
+  session: Schema.Literals(["offered", "only"]),
+});
+export type NativeHarnessApprovalSessionOffer = typeof NativeHarnessApprovalSessionOffer.Type;
+
+/**
+ * Read live from the calls that wait and never journaled. It stands beside
+ * the approvals and not inside them: an approval a person decides on is
+ * decoded strictly, so a client that predates a field there would refuse the
+ * whole view, while here it drops the field and answers for one action.
+ */
+const NativeHarnessApprovalAnswers = Schema.optional(
+  Schema.Array(NativeHarnessApprovalSessionOffer).pipe(
+    Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
+  ),
+);
+
+/**
+ * As a paired caller below the host's own person reads it: such a device keeps
+ * no answer for a session, so an ask that could only be kept is `host-only`,
+ * and the device can deny it but not allow it.
+ */
+export const NativeHarnessChildApprovalOffer = Schema.Struct({
+  approvalId: NativeHarnessApprovalId,
+  session: Schema.Literals(["offered", "only", "host-only"]),
+});
+export type NativeHarnessChildApprovalOffer = typeof NativeHarnessChildApprovalOffer.Type;
+
+/**
  * What every surface — web, desktop, phone, CLI — renders for one thread's
  * harness session. Bounded to the recent tail; the journal holds the rest.
  */
@@ -1654,6 +1692,8 @@ export const NativeHarnessSessionView = Schema.Struct({
       Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
     ),
   ),
+  /** The longer answers this view's children's approvals can take. */
+  approvalAnswers: NativeHarnessApprovalAnswers,
   /**
    * The lead's own task list, as `todo-write` last replaced it. It is the
    * lead's working notes, not a thread plan, and needs no approval.
@@ -1698,6 +1738,12 @@ export const NativeHarnessChildRequestsView = Schema.Struct({
   ),
   questions: Schema.Array(NativeHarnessQuestion).pipe(
     Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
+  ),
+  /** As on the full view a client reads this from; the host sends a paired caller only `host-only`. */
+  approvalAnswers: Schema.optional(
+    Schema.Array(NativeHarnessChildApprovalOffer).pipe(
+      Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
+    ),
   ),
 });
 export type NativeHarnessChildRequestsView = typeof NativeHarnessChildRequestsView.Type;

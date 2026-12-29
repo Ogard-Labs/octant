@@ -1,3 +1,5 @@
+import type { TEXT_WELCOME_KEY } from "../composer/threadDraftScopes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   createContext,
   useContext,
@@ -12,7 +14,7 @@ import {
   type ThreadHelperModel,
 } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { helperModelRolesSetUp } from "@octant/domain/helper-model-roles";
+import { builderRoleSetUp, helperModelRolesSetUp } from "@octant/domain/helper-model-roles";
 
 /**
  * What Settings says about the model a thread's agents run on, as a model
@@ -25,6 +27,8 @@ export interface AgentsModelSettings {
   readonly settings: HelpersOfStartedThreads;
   /** A model role is set up, so a thread may choose model roles. */
   readonly rolesSetUp: boolean;
+  /** Builder holds a model, without which no automatic worker review starts. */
+  readonly builderSetUp: boolean;
 }
 
 /**
@@ -68,6 +72,7 @@ export function useAgentsModelSettingsReading(
             perThread: record.helperModelsPerThread === true,
             settings: record.helpersOfStartedThreads ?? DEFAULT_HELPERS_OF_STARTED_THREADS,
             rolesSetUp: helperModelRolesSetUp(record.configuration),
+            builderSetUp: builderRoleSetUp(record.configuration),
           });
         },
         // An unread record offers no row; the next read may succeed.
@@ -92,7 +97,7 @@ export function useAgentsModelSettingsReading(
  * screen being covered by Settings, and is cleared once a thread started
  * with it: a new thread starts at Use Settings.
  */
-export type DraftAgentsModelKey = "chat" | "chat-welcome" | "work" | "code";
+export type DraftAgentsModelKey = ThreadRoute | typeof TEXT_WELCOME_KEY;
 
 const drafts = new Map<DraftAgentsModelKey, ThreadHelperModel>();
 const draftListeners = new Set<() => void>();

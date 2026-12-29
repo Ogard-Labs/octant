@@ -47,7 +47,7 @@ describe("the active thread's composer meters", () => {
     const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
     const { contextClient, usageClient, expectReads } = clients();
     const subject = decodeContextSubjectRef({
-      aggregateType: "chat-thread",
+      aggregateType: "thread.text",
       aggregateId: contextFixture().subject.aggregateId,
     });
     const { rerender, result } = renderHook(
@@ -115,7 +115,7 @@ describe("the active thread's composer meters", () => {
     vi.useFakeTimers();
     const { contextClient, usageClient, expectReads } = clients();
     const subject = decodeContextSubjectRef({
-      aggregateType: "code-thread",
+      aggregateType: "thread.checkout",
       aggregateId: contextFixture().subject.aggregateId,
     });
     const { rerender } = renderHook(

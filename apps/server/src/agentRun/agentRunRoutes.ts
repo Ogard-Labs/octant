@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ConversationInputManifest } from "@octant/contracts/conversation-inputs";
 import { Effect } from "effect";
 import { observedChildren } from "./agentObservedChildren";
@@ -26,7 +27,8 @@ import {
   decodeAgentRunRetryRequest,
   decodeAgentRunSteerRequest,
   decodeAgentRunConversationStreamFrame,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   MAX_AGENT_RUN_CONVERSATION_NDJSON_LINE_BYTES,
   MAX_AGENT_RUN_CENTER_QUERY_LIMIT,
   MAX_AGENT_RUN_COORDINATOR_GRAPH_RUNS,
@@ -43,8 +45,7 @@ import {
   type AgentRunId,
   type AgentRunParentThreadId,
   type AggregateVersion,
-  type CodeThreadId,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ProviderInstanceId,
 } from "@octant/contracts";
@@ -158,7 +159,7 @@ export interface AgentRunRouteDependencies {
    */
   readonly coordinatorWorkers?: (coordinatorThreadId: string) =>
     | {
-        readonly workers: ReadonlyArray<CodeThreadId>;
+        readonly workers: ReadonlyArray<ThreadId>;
         readonly truncated: boolean;
       }
     | undefined;
@@ -169,12 +170,12 @@ export interface AgentRunRouteDependencies {
    */
   readonly resolveCenterContext: (input: {
     readonly parentThreadId: AgentRunParentThreadId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly requestId: AgentRun["requestId"];
     readonly workspaceReceipt: AgentRun["workspaceReceipt"];
   }) => {
     readonly parentThreadTitle: string;
-    readonly childThreadId?: CodeThreadId;
+    readonly childThreadId?: ThreadId;
   };
   /**
    * Persist the parent thread's AgentRun forest as a Canvas document. Absent
@@ -182,7 +183,7 @@ export interface AgentRunRouteDependencies {
    */
   readonly snapshotCanvas?: (input: {
     readonly parentThreadId: AgentRunParentThreadId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly title: string;
     readonly blocks: ReadonlyArray<CanvasBlock>;
   }) => AgentRunCanvasSnapshotResult | Promise<AgentRunCanvasSnapshotResult>;
@@ -377,7 +378,7 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
       const roster = dependencies.coordinatorWorkers?.(String(coordinatorThreadId));
       if (roster === undefined) return failure(refusal, 403, origin);
       const graph: AgentRunCoordinatorGraph = {
-        coordinatorThreadId: decodeCodeThreadId(String(coordinatorThreadId)),
+        coordinatorThreadId: decodeThreadId(String(coordinatorThreadId)),
         workers: roster.workers.flatMap((threadId) => {
           const runs = dependencies.persistence
             .parentRunFacts(decodeAgentRunParentThreadId(String(threadId)))
@@ -973,7 +974,12 @@ async function handleCenter(
     return failure("AgentRun center status filter is invalid.", 400, origin);
   }
   const mode = url.searchParams.get("mode") ?? "all";
-  if (mode !== "all" && mode !== "chat" && mode !== "work" && mode !== "code") {
+  if (
+    mode !== "all" &&
+    mode !== THREAD_ROUTE.text &&
+    mode !== THREAD_ROUTE.folder &&
+    mode !== THREAD_ROUTE.checkout
+  ) {
     return failure("AgentRun center mode filter is invalid.", 400, origin);
   }
   let projectId: ProjectId | undefined;
@@ -1092,7 +1098,8 @@ function serializeCenterSummary(
     executionKind: run.executionKind,
     authority: run.authority,
     workspaceKind: workspaceKindForRun(run),
-    ...(run.workspaceReceipt.kind !== "code-worktree" || run.workspaceReceipt.source === undefined
+    ...(run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout ||
+    run.workspaceReceipt.source === undefined
       ? {}
       : { source: run.workspaceReceipt.source }),
     usageQuality: run.routingReceipt.usageQuality,
@@ -1244,7 +1251,7 @@ async function mutateLiveRun(
         kind: "run-command-failed",
         reason: "unsupported-transition",
         message:
-          "The child's provider, model or reasoning choice is no longer available for this parent.",
+          "This agent's provider, model or reasoning choice is no longer available to its thread.",
       },
       409,
       origin,

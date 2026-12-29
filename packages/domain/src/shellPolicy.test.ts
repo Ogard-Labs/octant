@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeLayoutNodeId,
   decodePaneId,
@@ -12,15 +13,13 @@ import {
   type WorkspacePane,
   type WorkspaceTab,
 } from "@octant/contracts/shell";
-import type { CodeEnvironmentObservation } from "@octant/contracts";
+import type { CheckoutEnvironmentObservation } from "@octant/contracts";
 import {
-  decodeCodeEnvironmentObservation,
+  decodeCheckoutEnvironmentObservation,
   decodeNavigatorAssistantModelRef,
-  decodeWorkThreadId,
+  decodeThreadId,
 } from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId } from "@octant/contracts/code";
 import { describe, expect, it } from "vitest";
 import {
   MAX_LAYOUT_DEPTH,
@@ -38,9 +37,9 @@ import {
   defaultShellSettings,
   nextMessageSuggestionsOn,
   defaultWindowWorkspace,
-  deriveChatEnvironmentProjection,
-  deriveCodeEnvironmentProjection,
-  deriveWorkEnvironmentProjection,
+  deriveFolderlessThreadEnvironmentProjection,
+  deriveCheckoutEnvironmentProjection,
+  deriveFolderEnvironmentProjection,
   filterEnvironmentSections,
   normalizeEnvironmentPresentationState,
   removeEnvironmentPresentation,
@@ -52,6 +51,7 @@ import {
   resolveWorkspaceContext,
   sameWorkspaceSurface,
   validateWorkspace,
+  workspaceWelcomeTitle,
 } from "./shellPolicy";
 
 const ids = {
@@ -68,18 +68,24 @@ const ids = {
   nodeC: decodeLayoutNodeId("00000000-0000-4000-8000-000000000303"),
   paneC: decodePaneId("00000000-0000-4000-8000-000000000203"),
   project: decodeProjectId("00000000-0000-4000-8000-000000000501"),
-  thread: decodeChatThreadId("00000000-0000-4000-8000-000000000601"),
-  codeThread: decodeCodeThreadId("00000000-0000-4000-8000-000000000602"),
+  thread: decodeThreadId("00000000-0000-4000-8000-000000000601"),
+  checkoutThread: decodeThreadId("00000000-0000-4000-8000-000000000602"),
 };
 
-const welcomeSurface = (id = ids.tabA, mode: "chat" | "work" | "code" = "code") =>
+const welcomeSurface = (id = ids.tabA, mode: ThreadRoute = "code") =>
   decodeWorkspaceTab({ kind: "welcome", id, mode, title: `Surface ${id.slice(-3)}` });
 
 const settingsSurface = (id = ids.tabA) =>
   decodeWorkspaceTab({ kind: "settings", id, title: "Settings" });
 
 const overviewSurface = (id = ids.tabA, title = "Overview") =>
-  decodeWorkspaceTab({ kind: "code-overview", id, threadId: ids.codeThread, mode: "code", title });
+  decodeWorkspaceTab({
+    kind: "thread",
+    id,
+    threadId: ids.checkoutThread,
+    mode: "code",
+    title,
+  });
 
 function onlyPane(layout: WorkspaceLayoutNode) {
   expect(layout.kind).toBe("pane");
@@ -152,8 +158,8 @@ describe("shell settings policy", () => {
     const current = defaultShellSettings();
     const replacement: ShellSettings = {
       ...current,
-      chatEnabled: false,
-      workEnabled: false,
+      textThreadsEnabled: false,
+      folderThreadsEnabled: false,
       sidebarWidth: 999,
       contextSidebarWidth: 999,
       lastContextSurface: "code-environment",
@@ -161,8 +167,8 @@ describe("shell settings policy", () => {
     };
 
     expect(current).toEqual({
-      chatEnabled: true,
-      workEnabled: true,
+      textThreadsEnabled: true,
+      folderThreadsEnabled: true,
       sidebarWidth: 280,
       contextSidebarWidth: 640,
       lastContextSurface: null,
@@ -329,7 +335,7 @@ describe("shell settings policy", () => {
       rememberedDesktopFileTransfers: [],
       persistentBrowserOwner: false,
     });
-    expect(current.chatEnabled).toBe(true);
+    expect(current.textThreadsEnabled).toBe(true);
     expect(replaceShellSettings(current, { ...replacement, sidebarWidth: 1 }).sidebarWidth).toBe(
       220,
     );
@@ -559,6 +565,16 @@ describe("shell settings policy", () => {
 });
 
 describe("workspace validation", () => {
+  it("updates only a saved welcome pane’s own built-in titles for display", () => {
+    expect(workspaceWelcomeTitle("chat", "Welcome to Chat")).toBe("New thread");
+    expect(workspaceWelcomeTitle("work", "Welcome to Work")).toBe("New thread");
+    expect(workspaceWelcomeTitle("code", "Welcome to Code")).toBe("New thread");
+    expect(workspaceWelcomeTitle("code", "New task")).toBe("New thread");
+    expect(workspaceWelcomeTitle("chat", "New task")).toBe("New task");
+    expect(workspaceWelcomeTitle("work", "Welcome to Chat")).toBe("Welcome to Chat");
+    expect(workspaceWelcomeTitle("code", "New task list")).toBe("New task list");
+  });
+
   it("builds independent single-pane welcome layouts for every mode with Chat active", () => {
     const workspace = defaultWindowWorkspace(ids.window);
 
@@ -573,9 +589,9 @@ describe("workspace validation", () => {
     expect(
       Object.entries(workspace.layouts).map(([mode, layout]) => [mode, onlyPane(layout).surface]),
     ).toEqual([
-      ["chat", expect.objectContaining({ kind: "welcome", mode: "chat" })],
-      ["work", expect.objectContaining({ kind: "welcome", mode: "work" })],
-      ["code", expect.objectContaining({ kind: "welcome", mode: "code" })],
+      ["chat", expect.objectContaining({ kind: "welcome", mode: "chat", title: "New thread" })],
+      ["work", expect.objectContaining({ kind: "welcome", mode: "work", title: "New thread" })],
+      ["code", expect.objectContaining({ kind: "welcome", mode: "code", title: "New thread" })],
     ]);
     expect(() => validateWorkspace(workspace)).not.toThrow();
   });
@@ -636,12 +652,12 @@ describe("workspace validation", () => {
     ).toThrow(ShellPolicyRejected);
   });
 
-  it("rejects Chat thread surfaces outside Chat layouts and accepts them in Chat", () => {
+  it("rejects text thread surfaces outside Chat layouts and accepts them in Chat", () => {
     const base = defaultWindowWorkspace(ids.window);
     const chat = onlyPane(base.layouts.chat);
     const code = onlyPane(base.layouts.code);
-    const chatThreadSurface = decodeWorkspaceTab({
-      kind: "chat-thread",
+    const folderlessThreadSurface = decodeWorkspaceTab({
+      kind: "thread",
       id: ids.tabA,
       threadId: ids.thread,
       mode: "chat",
@@ -651,15 +667,15 @@ describe("workspace validation", () => {
     expect(
       validateWorkspace({
         ...base,
-        layouts: { ...base.layouts, chat: { ...chat, surface: chatThreadSurface } },
+        layouts: { ...base.layouts, chat: { ...chat, surface: folderlessThreadSurface } },
       }),
     ).toMatchObject({
-      layouts: { chat: { surface: chatThreadSurface } },
+      layouts: { chat: { surface: folderlessThreadSurface } },
     });
     expect(() =>
       validateWorkspace({
         ...base,
-        layouts: { ...base.layouts, code: { ...code, surface: chatThreadSurface } },
+        layouts: { ...base.layouts, code: { ...code, surface: folderlessThreadSurface } },
       }),
     ).toThrow(ShellPolicyRejected);
   });
@@ -727,7 +743,7 @@ describe("workspace surface identity", () => {
       decodeWorkspaceTab({
         kind: "code-pr",
         id,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
         mode: "code",
         title: "Pull request",
         ...(number === undefined
@@ -768,7 +784,7 @@ describe("workspace surface identity", () => {
       decodeWorkspaceTab({
         kind: "code-file",
         id,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
         mode: "code",
         title: relativePath,
         relativePath,
@@ -782,7 +798,7 @@ describe("workspace surface identity", () => {
       decodeWorkspaceTab({
         kind: "code-terminal",
         id,
-        threadId: ids.codeThread,
+        threadId: ids.checkoutThread,
         mode: "code",
         title: "Terminal",
         ...(terminalId === undefined ? {} : { terminalId }),
@@ -824,7 +840,7 @@ describe("workspace operations", () => {
     );
 
     expect(opened.layouts.code.kind).toBe("pane");
-    expect(codePane(opened).surface).toMatchObject({ kind: "code-overview", id: ids.tabA });
+    expect(codePane(opened).surface).toMatchObject({ kind: "thread", id: ids.tabA });
     expect(opened.activePaneIds.code).toBe(paneId);
     expect(opened.version).toBe(base.version + 1);
   });
@@ -983,7 +999,7 @@ describe("workspace operations", () => {
     expect(moved.layouts.code).toMatchObject({
       kind: "split",
       nodeId: ids.splitB,
-      first: { kind: "pane", paneId: ids.paneC, surface: { kind: "code-overview", id: ids.tabA } },
+      first: { kind: "pane", paneId: ids.paneC, surface: { kind: "thread", id: ids.tabA } },
       second: { kind: "pane", paneId: ids.paneB, surface: { kind: "settings" } },
     });
   });
@@ -1048,7 +1064,7 @@ describe("workspace operations", () => {
     expect(replaced.layouts.code).toMatchObject({
       kind: "pane",
       paneId: ids.paneB,
-      surface: { kind: "code-overview", id: ids.tabA },
+      surface: { kind: "thread", id: ids.tabA },
     });
     expect(replaced.activePaneIds.code).toBe(ids.paneB);
   });
@@ -1343,7 +1359,7 @@ describe("workspace context validation", () => {
 });
 
 describe("set-side-chat-sidecar", () => {
-  const sidecarThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000201");
+  const sidecarThreadId = decodeThreadId("00000000-0000-4000-8000-000000000201");
   const sourceThreadId = "00000000-0000-4000-8000-000000000101";
 
   function workspaceWithSideChat(sidecar?: string) {
@@ -1460,8 +1476,8 @@ describe("workspace surface descriptors", () => {
     });
     expect(code.find((d) => d.kind === "browser")?.available).toBe(true);
     expect(code.find((d) => d.kind === "files")?.available).toBe(true);
-    // terminal, diff, and git-review require an active Code thread context and
-    // are opened within a Code thread via code surface controls, so they are
+    // terminal, diff, and git-review require an active checkout thread context and
+    // are opened within a checkout thread via code surface controls, so they are
     // not advertised in the surface catalog.
     expect(code.some((d) => d.kind === "terminal")).toBe(false);
     expect(code.some((d) => d.kind === "diff")).toBe(false);
@@ -1528,11 +1544,11 @@ describe("workspace context resolution", () => {
         code: { host, mode: "code", projectId: otherProject, boundRoot: "/home/other" },
       },
     };
-    const departedId = decodeCodeThreadId("00000000-0000-4000-8000-000000000601");
-    const missingId = decodeCodeThreadId("00000000-0000-4000-8000-000000000602");
+    const departedId = decodeThreadId("00000000-0000-4000-8000-000000000601");
+    const missingId = decodeThreadId("00000000-0000-4000-8000-000000000602");
     const surface = (threadId: typeof departedId) =>
       decodeWorkspaceTab({
-        kind: "code-overview",
+        kind: "thread",
         id: ids.tabA,
         threadId,
         mode: "code",
@@ -1708,20 +1724,20 @@ describe("workspace context resolution", () => {
     expect(codePane(switched).surface).toEqual(projectSurface);
   });
 
-  it("opens a Chat thread outside any Project by switching back to the no-Project context", () => {
+  it("opens a text thread outside any Project by switching back to the no-Project context", () => {
     const base = defaultWindowWorkspace(ids.window);
     const chat = onlyPane(base.layouts.chat);
     const outgoingSurface = decodeWorkspaceTab({
-      kind: "chat-thread",
+      kind: "thread",
       id: ids.tabB,
       threadId: ids.thread,
       mode: "chat",
       title: "Bound Project thread",
     });
     const targetSurface = decodeWorkspaceTab({
-      kind: "chat-thread",
+      kind: "thread",
       id: ids.tabC,
-      threadId: decodeChatThreadId("00000000-0000-4000-8000-000000000611"),
+      threadId: decodeThreadId("00000000-0000-4000-8000-000000000611"),
       mode: "chat",
       title: "Unfiled thread",
     });
@@ -1741,7 +1757,7 @@ describe("workspace context resolution", () => {
 
     const resolved = resolveWorkspaceContext(anchored, operation, {
       tabContext: (candidate) =>
-        candidate.kind === "chat-thread"
+        candidate.kind === "thread"
           ? { host, mode: "chat", projectId: null, boundRoot: null }
           : undefined,
     });
@@ -1761,11 +1777,11 @@ describe("workspace context resolution", () => {
     const base = defaultWindowWorkspace(ids.window);
     for (const mode of ["work", "code"] as const) {
       const surface = decodeWorkspaceTab({
-        kind: mode === "work" ? "work-thread" : "code-overview",
+        kind: "thread",
         id: mode === "work" ? ids.tabB : ids.tabC,
         ...(mode === "work"
-          ? { threadId: decodeWorkThreadId("00000000-0000-4000-8000-000000000603") }
-          : { threadId: ids.codeThread }),
+          ? { threadId: decodeThreadId("00000000-0000-4000-8000-000000000603") }
+          : { threadId: ids.checkoutThread }),
         mode,
         title: `${mode} thread`,
       });
@@ -1790,7 +1806,7 @@ describe("workspace context resolution", () => {
           operation,
           {
             tabContext: (candidate) =>
-              candidate.kind === "work-thread" || candidate.kind === "code-overview"
+              candidate.kind === "thread"
                 ? { host, mode, projectId: null, boundRoot: null }
                 : undefined,
           },
@@ -1803,16 +1819,16 @@ describe("workspace context resolution", () => {
     const base = defaultWindowWorkspace(ids.window);
     const code = codePane(base);
     const threadSurfaceA1 = decodeWorkspaceTab({
-      kind: "code-overview",
+      kind: "thread",
       id: ids.tabB,
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       mode: "code",
       title: "A first",
     });
     const threadSurfaceA2 = decodeWorkspaceTab({
       kind: "code-file",
       id: ids.tabC,
-      threadId: ids.codeThread,
+      threadId: ids.checkoutThread,
       mode: "code",
       title: "src/a.ts",
       relativePath: "src/a.ts",
@@ -2011,8 +2027,8 @@ describe("workspace context resolution", () => {
   it("rejects a cross-host surface with a new-window offer", () => {
     const base = defaultWindowWorkspace(ids.window);
     const remoteHost = "remote-host";
-    const chatThreadSurface = decodeWorkspaceTab({
-      kind: "chat-thread",
+    const folderlessThreadSurface = decodeWorkspaceTab({
+      kind: "thread",
       id: ids.tabA,
       threadId: ids.thread,
       mode: "chat",
@@ -2025,7 +2041,7 @@ describe("workspace context resolution", () => {
           kind: "open-surface",
           mode: "chat",
           paneId: onlyPane(base.layouts.chat).paneId,
-          surface: chatThreadSurface,
+          surface: folderlessThreadSurface,
         },
         {
           tabContext: () => ({
@@ -2070,8 +2086,8 @@ describe("workspace context resolution", () => {
 
   it("rejects a thread surface whose Project context cannot be resolved", () => {
     const base = defaultWindowWorkspace(ids.window);
-    const chatThreadSurface = decodeWorkspaceTab({
-      kind: "chat-thread",
+    const folderlessThreadSurface = decodeWorkspaceTab({
+      kind: "thread",
       id: ids.tabA,
       threadId: ids.thread,
       mode: "chat",
@@ -2084,7 +2100,7 @@ describe("workspace context resolution", () => {
           kind: "open-surface",
           mode: "chat",
           paneId: onlyPane(base.layouts.chat).paneId,
-          surface: chatThreadSurface,
+          surface: folderlessThreadSurface,
         },
         { tabContext: () => undefined },
       ),
@@ -2099,17 +2115,17 @@ describe("workspace context resolution", () => {
       const unresolvableSurface = decodeWorkspaceTab(
         mode === "code"
           ? {
-              kind: "code-overview",
+              kind: "thread",
               id: ids.tabA,
-              threadId: ids.codeThread,
+              threadId: ids.checkoutThread,
               mode,
               title: "Issue 204",
               hostId: base.contextByMode.code.host,
             }
           : {
-              kind: "work-thread",
+              kind: "thread",
               id: ids.tabA,
-              threadId: decodeWorkThreadId("00000000-0000-4000-8000-000000000603"),
+              threadId: decodeThreadId("00000000-0000-4000-8000-000000000603"),
               mode,
               title: "Quarterly brief",
               hostId: base.contextByMode.work.host,
@@ -2381,7 +2397,7 @@ describe("environment capability sections", () => {
     expect(sections.find((s) => s.id === "project-instructions")?.available).toBe(true);
   });
 
-  it("fails closed when authoritative Chat thread context is unavailable", () => {
+  it("fails closed when authoritative text thread context is unavailable", () => {
     const sections = filterEnvironmentSections("chat", {
       hasBoundRoot: false,
       hasAuthoritativeContext: false,
@@ -2401,7 +2417,7 @@ describe("environment capability sections", () => {
 
 describe("chat environment projection", () => {
   it("projects a named virtual Project without filesystem or approval sections", () => {
-    const projection = deriveChatEnvironmentProjection({
+    const projection = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,
       projectName: "Planning",
@@ -2420,8 +2436,8 @@ describe("chat environment projection", () => {
     );
   });
 
-  it("names a Chat thread in no Project No Project and keeps project memory unavailable", () => {
-    const projection = deriveChatEnvironmentProjection({
+  it("names a text thread in no Project No Project and keeps project memory unavailable", () => {
+    const projection = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,
       threadHasProject: false,
@@ -2437,14 +2453,14 @@ describe("chat environment projection", () => {
     );
   });
 
-  it("fails closed when a referenced Chat Project cannot be resolved", () => {
-    const projection = deriveChatEnvironmentProjection({
+  it("fails closed when a referenced memory Project cannot be resolved", () => {
+    const projection = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,
       threadHasProject: true,
     });
     expect(projection.identity).toMatchObject({
-      label: "Chat",
+      label: "Thread",
       detail: "Project unavailable",
       status: "unavailable",
     });
@@ -2452,7 +2468,7 @@ describe("chat environment projection", () => {
   });
 
   it("keeps loading and disconnected context visibly fail closed", () => {
-    const loading = deriveChatEnvironmentProjection({
+    const loading = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "loading",
       hasAuthoritativeThread: false,
       threadHasProject: false,
@@ -2460,7 +2476,7 @@ describe("chat environment projection", () => {
     expect(loading.identity).toMatchObject({ detail: "Loading context", status: "recovery" });
     expect(loading.sections.every((section) => !section.available)).toBe(true);
 
-    const disconnected = deriveChatEnvironmentProjection({
+    const disconnected = deriveFolderlessThreadEnvironmentProjection({
       controllerStatus: "disconnected",
       hasAuthoritativeThread: false,
       threadHasProject: false,
@@ -2496,14 +2512,14 @@ describe("environment compact identity", () => {
   });
 });
 
-const codeEnvironmentProjectId = decodeProjectId("11111111-1111-4111-8111-111111111111");
+const checkoutEnvironmentProjectId = decodeProjectId("11111111-1111-4111-8111-111111111111");
 
 function readyObservation(
-  overrides: Partial<CodeEnvironmentObservation> = {},
-): CodeEnvironmentObservation {
-  return decodeCodeEnvironmentObservation({
+  overrides: Partial<CheckoutEnvironmentObservation> = {},
+): CheckoutEnvironmentObservation {
+  return decodeCheckoutEnvironmentObservation({
     status: "ready",
-    projectId: codeEnvironmentProjectId,
+    projectId: checkoutEnvironmentProjectId,
     projectName: "Octant",
     repositoryRoot: "/Users/example/Dev/Repos/octant",
     worktreeRoot: "/Users/example/Dev/Repos/octant/.worktrees/issue-204",
@@ -2517,10 +2533,10 @@ function readyObservation(
 function failureObservation(
   status: "unavailable" | "failed",
   reason: string,
-): CodeEnvironmentObservation {
-  return decodeCodeEnvironmentObservation({
+): CheckoutEnvironmentObservation {
+  return decodeCheckoutEnvironmentObservation({
     status,
-    projectId: codeEnvironmentProjectId,
+    projectId: checkoutEnvironmentProjectId,
     projectName: "Octant",
     reason,
     observedAt: "2026-07-23T20:00:00.000Z",
@@ -2529,7 +2545,7 @@ function failureObservation(
 
 describe("code environment projection", () => {
   it("projects an available identity with the branch name as detail for a ready observation", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: readyObservation(),
       projectName: "Octant",
       controllerStatus: "ready",
@@ -2541,7 +2557,7 @@ describe("code environment projection", () => {
   });
 
   it("uses a short detached oid as detail when the branch is detached", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: readyObservation({ branch: { kind: "detached", oid: "a".repeat(40) } }),
       projectName: "Octant",
       controllerStatus: "ready",
@@ -2551,7 +2567,7 @@ describe("code environment projection", () => {
   });
 
   it("reports a recovery identity while the controller is loading", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: undefined,
       projectName: "Octant",
       controllerStatus: "loading",
@@ -2561,7 +2577,7 @@ describe("code environment projection", () => {
   });
 
   it("reports a disconnected identity when the controller errors", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: undefined,
       projectName: "Octant",
       controllerStatus: "error",
@@ -2571,7 +2587,7 @@ describe("code environment projection", () => {
   });
 
   it("reports an unavailable identity when no project is bound", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: undefined,
       projectName: "Octant",
       controllerStatus: "idle",
@@ -2581,7 +2597,7 @@ describe("code environment projection", () => {
   });
 
   it("reports an unavailable identity when the observation is unavailable", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: failureObservation(
         "unavailable",
         "Git is not initialized for this Code Project.",
@@ -2595,8 +2611,8 @@ describe("code environment projection", () => {
   });
 
   it("keeps folder tools available without projecting a Git checkout for a verified folder", () => {
-    const projection = deriveCodeEnvironmentProjection({
-      observation: decodeCodeEnvironmentObservation({
+    const projection = deriveCheckoutEnvironmentProjection({
+      observation: decodeCheckoutEnvironmentObservation({
         ...failureObservation("unavailable", "This folder has no Git checkout."),
         verifiedPlainFolder: true,
         threadId: "00000000-0000-4000-8000-000000000701",
@@ -2617,7 +2633,7 @@ describe("code environment projection", () => {
   });
 
   it("reports a recovery identity when the observation failed", () => {
-    const projection = deriveCodeEnvironmentProjection({
+    const projection = deriveCheckoutEnvironmentProjection({
       observation: failureObservation("failed", "Octant could not inspect Git state."),
       projectName: "Octant",
       controllerStatus: "ready",
@@ -2627,7 +2643,7 @@ describe("code environment projection", () => {
   });
 
   it("exposes capability-valid code sections only when the observation is ready", () => {
-    const ready = deriveCodeEnvironmentProjection({
+    const ready = deriveCheckoutEnvironmentProjection({
       observation: readyObservation(),
       projectName: "Octant",
       controllerStatus: "ready",
@@ -2637,7 +2653,7 @@ describe("code environment projection", () => {
     expect(readyIds).toContain("branch");
     expect(readyIds).not.toContain("confined-root");
 
-    const notReady = deriveCodeEnvironmentProjection({
+    const notReady = deriveCheckoutEnvironmentProjection({
       observation: undefined,
       projectName: "Octant",
       controllerStatus: "loading",
@@ -2649,7 +2665,7 @@ describe("code environment projection", () => {
 
 describe("work environment projection", () => {
   it("projects confined-root identity from the bound Project root", () => {
-    const projection = deriveWorkEnvironmentProjection({
+    const projection = deriveFolderEnvironmentProjection({
       projectName: "Knowledge Base",
       boundRoot: "/Users/example/Documents/work-root",
     });
@@ -2664,7 +2680,7 @@ describe("work environment projection", () => {
   });
 
   it("reports unavailable identity and gated sections without a bound root", () => {
-    const projection = deriveWorkEnvironmentProjection({
+    const projection = deriveFolderEnvironmentProjection({
       projectName: "Knowledge Base",
     });
     expect(projection.identity.status).toBe("unavailable");
@@ -2688,9 +2704,9 @@ describe("panes of several Projects in one window", () => {
   });
   const thread = (id: string, tab: typeof ids.tabA) =>
     decodeWorkspaceTab({
-      kind: "code-overview",
+      kind: "thread",
       id: tab,
-      threadId: decodeCodeThreadId(id),
+      threadId: decodeThreadId(id),
       mode: "code",
       title: `Thread ${id.slice(-3)}`,
     });

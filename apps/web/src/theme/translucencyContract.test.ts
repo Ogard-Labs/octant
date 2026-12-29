@@ -564,7 +564,7 @@ describe("window glass", () => {
     ]) {
       expect(shared, surface).toContain(surface);
     }
-    expect(shared).not.toContain(".chat-composer__shell");
+    expect(shared).not.toContain(".folderless-composer__shell");
   });
 
   it("paints the page under the whole desktop window while Glass is off, full screen included", () => {
@@ -632,7 +632,6 @@ describe("window glass", () => {
       /background-color: color-mix\(in srgb, var\(--oct-composer-tint\) \d+%, transparent\);/,
     );
     expect(glassPrompt).toContain("backdrop-filter: blur(");
-    expect(glassPrompt).toContain("-webkit-backdrop-filter: blur(");
     expect(css).not.toMatch(
       /\.shell--(?:app-backdrop|material-translucent)[^{]*\.thread-composer__surface[^{]*\{[^}]*backdrop-filter: none/,
     );
@@ -755,6 +754,23 @@ describe("window glass", () => {
     // sheet is 96% over a ground and the page's text reads through it.
     expect(css).toMatch(
       /\[data-octant-app-backdrop="true"\]:not\([^)]*\)\s*\.octant-sheet__popup\.octant-sheet__popup \{/,
+    );
+  });
+
+  it("dims the page by 18% behind a dialog in light, and leaves dark and Zen's dimmer alone", () => {
+    const bridge = read("styles/octant-bridge.css");
+    const scrims = [...bridge.matchAll(/--oct-scrim:([^;]*);/g)].map((match) =>
+      (match[1] ?? "").replace(/\s+/g, " ").trim(),
+    );
+    expect(scrims).toHaveLength(2);
+    expect(scrims[0]).toMatch(/var\(--octant-scrim\) 62%, transparent/);
+    expect(scrims[1]).toMatch(/var\(--oct-wash-ink\)\) 18%, transparent/);
+    // The dimmer over a person's own Zen picture is their setting, not a
+    // dialog's wash: it keeps its strength in a light window.
+    const zen = read("styles/zen.css");
+    expect(/\n\.zen-surface__overlay \{([^}]*)\}/.exec(zen)?.[1]).toContain("var(--zen-dim)");
+    expect(/\[data-octant-theme-mode="light"\] \.zen-surface \{([^}]*)\}/.exec(zen)?.[1]).toMatch(
+      /--zen-dim:[^;]*34%/,
     );
   });
 
@@ -1044,6 +1060,24 @@ describe("window glass", () => {
     );
   });
 
+  it("keeps a ground clear of a quiet Home's words in one shape, with no oval in its middle and no wash of its own", () => {
+    const home = flatten(read("home/home-ground.css"));
+    const over = home.split(" .app-backdrop[data-over] {")[1]?.split("}")[0] ?? "";
+    // The sides and what is below open the ground together, so no corner is left.
+    expect(over).toContain("mask-composite: intersect, add, intersect, add;");
+    for (const edge of ["left", "right", "end"]) expect(over).toContain(`var(--oct-home-${edge})`);
+    expect(home).toContain('.app-backdrop[data-over="home-note"] { --oct-home-note: radial-');
+    const layers =
+      home.split('.app-backdrop[data-over][data-placement="welcome"] > * {')[1]?.split("}")[0] ??
+      "";
+    expect(layers).toContain("mask-image: var(--oct-ground-fade)");
+    expect(layers).not.toContain("radial-gradient");
+    const surface = read("styles/surface.css");
+    expect(surface).not.toMatch(/\.home-columns\[data-quiet\]\S*::before/);
+    // The mask is long, and every window would load it at start from there.
+    expect(surface).not.toContain("data-over");
+  });
+
   it("draws the Appearance preview's ground through the workspace's own ramps", () => {
     const settings = flatten(read("styles/settings.css"));
     const preview = ".settings-appearance-preview__conversation";
@@ -1054,6 +1088,20 @@ describe("window glass", () => {
     );
     expect(settings).toContain(
       `${preview}[data-ground-scope="everywhere"] .app-backdrop { --oct-ground-fade: var(--oct-ground-foot); }`,
+    );
+    // And New thread's clearing: the question stood dark on a dark picture.
+    const start = `.settings-appearance-preview__body[data-view="start"] ${preview}`;
+    const clearing =
+      settings.split(`${start}[data-ground-scope="welcome"] .app-backdrop {`)[1]?.split("}")[0] ??
+      "";
+    for (const share of ["24%", "40%"]) {
+      expect(clearing).toContain(`color-mix(in srgb, currentColor ${share}, transparent)`);
+      expect(flatten(read("styles/surface.css"))).toContain(
+        `color-mix(in srgb, currentColor ${share}, transparent)`,
+      );
+    }
+    expect(settings).toContain(
+      `${start}[data-ground-scope="everywhere"]:has( > .app-backdrop )::before {`,
     );
     expect(settings).not.toMatch(/--oct-ground-(?:fade|foot): linear-gradient/);
   });
@@ -1071,9 +1119,7 @@ describe("the ground behind a thread and Home", () => {
     "draft-thread": "ground",
     settings: "veil",
     project: "veil",
-    "chat-thread": "veil",
-    "work-thread": "veil",
-    "code-overview": "veil",
+    thread: "veil",
     "side-chat": "veil",
     "agent-run": "veil",
     "code-file": "solid",
@@ -1109,7 +1155,9 @@ describe("the ground behind a thread and Home", () => {
   };
 
   it("keys every rule on a pane kind the contract writes", () => {
-    const written = WorkspaceTab.members.map((member) => String(member.fields.kind.literal)).sort();
+    const written = [
+      ...new Set(WorkspaceTab.members.map((member) => String(member.fields.kind.literal))),
+    ].sort();
     expect(Object.keys(STANDS_ON).sort()).toEqual(written);
     for (const name of readdirSync(styles, { recursive: true, encoding: "utf8" })) {
       if (!name.endsWith(".css")) continue;
@@ -1135,7 +1183,7 @@ describe("the ground behind a thread and Home", () => {
     // never to give it a plate of its own.
     const named = [...surface.matchAll(/([^{}]*)\{/g)]
       .map((match) => match[1] ?? "")
-      .filter((selector) => kindsIn(selector).includes("chat-thread"));
+      .filter((selector) => kindsIn(selector).includes("thread"));
     expect(named).toHaveLength(1);
     expect(named[0]).toContain("> .workspace-layer::before");
   });
@@ -1240,21 +1288,21 @@ describe("the ground behind a thread and Home", () => {
       const pane = kind as WorkspaceTab["kind"];
       expect(stage({ panes: [pane] }), kind).toBe(stands !== "solid");
       // A tool beside a thread shares the one fill, so both stand on it.
-      expect(stage({ panes: ["code-overview", pane] }), `${kind} beside a thread`).toBe(
+      expect(stage({ panes: ["thread", pane] }), `${kind} beside a thread`).toBe(
         stands !== "solid",
       );
     }
     // A page covers whatever is open under it.
-    expect(stage({ panes: ["chat-thread"], page: "inbox-layer" })).toBe(true);
+    expect(stage({ panes: ["thread"], page: "inbox-layer" })).toBe(true);
     expect(stage({ panes: ["browser"], page: "agents-center-layer" })).toBe(true);
     expect(stage({ panes: ["browser"], page: "inbox-layer", material: "translucent" })).toBe(true);
-    expect(stage({ panes: ["chat-thread"], material: "translucent" })).toBe(true);
+    expect(stage({ panes: ["thread"], material: "translucent" })).toBe(true);
     // So does Settings, and what it keeps out of sight afterwards does not.
     expect(stage({ panes: ["browser"], settings: "open" })).toBe(true);
     expect(stage({ panes: ["browser"], settings: "open", material: "translucent" })).toBe(true);
     expect(stage({ panes: ["browser"], settings: "kept" })).toBe(false);
     // A hidden stage under something that lays no veil keeps its fill.
-    expect(stage({ panes: ["chat-thread"], hidden: true })).toBe(false);
+    expect(stage({ panes: ["thread"], hidden: true })).toBe(false);
   });
 
   it("lays one veil on each surface: a pane that shows the ground takes the pane's, and a page leaves the panes under it clear", () => {
@@ -1318,7 +1366,8 @@ describe("the ground behind a thread and Home", () => {
     // A picture greys the sidebar over it too, whichever setting put it there.
     // A drawn ground behind start screens only does not: the list kept its own
     // inks behind threads and grew brighter each time a start screen opened.
-    // Behind everything it is strong enough to grey a light sidebar.
+    // Behind everything it is strong enough to grey a light sidebar and to
+    // light a dark one: only the ASCII field is too faint to.
     const pictures = '[data-octant-app-backdrop="photo"], [data-octant-app-backdrop="builtin"]';
     const lifted =
       /([^{}]*) \{ --octant-text-muted: var\(--octant-text-secondary\); --oct-meta: var\(--octant-text-secondary\); \}/g;
@@ -1328,14 +1377,15 @@ describe("the ground behind a thread and Home", () => {
     expect(sidebar).toHaveLength(1);
     expect(sidebar[0]).toContain('> .app-backdrop[data-placement="welcome"]:is(');
     expect(sidebar[0]).toContain(".shell--app-backdrop-sidebar.shell-frame:not(");
-    expect(sidebar[0]?.split(pictures)).toHaveLength(3);
-    const drawn = '[data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="flowing"]';
-    const [pictured, light = ""] = (sidebar[0] ?? "").split(
-      ':where( html[data-octant-theme-mode="light"]:not(',
+    const [behindStart, behindEverything = ""] = (sidebar[0] ?? "").split(
+      ".shell--app-backdrop-sidebar.shell-frame:not(",
     );
-    expect(pictured).not.toContain(drawn);
-    expect(light).toContain(".shell--app-backdrop-sidebar.shell-frame:not(");
-    expect(light).toContain(`> .app-backdrop:is(${drawn})`);
+    expect(behindStart).toContain(pictures);
+    expect(behindStart).not.toMatch(/"(?:pixels|flowing)"/);
+    expect(behindEverything).toContain(
+      ':has(> .app-backdrop:not([data-octant-app-backdrop="characters"]))',
+    );
+    expect(sidebar[0]).not.toContain("data-octant-theme-mode");
     // A start screen under Glass lays its veil up to the same edge, and none
     // where less transparency leaves it clear.
     expect(surface).toContain(
@@ -1364,7 +1414,7 @@ describe("the ground behind a thread and Home", () => {
     // (1.8:1). It lies on a strip of the page, whichever setting put the ground
     // there, and takes the stronger ink over all but the faint ASCII field.
     expect(surface).toMatch(
-      /\.shell-frame:has\(> \.app-backdrop\) \.composer-row\[data-start\]::before \{[^}]*background: color-mix\( ?in srgb, var\(--octant-veil-surface, var\(--octant-stage-page\)\) 84%, transparent ?\);/,
+      /\.shell-frame:has\(> \.app-backdrop\) :is\(\.composer-row\[data-start\], \.code-home__project-setup\)::before \{[^}]*background: color-mix\( ?in srgb, var\(--octant-veil-surface, var\(--octant-stage-page\)\) 84%, transparent ?\);/,
     );
     expect(surface).toContain(
       '.shell-frame:has(> .app-backdrop:not([data-octant-app-backdrop="characters"])) .composer-row[data-start] { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }',

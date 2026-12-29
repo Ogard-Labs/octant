@@ -7,6 +7,7 @@ import type {
   CloudDocumentResult,
 } from "@octant/contracts/cloud-documents";
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -19,20 +20,22 @@ import {
 import { useFileDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { scrollFadeInlineRef } from "../ui/scrollFade";
 import { CloudCopyForm, copyDestinations, selectionLabels } from "./CloudDocumentDestination";
 import { CloudEntries } from "./CloudFolder";
 import { CloudDocumentText, passageName } from "./CloudDocumentText";
 import { CloudPane } from "./CloudPane";
-import { CloudSheetRange } from "./CloudSheetRange";
+import { CloudSheetRange, UNCERTAIN_RANGE } from "./CloudSheetRange";
 import type { CloudDocuments, CloudRoot } from "./cloudDocuments";
+import { rangeCells } from "./sheetRangeText";
 import { useCloudWrite } from "./useCloudWrite";
+import { useSheetRangeEdit } from "./useSheetRangeEdit";
 
 type Opened = Extract<CloudDocumentOpenResult, { outcome: "opened" }>;
 type Draft = NonNullable<Opened["draft"]> & {
@@ -44,6 +47,11 @@ const conflictNotice = "The original changed. The earlier change wasn't saved.";
 const fileConflictNotice =
   "The earlier copy wasn't created. Check the original file and the destination name.";
 const refusedNotice = "Couldn't save the earlier change. Check your access.";
+// A refusal names no reason. For a Google sheet, the one kind that opens as
+// cells, it is most often something in the sheet that a copy would lose.
+const sheetLimits =
+  "Octant can't copy a sheet with parts such as merged cells, charts, filters, dropdowns or protected ranges, and your access may be the reason too.";
+const refusedSheetNotice = `The earlier copy wasn't created. ${sheetLimits}` as const;
 type Success = "Saved" | "Copy saved";
 interface CheckedSave {
   readonly operationId: string;
@@ -51,7 +59,14 @@ interface CheckedSave {
     | Success
     | typeof conflictNotice
     | typeof fileConflictNotice
-    | typeof refusedNotice;
+    | typeof refusedNotice
+    | typeof refusedSheetNotice;
+}
+function refusalNotice(kind: CloudDocumentEdit["kind"], isCopy: boolean) {
+  return isCopy && kind === "formula" ? refusedSheetNotice : refusedNotice;
+}
+function isRefusedNotice(notice: CheckedSave["notice"]) {
+  return notice === refusedNotice || notice === refusedSheetNotice;
 }
 function isConflictNotice(notice: CheckedSave["notice"]) {
   return notice === conflictNotice || notice === fileConflictNotice;
@@ -105,7 +120,9 @@ function checkedResult(
         checked: { operationId, notice: kind === "bytes" ? fileConflictNotice : conflictNotice },
       };
     case "write-refused":
-      return { checked: { operationId, notice: refusedNotice } };
+      return {
+        checked: { operationId, notice: refusalNotice(kind, result.operation === "copy") },
+      };
     default:
       return {};
   }
@@ -170,9 +187,9 @@ function CheckedNotice(props: {
   readonly earlier?: boolean;
 }) {
   const { notice } = props;
-  if (isConflictNotice(notice) || notice === refusedNotice) {
+  if (isConflictNotice(notice) || isRefusedNotice(notice)) {
     return (
-      <OctantAlert layout="row" tone={notice === refusedNotice ? "danger" : "warning"}>
+      <OctantAlert layout="row" tone={isRefusedNotice(notice) ? "danger" : "warning"}>
         {notice}
       </OctantAlert>
     );
@@ -402,7 +419,7 @@ function Selection(
   const describedByDraft =
     matchingDraft &&
     ((conflict && isConflictNotice(checked.notice)) ||
-      (outcome === "refused" && checked.notice === refusedNotice));
+      (outcome === "refused" && isRefusedNotice(checked.notice)));
   const locked = busy || pending || copy;
   const dirty =
     edit.kind !== "bytes" && base.content.kind !== "bytes" && edit.text !== base.content.text;
@@ -415,14 +432,52 @@ function Selection(
   const destinations = copyDestinations(documents, opened.copyFormat, opened.copyDestinationRef);
   const canCopy = opened.canCopy && destinations.length > 0;
   const editable = writable && (canSave || canCopy);
-  const rangePreview =
-    base.content.kind === "formula" && base.content.anchor.includes(":") ? (
-      <CloudSheetRange
-        anchor={base.content.anchor}
-        text={base.content.text}
-        title={(compare ? "Current version · " : "") + display.text(base.content.anchor)}
-      />
-    ) : null;
+  const change = useCallback((text: string) => {
+    setSuccess(undefined);
+    setChecked(undefined);
+    setEdit((current) => (current.kind === "bytes" ? current : { ...current, text }));
+  }, []);
+  const isRange = edit.kind === "formula" && edit.anchor.includes(":");
+  // A range is one table, read and edited in the same cells, or one text where
+  // its cells are uncertain. Decided once for what was opened, so that a text
+  // being corrected is never swapped for a table under the caret.
+  const [asTable] = useState(
+    () => edit.kind === "formula" && rangeCells(edit.anchor, edit.text) !== undefined,
+  );
+  const sheet = useSheetRangeEdit(
+    asTable && edit.kind === "formula" && base.content.kind === "formula"
+      ? {
+          anchor: edit.anchor,
+          text: edit.text,
+          original: base.content.text,
+          word: compare ? "Now" : "Was",
+          held: display.enabled || !editable || locked || changedAnchor,
+          onChange: change,
+        }
+      : undefined,
+  );
+  // Access that goes away under a person who is typing holds the table. It stays
+  // the one that takes edits, or the open cell would close without being written.
+  const [wasEditable, setWasEditable] = useState(editable);
+  if (editable && !wasEditable) setWasEditable(true);
+  // An account that can only read says so in the line over the page.
+  const rangeNote =
+    (writable && !editable ? "These cells can only be read here. " : "") +
+    "Formats and formula results aren't shown.";
+  const uncertainOriginal =
+    isRange &&
+    base.content.kind === "formula" &&
+    rangeCells(base.content.anchor, base.content.text) === undefined;
+  const unsaved =
+    asTable && sheet.count !== undefined
+      ? compare
+        ? sheet.count === 1
+          ? "1 cell differs from the current version"
+          : `${sheet.count} cells differ from the current version`
+        : sheet.count === 1
+          ? "1 unsaved change"
+          : `${sheet.count} unsaved changes`
+      : "Unsaved changes";
 
   function finish(
     result: CloudDocumentResult,
@@ -459,7 +514,7 @@ function Selection(
     if (next.outcome === "refused" && isCopy) {
       props.onReload({
         draft: refusedCopy(next),
-        checked: { operationId, notice: refusedNotice },
+        checked: { operationId, notice: refusalNotice(edit.kind, true) },
         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
       });
     } else if (next.outcome === "conflict" || next.outcome === "refused") {
@@ -507,17 +562,32 @@ function Selection(
         available={destinations}
         format={opened.copyFormat}
         compare={compare}
+        // How many cells of the copy get this version, whoever changed them.
+        cells={asTable ? sheet.count : undefined}
+        changed={dirty}
         busy={busy}
         onCancel={() => setCopy(false)}
         onCopy={save}
       />
     ) : null;
-  const change = (value: string) => {
-    if (edit.kind === "bytes") return;
-    setSuccess(undefined);
-    setChecked(undefined);
-    setEdit({ ...edit, text: value });
-  };
+  const undo = sheet.changed && (
+    <OctantButton
+      disabled={!sheet.canUndo}
+      focusableWhenDisabled
+      onClick={sheet.undo}
+      variant="ghost"
+    >
+      Undo
+    </OctantButton>
+  );
+  const status = (
+    <span className="oct-meta" role="status">
+      {busy ? "Saving…" : (sheet.refusal ?? success ?? (dirty ? unsaved : ""))}
+    </span>
+  );
+  // With the current version below, the actions are a table away from the cells
+  // being changed. What a change came to, and Undo, stand right under them.
+  const underTable = compare && asTable && !pending;
   const outcomeParts = (
     <>
       {checked && !describedByDraft && (
@@ -629,8 +699,16 @@ function Selection(
                 The original changed. Your edits are still here.
               </OctantAlert>
               {base.content.kind !== "bytes" && (
-                <div className="grid min-w-0 gap-1">
-                  {rangePreview ?? (
+                <div className={"grid min-w-0 " + (isRange ? "gap-3" : "gap-1")}>
+                  {isRange ? (
+                    <CloudSheetRange
+                      anchor={base.content.anchor}
+                      // Said once, over the first table on the page.
+                      note={asTable ? undefined : rangeNote}
+                      text={base.content.text}
+                      title="Current version"
+                    />
+                  ) : (
                     <>
                       <h3 className="oct-meta">
                         {shown
@@ -649,7 +727,9 @@ function Selection(
           )}
           {outcome === "refused" && (
             <OctantAlert layout="row" tone="danger">
-              Couldn't save your changes. Check your access.
+              {edit.kind === "formula"
+                ? `No copy was created. ${sheetLimits}`
+                : "Couldn't save your changes. Check your access."}
             </OctantAlert>
           )}
           {editable && !canSave && !conflict && (
@@ -673,6 +753,7 @@ function Selection(
                   Save a copy…
                 </OctantButton>
               )}
+              {!underTable && undo}
               {shown && edit.kind !== "bytes" && draft === undefined && (
                 <OctantButton
                   disabled={busy}
@@ -687,9 +768,7 @@ function Selection(
                   {dirty ? "Cancel" : "Done"}
                 </OctantButton>
               )}
-              <span className="oct-meta" role="status">
-                {busy ? "Saving…" : (success ?? (dirty ? "Unsaved changes" : ""))}
-              </span>
+              {!underTable && status}
             </div>
           )}
         </>
@@ -715,16 +794,14 @@ function Selection(
         ) : null
       }
     >
-      <div className="oct-meta">
-        <p>{props.detail}</p>
-        {shown && (
-          <p>
-            {edit.kind === "shape"
-              ? "Text only. Slide layout, pictures and formatting aren't shown."
-              : "Text only. Page layout, pictures and formatting aren't shown."}
-          </p>
-        )}
-      </div>
+      <p className="oct-meta">{props.detail}</p>
+      {shown && (
+        <p className="oct-meta">
+          {edit.kind === "shape"
+            ? "Slide layout, pictures and formatting aren't shown."
+            : "Page layout, pictures and formatting aren't shown."}
+        </p>
+      )}
       {edit.kind === "bytes" ? (
         <>
           {reviewFile && <h3 className="oct-meta">Earlier version</h3>}
@@ -777,7 +854,26 @@ function Selection(
         <>
           <NativeSelection
             edit={edit}
-            rangePreview={conflict ? null : rangePreview}
+            uncertain={isRange && !asTable && !(compare && uncertainOriginal)}
+            table={
+              asTable || (isRange && !editable && !dirty) ? (
+                <>
+                  <CloudSheetRange
+                    anchor={edit.anchor}
+                    editing={wasEditable || dirty ? sheet.editing : undefined}
+                    note={rangeNote}
+                    text={edit.text}
+                    title={compare ? "Your version" : undefined}
+                  />
+                  {underTable && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {undo}
+                      {status}
+                    </div>
+                  )}
+                </>
+              ) : null
+            }
             anchor={anchor}
             onAnchorChange={setAnchor}
             locked={locked}
@@ -854,7 +950,12 @@ function SelectionField(props: {
         id={id + "-text"}
         aria-describedby={hint ? id + "-hint" : undefined}
         autoFocus={props.autoFocus}
-        className={edit.kind === "formula" ? "cloud-document-cells" : "cloud-document-text"}
+        className={
+          edit.kind === "formula"
+            ? "cloud-document-cells scroll-fade scroll-fade--inline"
+            : "cloud-document-text"
+        }
+        ref={edit.kind === "formula" ? scrollFadeInlineRef : undefined}
         onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
         value={display.lines(edit.text)}
         // A row of cells is one line, its tabs on one set of stops; wrapped, a date broke in two.
@@ -871,7 +972,10 @@ function SelectionField(props: {
 
 function NativeSelection(props: {
   readonly edit: Native;
-  readonly rangePreview: ReactNode;
+  /** A range as its table, read and edited in the same cells, in place of the field. */
+  readonly table: ReactNode;
+  /** A range edited as text, because its cells can't be told apart. */
+  readonly uncertain: boolean;
   readonly anchor: string;
   readonly onAnchorChange: (anchor: string) => void;
   readonly dirty: boolean;
@@ -883,7 +987,6 @@ function NativeSelection(props: {
   const { edit, anchor } = props;
   const display = useFileDisplay();
   const shownAnchor = display.text(edit.anchor);
-  const [restoredChanges] = useState(props.dirty);
   const label = { paragraph: "Paragraph", formula: "Formula", shape: "Shape" }[edit.kind];
   const hint = {
     paragraph: "Page layout and formatting aren't shown.",
@@ -934,20 +1037,13 @@ function NativeSelection(props: {
           Open selection
         </OctantButton>
       </form>
-      {props.rangePreview ? (
-        <>
-          <div className="grid min-w-0 gap-1">{props.rangePreview}</div>
-          {(props.editable || props.dirty) && (
-            <OctantCollapsible
-              summary={props.dirty ? "Your changes" : "Edit as text"}
-              open={restoredChanges}
-            >
-              <div className="pt-2">{field}</div>
-            </OctantCollapsible>
-          )}
-        </>
+      {props.table ? (
+        <div className="grid min-w-0 gap-3">{props.table}</div>
       ) : (
-        field
+        <>
+          {props.uncertain && <p className="oct-meta">{UNCERTAIN_RANGE}</p>}
+          {field}
+        </>
       )}
     </>
   );

@@ -102,7 +102,7 @@ describe("look", () => {
       lookToolForThread({
         describer: describer(available),
         threadId: "thread-1",
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         threadModel: "Luna",
         readsImages,
         uuid: () => "id",
@@ -158,7 +158,7 @@ describe("look", () => {
           describe,
         },
         threadId: fullAccessThreadId,
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         threadModel: "Luna",
         readsImages: false,
         folder,

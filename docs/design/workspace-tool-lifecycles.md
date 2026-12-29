@@ -270,11 +270,11 @@ alert line under the section, and, until a paired device uses the same controls
 **The Pull requests reading pane.** The destination and the dock size the
 review to the pane. The tab bar stays above the scrolling content. Summary,
 Changes, Timeline and, where the host offers it, Guide occupy the leading
-edge. The trailing actions are Open chat where available and one More pull
+edge. The trailing actions are Open thread where available and one More pull
 request actions menu, which holds Open on GitHub, Copy link, Refresh, and
 Close or Reopen: four icons and Merge beside the tabs wrapped the bar onto
 three rows at 1440 wide, so the bar keeps one row at every width (under 720px
-Open chat keeps only its icon). Open chat and the menu are 28px, as every
+Open thread keeps only its icon). Open thread and the menu are 28px, as every
 control on the page, and the menu's glyph stands on the content's trailing
 edge, the edge Merge status's card runs to. The header groups the state, linked repository and
 number, title, author, age, branches (head → base) and file and line counts.
@@ -319,7 +319,9 @@ the labels, review-thread replies, the comment form and the review form
 Merge status groups the conflict result, checks, latest review per reviewer
 and, on Summary, the merge target and action. A conflict-free result alone
 does not establish readiness. Checks read in words, with a stale note when
-they could not be refreshed. Open the checks summary to see the full list.
+they could not be refreshed. The line counts them out of all ("1 of 2 checks
+failing") and each check stands indented under it (2026-12-28). Open the checks
+summary to see the full list.
 Failures and unfinished checks stay visible first, with View all for longer
 lists. The comment count ("2 comments") opens Timeline and is its own label; with
 no comments, and nothing unread about them, the section is not drawn.
@@ -454,7 +456,8 @@ never under 100 KB/s, so an idle machine's few bytes do not fill it. Each chart
 names its top, when its first sample was taken and **Now**. The cells stand
 from the first draw, a dash for a rate's figure and an empty plot until there
 are two samples to join, because arriving five seconds in they moved everything
-under them. Each reading other than the two rates is drawn
+under them. The line under an empty plot says **Collecting readings…**, and **Not
+reported** when three samples have brought it nothing (2026-12-29). Each reading other than the two rates is drawn
 only when that host reports it; a host with no battery draws no Battery reading (maintainer request, 2026-11-16), and a figure the host cannot read
 is left out rather than drawn as zero. The tool keeps the last five minutes of
 samples in the window (nothing is stored), reads about every five seconds only
@@ -735,7 +738,7 @@ page's picture with the thread, and, in a Work or Code thread's Browser, a
 **Draw on page** item (a pen-line icon after it) that keeps the same capture,
 shows it still in place of the page, and floats a drawing bar ("Drawing tools":
 Select, Pen, Box, Arrow, Text, one ink control, one stroke toggle, Undo, Redo,
-Delete, then **Add to chat** and **Discard drawing**) over its bottom centre; **Add to chat** puts the
+Delete, then **Add to thread** and **Discard drawing**) over its bottom centre; **Add to thread** puts the
 marked-up picture in that thread's composer as an ordinary image and sends
 nothing, and a thread that kept screenshots shows a
 _Browser captures_ strip in its transcript beside the generated images, and a

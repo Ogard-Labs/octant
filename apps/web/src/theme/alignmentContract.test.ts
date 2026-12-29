@@ -9,7 +9,7 @@ const dock = read("dock.css");
 const settings = read("settings.css");
 const octant = read("octant.css");
 const surface = read("surface.css");
-const chat = read("chat.css");
+const chat = read("conversation.css");
 const projectThreads = read("project-threads.css");
 const components = read("components.css");
 const code = read("code.css");
@@ -23,7 +23,7 @@ const toast = source("ui/base/OctantToast.tsx");
 const splitWorkspace = source("shell/SplitWorkspace.tsx");
 const everyStylesheet = [
   "agents-center.css",
-  "chat.css",
+  "conversation.css",
   "environment.css",
   "octant.css",
   "shell.css",
@@ -137,6 +137,39 @@ describe("the shell's edges and gaps", () => {
     );
     // What each place shows is one place's own; the ticket drops its key first.
     expect(shell).not.toMatch(/\.project-nav\[data-activity-feed\][^{]*issue-key/);
+    // The line shows whole things: what does not fit wraps out of a box one
+    // line tall, and a long key gives up its prefix, never its number.
+    for (const box of [
+      '.sidebar-navigation__thread-environment:not([data-display="name-only"])',
+      ".sidebar-navigation__thread-issue-run,\n.sidebar-navigation__thread-issue",
+    ]) {
+      expect(rule(shell, box), box).toMatch(/flex-wrap:\s*wrap/);
+      expect(rule(shell, box), box).toMatch(
+        /max-height:\s*max\(var\(--thread-line-context\), 16px\)/,
+      );
+    }
+    // The number is laid first, so a prefix with no room for a whole ellipsis
+    // wraps out as well: cut to 12px, "…" drew two dots.
+    const key = rule(shell, ".sidebar-navigation__thread-issue-key");
+    expect(key).toContain("flex-flow: row-reverse wrap;");
+    expect(key).toContain("justify-content: flex-end;");
+    expect(key).toContain("max-height: var(--thread-line-context);");
+    expect(rule(shell, ".sidebar-navigation__thread-issue-key > :last-child")).toMatch(
+      /flex:\s*none;\s*order:\s*-1;/,
+    );
+    const prefix = rule(shell, ".sidebar-navigation__thread-issue-prefix");
+    expect(prefix).toContain("flex: 1 1 1.5em;");
+    expect(prefix).toContain("grid-template-columns: minmax(0, max-content);");
+  });
+
+  it("stands Zen's App background and Your picture on the grid of the pictures under them", () => {
+    const zen = source("styles/zen-surface.css");
+    // The button's column was as wide as its longest word, and the label round
+    // the file input had no border, so the two differed in size and height.
+    expect(rule(zen, ".zen-appearance__preset-grid > .zen-appearance__preset")).toContain(
+      "grid-template-columns: minmax(0, 1fr);",
+    );
+    expect(rule(zen, ".zen-appearance__upload")).toContain("border: 1px solid transparent;");
   });
 
   it("collapses an empty place in the header's actions so it adds no second gap between controls", () => {
@@ -265,7 +298,7 @@ describe("the shell's edges and gaps", () => {
     expect(rule(projectThreads, ".move-thread__title")).toContain("var(--oct-line-label)");
   });
 
-  it("gives a thread row 8px over and under its words, 4px in compact, and 12px clearance between groups", () => {
+  it("gives a thread row Density's room over and under its words, closer lines in compact, and 12px clearance between groups", () => {
     const row = rule(shell, ".sidebar-navigation__thread");
     expect(row).toContain("padding-block: var(--thread-row-inset);");
     // The row and what stands on it (its actions, its state) read one set.
@@ -277,9 +310,9 @@ describe("the shell's edges and gaps", () => {
       expect(each).toMatch(/--thread-line-context:[^;]+var\(--oct-type-meta\)/);
       expect(each).toMatch(/--thread-line-title:[^;]+var\(--oct-type-row-label\)/);
     }
-    expect(set).toContain("--thread-row-inset: var(--oct-space-2);");
+    expect(set).toContain("--thread-row-inset: var(--oct-list-row-pad, var(--oct-space-2));");
     expect(compact).toContain("var(--oct-leading-snug)");
-    expect(compact).toContain("--thread-row-inset: var(--oct-space-1);");
+    expect(compact).not.toContain("--thread-row-inset:");
     // The heading's clearance is the list's own 12px gap between groups.
     expect(root).not.toMatch(/\.activity-nav__group:not\(:first-child\) > h2 \{/);
     expect(rule(root, ".activity-nav")).toContain("gap: var(--oct-space-3);");
@@ -405,10 +438,10 @@ describe("the shell's edges and gaps", () => {
     );
     // The column and every transcript piece take the property as their width...
     expect(rule(octant, ".thread-column")).toContain("width: var(--oct-thread-column)");
-    expect(rule(shell, ".work-thread-workspace__transcript")).toContain(
+    expect(rule(shell, ".folder-workspace__transcript")).toContain(
       "width: var(--oct-thread-column)",
     );
-    expect(rule(shell, ".work-thread-workspace__transcript-trail")).toContain(
+    expect(rule(shell, ".folder-workspace__transcript-trail")).toContain(
       "width: var(--oct-thread-column)",
     );
     // ...and none re-derives it from the measure and the gutter.
@@ -487,11 +520,21 @@ describe("the shell's edges and gaps", () => {
     expect(badge).toContain("font-variant-numeric: tabular-nums;");
   });
 
-  it("seats the rail's count inside its face's top-right corner, parted from the glyph by the rail's own ground", () => {
+  it("steps the rail's count past its face's top-right corner, so the glyph under it stays whole", () => {
     const badge = rule(shell, ".sidebar-rail__badge");
-    expect(badge).toContain("top: 1px;");
-    expect(badge).toContain("right: 1px;");
-    expect(badge).toContain("box-shadow: 0 0 0 2px var(--octant-sidebar, transparent);");
+    expect(badge).toContain("top: -3px;");
+    expect(badge).toContain("right: -6px;");
+    // "99+" is as wide as the glyph, so it stands over it.
+    expect(rule(shell, ".sidebar-rail__badge[data-over]")).toContain("top: -5px;");
+    // The ring is the ground the rail stands on: the sidebar's beside the list,
+    // the page's while the list is hidden.
+    expect(badge).toContain("box-shadow: 0 0 0 2px var(--sidebar-rail-ground);");
+    expect(rule(shell, ".sidebar-rail")).toContain(
+      "--sidebar-rail-ground: var(--octant-workspace-base);",
+    );
+    expect(rule(shell, ".sidebar-rail--beside")).toContain(
+      "--sidebar-rail-ground: var(--octant-sidebar);",
+    );
     // The 36px face sits with 8px either side inside the 52px rail.
     expect(8 + 36 + 8).toBe(Number(/--oct-rail-w:\s*(\d+)px/.exec(octant)?.[1]));
   });
@@ -564,6 +607,33 @@ describe("the shell's edges and gaps", () => {
       "padding-bottom: var(--oct-space-2);",
     );
     expect(rule(projectThreads, ".sidebar-live-dock")).not.toContain("margin-top");
+  });
+
+  it("fades a thread row at the edge the sidebar's list goes on past, and at no other time", () => {
+    // The last row over the Working group was cut through its letters.
+    // Without scroll timelines, in forced colours and in increased contrast none is drawn.
+    const [, boxes, fades] =
+      /@supports \(animation-timeline: scroll\(\)\) \{\s*@media \(forced-colors: none\) \{\s*:where\(html:not\(\[data-octant-increased-contrast="true"\]\)\)\s*:where\(([^{]*)\) \{([^}]*)\}/.exec(
+        projectThreads,
+      ) ?? [];
+    expect(fades).toContain("animation-timeline: scroll(self block), scroll(self block);");
+    expect(fades).toContain("scroll-padding-block: var(--oct-space-6);");
+    // Snoozed alone in the foot scrolls its own rows, not the foot.
+    expect((boxes ?? "").split(",").map((box) => box.replaceAll(/\s+/g, " ").trim())).toEqual([
+      ".project-nav__list",
+      ".sidebar-live-dock",
+      '.sidebar-live-dock:has(> [data-shelf="snoozed"]:only-child) > .activity-nav__group > .project-threads',
+    ]);
+    // At rest both fades are 0px deep, so a list that fits keeps every row whole.
+    for (const edge of ["top", "bottom"]) {
+      expect(projectThreads).toMatch(
+        new RegExp(`@property --thread-list-fade-${edge} \\{[^}]*initial-value: 0px;`),
+      );
+    }
+    // Where the drawer scrolls as one column, the foot's ground hides the rows under it.
+    const narrow = shell.slice(shell.indexOf("The drawer scrolls as one column"));
+    expect(rule(narrow, "  .project-nav__list")).toContain("mask-image: none;");
+    expect(rule(narrow, "  .sidebar-live-dock")).toContain("mask-image: none;");
   });
 
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {
@@ -639,8 +709,16 @@ describe("the shell's edges and gaps", () => {
       /padding:\s*0 var\(--oct-space-4\) var\(--oct-space-2\) 0;/,
     );
     // What stands inside a row, or heads a group of them, adds no inset of its own.
-    expect(rule(inbox, ".inbox-view__row")).toMatch(/padding:\s*var\(--oct-space-2\) 0;/);
+    expect(rule(inbox, ".inbox-view__row")).toMatch(
+      /padding:\s*var\(--oct-list-row-pad, var\(--oct-space-2\)\) 0;/,
+    );
     expect(rule(inbox, ".inbox-group__head")).not.toContain("padding");
+  });
+
+  it("holds the Inbox's open question to 680px, so Reply stands near the choice it sends", () => {
+    expect(rule(inbox, ".inbox-card .inbox-row.inbox-row[data-open]")).toMatch(
+      /max-width:\s*680px;/,
+    );
   });
 
   it("starts a table's heads and names on the left edge of the page or the panel around it", () => {
@@ -690,5 +768,11 @@ describe("the shell's edges and gaps", () => {
     expect(
       rule(dock, ".right-utility-dock__tool .git-history__list--changes .code-local-review"),
     ).toMatch(/gap:\s*var\(--oct-space-3\)/);
+  });
+
+  it("gives a details mark 24px at the least, so one that carries words keeps them on a line", () => {
+    const summary = rule(settings, ".setrow-more__summary");
+    expect(summary).toMatch(/(?<!-)min-width:\s*24px;/);
+    expect(summary).not.toMatch(/(?<!-)width:/);
   });
 });

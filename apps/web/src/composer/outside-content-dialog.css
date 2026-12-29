@@ -7,7 +7,7 @@
   gap: var(--oct-space-4);
 }
 
-/* The two paragraphs under the list are one size and one ink. */
+/* The paragraph over the list and the one under it are one size and one ink. */
 .outside-content-dialog__note,
 .outside-content-dialog__desc {
   margin: 0;

@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileHostHealthKind } from "./session/MobileHostSessionHub";
 import { t, tNumber, tSense, tShared } from "./language/translate";
 
@@ -9,11 +11,12 @@ export const MOBILE_SCREEN_TITLES = {
   home: t("Octant"),
   threads: t("Threads"),
   inbox: t("Inbox"),
-  activity: t("Activity"),
+  activity: t("Overview"),
   pullRequests: t("Pull requests"),
   thread: t("Thread"),
   settings: t("Settings"),
   todos: t("To-dos"),
+  artifacts: t("Artifacts"),
   automations: t("Automations"),
   usage: t("Usage"),
   cloneRepos: t("Clone repositories"),
@@ -125,7 +128,6 @@ export const MOBILE_COPY = {
   outboxEdit: t("Edit"),
   outboxTryAgain: t("Send again"),
   outboxTooOld: t("Written more than a day ago, so it was not sent on its own."),
-  outboxModes: { chat: t("Chat"), work: t("Work"), code: "Code" },
   outboxOtherComputer: t("This is not the computer it was written for, so it is not sent there."),
   outboxNoComputer: t("Your computers could not be read just now. Try again."),
   outboxPairedAgain: t("This phone was paired again. Send it again if it still applies."),
@@ -180,7 +182,7 @@ export const MOBILE_COPY = {
   queueHeld: t("The queue is held. Continue it on your computer."),
   queueSend: t("Queue message"),
   waitingOnSubagents: (count: number): string =>
-    count === 1 ? t`Waiting on ${count} subagent` : t`Waiting on ${count} subagents`,
+    count === 1 ? t`Waiting on ${count} agent` : t`Waiting on ${count} agents`,
   waitsTitle: t("Background work"),
   waitsHint: t("Shows what this thread waits for."),
   waitsOver: t("Nothing is waiting now."),
@@ -195,7 +197,7 @@ export const MOBILE_COPY = {
   },
   waitUnreachable: (noun: string): string => t`Octant can’t reach this ${noun}`,
   waitOpenToResume: (noun: string): string => t`Open the ${noun} to resume`,
-  waitWakesUsed: (used: number, limit: number): string => t`${used} of ${limit} wakes used`,
+  waitWakesUsed: (used: number, limit: number): string => t`${used} of ${limit} turns used`,
   waitEnds: (when: string): string => t`Ends ${when}`,
   waitWakes: (when: string): string => t`Wakes ${when}`,
   waitMissed: (when: string): string => t`Missed ${when}`,
@@ -205,19 +207,19 @@ export const MOBILE_COPY = {
   waitFailed: t("Your computer could not change this. Try again."),
   threadPullRequest: t("Pull request"),
   subagentsTitle: t("Agents"),
-  subagentsPillHint: t("Shows each subagent in this thread."),
-  subagentsEmpty: t("This thread has no subagents."),
-  subagentsUnread: t("Subagents could not be read."),
-  subagentsOnComputer: t("Open this thread on its computer to see its subagents."),
+  subagentsPillHint: t("Shows each agent this thread started."),
+  subagentsEmpty: t("This thread has started no agents."),
+  subagentsUnread: t("The agents could not be read."),
+  subagentsOnComputer: t("Open this thread on its computer to see its agents."),
   subagentsTruncated: t(
-    "Not every subagent is listed here: this thread has more than the phone shows.",
+    "Not every agent is listed here: this thread has more than the phone shows.",
   ),
   subagentsLiveTasks: (count: number): string =>
     count === 1 ? t`${count} background task` : t`${count} background tasks`,
   subagentsBackgroundTasks: t("Background tasks"),
-  subagentNotePlaceholder: t("Note for this subagent"),
+  subagentNotePlaceholder: t("Note for this agent"),
   subagentNoteSend: t("Send note"),
-  subagentNoteSent: t("Sent. The subagent reads it at its next step."),
+  subagentNoteSent: t("Sent. The agent reads it at its next step."),
   subagentNoteTooLong: (over: number): string =>
     over === 1
       ? t`The note is ${over} character over the limit.`
@@ -225,7 +227,7 @@ export const MOBILE_COPY = {
   subagentLatest: t("Latest"),
   subagentReply: t("Reply"),
   subagentStop: t("Stop"),
-  subagentStopTitle: t("Stop this subagent?"),
+  subagentStopTitle: t("Stop this agent?"),
   subagentStopBody: t("Work it has not finished is lost. The thread goes on."),
   subagentCancel: t("Cancel"),
   liveTasksStop: t("Stop background tasks"),
@@ -353,24 +355,15 @@ export const MOBILE_COPY = {
   pairFailedGeneric: t("Pairing didn't work. Check the pairing link, or scan the QR code again."),
   welcomeReturn: t("Back to start"),
   // The same app runs on an iPad, so the welcome names no device.
-  entryTitle: t("Your workspace, away from your desk"),
-  entryBody: t(
-    "Octant runs on your own computers. This app brings your threads with you. Choose how to connect.",
-  ),
+  entryTitle: t("Connect your workspace"),
   entryDemo: t("Explore offline demo"),
   entryDemoNote: t("Sample data only. The demo never connects to a computer."),
   /** The two ways in, said the same on the first screen and on an empty Home. */
-  startConnectBody: t(
-    "All your computers at once, at home and away. It needs an Octant Connect of your own, or of someone you trust.",
-  ),
+  startConnectBody: t("Find your computers with your Connect address."),
   /** Where Octant comes with an address, so there is a service for everyone. */
-  startConnectHereBody: t(
-    "All your computers at once, at home and away. Sign in with your email address.",
-  ),
+  startConnectHereBody: t("Find the computers in your account."),
   startPair: t("Pair with a code"),
-  startPairBody: t(
-    "One computer, with no account. Scan the code in Octant › Settings › Computers & devices on it.",
-  ),
+  startPairBody: t("Connect one computer with its QR code or link."),
   placementMakeHere: t("Make new threads go here"),
   allHosts: t("All computers"),
   usageLoading: t("Reading plan usage…"),
@@ -383,10 +376,10 @@ export const MOBILE_COPY = {
   usageNoAccounts: t("No provider accounts are set up on this computer."),
   usageLimitReached: t("Limit reached"),
   usageOld: t("From the last successful read"),
-  usageWidgetSection: t("Home Screen widget"),
-  usageWidgetSwitch: t("Show usage in the Home Screen widget"),
+  usageWidgetSection: t("Widgets"),
+  usageWidgetSwitch: t("Show usage in widgets"),
   usageWidgetHint: t(
-    "The widget shows each account's provider and the name you gave it, never an email address. It updates when you open Octant.",
+    "Home Screen widgets show providers and your account labels, never email addresses. Lock Screen widgets omit labels. Usage updates when you open Octant.",
   ),
   todosNew: t("Add a to-do"),
   todosOpen: tSense("Open", "to-dos"),
@@ -396,14 +389,12 @@ export const MOBILE_COPY = {
     "Nothing here yet. Add what you mean to do, and start it from a computer when you are ready.",
   ),
   todosNoComputer: t("Connect to a computer to see your to-dos."),
-  todosUnreachable: t(
-    "The computer that keeps your to-dos can't be reached. The list below is the last one read.",
-  ),
+  todosUnreachable: t("The computer that keeps your to-dos can't be reached."),
   todosUnsaved: t("That change could not be saved. Try again when the computer is reachable."),
   todosSignedOut: t("This computer no longer accepts this phone. Pair it again in Settings."),
   todosTooLong: t("A to-do is at most 280 characters."),
   todosActions: t("To-do actions"),
-  todosStart: t("Start"),
+  todosStart: t("Start thread"),
   todosLink: t("Link"),
   todosNotLinked: t("Thread started, not linked"),
   todoSource: t("From to-do"),
@@ -418,7 +409,7 @@ export const MOBILE_COPY = {
   placementChoose: t("Choose"),
   settingsSearch: t("Search Settings"),
   settingsSearchNone: t("No settings match."),
-  settingsTopics: t("This phone"),
+  settingsTopics: t("This device"),
   settingsAcross: t("Across your computers"),
   settingsConnect: t("Octant Connect"),
   connectSignIn: t("Sign in to Octant Connect"),
@@ -435,7 +426,7 @@ export const MOBILE_COPY = {
   settingsComputerSample: t(
     "A paired computer’s sign-ins, notifications, access and removal stand on this page.",
   ),
-  settingsComputerGone: t("This computer is no longer paired with this phone."),
+  settingsComputerGone: t("This computer is no longer paired with this device."),
   settingsComputerRelayed: t("Through a relay"),
   workspaces: t("Computers"),
   addWorkspace: t("Add computer"),
@@ -535,21 +526,15 @@ export const MOBILE_COPY = {
   archivedMore: t("Load more"),
   archivedUnread: t("The archive could not be read from a computer."),
   archivedTryAgain: t("Try again"),
-  toReview: t("To review"),
+  toReview: t("Finished"),
   placementHint: t("You can still choose another one in each new thread."),
-  codeNoProject: t("Choose an available Project on this computer first."),
-  workNoProject: t("Choose an available Project on this computer first."),
-  workFollowUpHint: t(
+  chooseAvailableProject: t("Choose an available Project on this computer first."),
+  folderFollowUpHint: t(
     "Runs on your computer in this thread's folder. Files and the shell stay there.",
   ),
-  codeFollowUpHint: t(
+  checkoutFollowUpHint: t(
     "Runs on your computer and asks before tools run. Approve and edit files there.",
   ),
-  codeReviewTitle: t("Review Code on mobile"),
-  codeReviewEntryBody: t(
-    "Read changes and checks, start tasks, and follow up here. Approvals and edits happen on your computer.",
-  ),
-  codeBrowseThreads: t("Browse Code threads"),
   transcriptEmpty: t("No turns yet."),
   loadEarlierTurns: t("Load earlier messages"),
   loadingEarlierTurns: t("Loading earlier messages…"),
@@ -587,6 +572,7 @@ export const MOBILE_COPY = {
   approvalAllowSession: t("Allow this session"),
   /** The agent's runtime keeps this answer for the rest of its session. */
   approvalAllowForSession: t("Allow for this session"),
+  approvalAllowOnComputer: t("You can allow this only on the computer."),
   toolApprovalAllowServer: t("Allow all tools of this server"),
   toolApprovalAllowServerOnThread: t("Allow this server in this thread"),
   toolApprovalAllowToolOnly: t("Allow only this tool"),
@@ -633,8 +619,7 @@ export const MOBILE_COPY = {
   followUpCancel: t("Cancel"),
   followUpRunsHere: t("Continues in this thread."),
   followUpStartsThread: t("Starts a new thread."),
-  followUpStartsChat: t("Starts a new chat."),
-  followUpStartsWorktree: t("Starts a new Code thread on its own worktree."),
+  followUpStartsWorktree: t("Starts a new thread on its own worktree."),
   followUpNoPreview: t("Your computer could not open this suggestion. Try again."),
   followUpStartUnconfirmed: t(
     "Octant could not confirm that this started. Trying again does not start it twice.",
@@ -792,7 +777,7 @@ export const MOBILE_COPY = {
   themeDark: t("Dark"),
   appearanceModeSectionTitle: t("Light and dark"),
   appearanceSaveFailed: t("Couldn’t save that on this phone. Try again."),
-  themeSystemHelp: t("System follows this phone’s own light and dark setting."),
+  themeSystemHelp: t("System follows this device’s light and dark setting."),
   themePresetSectionTitle: t("Theme"),
   themePresetDefaultName: t("Default"),
   themePresetDefaultHelp: t("Octant’s own graphite and paper."),
@@ -961,7 +946,7 @@ export const MOBILE_COPY = {
   ),
   pullRequestTabOverview: t("Overview"),
   pullRequestTabChanges: t("Changes"),
-  pullRequestTabConversation: t("Conversation"),
+  pullRequestTabConversation: t("Discuss"),
   pullRequestTabGuide: t("Guide"),
   pullRequestNewCommitsBanner: t("New commits arrived."),
   pullRequestLoadNewCommits: t("Load new commits"),
@@ -1008,7 +993,7 @@ export const MOBILE_COPY = {
   pullRequestEditReloadLatest: t("Reload latest"),
   pullRequestWorkOnPr: t("Work on this pull request"),
   pullRequestWorkOnPrHelp: t(
-    "Creates a dedicated worktree on this pull request's branch and opens a linked Code thread.",
+    "Creates a dedicated worktree on this pull request's branch and opens a linked thread.",
   ),
   pullRequestReactionsAdd: t("Add reaction"),
   pullRequestSectionDescription: t("Description"),
@@ -1037,9 +1022,9 @@ export const MOBILE_COPY = {
   pullRequestRequestChanges: t("Request changes"),
   pullRequestCloseAction: t("Close pull request"),
   pullRequestReopenAction: t("Reopen pull request"),
-  pullRequestStartCodeThread: t("Start a Code thread"),
-  pullRequestStartCodeThreadHelp: t(
-    "Starts a new Code thread on this computer for this pull request.",
+  pullRequestStartCheckoutThread: t("Start a thread"),
+  pullRequestStartCheckoutThreadHelp: t(
+    "Starts a new thread on this computer for this pull request.",
   ),
   pullRequestSourceLabel: (number: number): string => t`Pull request #${number}`,
   pullRequestSectionStack: (size: number): string => t`Stack of ${size}`,
@@ -1109,7 +1094,7 @@ export const MOBILE_COPY = {
   shareTitle: t("Send to…"),
   shareDiscard: t("Discard"),
   shareSearchPlaceholder: t("Search threads…"),
-  shareNewChat: t("New thread"),
+  shareNewThread: t("New thread"),
   shareNoComputers: t("Pair a computer in Octant to send shared items."),
   shareNoDestinations: t("No threads match."),
   shareComputerUnreachable: t("This computer cannot be reached right now."),
@@ -1123,9 +1108,9 @@ export const MOBILE_COPY = {
   shareHostOlderRejected: t(
     "This computer refused that file type. Update Octant on it to share any file.",
   ),
-  shareNewChatPlaceholder: t("Add a message…"),
-  shareNewChatSendTo: (hostLabel: string): string => t`Send to ${hostLabel}`,
-  shareNewChatTarget: (hostLabel: string): string => t`New thread on ${hostLabel}`,
+  shareNewThreadPlaceholder: t("Add a message…"),
+  shareNewThreadSendTo: (hostLabel: string): string => t`Send to ${hostLabel}`,
+  shareNewThreadTarget: (hostLabel: string): string => t`New thread on ${hostLabel}`,
   shareSending: t("Sending…"),
   shareUploading: t("Uploading…"),
   shareBack: t("Back"),
@@ -1222,7 +1207,7 @@ export const MOBILE_COPY = {
   projectActionsReviewing: t("Checking action…"),
   projectActionsRunning: t("Running"),
   projectActionsFinished: t("Finished"),
-  workNoProjectOption: t("No Project"),
+  noProjectOption: t("No Project"),
   promoteScratchAction: t("Turn into project"),
   promoteScratchTitle: t("Turn into project"),
   promoteScratchNameLabel: t("Project name"),
@@ -1232,12 +1217,13 @@ export const MOBILE_COPY = {
 } as const;
 
 /**
- * What the thread's details promise for a Work or Code follow-up: the turn runs
- * on the host under the thread's own authority, and the parts a phone cannot do
- * — approvals, file edits, shell — are named rather than implied.
+ * Explain how the host runs a follow-up under the thread's own authority
+ * and which approvals, file edits and shell actions the phone can request.
  */
-export function mobileThreadHint(mode: "work" | "code"): string {
-  return mode === "code" ? MOBILE_COPY.codeFollowUpHint : MOBILE_COPY.workFollowUpHint;
+export function mobileThreadHint(mode: FolderBoundRoute): string {
+  return mode === THREAD_ROUTE.checkout
+    ? MOBILE_COPY.checkoutFollowUpHint
+    : MOBILE_COPY.folderFollowUpHint;
 }
 
 export function collectMobileUserFacingCopy(): string {

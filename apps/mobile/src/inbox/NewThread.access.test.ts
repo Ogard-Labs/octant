@@ -12,18 +12,24 @@ import { NewThreadProvider, useNewThread } from "./NewThreadContext";
 import { NewThreadScreen } from "./NewThreadScreen";
 import { liveThreadDrafts } from "./threadDrafts";
 
-const { listInbox, createChat, createWork, createCode, codeProjects, models, phone } = vi.hoisted(
-  () => ({
-    listInbox: vi.fn(),
-    createChat: vi.fn(),
-    createWork: vi.fn(),
-    createCode: vi.fn(),
-    codeProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
-    models: { options: [] as ReadonlyArray<unknown> },
-    /** What the phone keeps through a restart. */
-    phone: { secure: new Map<string, string>(), files: new Map<string, string>() },
-  }),
-);
+const {
+  listInbox,
+  createFolderlessThread,
+  createFolder,
+  createCheckout,
+  checkoutProjects,
+  models,
+  phone,
+} = vi.hoisted(() => ({
+  listInbox: vi.fn(),
+  createFolderlessThread: vi.fn(),
+  createFolder: vi.fn(),
+  createCheckout: vi.fn(),
+  checkoutProjects: vi.fn(async (): Promise<ReadonlyArray<unknown>> => []),
+  models: { options: [] as ReadonlyArray<unknown> },
+  /** What the phone keeps through a restart. */
+  phone: { secure: new Map<string, string>(), files: new Map<string, string>() },
+}));
 // The phone's key store and files outlive a restart; the modules that read them do not.
 vi.mock("../hosts/expoSecureStorage", () => ({
   createExpoSecureStringStorage: () => ({
@@ -56,15 +62,17 @@ vi.mock("../outbox/OutboxContext", () => ({
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: listInbox,
-  fetchMobileWorkProjects: async () => [],
-  fetchMobileCodeProjects: codeProjects,
-  createMobileChatWithFirstTurn: createChat,
-  createMobileWorkFromPrompt: createWork,
-  createMobileCodeFromPrompt: createCode,
+  fetchMobileFolderProjects: async () => [],
+  fetchMobileCheckoutProjects: checkoutProjects,
+  createMobileTextThreadWithFirstTurn: createFolderlessThread,
+  createMobileFolderThreadWithFirstTurn: createFolder,
+  createMobileCheckoutThreadWithFirstTurn: createCheckout,
 }));
+const dimensions = vi.hoisted(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 }));
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
   AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+  useWindowDimensions: () => dimensions,
 }));
 vi.mock("@react-navigation/native", async () => {
   const { useEffect } = await import("react");
@@ -73,7 +81,15 @@ vi.mock("@react-navigation/native", async () => {
 vi.mock("../appearance/AppearanceContext", () => ({
   useAppearance: () => ({ preferences: { threadDensity: "comfortable" } }),
 }));
-vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: () => null }));
+const keyboard = vi.hoisted(() => ({ height: 0 }));
+vi.mock("../ui/KeyboardRoom", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../ui/KeyboardRoom")>()),
+  useKeyboardHeight: () => keyboard.height,
+}));
+vi.mock("../navigation/ScreenHeader", () => ({
+  ScreenHeader: ({ subtitle }: { readonly subtitle?: string }) =>
+    subtitle ? createElement("span", { "data-testid": "destination" }, subtitle) : null,
+}));
 vi.mock("../ui/CountTile", () => ({ CountTile: () => null }));
 vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -99,6 +115,8 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
 
 // A draft survives a restart within the same test. Each test gets a fresh phone.
 afterEach(() => {
+  keyboard.height = 0;
+  dimensions.fontScale = 1;
   liveThreadDrafts.keepOnly(() => false);
   phone.files.clear();
   phone.secure.clear();
@@ -205,6 +223,7 @@ it("keeps existing threads openable while the placement host refuses new threads
             onOpenThread: opened,
             onOpenThreads: noop,
             onOpenTodos: noop,
+            onOpenArtifacts: noop,
             onOpenAutomations: noop,
             onOpenWorkspace: noop,
             onOpenConnect: noop,
@@ -256,9 +275,9 @@ it("keeps existing threads openable while the placement host refuses new threads
     expect(element("mobile-composer-insert")).toBeNull();
     const input = () => page()?.querySelector('[data-testid="mobile-composer-input"]');
     expect(input()?.hasAttribute("readonly")).toBe(true);
-    expect(createChat).not.toHaveBeenCalled();
-    expect(createWork).not.toHaveBeenCalled();
-    expect(createCode).not.toHaveBeenCalled();
+    expect(createFolderlessThread).not.toHaveBeenCalled();
+    expect(createFolder).not.toHaveBeenCalled();
+    expect(createCheckout).not.toHaveBeenCalled();
     const refresh = page()?.querySelector<HTMLElement>(
       '[data-testid="mobile-home-composer-refresh-host"]',
     );
@@ -274,25 +293,26 @@ it("keeps existing threads openable while the placement host refuses new threads
   }
 });
 
+function renderNewThread(root: ReturnType<typeof createRoot>) {
+  return act(async () =>
+    root.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(MobileThreadsProvider, {
+          children: createElement(Opens, {
+            onOpenThread: () => undefined,
+            children: createElement(NewButton, { key: "new" }),
+          }),
+        }),
+      }),
+    ),
+  );
+}
+
 it("keeps the computer menu in New thread while the chosen computer is out of reach", async () => {
-  const noop = () => undefined;
   const offline = "33333333-3333-4333-8333-333333333333";
   const container = document.createElement("div");
   const root = createRoot(container);
-  const render = async () =>
-    act(async () =>
-      root.render(
-        createElement(ThemeProvider, {
-          preference: "light",
-          children: createElement(MobileThreadsProvider, {
-            children: createElement(Opens, {
-              onOpenThread: noop,
-              children: createElement(NewButton, { key: "new" }),
-            }),
-          }),
-        }),
-      ),
-    );
   const menu = () =>
     container.querySelector<HTMLElement>('[data-testid="mobile-home-composer-host-label"]');
   session.hosts = [
@@ -301,16 +321,47 @@ it("keeps the computer menu in New thread while the chosen computer is out of re
   ];
   listInbox.mockResolvedValue({ rows: [], failures: [] });
   try {
-    await render();
+    await renderNewThread(root);
     await act(async () => container.querySelector<HTMLElement>('[data-testid="new"]')?.click());
     session.placementHostId = offline;
-    await render();
+    await renderNewThread(root);
     // A menu, not a plain label: the person can still choose a reachable computer.
     expect(menu()?.getAttribute("role")).toBe("button");
   } finally {
     act(() => root.unmount());
     session.placementHostId = hostA;
     session.hosts = hosts;
+  }
+});
+
+it("makes room for both destination controls while typing with larger text", async () => {
+  listInbox.mockResolvedValue({ rows: [], failures: [] });
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const element = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+  const previousEnvironment = session.environment;
+  session.environment = { kind: "mock", offlineDemo: true };
+  checkoutProjects.mockResolvedValue([{ projectId: "atlas", name: "Atlas", root: "/repo/atlas" }]);
+  const question = "What would you like to do?";
+  try {
+    keyboard.height = 310;
+    await renderNewThread(root);
+    await act(async () => element("new")?.click());
+    expect(container.textContent).toContain(question);
+    dimensions.fontScale = 2;
+    await renderNewThread(root);
+    expect(container.textContent).not.toContain(question);
+    expect(element("mobile-home-composer-project-label")?.textContent).toContain("Choose project");
+    expect(element("mobile-home-composer-context")?.textContent).toContain("Without a folder");
+    expect(element("mobile-home-composer-host-label")?.textContent).toContain("Studio");
+    expect(element("mobile-composer-input")).not.toBeNull();
+    keyboard.height = 0;
+    await renderNewThread(root);
+    expect(container.textContent).toContain(question);
+  } finally {
+    act(() => root.unmount());
+    session.environment = previousEnvironment;
+    checkoutProjects.mockResolvedValue([]);
   }
 });
 
@@ -332,7 +383,7 @@ it("starts in the chosen repository through the shared picker with no mode switc
       attachmentModalities: [],
     },
   ];
-  codeProjects.mockResolvedValue([
+  checkoutProjects.mockResolvedValue([
     {
       projectId: "66666666-6666-4666-8666-666666666666",
       name: "Octant",
@@ -341,7 +392,7 @@ it("starts in the chosen repository through the shared picker with no mode switc
     },
   ]);
   listInbox.mockResolvedValue({ rows: [], failures: [] });
-  createCode.mockResolvedValue(made);
+  createCheckout.mockResolvedValue(made);
   try {
     await act(async () =>
       root.render(
@@ -372,7 +423,9 @@ it("starts in the chosen repository through the shared picker with no mode switc
     );
     expect(element("mobile-new-thread-workspace")?.textContent).toContain("New worktree");
     expect(element("mobile-new-thread-outcome")).toBeNull();
-    expect(element("mobile-new-thread-check")).not.toBeNull();
+    expect(element("mobile-new-thread-options")?.textContent).toContain("Options");
+    await act(async () => element("mobile-new-thread-options")?.click());
+    expect(document.querySelector('[data-testid="mobile-new-thread-check"]')).not.toBeNull();
 
     const input = element("mobile-composer-input") as HTMLTextAreaElement;
     await act(async () => {
@@ -384,8 +437,8 @@ it("starts in the chosen repository through the shared picker with no mode switc
     });
     await act(async () => element("mobile-composer-send")?.click());
 
-    expect(createCode).toHaveBeenCalledTimes(1);
-    const sent = createCode.mock.calls[0]?.[0] as {
+    expect(createCheckout).toHaveBeenCalledTimes(1);
+    const sent = createCheckout.mock.calls[0]?.[0] as {
       readonly workspace?: string;
       readonly outcomeKind?: string;
       readonly reviewCheckout: (proposal: object) => Promise<object | undefined>;
@@ -405,19 +458,19 @@ it("starts in the chosen repository through the shared picker with no mode switc
       branchIntent: "mobile-60000000",
       proposedBaseRepository: "octocat/octant",
     });
-    expect(element("mobile-code-checkout-confirm")).toBeNull();
+    expect(element("mobile-checkout-confirm")).toBeNull();
     expect(opened).toHaveBeenCalledWith(made);
   } finally {
     act(() => root.unmount());
     container.remove();
     models.options = [];
-    codeProjects.mockResolvedValue([]);
+    checkoutProjects.mockResolvedValue([]);
   }
 });
 
 it("brings back an unsent New thread message for the same computer after a restart, and starts nothing until Send", async () => {
   listInbox.mockResolvedValue({ rows: [], failures: [] });
-  for (const create of [createChat, createWork, createCode]) create.mockClear();
+  for (const create of [createFolderlessThread, createFolder, createCheckout]) create.mockClear();
   /** The app started afresh: none of the modules of the last run are left. */
   async function launch() {
     vi.resetModules();
@@ -487,15 +540,15 @@ it("brings back an unsent New thread message for the same computer after a resta
     { timeout: 20_000 },
   );
   expect(later.element("mobile-home-composer-project-label")?.textContent).toContain("No Project");
-  expect(createChat).not.toHaveBeenCalled();
-  expect(createWork).not.toHaveBeenCalled();
-  expect(createCode).not.toHaveBeenCalled();
+  expect(createFolderlessThread).not.toHaveBeenCalled();
+  expect(createFolder).not.toHaveBeenCalled();
+  expect(createCheckout).not.toHaveBeenCalled();
   await later.quit();
 }, 60_000);
 
 it.each([
   { kind: "live", initial: "No Project", spoken: "Projects, No Project" },
-  { kind: "mock", initial: "No working folder", spoken: "No working folder" },
+  { kind: "mock", initial: "Choose project", spoken: "Choose project" },
 ])("keeps the Project until the draft is empty ($kind)", async ({ kind, initial, spoken }) => {
   listInbox.mockResolvedValue({ rows: [], failures: [] });
   const container = document.createElement("div");
@@ -504,7 +557,7 @@ it.each([
     container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
   const pressNew = () => act(async () => element("new")?.click());
   const picker = () => element("mobile-home-composer-project-label");
-  codeProjects.mockResolvedValue([{ projectId: "atlas", name: "Atlas", root: "/repo/atlas" }]);
+  checkoutProjects.mockResolvedValue([{ projectId: "atlas", name: "Atlas", root: "/repo/atlas" }]);
   const type = (words: string) =>
     act(async () => {
       const input = element("mobile-composer-input") as HTMLTextAreaElement;
@@ -532,26 +585,36 @@ it.each([
     );
     await pressNew();
     expect(picker()?.getAttribute("aria-label")).toBe(spoken);
+    expect(picker()?.textContent).toContain(initial);
+    if (kind === "mock") {
+      expect(element("mobile-home-composer-context")?.textContent).toContain("Without a folder");
+    }
     await act(async () => picker()?.click());
+    if (kind === "mock") expect(document.body.textContent).toContain("Without a folder");
     const atlas = document.querySelector<HTMLElement>(
       '[data-testid="mobile-home-composer-project-label-atlas"]',
     );
     expect(atlas).not.toBeNull();
+    expect(element("destination")).toBeNull();
+    keyboard.height = 310;
     await act(async () => atlas?.click());
     await type("Sort the scans");
+    expect(element("destination")?.textContent).toBe("Atlas · Studio");
     await pressNew();
     expect((element("mobile-composer-input") as HTMLTextAreaElement).value).toBe("Sort the scans");
     expect(picker()?.textContent).toContain("Atlas");
     expect(picker()?.getAttribute("aria-label")).toBe("Projects, Atlas");
 
+    keyboard.height = 0;
     await type("");
     await pressNew();
+    expect(element("destination")).toBeNull();
     expect(picker()?.textContent).toContain(initial);
     expect(picker()?.getAttribute("aria-label")).toBe(spoken);
   } finally {
     act(() => root.unmount());
     session.environment = previousEnvironment;
-    codeProjects.mockResolvedValue([]);
+    checkoutProjects.mockResolvedValue([]);
   }
 });
 

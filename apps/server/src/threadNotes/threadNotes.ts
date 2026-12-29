@@ -15,7 +15,7 @@ import {
   decodeThreadNoteEdited,
   decodeThreadNotesCommand,
   type MentionableThreadId,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadMentionTranscriptEntry,
   type ThreadNote,
   type ThreadNotesCommand,
@@ -212,7 +212,7 @@ function applyDeleted(record: ThreadRecord, payload: ThreadNoteDeleted): void {
 export type ThreadRecapSourceRead =
   | {
       readonly kind: "readable";
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly title: string;
       readonly transcript: ReadonlyArray<ThreadMentionTranscriptEntry>;
       readonly truncated: boolean;

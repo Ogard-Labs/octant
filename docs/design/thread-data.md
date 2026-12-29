@@ -18,17 +18,31 @@
   a person turns it down for one thread by setting its level, or for a
   Project's new threads by setting the Project's level, in Work and Code
   alike, and back up the same way (`outsideContentRecordedOnly`). No
-  switch turns it down at a level below Full access: the gate is what keeps
-  a marked thread's irreversible calls asking there, so turning it down
-  means choosing Full access for that scope. The mark
+  switch turns it down for the harness's own tools at a level below Full
+  access: the gate is what keeps a marked thread's irreversible calls asking
+  there, so turning it down means choosing Full access for that scope. The mark
   itself is recorded at every level, because the journal records what came
-  in. One gate enforces it today:
-  `resolveThreadElevation` in `packages/domain/src/toolCallPolicy.ts` asks
-  afresh, under every posture below Full access that allows the tool at all,
-  for each closed-catalog entry marked `irreversibleUnderTaint`
-  (MCP tools, computer-use, the harness's `web-fetch`, `bash`, `edit`,
-  `write`, `goal-check`, and `diagnostics`); Plan refuses all of these but `web-fetch`
-  before that check. At Full access in Work and Code the taint is recorded only (see
+  in. Which tools ask because of the mark depends on Strict (2026-12-29):
+  - **Below Full access, with Strict on or off.** `resolveThreadElevation` in
+    `packages/domain/src/toolCallPolicy.ts` asks afresh for the harness's
+    `web-fetch`, `bash`, `edit`, `write`, `goal-check`, and `diagnostics`, and
+    for an edit through `octant_thread_repositories`, which is decided as
+    `edit`. Their closed-catalog entries are marked `irreversibleUnderTaint`.
+    Plan refuses all of these but `web-fetch` before that check.
+  - **Below Full access, only under Strict.** Computer use asks for every
+    action (`decideComputerUseApproval`), and a network MCP server asks once
+    more on that thread (`decideExtensionToolGrant`,
+    [Connectors](connectors.md#mcp-session-policy)). Both entries carry the
+    flag too, but outside Strict the host does not count the mark for them, so
+    the level and the remembered grants decide as before it. Delegation and
+    pull-request comments follow the same rule
+    ([Approvals](approvals.md#guardrail-levels-and-strict)).
+  - **Not because of the mark.** `octant_debug` asks once for each session
+    below Full access, and that answer holds after the thread has read outside
+    content ([Debugger](debugger.md)). Browser and `web-search` do not ask
+    because of it either.
+
+  At Full access in Work and Code the taint is recorded only (see
   [modes](../architecture.md#modes-chat-work-and-code)). A contract test refuses a catalog entry in a
   destructive, credential, outside-Project, or privilege-expansion class
   without that flag. A Code Git action a person takes from a window is that
@@ -53,7 +67,9 @@
   approval: it offers a review that opens the full prompt. A
   Computer use approval the host gates as marked but whose sources it cannot
   read carries an empty list, so it still says so. A child run's approval
-  names no sources: it is never remembered in the first place.
+  names no sources: it is never remembered for the thread, and what the child's
+  own runtime keeps ends with the child's session.
+
 - **Provider runtimes' own web tools.** A runtime's built-in web search or page
   fetch, or a tool the model's provider runs on its own servers, hands its
   result to the model without Octant seeing it. The adapter reports the call
@@ -184,7 +200,8 @@
     instructions aimed at the agent ([Thread view](thread-view.md#outside-content-on-tool-rows)
     has the words). Neither opens a popover: both open the one Review dialog. The mark is read when the thread opens and
     again when a turn starts or settles. Review ("Outside content in this
-    thread") lists the sources in plain words with their counts and times (a
+    thread") opens with why outside content matters and what the mark does,
+    lists the sources in plain words with their counts and times (a
     row projected before the host recorded times shows none), says that
     clearing says the person checked it, undoes nothing the model read, and
     that new outside content marks the thread again, and holds Clear mark back
@@ -198,7 +215,7 @@
 ## Data lifecycle
 
 - **Code check snoozes.** The host writes an indefinite Code snooze and
-  `code.check-wait-recorded@1` in one journal transaction. The snooze's
+  `thread.checkout.check-wait-recorded@1` in one journal transaction. The snooze's
   optional `checkWaitGeneration` is a fresh identifier for that choice,
   even for two choices at the same clock time. It selects the
   `code-check-wait` aggregate. Its payload holds only generation, owning
@@ -310,7 +327,7 @@
   refused that, below) is never purged: a thread-scoped purge refuses it as
   `invalid`, and a Project- or host-scoped purge passes over it. The one self-applying
   exception is startup journal compaction, which removes a
-  `code.checkout-observed@1` event only when the next event of the same
+  `checkout.observed@1` event only when the next event of the same
   checkout observes the identical state; it preserves every answer a
   projection, rebuild, subscription, or export can give and reports how many
   events it removed. It runs in one transaction per store, renumbers each
@@ -583,7 +600,7 @@
   queue as `steered` and is journaled as `thread.message-steered@1` on its
   own aggregate (the mode, the thread, the running turn's key: a Chat turn id, a Work request
   id or a Code operation id, the queue message id and the text), which the
-  Chat thread read (`ChatTurn.steeredMessages`), the Work turn projection and
+  Chat thread read (`FolderlessTurn.steeredMessages`), the Work turn projection and
   the Code conversation read attach to that turn, once per message, so replay
   and a rebuild show it where it was. A message steered into a Chat turn is
   part of what the person said in that turn (maintainer decision, 2026-12-13).

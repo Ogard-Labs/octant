@@ -420,4 +420,99 @@ describe("octant connect library", () => {
     ]);
     expect((await run({ do: "off" }, [ok(off)])).sent).toEqual([{ kind: "turn-off" }]);
   });
+
+  const LAUNCH = "1a2b3c4d-0000-4000-8000-000000000001";
+  const NOTES = "9f8e7d6c-0000-4000-8000-000000000002";
+  const low = {
+    ...on,
+    space: { bytes: 82 * MIB, mostBytes: 100 * MIB, level: "low" },
+  } as unknown as ConnectLibraryHostStatus;
+  const room = {
+    artifacts: [
+      { canvasId: LAUNCH, title: "Launch review", versions: 3, bytes: Math.round(14.2 * MIB) },
+      { canvasId: NOTES, title: "Notes\n\u001b[2J", versions: 1, bytes: 4096 },
+    ].map((each) => ({ ...each, mark: `of ${each.title}` })),
+    ownBytes: 24 * 1024,
+    goingBytes: 0,
+    shutBytes: 0,
+  };
+
+  it("lists what takes room, and says from when on little is left", async () => {
+    const shown = await run({ do: "status", json: false }, [low]);
+    expect(shown.stdout).toContain("Space used        82.0 MB of 100.0 MB, nearly full");
+    expect(shown.stdout).toContain("18.0 MB is left for your artifacts.");
+    expect(shown.stdout).toContain("See what takes it with `octant connect library room`.");
+
+    const listed = await run({ do: "room", json: false }, [ok(low, { room })]);
+    expect(listed).toMatchObject({ code: 0, sent: [{ kind: "list-room" }] });
+    expect(listed.stdout.split("\n").slice(3, 8)).toEqual([
+      "14.2 MB  3 versions  1a2b3c4d  Launch review",
+      "   4 KB   1 version  9f8e7d6c  Notes  [2J",
+      "  24 KB              Keys, and notes about what was deleted",
+      "",
+      "Delete one there with `octant connect library delete-artifact <id>`.",
+    ]);
+    const json = await run({ do: "room", json: true }, [ok(low, { room })]);
+    expect(json.stdout).not.toContain("\u001b");
+    const artifacts = room.artifacts.map(({ mark: _, ...artifact }) => artifact);
+    expect(JSON.parse(json.stdout)).toEqual({ space: low.space, ...room, artifacts });
+  });
+
+  it("shows as much of each id as tells them apart", async () => {
+    const [launch, notes] = room.artifacts;
+    const alike = { ...notes, canvasId: `1a2b3c4d-1${NOTES.slice(10)}` };
+    const answer = ok(low, { room: { ...room, artifacts: [launch, alike] } });
+    const { stdout } = await run({ do: "room", json: false }, [answer]);
+    expect(stdout).toContain("  1a2b3c4d-0  Launch review");
+    expect(stdout).toContain("  1a2b3c4d-1  Notes");
+    const both = await run({ do: "delete-artifact", id: "1a2b3c4d" }, [answer], ["yes"]);
+    expect(both).toMatchObject({ asked: [], code: 1, sent: [{ kind: "list-room" }] });
+    expect(both.stderr).toContain("More than one artifact");
+  });
+
+  it("deletes one artifact after a yes, and never all of them for want of one", async () => {
+    const library = (positional: readonly string[], flags = {}) =>
+      resolveConnectCliCommand(["library", ...positional], flags);
+    expect(library(["delete-artifact", "1A2B3C4D"])).toEqual({
+      action: "library",
+      library: { do: "delete-artifact", id: "1a2b3c4d" },
+    });
+    for (const given of [[], [""], ["1a2b"], ["Launch"], [LAUNCH, NOTES], ["--all"]]) {
+      expect(library(["delete-artifact", ...given])).toBeUndefined();
+    }
+    expect(library(["delete-artifact", LAUNCH], { yes: true })).toBeUndefined();
+    expect(library(["delete", LAUNCH])).toBeUndefined();
+    expect(library(["room"], { json: true })).toMatchObject({
+      library: { do: "room", json: true },
+    });
+    expect(library(["room", LAUNCH])).toBeUndefined();
+
+    const command = { do: "delete-artifact", id: "1a2b3c4d" } as const;
+    const listed = ok(low, { room });
+    const gone = await run(command, [listed, ok(on, { deletion: "done" })], ["yes"]);
+    expect(gone.sent).toEqual([
+      { kind: "list-room" },
+      { kind: "delete-artifact", canvasId: LAUNCH, mark: "of Launch review" },
+    ]);
+    expect(gone.asked).toEqual(["Delete “Launch review” from Octant Connect? (yes/no) "]);
+    expect(gone.stdout).toContain("All 3 versions there go");
+    expect(gone.stdout).toContain("“Launch review” is deleted from Octant Connect.");
+    const waits = await run(command, [listed, ok(on, { deletion: "waits" })], ["yes"]);
+    expect(waits.stdout).toContain("as soon as Octant Connect answers");
+
+    expect(await run(command, [listed], ["no"])).toMatchObject({
+      code: 1,
+      sent: [{ kind: "list-room" }],
+    });
+    expect(await run(command, [listed], "no-terminal")).toMatchObject({ code: 1, sent: [] });
+    const unknown = await run({ ...command, id: "ffffffff" }, [listed], ["yes"]);
+    expect(unknown).toMatchObject({ asked: [], code: 1, sent: [{ kind: "list-room" }] });
+    expect(unknown.stderr).toContain("octant connect library room");
+    const kept = await run(command, [listed, refused("library-needs-keys", low)], ["yes"]);
+    expect(kept.stderr).toContain("cannot read all that the others sent yet");
+    const other = await run(command, [listed, refused("library-artifact-changed", low)], ["yes"]);
+    expect(other.stderr).toContain("It changed on Octant Connect after the list was read.");
+    const isOff = await run(command, [refused("library-off", off)], ["yes"]);
+    expect(isOff).toMatchObject({ asked: [], code: 1 });
+  });
 });

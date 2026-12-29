@@ -1,3 +1,4 @@
+import { movedThreadRoute } from "@octant/domain/thread-move-prompt";
 import { randomUUID } from "node:crypto";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type {
@@ -89,7 +90,7 @@ export class MovePhoneApprovals {
         destination: this.#options.destinationName(),
         threadId,
         title,
-        mode: move.code ? "code" : move.work ? "work" : "chat",
+        mode: movedThreadRoute(move),
         expiresAt: decodeUtcTimestamp(new Date(this.#options.now() + 300_000).toISOString()),
       },
     });

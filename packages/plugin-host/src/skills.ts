@@ -1,5 +1,5 @@
 import type { ExtensionSkillCollision, StandaloneSkillRecord } from "@octant/contracts/extensions";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { resolveSkillCollision } from "./collisions";
 
 export interface SkillCatalog {
@@ -43,7 +43,7 @@ function sameReference(left: string | null | undefined, right: string | null | u
 }
 
 export interface SkillAudience {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId: string | null;
   /** `null` for a new-task draft, which has no thread yet. */
   readonly threadRef: string | null;
@@ -54,9 +54,9 @@ export interface SkillAudience {
  *
  * A thread-scoped skill reaches only its exact thread, a Project-scoped skill
  * reaches every thread of that Project and mode, and an unscoped skill (the
- * user-global directory, bundled skills) reaches every thread. A Chat thread
- * matches no Project scope: Chat Projects have no filesystem, so a skill found
- * at a Work or Code Project root never reaches Chat.
+ * user-global directory, bundled skills) reaches every thread. A text thread
+ * matches no Project scope: memory Projects have no filesystem, so a skill found
+ * at a folder or checkout Project root never reaches Chat.
  */
 export function skillReachesAudience(
   record: Pick<StandaloneSkillRecord, "scope" | "projectScope">,

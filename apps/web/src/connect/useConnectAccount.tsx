@@ -50,6 +50,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { connectComputersInWindow } from "./connectComputersInWindow";
 import { ConnectBrowserRow, openSignInPage } from "./ConnectSignIn";
 import { connectStandingIsSettled } from "./ConnectStandingRows";
+import { ConnectDataRows } from "./ConnectTermsAndData";
 import { connectDay, connectUsedAgo } from "./connectWindowWords";
 import { useBrowserAnswer } from "./useBrowserAnswer";
 import { connectHostOf, type ConnectHost, type ConnectOutcome } from "./useConnectHost";
@@ -422,11 +423,16 @@ export function useConnectAccount(props: {
         </OctantButton>
       )}
       {here === undefined ? null : (
-        <OctantSwitch
-          checked={here.here !== "off"}
-          label={`Show ${name} in this app`}
-          onCheckedChange={(on) => void inApp.use(here.hostId, on)}
-        />
+        // The switch says in words what it does: bare beside Sign out, nobody
+        // could tell. Its press area takes the words in.
+        <label className="connect-entry__shown">
+          Show in this app
+          <OctantSwitch
+            checked={here.here !== "off"}
+            label={`Show in this app: ${name}`}
+            onCheckedChange={(on) => void inApp.use(here.hostId, on)}
+          />
+        </label>
       )}
     </>
   );
@@ -707,6 +713,14 @@ export function useConnectAccount(props: {
             Sign out everywhere…
           </OctantButton>
         </SettingRow>
+        <ConnectDataRows
+          connect={connect}
+          focusedSetting={focusedSetting}
+          hub={props.hub}
+          now={now}
+          offersCopy
+          signedIn={signedIn}
+        />
         {adding !== undefined || addProblem === undefined ? null : (
           <SettingsState kind="error">{addProblem}</SettingsState>
         )}
@@ -751,13 +765,24 @@ function isOnlyComputer({ accepted, entries, leftBehind }: ConnectHostAccount): 
 const leftBehindName = ({ computer, name }: ConnectLeftBehind): string =>
   name ?? (computer ? "Earlier computer" : "Earlier device");
 
-const HERE: Readonly<Record<ConnectComputerHere["here"], string>> = {
-  on: "In this app",
-  off: "Not in this app",
-  adding: "Being added to this app",
-  waiting: "Not in this app yet",
-  changed: "Not the computer you paired with",
-};
+/**
+ * What is left to say of a computer beside its **Show in this app** switch,
+ * which says on and off itself. On is the person's choice, so one this app has
+ * not reached yet says what it waits for.
+ */
+function hereWords({ here, refusal }: ConnectComputerHere): string | undefined {
+  switch (here) {
+    case "on":
+    case "off":
+      return undefined;
+    case "adding":
+      return "Being added to this app";
+    case "waiting":
+      return refusal === "offline" ? "Added when it is next online" : "Not added yet";
+    case "changed":
+      return "Not the computer you paired with";
+  }
+}
 
 /** Every way to sign in that was added, by its id. */
 const waysIn = ({ passkeys, providerLinks }: ConnectHostAccount): ReadonlyArray<string> => [
@@ -825,6 +850,7 @@ function entryState(input: EntrySeen, row: "listed" | "paired"): string {
   const { accepted, entry, here, now, removedHere } = input;
   const { computer } = entry;
   const lastUsed = formatWhen(Date.parse(entry.lastUsedAt), now);
+  const added = here && (row === "listed" || here.here === "changed") ? hereWords(here) : undefined;
   return [
     ...(row === "listed" && here?.here === "on" ? ["Paired"] : []),
     ...(row === "listed" && here?.here === "on" ? [] : [LISTED]),
@@ -835,10 +861,8 @@ function entryState(input: EntrySeen, row: "listed" | "paired"): string {
       : [`Last ${computer === undefined ? "used" : "seen"} ${lastUsed}`]),
     ...(accepted ? [] : ["Not accepted yet"]),
     ...(removedHere ? ["Removed on this computer"] : []),
-    ...(here === undefined || (row === "paired" && here.here !== "changed")
-      ? []
-      : [HERE[here.here]]),
-    // Said only where it is news: the row says already that it is offline.
+    ...(added === undefined ? [] : [added]),
+    // Said only where it is news: being offline is said above.
     ...(here?.refusal === undefined || here.refusal === "offline"
       ? []
       : [connectAddRefusalWords(here.refusal)]),

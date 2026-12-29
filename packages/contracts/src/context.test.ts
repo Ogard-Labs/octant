@@ -77,7 +77,7 @@ describe("context contracts", () => {
   it("records a compaction chosen on return beside the older causes, which decode unchanged", () => {
     const requested = {
       compactionId: "60000000-0000-4000-8000-000000000001",
-      subject: { aggregateType: "code-thread", aggregateId: ids.aggregate },
+      subject: { aggregateType: "thread.checkout", aggregateId: ids.aggregate },
       executor: {
         kind: "runtime",
         driverKind: "claude",

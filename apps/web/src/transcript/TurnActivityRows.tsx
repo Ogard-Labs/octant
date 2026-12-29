@@ -10,7 +10,7 @@ import { buildSubagentRows } from "../agents/subagentRows";
 import { useSubagentProviders } from "../agents/subagentProviders";
 import type { ToolOutsideContentMark } from "@octant/contracts/shield";
 import { SHIELD_WATCHER_LABEL_WORDS } from "@octant/domain/shield-watcher-policy";
-import { ChatRichText } from "../chat/ChatRichText";
+import { FolderlessRichText } from "../folderless/FolderlessRichText";
 import {
   Bot,
   Brain,
@@ -46,6 +46,7 @@ import {
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { useTranscriptDisplayMask } from "./displayMask";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
+import { CoordinatorTranscriptContext } from "./CoordinatorQuietActivityGroup";
 import { SentMessageLines } from "./SenderMessage";
 import "./turn-activity-quiet.css";
 import {
@@ -481,6 +482,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const source = allSteps?.status === "read" ? allSteps.activity : props.activity;
   const mask = useTranscriptDisplayMask();
   const markdown = useTranscriptDisplayMask("markdown");
+  const inCoordinator = useContext(CoordinatorTranscriptContext);
   const activity = mask
     ? { ...source, rows: source.rows.map((row) => displayRow(row, mask)) }
     : source;
@@ -668,7 +670,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       {/* While masked, no streamed prefix is safe even for Find. */}
       <div className="turn-activity__thinking-body">
         {thinkingOpen && !withholdReasoning ? (
-          <ChatRichText body={activity.reasoning} />
+          <FolderlessRichText body={activity.reasoning} />
         ) : (
           reasoning
         )}
@@ -685,12 +687,21 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     </div>
   ) : null;
 
+  const foldRoutineReceipts = inCoordinator && quiet !== undefined && !quiet.open;
+  const visibleSentMessages = foldRoutineReceipts
+    ? sentMessages.filter((entry) => entry.receipt.state === "refused")
+    : sentMessages;
+  const hiddenSentMessageCount = sentMessages.length - visibleSentMessages.length;
+
   // A published page or a created automation is what the turn delivered, and a
   // message to another thread is what it said elsewhere, so each stays in view
-  // at every level.
+  // at every level (in a quiet coordinator, successful routine worker delivery
+  // receipts fold behind hidden steps while refused ones stay visible).
   const deliverables = (
     <>
-      {sentMessages.length === 0 ? null : <SentMessageLines receipts={sentMessages} />}
+      {visibleSentMessages.length === 0 ? null : (
+        <SentMessageLines receipts={visibleSentMessages} />
+      )}
       {routineRows.length === 0 ? null : (
         <ul aria-label="Created automations" className="turn-activity__routines">
           {routineRows.map((row) => (
@@ -720,9 +731,10 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   );
 
   if (quiet !== undefined) {
+    const totalHiddenWhenClosed = quiet.hiddenWhenClosed + hiddenSentMessageCount;
     // A running turn at Answers only says what it does in its Working line.
-    const offerHidden = !quiet.open && !(hides === "steps" && running);
-    const offerHide = quiet.open && stepsOpened && !findOpen && quiet.hiddenWhenClosed > 0;
+    const offerHidden = !quiet.open && totalHiddenWhenClosed > 0 && !(hides === "steps" && running);
+    const offerHide = quiet.open && stepsOpened && !findOpen && totalHiddenWhenClosed > 0;
     const showSubagents =
       props.subagents !== undefined &&
       (quiet.subagents === "all" ? subagentRows.length > 0 : quiet.keptSubagents > 0);
@@ -734,7 +746,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       thinking === null &&
       !showSubagents &&
       routineRows.length === 0 &&
-      sentMessages.length === 0 &&
+      visibleSentMessages.length === 0 &&
       publishedPages.length === 0
     ) {
       return null;
@@ -757,9 +769,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           >
             {offerHide
               ? "Hide steps"
-              : quiet.hiddenWhenClosed === 1
+              : totalHiddenWhenClosed === 1
                 ? "1 step hidden"
-                : `${quiet.hiddenWhenClosed} steps hidden`}
+                : `${totalHiddenWhenClosed} steps hidden`}
           </OctantButton>
         ) : null}
         {activity.truncated === true && quiet.open ? (

@@ -12,7 +12,12 @@ import {
   type AgentsModelSettings,
 } from "./agentsModelSettings";
 
-const on: AgentsModelSettings = { perThread: true, settings: "thread-model", rolesSetUp: false };
+const on: AgentsModelSettings = {
+  perThread: true,
+  settings: "thread-model",
+  rolesSetUp: false,
+  builderSetUp: false,
+};
 const off: AgentsModelSettings = { ...on, perThread: false };
 const picked = {
   kind: "model",
@@ -25,16 +30,17 @@ const picked = {
 function record(input: {
   readonly helperModelsPerThread?: boolean;
   readonly helpersOfStartedThreads?: "thread-model" | "model-roles";
-  readonly builder?: boolean;
+  /** The one role that holds a model: Builder, or Reviewer alone. */
+  readonly role?: "default" | "slow";
 }) {
   return {
     version: 1,
     configuration: {
       slots:
-        input.builder === true
+        input.role !== undefined
           ? [
               {
-                id: "default",
+                id: input.role,
                 candidates: [
                   { providerInstanceId: "50000000-0000-4000-8000-000000000001", modelId: "m" },
                 ],
@@ -57,7 +63,7 @@ function client(routing: ReturnType<typeof vi.fn>): Pick<NativeHarnessClient, "r
 }
 
 afterEach(() => {
-  for (const key of ["chat", "chat-welcome", "work", "code"] as const) {
+  for (const key of ["chat", "thread.text:welcome", "work", "code"] as const) {
     setDraftAgentsModel(key, undefined);
   }
 });
@@ -109,6 +115,7 @@ describe("what a model picker reads from the model roles' record", () => {
         perThread: false,
         settings: "thread-model",
         rolesSetUp: false,
+        builderSetUp: false,
       }),
     );
   });
@@ -118,7 +125,7 @@ describe("what a model picker reads from the model roles' record", () => {
       record({
         helperModelsPerThread: true,
         helpersOfStartedThreads: "model-roles",
-        builder: true,
+        role: "default",
       }),
     );
     const { result } = renderHook(() => useAgentsModelSettingsReading(client(routing)));
@@ -127,7 +134,16 @@ describe("what a model picker reads from the model roles' record", () => {
         perThread: true,
         settings: "model-roles",
         rolesSetUp: true,
+        builderSetUp: true,
       }),
+    );
+  });
+
+  it("reads a Reviewer alone as roles with no Builder", async () => {
+    const reviewer = client(vi.fn(async () => record({ role: "slow" })));
+    const { result } = renderHook(() => useAgentsModelSettingsReading(reviewer));
+    await waitFor(() =>
+      expect(result.current).toMatchObject({ rolesSetUp: true, builderSetUp: false }),
     );
   });
 

@@ -239,8 +239,13 @@ describe("usage widget port", () => {
     clearUsageWidgetSnapshot: async () => true,
   };
 
-  it("is unavailable on Android, where there is no Home Screen widget", () => {
-    expect(createNativeUsageWidgetPort(native, "android").supported).toBe(false);
+  it("requires a native platform and a bridge that can clear private data", () => {
+    expect(createNativeUsageWidgetPort(native, "web").supported).toBe(false);
+    const incomplete = {
+      isUsageWidgetSupported: native.isUsageWidgetSupported,
+      writeUsageWidgetSnapshot: native.writeUsageWidgetSnapshot,
+    };
+    expect(createNativeUsageWidgetPort(incomplete, "android").supported).toBe(false);
   });
 
   it("is unavailable in an iOS build without the widget's App Group or module", () => {
@@ -261,11 +266,15 @@ describe("usage widget port", () => {
     ).toBe(false);
   });
 
-  it("is available on iOS when the module says the widget's App Group is there", async () => {
-    const port = createNativeUsageWidgetPort(native, "ios");
-    expect(port.supported).toBe(true);
-    expect(await port.write("{}")).toBe(true);
-  });
+  it.each(["ios", "android"])(
+    "publishes and clears through the %s widget bridge",
+    async (platform) => {
+      const port = createNativeUsageWidgetPort(native, platform);
+      expect(port.supported).toBe(true);
+      expect(await port.write("{}")).toBe(true);
+      expect(await port.clear()).toBe(true);
+    },
+  );
 });
 
 describe("readUsageForWidget", () => {

@@ -1,3 +1,4 @@
+import { readThreadProject } from "./persistence/threadIdentity";
 import {
   ActorId,
   CorrelationId,
@@ -20,7 +21,7 @@ import {
   type SpendCeilingScope,
   type SpendCeilingSnapshot,
   type SpendCeilingState,
-  type SpendCeilingThreadType,
+  type ThreadStream,
 } from "@octant/contracts";
 import {
   authorizeSpendCeilingRead,
@@ -54,7 +55,7 @@ const LOCAL_ACTOR_ID = decodeActorId("00000000-0000-4000-8000-000000000001");
 export interface SpendCeilingTurnRequest {
   readonly reservationId: SpendCeilingReservationId;
   readonly threadId: string;
-  readonly threadType: SpendCeilingThreadType;
+  readonly threadType: ThreadStream;
   readonly projectId?: string;
   readonly turnUpperBoundTokens?: number;
   readonly childSubjectIds?: ReadonlyArray<string>;
@@ -92,7 +93,7 @@ export interface SpendCeilingTurnRequest {
 }
 
 interface InFlightTurn {
-  readonly threadType: SpendCeilingThreadType;
+  readonly threadType: ThreadStream;
   readonly threadId: string;
   readonly projectId?: string;
   readonly startedAt: string;
@@ -110,7 +111,7 @@ interface LiveReservationScope {
 
 interface LiveReservation {
   readonly reservationId: string;
-  readonly threadType: SpendCeilingThreadType;
+  readonly threadType: ThreadStream;
   readonly threadId: string;
   readonly projectId?: string;
   readonly reservedTokens: number;
@@ -125,7 +126,7 @@ export interface SpendCeilingServiceOptions {
   readonly uuid: () => string;
   readonly agentRuns?: Pick<AgentRunProjection, "parentSummary">;
   readonly threadExists?: (input: {
-    readonly threadType: SpendCeilingThreadType;
+    readonly threadType: ThreadStream;
     readonly threadId: string;
   }) => boolean;
   readonly projectExists?: (projectId: string) => boolean;
@@ -221,7 +222,7 @@ export class SpendCeilingService {
   snapshot(input: {
     readonly principalKind: PrincipalKind;
     readonly threadId?: string;
-    readonly threadType?: SpendCeilingThreadType;
+    readonly threadType?: ThreadStream;
     readonly projectId?: string;
     /**
      * The spend this caller would reserve. Absent, the preview only asks
@@ -819,7 +820,7 @@ export class SpendCeilingService {
         continue;
       }
       // Resolve live Project ownership against the thread's current durable
-      // record so moving a Chat thread to another Project transfers its
+      // record so moving a thread to another Project transfers its
       // in-flight monetary reservation alongside its settled usage rows.
       const current = currentThreadProjectId(this.#connection, live.threadType, live.threadId);
       const effectiveProjectId = current.found ? current.projectId : live.projectId;
@@ -853,17 +854,17 @@ export class SpendCeilingService {
           })
         : (readSpendCeiling(this.#connection, {
             kind: "thread",
-            threadType: "chat-thread",
+            threadType: "thread.text",
             threadId: scope.scopeId,
           }) ??
           readSpendCeiling(this.#connection, {
             kind: "thread",
-            threadType: "work-thread",
+            threadType: "thread.folder",
             threadId: scope.scopeId,
           }) ??
           readSpendCeiling(this.#connection, {
             kind: "thread",
-            threadType: "code-thread",
+            threadType: "thread.checkout",
             threadId: scope.scopeId,
           }));
     if (current === undefined || current.overrun !== undefined) return;
@@ -878,7 +879,7 @@ export class SpendCeilingService {
   #aggregateVersion(scope: SpendCeilingScope): number {
     const row = this.#connection
       .prepare(
-        "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       )
       .get(SPEND_CEILING_AGGREGATE_TYPE, spendCeilingAggregateId(scope)) as
       | { readonly aggregate_version: number }
@@ -966,7 +967,7 @@ interface CostByProvider {
 function ledgerWhere(input: {
   readonly subjects: ReadonlyArray<{ readonly type: string; readonly id: string }>;
   readonly imageJobThread?: {
-    readonly threadType: SpendCeilingThreadType;
+    readonly threadType: ThreadStream;
     readonly threadId: string;
   };
   readonly projectId?: string;
@@ -985,8 +986,8 @@ function ledgerWhere(input: {
   if (input.includeImageJobs === true && input.imageJobThread !== undefined) {
     conditions.push(`(subject_type IN ('image-job', 'video-job') AND subject_id IN (
       SELECT aggregate_id FROM event_journal
-      WHERE ((aggregate_type = 'image-job' AND event_name = 'image.job-queued@1')
-        OR (aggregate_type = 'video-job' AND event_name = 'video.job-queued@1'))
+      WHERE ((stream = 'image-job' AND event_name = 'image.job-queued@1')
+        OR (stream = 'video-job' AND event_name = 'video.job-queued@1'))
         AND json_extract(payload_json, '$.job.threadKind') = ?
         AND json_extract(payload_json, '$.job.scopeId') = ?
     ))`);
@@ -1089,25 +1090,11 @@ function positiveRequestCostMicros(request: SpendCeilingTurnRequest): number {
  */
 function currentThreadProjectId(
   connection: SqliteConnection,
-  threadType: SpendCeilingThreadType,
+  threadType: ThreadStream,
   threadId: string,
 ): { readonly found: true; readonly projectId: string | undefined } | { readonly found: false } {
-  const sql =
-    threadType === "chat-thread"
-      ? "SELECT project_id FROM chat_thread_projection WHERE thread_id = ?"
-      : threadType === "code-thread"
-        ? "SELECT project_id FROM code_thread_projection WHERE thread_id = ?"
-        : `SELECT json_extract(payload_json, '$.thread.projectId') AS project_id
-           FROM event_journal
-           WHERE aggregate_type = 'work-thread'
-             AND aggregate_id = ?
-             AND event_name IN ('work.thread-created@1', 'work.thread-updated@1')
-           ORDER BY aggregate_version DESC
-           LIMIT 1`;
   try {
-    const row = connection.prepare(sql).get(threadId) as
-      | { readonly project_id: string | null }
-      | undefined;
+    const row = readThreadProject(connection, threadType, threadId);
     if (row === undefined) return { found: false };
     return { found: true, projectId: row.project_id ?? undefined };
   } catch {

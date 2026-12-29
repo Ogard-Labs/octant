@@ -1,4 +1,5 @@
 import {
+  CANVAS_PUBLIC_SHARE_MOST_LINKS_HEADER,
   CANVAS_PUBLIC_SHARE_WIRE_VERSION,
   decodeCanvasPublicShareCreated,
   decodeCanvasPublicShareRefusal,
@@ -27,6 +28,8 @@ export type CanvasPublicShareCallOutcome<T> =
       readonly kind: "refused";
       readonly code: CanvasPublicShareRefusalCode;
       readonly message: string;
+      /** Said when the account already has this many links, which is as many as it may. */
+      readonly mostLinks?: number;
     }
   /** No answer, or one this host cannot read: whether it happened is unknown. */
   | { readonly kind: "unreachable" };
@@ -58,14 +61,21 @@ export interface CanvasPublicShareServicePort {
 const REQUEST_TIMEOUT_MS = 15_000;
 
 /**
- * A pass to create one link, from the Octant Connect service that a share
- * service belongs to; undefined when it belongs to none this host is signed in
- * to, and the create then goes without.
+ * A pass to create one link, or to give one new days, from the Octant Connect
+ * service that a share service belongs to; undefined when it belongs to none
+ * this host is signed in to, and the request then goes without.
  */
 export type CanvasPublicSharePassSource = (link: {
   readonly serviceUrl: CanvasPublicShareServiceUrl;
   readonly shareId: CanvasPublicShareId;
 }) => Promise<string | undefined>;
+
+/** What the Octant Connect service that a share service belongs to gives and says. */
+export interface CanvasPublicShareConnect {
+  readonly passFor: CanvasPublicSharePassSource;
+  /** How many days a link of the account may last there; undefined without a limit. */
+  readonly mostDays: (serviceUrl: string) => number | undefined;
+}
 
 /** The port over HTTPS (or loopback HTTP), with the platform `fetch`. */
 export function createHttpCanvasPublicShareServicePort(
@@ -115,8 +125,10 @@ export function createHttpCanvasPublicShareServicePort(
       }
     }
     try {
-      const refusal = decodeCanvasPublicShareRefusal(json);
-      return { kind: "refused", code: refusal.code, message: refusal.message };
+      const { code, message } = decodeCanvasPublicShareRefusal(json);
+      const most = response.headers.get(CANVAS_PUBLIC_SHARE_MOST_LINKS_HEADER) ?? "";
+      const mostLinks = /^[1-9]\d{0,5}$/.test(most) ? { mostLinks: Number(most) } : {};
+      return { kind: "refused", code, message, ...mostLinks };
     } catch {
       return { kind: "unreachable" };
     }
@@ -145,12 +157,14 @@ export function createHttpCanvasPublicShareServicePort(
         decodeCanvasPublicShareCreated,
       );
     },
-    update: (input) =>
-      call(
+    update: async (input) => {
+      const pass = await passFor(input);
+      return await call(
         shareUrl(input.serviceUrl, input.shareId),
         {
           method: "PUT",
           ownerSecret: input.ownerSecret,
+          ...(pass === undefined ? {} : { pass }),
           body: {
             schemaVersion: CANVAS_PUBLIC_SHARE_WIRE_VERSION,
             kind: "canvas-public-share-update",
@@ -160,7 +174,8 @@ export function createHttpCanvasPublicShareServicePort(
           },
         },
         decodeCanvasPublicShareUpdated,
-      ),
+      );
+    },
     revoke: (input) =>
       call(
         shareUrl(input.serviceUrl, input.shareId),

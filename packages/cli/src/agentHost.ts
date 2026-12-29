@@ -1,18 +1,33 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_COMMAND_PATH_BY_ROUTE,
+  THREAD_COMMAND_BY_ROUTE,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+  THREAD_HEADERS_BY_ROUTE,
+} from "@octant/contracts/thread-protocol";
 import {
   approvalOutsideContentLines,
   hasWorkToolAuthority,
   lastTurnTimes,
+  nativeHarnessApprovalCall,
+  nativeHarnessApprovalDetail,
+  nativeHarnessApprovalQuestion,
+  nativeHarnessApprovalReason,
   threadActivityTime,
 } from "@octant/domain";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import {
-  ChatThreadView,
+  AGENT_MCP_ERROR_CATEGORIES,
+  type AgentMcpErrorCategory,
+  FolderlessThreadView,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
   NativeHarnessSessionView,
-  type ChatNavigationThread,
+  type FolderlessNavigationRow,
   type DecideNativeHarnessApproval,
   type NativeHarnessApproval,
   type NativeHarnessCommandHost,
@@ -22,13 +37,13 @@ import {
   type NativeHarnessSteeringNote,
   type SideChatSidecar,
   ThreadGoal,
-  ChatNavigation,
-  CodeNavigation,
+  FolderlessThreadNavigation,
+  CheckoutThreadNavigation,
   CodeBoardView,
-  WorkThreadNavigation,
-  ChatAttachment,
-  CodeAttachmentReference,
-  WorkAttachmentReference,
+  FolderThreadNavigation,
+  FolderlessAttachment,
+  CheckoutAttachmentReference,
+  FolderAttachmentReference,
   ProviderRegistrySnapshot,
   ProviderProbeResult,
   NativeHarnessSteeringTaken,
@@ -43,7 +58,52 @@ import type { OpenedLocalControlSession } from "./localControl";
  * line-mode `octant agent` and the terminal UI read and steer the same
  * thread through the same routes the app uses.
  */
-export type HostRefusal = { readonly kind: "refused"; readonly message: string };
+export type HostRefusal = {
+  readonly kind: "refused";
+  readonly message: string;
+  readonly category?: AgentMcpErrorCategory;
+};
+
+export function refusalCategoryFromResponse(response: {
+  readonly status: number;
+  readonly body: unknown;
+}): AgentMcpErrorCategory {
+  const body = response.body;
+  if (typeof body === "object" && body !== null) {
+    const record = body as Readonly<Record<string, unknown>>;
+    const category = record["category"];
+    if (
+      typeof category === "string" &&
+      (AGENT_MCP_ERROR_CATEGORIES as ReadonlyArray<string>).includes(category)
+    ) {
+      return category as AgentMcpErrorCategory;
+    }
+    const error = record["error"];
+    if (error === "rate-limited") return "rate-limited";
+    if (error === "unauthorized" || error === "forbidden") return "forbidden";
+    if (error === "not-found") return "not-found";
+    if (error === "conflict") return "conflict";
+    if (error === "unavailable") return "unavailable";
+  }
+  if (response.status === 401 || response.status === 403) return "forbidden";
+  if (response.status === 404) return "not-found";
+  if (response.status === 400 || response.status === 422) return "invalid-argument";
+  if (response.status === 429) return "rate-limited";
+  if (response.status === 0 || response.status >= 500) return "unavailable";
+  return "failed";
+}
+
+export function hostRefusalFromResponse(
+  response: { readonly status: number; readonly body: unknown },
+  fallback: string,
+  category?: AgentMcpErrorCategory,
+): HostRefusal {
+  return {
+    kind: "refused",
+    message: refusalMessage(response, fallback),
+    category: category ?? refusalCategoryFromResponse(response),
+  };
+}
 
 export function refusalMessage(
   response: { readonly status: number; readonly body: unknown },
@@ -70,13 +130,13 @@ const sessionsPath = (threadId: string) =>
 export async function readAgentThread(
   session: OpenedLocalControlSession,
   threadId: string,
-): Promise<ChatThreadView | undefined> {
+): Promise<FolderlessThreadView | undefined> {
   const response = await session.send({
     path: `/api/chat/threads/${encodeURIComponent(threadId)}`,
     method: "GET",
   });
   if (response.status !== 200) return undefined;
-  return decodeHostAnswer(ChatThreadView)(response.body);
+  return decodeHostAnswer(FolderlessThreadView)(response.body);
 }
 
 export async function readAgentSession(
@@ -91,24 +151,31 @@ export async function readAgentSession(
     : decodeHostAnswer(NativeHarnessSessionView)(view);
 }
 
+export function isPreDispatchRefusal(response: { readonly body: unknown }): boolean {
+  if (typeof response.body !== "object" || response.body === null) return false;
+  return (response.body as Readonly<Record<string, unknown>>)["preDispatchRefusal"] === true;
+}
+
 export async function sendAgentPrompt(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
   prompt: string,
   extras: {
     readonly attachmentIds?: ReadonlyArray<string>;
     readonly threadMentionIds?: ReadonlyArray<string>;
+    readonly plannedTurnId?: string;
   } = {},
-): Promise<HostRefusal | { readonly kind: "sent" }> {
+): Promise<HostRefusal | { readonly kind: "sent"; readonly confirmedCorrelationId?: string }> {
+  const submissionId = extras.plannedTurnId ?? randomUUID();
   const sent = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       prompt,
-      submissionId: randomUUID(),
+      submissionId,
       ...(extras.attachmentIds === undefined || extras.attachmentIds.length === 0
         ? {}
         : { attachmentIds: extras.attachmentIds }),
@@ -118,19 +185,36 @@ export async function sendAgentPrompt(
     },
   });
   if (sent.status !== 200) {
-    return { kind: "refused", message: refusalMessage(sent, "The host refused the turn.") };
+    if (
+      extras.plannedTurnId !== undefined &&
+      !isPreDispatchRefusal(sent) &&
+      (sent.status === 0 || sent.status >= 500)
+    ) {
+      return hostRefusalFromResponse(sent, "The host refused the turn.", "unconfirmed");
+    }
+    return hostRefusalFromResponse(sent, "The host refused the turn.");
+  }
+  if (typeof sent.body === "object" && sent.body !== null) {
+    const answer = sent.body as Readonly<Record<string, unknown>>;
+    const createdTurn =
+      typeof answer["turn"] === "object" && answer["turn"] !== null
+        ? (answer["turn"] as Readonly<Record<string, unknown>>)
+        : undefined;
+    if (answer["kind"] === "turn-created" && createdTurn?.["submissionId"] === submissionId) {
+      return { kind: "sent", confirmedCorrelationId: submissionId };
+    }
   }
   return { kind: "sent" };
 }
 
 /**
- * Answers the question a Chat turn is parked on, through the same command the
+ * Answers the question a folderless turn is parked on, through the same command the
  * app's transcript card sends. The host refuses it when the thread moved on or
  * the question was answered first, and the refusal says so.
  */
 export async function answerAgentTurnQuestion(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
   question: {
     readonly turnId: string;
     readonly attemptId: string;
@@ -139,10 +223,10 @@ export async function answerAgentTurnQuestion(
   },
 ): Promise<HostRefusal | { readonly kind: "answered" }> {
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
-      kind: "answer-chat-turn-question",
+      kind: THREAD_COMMAND.text.answerTurnQuestion,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       turnId: question.turnId,
@@ -152,7 +236,7 @@ export async function answerAgentTurnQuestion(
     },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The answer was refused.") };
+    return hostRefusalFromResponse(response, "The answer was refused.");
   }
   return { kind: "answered" };
 }
@@ -169,7 +253,7 @@ export async function answerAgentQuestion(
     body: { questionId, answer },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The answer was refused.") };
+    return hostRefusalFromResponse(response, "The answer was refused.");
   }
   return { kind: "answered" };
 }
@@ -189,10 +273,7 @@ export async function commandAgentSession(
     },
   });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, `The session could not be ${action}d.`),
-    };
+    return hostRefusalFromResponse(response, `The session could not be ${action}d.`);
   }
   return { kind: "done" };
 }
@@ -210,10 +291,7 @@ export async function previewAgentFollowUp(
     body: { suggestionId },
   });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, "The follow-up could not be previewed."),
-    };
+    return hostRefusalFromResponse(response, "The follow-up could not be previewed.");
   }
   return {
     kind: "previewed",
@@ -238,7 +316,7 @@ export async function activateAgentFollowUp(
 }
 
 /** The latest assistant reply, from the content the latest attempt references. */
-export function latestReplyText(view: ChatThreadView): string {
+export function latestReplyText(view: FolderlessThreadView): string {
   const attempt = view.turns.at(-1)?.attempts.at(-1);
   if (attempt === undefined) return "";
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
@@ -248,7 +326,7 @@ export function latestReplyText(view: ChatThreadView): string {
 /** Stops the turn in flight; a thread with nothing running is left alone. */
 export async function interruptAgentTurn(
   session: OpenedLocalControlSession,
-  thread: ChatThreadView,
+  thread: FolderlessThreadView,
 ): Promise<HostRefusal | { readonly kind: "interrupted" } | { readonly kind: "nothing-running" }> {
   const turn = thread.turns.at(-1);
   const attempt = turn?.attempts.at(-1);
@@ -262,10 +340,10 @@ export async function interruptAgentTurn(
     return { kind: "nothing-running" };
   }
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
-      kind: "interrupt-chat-turn",
+      kind: THREAD_COMMAND.text.interruptTurn,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       turnId: String(turn.id),
@@ -273,21 +351,37 @@ export async function interruptAgentTurn(
     },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The turn could not be stopped.") };
+    return hostRefusalFromResponse(response, "The turn could not be stopped.");
   }
   return { kind: "interrupted" };
 }
 
 /**
- * Whether an approval may be answered "for this session". The host remembers
- * only a lead's request on a thread that has taken in no outside content, and
- * turns any other session-wide answer into a single approval, so a surface
- * that offers it would promise what the host does not give.
+ * An approval in the words its card uses: what wants to happen, the whole
+ * call with any text that goes with it, and the lines that say which agent
+ * asks and why.
  */
-export function approvalMayBeRemembered(
-  approval: Pick<NativeHarnessApproval, "source" | "singleUse">,
-): boolean {
-  return approval.source === undefined && approval.singleUse !== true;
+export function approvalText(approval: NativeHarnessApproval): {
+  readonly question: string;
+  readonly call: string;
+  readonly why: ReadonlyArray<string>;
+} {
+  const { source } = approval;
+  const detail = nativeHarnessApprovalDetail(approval);
+  return {
+    question: nativeHarnessApprovalQuestion(approval),
+    call: [nativeHarnessApprovalCall(approval), ...(detail === undefined ? [] : [detail])].join(
+      "\n",
+    ),
+    why: [
+      ...(source === undefined
+        ? []
+        : [
+            `Agent ${String(source.runId).slice(0, 8)} · ${source.providerName ?? "Provider"} · ${source.modelId}`,
+          ]),
+      nativeHarnessApprovalReason(approval),
+    ],
+  };
 }
 
 /**
@@ -417,7 +511,7 @@ export async function steerAgent(
     body: command,
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The note was not queued.") };
+    return hostRefusalFromResponse(response, "The note was not queued.");
   }
   return { kind: "steered" };
 }
@@ -439,7 +533,7 @@ export async function takeAgentSteering(
     body: { kind: "take" },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The notes could not be taken.") };
+    return hostRefusalFromResponse(response, "The notes could not be taken.");
   }
   return {
     kind: "taken",
@@ -448,7 +542,7 @@ export async function takeAgentSteering(
 }
 
 /**
- * The thread's Side Chat, opened by the host: one read-only Chat thread about
+ * The thread's Side Chat, opened by the host: one read-only text thread about
  * this thread, the same one the app's Side Chat panel shows. It can read the
  * source but never message, steer, or approve it.
  */
@@ -463,12 +557,18 @@ export async function openAgentSideChat(
     body: { kind: "open-side-chat", requestId, sourceThreadId },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "Side Chat could not open.") };
+    return hostRefusalFromResponse(response, "Side Chat could not open.");
   }
   const result = decodeHostAnswer(ThreadMentionCommandResult)(response.body);
   if (result.kind === "side-chat-opened") return { kind: "opened", sidecar: result.sidecar };
   return {
     kind: "refused",
+    category:
+      result.kind === "failed" && result.reason === "unavailable"
+        ? "unavailable"
+        : result.kind === "failed" && result.reason === "unsupported-mode"
+          ? "invalid-argument"
+          : "failed",
     message:
       result.kind === "failed" && result.reason === "unsupported-mode"
         ? "This thread has no Side Chat."
@@ -487,7 +587,7 @@ export async function readAgentGoal(
     method: "GET",
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The goal could not be read.") };
+    return hostRefusalFromResponse(response, "The goal could not be read.");
   }
   const goal = (response.body as { readonly goal?: unknown } | undefined)?.goal;
   return {
@@ -521,24 +621,24 @@ export async function reviseAgentGoal(
   if (response.status === 200) return { kind: "revised" };
   const category = (response.body as { readonly category?: unknown } | undefined)?.category;
   if (response.status === 409 && category === "stale") return { kind: "stale" };
-  return { kind: "refused", message: refusalMessage(response, "The goal was not revised.") };
+  return hostRefusalFromResponse(response, "The goal was not revised.");
 }
 
-export function isAgentTurnRunning(thread: ChatThreadView | undefined): boolean {
+export function isAgentTurnRunning(thread: FolderlessThreadView | undefined): boolean {
   const outcome = thread?.turns.at(-1)?.attempts.at(-1)?.outcome;
   return outcome === "streaming" || outcome === "queued" || outcome === "waiting";
 }
 
 /**
- * Chat threads on the host, newest first by when each last moved: a pin, a
+ * text threads on the host, newest first by when each last moved: a pin, a
  * rename or a snooze does not bring a thread to the top.
  */
 export async function listAgentThreads(
   session: OpenedLocalControlSession,
-): Promise<ReadonlyArray<ChatNavigationThread>> {
+): Promise<ReadonlyArray<FolderlessNavigationRow>> {
   const response = await session.send({ path: "/api/chat/navigation", method: "GET" });
   if (response.status !== 200) return [];
-  return [...decodeHostAnswer(ChatNavigation)(response.body).threads].sort((a, b) =>
+  return [...decodeHostAnswer(FolderlessThreadNavigation)(response.body).threads].sort((a, b) =>
     threadActivityTime(b).localeCompare(threadActivityTime(a)),
   );
 }
@@ -546,7 +646,7 @@ export async function listAgentThreads(
 export interface AgentNavigationThread {
   readonly id: string;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly projectId?: string | undefined;
   readonly updatedAt: string;
   readonly executing: boolean;
@@ -557,24 +657,24 @@ export interface AgentNavigationThread {
 /** Lightweight projections; these reads never observe Git or change the active window. */
 export async function listAgentNavigation(
   session: OpenedLocalControlSession,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): Promise<readonly AgentNavigationThread[]> {
   const response = await session.send({ path: `/api/${mode}/navigation`, method: "GET" });
   if (response.status !== 200)
     throw new Error(refusalMessage(response, "Thread navigation is unavailable."));
-  if (mode === "chat")
-    return decodeHostAnswer(ChatNavigation)(response.body).threads.map((thread) => ({
+  if (mode === THREAD_ROUTE.text)
+    return decodeHostAnswer(FolderlessThreadNavigation)(response.body).threads.map((thread) => ({
       ...thread,
       mode,
       updatedAt: threadActivityTime(thread),
       awaitingInput: thread.awaitingInput === true,
     }));
   const view =
-    mode === "code"
-      ? decodeHostAnswer(CodeNavigation)(response.body)
-      : decodeHostAnswer(WorkThreadNavigation)(response.body);
+    mode === THREAD_ROUTE.checkout
+      ? decodeHostAnswer(CheckoutThreadNavigation)(response.body)
+      : decodeHostAnswer(FolderThreadNavigation)(response.body);
   const reviewIds = new Set<string>();
-  if (mode === "code") {
+  if (mode === THREAD_ROUTE.checkout) {
     const board = await session.send({
       path: "/api/code/board",
       method: "POST",
@@ -629,7 +729,7 @@ export interface AgentModelChoice {
 /** Models offered by enabled providers, including native coding runtimes. */
 export async function listAgentModels(
   session: OpenedLocalControlSession,
-  scope: "harness" | "chat" | "coding" | "work" = "coding",
+  scope: "harness" | typeof THREAD_ROUTE.text | "coding" | typeof THREAD_ROUTE.folder = "coding",
 ): Promise<ReadonlyArray<AgentModelChoice>> {
   const response = await session.send({ path: "/api/providers/bootstrap", method: "GET" });
   if (response.status !== 200) return [];
@@ -666,7 +766,7 @@ export async function listAgentModels(
     const observed = observations.find((state) => String(state.instanceId) === String(instance.id));
     for (const model of observed?.models ?? []) {
       if (
-        scope === "work" &&
+        scope === THREAD_ROUTE.folder &&
         !hasWorkToolAuthority(instance.driverKind, model, observed?.verifiedToolModelIds ?? [])
       )
         continue;
@@ -686,16 +786,16 @@ export async function listAgentModels(
 
 export async function changeAgentModel(
   session: OpenedLocalControlSession,
-  thread: Pick<ChatThreadView, "thread">,
+  thread: Pick<FolderlessThreadView, "thread">,
   choice: Pick<AgentModelChoice, "instanceId" | "modelId"> & {
     readonly modelOptionValues?: Readonly<Record<string, string>>;
   },
 ): Promise<HostRefusal | { readonly kind: "changed" }> {
   const response = await session.send({
-    path: "/api/chat/commands",
+    path: THREAD_COMMAND_PATH.text,
     method: "POST",
     body: {
-      kind: "change-chat-provider",
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: String(thread.thread.id),
       expectedVersion: thread.thread.version,
       providerInstanceId: choice.instanceId,
@@ -706,7 +806,7 @@ export async function changeAgentModel(
     },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The model was not changed.") };
+    return hostRefusalFromResponse(response, "The model was not changed.");
   }
   return { kind: "changed" };
 }
@@ -717,23 +817,26 @@ export async function changeAgentThreadModel(
   thread: {
     readonly id: string;
     readonly version: number;
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
   },
   choice: Pick<AgentModelChoice, "instanceId" | "modelId"> & {
     readonly modelOptionValues?: Readonly<Record<string, string>>;
   },
 ): Promise<HostRefusal | { readonly kind: "changed" }> {
-  if (thread.mode === "chat")
+  if (thread.mode === THREAD_ROUTE.text)
     return changeAgentModel(
       session,
-      { thread: { id: thread.id, version: thread.version } } as Pick<ChatThreadView, "thread">,
+      { thread: { id: thread.id, version: thread.version } } as Pick<
+        FolderlessThreadView,
+        "thread"
+      >,
       choice,
     );
   const response = await session.send({
-    path: thread.mode === "code" ? "/api/code/commands" : "/api/work/threads/commands",
+    path: THREAD_COMMAND_PATH_BY_ROUTE[thread.mode],
     method: "POST",
     body: {
-      kind: `change-${thread.mode}-thread-provider`,
+      kind: THREAD_COMMAND_BY_ROUTE[thread.mode].changeProvider,
       threadId: thread.id,
       expectedVersion: thread.version,
       providerInstanceId: choice.instanceId,
@@ -754,7 +857,7 @@ export async function changeAgentThreadModel(
     body.thread.providerInstanceId !== choice.instanceId ||
     body.thread.modelId !== choice.modelId
   ) {
-    return { kind: "refused", message: refusalMessage(response, "The model was not changed.") };
+    return hostRefusalFromResponse(response, "The model was not changed.");
   }
   return { kind: "changed" };
 }
@@ -770,10 +873,7 @@ export async function archiveAgentThread(
   const changed = await sendAgentThreadLifecycle(session, thread, "archived");
   return changed.kind === "changed"
     ? { kind: "archived" }
-    : {
-        kind: "refused",
-        message: refusalMessage(changed.response, "The thread was not archived."),
-      };
+    : hostRefusalFromResponse(changed.response, "The thread was not archived.");
 }
 
 /** Puts an archived thread back: the same command as Archive, with `active`. */
@@ -784,16 +884,13 @@ export async function restoreAgentThread(
   const changed = await sendAgentThreadLifecycle(session, thread, "active");
   return changed.kind === "changed"
     ? { kind: "restored" }
-    : {
-        kind: "refused",
-        message: refusalMessage(changed.response, "The thread was not restored."),
-      };
+    : hostRefusalFromResponse(changed.response, "The thread was not restored.");
 }
 
 export interface AgentLifecycleThread {
   readonly id: string;
   readonly version: number;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
 }
 
 async function sendAgentThreadLifecycle(
@@ -802,15 +899,10 @@ async function sendAgentThreadLifecycle(
   lifecycle: "archived" | "active",
 ) {
   const response = await session.send({
-    path:
-      thread.mode === "code"
-        ? "/api/code/commands"
-        : thread.mode === "work"
-          ? "/api/work/threads/commands"
-          : "/api/chat/commands",
+    path: THREAD_COMMAND_PATH_BY_ROUTE[thread.mode],
     method: "POST",
     body: {
-      kind: `change-${thread.mode}-thread-lifecycle`,
+      kind: THREAD_COMMAND_BY_ROUTE[thread.mode].changeLifecycle,
       threadId: thread.id,
       expectedVersion: thread.version,
       lifecycle,
@@ -856,44 +948,45 @@ export async function uploadAgentAttachment(
   session: OpenedLocalControlSession,
   threadId: string,
   path: string,
-  mode: "chat" | "work" | "code" = "chat",
+  mode: ThreadRoute = THREAD_ROUTE.text,
 ): Promise<HostRefusal | { readonly kind: "uploaded"; readonly attachmentId: string }> {
   const mediaType = attachmentMediaType(path);
   if (mediaType === undefined) {
-    return { kind: "refused", message: `${basename(path)} is not a file type a thread can carry.` };
+    return {
+      kind: "refused",
+      category: "invalid-argument",
+      message: `${basename(path)} is not a file type a thread can carry.`,
+    };
   }
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await readFile(path));
   } catch {
-    return { kind: "refused", message: `${path} could not be read.` };
+    return { kind: "refused", category: "unavailable", message: `${path} could not be read.` };
   }
   const attachmentId = randomUUID();
   const response = await session.send({
     path: `/api/${mode}/attachments`,
-    method: mode === "chat" ? "POST" : "PUT",
+    method: mode === THREAD_ROUTE.text ? "POST" : "PUT",
     bytes,
     headers: {
       "content-type": mediaType,
-      [`x-octant-${mode}-thread-id`]: threadId,
-      [`x-octant-${mode}-attachment-id`]: attachmentId,
-      [`x-octant-${mode}-display-name`]: encodeURIComponent(basename(path)),
+      [THREAD_HEADERS_BY_ROUTE[mode].threadId]: threadId,
+      [THREAD_HEADERS_BY_ROUTE[mode].attachmentId]: attachmentId,
+      [THREAD_HEADERS_BY_ROUTE[mode].displayName]: encodeURIComponent(basename(path)),
     },
   });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, `${basename(path)} was not accepted.`),
-    };
+    return hostRefusalFromResponse(response, `${basename(path)} was not accepted.`);
   }
   return {
     kind: "uploaded",
     attachmentId:
-      mode === "chat"
-        ? String(decodeHostAnswer(ChatAttachment)(response.body).id)
-        : mode === "code"
-          ? String(decodeHostAnswer(CodeAttachmentReference)(response.body).attachmentId)
-          : String(decodeHostAnswer(WorkAttachmentReference)(response.body).attachmentId),
+      mode === THREAD_ROUTE.text
+        ? String(decodeHostAnswer(FolderlessAttachment)(response.body).id)
+        : mode === THREAD_ROUTE.checkout
+          ? String(decodeHostAnswer(CheckoutAttachmentReference)(response.body).attachmentId)
+          : String(decodeHostAnswer(FolderAttachmentReference)(response.body).attachmentId),
   };
 }
 

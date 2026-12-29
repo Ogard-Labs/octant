@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
 const ThreadIdText = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(255));
@@ -16,14 +16,14 @@ export const OCTANT_IMPORT_RECORDED = "data.octant-import-recorded@1" as const;
 
 /** An Octant thread both apps changed since the last import. */
 export const OctantImportConflict = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   octantThreadId: ThreadIdText,
 });
 export type OctantImportConflict = typeof OctantImportConflict.Type;
 
 /** The Nightly copy a conflicting Octant thread arrived as. */
 export const OctantImportCopy = Schema.Struct({
-  mode: OctantMode,
+  mode: ThreadRoute,
   octantThreadId: ThreadIdText,
   copyThreadId: ThreadIdText,
 });
@@ -76,13 +76,13 @@ export const OctantImportRecorded = Schema.Struct({
   heldBack: Schema.Array(OctantImportHeldBack),
   counts: OctantImportCounts,
   /**
-   * The Code threads this import brought from Octant, by id. A Code thread
+   * The checkout threads this import brought from Octant, by id. A checkout thread
    * may sit on a checkout both apps can reach (the Project's own folder), so
    * its first turn in Nightly moves it onto a worktree of Nightly's own; this
    * is how Nightly knows the thread came from Octant when no receipt says so.
    * Absent in a record written before the field existed.
    */
-  codeThreadIds: Schema.optional(Schema.Array(ThreadIdText)),
+  checkoutThreadIds: Schema.optional(Schema.Array(ThreadIdText)),
 });
 export type OctantImportRecorded = typeof OctantImportRecorded.Type;
 export const decodeOctantImportRecorded = Schema.decodeUnknownSync(

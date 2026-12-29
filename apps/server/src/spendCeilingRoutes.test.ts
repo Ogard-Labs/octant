@@ -11,7 +11,7 @@ const command = {
   kind: "set-spend-ceiling" as const,
   scope: {
     kind: "thread" as const,
-    threadType: "chat-thread" as const,
+    threadType: "thread.text" as const,
     threadId: "73000000-0000-4000-8000-000000000002",
   },
   expectedVersion: 0,

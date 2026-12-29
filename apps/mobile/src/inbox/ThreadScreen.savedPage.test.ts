@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type {
@@ -27,7 +28,7 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
         lastStanding: undefined as RemoteSessionStanding | undefined,
         shortcuts: {} as ThreadShortcutActions,
         recent: undefined as ReturnType<typeof recentThreadTestSession> | undefined,
-        chatTail: vi.fn(),
+        folderlessTail: vi.fn(),
         noteToolsOff: vi.fn(),
         /** The composer's own press of Send, and the words it holds. */
         composer: {} as {
@@ -63,11 +64,11 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
       scrolls: [] as Array<unknown>,
     };
   });
-// The Work thread's two reads; the computer answers them only while it can be reached.
+// The folder thread's two reads; the computer answers them only while it can be reached.
 vi.mock("@octant/client-runtime", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@octant/client-runtime")),
-  loadMobileChatTail: context.chatTail,
-  loadMobileWorkThread: async (transport: MobileRemoteTransport) => {
+  loadMobileFolderlessTail: context.folderlessTail,
+  loadMobileFolderThread: async (transport: MobileRemoteTransport) => {
     await transport.authenticatedFetch({ method: "GET", path: "/thread" });
     return {
       id: "e4000000-0000-4000-8000-000000000002",
@@ -77,7 +78,7 @@ vi.mock("@octant/client-runtime", async () => ({
       completionConfirmed: workReads.marked,
     };
   },
-  loadMobileWorkTurns: async (
+  loadMobileFolderTurns: async (
     transport: MobileRemoteTransport,
     _threadId: string,
     options?: { readonly limit?: number },
@@ -88,7 +89,7 @@ vi.mock("@octant/client-runtime", async () => ({
     return { turns, hasEarlier: false, ...(liveCursor === undefined ? {} : { liveCursor }) };
   },
   // The live feed is there and says nothing: a turn that thinks.
-  followMobileWorkTurns: async (input: {
+  followMobileFolderTurns: async (input: {
     readonly signal: AbortSignal;
     readonly onHeard: () => void;
   }) => {
@@ -210,8 +211,8 @@ vi.mock("./useRemoteSessionStanding", () => ({
   useRemoteSessionStanding: () =>
     context.standing ?? { actsAsHostPerson: true, accessLevel: "full" },
 }));
-vi.mock("./thread/chatEventLoop", () => ({
-  runChatEventLoop: async (input: { readonly onView: (view: unknown) => void }) => {
+vi.mock("./thread/folderlessEventLoop", () => ({
+  runFolderlessEventLoop: async (input: { readonly onView: (view: unknown) => void }) => {
     context.streamFrame = input.onView;
   },
 }));
@@ -301,7 +302,7 @@ vi.mock("@legendapp/list/react-native", async () => {
       readonly ListFooterComponent?: ReactNode;
     }) => {
       useImperativeHandle(props.ref, () => ({
-        scrollToEnd: async () => void scrolls.push(transcriptCalls.at(-1)?.workTurns),
+        scrollToEnd: async () => void scrolls.push(transcriptCalls.at(-1)?.folderTurns),
         getState: () => ({ isWithinMaintainScrollAtEndThreshold: true }),
       }));
       return element(
@@ -437,7 +438,7 @@ beforeEach(() => {
   context.recent = undefined;
   context.standing = undefined;
   context.lastStanding = undefined;
-  context.chatTail.mockReset();
+  context.folderlessTail.mockReset();
   context.noteToolsOff.mockReset();
   context.outboxRefusal = undefined;
   context.appListeners.clear();
@@ -455,7 +456,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-const chatRow: MobileInboxRow = { ...row, mode: "chat", status: "active" };
+const textThreadRow: MobileInboxRow = { ...row, mode: "chat", status: "active" };
 const toolsOffView = {
   thread: { id: threadId, toolsOff: true, modelId: "fixed-model", providerInstanceId: "provider" },
   turns: [{ id: "first", attempts: [{ outcome: "failed" }] }],
@@ -464,10 +465,10 @@ const toolsOffView = {
 
 it("keeps Tools off history at Full without a composer or thread actions", async () => {
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
-  context.chatTail.mockResolvedValue({ view: toolsOffView, hasEarlier: true });
+  context.folderlessTail.mockResolvedValue({ view: toolsOffView, hasEarlier: true });
   const { transport, state } = computer();
   state.away = false;
-  const { node, root, reach } = await openScreen(transport, { selected: chatRow });
+  const { node, root, reach } = await openScreen(transport, { selected: textThreadRow });
   try {
     expect(node.textContent).toContain("Tools off");
     expect(node.textContent).toContain("Read only");
@@ -481,7 +482,7 @@ it("keeps Tools off history at Full without a composer or thread actions", async
     expect(context.shortcuts.stopTurn).toBeUndefined();
     expect(context.shortcuts.toggleInspector).toBeUndefined();
     const transcript = transcriptCalls.at(-1);
-    expect(transcript?.chat).toMatchObject({ view: toolsOffView });
+    expect(transcript?.textState).toMatchObject({ view: toolsOffView });
     expect(transcript?.earlier).toMatchObject({ state: "idle" });
     expect(transcript?.allowProductMutations).toBe(false);
     expect(transcript?.onContinueOnDesktop).toBeUndefined();
@@ -493,7 +494,7 @@ it("keeps Tools off history at Full without a composer or thread actions", async
     await reach("ready");
     expect(node.textContent).toContain("This conversation is unavailable.");
     expect(node.textContent).not.toContain("fixed-model");
-    expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: undefined });
+    expect(transcriptCalls.at(-1)?.textState).toMatchObject({ view: undefined });
     expect(transcriptCalls.at(-1)?.earlier).toBeUndefined();
   } finally {
     act(() => root.unmount());
@@ -506,9 +507,9 @@ it("keeps a saved Tools off page out of the offline composer even with an older 
     page: { mode: "chat", view: toolsOffView },
     savedAt: new Date().toISOString(),
   });
-  const { node, root } = await openScreen(undefined, { selected: chatRow });
+  const { node, root } = await openScreen(undefined, { selected: textThreadRow });
   try {
-    expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: toolsOffView });
+    expect(transcriptCalls.at(-1)?.textState).toMatchObject({ view: toolsOffView });
     expect(context.noteToolsOff).toHaveBeenCalledWith(hostId, threadId);
     expect(node.textContent).toContain("Tools off");
     expect(node.textContent).not.toContain("Read-only until");
@@ -522,7 +523,7 @@ it("keeps a saved Tools off page out of the offline composer even with an older 
 it.each([true, false])("honors Tools off offline without a saved page (%s)", async (off) => {
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
   const { node, root } = await openScreen(undefined, {
-    selected: off ? { ...chatRow, toolsOff: true } : chatRow,
+    selected: off ? { ...textThreadRow, toolsOff: true } : textThreadRow,
   });
   try {
     const composer = node.querySelector('[data-testid="composer"]');
@@ -547,7 +548,9 @@ it("shows the last read transcript page read-only when the computer cannot be re
   const { node, root, reach } = await openScreen(undefined);
   try {
     const notice = node.querySelector('[data-testid="mobile-thread-saved-page"]');
-    expect(notice?.textContent).toMatch(/^Saved .*Read-only until it answers\.$/);
+    expect(notice?.textContent).toMatch(
+      /^Saved .*Last loaded page only\. Read-only until it answers\.$/,
+    );
     // Outside the scrolling transcript, which opens at its newest turn.
     expect(notice?.closest('[data-testid="transcript-list"]')).toBeNull();
     // One strip says it, and names the computer.
@@ -555,7 +558,7 @@ it("shows the last read transcript page read-only when the computer cannot be re
     expect(strips).toHaveLength(1);
     expect(strips[0]?.textContent).toContain("Studio");
     const last = transcriptCalls.at(-1);
-    expect(last?.workTurns).toEqual(savedTurns);
+    expect(last?.folderTurns).toEqual(savedTurns);
     expect(last?.allowProductMutations).toBe(false);
     const turnActionsFor = last?.turnActionsFor;
     expect(typeof turnActionsFor === "function" ? turnActionsFor() : undefined).toEqual([]);
@@ -592,7 +595,7 @@ it("leaves a usage-limit stop to the pill only while the pill is drawn", async (
   }
 });
 
-it("says a usage-limit stop in the transcript of a Tools off Chat, which has no pill", async () => {
+it("says a usage-limit stop in a Tools off transcript with no status pill", async () => {
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
   const held = { id: "a-held", outcome: "waiting", usageLimit: { kind: "temporary" } };
   const view = (thread: object) => ({
@@ -603,8 +606,8 @@ it("says a usage-limit stop in the transcript of a Tools off Chat, which has no 
   const { transport, state } = computer();
   state.away = false;
   const named = async (thread: object) => {
-    context.chatTail.mockResolvedValue({ view: view(thread), hasEarlier: false });
-    const { root } = await openScreen(transport, { selected: chatRow });
+    context.folderlessTail.mockResolvedValue({ view: view(thread), hasEarlier: false });
+    const { root } = await openScreen(transport, { selected: textThreadRow });
     act(() => root.unmount());
     return transcriptCalls.at(-1)?.stopInPill;
   };
@@ -634,7 +637,7 @@ const codeRow = {
 } as MobileInboxRow;
 const offered = () => header.actions.map((action) => action.testID);
 
-it("lets a person reopen an old Work mark missing from the list after a live read", async () => {
+it("lets a person reopen an old folder thread bookmark missing from the list after a live read", async () => {
   workReads.marked = true;
   const commands: unknown[] = [];
   const { root, reach } = await openScreen({
@@ -668,7 +671,9 @@ it("lets a person reopen an old Work mark missing from the list after a live rea
     context.standing = { actsAsHostPerson: true, accessLevel: "full" };
     await reach("ready");
     await act(async () => reopen()?.onPress());
-    expect(commands).toEqual([{ kind: "reopen-work-thread", threadId, expectedVersion: 1 }]);
+    expect(commands).toEqual([
+      { kind: WIRE_THREAD_COMMAND.folder.reopen, threadId, expectedVersion: 1 },
+    ]);
     expect(reopen()).toBeUndefined();
   } finally {
     act(() => root.unmount());
@@ -714,7 +719,7 @@ it("reads the thread again once when its computer returns to a saved page", asyn
     expect(scrolls.at(-1)).toEqual(workReads.turns);
 
     expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).toBeNull();
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(node.textContent).not.toContain("Could not load");
     await reach("ready");
     expect(workReads.count).toBe(1);
@@ -723,7 +728,7 @@ it("reads the thread again once when its computer returns to a saved page", asyn
   }
 });
 
-async function leaveWorkThread() {
+async function leaveFolderThread() {
   context.recent = recentThreadTestSession(hostId);
   const { state, transport } = computer();
   state.away = false;
@@ -735,7 +740,7 @@ async function leaveWorkThread() {
 }
 
 it("offers no Send, Stop or turn actions on a held transcript until the computer answers", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   const held = workReads.turns;
   workReads.turns = [{ turnId: "new", status: "completed" }];
   const gate = Promise.withResolvers<void>();
@@ -748,7 +753,7 @@ it("offers no Send, Stop or turn actions on a held transcript until the computer
   };
   const { node, root } = await openScreen(slow);
   try {
-    expect(transcriptCalls[0]?.workTurns).toBe(held);
+    expect(transcriptCalls[0]?.folderTurns).toBe(held);
     const shown = transcriptCalls.at(-1);
     expect(shown?.allowProductMutations).toBe(false);
     expect(shown?.awaitingLiveRead).toBe(true);
@@ -768,7 +773,7 @@ it("offers no Send, Stop or turn actions on a held transcript until the computer
     await act(async () => gate.resolve());
     expect(node.querySelector('[data-testid="transcript-list"]')).toBe(list);
     expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(false);
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(transcriptCalls.at(-1)?.allowProductMutations).toBe(true);
     expect(node.querySelector('[data-testid="composer"]')).toBe(field);
     expect(field?.getAttribute("data-send-held")).toBe("false");
@@ -779,11 +784,11 @@ it("offers no Send, Stop or turn actions on a held transcript until the computer
 });
 
 it("keeps the transcript read-only on a transient failure and refreshes quietly", async () => {
-  const { state, transport } = await leaveWorkThread();
+  const { state, transport } = await leaveFolderThread();
   state.away = true;
   const { node, root } = await openScreen(transport);
   try {
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(node.textContent).not.toContain("Could not load");
     expect(context.shortcuts.send).toBeUndefined();
     state.away = false;
@@ -796,7 +801,7 @@ it("keeps the transcript read-only on a transient failure and refreshes quietly"
 });
 
 it("holds Send and says it is reconnecting while a reachable computer leaves the session unanswered", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   // Nothing is allowed until it answers, though it last gave this phone full access.
   context.standing = { actsAsHostPerson: false, accessLevel: "read-only" };
   context.lastStanding = { actsAsHostPerson: true, accessLevel: "full" };
@@ -815,7 +820,7 @@ it("holds Send and says it is reconnecting while a reachable computer leaves the
 });
 
 it("says it only watches once the computer has answered that it does", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   context.standing = { actsAsHostPerson: false, accessLevel: "read-only" };
   const { node, root } = await openScreen(transport);
   try {
@@ -830,13 +835,13 @@ it("says it only watches once the computer has answered that it does", async () 
 });
 
 it("shows only the saved page and its timestamp when a recently read computer is out of reach", async () => {
-  const { state, transport } = await leaveWorkThread();
+  const { state, transport } = await leaveFolderThread();
   state.away = true;
   keepWorkPage();
   const { node, root } = await openScreen(transport, { health: "unavailable" });
   try {
-    expect(transcriptCalls.some((call) => call.workTurns === workReads.turns)).toBe(false);
-    expect(transcriptCalls.at(-1)?.workTurns).toBe(savedTurns);
+    expect(transcriptCalls.some((call) => call.folderTurns === workReads.turns)).toBe(false);
+    expect(transcriptCalls.at(-1)?.folderTurns).toBe(savedTurns);
     expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(false);
     expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')?.textContent).toContain(
       "Saved",
@@ -848,14 +853,14 @@ it("shows only the saved page and its timestamp when a recently read computer is
 });
 
 it("opens a reachable thread live after a vault remount without drawing a saved page", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   keepWorkPage();
   context.recent = recentThreadTestSession(hostId);
   const { node, root } = await openScreen(transport);
   try {
-    expect(transcriptCalls[0]?.workTurns).toBeUndefined();
-    expect(transcriptCalls.some((call) => call.workTurns === savedTurns)).toBe(false);
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(transcriptCalls[0]?.folderTurns).toBeUndefined();
+    expect(transcriptCalls.some((call) => call.folderTurns === savedTurns)).toBe(false);
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
     expect(node.querySelector('[data-testid="mobile-thread-saved-page"]')).toBeNull();
   } finally {
     act(() => root.unmount());
@@ -863,7 +868,7 @@ it("opens a reachable thread live after a vault remount without drawing a saved 
 });
 
 it("discards a held transcript when its live read is refused", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   const refused: MobileRemoteTransport = {
     hostId,
     authenticatedFetch: async () => {
@@ -872,8 +877,8 @@ it("discards a held transcript when its live read is refused", async () => {
   };
   const { root, node } = await openScreen(refused);
   try {
-    expect(transcriptCalls[0]?.workTurns).toEqual(workReads.turns);
-    expect(transcriptCalls.at(-1)?.workTurns).toBeUndefined();
+    expect(transcriptCalls[0]?.folderTurns).toEqual(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toBeUndefined();
     expect(node.textContent).toContain("Access refused.");
     expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(true);
     expect(context.shortcuts.stopTurn).toBeUndefined();
@@ -901,12 +906,12 @@ it("never carries a live view over to a replacement pairing with the same thread
   state.away = true;
   await reach("ready");
   act(() => root.unmount());
-  expect(transcriptCalls.every((call) => call.workTurns === undefined)).toBe(true);
+  expect(transcriptCalls.every((call) => call.folderTurns === undefined)).toBe(true);
   expect(recent.views.read(replacement, row)).toBeUndefined();
 });
 
 it("cannot put a thread removed by a complete list back in memory on leaving", async () => {
-  const { transport } = await leaveWorkThread();
+  const { transport } = await leaveFolderThread();
   const { root } = await openScreen(transport);
   const recent = context.recent;
   act(() => recent?.views.forgetThreadsNotListed(hostId, new Set()));
@@ -915,11 +920,11 @@ it("cannot put a thread removed by a complete list back in memory on leaving", a
 });
 
 it("does not redisplay a withdrawn memory page when the same computer returns", async () => {
-  const { state, transport } = await leaveWorkThread();
+  const { state, transport } = await leaveFolderThread();
   state.away = true;
   const { root, reach } = await openScreen(transport);
   try {
-    expect(transcriptCalls.at(-1)?.workTurns).toBe(workReads.turns);
+    expect(transcriptCalls.at(-1)?.folderTurns).toBe(workReads.turns);
     await reach("unavailable");
     act(() =>
       context.recent?.views.noteUntraced(hostId, {
@@ -929,7 +934,7 @@ it("does not redisplay a withdrawn memory page when the same computer returns", 
     );
     transcriptCalls.length = 0;
     await reach("ready");
-    expect(transcriptCalls.every((call) => call.workTurns === undefined)).toBe(true);
+    expect(transcriptCalls.every((call) => call.folderTurns === undefined)).toBe(true);
   } finally {
     act(() => root.unmount());
   }
@@ -938,7 +943,7 @@ it("does not redisplay a withdrawn memory page when the same computer returns", 
 it.each(["transient", "refused"])(
   "restarts a quiet reopen after losing reach with the same transport (%s)",
   async (failure) => {
-    await leaveWorkThread();
+    await leaveFolderThread();
     let status = "transient";
     const transport: MobileRemoteTransport = {
       hostId,
@@ -956,12 +961,12 @@ it.each(["transient", "refused"])(
       await reach("ready");
       if (failure === "refused") {
         expect(node.textContent).toContain("Access refused.");
-        expect(transcriptCalls.at(-1)?.workTurns).toBeUndefined();
+        expect(transcriptCalls.at(-1)?.folderTurns).toBeUndefined();
         expect(context.shortcuts.send).toBeUndefined();
         return;
       }
       expect(node.textContent).not.toContain("Could not load");
-      expect(transcriptCalls.at(-1)?.workTurns).toBe(workReads.turns);
+      expect(transcriptCalls.at(-1)?.folderTurns).toBe(workReads.turns);
       expect(context.shortcuts.send).toBeUndefined();
       status = "ok";
       await act(async () => vi.advanceTimersByTimeAsync(5_000));
@@ -972,20 +977,22 @@ it.each(["transient", "refused"])(
   },
 );
 
-it("offers no earlier Chat page after a refused reopen", async () => {
+it("offers no earlier transcript page after a refused reopen", async () => {
   context.recent = recentThreadTestSession(hostId);
   context.standing = { actsAsHostPerson: true, accessLevel: "full" };
   const { transport, state } = computer();
   state.away = false;
-  context.chatTail.mockResolvedValueOnce({ view: toolsOffView, hasEarlier: true });
-  const first = await openScreen(transport, { selected: chatRow });
+  context.folderlessTail.mockResolvedValueOnce({ view: toolsOffView, hasEarlier: true });
+  const first = await openScreen(transport, { selected: textThreadRow });
   act(() => first.root.unmount());
   transcriptCalls.length = 0;
-  context.chatTail.mockRejectedValueOnce(new MobileInboxFailure("rejected", "Access refused."));
-  const { root, node } = await openScreen(transport, { selected: chatRow });
+  context.folderlessTail.mockRejectedValueOnce(
+    new MobileInboxFailure("rejected", "Access refused."),
+  );
+  const { root, node } = await openScreen(transport, { selected: textThreadRow });
   try {
-    expect(transcriptCalls[0]?.chat).toMatchObject({ view: toolsOffView });
-    expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: undefined });
+    expect(transcriptCalls[0]?.textState).toMatchObject({ view: toolsOffView });
+    expect(transcriptCalls.at(-1)?.textState).toMatchObject({ view: undefined });
     expect(transcriptCalls.at(-1)?.earlier).toBeUndefined();
     expect(node.textContent).toContain("Access refused.");
   } finally {
@@ -1031,8 +1038,54 @@ function computerWithQueue() {
   };
 }
 
+it("reviews a move from the composer without steering or queuing it behind a running turn", async () => {
+  await leaveFolderThread();
+  workReads.turns = [runningTurn];
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const commands: unknown[] = [];
+  const posts: string[] = [];
+  const { root } = await openScreen({
+    hostId,
+    authenticatedFetch: async ({ method, path, body }) => {
+      if (method === "POST") posts.push(path);
+      if (path === "/api/thread-message-queue")
+        return Response.json({
+          status: "ready",
+          snapshot: { scope: { mode: "work", threadId }, version: 1, paused: false, items: [] },
+        });
+      if (path === "/api/thread-move-requests/transfer") {
+        const command = JSON.parse(String(body));
+        commands.push(command);
+        return Response.json(
+          command.kind === "inspect"
+            ? { status: "available", computers: [{ name: "Office Mac", memberId: destination }] }
+            : { status: "refused", message: "Finish the turn before moving." },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    },
+  });
+  const draft = 'Hi need to reboot this mac, please move this thread to @"Office Mac" and continue';
+  try {
+    posts.length = 0;
+    commands.length = 0;
+    await act(async () => context.composer.onChangeText?.(draft));
+    await act(async () => context.composer.onSubmit?.());
+    expect(commands).toEqual([
+      { kind: "inspect", threadId },
+      { kind: "preview", threadId, destination },
+    ]);
+    expect(posts).not.toContain("/api/thread-message-queue/commands");
+    expect(posts).not.toContain("/api/work/turns");
+    expect(context.composer.value).toBe(draft);
+  } finally {
+    await act(async () => context.composer.onChangeText?.(""));
+    act(() => root.unmount());
+  }
+});
+
 it("leaves the field open, and sends nothing, until a running turn's queue has answered", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   workReads.turns = [runningTurn];
   const { posted, queue, transport } = computerWithQueue();
   const { node, root } = await openScreen(transport);
@@ -1066,8 +1119,8 @@ it("leaves the field open, and sends nothing, until a running turn's queue has a
   }
 });
 
-it("uses only the queue for a Work follow-up and Send now while an approval waits", async () => {
-  await leaveWorkThread();
+it("uses only the queue for a follow-up in a folder thread and Send now while an approval waits", async () => {
+  await leaveFolderThread();
   workReads.turns = [runningTurn];
   const messageId = "60000000-0000-4000-8000-000000000005";
   const snapshot = {
@@ -1140,7 +1193,7 @@ it("uses only the queue for a Work follow-up and Send now while an approval wait
   }
 });
 
-it("reads a running Work turn again and again only while its live frames do not come", async () => {
+it("reads a running folder turn again and again only while its live frames do not come", async () => {
   const { state, transport } = computer();
   state.away = false;
   workReads.turns = [{ turnId: "turn-live", requestId: "request-live", status: "running" }];
@@ -1173,7 +1226,7 @@ it("reads a running turn of a computer without the live feed only while its scre
 });
 
 it("closes the field for a running turn once the computer says its queue is not for this phone", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   workReads.turns = [runningTurn];
   const { queue, transport } = computerWithQueue();
   const { node, root } = await openScreen(transport);
@@ -1189,18 +1242,18 @@ it("takes a failed first read's words off the page once a quiet read lands", asy
   const { state, transport } = computer();
   const { node, root } = await openScreen(transport, { health: "ready" });
   try {
-    expect(node.textContent).toContain("Could not load the Work thread.");
+    expect(node.textContent).toContain("Could not load the thread.");
     state.away = false;
     await returnToApp();
-    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
-    expect(node.textContent).not.toContain("Could not load the Work thread.");
+    expect(transcriptCalls.at(-1)?.folderTurns).toEqual(workReads.turns);
+    expect(node.textContent).not.toContain("Could not load the thread.");
   } finally {
     act(() => root.unmount());
   }
 });
 
 it("opens the page again once a computer that refused it answers for it", async () => {
-  await leaveWorkThread();
+  await leaveFolderThread();
   let refuses = true;
   const { state, transport } = computer();
   state.away = false;
@@ -1259,7 +1312,7 @@ it("keeps an unsent suggestion after the words already written, on screen or aft
   }
 });
 
-it("lists a Chat's images and Canvases as a turn starts or ends, and not with every frame", async () => {
+it("lists a thread's images and Canvases as a turn starts or ends, and not with every frame", async () => {
   const view = (lastSequence: number, outcome: string) => ({
     thread: { id: threadId, version: 1, modelId: "model", providerInstanceId: "provider" },
     turns: [
@@ -1269,7 +1322,7 @@ it("lists a Chat's images and Canvases as a turn starts or ends, and not with ev
     messages: [],
     lastSequence,
   });
-  context.chatTail.mockResolvedValue({ view: view(1, "streaming"), hasEarlier: false });
+  context.folderlessTail.mockResolvedValue({ view: view(1, "streaming"), hasEarlier: false });
   const reads: Array<string> = [];
   const { transport, state } = computer();
   state.away = false;
@@ -1281,7 +1334,7 @@ it("lists a Chat's images and Canvases as a turn starts or ends, and not with ev
         return transport.authenticatedFetch(input);
       },
     },
-    { selected: chatRow },
+    { selected: textThreadRow },
   );
   const lists = () =>
     ["/api/image/jobs", "/api/canvas/thread-reference-cards"].map(

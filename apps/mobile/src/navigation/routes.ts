@@ -52,6 +52,11 @@ export interface MobileDesignFocus {
   readonly requestId: string;
 }
 
+export interface OverviewSelection {
+  readonly viewId?: string | undefined;
+  readonly computer?: string | undefined;
+  readonly status?: import("../inbox/computerActivity").ActivityState | undefined;
+}
 export type MobileStackParams = {
   // Each place's first screen. Their names differ from the places that hold them.
   readonly threadsRoot: { readonly focusSearch: number } | undefined;
@@ -61,10 +66,11 @@ export type MobileStackParams = {
   };
   readonly inboxRoot: undefined;
   readonly prsRoot: undefined;
-  readonly activityRoot: { readonly viewId: string | undefined } | undefined;
+  readonly activityRoot: OverviewSelection | undefined;
   readonly todosRoot: undefined;
+  readonly artifactsRoot: undefined;
   readonly automationsRoot: AutomationsRouteParams | undefined;
-  readonly activity: { readonly viewId: string | undefined } | undefined;
+  readonly activity: OverviewSelection | undefined;
   readonly archived: undefined;
   readonly counted: { readonly view: CountedThreads };
   readonly pullRequest: MobilePullRequestRouteParams;
@@ -90,6 +96,8 @@ export type MobileStackParams = {
   /** The New thread page; its draft lives above the pages, so the route carries nothing. */
   readonly newThread: undefined;
   readonly todos: undefined;
+  readonly overview: OverviewSelection | undefined;
+  readonly artifacts: undefined;
   readonly automations: AutomationsRouteParams | undefined;
   readonly automation: AutomationTarget;
   /** Without an automation, the form for a new one. */

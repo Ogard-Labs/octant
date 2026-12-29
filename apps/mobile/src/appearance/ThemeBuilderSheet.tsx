@@ -12,6 +12,7 @@ import {
   type ThemeScheme,
 } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { t } from "../language/translate";
 import { askFirst } from "../ui/askFirst";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
@@ -65,11 +66,12 @@ const NAME_MAX = 32;
 
 /** Where a person makes a theme of their own, with the result in sight all the way. */
 export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
-  const { colors, increasedContrast, scheme } = useTheme();
+  const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
   const { height } = useWindowDimensions();
   const [start] = useState(props.start);
   const [draft, setDraft] = useState(props.draft ?? props.start);
   const [previewScheme, setPreviewScheme] = useState<ThemeScheme>(scheme);
+  const [previewWide, setPreviewWide] = useState(false);
   const { onChange } = props;
   useEffect(() => onChange?.(draft), [draft, onChange]);
   const change = (part: Partial<MobileCustomTheme>) =>
@@ -86,14 +88,24 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
       StyleSheet.create({
         page: { flex: 1 },
         top: { paddingHorizontal: space.md, paddingBottom: space.md, gap: 12 },
-        controls: { flexDirection: "row", alignItems: "center", gap: 12 },
-        mode: { flex: 1 },
+        controls: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
+        previewSize: {
+          minHeight: 44,
+          flexDirection: "row",
+          gap: space.xs,
+          paddingHorizontal: space.sm,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: radii.pill,
+          backgroundColor: colors.control,
+        },
+        mode: { flexGrow: 1, flexBasis: 116 },
         surprise: {
           minHeight: 44,
           flexDirection: "row",
           alignItems: "center",
           gap: 6,
-          paddingHorizontal: space.md,
+          paddingHorizontal: space.sm,
           borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
@@ -125,11 +137,23 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
           borderWidth: 1.5,
         },
         toneDot: {
+          flexDirection: "row",
+          overflow: "hidden",
           width: 30,
           height: 30,
           borderRadius: radii.pill,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        half: { height: "100%", flex: 1 },
+        selectedTone: {
+          position: "absolute",
+          width: 18,
+          height: 18,
+          borderRadius: radii.pill,
+          backgroundColor: colors.accent,
           alignItems: "center",
           justifyContent: "center",
         },
@@ -186,9 +210,11 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
         colors={preview}
         effect={draft.effect}
         picture={increasedContrast ? "plain" : draft.picture}
+        reduceTransparency={reduceTransparency}
         scheme={previewScheme}
         testID="mobile-theme-builder-preview"
         title={name}
+        wide={previewWide}
       />
       <View style={styles.controls}>
         <View style={styles.mode}>
@@ -200,6 +226,22 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
             testID="mobile-theme-builder-preview-mode"
           />
         </View>
+        <Pressable
+          accessibilityLabel={previewWide ? t("Show phone preview") : t("Show wide preview")}
+          accessibilityRole="button"
+          onPress={() => setPreviewWide((wide) => !wide)}
+          style={({ pressed }) => [styles.previewSize, pressed ? styles.pressed : null]}
+          testID="mobile-theme-builder-preview-size"
+        >
+          <Icon
+            color={colors.textPrimary}
+            name={previewWide ? "phone-portrait-outline" : "desktop-outline"}
+            size={16}
+          />
+          <Text maxFontSizeMultiplier={1.4} style={styles.surpriseText}>
+            {previewWide ? t("Phone") : t("Wide")}
+          </Text>
+        </Pressable>
         <Pressable
           accessibilityHint={MOBILE_COPY.themeBuilderShuffleHint}
           accessibilityLabel={MOBILE_COPY.themeBuilderShuffle}
@@ -298,17 +340,13 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
                         ]}
                         testID={`mobile-theme-builder-tone-${tone.id}`}
                       >
-                        <View
-                          style={[
-                            styles.toneDot,
-                            {
-                              backgroundColor:
-                                previewScheme === "dark" ? tone.swatchDark : tone.swatchLight,
-                            },
-                          ]}
-                        >
+                        <View style={styles.toneDot}>
+                          <View style={[styles.half, { backgroundColor: tone.swatchLight }]} />
+                          <View style={[styles.half, { backgroundColor: tone.swatchDark }]} />
                           {selected ? (
-                            <Icon color={preview.textStrong} name="checkmark" size={15} />
+                            <View style={styles.selectedTone}>
+                              <Icon color={colors.accentForeground} name="checkmark" size={13} />
+                            </View>
                           ) : null}
                         </View>
                         <Text
@@ -405,16 +443,15 @@ export function ThemeBuilderSheet(props: ThemeBuilderSheetProps) {
             </View>
           </ListSection>
 
-          <ListSection
-            footer={draft.picture === "plain" ? MOBILE_COPY.backgroundEffectPlainHelp : undefined}
-            title={MOBILE_COPY.backgroundEffectTitle}
-          >
-            <EffectControls
-              effect={draft.effect}
-              onChange={(effect) => change({ effect })}
-              testIDPrefix="mobile-theme-builder"
-            />
-          </ListSection>
+          {draft.picture !== "plain" ? (
+            <ListSection title={MOBILE_COPY.backgroundEffectTitle}>
+              <EffectControls
+                effect={draft.effect}
+                onChange={(effect) => change({ effect })}
+                testIDPrefix="mobile-theme-builder"
+              />
+            </ListSection>
+          ) : null}
 
           <ListSection title={MOBILE_COPY.surfaceSectionTitle}>
             <View style={styles.segment}>

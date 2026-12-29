@@ -69,7 +69,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".design-studio__agent-dot",
   ".canvas-block__note::before",
   // A callout's tone dot before its first line, as the frame kit draws it.
-  ".canvas-block__callout-title::before, .canvas-block__callout > .chat-rich-text:first-child > :is(p, h2, h3, h4):first-child::before",
+  ".canvas-block__callout-title::before, .canvas-block__callout > .thread-rich-text:first-child > :is(p, h2, h3, h4):first-child::before",
   // The page's annotation toolbar under a Browser page: one pill, and the
   // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
@@ -96,7 +96,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // while the list is hidden.
   ".sidebar-rail__state",
   '.window-controls .window-chrome__button[data-needs-you="true"]::after',
-  ".code-overview__lifecycle-mark",
+  ".checkout-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
   ".run-debug__breakpoint-mark",
   ".project-overview[data-project-type] .project-overview__availability-dot",

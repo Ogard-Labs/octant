@@ -118,13 +118,19 @@ describe("AgentRunHierarchy", () => {
         requestedView={{ kind: "child", runId: `observation:${child.observationId}` }}
       />,
     );
-    await screen.findByRole("region", { name: "Observed child" });
+    await screen.findByRole("region", { name: "Observed agent" });
     await user.click(screen.getByRole("button", { name: "Agents" }));
+    // Only these are dropped from the list: Octant keeps every agent it started.
+    expect(
+      await screen.findByText(
+        "Earlier agents started by their provider are not kept in this list.",
+      ),
+    ).toBeVisible();
     await user.click(await screen.findByRole("button", { name: /^Inspect parser\. / }));
     expect(
       screen.getByText(/Started by its provider\. Octant can watch it but not control it\./),
     ).toBeVisible();
-    expect(screen.getByText(/Conflicting observations/)).toBeVisible();
+    expect(screen.getByText(/Conflicting reports; this agent/)).toBeVisible();
     expect(screen.getByText("Model unknown")).toBeVisible();
     expect(screen.getByText("Reading the parser")).toBeVisible();
     expect(screen.queryByRole("group", { name: "Subagent actions" })).not.toBeInTheDocument();
@@ -155,7 +161,7 @@ describe("AgentRunHierarchy", () => {
       await act(async () => vi.advanceTimersByTimeAsync(30_000));
       expect(screen.getByRole("button", { name: /^Inspect parser\. / })).toBeVisible();
       await act(async () => vi.advanceTimersByTimeAsync(2_000));
-      expect(screen.getByText(/Reconnecting. Showing the last child activity/)).toBeVisible();
+      expect(screen.getByText(/Reconnecting. Showing what the agents last reported/)).toBeVisible();
       expect(screen.getByRole("button", { name: /^Inspect parser\. / })).toBeVisible();
     } finally {
       vi.useRealTimers();

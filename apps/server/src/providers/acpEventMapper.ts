@@ -352,10 +352,10 @@ function subagentBatch(
       status: ended ?? "running",
       summary:
         ended === undefined
-          ? "Antigravity started a subagent batch."
+          ? "Antigravity started a batch of agents."
           : ended === "failed"
-            ? "The subagent call failed."
-            : "The subagent call returned.",
+            ? "The batch of agents failed."
+            : "The batch of agents returned.",
     }),
   ];
 }
@@ -404,17 +404,17 @@ function childRun(
         status,
         summary:
           status === "running"
-            ? `${context.displayName} is running a subagent.`
+            ? `${context.displayName} is running an agent.`
             : status === "completed"
-              ? "The subagent finished."
-              : "The subagent stopped before it finished.",
+              ? "The agent finished."
+              : "The agent stopped before it finished.",
       }),
     ];
   }
   // The agent's child calls never reach Octant, so the record names the
   // agent the subagent ran as and says plainly what Octant could not see.
   const runsAs =
-    state.childAgentName === undefined ? "a subagent" : `its "${state.childAgentName}" subagent`;
+    state.childAgentName === undefined ? "an agent" : `its "${state.childAgentName}" agent`;
   const readsOnly =
     state.childAgentName !== undefined && unseen.readOnlyAgents.includes(state.childAgentName);
   const results: AcpMappedNotification[] = [
@@ -430,8 +430,8 @@ function childRun(
               readsOnly ? "" : ", and that agent may approve them itself"
             }.`
           : status === "completed"
-            ? "The subagent finished."
-            : "The subagent stopped before it finished.",
+            ? "The agent finished."
+            : "The agent stopped before it finished.",
     }),
   ];
   // An agent that may read outside content does so where Octant cannot see
@@ -672,7 +672,7 @@ function unattributedSubagentRun(
       kind: "child-agent-activity",
       childAgentId,
       status: "running",
-      summary: `${context.displayName} is running a subagent. Octant cannot see its tool calls or when it ends, only the approvals it asks for.`,
+      summary: `${context.displayName} is running an agent. Octant cannot see its tool calls or when it ends, only the approvals it asks for.`,
     },
     {
       kind: "outside-content-read",

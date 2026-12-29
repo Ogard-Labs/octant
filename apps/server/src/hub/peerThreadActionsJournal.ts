@@ -96,18 +96,18 @@ export function createPeerThreadActionsJournal(
   options: PeerThreadActionsJournalOptions,
 ): PeerThreadActionsJournal {
   const selectHead = options.connection.prepare(
-    `SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?`,
+    `SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?`,
   );
   const selectStarted = options.connection.prepare(
     `SELECT payload_json FROM event_journal
-     WHERE aggregate_type = ? AND event_name = ?
+     WHERE stream = ? AND event_name = ?
      ORDER BY global_sequence DESC LIMIT ?`,
   );
   // Labels are bounded. A permission change must reach every launch, even
   // after a long run has pushed the launch outside that recent window.
   const selectMemberLaunches = options.connection.prepare(
     `SELECT payload_json FROM event_journal
-     WHERE aggregate_type=? AND event_name=?
+     WHERE stream=? AND event_name=?
      AND json_extract(payload_json,'$.memberId')=?
      AND json_extract(payload_json,'$.action')='launch'
      AND json_extract(payload_json,'$.outcome')='done'
@@ -152,14 +152,14 @@ export function createPeerThreadActionsJournal(
   // Versions are unique on a caller's stream, even when timestamps coincide.
   const latestWorkers = options.connection.prepare(
     `SELECT payload_json, MAX(aggregate_version) AS version FROM event_journal
-     WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+     WHERE stream = ? AND aggregate_id = ? AND event_name = ?
        AND json_extract(payload_json,'$.worker.assignmentId') IS NOT NULL
      GROUP BY json_extract(payload_json,'$.worker.assignmentId')
      ORDER BY version DESC`,
   );
   const latestHelpers = options.connection.prepare(
     `SELECT payload_json, MAX(aggregate_version) AS version FROM event_journal
-     WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+     WHERE stream = ? AND aggregate_id = ? AND event_name = ?
        AND json_extract(payload_json,'$.helper.runId') IS NOT NULL
      GROUP BY json_extract(payload_json,'$.helper.runId')
      ORDER BY version DESC`,

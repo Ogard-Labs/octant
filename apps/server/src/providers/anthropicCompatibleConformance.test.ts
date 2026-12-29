@@ -8,7 +8,7 @@ import {
   type ProviderToolDefinition,
 } from "@octant/contracts";
 import { runProviderConformance } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { runHarnessEndpointConformance } from "@octant/provider-sdk/harness-endpoint-conformance";
 import { Effect, Fiber, Stream } from "effect";
 import { describe, expect, it } from "vitest";
@@ -16,9 +16,9 @@ import type { AnthropicCompatibleFetch } from "./anthropicCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeAnthropicCompatibleDriver } from "./anthropicCompatibleDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import { capabilityEchoToolDefinition } from "./openAiToolEncoding";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
@@ -120,7 +120,7 @@ describe("Anthropic-compatible provider conformance", () => {
       },
       isReleased: () => released,
     });
-    const chatEvidence = await runProviderChatConformance({
+    const chatEvidence = await runProviderThreadConformance({
       driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot: "/tmp/octant-anthropic-conformance", mode: "chat" },
@@ -141,7 +141,7 @@ describe("Anthropic-compatible provider conformance", () => {
       isReleased: () => released,
     });
     recordProviderConformanceEvidence("anthropic-compatible", evidence);
-    recordProviderChatConformanceEvidence("anthropic-compatible", chatEvidence);
+    recordProviderThreadConformanceEvidence("anthropic-compatible", chatEvidence);
 
     expect(evidence).toMatchObject({
       capabilityHonest: true,

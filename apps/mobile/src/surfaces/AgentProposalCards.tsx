@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet } from "react-native";
 import { Text } from "../ui/Text";
@@ -85,6 +86,7 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
         return (
           <ProposalFrame
             key={String(pending.proposalId)}
+            requestId={String(pending.proposalId)}
             allowLabel={change.kind === "retract" ? t("Retract") : t("Save to memory")}
             answer={answer}
             denyLabel={t("Decline")}
@@ -158,6 +160,7 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
         return (
           <ProposalFrame
             key={String(pending.proposalId)}
+            requestId={String(pending.proposalId)}
             allowLabel={words.allowLabel}
             answer={answer}
             denyLabel={words.denyLabel}
@@ -246,6 +249,7 @@ function useProposalAnswer(
 }
 
 function ProposalFrame(props: {
+  readonly requestId: string;
   readonly props: AgentProposalCardProps;
   readonly testID: string;
   readonly summary: string;
@@ -260,7 +264,7 @@ function ProposalFrame(props: {
   const { colors } = useTheme();
   const caption = { ...mobileTypography.caption, color: colors.textSecondary };
   return (
-    <AskSlot>
+    <AskSlot requestId={props.requestId}>
       <AskCard testID={props.testID}>
         <AskCardHead kind="proposal" />
         <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
@@ -368,7 +372,7 @@ function routineWords(request: RoutineAgentRequest): {
           : t`thread ${id} on another computer`;
       const effectText =
         request.action === "same-thread"
-          ? request.mode === "chat"
+          ? request.mode === THREAD_ROUTE.text
             ? t("It sends this prompt as a new turn in this thread.")
             : t(
                 "It sends this prompt as a new turn in this thread, at this thread's level when it runs.",
@@ -383,7 +387,7 @@ function routineWords(request: RoutineAgentRequest): {
           request.condition === "done"
             ? t`Once, when ${targetRef} is settled. ${effectText}`
             : t`Once, when ${targetRef} finishes its turn. ${effectText}`,
-        allowLabel: request.action === "run-routine" ? t("Arm wait") : t("Arm follow-up"),
+        allowLabel: t("Wait for thread"),
         denyLabel: t("Decline"),
       };
     }
@@ -423,10 +427,10 @@ function routineWords(request: RoutineAgentRequest): {
     resolvedTimeZone(request.trigger.timeZone) !== resolvedTimeZone(undefined)
       ? ` ${shortZoneName(undefined, firstRunAt)}`
       : "";
-  // The proposing turn's level, stored on the proposal; a Chat thread has none.
+  // The proposing turn's level, stored on the proposal; a text thread has none.
   // Without one, a run in this thread takes the thread's level and a new thread asks first.
   const levelClause =
-    request.mode === "chat"
+    request.mode === THREAD_ROUTE.text
       ? ""
       : request.runLevel !== undefined
         ? `, ${accessLevelPhrase(request.runLevel)}`

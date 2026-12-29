@@ -48,7 +48,7 @@ const snapshot = {
   ],
 } as never;
 
-const codeSettings = {
+const checkoutSettings = {
   defaultExecutionPolicy: "approval-gated",
   defaultPermissionPersistence: "current-session",
   requireGitRepository: true,
@@ -81,7 +81,7 @@ describe("Automatic model calls", () => {
       const [settings, setSettings] = useState<ThreadTitleSettings>();
       return (
         <AutomaticModelSettings
-          codeSettings={undefined}
+          checkoutSettings={undefined}
           onCodeUpdate={vi.fn()}
           onThreadTitlesChange={setSettings}
           personMemoryClient={undefined}
@@ -95,10 +95,16 @@ describe("Automatic model calls", () => {
     const source = screen.getByRole("combobox", { name: "Thread title source" });
     expect(source).toHaveTextContent("Use first message");
     expect(source).toHaveAccessibleDescription(
-      /The first message itself, or a title a model writes from an excerpt of it/,
+      /named after its first message, or by a model that reads the start of it/,
     );
-    await chooseSelectFieldOption(user, source, "API endpoint");
-    const api = screen.getByRole("combobox", { name: "API endpoint model" });
+    await chooseSelectFieldOption(user, source, "API provider");
+    // An endpoint on this computer takes no key, so the line speaks of none.
+    expect(
+      screen.getByText(
+        "Choose a model from Model endpoints. Its provider may charge for each title.",
+      ),
+    ).toBeVisible();
+    const api = screen.getByRole("combobox", { name: "API provider model" });
     await user.click(api);
     expect(screen.queryByRole("option", { name: "ChatGPT plan · Plan mini" })).toBeNull();
     await user.click(await screen.findByRole("option", { name: "Team key (API key) · Key mini" }));
@@ -109,12 +115,12 @@ describe("Automatic model calls", () => {
     expect(screen.queryByRole("option", { name: "Team key (API key) · Key mini" })).toBeNull();
     await user.click(await screen.findByRole("option", { name: "ChatGPT plan · Plan mini" }));
     expect(screen.getByText(/first message to ChatGPT plan/)).toBeVisible();
-    await chooseSelectFieldOption(user, source, "API endpoint");
-    expect(screen.getByRole("combobox", { name: "API endpoint model" })).toHaveTextContent(
+    await chooseSelectFieldOption(user, source, "API provider");
+    expect(screen.getByRole("combobox", { name: "API provider model" })).toHaveTextContent(
       "Key mini",
     );
     await chooseSelectFieldOption(user, source, "Use first message");
-    expect(screen.queryByRole("combobox", { name: "API endpoint model" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "API provider model" })).toBeNull();
     await chooseSelectFieldOption(user, source, "Subscription");
     expect(screen.getByRole("combobox", { name: "Subscription model" })).toHaveTextContent(
       "Plan mini",
@@ -125,7 +131,7 @@ describe("Automatic model calls", () => {
     const open = vi.fn();
     render(
       <AutomaticModelSettings
-        codeSettings={undefined}
+        checkoutSettings={undefined}
         onCodeUpdate={vi.fn()}
         personMemoryClient={undefined}
         onThreadTitlesChange={vi.fn()}
@@ -148,7 +154,7 @@ describe("Automatic model calls", () => {
   it("shows a failed title-model save and keeps the saved choice", async () => {
     render(
       <AutomaticModelSettings
-        codeSettings={undefined}
+        checkoutSettings={undefined}
         onCodeUpdate={vi.fn()}
         onThreadTitlesChange={vi.fn(async () => false)}
         personMemoryClient={undefined}
@@ -156,7 +162,7 @@ describe("Automatic model calls", () => {
       />,
     );
     const field = screen.getByRole("combobox", { name: "Thread title source" });
-    await chooseSelectFieldOption(userEvent.setup(), field, "API endpoint");
+    await chooseSelectFieldOption(userEvent.setup(), field, "API provider");
     expect(await screen.findByText("Thread title settings could not be saved.")).toBeVisible();
     expect(field).toHaveTextContent("Use first message");
   });
@@ -165,13 +171,13 @@ describe("Automatic model calls", () => {
     const { client } = fakeMemory(memoryView());
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
       />,
     );
-    const judge = screen.getByRole("combobox", { name: "Model for Octant Shield's Judge" });
+    const judge = screen.getByRole("combobox", { name: "Model for Octant Shield's reviewer" });
     expect(judge).toHaveTextContent("The thread's provider, smallest model");
     await userEvent.setup().click(judge);
     expect(
@@ -186,14 +192,14 @@ describe("Automatic model calls", () => {
     const { client } = fakeMemory(memoryView());
     const { rerender } = render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={update}
         personMemoryClient={client}
         providerSnapshot={snapshot}
       />,
     );
     const user = userEvent.setup();
-    const judge = screen.getByRole("combobox", { name: "Model for Octant Shield's Judge" });
+    const judge = screen.getByRole("combobox", { name: "Model for Octant Shield's reviewer" });
     await chooseSelectFieldOption(user, judge, "Local · Local small");
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -202,9 +208,9 @@ describe("Automatic model calls", () => {
     );
     rerender(
       <AutomaticModelSettings
-        codeSettings={
+        checkoutSettings={
           {
-            ...(codeSettings as object),
+            ...(checkoutSettings as object),
             shieldModel: { providerInstanceId: LOCAL, modelId: "local-small" },
           } as never
         }
@@ -221,31 +227,31 @@ describe("Automatic model calls", () => {
     const { client } = fakeMemory(memoryView());
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => false)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
       />,
     );
-    const judge = screen.getByRole("combobox", { name: "Model for Octant Shield's Judge" });
+    const judge = screen.getByRole("combobox", { name: "Model for Octant Shield's reviewer" });
     await chooseSelectFieldOption(userEvent.setup(), judge, "Local · Local small");
     await vi.waitFor(() =>
       expect(judge).toHaveTextContent("The thread's provider, smallest model"),
     );
-    expect(await screen.findByText("The Judge's model could not be saved.")).toBeVisible();
+    expect(await screen.findByText("The reviewer's model could not be saved.")).toBeVisible();
   });
 
   it("saves memory's account in memory's own settings and keeps its other switches", async () => {
     const { client, change } = fakeMemory(memoryView({ pastThreadSearch: false }));
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
       />,
     );
-    const field = await screen.findByRole("combobox", { name: "Model for memory distilling" });
+    const field = await screen.findByRole("combobox", { name: "Model for writing memories" });
     await vi.waitFor(() => expect(field).toBeEnabled());
     await chooseSelectFieldOption(userEvent.setup(), field, "Team key (API key) · Key mini");
     expect(change).toHaveBeenCalledWith({
@@ -266,9 +272,9 @@ describe("Automatic model calls", () => {
     );
     render(
       <AutomaticModelSettings
-        codeSettings={
+        checkoutSettings={
           {
-            ...(codeSettings as object),
+            ...(checkoutSettings as object),
             shieldModel: { providerInstanceId: LOCAL, modelId: "local-small" },
           } as never
         }
@@ -282,7 +288,7 @@ describe("Automatic model calls", () => {
     // The section's note is one line; that nothing switches waits behind the
     // first row's More.
     expect(screen.getByText(/never moves a job to another account by itself/)).not.toBeVisible();
-    await userEvent.setup().click(screen.getByLabelText("More about Octant Shield's Judge"));
+    await userEvent.setup().click(screen.getByLabelText("More about Octant Shield's reviewer"));
     expect(screen.getByText(/never moves a job to another account by itself/)).toBeVisible();
   });
 
@@ -292,7 +298,7 @@ describe("Automatic model calls", () => {
     );
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
@@ -309,7 +315,7 @@ describe("Automatic model calls", () => {
     const { client, change } = fakeMemory(memoryView({ pastThreadSearch: false }));
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}
@@ -346,7 +352,7 @@ describe("Automatic model calls", () => {
     );
     render(
       <AutomaticModelSettings
-        codeSettings={codeSettings}
+        checkoutSettings={checkoutSettings}
         onCodeUpdate={vi.fn(async () => true)}
         personMemoryClient={client}
         providerSnapshot={snapshot}

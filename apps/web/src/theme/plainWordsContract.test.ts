@@ -123,6 +123,16 @@ const HELPER_NOT_AN_AGENT: ReadonlyArray<{ readonly where: RegExp; readonly text
   { where: /^settings\/ProtectedFilesSettings\.tsx:/, text: /\bcredential helper\b/i },
 ];
 
+// Sentences where "child" names a process a debugged program started, or an
+// element inside another on a captured page.
+const CHILD_NOT_AN_AGENT: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [
+  {
+    where: /^debug\/DebugSessionView\.tsx:/,
+    text: /\bchild process(es)?\b|^Child · (running|paused)$/i,
+  },
+  { where: /^browser\/ProductFeedbackEvidence\.tsx:/, text: /^Direct children$/ },
+];
+
 // Sentences where "task" names something distinct from an Octant thread:
 // side tasks, the agent's Tasks list / task progress / plan tasks, background
 // processes ("Background task" / live tasks / background model tasks), remote
@@ -136,14 +146,18 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /^dockModules\/(TasksModule|ThreadTaskBoard)\.tsx:/, text: /\b(Tasks|task list)\b/i },
   { where: /^transcript\/ThreadTasksPanel\.tsx:/, text: /\btasks?\b/i },
   { where: /^composer\/(ComposerWorkPills|WorkPillLists)\.tsx:/, text: /\b(Tasks|tasks done)\b/ },
+  { where: /^checkout\/CoordinatorWorkersSidePanel\.tsx:/, text: /\btasks done\b/ },
   { where: /^plan\/ThreadTaskViewer\.tsx:/, text: /^Task progress$/ },
   { where: /^providers\/providerSettingsPresentation\.ts:/, text: /^Task progress$/ },
   { where: /^harness\/NativeHarnessSessionCard\.tsx:/, text: /^(Tasks|Lead tasks)$/ },
-  { where: /^code\/CodeThreadBoard\.tsx:/, text: /^… of … tasks$/ },
+  { where: /^checkout\/CheckoutBoard\.tsx:/, text: /^… of … tasks$/ },
   { where: /^canvas\/(blocks\/PlanBlock|CanvasWorkspaceTab)\.tsx:/, text: /\btasks?\b/i },
   // Background processes / live tasks inside a thread and internal background jobs.
-  { where: /^code\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
-  { where: /^(code\/codeSessionClient|work\/workSessionClient)\.ts:/, text: /\blive tasks\b/i },
+  { where: /^checkout\/ThreadBackgroundWork(Details)?\.tsx:/, text: /\btasks?\b/i },
+  {
+    where: /^(checkout\/codeSessionClient|folder\/workSessionClient)\.ts:/,
+    text: /\blive tasks\b/i,
+  },
   {
     where: /^settings\/StalledTurnSettings\.tsx:/,
     text: /Background work is something like a dev server/,
@@ -155,9 +169,9 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
       /^(remote\/RemoteHostSettings\.tsx|settings\/(octantSettingsNavigation\.ts|ProviderComputerPicker\.tsx)|shell\/SettingsView\.tsx):/,
     text: /\bbackground tasks?\b/,
   },
-  // Remote provider cloud jobs (explicitly separate from the local Code thread).
+  // Remote provider cloud jobs (explicitly separate from the local checkout thread).
   {
-    where: /^(code\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,
+    where: /^(checkout\/ProviderCloudSessions|settings\/harness\/ProviderCloudOptIn)\.tsx:/,
     text: /\btasks?\b/i,
   },
   // The prompt/assignment text for an automation run, subagent, coordinator, or new thread.
@@ -174,8 +188,8 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
 
 // Sentences where "host" names something distinct from the computer Octant runs
 // on: network egress hosts, SSH host aliases / known hosts / host keys, HTTP
-// host headers, loopback hosts, S3 virtual-host addressing, an external web
-// search EU host, or the privacy export filename.
+// host headers, loopback hosts, S3 virtual-host addressing, or the privacy
+// export filename.
 const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [
   // Network egress hosts a command, language server, or Project may reach.
   {
@@ -186,7 +200,7 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
   { where: /^settings\/SafeNetworksSettings\.tsx:/, text: /^(Host|Trusting a host adds it to )/ },
   {
     where:
-      /^(code\/codeLanguageEditor\.ts|extensions\/ExtensionsSettingsView\.tsx|projects\/projectAuthorityCopy\.ts):/,
+      /^(checkout\/codeLanguageEditor\.ts|extensions\/ExtensionsSettingsView\.tsx|projects\/projectAuthorityCopy\.ts):/,
     text: /\breach(?:es only)? the hosts\b/i,
   },
   // Loopback hosts for model API endpoints.
@@ -198,9 +212,13 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
   { where: /^settings\/ShieldServersSettings\.tsx:/, text: /\bhost alias\b/i },
   { where: /^settings\/RemoteSetupChecks\.tsx:/, text: /\bknown hosts\b/i },
   { where: /^settings\/RemoteSetupGuide\.tsx:/, text: /\bhost keys\b/i },
-  // S3 virtual-host bucket addressing and external web-search EU host.
+  // The recorded sentence a paused run leaves out: matched, never shown.
+  {
+    where: /^automation\/workflows\/workflowPresentation\.ts:/,
+    text: /^A host restart cut off the step's turn;/,
+  },
+  // S3 virtual-host bucket addressing.
   { where: /^settings\/SyncSettingsSection\.tsx:/, text: /\bvirtual-host\b/i },
-  { where: /^settings\/WebSearchSettingsView\.tsx:/, text: /\bEU host\b/ },
   // Exported file name on disk.
   { where: /^host\/HostPrivacyExport\.tsx:/, text: /^Saved octant-host-export\.ndjson\.$/ },
 ];
@@ -217,7 +235,7 @@ const MACHINE_NOT_OCTANT_COMPUTER: ReadonlyArray<{
   },
   {
     where: /^settings\/octantSettingsRegistry\.ts:/,
-    text: /^(Cloud machine provisioning|Boat\.dev cloud machines)$/,
+    text: /^(Create cloud machines|Boat\.dev cloud machines)$/,
   },
   { where: /^settings\/ServerProjectsSettings\.tsx:/, text: /\bmachine\b/i },
   {
@@ -235,15 +253,15 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Remote servers and Server Projects (SSH targets and headless fleet upgrades).
     {
       where:
-        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|code\/(CodeCheckoutBar|CodeThreadWorkspace|CodeWorkspace|composer\/CodeComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
+        /^(projects\/(ComposerProjectSelector|ServerProjectsSidebarGroup|ProjectActionRunDialog)|checkout\/(CodeCheckoutBar|CheckoutWorkspace|CodeWorkspace|composer\/CheckoutComposerAdapter)|automation\/AutomationDefinitionEditor|dockModules\/VitalsModule|remote\/(RemoteProjectTools|RemoteThreadTools)|zen\/ZenProjectTerminalCard)\.tsx:/,
       text: /\bservers?\b/i,
     },
-    { where: /^code\/composer\/serverCodeComposer\.ts:/, text: /\bservers?\b/i },
+    { where: /^checkout\/composer\/serverCheckoutComposer\.ts:/, text: /\bservers?\b/i },
     { where: /^composer\/ComposerPlace\.tsx:/, text: /^On a server: / },
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
     { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
     {
-      where: /^shell\/WorkspaceView\.tsx:/,
+      where: /^(settings\/ComputerPreferences|shell\/WorkspaceView)\.tsx:/,
       text: /Project on a server/,
     },
     {
@@ -263,7 +281,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^desktop\/DesktopPreview\.tsx:/, text: /\bdev[- ]server\b/i },
     {
       where:
-        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx):/,
+        /^(environment\/(CheckoutEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx):/,
       text: /\bservers?\b/i,
     },
     { where: /^settings\/StalledTurnSettings\.tsx:/, text: /\bdev server\b/i },
@@ -286,7 +304,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     // Language servers and the bundled TypeScript server.
     {
       where:
-        /^(code\/(CodeEditPreviews|CodeReferences|CodeSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|code\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
+        /^(checkout\/(CodeEditPreviews|CodeReferences|CheckoutSettingsView|CodeToolchainsSettings|MonacoEditorAdapter)\.tsx|checkout\/(codeLanguageEditor|useCodeLanguageServices)\.ts):/,
       text: /\bservers?\b/i,
     },
     // External OpenCode runs its own server, distinct from the computer running Octant.
@@ -315,6 +333,10 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       text: /\boctant server (install|uninstall)\b/,
     },
   ];
+
+// The Settings panels whose sentences were rewritten to one plain voice.
+const SETTINGS_IN_PLAIN_WORDS =
+  /^(checkout\/defaultAccessWords\.ts|(agents\/AgentRunSettingsPanel|browser\/BrowserUploadsAndDownloadsSettings|checkout\/(CheckoutSettingsView|TerminalSettings)|connect\/ConnectThreadSettingsRows|folder\/FolderSettingsView|folderless\/FolderlessSettingsView|host\/(AutomationNotificationSettings|PhoneNotificationSettings)|settings\/(AppUpdateSettings|AutomaticModelSettings|BackgroundHostSettings|BlockedToolsSettings|BuiltInFeatureSwitches|CompactionSettings|ComputerPreferences|DesktopNotificationSettings|ExperimentalSettings|HostUpdateManagementPanel|ImageGenerationSettingsView|LimitsSettingsPage|OctantInstructionsSettings|OctantLimitsSettings|OpenInApplicationSettings|ProtectedFilesSettings|SafeNetworksSettings|SandboxRestrictionsSettings|SkillFolderSettings|StalledTurnSettings|ThreadsSettings|TurnSendSettings|VideoGenerationSettingsView|VoiceSettingsView|WhatYouAllowedSettings|WorkflowsSettings)|voice\/MicrophonePicker)\.tsx):/;
 
 function sentencesSaying(
   word: RegExp,
@@ -381,6 +403,12 @@ describe("the interface says things in plain words", () => {
     expect(sentencesSaying(/\bAgentRun\b/)).toEqual([]);
   });
 
+  // DESIGN.md, Voice: a person chooses a thread and stops using it. A Project
+  // page's buttons read "Designate coordinator" and "Remove designation".
+  it("never says designate", () => {
+    expect(sentencesSaying(/\b(un)?designat(e[sd]?|ing|ions?)\b/i)).toEqual([]);
+  });
+
   // DESIGN.md, Voice: Automations, never "routine".
   it("calls automations Automations, never routine", () => {
     expect(sentencesSaying(/\broutines?\b/i)).toEqual([]);
@@ -391,13 +419,26 @@ describe("the interface says things in plain words", () => {
     expect(sentencesSaying(/\btasks?\b/i, TASK_NOT_A_THREAD)).toEqual([]);
   });
 
+  it("names threads and their actions without the host's internal modes", () => {
+    expect(
+      sentencesSaying(
+        /\b(?:(?<!Side )Chat|Work|(?<!Claude |Kimi |Qwen |VS )Code) (?:threads?|Projects?|drafts?|turns?)\b|\b(?:New chat|Open chat|(?:Add(?: selection)?|Attach) to chat)\b|\b(?:Chat, Work (?:and|or) Code|Work (?:and|or) Code)\b/,
+      ),
+    ).toEqual([]);
+  });
+
   // DESIGN.md, Voice: Agents, never "subagent", "helper", or "child agent" for
-  // an agent a thread starts. Coordinator "workers" (full peer threads a
-  // coordinator starts, docs/design/coordinator-threads.md) and "test workers"
-  // keep their distinct names, as does Git's own credential helper.
+  // an agent a thread starts, and never "child" or "child run" either: the
+  // card an agent asks on held a button that said "Open child". Coordinator
+  // "workers" (full peer threads a coordinator starts,
+  // docs/design/coordinator-threads.md) and "test workers" keep their distinct
+  // names, as does Git's own credential helper.
   it("calls delegated agents Agents, never subagent, helper, or child agent", () => {
     expect(
-      sentencesSaying(/\b(subagents?|helpers?|child agents?)\b/i, HELPER_NOT_AN_AGENT),
+      sentencesSaying(/\b(sub-?agents?|helpers?|child|children)\b/i, [
+        ...HELPER_NOT_AN_AGENT,
+        ...CHILD_NOT_AN_AGENT,
+      ]),
     ).toEqual([]);
   });
 
@@ -415,6 +456,38 @@ describe("the interface says things in plain words", () => {
 
   it("calls the computer Octant runs on this computer, never server", () => {
     expect(sentencesSaying(/\bservers?\b/i, SERVER_NOT_OCTANT_COMPUTER)).toEqual([]);
+  });
+
+  // docs/design/settings.md: a Settings sentence says what a setting does for
+  // the person, never the mechanism behind it.
+  it("explains settings without the words Octant's code uses", () => {
+    const inside = /\b(runtimes?|prompt cache|ambient|confined|hub|bridges?|judge|sibling)\b/i;
+    expect(
+      sentencesSaying(inside).filter((sentence) => SETTINGS_IN_PLAIN_WORDS.test(sentence)),
+    ).toEqual([]);
+  });
+
+  // docs/design/settings.md: a row's sentence holds whatever its value is, and
+  // one that is Off, Never or the provider's own has no length to point at.
+  it("never points at a length the setting may not have", () => {
+    expect(
+      sentencesSaying(/\bfor this long\b|\bthis full\b/i).filter((sentence) =>
+        SETTINGS_IN_PLAIN_WORDS.test(sentence),
+      ),
+    ).toEqual([]);
+  });
+
+  // docs/design/settings.md, Secret stores: what a person links is a password
+  // manager. "Link a store first." stood beside "Link a password manager
+  // first." for the same missing thing.
+  it("calls what a person links a password manager, never a store", () => {
+    const linking =
+      /^(settings\/(SecretStores|GoogleCli)|extensions\/McpClientSetup|providers\/ProviderLinkedKey|credentials\/|browser\/BrowserCredential)/;
+    expect(
+      sentencesSaying(/\b(a|the|linked|1Password) store\b|\bstore unlock\b/i).filter((sentence) =>
+        linking.test(sentence),
+      ),
+    ).toEqual([]);
   });
 
   // DESIGN.md, Plain words: a loading state is its title alone. A message

@@ -13,13 +13,13 @@ import { UsageNamesProvider } from "./UsageName";
 import { UsageWorkspace } from "./UsageWorkspace";
 
 const provider = "66000000-0000-4000-8000-000000000001";
-const codeThread = "66000000-0000-4000-8000-0000000000c1";
-const chatThread = "66000000-0000-4000-8000-0000000000c2";
+const checkoutThread = "66000000-0000-4000-8000-0000000000c1";
+const folderlessThread = "66000000-0000-4000-8000-0000000000c2";
 const now = Date.parse("2026-11-07T12:00:00.000Z");
 
 function turn(overrides: Partial<Record<keyof TurnMetricsRecord, unknown>>): TurnMetricsRecord {
   return {
-    threadId: codeThread,
+    threadId: checkoutThread,
     mode: "code",
     providerInstanceId: provider,
     modelId: "model-fast",
@@ -58,7 +58,7 @@ function report(records: ReadonlyArray<TurnMetricsRecord>): TurnDiagnosticsRepor
 const troubledReport = report([
   turn({}),
   turn({
-    threadId: chatThread,
+    threadId: folderlessThread,
     mode: "chat",
     stopReason: "failed",
     metrics: { precision: "unavailable", wallMs: 2_000 },
@@ -86,7 +86,7 @@ function mount(
       names={
         new Map([
           [`provider/${provider}`, "Claude Code"],
-          [`chat-thread/${chatThread}`, "Quarterly report"],
+          [`thread.text/${folderlessThread}`, "Quarterly report"],
         ])
       }
     >
@@ -108,7 +108,7 @@ describe("the Diagnostics page", () => {
       turn({ usage: { inputTokens: 100, outputTokens: 20, costUsd: 12.34 } }),
       turn({
         modelId: "other-$76.54",
-        threadId: chatThread,
+        threadId: folderlessThread,
         mode: "chat",
         stopReason: "failed",
         usage: { inputTokens: 100, outputTokens: 20, costUsd: 23.45 },
@@ -159,7 +159,7 @@ describe("the Diagnostics page", () => {
     expect(models).toHaveTextContent("50 tok/s / 50 tok/s");
     const failed = screen.getByRole("row", { name: /Rate limited · Balance ••••/ });
     await userEvent.click(within(failed).getByRole("button", { name: /Open the thread/ }));
-    expect(onOpenSubject).toHaveBeenCalledWith("chat-thread", chatThread);
+    expect(onOpenSubject).toHaveBeenCalledWith("thread.text", folderlessThread);
     await userEvent.click(screen.getByRole("button", { name: "Copy diagnostics report as JSON" }));
     expect(copyText).toHaveBeenCalledWith(JSON.stringify(current, null, 2));
 
@@ -229,7 +229,7 @@ describe("the Diagnostics page", () => {
     expect(within(failed).getByText("Failed")).toBeInTheDocument();
     await userEvent.click(within(failed).getByRole("button", { name: /Open the thread/ }));
 
-    expect(onOpenSubject).toHaveBeenCalledWith("chat-thread", chatThread);
+    expect(onOpenSubject).toHaveBeenCalledWith("thread.text", folderlessThread);
   });
 
   it("says a speed no turn measured is unavailable rather than zero", async () => {
@@ -247,7 +247,7 @@ describe("the Diagnostics page", () => {
     await screen.findByRole("region", { name: "Headline figures" });
 
     await userEvent.click(
-      screen.getByRole("combobox", { name: "Filter diagnostics by thread type" }),
+      screen.getByRole("combobox", { name: "Filter diagnostics by thread scope" }),
     );
     await userEvent.click(await screen.findByRole("option", { name: "Folder threads" }));
 
@@ -356,7 +356,7 @@ describe("the Diagnostics report copy", () => {
     hold = true;
 
     await userEvent.click(
-      screen.getByRole("combobox", { name: "Filter diagnostics by thread type" }),
+      screen.getByRole("combobox", { name: "Filter diagnostics by thread scope" }),
     );
     await userEvent.click(await screen.findByRole("option", { name: "Folder threads" }));
 

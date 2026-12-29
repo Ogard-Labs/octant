@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadHandOffClient } from "@octant/client-runtime/thread-hand-off-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import { useId, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -18,7 +19,7 @@ import { handOffThread, threadHandOffMessage } from "./threadHandOff";
  */
 export function ThreadHandOffDialog(props: {
   readonly client: ThreadHandOffClient;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /**
    * False when the thread is known to sit outside a Project: the dialog then
@@ -34,7 +35,7 @@ export function ThreadHandOffDialog(props: {
   const [pending, setPending] = useState(false);
   const [refusal, setRefusal] = useState<string>();
   // Chat calls a thread a conversation; Code and Work call it a thread.
-  const noun = props.mode === "chat" ? "conversation" : "thread";
+  const noun = props.mode === THREAD_ROUTE.text ? "conversation" : "thread";
   const title = `Write a hand-off for this ${noun}?` as const;
   const inProject = props.inProject !== false;
   if (!inProject && props.onMoveToProject !== undefined) {

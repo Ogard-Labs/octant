@@ -68,7 +68,7 @@ function host(dataDirectory = mkdtempSync(join(tmpdir(), "octant-push-registrati
   const journaled = () =>
     connection
       .prepare(
-        "SELECT event_name, payload_json, actor_json FROM event_journal WHERE aggregate_type = 'remote-push-registration' ORDER BY global_sequence",
+        "SELECT event_name, payload_json, actor_json FROM event_journal WHERE stream = 'remote-push-registration' ORDER BY global_sequence",
       )
       .all() as ReadonlyArray<{
       readonly event_name: string;

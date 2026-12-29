@@ -8,6 +8,7 @@ import {
   paintedRoles,
   workspaceSurfaces,
 } from "./contrast";
+import { LIGHT_SEARCH_HIT } from "./editorColors";
 import { THEME_PRESETS, resolveThemePresetTokens } from "./presets";
 
 describe("theme contrast validation", () => {
@@ -47,6 +48,17 @@ describe("the colours a window paints", () => {
       const step = hexToOklch(surfaces.base).l - hexToOklch(role("sidebar")).l;
       if (mode === "dark" && OLED.has(id)) expect(role("sidebar"), name).toBe("#000000");
       else expect(step, name).toBeGreaterThan(0.025);
+    }
+  });
+
+  it("keeps the words on a search hit readable in every light preset", () => {
+    for (const { name, mode, role } of schemes) {
+      if (mode !== "light") continue;
+      for (const mark of [LIGHT_SEARCH_HIT.match, LIGHT_SEARCH_HIT.current]) {
+        expect(contrastRatio(role("text-primary"), mark), `${name} on ${mark}`).toBeGreaterThan(
+          MINIMUM_CONTRAST["normal-text"],
+        );
+      }
     }
   });
 

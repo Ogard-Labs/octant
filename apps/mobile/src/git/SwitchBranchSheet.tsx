@@ -6,7 +6,7 @@ import {
   type MobileBranchChoices,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "../ui/BottomSheet";
 import { EmptyPlace } from "../ui/EmptyPlace";
@@ -16,6 +16,7 @@ import { KeyboardPage } from "../ui/KeyboardRoom";
 import { ListNote, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
 import { CODE_GIT_COPY as COPY } from "./codeGitCopy";
+import { confirmGit, gitTarget } from "./gitTarget";
 import {
   announceGitOutcome,
   GitNoticeCard,
@@ -33,7 +34,7 @@ export interface SwitchBranchSheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly confirmOperation?:
     | ((command: CodeOperationCommand) => Promise<string | undefined>)
     | undefined;
@@ -88,13 +89,17 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
     setDirty(false);
     setNotice(undefined);
     void readRef.current();
-  }, [visible]);
+    return () => {
+      generation.current++;
+    };
+  }, [visible, thread.id, thread.checkoutId, transport.hostId]);
 
   const say = (next: GitNotice) => {
     setNotice(next);
     announceGitOutcome(next);
   };
 
+  const summary = gitTarget(thread, choices?.current, choices?.headOid, target);
   const go = async (mode: "refuse" | "stash") => {
     if (busy || choices === undefined || target === undefined) return;
     // The list already shows what is in the way, so ask before sending anything.
@@ -111,7 +116,7 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
       branch: target,
       stateToken: choices.stateToken,
       dirty: mode,
-      ...(props.confirmOperation === undefined ? {} : { confirmOperation: props.confirmOperation }),
+      ...confirmGit(props.confirmOperation, summary),
     });
     if (outcome.status === "switched") {
       setBusy(false);
@@ -228,7 +233,7 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
               {more > 0 ? <ListNote last text={COPY.moreChanges(more)} /> : null}
             </ListSection>
           </ScrollView>
-          <SheetFooter note={COPY.switchTo(target)}>
+          <SheetFooter note={summary}>
             <SheetButton
               busy={busy}
               label={busy ? COPY.switching : COPY.stashAndSwitch}
@@ -336,7 +341,7 @@ export function SwitchBranchSheet(props: SwitchBranchSheetProps) {
           </ListSection>
         </ScrollView>
         <SheetFooter
-          note={!free ? COPY.noOtherBranch : target === undefined ? COPY.choose : undefined}
+          note={!free ? COPY.noOtherBranch : target === undefined ? COPY.choose : summary}
         >
           {free ? (
             <SheetButton

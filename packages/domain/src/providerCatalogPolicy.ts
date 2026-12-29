@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   DiscoveryCandidate,
   DiscoverySnapshot,
-  OctantMode,
+  ThreadRoute,
   ProviderDriverKind,
   ProviderInstance,
   ProviderInstanceId,
@@ -81,15 +82,17 @@ export type ProviderCatalogAgentLoop = "runtime" | "octant-harness" | "none";
 
 /**
  * Who confines a runtime's own tools, as the confinement matrix in the
- * architecture's security section records it: Octant's sandbox in every
- * posture below Full access, in Plan only, or never (the runtime's own sandbox
- * answers). `not-applicable` is a driver whose agent loop is not a provider
- * runtime, so the matrix has no row for it.
+ * architecture's security section records it: Octant's sandbox under Strict
+ * and in Plan, in Plan only (Strict then uses the runtime's own sandbox), or
+ * never. Text conversations keep Octant's sandbox in both of the first two. Outside Strict
+ * folder and general threads rest on approvals (`providerHoldsLevelWithoutSandbox`).
+ * `not-applicable` is a driver whose agent loop is not a provider runtime, so
+ * the matrix has no row for it.
  */
 export type ProviderCatalogSandbox = "octant" | "octant-in-plan" | "runtime" | "not-applicable";
 
 export interface ProviderCatalogCapabilities {
-  readonly modes: Readonly<Record<OctantMode, ProviderCatalogModeSupport>>;
+  readonly modes: Readonly<Record<ThreadRoute, ProviderCatalogModeSupport>>;
   readonly agentLoop: ProviderCatalogAgentLoop;
   readonly sandbox: ProviderCatalogSandbox;
 }
@@ -123,20 +126,32 @@ export function providerCatalogCapabilities(
 ): ProviderCatalogCapabilities {
   if (isNativeHarnessDriverKind(driverKind)) {
     return {
-      modes: { chat: "yes", work: "verified-models", code: "verified-models" },
+      modes: {
+        [THREAD_ROUTE.text]: "yes",
+        [THREAD_ROUTE.folder]: "verified-models",
+        [THREAD_ROUTE.checkout]: "verified-models",
+      },
       agentLoop: "octant-harness",
       sandbox: "not-applicable",
     };
   }
   if (isNativeToolRuntimeDriver(driverKind)) {
     return {
-      modes: { chat: "yes", work: "checked-models", code: "checked-models" },
+      modes: {
+        [THREAD_ROUTE.text]: "yes",
+        [THREAD_ROUTE.folder]: "checked-models",
+        [THREAD_ROUTE.checkout]: "checked-models",
+      },
       agentLoop: "runtime",
       sandbox: runtimeSandbox(driverKind),
     };
   }
   return {
-    modes: { chat: "no", work: "no", code: "no" },
+    modes: {
+      [THREAD_ROUTE.text]: "no",
+      [THREAD_ROUTE.folder]: "no",
+      [THREAD_ROUTE.checkout]: "no",
+    },
     agentLoop: "none",
     sandbox: "not-applicable",
   };
@@ -144,8 +159,8 @@ export function providerCatalogCapabilities(
 
 /**
  * Claude's postures that write rest on its own sandbox settings. Every other
- * runtime launches wrapped. `providerProcessConfinement.test.ts` holds this to
- * the matrix.
+ * runtime launches wrapped under Strict. `providerProcessConfinement.test.ts`
+ * holds this to the matrix.
  */
 function runtimeSandbox(driverKind: ProviderDriverKind): ProviderCatalogSandbox {
   if (driverKind === "claude") return "octant-in-plan";

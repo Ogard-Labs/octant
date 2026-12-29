@@ -37,9 +37,7 @@ async function database() {
           inspect(createCloudDocumentConnections(journal), () =>
             JSON.stringify(
               connection
-                .prepare(
-                  "SELECT * FROM event_journal WHERE aggregate_type = 'cloud-document-connections'",
-                )
+                .prepare("SELECT * FROM event_journal WHERE stream = 'cloud-document-connections'")
                 .all(),
             ),
           );

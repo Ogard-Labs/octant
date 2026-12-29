@@ -56,6 +56,7 @@
  * listing, verifies the lease transitioned to `released` (`host-restart`), and
  * confirms zero desktops of this host remain before clearing the marker.
  */
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -207,7 +208,7 @@ const service = createDesktopLeaseService({
   uuid: randomUUID,
   ...(process.getuid === undefined ? {} : { daemonUserId: process.getuid() }),
 });
-const owner = { mode: "code" as const, threadId };
+const owner = { mode: THREAD_ROUTE.checkout, threadId };
 const caller = { owner, actor: person, scopeId: "smoke-window" };
 
 /**

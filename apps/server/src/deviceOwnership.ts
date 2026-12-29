@@ -1,21 +1,24 @@
-import type { CodeThread, CodeThreadId } from "@octant/contracts";
+import type { ThreadWithCheckout, ThreadId } from "@octant/contracts";
 import { ProcessAuthorityClock } from "./processAuthorityClock";
 
 const IDLE_MS = 10 * 60_000;
 
-type Owner = Pick<CodeThread, "id" | "projectId" | "bindingRevisionId" | "checkoutId" | "title">;
+type Owner = Pick<
+  ThreadWithCheckout,
+  "id" | "projectId" | "bindingRevisionId" | "checkoutId" | "title"
+>;
 
 export interface DeviceUse {
   readonly id: string;
   readonly owner: Owner;
-  readonly actor: CodeThreadId;
+  readonly actor: ThreadId;
   readonly operation: string;
   readonly input: boolean;
 }
 
 interface Claim {
   readonly owner: Owner;
-  readonly members: Set<CodeThreadId>;
+  readonly members: Set<ThreadId>;
   expires: number;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -34,7 +37,7 @@ export class DeviceOwnership {
   readonly #claims = new Map<string, Claim>();
   readonly #busy = new Map<string, Promise<void>>();
   // A new set for each stretch of person input. Identity fences late observations.
-  readonly #observed = new Map<string, Set<CodeThreadId>>();
+  readonly #observed = new Map<string, Set<ThreadId>>();
   readonly #childBoots = new Map<string, { readonly actor: string; readonly forget: () => void }>();
   #closed = false;
 
@@ -79,7 +82,7 @@ export class DeviceOwnership {
     const refused = this.refusal(use);
     if (refused) return { kind: "refused" as const, ...refused };
     const { id, owner, actor, operation } = use;
-    const claim = this.#claims.get(id) ?? { owner, members: new Set<CodeThreadId>(), expires: 0 };
+    const claim = this.#claims.get(id) ?? { owner, members: new Set<ThreadId>(), expires: 0 };
     this.#claims.set(id, claim);
     const done = Promise.withResolvers<void>();
     this.#busy.set(id, done.promise);
@@ -144,7 +147,7 @@ export class DeviceOwnership {
     for (const [id, claim] of this.#claims) if (!valid(claim.owner)) this.#release(id);
   }
 
-  releaseChild(actor: CodeThreadId): void {
+  releaseChild(actor: ThreadId): void {
     for (const [id, claim] of this.#claims) {
       if (claim.members.delete(actor) && claim.members.size === 0 && !this.#busy.has(id))
         this.#release(id);

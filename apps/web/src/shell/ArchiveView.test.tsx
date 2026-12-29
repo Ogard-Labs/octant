@@ -1,4 +1,4 @@
-import { decodeChatThread } from "@octant/contracts/chat";
+import { decodeThreadWithoutFolder } from "@octant/contracts/folderless-threads";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeProviderInstanceId, decodeProviderModelId } from "@octant/contracts/providers";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
@@ -9,8 +9,8 @@ import { ArchiveView } from "./ArchiveView";
 
 const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
 
-function archivedChatThread() {
-  return decodeChatThread({
+function archivedFolderlessThread() {
+  return decodeThreadWithoutFolder({
     id: "20000000-0000-4000-8000-000000000001",
     projectId,
     title: "Archived conversation",
@@ -26,14 +26,14 @@ function archivedChatThread() {
   });
 }
 
-const archivedCodeThread = {
+const archivedCheckoutThread = {
   id: "40000000-0000-4000-8000-000000000001",
   projectId: String(projectId),
   title: "Archived implementation",
   updatedAt: "2026-08-02T10:00:00.000Z",
 } as never;
 
-const archivedWorkThread = {
+const archivedFolderThread = {
   id: "50000000-0000-4000-8000-000000000001",
   title: "Archived brief",
   updatedAt: "2026-08-01T10:00:00.000Z",
@@ -59,9 +59,15 @@ describe("ArchiveView", () => {
     const user = userEvent.setup();
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedChatThread()] })) }}
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
-        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
+        folderlessThreadClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedFolderlessThread()] })),
+        }}
+        checkoutThreadClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })),
+        }}
+        folderArchiveClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedFolderThread] })),
+        }}
         onOpenThread={vi.fn()}
         projects={[
           { id: String(projectId), name: "Octant" },
@@ -102,8 +108,12 @@ describe("ArchiveView", () => {
     const user = userEvent.setup();
     render(
       <ArchiveView
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
-        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
+        checkoutThreadClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })),
+        }}
+        folderArchiveClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedFolderThread] })),
+        }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -127,7 +137,7 @@ describe("ArchiveView", () => {
   it("shows only the empty line while nothing is archived, with no filter to frame it", async () => {
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
+        folderlessThreadClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -135,7 +145,7 @@ describe("ArchiveView", () => {
 
     expect(await screen.findByText("Nothing archived")).toBeVisible();
     expect(
-      screen.getByText(/Threads you archive are kept here.*Restore brings one back/),
+      screen.getByText(/Threads you archive, or leave settled.*until you restore them/),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Filter/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
@@ -144,7 +154,7 @@ describe("ArchiveView", () => {
   it("holds the list's place in outline while the archive loads, with no filter yet", () => {
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(() => new Promise<never>(() => {})) }}
+        folderlessThreadClient={{ archivedThreads: vi.fn(() => new Promise<never>(() => {})) }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -158,9 +168,13 @@ describe("ArchiveView", () => {
   it("says the archive could not be read, not that nothing is archived, when its reads fail", async () => {
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
-        codeClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
-        workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))) }}
+        folderlessThreadClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
+        checkoutThreadClient={{
+          archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))),
+        }}
+        folderArchiveClient={{
+          archivedThreads: vi.fn(async () => Promise.reject(new Error("offline"))),
+        }}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -176,8 +190,10 @@ describe("ArchiveView", () => {
     const onOpenThread = vi.fn();
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        folderlessThreadClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
+        checkoutThreadClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })),
+        }}
         onOpenThread={onOpenThread}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -200,11 +216,13 @@ describe("ArchiveView", () => {
     });
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
-        workClient={{
+        folderlessThreadClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
+        checkoutThreadClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })),
+        }}
+        folderArchiveClient={{
           archivedThreads: vi.fn(async () => ({
-            threads: [{ ...(archivedWorkThread as object), completionConfirmed: true } as never],
+            threads: [{ ...(archivedFolderThread as object), completionConfirmed: true } as never],
           })),
         }}
         onOpenThread={onOpenThread}
@@ -245,7 +263,7 @@ describe("ArchiveView", () => {
     const user = userEvent.setup();
     const archivedThreads = vi
       .fn()
-      .mockResolvedValueOnce({ threads: [archivedCodeThread], nextCursor: "cursor-1" })
+      .mockResolvedValueOnce({ threads: [archivedCheckoutThread], nextCursor: "cursor-1" })
       .mockResolvedValueOnce({
         threads: [
           {
@@ -258,8 +276,8 @@ describe("ArchiveView", () => {
       });
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
-        codeClient={{ archivedThreads }}
+        folderlessThreadClient={{ archivedThreads: vi.fn(async () => ({ threads: [] })) }}
+        checkoutThreadClient={{ archivedThreads }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -274,15 +292,15 @@ describe("ArchiveView", () => {
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 
-  it("pages archived Chat threads from the host's archive read, the next page by its cursor", async () => {
+  it("pages archived text threads from the host's archive read, the next page by its cursor", async () => {
     const user = userEvent.setup();
     const archivedThreads = vi
       .fn()
-      .mockResolvedValueOnce({ threads: [archivedChatThread()], nextCursor: "chat-cursor-1" })
+      .mockResolvedValueOnce({ threads: [archivedFolderlessThread()], nextCursor: "chat-cursor-1" })
       .mockResolvedValueOnce({
         threads: [
           {
-            ...archivedChatThread(),
+            ...archivedFolderlessThread(),
             id: "20000000-0000-4000-8000-000000000002",
             title: "Older conversation",
             updatedAt: "2026-07-01T10:00:00.000Z",
@@ -291,7 +309,7 @@ describe("ArchiveView", () => {
       });
     render(
       <ArchiveView
-        chatClient={{ archivedThreads }}
+        folderlessThreadClient={{ archivedThreads }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -309,9 +327,15 @@ describe("ArchiveView", () => {
   it("keeps available threads visible with one notice when archive reads fail", async () => {
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
-        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
-        workClient={{ archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))) }}
+        folderlessThreadClient={{
+          archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))),
+        }}
+        checkoutThreadClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedCheckoutThread] })),
+        }}
+        folderArchiveClient={{
+          archivedThreads: vi.fn(async () => Promise.reject(new Error("no route"))),
+        }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -322,17 +346,19 @@ describe("ArchiveView", () => {
   });
 
   it("waits for the first visible Code row through several pages the window cannot browse", async () => {
-    const visible = Promise.withResolvers<{ threads: ReadonlyArray<typeof archivedCodeThread> }>();
+    const visible = Promise.withResolvers<{
+      threads: ReadonlyArray<typeof archivedCheckoutThread>;
+    }>();
     const code = vi
       .fn()
       .mockResolvedValueOnce({ threads: [], nextCursor: "hidden-1" })
       .mockResolvedValueOnce({ threads: [], nextCursor: "hidden-2" })
       .mockReturnValueOnce(visible.promise);
-    const work = vi.fn().mockResolvedValue({ threads: [archivedWorkThread], nextCursor: "work" });
+    const work = vi.fn().mockResolvedValue({ threads: [archivedFolderThread], nextCursor: "work" });
     render(
       <ArchiveView
-        codeClient={{ archivedThreads: code }}
-        workClient={{ archivedThreads: work }}
+        checkoutThreadClient={{ archivedThreads: code }}
+        folderArchiveClient={{ archivedThreads: work }}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -343,7 +369,7 @@ describe("ArchiveView", () => {
     expect(screen.getByRole("status", { name: "Loading archive" })).toBeVisible();
     expect(screen.queryByText("Archived brief")).not.toBeInTheDocument();
     expect(work).toHaveBeenCalledTimes(1);
-    await act(async () => visible.resolve({ threads: [archivedCodeThread] }));
+    await act(async () => visible.resolve({ threads: [archivedCheckoutThread] }));
     expect(
       within(screen.getByRole("list"))
         .getAllByRole("button")
@@ -363,8 +389,8 @@ describe("ArchiveView", () => {
       .mockResolvedValue({ threads: [] });
     render(
       <ArchiveView
-        codeClient={{ archivedThreads: code }}
-        workClient={{ archivedThreads: async () => ({ threads: [archivedWorkThread] }) }}
+        checkoutThreadClient={{ archivedThreads: code }}
+        folderArchiveClient={{ archivedThreads: async () => ({ threads: [archivedFolderThread] }) }}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -399,9 +425,9 @@ describe("ArchiveView", () => {
     const work = vi.fn().mockResolvedValue({ threads: [changed("Unpinned work", 4, 12)] });
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: chat }}
-        codeClient={{ archivedThreads: code }}
-        workClient={{ archivedThreads: work }}
+        folderlessThreadClient={{ archivedThreads: chat }}
+        checkoutThreadClient={{ archivedThreads: code }}
+        folderArchiveClient={{ archivedThreads: work }}
         onOpenThread={vi.fn()}
         projects={[]}
       />,
@@ -429,7 +455,7 @@ describe("ArchiveView", () => {
 
   it("holds back older threads of other modes until a mode's next page loads, so no later row lands above one already shown", async () => {
     const user = userEvent.setup();
-    const codeArchivedThreads = vi
+    const checkoutArchivedThreads = vi
       .fn()
       .mockResolvedValueOnce({
         threads: [
@@ -454,9 +480,13 @@ describe("ArchiveView", () => {
       });
     render(
       <ArchiveView
-        chatClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedChatThread()] })) }}
-        codeClient={{ archivedThreads: codeArchivedThreads }}
-        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
+        folderlessThreadClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedFolderlessThread()] })),
+        }}
+        checkoutThreadClient={{ archivedThreads: checkoutArchivedThreads }}
+        folderArchiveClient={{
+          archivedThreads: vi.fn(async () => ({ threads: [archivedFolderThread] })),
+        }}
         onOpenThread={vi.fn()}
         projects={[{ id: String(projectId), name: "Octant" }]}
       />,
@@ -478,7 +508,10 @@ describe("ArchiveView", () => {
       expect.stringContaining("Archived conversation"),
       expect.stringContaining("Archived brief"),
     ]);
-    expect(codeArchivedThreads).toHaveBeenLastCalledWith({ before: "code-cursor-1", limit: 50 });
+    expect(checkoutArchivedThreads).toHaveBeenLastCalledWith({
+      before: "code-cursor-1",
+      limit: 50,
+    });
     expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 });

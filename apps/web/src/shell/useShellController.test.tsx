@@ -1,14 +1,13 @@
 import {
   decodeCanvasId,
-  decodeChatThreadId,
-  decodeWorkThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeHostId,
   decodeProjectId,
   decodeSideChatSidecar,
   decodeWindowId,
   decodeWorkspaceTabId,
-  type CodeThreadId,
+  DEFAULT_SIDEBAR_ROW_LAYOUTS,
   type ShellBootstrap,
   type ShellCommand,
   type ShellCommandResult,
@@ -36,7 +35,7 @@ import {
   filesCloseScope,
   filesCloseTabScope,
   registerFilesCloseEntry,
-} from "../code/filesCloseGuard";
+} from "../checkout/filesCloseGuard";
 import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import { useShellController } from "./useShellController";
 import { SHELL_SETTINGS_WRITTEN } from "./shellSettingsNotifications";
@@ -66,7 +65,7 @@ function deferred<T>() {
   return { promise, reject, resolve };
 }
 
-function codeBootstrap(): ShellBootstrap {
+function checkoutThreadBootstrap(): ShellBootstrap {
   const bootstrap = initialBootstrap();
   return {
     ...bootstrap,
@@ -74,7 +73,7 @@ function codeBootstrap(): ShellBootstrap {
   };
 }
 
-function workBootstrap(): ShellBootstrap {
+function folderThreadBootstrap(): ShellBootstrap {
   const bootstrap = initialBootstrap();
   return {
     ...bootstrap,
@@ -82,7 +81,7 @@ function workBootstrap(): ShellBootstrap {
   };
 }
 
-function statefulClient(initial = codeBootstrap()) {
+function statefulClient(initial = checkoutThreadBootstrap()) {
   let state = initial;
   const bootstrap = vi.fn(async () => state);
   const execute = vi.fn(async (command: ShellCommand): Promise<ShellCommandResult> => {
@@ -165,9 +164,9 @@ function panes(layout: WorkspaceLayoutNode): Array<PaneNode> {
  * the production drag source; the workspace deduplicates by surface identity,
  * never by object or tab id.
  */
-function mintedCodeThreadSurface(threadId: CodeThreadId, title: string): WorkspaceTab {
+function mintedCheckoutThreadSurface(threadId: ThreadId, title: string): WorkspaceTab {
   return {
-    kind: "code-overview",
+    kind: "thread",
     id: decodeWorkspaceTabId(crypto.randomUUID()),
     mode: "code",
     threadId,
@@ -184,7 +183,7 @@ async function readyBoundCodeShell(
     }) => boolean;
   },
 ) {
-  const initial = codeBootstrap();
+  const initial = checkoutThreadBootstrap();
   const server = statefulClient({
     ...initial,
     workspace: {
@@ -200,7 +199,7 @@ async function readyBoundCodeShell(
       },
     },
   });
-  const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000895");
+  const threadId = decodeThreadId("00000000-0000-4000-8000-000000000895");
   const { result } = renderHook(() =>
     useShellController({
       client: server.client,
@@ -212,25 +211,82 @@ async function readyBoundCodeShell(
     }),
   );
   await waitFor(() => expect(result.current.status).toBe("ready"));
-  await act(async () => result.current.openCodeThread(threadId, "Browser QA"));
+  await act(async () => result.current.openThread("code", { id: threadId, title: "Browser QA" }));
   return { result, server, threadId };
 }
 
 describe("useShellController", () => {
+  it("does not mistake an equal id on another computer for a refused open", async () => {
+    const server = statefulClient();
+    const { result } = renderHook(() =>
+      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const target = {
+      id: decodeThreadId("00000000-0000-4000-8000-000000000824"),
+      title: "Thread",
+    };
+    await act(async () => {
+      expect(await result.current.openThread("work", target, decodeHostId("local"))).toBe(true);
+    });
+    server.execute.mockRejectedValueOnce({
+      category: "invalid",
+      message: "This computer is unavailable.",
+    });
+    await act(async () => {
+      expect(await result.current.openThread("work", target, decodeHostId("host-b"))).toBe(false);
+    });
+    expect(result.current.errorMessage).toBe("This computer is unavailable.");
+  });
+
+  it("opens a shared thread identity in its saved workspace and never forwards other record fields", async () => {
+    const server = statefulClient();
+    const { result } = renderHook(() =>
+      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const saved = {
+      id: decodeThreadId("00000000-0000-4000-8000-000000000823"),
+      title: "Same title",
+      modelId: "private-model",
+    };
+    for (const [mode, kind] of [
+      ["chat", "thread"],
+      ["work", "thread"],
+      ["code", "thread"],
+    ] as const) {
+      await act(async () => {
+        expect(await result.current.openThread(mode, saved)).toBe(true);
+      });
+      const workspace = result.current.workspace!;
+      expect(workspace.activeMode).toBe(mode);
+      const selected = panes(workspace.layouts[mode]).find(
+        (pane) => pane.paneId === workspace.activePaneIds[mode],
+      );
+      expect(selected?.surface).toEqual({
+        kind,
+        mode,
+        id: expect.any(String),
+        threadId: saved.id,
+        title: saved.title,
+      });
+    }
+  });
+
   it("switches to Chat and reuses the pane already showing a repeated thread selection", async () => {
     const server = statefulClient();
-    const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000898");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000898");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openChatThread(threadId, "Planning"));
-    await act(async () => result.current.openChatThread(threadId, "Planning"));
+    await act(async () => result.current.openThread("chat", { id: threadId, title: "Planning" }));
+    await act(async () => result.current.openThread("chat", { id: threadId, title: "Planning" }));
 
     expect(result.current.workspace?.activeMode).toBe("chat");
     const threadPanes = panes(result.current.workspace!.layouts.chat).filter(
-      (pane) => pane.surface.kind === "chat-thread" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(threadPanes).toHaveLength(1);
     expect(String(result.current.workspace!.activePaneIds.chat)).toBe(
@@ -243,8 +299,8 @@ describe("useShellController", () => {
     );
   });
 
-  it("reports failure when opening a Chat thread cannot be committed", async () => {
-    const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000897");
+  it("reports failure when opening a text thread cannot be committed", async () => {
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
     const client: ShellClient = {
       bootstrap: vi.fn(async () => initialBootstrap()),
       execute: vi.fn(async () => {
@@ -258,7 +314,7 @@ describe("useShellController", () => {
 
     let opened!: boolean;
     await act(async () => {
-      opened = await result.current.openChatThread(threadId, "Planning");
+      opened = await result.current.openThread("chat", { id: threadId, title: "Planning" });
     });
 
     expect(opened).toBe(false);
@@ -282,13 +338,15 @@ describe("useShellController", () => {
         },
       },
     });
-    const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000897");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openChatThread(threadId, "Unfiled notes"));
+    await act(async () =>
+      result.current.openThread("chat", { id: threadId, title: "Unfiled notes" }),
+    );
 
     expect(server.execute).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -296,14 +354,14 @@ describe("useShellController", () => {
         operation: expect.objectContaining({
           kind: "switch-project-surface",
           mode: "chat",
-          surface: expect.objectContaining({ kind: "chat-thread", threadId }),
+          surface: expect.objectContaining({ kind: "thread", threadId }),
         }),
       }),
     );
 
-    const projectThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000898");
+    const projectThreadId = decodeThreadId("00000000-0000-4000-8000-000000000898");
     await act(async () =>
-      result.current.openChatThread(projectThreadId, "Project notes", projectId),
+      result.current.openThread("chat", { id: projectThreadId, title: "Project notes", projectId }),
     );
     expect(server.execute).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -311,13 +369,13 @@ describe("useShellController", () => {
         operation: expect.objectContaining({
           kind: "switch-project-surface",
           mode: "chat",
-          surface: expect.objectContaining({ kind: "chat-thread", threadId: projectThreadId }),
+          surface: expect.objectContaining({ kind: "thread", threadId: projectThreadId }),
         }),
       }),
     );
   });
 
-  it("opens a Chat draft without a Project when the active Chat context has one", async () => {
+  it("opens a folderless draft without a Project when the active Chat context has one", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const initial = initialBootstrap();
     const server = statefulClient({
@@ -370,7 +428,7 @@ describe("useShellController", () => {
   it("starts a task in another Project by moving the window there, not by refusing", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000896");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000897");
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const bootstrap: ShellBootstrap = {
       ...initial,
       workspace: {
@@ -438,7 +496,7 @@ describe("useShellController", () => {
   it("switches a bound window to another Project instead of offering a new window", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const bootstrap: ShellBootstrap = {
       ...initial,
       workspace: {
@@ -511,9 +569,11 @@ describe("useShellController", () => {
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000895");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000895");
 
-    await act(async () => result.current.openCodeThread(threadId, "Release notes"));
+    await act(async () =>
+      result.current.openThread("code", { id: threadId, title: "Release notes" }),
+    );
     const threadPane = firstPane(result.current.workspace!.layouts.code);
     await act(async () => result.current.openSurface("side-chat"));
 
@@ -551,7 +611,7 @@ describe("useShellController", () => {
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000895");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000895");
     const sidecar = decodeSideChatSidecar({
       sourceThreadId: String(threadId),
       sourceMode: "code",
@@ -560,7 +620,9 @@ describe("useShellController", () => {
       createdAt: "2026-08-14T10:00:00.000Z",
     });
 
-    await act(async () => result.current.openCodeThread(threadId, "Release notes"));
+    await act(async () =>
+      result.current.openThread("code", { id: threadId, title: "Release notes" }),
+    );
     await act(async () => result.current.openSurface("side-chat"));
     const opened = panes(result.current.workspace!.layouts.code).filter(
       (pane) => pane.surface.kind === "side-chat",
@@ -581,7 +643,7 @@ describe("useShellController", () => {
   });
 
   it("opens the Side Chat surface a host-resolved sidecar names", async () => {
-    const server = statefulClient(workBootstrap());
+    const server = statefulClient(folderThreadBootstrap());
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
@@ -612,7 +674,7 @@ describe("useShellController", () => {
     // With one surface per pane, a second classified local server takes over
     // the Browser pane rather than opening beside the first; only the same
     // context reopened reuses the committed surface.
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const server = statefulClient({
       ...initial,
       workspace: {
@@ -632,10 +694,10 @@ describe("useShellController", () => {
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
     await act(async () =>
-      result.current.openCodeThread(
-        decodeCodeThreadId("00000000-0000-4000-8000-000000000895"),
-        "Local servers owner",
-      ),
+      result.current.openThread("code", {
+        id: decodeThreadId("00000000-0000-4000-8000-000000000895"),
+        title: "Local servers owner",
+      }),
     );
 
     const first = "60000000-0000-4000-8000-000000000001" as never;
@@ -667,7 +729,7 @@ describe("useShellController", () => {
     // A rejected workspace mutation is recovered rather than thrown, so the
     // caller that minted the context has only this answer to go on: reporting
     // success here would strand the context with no pane to close it.
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const server = statefulClient({
       ...initial,
       workspace: {
@@ -687,10 +749,10 @@ describe("useShellController", () => {
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
     await act(async () =>
-      result.current.openCodeThread(
-        decodeCodeThreadId("00000000-0000-4000-8000-000000000895"),
-        "Local servers owner",
-      ),
+      result.current.openThread("code", {
+        id: decodeThreadId("00000000-0000-4000-8000-000000000895"),
+        title: "Local servers owner",
+      }),
     );
 
     server.execute.mockImplementationOnce(async () => {
@@ -714,7 +776,7 @@ describe("useShellController", () => {
   });
 
   it("activates the existing Browser pane instead of creating duplicates", async () => {
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const server = statefulClient({
       ...initial,
       workspace: {
@@ -729,13 +791,13 @@ describe("useShellController", () => {
         },
       },
     });
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000895");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000895");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(threadId, "Browser QA"));
+    await act(async () => result.current.openThread("code", { id: threadId, title: "Browser QA" }));
     await act(async () => result.current.openSurface("browser"));
     await act(async () => result.current.openSurface("browser"));
 
@@ -880,11 +942,9 @@ describe("useShellController", () => {
     await act(async () =>
       result.current.revealBrowserActivity({ paneId, threadId: String(threadId), sessionIds }),
     );
-    await act(async () => result.current.openCodeThread(threadId, "Browser QA"));
+    await act(async () => result.current.openThread("code", { id: threadId, title: "Browser QA" }));
     expect(
-      panes(result.current.workspace!.layouts.code).some(
-        (pane) => pane.surface.kind === "code-overview",
-      ),
+      panes(result.current.workspace!.layouts.code).some((pane) => pane.surface.kind === "thread"),
     ).toBe(true);
 
     const executeCalls = server.execute.mock.calls.length;
@@ -911,7 +971,7 @@ describe("useShellController", () => {
         sessionIds: ["30000000-0000-4000-8000-000000000001"],
       }),
     );
-    await act(async () => result.current.openCodeThread(threadId, "Browser QA"));
+    await act(async () => result.current.openThread("code", { id: threadId, title: "Browser QA" }));
     await act(async () =>
       result.current.revealBrowserActivity({
         paneId,
@@ -973,9 +1033,7 @@ describe("useShellController", () => {
     );
 
     const shown = panes(result.current.workspace!.layouts.code).map((pane) => pane.surface);
-    expect(shown.filter((surface) => surface.kind === "code-overview")).toMatchObject([
-      { threadId },
-    ]);
+    expect(shown.filter((surface) => surface.kind === "thread")).toMatchObject([{ threadId }]);
     expect(shown.filter((surface) => surface.kind === "agent-run")).toMatchObject([
       { title: "Read the changelog", parentThreadId },
     ]);
@@ -983,15 +1041,15 @@ describe("useShellController", () => {
 
   it("leaves a second thread's pane alone when the first thread's Browser appears", async () => {
     const { result, threadId } = await readyBoundCodeShell();
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000896");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000896");
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(secondThreadId, "Second")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
     const firstPaneId = panes(result.current.workspace!.layouts.code).find(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     )?.paneId;
     const secondPaneId = panes(result.current.workspace!.layouts.code).find(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === secondThreadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === secondThreadId,
     )?.paneId;
     if (firstPaneId === undefined || secondPaneId === undefined) {
       throw new Error("expected both thread panes");
@@ -1014,14 +1072,14 @@ describe("useShellController", () => {
     ).toBe(true);
     expect(
       layoutPanes.some(
-        (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === secondThreadId,
+        (pane) => pane.surface.kind === "thread" && pane.surface.threadId === secondThreadId,
       ),
     ).toBe(true);
   });
 
   it("still surfaces the second thread after the first thread's session was announced", async () => {
     const { result, threadId } = await readyBoundCodeShell();
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000896");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000896");
     const firstPaneId = firstPane(result.current.workspace!.layouts.code).paneId;
 
     await act(async () =>
@@ -1031,7 +1089,9 @@ describe("useShellController", () => {
         sessionIds: ["30000000-0000-4000-8000-000000000001"],
       }),
     );
-    await act(async () => result.current.openCodeThread(secondThreadId, "Second"));
+    await act(async () =>
+      result.current.openThread("code", { id: secondThreadId, title: "Second" }),
+    );
     const secondPaneId = firstPane(result.current.workspace!.layouts.code).paneId;
     await act(async () =>
       result.current.revealBrowserActivity({
@@ -1068,8 +1128,8 @@ describe("useShellController", () => {
     expect(server.execute.mock.calls.length).toBe(executeCalls);
   });
 
-  it("opens the Work thread Browser surface for a first session", async () => {
-    const bootstrap = workBootstrap();
+  it("opens the folder thread Browser surface for a first session", async () => {
+    const bootstrap = folderThreadBootstrap();
     const server = statefulClient({
       ...bootstrap,
       workspace: {
@@ -1084,12 +1144,12 @@ describe("useShellController", () => {
         },
       },
     });
-    const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000894");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000894");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
-    await act(async () => result.current.openWorkThread(threadId, "Research"));
+    await act(async () => result.current.openThread("work", { id: threadId, title: "Research" }));
     const paneId = firstPane(result.current.workspace!.layouts.work).paneId;
 
     await act(async () =>
@@ -1145,7 +1205,7 @@ describe("useShellController", () => {
   });
 
   it("gives split Terminals unique titles without changing their thread", async () => {
-    const initial = codeBootstrap();
+    const initial = checkoutThreadBootstrap();
     const server = statefulClient({
       ...initial,
       workspace: {
@@ -1160,13 +1220,15 @@ describe("useShellController", () => {
         },
       },
     });
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000895");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000895");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(threadId, "Terminal QA"));
+    await act(async () =>
+      result.current.openThread("code", { id: threadId, title: "Terminal QA" }),
+    );
     const sourcePane = firstPane(result.current.workspace!.layouts.code);
     await act(async () => result.current.openSurfaceInSplit("terminal", sourcePane.paneId));
     await act(async () => result.current.openSurfaceInSplit("terminal", sourcePane.paneId));
@@ -1248,7 +1310,7 @@ describe("useShellController", () => {
   it("offers a real Project window when a thread selection crosses workspace authority", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const base = codeBootstrap();
+    const base = checkoutThreadBootstrap();
     const bootstrap: ShellBootstrap = {
       ...base,
       workspace: {
@@ -1285,12 +1347,11 @@ describe("useShellController", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () =>
-      result.current.openCodeThread(
-        decodeCodeThreadId("00000000-0000-4000-8000-000000000897"),
-        "Terminal QA",
-        undefined,
-        nextProjectId,
-      ),
+      result.current.openThread("code", {
+        id: decodeThreadId("00000000-0000-4000-8000-000000000897"),
+        title: "Terminal QA",
+        projectId: nextProjectId,
+      }),
     );
 
     await waitFor(() =>
@@ -1313,7 +1374,7 @@ describe("useShellController", () => {
 
   it("reports a refused draft binding and offers its Project in another window", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000897");
-    const bootstrap = codeBootstrap();
+    const bootstrap = checkoutThreadBootstrap();
     const client: ShellClient = {
       bootstrap: vi.fn(async () => bootstrap),
       execute: vi.fn(async () => {
@@ -1366,9 +1427,9 @@ describe("useShellController", () => {
 
   it("gives a new task the whole window when it is started from a split", async () => {
     const { result } = await readyBoundCodeShell();
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000894");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000894");
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(secondThreadId, "Second")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
     expect(panes(result.current.workspace!.layouts.code)).toHaveLength(2);
 
@@ -1382,7 +1443,7 @@ describe("useShellController", () => {
 
   it("rebinds the draft's pane when the thread minted from it opens", async () => {
     const server = statefulClient();
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000893");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000893");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
@@ -1392,63 +1453,79 @@ describe("useShellController", () => {
     const draftPane = firstPane(result.current.workspace!.layouts.code);
     expect(draftPane.surface.kind).toBe("draft-thread");
 
-    await act(async () => result.current.openCodeThread(threadId, "Minted thread"));
+    await act(async () =>
+      result.current.openThread("code", { id: threadId, title: "Minted thread" }),
+    );
 
     const allPanes = panes(result.current.workspace!.layouts.code);
     expect(allPanes).toHaveLength(1);
     expect(String(allPanes[0]!.paneId)).toBe(String(draftPane.paneId));
-    expect(allPanes[0]!.surface).toMatchObject({ kind: "code-overview", threadId });
+    expect(allPanes[0]!.surface).toMatchObject({ kind: "thread", threadId });
     expect(allPanes.filter((pane) => pane.surface.kind === "draft-thread")).toEqual([]);
   });
 
-  it("opens one durable preview pane per opaque target and reuses it on repeat selection", async () => {
-    const projectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const base = workBootstrap();
-    const workContext = base.workspace.contextByMode.work;
-    const bootstrap: ShellBootstrap = {
-      ...base,
-      workspace: {
-        ...base.workspace,
-        contextByMode: {
-          ...base.workspace.contextByMode,
-          work: { ...workContext, projectId, boundRoot: "/home/folder" },
+  it.each(["work", "code"] as const)(
+    "preserves the binding when reopening a preview through %s",
+    async (mode) => {
+      const projectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
+      const base = mode === "code" ? checkoutThreadBootstrap() : folderThreadBootstrap();
+      const checkoutThreadId =
+        mode === "code" ? decodeThreadId("00000000-0000-4000-8000-000000000895") : undefined;
+      const context = base.workspace.contextByMode[mode];
+      const bootstrap: ShellBootstrap = {
+        ...base,
+        workspace: {
+          ...base.workspace,
+          contextByMode: {
+            ...base.workspace.contextByMode,
+            [mode]: { ...context, projectId, boundRoot: "/home/folder" },
+          },
         },
-      },
-    };
-    const server = statefulClient(bootstrap);
-    const targetId = decodePreviewTargetId("11111111-2222-4333-8444-555555555555");
-    const { result } = renderHook(() =>
-      useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
-    );
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+      };
+      const server = statefulClient(bootstrap);
+      const targetId = decodePreviewTargetId("11111111-2222-4333-8444-555555555555");
+      const { result } = renderHook(() =>
+        useShellController({
+          client: server.client,
+          serverUrl: "http://127.0.0.1:13773",
+          windowId,
+        }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    const previewInput = {
-      mode: "work" as const,
-      title: "report.pdf",
-      targetId,
-      projectId,
-      hostId: decodePreviewHostId("22222222-3333-4444-8555-666666666666"),
-      targetKind: "file" as const,
-      opaqueRef: decodePreviewOpaqueRef("opaque-token"),
-      displayName: "report.pdf",
-    };
-    await act(async () => result.current.openPreview(previewInput));
-    await act(async () => result.current.openPreview(previewInput));
+      const previewInput = {
+        mode,
+        ...(checkoutThreadId === undefined ? {} : { checkoutThreadId }),
+        title: "report.pdf",
+        targetId,
+        projectId,
+        hostId: decodePreviewHostId("22222222-3333-4444-8555-666666666666"),
+        targetKind: "file" as const,
+        opaqueRef: decodePreviewOpaqueRef("opaque-token"),
+        displayName: "report.pdf",
+      };
+      await act(async () => result.current.openPreview(previewInput));
+      await act(async () => result.current.openPreview(previewInput));
 
-    expect(result.current.workspace?.activeMode).toBe("work");
-    const previewPanes = panes(result.current.workspace!.layouts.work).filter(
-      (pane) => pane.surface.kind === "preview" && pane.surface.targetId === targetId,
-    );
-    expect(previewPanes).toHaveLength(1);
-    expect(String(result.current.workspace!.activePaneIds.work)).toBe(
-      String(previewPanes[0]!.paneId),
-    );
-    expect(server.client.execute).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        operation: expect.objectContaining({ kind: "open-surface", mode: "work" }),
-      }),
-    );
-  });
+      expect(result.current.workspace?.activeMode).toBe(mode);
+      const previewPanes = panes(result.current.workspace!.layouts[mode]).filter(
+        (pane) => pane.surface.kind === "preview" && pane.surface.targetId === targetId,
+      );
+      expect(previewPanes).toHaveLength(1);
+      const surface = previewPanes[0]!.surface;
+      if (checkoutThreadId === undefined) expect(surface).not.toHaveProperty("checkoutThreadId");
+      else expect(surface).toMatchObject({ checkoutThreadId });
+      expect(surface).not.toHaveProperty("boundCodeThreadId");
+      expect(String(result.current.workspace!.activePaneIds[mode])).toBe(
+        String(previewPanes[0]!.paneId),
+      );
+      expect(server.client.execute).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          operation: expect.objectContaining({ kind: "open-surface", mode }),
+        }),
+      );
+    },
+  );
 
   it("opens one durable canvas pane per canvasId and reuses it on repeat selection", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
@@ -1569,7 +1646,7 @@ describe("useShellController", () => {
   it("keeps a canvas visible by splitting before the next thread opens", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
     const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
-    const threadId = decodeChatThreadId("00000000-0000-4000-8000-000000000898");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000898");
     const bootstrap: ShellBootstrap = {
       ...initialBootstrap(),
       workspace: {
@@ -1603,7 +1680,7 @@ describe("useShellController", () => {
     await act(async () => result.current.splitPane(canvasPane.paneId, "vertical"));
     // The new pane is now the active one, so the next open lands there and the
     // canvas keeps its view instead of being replaced.
-    await act(async () => result.current.openChatThread(threadId, "Planning"));
+    await act(async () => result.current.openThread("chat", { id: threadId, title: "Planning" }));
 
     const layout = result.current.workspace!.layouts.chat;
     expect(layout.kind).toBe("split");
@@ -1613,17 +1690,15 @@ describe("useShellController", () => {
       allPanes.some((pane) => pane.surface.kind === "canvas" && pane.surface.canvasId === canvasId),
     ).toBe(true);
     expect(
-      allPanes.some(
-        (pane) => pane.surface.kind === "chat-thread" && pane.surface.threadId === threadId,
-      ),
+      allPanes.some((pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId),
     ).toBe(true);
   });
 
   it("denies a cross-Project canvas drop without journaling an operation", async () => {
-    const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
+    const folderProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
+    const checkoutProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
     const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
-    const base = workBootstrap();
+    const base = folderThreadBootstrap();
     const workLayout = base.workspace.layouts.work;
     const codeLayout = base.workspace.layouts.code;
     if (workLayout.kind !== "pane" || codeLayout.kind !== "pane") {
@@ -1635,7 +1710,7 @@ describe("useShellController", () => {
       mode: "work" as const,
       title: "Quarterly summary",
       canvasId,
-      projectId: workProjectId,
+      projectId: folderProjectId,
     };
     const bootstrap: ShellBootstrap = {
       ...base,
@@ -1645,12 +1720,12 @@ describe("useShellController", () => {
           ...base.workspace.contextByMode,
           work: {
             ...base.workspace.contextByMode.work,
-            projectId: workProjectId,
+            projectId: folderProjectId,
             boundRoot: "/home/folder",
           },
           code: {
             ...base.workspace.contextByMode.code,
-            projectId: codeProjectId,
+            projectId: checkoutProjectId,
             boundRoot: "/repo",
           },
         },
@@ -1679,9 +1754,9 @@ describe("useShellController", () => {
   });
 
   it("denies a cross-Project preview drop without journaling an operation", async () => {
-    const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const codeProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
-    const base = workBootstrap();
+    const folderProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
+    const checkoutProjectId = decodeProjectId("00000000-0000-4000-8000-000000000900");
+    const base = folderThreadBootstrap();
     const workLayout = base.workspace.layouts.work;
     const codeLayout = base.workspace.layouts.code;
     if (workLayout.kind !== "pane" || codeLayout.kind !== "pane") {
@@ -1693,7 +1768,7 @@ describe("useShellController", () => {
       mode: "work" as const,
       title: "report.pdf",
       targetId: decodePreviewTargetId("11111111-2222-4333-8444-555555555555"),
-      projectId: workProjectId,
+      projectId: folderProjectId,
       hostId: decodePreviewHostId("22222222-3333-4444-8555-666666666666"),
       targetKind: "file" as const,
       opaqueRef: decodePreviewOpaqueRef("opaque-token"),
@@ -1707,12 +1782,12 @@ describe("useShellController", () => {
           ...base.workspace.contextByMode,
           work: {
             ...base.workspace.contextByMode.work,
-            projectId: workProjectId,
+            projectId: folderProjectId,
             boundRoot: "/home/folder",
           },
           code: {
             ...base.workspace.contextByMode.code,
-            projectId: codeProjectId,
+            projectId: checkoutProjectId,
             boundRoot: "/repo",
           },
         },
@@ -1744,18 +1819,22 @@ describe("useShellController", () => {
 
   it("switches to Code and reuses one overview pane per thread", async () => {
     const server = statefulClient();
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000897");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(threadId, "Controller foundation"));
-    await act(async () => result.current.openCodeThread(threadId, "Controller foundation"));
+    await act(async () =>
+      result.current.openThread("code", { id: threadId, title: "Controller foundation" }),
+    );
+    await act(async () =>
+      result.current.openThread("code", { id: threadId, title: "Controller foundation" }),
+    );
 
     expect(result.current.workspace?.activeMode).toBe("code");
     const overviewPanes = panes(result.current.workspace!.layouts.code).filter(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(overviewPanes).toHaveLength(1);
     expect(String(result.current.workspace!.activePaneIds.code)).toBe(
@@ -1768,26 +1847,34 @@ describe("useShellController", () => {
     );
   });
 
-  it("treats a Code thread as one surface regardless of reporting host", async () => {
-    // A Code thread is the same conversation whichever host reports it, so a
+  it("treats a checkout thread as one surface regardless of reporting host", async () => {
+    // A checkout thread is the same conversation whichever host reports it, so a
     // second selection carrying a different host activates the visible pane
     // instead of minting a second view of the same thread.
     const server = statefulClient();
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000899");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000899");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () =>
-      result.current.openCodeThread(threadId, "Duplicate title", decodeHostId("local")),
+      result.current.openThread(
+        "code",
+        { id: threadId, title: "Duplicate title" },
+        decodeHostId("local"),
+      ),
     );
     await act(async () =>
-      result.current.openCodeThread(threadId, "Duplicate title", decodeHostId("host-b")),
+      result.current.openThread(
+        "code",
+        { id: threadId, title: "Duplicate title" },
+        decodeHostId("host-b"),
+      ),
     );
 
     const overviewPanes = panes(result.current.workspace!.layouts.code).filter(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(overviewPanes).toHaveLength(1);
     // Activation keeps the committed surface, so the first host binding stays.
@@ -1797,7 +1884,7 @@ describe("useShellController", () => {
 
   it("preserves a Project-bound context when opening Code returns a cross-context offer", async () => {
     const projectId = decodeProjectId("00000000-0000-4000-8000-000000000894");
-    const base = codeBootstrap();
+    const base = checkoutThreadBootstrap();
     const bootstrap: ShellBootstrap = {
       ...base,
       workspace: {
@@ -1827,9 +1914,9 @@ describe("useShellController", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () =>
-      result.current.openCodeThread(
-        decodeCodeThreadId("00000000-0000-4000-8000-000000000895"),
-        "Other Project Code",
+      result.current.openThread(
+        "code",
+        { id: decodeThreadId("00000000-0000-4000-8000-000000000895"), title: "Other Project Code" },
         decodeHostId("local"),
       ),
     );
@@ -1841,26 +1928,29 @@ describe("useShellController", () => {
     });
     expect(
       panes(result.current.workspace!.layouts.code).some(
-        (pane) =>
-          pane.surface.kind === "code-overview" && pane.surface.title === "Other Project Code",
+        (pane) => pane.surface.kind === "thread" && pane.surface.title === "Other Project Code",
       ),
     ).toBe(false);
   });
 
   it("switches to Work and reuses one thread pane per thread", async () => {
     const server = statefulClient();
-    const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000896");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000896");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openWorkThread(threadId, "Draft brief"));
-    await act(async () => result.current.openWorkThread(threadId, "Draft brief"));
+    await act(async () =>
+      result.current.openThread("work", { id: threadId, title: "Draft brief" }),
+    );
+    await act(async () =>
+      result.current.openThread("work", { id: threadId, title: "Draft brief" }),
+    );
 
     expect(result.current.workspace?.activeMode).toBe("work");
     const threadPanes = panes(result.current.workspace!.layouts.work).filter(
-      (pane) => pane.surface.kind === "work-thread" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(threadPanes).toHaveLength(1);
     expect(String(result.current.workspace!.activePaneIds.work)).toBe(
@@ -1873,25 +1963,31 @@ describe("useShellController", () => {
     );
   });
 
-  it("replaces the pane when the same Work thread arrives from a different host", async () => {
-    // Work threads keep their host qualification: the hostless Project row is
+  it("replaces the pane when the same folder thread arrives from a different host", async () => {
+    // Folder threads keep their host qualification: the hostless Project row is
     // a different surface from the host-qualified one, so it opens fresh — in
     // the same pane, because open replaces — rather than activating the
     // host-qualified view.
-    const server = statefulClient(workBootstrap());
-    const threadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000894");
+    const server = statefulClient(folderThreadBootstrap());
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000894");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () =>
-      result.current.openWorkThread(threadId, "Remote host thread", decodeHostId("host-b")),
+      result.current.openThread(
+        "work",
+        { id: threadId, title: "Remote host thread" },
+        decodeHostId("host-b"),
+      ),
     );
-    await act(async () => result.current.openWorkThread(threadId, "Project thread"));
+    await act(async () =>
+      result.current.openThread("work", { id: threadId, title: "Project thread" }),
+    );
 
     const threadPanes = panes(result.current.workspace!.layouts.work).filter(
-      (pane) => pane.surface.kind === "work-thread" && pane.surface.threadId === threadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === threadId,
     );
     expect(threadPanes).toHaveLength(1);
     expect(threadPanes[0]!.surface).not.toHaveProperty("hostId");
@@ -1904,16 +2000,16 @@ describe("useShellController", () => {
     const first = renderHook(() => useShellController(options));
     await waitFor(() => expect(first.result.current.status).toBe("ready"));
     await act(async () =>
-      first.result.current.openChatThread(
-        decodeChatThreadId("00000000-0000-4000-8000-000000000901"),
-        "First kept",
-      ),
+      first.result.current.openThread("chat", {
+        id: decodeThreadId("00000000-0000-4000-8000-000000000901"),
+        title: "First kept",
+      }),
     );
     await act(async () =>
-      first.result.current.openChatThread(
-        decodeChatThreadId("00000000-0000-4000-8000-000000000902"),
-        "Second kept",
-      ),
+      first.result.current.openThread("chat", {
+        id: decodeThreadId("00000000-0000-4000-8000-000000000902"),
+        title: "Second kept",
+      }),
     );
     const titles = [...first.result.current.contentTabs.values()].flat().map((tab) => tab.title);
     const writes = server.execute.mock.calls.length;
@@ -1946,12 +2042,12 @@ describe("useShellController", () => {
       }),
     );
     const entries = result.current.contentTabs.get(pane.paneId)!;
-    expect(entries.map((entry) => entry.kind)).toEqual(["code-overview", "code-file"]);
+    expect(entries.map((entry) => entry.kind)).toEqual(["thread", "code-file"]);
     const file = entries.find((entry) => entry.kind === "code-file")!;
     await act(async () => result.current.closeContentTab(pane.paneId, file.id));
-    expect(firstPane(result.current.workspace!.layouts.code).surface.kind).toBe("code-overview");
+    expect(firstPane(result.current.workspace!.layouts.code).surface.kind).toBe("thread");
     expect(result.current.contentTabs.get(pane.paneId)?.map((entry) => entry.kind)).toEqual([
-      "code-overview",
+      "thread",
     ]);
   });
 
@@ -2105,7 +2201,7 @@ describe("useShellController", () => {
       }),
     );
     const entries = result.current.contentTabs.get(pane.paneId)!;
-    const overview = entries.find((entry) => entry.kind === "code-overview")!;
+    const overview = entries.find((entry) => entry.kind === "thread")!;
     await act(async () => result.current.activateContentTab(pane.paneId, overview.id));
     expect(firstPane(result.current.workspace!.layouts.code).surface.id).toBe(overview.id);
 
@@ -2133,7 +2229,7 @@ describe("useShellController", () => {
       });
       expect(firstPane(result.current.workspace!.layouts.code).surface.id).toBe(overview.id);
       expect(result.current.contentTabs.get(pane.paneId)?.map((entry) => entry.kind)).toEqual([
-        "code-overview",
+        "thread",
         "code-file",
       ]);
 
@@ -2169,7 +2265,7 @@ describe("useShellController", () => {
     );
     const overview = result.current.contentTabs
       .get(pane.paneId)!
-      .find((entry) => entry.kind === "code-overview")!;
+      .find((entry) => entry.kind === "thread")!;
     expect(firstPane(result.current.workspace!.layouts.code).surface.id).not.toBe(overview.id);
 
     let dirty = true;
@@ -2230,7 +2326,7 @@ describe("useShellController", () => {
     );
     const overview = result.current.contentTabs
       .get(pane.paneId)!
-      .find((entry) => entry.kind === "code-overview")!;
+      .find((entry) => entry.kind === "thread")!;
 
     let dirty = true;
     const save = vi.fn(async () => true);
@@ -2396,7 +2492,7 @@ describe("useShellController", () => {
     const filePane = panes(layout).find((candidate) => candidate.surface.kind === "code-file")!;
     const fileTab = filePane.surface;
     const overviewPaneId = panes(layout).find(
-      (candidate) => candidate.surface.kind === "code-overview",
+      (candidate) => candidate.surface.kind === "thread",
     )!.paneId;
     expect(String(overviewPaneId)).not.toBe(String(filePane.paneId));
 
@@ -2454,9 +2550,9 @@ describe("useShellController", () => {
     });
 
     expect(handedOver).toBe(true);
-    expect(firstPane(result.current.workspace!.layouts.code).surface.kind).toBe("code-overview");
+    expect(firstPane(result.current.workspace!.layouts.code).surface.kind).toBe("thread");
     expect(result.current.contentTabs.get(pane.paneId)?.map((entry) => entry.kind)).toEqual([
-      "code-overview",
+      "thread",
       "code-file",
     ]);
   });
@@ -2473,7 +2569,7 @@ describe("useShellController", () => {
       }),
     );
     const entries = result.current.contentTabs.get(pane.paneId)!;
-    const overview = entries.find((entry) => entry.kind === "code-overview")!;
+    const overview = entries.find((entry) => entry.kind === "thread")!;
     const file = entries.find((entry) => entry.kind === "code-file")!;
     // The remembered task tab leaves for a pane of its own; this pane's row
     // still names it.
@@ -2498,7 +2594,7 @@ describe("useShellController", () => {
 
   it("opens reviewed Code evidence through the authoritative workspace command path", async () => {
     const server = statefulClient();
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000897");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
@@ -2524,7 +2620,7 @@ describe("useShellController", () => {
 
   it("gives a second terminal its own pane and a title that tells it from the first", async () => {
     const server = statefulClient();
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000898");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000898");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
@@ -2653,7 +2749,7 @@ describe("useShellController", () => {
   it("lays two, three, or four tabs out in one pane in tab order", async () => {
     const chat = (index: number): WorkspaceTab =>
       ({
-        kind: "chat-thread",
+        kind: "thread",
         id: `00000000-0000-4000-8000-00000000097${String(index)}`,
         threadId: `00000000-0000-4000-8000-00000000098${String(index)}`,
         mode: "chat",
@@ -2703,7 +2799,7 @@ describe("useShellController", () => {
   it("moves the first picked tab into the pane the selection lands on", async () => {
     const chat = (index: number): WorkspaceTab =>
       ({
-        kind: "chat-thread",
+        kind: "thread",
         id: `00000000-0000-4000-8000-00000000099${String(index)}`,
         threadId: `00000000-0000-4000-8000-00000000096${String(index)}`,
         mode: "chat",
@@ -2740,22 +2836,22 @@ describe("useShellController", () => {
     await act(async () => result.current.setMode("chat"));
     const chatPane = firstPane(result.current.workspace!.layouts.chat);
     await act(async () => result.current.splitPane(chatPane.paneId, "horizontal"));
-    const chatLayout = result.current.workspace!.layouts.chat;
-    expect(chatLayout.kind).toBe("split");
-    await act(async () => result.current.updateSettings({ chatEnabled: false }));
+    const folderlessThreadLayout = result.current.workspace!.layouts.chat;
+    expect(folderlessThreadLayout.kind).toBe("split");
+    await act(async () => result.current.updateSettings({ textThreadsEnabled: false }));
 
-    expect(result.current.settings?.chatEnabled).toBe(false);
+    expect(result.current.settings?.textThreadsEnabled).toBe(false);
     expect(result.current.workspace?.activeMode).toBe("code");
-    expect(result.current.workspace?.layouts.chat).toEqual(chatLayout);
+    expect(result.current.workspace?.layouts.chat).toEqual(folderlessThreadLayout);
     expect(server.read().workspace.activeMode).toBe("code");
 
     await act(async () => result.current.setMode("chat"));
     expect(result.current.errorMessage).toBe("Text conversations are turned off in Settings.");
     expect(server.read().workspace.activeMode).toBe("code");
 
-    await act(async () => result.current.updateSettings({ chatEnabled: true }));
+    await act(async () => result.current.updateSettings({ textThreadsEnabled: true }));
     expect(result.current.workspace?.activeMode).toBe("code");
-    expect(result.current.workspace?.layouts.chat).toEqual(chatLayout);
+    expect(result.current.workspace?.layouts.chat).toEqual(folderlessThreadLayout);
     expect(storageWrite).not.toHaveBeenCalled();
     storageWrite.mockRestore();
   });
@@ -2820,17 +2916,17 @@ describe("useShellController", () => {
     );
     await waitFor(() => expect(first.result.current.workspace?.activeMode).toBe("chat"));
 
-    await act(async () => first.result.current.updateSettings({ chatEnabled: false }));
+    await act(async () => first.result.current.updateSettings({ textThreadsEnabled: false }));
     expect(client.execute).toHaveBeenNthCalledWith(1, {
       kind: "apply-workspace-operation",
       windowId,
       expectedVersion: 1,
       operation: { kind: "set-active-mode", mode: "code" },
     });
-    expect(first.result.current.settings?.chatEnabled).toBe(false);
+    expect(first.result.current.settings?.textThreadsEnabled).toBe(false);
     expect(first.result.current.workspace?.activeMode).toBe("code");
 
-    await act(async () => first.result.current.updateSettings({ chatEnabled: true }));
+    await act(async () => first.result.current.updateSettings({ textThreadsEnabled: true }));
     expect(first.result.current.workspace?.activeMode).toBe("code");
     first.unmount();
 
@@ -2838,7 +2934,7 @@ describe("useShellController", () => {
       useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(restarted.result.current.status).toBe("ready"));
-    expect(restarted.result.current.settings?.chatEnabled).toBe(true);
+    expect(restarted.result.current.settings?.textThreadsEnabled).toBe(true);
     expect(restarted.result.current.workspace?.activeMode).toBe("code");
     restarted.unmount();
   });
@@ -2956,6 +3052,43 @@ describe("useShellController", () => {
     expect(result.current.announcement).toMatch(/^Octant could not do that\./);
   });
 
+  it("hides a thread row fact on an older host, which refuses how the fact was drawn", async () => {
+    const server = statefulClient();
+    const carriesDisplay = (command: ShellCommand) =>
+      JSON.stringify(command).includes("hiddenDisplays");
+    const execute = vi.fn(async (command: ShellCommand) => {
+      if (carriesDisplay(command))
+        throw { category: "invalid", message: "Shell command is invalid." };
+      return server.client.execute(command);
+    });
+    const client: ShellClient = { bootstrap: server.bootstrap, execute };
+    const { result } = renderHook(() =>
+      useShellController({ client, serverUrl: "http://127.0.0.1:13773", windowId }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const { projects, activity } = DEFAULT_SIDEBAR_ROW_LAYOUTS;
+    const hidden = { ...activity, lines: { ...activity.lines, bottom: [] } };
+    const sidebarRowLayouts = {
+      projects,
+      activity: { ...hidden, hiddenDisplays: { environment: "icon-only" } },
+    } as const;
+    await act(async () =>
+      expect(await result.current.updateSettings({ sidebarRowLayouts })).toBe(true),
+    );
+    expect(result.current.settings?.sidebarRowLayouts).toEqual({ projects, activity: hidden });
+    expect(result.current.errorMessage).toBeUndefined();
+
+    // The host is known now: the next layout goes out once, without the display.
+    await act(async () => result.current.updateSettings({ sidebarRowLayouts, sidebarWidth: 320 }));
+    expect(execute.mock.calls.map(([command]) => carriesDisplay(command))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(result.current.settings?.sidebarWidth).toBe(320);
+  });
+
   it.each([
     ["invalid", "That workspace operation is invalid."],
     ["unsupported", "That workspace operation is unsupported."],
@@ -3005,7 +3138,7 @@ describe("useShellController", () => {
 
   it("splits, resizes, focuses, opens, closes, and resets panes", async () => {
     const server = statefulClient();
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000890");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000890");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
@@ -3036,9 +3169,11 @@ describe("useShellController", () => {
     expect(result.current.workspace?.focusedPaneId).toBeUndefined();
 
     // The thread lands in the active pane — the new one the split created.
-    await act(async () => result.current.openCodeThread(threadId, "Gesture thread"));
+    await act(async () =>
+      result.current.openThread("code", { id: threadId, title: "Gesture thread" }),
+    );
     layout = result.current.workspace!.layouts.code;
-    const threadPane = panes(layout).find((pane) => pane.surface.kind === "code-overview");
+    const threadPane = panes(layout).find((pane) => pane.surface.kind === "thread");
     expect(String(threadPane?.paneId)).toBe(String(right!.paneId));
 
     // Clicking the welcome pane is not an activation worth journaling.
@@ -3073,17 +3208,19 @@ describe("useShellController", () => {
 
   it("makes a clicked pane the one the window is about without journaling no-ops", async () => {
     const server = statefulClient();
-    const firstThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000891");
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000892");
+    const firstThreadId = decodeThreadId("00000000-0000-4000-8000-000000000891");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000892");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(firstThreadId, "First"));
+    await act(async () => result.current.openThread("code", { id: firstThreadId, title: "First" }));
     const firstThreadPane = firstPane(result.current.workspace!.layouts.code);
     await act(async () => result.current.splitPane(firstThreadPane.paneId, "horizontal"));
-    await act(async () => result.current.openCodeThread(secondThreadId, "Second"));
+    await act(async () =>
+      result.current.openThread("code", { id: secondThreadId, title: "Second" }),
+    );
     expect(String(result.current.workspace!.activePaneIds.code)).not.toBe(
       String(firstThreadPane.paneId),
     );
@@ -3109,17 +3246,19 @@ describe("useShellController", () => {
     // pane, so focusing a pane must re-target it in the same committed write —
     // one source of truth, not a renderer-side shadow of it.
     const server = statefulClient();
-    const firstThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000891");
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000892");
+    const firstThreadId = decodeThreadId("00000000-0000-4000-8000-000000000891");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000892");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(firstThreadId, "First"));
+    await act(async () => result.current.openThread("code", { id: firstThreadId, title: "First" }));
     const firstThreadPane = firstPane(result.current.workspace!.layouts.code);
     await act(async () => result.current.splitPane(firstThreadPane.paneId, "horizontal"));
-    await act(async () => result.current.openCodeThread(secondThreadId, "Second"));
+    await act(async () =>
+      result.current.openThread("code", { id: secondThreadId, title: "Second" }),
+    );
 
     await act(async () => result.current.focusPane(firstThreadPane.paneId));
 
@@ -3175,19 +3314,19 @@ describe("useShellController", () => {
 
   it("translates an edge drop into one atomic split and a center drop into a replace", async () => {
     const server = statefulClient();
-    const firstThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000891");
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000892");
-    const thirdThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000893");
+    const firstThreadId = decodeThreadId("00000000-0000-4000-8000-000000000891");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000892");
+    const thirdThreadId = decodeThreadId("00000000-0000-4000-8000-000000000893");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(firstThreadId, "First"));
+    await act(async () => result.current.openThread("code", { id: firstThreadId, title: "First" }));
     const targetPane = firstPane(result.current.workspace!.layouts.code);
 
     await act(async () =>
-      result.current.dropSurface(mintedCodeThreadSurface(secondThreadId, "Second"), {
+      result.current.dropSurface(mintedCheckoutThreadSurface(secondThreadId, "Second"), {
         kind: "edge",
         targetPaneId: targetPane.paneId,
         edge: "top",
@@ -3213,7 +3352,7 @@ describe("useShellController", () => {
     });
 
     await act(async () =>
-      result.current.dropSurface(mintedCodeThreadSurface(thirdThreadId, "Third"), {
+      result.current.dropSurface(mintedCheckoutThreadSurface(thirdThreadId, "Third"), {
         kind: "center",
         targetPaneId: targetPane.paneId,
       }),
@@ -3230,31 +3369,33 @@ describe("useShellController", () => {
     const replaced = panes(result.current.workspace!.layouts.code).find(
       (pane) => String(pane.paneId) === String(targetPane.paneId),
     );
-    expect(replaced?.surface).toMatchObject({ kind: "code-overview", threadId: thirdThreadId });
+    expect(replaced?.surface).toMatchObject({ kind: "thread", threadId: thirdThreadId });
   });
 
   it("moves an already-visible surface instead of duplicating it on a center drop", async () => {
     const server = statefulClient();
-    const firstThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000891");
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000892");
+    const firstThreadId = decodeThreadId("00000000-0000-4000-8000-000000000891");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000892");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(firstThreadId, "First"));
+    await act(async () => result.current.openThread("code", { id: firstThreadId, title: "First" }));
     const sourcePane = firstPane(result.current.workspace!.layouts.code);
     await act(async () => result.current.splitPane(sourcePane.paneId, "horizontal"));
-    await act(async () => result.current.openCodeThread(secondThreadId, "Second"));
+    await act(async () =>
+      result.current.openThread("code", { id: secondThreadId, title: "Second" }),
+    );
     const targetPane = panes(result.current.workspace!.layouts.code).find(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === secondThreadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === secondThreadId,
     );
     expect(targetPane).toBeDefined();
 
     // The sidebar drag mints a fresh surface object; the workspace recognizes
     // the thread as already visible and moves its pane instead of duplicating.
     await act(async () =>
-      result.current.dropSurface(mintedCodeThreadSurface(firstThreadId, "First"), {
+      result.current.dropSurface(mintedCheckoutThreadSurface(firstThreadId, "First"), {
         kind: "center",
         targetPaneId: targetPane!.paneId,
       }),
@@ -3264,7 +3405,7 @@ describe("useShellController", () => {
     expect(layout.kind).toBe("pane");
     const survivor = firstPane(layout);
     expect(String(survivor.paneId)).toBe(String(targetPane!.paneId));
-    expect(survivor.surface).toMatchObject({ kind: "code-overview", threadId: firstThreadId });
+    expect(survivor.surface).toMatchObject({ kind: "thread", threadId: firstThreadId });
     // The committed surface object survives the move, so per-surface state
     // keyed on its id does too.
     expect(String(survivor.surface.id)).toBe(String(sourcePane.surface.id));
@@ -3273,17 +3414,17 @@ describe("useShellController", () => {
 
   it("pins a sidebar thread into a new split pane beside the active one", async () => {
     const server = statefulClient();
-    const firstThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000891");
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000892");
+    const firstThreadId = decodeThreadId("00000000-0000-4000-8000-000000000891");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000892");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(firstThreadId, "First"));
+    await act(async () => result.current.openThread("code", { id: firstThreadId, title: "First" }));
     const original = firstPane(result.current.workspace!.layouts.code);
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(secondThreadId, "Second")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
 
     expect(server.client.execute).toHaveBeenLastCalledWith(
@@ -3304,7 +3445,7 @@ describe("useShellController", () => {
       second: { kind: "pane", surface: { threadId: secondThreadId } },
     });
     const pinned = panes(layout).find(
-      (pane) => pane.surface.kind === "code-overview" && pane.surface.threadId === secondThreadId,
+      (pane) => pane.surface.kind === "thread" && pane.surface.threadId === secondThreadId,
     );
     expect(String(result.current.workspace!.activePaneIds.code)).toBe(String(pinned?.paneId));
     expect(result.current.announcement).toBe("Second pinned.");
@@ -3312,22 +3453,22 @@ describe("useShellController", () => {
 
   it("activates a visible thread instead of minting a second pane when pinning it", async () => {
     const server = statefulClient();
-    const firstThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000891");
-    const secondThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000892");
+    const firstThreadId = decodeThreadId("00000000-0000-4000-8000-000000000891");
+    const secondThreadId = decodeThreadId("00000000-0000-4000-8000-000000000892");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(firstThreadId, "First"));
+    await act(async () => result.current.openThread("code", { id: firstThreadId, title: "First" }));
     const firstPaneId = firstPane(result.current.workspace!.layouts.code).paneId;
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(secondThreadId, "Second")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(secondThreadId, "Second")),
     );
     expect(panes(result.current.workspace!.layouts.code)).toHaveLength(2);
 
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(firstThreadId, "First")),
+      result.current.pinInPane(mintedCheckoutThreadSurface(firstThreadId, "First")),
     );
 
     expect(panes(result.current.workspace!.layouts.code)).toHaveLength(2);
@@ -3338,8 +3479,8 @@ describe("useShellController", () => {
   it("pins a thread of another Project in a pane of this window and offers no new window", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000897");
-    const base = codeBootstrap();
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
+    const base = checkoutThreadBootstrap();
     const host = statefulClient({
       ...base,
       workspace: {
@@ -3360,7 +3501,10 @@ describe("useShellController", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () =>
-      result.current.pinInPane(mintedCodeThreadSurface(threadId, "Other Project"), nextProjectId),
+      result.current.pinInPane(
+        mintedCheckoutThreadSurface(threadId, "Other Project"),
+        nextProjectId,
+      ),
     );
 
     expect(host.execute).toHaveBeenCalled();
@@ -3371,8 +3515,8 @@ describe("useShellController", () => {
   it("places a thread of another Project beside this one without a refusal or a switch", async () => {
     const currentProjectId = decodeProjectId("00000000-0000-4000-8000-000000000898");
     const nextProjectId = decodeProjectId("00000000-0000-4000-8000-000000000899");
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000897");
-    const base = codeBootstrap();
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000897");
+    const base = checkoutThreadBootstrap();
     const host = statefulClient({
       ...base,
       workspace: {
@@ -3395,7 +3539,7 @@ describe("useShellController", () => {
 
     await act(async () =>
       result.current.dropSurface(
-        mintedCodeThreadSurface(threadId, "Other Project"),
+        mintedCheckoutThreadSurface(threadId, "Other Project"),
         { kind: "edge", targetPaneId: targetPane.paneId, edge: "right" },
         nextProjectId,
       ),
@@ -3467,7 +3611,7 @@ describe("useShellController", () => {
 
     let write!: Promise<boolean>;
     act(() => {
-      write = result.current.updateSettings({ chatEnabled: false });
+      write = result.current.updateSettings({ textThreadsEnabled: false });
     });
 
     // Recovery reloads and leaves the status `ready` again, so the status
@@ -3475,7 +3619,7 @@ describe("useShellController", () => {
     // next step is durable has to be able to see that it was.
     await expect(write).resolves.toBe(false);
     expect(result.current.status).toBe("ready");
-    expect(result.current.settings?.chatEnabled).toBe(true);
+    expect(result.current.settings?.textThreadsEnabled).toBe(true);
   });
 
   it.each(["workspace", "settings"] as const)(
@@ -3611,7 +3755,7 @@ describe("useShellController", () => {
       workspace: committedWorkspace,
       workspaceVersion: 1 as ShellBootstrap["workspaceVersion"],
     };
-    const committedSettings = { ...defaultShellSettings(), workEnabled: false };
+    const committedSettings = { ...defaultShellSettings(), folderThreadsEnabled: false };
     const client: ShellClient = {
       bootstrap: vi
         .fn<ShellClient["bootstrap"]>()
@@ -3634,7 +3778,7 @@ describe("useShellController", () => {
     await waitFor(() => expect(result.current.workspace?.activeMode).toBe("chat"));
     let settingsIntent!: Promise<boolean>;
     act(() => {
-      settingsIntent = result.current.updateSettings({ workEnabled: false });
+      settingsIntent = result.current.updateSettings({ folderThreadsEnabled: false });
     });
     expect(client.execute).toHaveBeenCalledOnce();
 
@@ -3652,7 +3796,7 @@ describe("useShellController", () => {
       settings: committedSettings,
     });
     expect(result.current.workspace?.activeMode).toBe("chat");
-    expect(result.current.settings?.workEnabled).toBe(false);
+    expect(result.current.settings?.folderThreadsEnabled).toBe(false);
 
     await act(async () =>
       settingsCommand.resolve({
@@ -3738,7 +3882,7 @@ describe("useShellController", () => {
 
   it("cancels queued intents when ambiguous-command reload fails until explicit retry", async () => {
     const firstCommand = deferred<ShellCommandResult>();
-    const committedSettings = { ...defaultShellSettings(), workEnabled: false };
+    const committedSettings = { ...defaultShellSettings(), folderThreadsEnabled: false };
     const client: ShellClient = {
       bootstrap: vi
         .fn<ShellClient["bootstrap"]>()
@@ -3765,7 +3909,7 @@ describe("useShellController", () => {
     });
     let cancelled!: Promise<boolean>;
     act(() => {
-      cancelled = result.current.updateSettings({ workEnabled: false });
+      cancelled = result.current.updateSettings({ folderThreadsEnabled: false });
     });
     await act(async () =>
       firstCommand.reject({ category: "unavailable", message: "Response was lost." }),
@@ -3783,24 +3927,24 @@ describe("useShellController", () => {
     expect(result.current.status).toBe("ready");
     expect(client.execute).toHaveBeenCalledOnce();
 
-    await act(async () => result.current.updateSettings({ workEnabled: false }));
+    await act(async () => result.current.updateSettings({ folderThreadsEnabled: false }));
     expect(client.execute).toHaveBeenCalledTimes(2);
     expect(result.current.settings).toEqual(committedSettings);
   });
 
   it("assigns a new sequence to repeated identical announcements", async () => {
     const server = statefulClient();
-    const threadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000898");
+    const threadId = decodeThreadId("00000000-0000-4000-8000-000000000898");
     const { result } = renderHook(() =>
       useShellController({ client: server.client, serverUrl: "http://127.0.0.1:13773", windowId }),
     );
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
-    await act(async () => result.current.openCodeThread(threadId, "Planning"));
-    await act(async () => result.current.openCodeThread(threadId, "Planning"));
+    await act(async () => result.current.openThread("code", { id: threadId, title: "Planning" }));
+    await act(async () => result.current.openThread("code", { id: threadId, title: "Planning" }));
     const firstSequence = result.current.announcementSequence;
     expect(result.current.announcement).toBe("Planning selected.");
-    await act(async () => result.current.openCodeThread(threadId, "Planning"));
+    await act(async () => result.current.openThread("code", { id: threadId, title: "Planning" }));
 
     expect(result.current.announcement).toBe("Planning selected.");
     expect(result.current.announcementSequence).toBeGreaterThan(firstSequence);

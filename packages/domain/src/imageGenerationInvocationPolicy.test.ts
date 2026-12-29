@@ -512,7 +512,7 @@ describe("generated image export attachments", () => {
     const completed: ImageJob = {
       id: "a1000000-0000-4000-8000-000000000001" as ImageJob["id"],
       status: "completed",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: "a1000000-0000-4000-8000-000000000003" as ImageJob["scopeId"],
       profileInstanceId: openAiImage().id,
       modelId: "gpt-image-2" as ImageJob["modelId"],
@@ -565,7 +565,7 @@ describe("generated image export attachments", () => {
     const jpegJob: ImageJob = {
       id: "a1000000-0000-4000-8000-000000000021" as ImageJob["id"],
       status: "completed",
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: "a1000000-0000-4000-8000-000000000003" as ImageJob["scopeId"],
       profileInstanceId: openAiImage().id,
       modelId: "gpt-image-2" as ImageJob["modelId"],

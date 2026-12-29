@@ -4,23 +4,35 @@ import {
   automationAuthoritySummary,
   automationBlockReasonLabel,
   automationLifecycleLabel,
+  automationModeLabel,
   automationNextRunLabel,
   automationRunStatusLabel,
   automationRunThreadTarget,
   automationTriggerSummary,
   buildAutomationDraft,
+  formatCoordinatorPlaybookChoiceLabel,
+  resolveAutomationPlaybookTarget,
+  type AutomationCoordinatorOption,
   type AutomationDraftFormInput,
 } from "./automationCenterModel";
 import {
   AUTOMATION_UI_TEST_DUE,
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
-  automationChatDraftFixture,
+  automationFolderlessDraftFixture,
   automationDefinitionFixture,
   automationRunFixture,
 } from "./automationFixtures";
 
 const definition = automationDefinitionFixture();
+
+it("names the scope of automation settings without asking people to choose a mode", () => {
+  expect((["chat", "work", "code"] as const).map(automationModeLabel)).toEqual([
+    "Text conversations",
+    "Folder threads",
+    "General threads",
+  ]);
+});
 
 function validFormInput(): AutomationDraftFormInput {
   return {
@@ -168,8 +180,20 @@ describe("automationCenterModel labels", () => {
 
   it("summarizes effective authority as named text without secrets", () => {
     const summary = automationAuthoritySummary(definition.authorityProfile);
-    expect(summary).toBe("Ask first · filesystem, shell, git, tools · this session only");
+    // How long an approval lasts is the run's own thread's or the computer's to say.
+    expect(summary).toBe("Ask first · filesystem, shell, git, tools");
     expect(summary).not.toContain("digest");
+  });
+
+  it("calls the agents a run may start agents", () => {
+    const { effective } = definition.authorityProfile;
+    const profile = {
+      ...definition.authorityProfile,
+      effective: { ...effective, subagents: true },
+    };
+    expect(automationAuthoritySummary(profile)).toBe(
+      "Ask first · filesystem, shell, git, tools, agents",
+    );
   });
 });
 
@@ -254,7 +278,7 @@ describe("buildAutomationDraft", () => {
   });
 
   it("builds a Chat routine from Chat's authority and drops any level", () => {
-    const chat = automationChatDraftFixture();
+    const chat = automationFolderlessDraftFixture();
     const input: AutomationDraftFormInput = {
       ...validFormInput(),
       mode: "chat",
@@ -286,7 +310,7 @@ describe("buildAutomationDraft", () => {
     if (result.kind !== "valid") return;
     expect(result.draft.displayName).toBe("Weekly summary");
     expect(result.draft.deliveryTarget.confirmed).toBe(true);
-    expect(result.draft.deliveryTarget.summary).toBe("Each run starts a new Work thread.");
+    expect(result.draft.deliveryTarget.summary).toBe("Each run starts a new thread.");
     expect(result.draft.deliveryTarget.confirmedBy).toBe(AUTOMATION_UI_TEST_IDS.actor);
     expect(result.draft.deliveryTarget.confirmedAt).toBe(AUTOMATION_UI_TEST_NOW);
     expect(result.draft.deliveryTarget.revision).toBe(1);
@@ -303,12 +327,10 @@ describe("buildAutomationDraft", () => {
     expect(result.kind).toBe("valid");
     if (result.kind !== "valid") return;
     expect(result.draft.deliveryTarget.revision).toBe(4);
-    expect(result.draft.deliveryTarget.summary).toBe(
-      "Each run continues in the selected Work thread.",
-    );
+    expect(result.draft.deliveryTarget.summary).toBe("Each run continues in the selected thread.");
   });
 
-  it("refuses a Work routine under a profile without the shell and Git every Work turn holds", () => {
+  it("refuses a Work routine under a profile without the shell and Git every folder turn holds", () => {
     const input = validFormInput();
     const authority = input.authorityProfile;
     if (authority === undefined) throw new Error("fixture has an authority profile");
@@ -419,7 +441,160 @@ describe("buildAutomationDraft", () => {
     expect(result.kind).toBe("invalid");
     if (result.kind !== "invalid") return;
     expect(result.issues).toContain(
-      "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.",
+      "Choose matching settings for the same computer, Project and thread.",
+    );
+  });
+
+  it("resolves a linked same-thread Code routine strictly by host, Project and origin thread IDs without name fallback", () => {
+    const projectA = "10000000-0000-4000-8000-000000000001";
+    const projectB = "10000000-0000-4000-8000-000000000002";
+    const coordA: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectA,
+      projectName: "Octant",
+      threadId: "aaaaaaaa-0000-4000-8000-000000000001",
+      title: "Release lead",
+    };
+    const coordB: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectB,
+      projectName: "Octant",
+      threadId: "bbbbbbbb-0000-4000-8000-000000000002",
+      title: "Release lead",
+    };
+    const coordinators = [coordA, coordB];
+
+    // Identically named Projects and coordinators resolve strictly by ID tuple.
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "code",
+          projectId: projectB,
+          targetPolicy: "same-thread",
+          originThreadId: coordB.threadId,
+        },
+        coordinators,
+      ),
+    ).toEqual(coordB);
+
+    // Missing origin, mismatched Project, mismatched host, new-thread, or non-Code never fall back.
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "code",
+          projectId: projectA,
+          targetPolicy: "same-thread",
+          originThreadId: undefined,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "code",
+          projectId: projectA,
+          targetPolicy: "same-thread",
+          originThreadId: coordB.threadId,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "remote-host",
+          mode: "code",
+          projectId: projectA,
+          targetPolicy: "same-thread",
+          originThreadId: coordA.threadId,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "code",
+          projectId: projectA,
+          targetPolicy: "new-thread",
+          originThreadId: coordA.threadId,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+    expect(
+      resolveAutomationPlaybookTarget(
+        {
+          hostId: "local",
+          mode: "work",
+          projectId: projectA,
+          targetPolicy: "same-thread",
+          originThreadId: coordA.threadId,
+        },
+        coordinators,
+      ),
+    ).toBeUndefined();
+
+    // Disambiguation appends short ID only when Project + title collide.
+    expect(formatCoordinatorPlaybookChoiceLabel(coordA, coordinators)).toBe(
+      "Octant · Release lead (aaaaaaaa)",
+    );
+    expect(formatCoordinatorPlaybookChoiceLabel(coordB, coordinators)).toBe(
+      "Octant · Release lead (bbbbbbbb)",
+    );
+    expect(formatCoordinatorPlaybookChoiceLabel(coordA, [coordA])).toBe("Octant · Release lead");
+
+    // Colliding 8-char thread ID prefixes escalate to a longer distinguishing suffix.
+    const collidingPrefixA: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectA,
+      projectName: "Octant",
+      threadId: "10000000-0000-4000-8000-000000000001",
+      title: "Release lead",
+    };
+    const collidingPrefixB: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectA,
+      projectName: "Octant",
+      threadId: "10000000-0000-4000-8000-000000000002",
+      title: "Release lead",
+    };
+    const prefixPair = [collidingPrefixA, collidingPrefixB];
+    const labelA = formatCoordinatorPlaybookChoiceLabel(collidingPrefixA, prefixPair);
+    const labelB = formatCoordinatorPlaybookChoiceLabel(collidingPrefixB, prefixPair);
+    expect(labelA).toBe("Octant · Release lead (10000000…00000001)");
+    expect(labelB).toBe("Octant · Release lead (10000000…00000002)");
+    expect(labelA).not.toBe(labelB);
+
+    // Colliding first and last 8 chars escalate to the full thread ID.
+    const collidingAffixA: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      threadId: "10000000-1111-4000-8000-000000000001",
+    };
+    const collidingAffixB: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      threadId: "10000000-2222-4000-8000-000000000001",
+    };
+    expect(
+      formatCoordinatorPlaybookChoiceLabel(collidingAffixA, [collidingAffixA, collidingAffixB]),
+    ).toBe("Octant · Release lead (10000000-1111-4000-8000-000000000001)");
+    expect(
+      formatCoordinatorPlaybookChoiceLabel(collidingAffixB, [collidingAffixA, collidingAffixB]),
+    ).toBe("Octant · Release lead (10000000-2222-4000-8000-000000000001)");
+
+    // Even identical thread IDs across different Projects or hosts remain distinct.
+    const sameThreadDifferentProject: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      projectId: projectB,
+    };
+    const sameThreadPair = [collidingPrefixA, sameThreadDifferentProject];
+    expect(formatCoordinatorPlaybookChoiceLabel(collidingPrefixA, sameThreadPair)).not.toBe(
+      formatCoordinatorPlaybookChoiceLabel(sameThreadDifferentProject, sameThreadPair),
     );
   });
 });

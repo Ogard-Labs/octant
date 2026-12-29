@@ -1,3 +1,4 @@
+import { ThreadRoute } from "./threadRoute";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { EXPORT_SENSITIVE_QUERY_KEYS, isCanvasShareSafeText } from "./canvasExportText";
 export {
@@ -523,7 +524,7 @@ export type CanvasStaticExportRequest = typeof CanvasStaticExportRequest.Type;
 export const CanvasRedactedProvenance = Schema.Struct({
   hostId: HostId,
   projectId: ProjectId,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   /** Thread identity is retained as an opaque id; path/credential fields are never present. */
   threadId: GuidString,
   createdAt: UtcTimestamp,

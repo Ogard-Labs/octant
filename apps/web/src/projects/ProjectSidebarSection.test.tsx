@@ -1,3 +1,4 @@
+import { decodeUtcTimestamp } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
@@ -13,10 +14,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SharedProjectViews } from "../code/codeProjectViewModel";
+import type { SharedProjectViews } from "../checkout/codeProjectViewModel";
 import { HostNetworkNameContext } from "../platform";
 import { writeShowsArchivedThreads } from "../shell/activityViewModel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import { readSidebarThreadOrder } from "../shell/sidebarThreadOrder";
 import {
   SidebarThreadDragContext,
@@ -27,6 +28,7 @@ import {
 import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRules";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ProjectHuesContext } from "./ProjectIcon";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { PROJECT_COLOR_HUES, projectMarkHues } from "./projectMarkHues";
 import { ProjectSidebarSection, type ProjectSidebarSectionProps } from "./ProjectSidebarSection";
 import { ProjectThreadStatus } from "./ProjectThreadList";
@@ -80,14 +82,14 @@ async function expectArrangement(
   await user.keyboard("{Escape}");
 }
 
-const chatProjectA = {
+const memoryProjectA = {
   id: "11111111-1111-4111-8111-111111111111" as ProjectId,
   name: "Test",
   pinned: false,
   type: "chat",
 } as ProjectSummary;
 
-const chatProjectB = {
+const memoryProjectB = {
   id: "22222222-2222-4222-8222-222222222222" as ProjectId,
   name: "Research",
   pinned: false,
@@ -101,14 +103,14 @@ async function findThreadDetails(): Promise<HTMLElement> {
   return card;
 }
 
-describe("ProjectSidebarSection chat thread nesting", () => {
+describe("ProjectSidebarSection thread nesting", () => {
   beforeEach(() => {
     window.localStorage.clear();
     chooseProjectTree();
   });
 
   it("keeps hidden worker counts on a closed Project row while status marks are shown", async () => {
-    const project = chatProjectA;
+    const project = memoryProjectA;
     const user = userEvent.setup();
     const props = {
       archivedProjects: [],
@@ -137,6 +139,280 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       />,
     );
     expect(screen.queryByRole("img", { name: /needs you, 2 working/ })).toBeNull();
+  });
+
+  it("shows a timestamped progress line on named coordinators and Project rows without duplicating or altering ordinary threads", () => {
+    const project = memoryProjectA;
+    const nowIso = new Date().toISOString();
+    const projectProgress = {
+      text: "Installer review is waiting on checks",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "waiting" as const,
+    };
+    const namedCoordinatorProgress = {
+      text: "Release build failed",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "failed" as const,
+    };
+    const { rerender } = render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectCoordinatorProgress={new Map([[String(project.id), projectProgress]])}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "coord-1",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: namedCoordinatorProgress,
+            updatedAt: nowIso,
+          },
+          {
+            threadId: "ordinary-1",
+            title: "Ordinary bugfix",
+            projectId: String(project.id),
+            coordinatorProgress: namedCoordinatorProgress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+
+    // Project row shows its permanent conversation progress line when no Project conversation row is listed.
+    expect(screen.getByText(/Installer review is waiting on checks/)).toBeVisible();
+    // Named coordinator shows its own progress line once; ordinary thread ignores coordinatorProgress.
+    expect(screen.getAllByText(/Release build failed/)).toHaveLength(1);
+
+    // When a visible Project conversation entry is listed under the Project, the Project row does not repeat it.
+    rerender(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectCoordinatorProgress={new Map([[String(project.id), projectProgress]])}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "proj-conv-1",
+            title: "Project conversation",
+            projectId: String(project.id),
+            coordinator: true,
+            projectConversation: true,
+            coordinatorProgress: projectProgress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getAllByText(/Installer review is waiting on checks/)).toHaveLength(1);
+  });
+
+  it("offers independent Project conversations and Named coordinators toggles and clears an empty filtered list", async () => {
+    const user = userEvent.setup();
+    const onProjectConversations = vi.fn();
+    const onNamedCoordinators = vi.fn();
+    const onWorkersInSidebar = vi.fn();
+    const onReset = vi.fn();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showProjectConversations: false,
+          onShowProjectConversationsChange: onProjectConversations,
+          showNamedCoordinators: false,
+          onShowNamedCoordinatorsChange: onNamedCoordinators,
+          showWorkersInSidebar: false,
+          onShowWorkersInSidebarChange: onWorkersInSidebar,
+          onReset,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[memoryProjectA]}
+        threads={[]}
+      />,
+    );
+
+    // Empty filtered state explains nothing was deleted and offers Clear filters.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /No threads match\. Nothing was deleted\./,
+    );
+    // Project headers and menus remain visible and usable under visibility-only filtering!
+    expect(screen.getByText(memoryProjectA.name)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: `Project actions for ${memoryProjectA.name}` }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+
+    // Sidebar filter menu exposes independent toggles plus worker shortcut and Reset filters.
+    await user.click(screen.getByRole("button", { name: "Thread list view" }));
+    await user.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Project conversations" }),
+    );
+    expect(onProjectConversations).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Named coordinators" }));
+    expect(onNamedCoordinators).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Show workers in sidebar" }));
+    expect(onWorkersInSidebar).toHaveBeenCalledWith(true);
+  });
+
+  it("hides worker titles in sidebar progress lines when workers are hidden or display masking is active", () => {
+    const nowIso = new Date().toISOString();
+    const project = {
+      ...memoryProjectA,
+      type: "code",
+      binding: { canonicalRoot: "/workspace/alpha" },
+    } as ProjectSummary;
+    const progress = {
+      text: "Payroll migration: shell cat secret.env",
+      genericText: "1 worker running",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "working" as const,
+    };
+
+    const { rerender } = render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showWorkersInSidebar: false,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "coord-priv",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: progress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
+
+    // Even with Show workers on, display/broadcast masking suppresses worker titles and tool arguments.
+    rerender(
+      <SettingsDisplayMaskContext.Provider value={{ enabled: true }}>
+        <ProjectSidebarSection
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          coordinatorFilter={{
+            active: false,
+            onChange: vi.fn(),
+            showWorkersInSidebar: true,
+          }}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[project]}
+          threads={[
+            {
+              threadId: "coord-priv",
+              title: "Release coordinator",
+              projectId: String(project.id),
+              coordinator: true,
+              coordinatorProgress: progress,
+              updatedAt: nowIso,
+            },
+          ]}
+        />
+      </SettingsDisplayMaskContext.Provider>,
+    );
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
+
+    // Global sidebar: true + per-Project override { sidebar: false, board: true } hides worker titles for that Project.
+    const visibleProject = {
+      ...memoryProjectB,
+      type: "code",
+      binding: { canonicalRoot: "/workspace/beta" },
+    } as ProjectSummary;
+    rerender(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showWorkersInSidebar: true,
+          workerListingByProject: {
+            [String(project.id)]: { sidebar: false, board: true },
+          } as never,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[project, visibleProject]}
+        threads={[
+          {
+            threadId: "coord-priv",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: progress,
+            updatedAt: nowIso,
+          },
+          {
+            threadId: "coord-visible",
+            title: "Docs coordinator",
+            projectId: String(visibleProject.id),
+            coordinator: true,
+            coordinatorProgress: {
+              text: "Docs worker is running",
+              genericText: "1 worker running",
+              updatedAt: decodeUtcTimestamp(nowIso),
+              kind: "working",
+            },
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(/Docs worker is running/)).toBeVisible();
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
   });
 
   it("keeps one empty Projects affordance and hides an empty Archive", () => {
@@ -168,7 +444,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     const user = userEvent.setup();
     const onReorder = vi.fn();
     const code = {
-      ...chatProjectA,
+      ...memoryProjectA,
       id: "33333333-3333-4333-8333-333333333333" as ProjectId,
       type: "code",
       name: "Desktop",
@@ -184,7 +460,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         onProjectOpen={vi.fn()}
         onReorder={onReorder}
         onRestore={vi.fn()}
-        projects={[chatProjectA, code, chatProjectB]}
+        projects={[memoryProjectA, code, memoryProjectB]}
       />,
     );
 
@@ -192,14 +468,14 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     screen.getByRole("button", { name: "Project actions for Test" }).focus();
     await user.keyboard("{ArrowDown}");
     await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
-    expect(onReorder).toHaveBeenCalledWith(chatProjectA.id, false, undefined, chatProjectB.id);
+    expect(onReorder).toHaveBeenCalledWith(memoryProjectA.id, false, undefined, memoryProjectB.id);
   });
 
   it("does not say No Projects yet when a saved view hides every Project in the mode", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.work.project-views.v1",
+      "octant.thread.folder.project-views.v1",
       JSON.stringify({
         activeViewId: "view-empty",
         views: [
@@ -225,7 +501,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         onRestore={vi.fn()}
         projectViewsEnabled
         projectViewsMode="work"
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
       />,
     );
 
@@ -271,10 +547,10 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     expect(within(projects).getByRole("button")).toHaveAccessibleName("Project organization");
   });
 
-  it("nests chat threads under their Project and keeps Unfiled for threads with none", async () => {
+  it("nests threads under their Project and keeps Unfiled for threads with none", async () => {
     const user = userEvent.setup();
     const onSelectThread = vi.fn();
-    const onNewChatInProject = vi.fn();
+    const onNewThreadInProject = vi.fn();
     const onProjectOpen = vi.fn();
 
     render(
@@ -284,21 +560,21 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         availabilityByProject={new Map()}
         onArchive={vi.fn()}
         onMove={vi.fn()}
-        onNewChatInProject={onNewChatInProject}
+        onNewThreadInProject={onNewThreadInProject}
         onProjectOpen={onProjectOpen}
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={onSelectThread}
-        projects={[chatProjectA, chatProjectB]}
+        projects={[memoryProjectA, memoryProjectB]}
         threads={[
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-a",
             title: "Planning",
             unread: true,
           },
           {
-            projectId: String(chatProjectB.id),
+            projectId: String(memoryProjectB.id),
             threadId: "thread-b",
             title: "Notes",
           },
@@ -347,20 +623,25 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     projectActions.focus();
     await user.keyboard("{ArrowDown}");
     await user.click(await screen.findByRole("menuitem", { name: "Open Project" }));
-    expect(onProjectOpen).toHaveBeenCalledWith(chatProjectA);
+    expect(onProjectOpen).toHaveBeenCalledWith(memoryProjectA);
 
-    const newChat = screen.getByRole("button", { name: "New chat in Test" });
-    expect(newChat).toHaveClass("project-row__new-thread");
-    expect(newChat.closest(".project-row")).not.toBeNull();
-    expect(newChat.closest(".project-threads")).toBeNull();
-    expect(newChat).not.toHaveTextContent("New chat in Test");
-    await user.click(newChat);
-    expect(onNewChatInProject).toHaveBeenCalledWith(chatProjectA.id);
+    const newThread = screen.getByRole("button", { name: "New thread in Test" });
+    expect(newThread).toHaveAttribute("title", "New thread");
+    expect(newThread).toHaveClass("project-row__new-thread");
+    expect(newThread.closest(".project-row")).not.toBeNull();
+    expect(newThread.closest(".project-threads")).toBeNull();
+    expect(newThread).not.toHaveTextContent("New thread in Test");
+    await user.click(newThread);
+    expect(onNewThreadInProject).toHaveBeenCalledExactlyOnceWith(memoryProjectA.id);
+    newThread.focus();
+    await user.keyboard("{Enter}");
+    expect(onNewThreadInProject).toHaveBeenCalledTimes(2);
+    expect(onNewThreadInProject).toHaveBeenLastCalledWith(memoryProjectA.id);
     await user.click(screen.getByRole("button", { name: /Planning/i }));
     expect(onSelectThread).toHaveBeenCalledWith("thread-a");
   });
 
-  it("lists Projects with their threads first and unfiled chats after them as one flat Chats group", () => {
+  it("lists threads without a Project under No Project after the Project rows", () => {
     render(
       <ProjectSidebarSection
         archivedProjects={[]}
@@ -371,19 +652,17 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
-          { projectId: String(chatProjectA.id), threadId: "thread-a", title: "Planning" },
-          { threadId: "thread-loose", title: "Loose chat", unread: true },
+          { projectId: String(memoryProjectA.id), threadId: "thread-a", title: "Planning" },
+          { threadId: "thread-loose", title: "Loose thread", unread: true },
         ]}
-        unfiledLabel="Chats"
       />,
     );
-    expect(screen.getByRole("button", { name: "Collapse Chats" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Collapse No Project" })).toBeNull();
-    const chats = screen.getByRole("region", { name: "Chats" });
-    expect(within(chats).getByRole("button", { name: /Loose chat/ })).toBeVisible();
-    expect(within(chats).getByTitle("Finished")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Collapse No Project" })).toBeVisible();
+    const unfiled = screen.getByRole("region", { name: "No Project" });
+    expect(within(unfiled).getByRole("button", { name: /Loose thread/ })).toBeVisible();
+    expect(within(unfiled).getByTitle("Finished")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Projects" })).getByRole("button", {
         name: /Planning/,
@@ -391,16 +670,16 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     ).toBeVisible();
   });
 
-  it("reads and filters a separate Work Project View set", async () => {
+  it("reads and filters a separate folder Project View set", async () => {
     window.localStorage.setItem(
-      "octant.work.project-views.v1",
+      "octant.thread.folder.project-views.v1",
       JSON.stringify({
         activeViewId: "view-writing",
         views: [
           {
             id: "view-writing",
             name: "Writing",
-            projectIds: [String(chatProjectB.id)],
+            projectIds: [String(memoryProjectB.id)],
             icon: "folder",
             color: "neutral",
           },
@@ -418,7 +697,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         onRestore={vi.fn()}
         projectViewsEnabled
         projectViewsMode="work"
-        projects={[chatProjectA, chatProjectB]}
+        projects={[memoryProjectA, memoryProjectB]}
       />,
     );
 
@@ -429,14 +708,14 @@ describe("ProjectSidebarSection chat thread nesting", () => {
 
   it("tells the search which Projects the saved view shows, and nothing to narrow under All Projects", () => {
     window.localStorage.setItem(
-      "octant.work.project-views.v1",
+      "octant.thread.folder.project-views.v1",
       JSON.stringify({
         activeViewId: "view-writing",
         views: [
           {
             id: "view-writing",
             name: "Writing",
-            projectIds: [String(chatProjectB.id)],
+            projectIds: [String(memoryProjectB.id)],
             icon: "folder",
             color: "neutral",
           },
@@ -455,10 +734,10 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       onSearchScopeChange,
       projectViewsEnabled: true,
       projectViewsMode: "work",
-      projects: [chatProjectA, chatProjectB],
+      projects: [memoryProjectA, memoryProjectB],
     } as const;
     const { rerender, unmount } = render(<ProjectSidebarSection {...props} />);
-    expect(onSearchScopeChange).toHaveBeenLastCalledWith([String(chatProjectB.id)]);
+    expect(onSearchScopeChange).toHaveBeenLastCalledWith([String(memoryProjectB.id)]);
 
     // The same Projects again ask for no new search.
     rerender(<ProjectSidebarSection {...props} projects={[...props.projects]} />);
@@ -466,7 +745,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     unmount();
 
     window.localStorage.setItem(
-      "octant.work.project-views.v1",
+      "octant.thread.folder.project-views.v1",
       JSON.stringify({ activeViewId: "all", views: [] }),
     );
     render(<ProjectSidebarSection {...props} />);
@@ -484,10 +763,10 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       onReorder: vi.fn(),
       onRestore: vi.fn(),
       onSelectThread: vi.fn(),
-      projects: [chatProjectA],
+      projects: [memoryProjectA],
       threads: [
         {
-          projectId: String(chatProjectA.id),
+          projectId: String(memoryProjectA.id),
           threadId: "thread-a",
           title: "Planning",
         },
@@ -502,7 +781,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       <ProjectSidebarSection
         {...props}
         expandProjectThreadsRequest={{
-          projectId: chatProjectA.id,
+          projectId: memoryProjectA.id,
           sequence: 1,
         }}
       />,
@@ -577,8 +856,8 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     expect(screen.getByRole("button", { name: "Collapse No Project" })).toBeVisible();
   });
 
-  it("nests a Code Project's threads under the checkout each one runs in", () => {
-    const projectId = String(chatProjectA.id);
+  it("nests a checkout Project's threads under the checkout each one runs in", () => {
+    const projectId = String(memoryProjectA.id);
     const primary = { checkoutKind: "existing-worktree", label: "main" } as const;
     const props = {
       archivedProjects: [],
@@ -589,7 +868,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
       onReorder: vi.fn(),
       onRestore: vi.fn(),
       onSelectThread: vi.fn(),
-      projects: [chatProjectA],
+      projects: [memoryProjectA],
     };
     const { rerender } = render(
       <ProjectSidebarSection
@@ -643,7 +922,7 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         onProjectOpen={vi.fn()}
         onReorder={vi.fn()}
         onRestore={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threadsPending
         threadNotices={
           <ProjectThreadStatus
@@ -721,7 +1000,7 @@ describe("ProjectSidebarSection pinned ordering", () => {
         onProjectOpen={vi.fn()}
         onReorder={vi.fn()}
         onRestore={vi.fn()}
-        projects={[pinnedBeta, pinnedAlpha, chatProjectA]}
+        projects={[pinnedBeta, pinnedAlpha, memoryProjectA]}
       />,
     );
 
@@ -772,26 +1051,26 @@ describe("ProjectSidebarSection rail pins", () => {
       onProjectOpen: vi.fn(),
       onReorder: vi.fn(),
       onRestore: vi.fn(),
-      projects: [chatProjectA],
+      projects: [memoryProjectA],
     };
     const { rerender } = render(
       <ProjectSidebarSection {...props} railPins={{ pinnedIds: new Set(), onChange }} />,
     );
-    screen.getByRole("button", { name: `Project actions for ${chatProjectA.name}` }).focus();
+    screen.getByRole("button", { name: `Project actions for ${memoryProjectA.name}` }).focus();
     await user.keyboard("{ArrowDown}");
     await user.click(await screen.findByRole("menuitem", { name: "Pin to rail" }));
-    expect(onChange).toHaveBeenCalledWith(chatProjectA.id, true);
+    expect(onChange).toHaveBeenCalledWith(memoryProjectA.id, true);
 
     rerender(
       <ProjectSidebarSection
         {...props}
-        railPins={{ pinnedIds: new Set([String(chatProjectA.id)]), onChange }}
+        railPins={{ pinnedIds: new Set([String(memoryProjectA.id)]), onChange }}
       />,
     );
-    screen.getByRole("button", { name: `Project actions for ${chatProjectA.name}` }).focus();
+    screen.getByRole("button", { name: `Project actions for ${memoryProjectA.name}` }).focus();
     await user.keyboard("{ArrowDown}");
     await user.click(await screen.findByRole("menuitem", { name: "Unpin from rail" }));
-    expect(onChange).toHaveBeenLastCalledWith(chatProjectA.id, false);
+    expect(onChange).toHaveBeenLastCalledWith(memoryProjectA.id, false);
   });
 });
 
@@ -808,12 +1087,12 @@ describe("ProjectSidebarSection full rail", () => {
       onProjectOpen: vi.fn(),
       onReorder: vi.fn(),
       onRestore: vi.fn(),
-      projects: [chatProjectA],
+      projects: [memoryProjectA],
     };
     const { rerender } = render(
       <ProjectSidebarSection {...props} railPins={{ pinnedIds: six, onChange }} />,
     );
-    screen.getByRole("button", { name: `Project actions for ${chatProjectA.name}` }).focus();
+    screen.getByRole("button", { name: `Project actions for ${memoryProjectA.name}` }).focus();
     await user.keyboard("{ArrowDown}");
     const pin = await screen.findByRole("menuitem", { name: "Pin to rail" });
     expect(pin).toHaveAttribute("aria-disabled", "true");
@@ -824,10 +1103,10 @@ describe("ProjectSidebarSection full rail", () => {
     rerender(
       <ProjectSidebarSection
         {...props}
-        railPins={{ pinnedIds: new Set([...six, String(chatProjectA.id)]), onChange }}
+        railPins={{ pinnedIds: new Set([...six, String(memoryProjectA.id)]), onChange }}
       />,
     );
-    screen.getByRole("button", { name: `Project actions for ${chatProjectA.name}` }).focus();
+    screen.getByRole("button", { name: `Project actions for ${memoryProjectA.name}` }).focus();
     await user.keyboard("{ArrowDown}");
     const unpin = await screen.findByRole("menuitem", { name: "Unpin from rail" });
     expect(unpin).not.toHaveAttribute("aria-disabled", "true");
@@ -847,23 +1126,23 @@ describe("ProjectSidebarSection archive", () => {
         onProjectOpen={vi.fn()}
         onReorder={vi.fn()}
         onRestore={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
       />,
     );
 
-    screen.getByRole("button", { name: `Project actions for ${chatProjectA.name}` }).focus();
+    screen.getByRole("button", { name: `Project actions for ${memoryProjectA.name}` }).focus();
     await user.keyboard("{ArrowDown}");
     await user.click(await screen.findByRole("menuitem", { name: "Archive Project" }));
-    expect(onArchive).toHaveBeenCalledWith(chatProjectA.id);
+    expect(onArchive).toHaveBeenCalledWith(memoryProjectA.id);
   });
 
   it("offers Restore Project for archived rows in an Archived Project View", async () => {
     const user = userEvent.setup();
     const onArchive = vi.fn();
     const onRestore = vi.fn();
-    const archivedProject = { ...chatProjectA, lifecycle: "archived" as const };
+    const archivedProject = { ...memoryProjectA, lifecycle: "archived" as const };
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { lifecycle: "archived" } }),
     );
 
@@ -894,7 +1173,7 @@ describe("ProjectSidebarSection archive", () => {
 
   it("leaves threads in no Project out of the Archived view and says when it has nothing", async () => {
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { lifecycle: "archived" } }),
     );
     const user = userEvent.setup();
@@ -912,7 +1191,7 @@ describe("ProjectSidebarSection archive", () => {
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
         projectViewsEnabled
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
           { threadId: "loose", title: "Loose thread", updatedAt: "2026-08-23T10:00:00.000Z" },
         ]}
@@ -972,7 +1251,7 @@ describe("ProjectSidebarSection archived threads", () => {
     const user = userEvent.setup();
     const read = vi.fn(async () => ({ threads: [newer, older] }));
     const source = {
-      codeClient: { archivedThreads: read },
+      checkoutThreadClient: { archivedThreads: read },
       onOpenThread: vi.fn(),
       onRestoreThread: vi.fn(),
     };
@@ -1023,7 +1302,7 @@ describe("ProjectSidebarSection archived threads", () => {
     let threads = [newer];
     const read = vi.fn(async () => ({ threads }));
     const source = {
-      codeClient: { archivedThreads: read },
+      checkoutThreadClient: { archivedThreads: read },
       onOpenThread: vi.fn(),
       onRestoreThread: vi.fn(),
     };
@@ -1044,7 +1323,7 @@ describe("ProjectSidebarSection archived threads", () => {
     const source = (
       archivedThreads: () => Promise<{ readonly threads: ReadonlyArray<never> }>,
     ) => ({
-      codeClient: { archivedThreads },
+      checkoutThreadClient: { archivedThreads },
       onOpenThread: vi.fn(),
       onRestoreThread: vi.fn(),
     });
@@ -1081,9 +1360,9 @@ describe("ProjectSidebarSection threads filed in no Project", () => {
       onReorder: vi.fn(),
       onRestore: vi.fn(),
       onSelectThread: vi.fn(),
-      projects: [chatProjectA],
+      projects: [memoryProjectA],
       threads: [
-        { projectId: String(chatProjectA.id), threadId: "filed", title: "Project thread" },
+        { projectId: String(memoryProjectA.id), threadId: "filed", title: "Project thread" },
         { threadId: "loose", title: "Loose thread" },
       ],
     };
@@ -1142,9 +1421,9 @@ describe("ProjectSidebarSection threads filed in no Project", () => {
         onSelectThread={vi.fn()}
         projectViewsEnabled
         projectViewsMode="work"
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
-          { projectId: String(chatProjectA.id), threadId: "thread-a", title: "Planning" },
+          { projectId: String(memoryProjectA.id), threadId: "thread-a", title: "Planning" },
           { threadId: "thread-loose", title: "Quick question" },
         ]}
         unfiledLabel="Recents"
@@ -1186,10 +1465,10 @@ describe("ProjectSidebarSection activity view", () => {
             onReorder={vi.fn()}
             onRestore={vi.fn()}
             onSelectThread={onSelectThread}
-            projects={[chatProjectA]}
+            projects={[memoryProjectA]}
             threads={[
               {
-                projectId: String(chatProjectA.id),
+                projectId: String(memoryProjectA.id),
                 threadId: "thread-idle-a",
                 title: "Estimate app rebrand effort",
                 updatedAt: "2026-08-13T18:00:00.000Z",
@@ -1207,7 +1486,7 @@ describe("ProjectSidebarSection activity view", () => {
         rowId: "thread-idle-a",
         threadId: "thread-idle-a",
         title: "Estimate app rebrand effort",
-        projectId: String(chatProjectA.id),
+        projectId: String(memoryProjectA.id),
       });
       fireEvent.pointerMove(row, { pointerId: 1 });
       fireEvent.pointerUp(row, { pointerId: 1 });
@@ -1244,7 +1523,7 @@ describe("ProjectSidebarSection activity view", () => {
 
   function renderCodeStatus(
     drag: SidebarThreadDragTargets,
-    threads: ReadonlyArray<ChatThreadNavigationItem>,
+    threads: ReadonlyArray<ThreadNavigationItem>,
     onSelectThread = vi.fn(),
     statusHeadings = false,
   ) {
@@ -1261,7 +1540,7 @@ describe("ProjectSidebarSection activity view", () => {
           onReorder={vi.fn()}
           onRestore={vi.fn()}
           onSelectThread={onSelectThread}
-          projects={[chatProjectA]}
+          projects={[memoryProjectA]}
           statusHeadings={statusHeadings}
           threadActions={{ onPinThread: vi.fn(), onCompleteThread: vi.fn() }}
           threads={threads}
@@ -1312,16 +1591,16 @@ describe("ProjectSidebarSection activity view", () => {
   it("starts the drag of a row under Pinned as leaving Pinned, with status headings or without, and offers a Pinned slot when nothing is pinned", () => {
     window.localStorage.clear();
     const drag = sidebarDrag();
-    const pinnedAndLoose: ReadonlyArray<ChatThreadNavigationItem> = [
+    const pinnedAndLoose: ReadonlyArray<ThreadNavigationItem> = [
       {
-        projectId: String(chatProjectA.id),
+        projectId: String(memoryProjectA.id),
         threadId: "thread-pinned",
         title: "Pinned plan",
         pinned: true,
         updatedAt: "2026-08-14T14:00:00.000Z",
       },
       {
-        projectId: String(chatProjectA.id),
+        projectId: String(memoryProjectA.id),
         threadId: "thread-loose",
         title: "Loose ends",
         updatedAt: "2026-08-14T13:00:00.000Z",
@@ -1386,11 +1665,11 @@ describe("ProjectSidebarSection activity view", () => {
             onReorder={vi.fn()}
             onRestore={vi.fn()}
             onSelectThread={vi.fn()}
-            projects={[chatProjectA]}
+            projects={[memoryProjectA]}
             threadActions={{ onPinThread: vi.fn(), onCompleteThread: vi.fn() }}
             threads={[
               {
-                projectId: String(chatProjectA.id),
+                projectId: String(memoryProjectA.id),
                 threadId: "thread-loose",
                 title: "Loose ends",
                 updatedAt: "2026-08-14T13:00:00.000Z",
@@ -1415,7 +1694,7 @@ describe("ProjectSidebarSection activity view", () => {
     try {
       const { container } = renderCodeStatus(drag, [
         {
-          projectId: String(chatProjectA.id),
+          projectId: String(memoryProjectA.id),
           threadId: "thread-open",
           title: "Open work",
           updatedAt: "2026-08-14T13:00:00.000Z",
@@ -1433,7 +1712,7 @@ describe("ProjectSidebarSection activity view", () => {
     try {
       const { container } = renderCodeStatus(settledDrag, [
         {
-          projectId: String(chatProjectA.id),
+          projectId: String(memoryProjectA.id),
           threadId: "thread-done",
           title: "Finished work",
           completedAt: "2026-08-14T14:00:00.000Z",
@@ -1463,7 +1742,7 @@ describe("ProjectSidebarSection activity view", () => {
       "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread"
     >;
     readonly onSelectThread?: (threadId: string) => void;
-    readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+    readonly threads: ReadonlyArray<ThreadNavigationItem>;
     readonly statusHeadings?: boolean;
   }) {
     const rows = useRef(new Map<string, SidebarThreadDragRow>());
@@ -1509,7 +1788,7 @@ describe("ProjectSidebarSection activity view", () => {
           onReorder={vi.fn()}
           onRestore={vi.fn()}
           onSelectThread={props.onSelectThread ?? vi.fn()}
-          projects={[chatProjectA]}
+          projects={[memoryProjectA]}
           statusHeadings={props.statusHeadings === true}
           threadActions={{ ...props.handlers }}
           threads={props.threads}
@@ -1539,7 +1818,7 @@ describe("ProjectSidebarSection activity view", () => {
     fireEvent.pointerUp(row, { pointerId: 1, clientX: 20, clientY: y });
   }
 
-  it("pins a Code thread dropped on Pinned and unpins one dragged out from under the Pinned heading, with status headings or without", () => {
+  it("pins a thread with a checkout dropped on Pinned and unpins one dragged out from under the Pinned heading, with status headings or without", () => {
     window.localStorage.clear();
     const layout = layOutDropZones();
     const handlers = {
@@ -1555,14 +1834,14 @@ describe("ProjectSidebarSection activity view", () => {
           statusHeadings
           threads={[
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-pinned",
               title: "Pinned plan",
               pinned: true,
               updatedAt: "2026-08-14T14:00:00.000Z",
             },
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-loose",
               title: "Loose ends",
               updatedAt: "2026-08-14T13:00:00.000Z",
@@ -1583,7 +1862,7 @@ describe("ProjectSidebarSection activity view", () => {
           handlers={handlers}
           threads={[
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-pinned",
               title: "Pinned plan",
               pinned: true,
@@ -1616,14 +1895,14 @@ describe("ProjectSidebarSection activity view", () => {
           statusHeadings
           threads={[
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-pinned",
               title: "Pinned plan",
               pinned: true,
               updatedAt: "2026-08-14T14:00:00.000Z",
             },
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-loose",
               title: "Loose ends",
               updatedAt: "2026-08-14T13:00:00.000Z",
@@ -1658,13 +1937,13 @@ describe("ProjectSidebarSection activity view", () => {
           handlers={handlers}
           threads={[
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-open",
               title: "Open work",
               updatedAt: "2026-08-14T13:00:00.000Z",
             },
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-done",
               title: "Finished work",
               completedAt: "2026-08-14T14:00:00.000Z",
@@ -1703,7 +1982,7 @@ describe("ProjectSidebarSection activity view", () => {
           onSelectThread={onSelectThread}
           threads={[
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-open",
               title: "Open work",
               updatedAt: "2026-08-14T13:00:00.000Z",
@@ -1831,7 +2110,7 @@ describe("ProjectSidebarSection activity view", () => {
         [
           {
             mode: "code",
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-a",
             title: "Release notes",
             updatedAt: "2026-08-14T13:00:00.000Z",
@@ -1873,17 +2152,17 @@ describe("ProjectSidebarSection activity view", () => {
           onReorder={vi.fn()}
           onRestore={vi.fn()}
           onSelectThread={vi.fn()}
-          projects={[chatProjectA]}
+          projects={[memoryProjectA]}
           threads={[
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-working",
               title: "Update AuroraDocs logos",
               activity: "working",
               updatedAt: "2026-08-14T12:00:00.000Z",
             },
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-idle-a",
               title: "Estimate app rebrand effort",
               updatedAt: "2026-08-13T18:00:00.000Z",
@@ -1932,11 +2211,11 @@ describe("ProjectSidebarSection activity view", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         statusHeadings={false}
         threads={[
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-a",
             title: "Estimate app rebrand effort",
             updatedAt: "2026-08-13T18:00:00.000Z",
@@ -1948,7 +2227,7 @@ describe("ProjectSidebarSection activity view", () => {
             updatedAt: "2026-08-12T10:00:00.000Z",
           },
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-c",
             title: "Approve the migration",
             activity: "attention",
@@ -2011,10 +2290,10 @@ describe("ProjectSidebarSection activity view", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-pinned",
             title: "Pinned plan",
             pinned: true,
@@ -2074,7 +2353,7 @@ describe("ProjectSidebarSection activity view", () => {
           onRestore={vi.fn()}
           onSelectThread={vi.fn()}
           projectViewsEnabled
-          projects={[chatProjectA]}
+          projects={[memoryProjectA]}
           statusHeadings={false}
           threads={[
             {
@@ -2141,11 +2420,11 @@ describe("ProjectSidebarSection activity view", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         statusHeadings={statusHeadings}
         threads={[
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "done",
             title: "Check work",
             unread: true,
@@ -2203,11 +2482,11 @@ describe("ProjectSidebarSection activity view", () => {
             onReorder={vi.fn()}
             onRestore={vi.fn()}
             onSelectThread={vi.fn()}
-            projects={[chatProjectA]}
+            projects={[memoryProjectA]}
             statusHeadings
             threads={[
               {
-                projectId: String(chatProjectA.id),
+                projectId: String(memoryProjectA.id),
                 threadId: "ask",
                 title: "Pick one",
                 activity: "attention",
@@ -2232,7 +2511,7 @@ describe("ProjectSidebarSection activity view", () => {
     window.localStorage.clear();
     const threads = [
       {
-        projectId: String(chatProjectA.id),
+        projectId: String(memoryProjectA.id),
         threadId: "thread-working",
         title: "Update AuroraDocs logos",
         activity: "working" as const,
@@ -2249,7 +2528,7 @@ describe("ProjectSidebarSection activity view", () => {
         updatedAt: "2026-08-14T13:00:00.000Z",
       },
       {
-        projectId: String(chatProjectA.id),
+        projectId: String(memoryProjectA.id),
         threadId: "thread-waits",
         title: "Approve the migration",
         activity: "attention" as const,
@@ -2275,7 +2554,7 @@ describe("ProjectSidebarSection activity view", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         statusHeadings={statusHeadings}
         threads={threads}
       />
@@ -2354,7 +2633,7 @@ describe("ProjectSidebarSection activity view", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         statusHeadings
         threads={[
           // A second state in the list, so its states carry their headings.
@@ -2428,7 +2707,7 @@ describe("ProjectSidebarSection activity view", () => {
     try {
       render(
         <ProjectSidebarSection
-          archivedProjects={[{ ...chatProjectB, lifecycle: "archived" }]}
+          archivedProjects={[{ ...memoryProjectB, lifecycle: "archived" }]}
           availabilityByProject={new Map()}
           now={new Date(now)}
           onArchive={vi.fn()}
@@ -2437,25 +2716,25 @@ describe("ProjectSidebarSection activity view", () => {
           onReorder={vi.fn()}
           onRestore={vi.fn()}
           onSelectThread={onSelectThread}
-          projects={[chatProjectA]}
+          projects={[memoryProjectA]}
           statusHeadings={false}
           threads={[
             {
               threadId: "settled-archived",
-              projectId: String(chatProjectB.id),
+              projectId: String(memoryProjectB.id),
               title: "Filed under the old project",
               shelf: "completed",
               completedAt: "2026-08-11T12:00:00.000Z",
             },
             {
               followUp: true,
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-priority",
               title: "Review sidebar activity features",
               updatedAt: "2026-08-12T10:00:00.000Z",
             },
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-today",
               title: "Update AuroraDocs logos",
               followUp: true,
@@ -2469,7 +2748,7 @@ describe("ProjectSidebarSection activity view", () => {
               updatedAt: "2026-08-13T18:00:00.000Z",
             },
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-running",
               title: "Draft the release notes",
               activity: "working",
@@ -2515,7 +2794,7 @@ describe("ProjectSidebarSection activity view", () => {
       // Put away, a thread is one line, and its Project's name is in the row's own.
       expect(settled.querySelectorAll("[data-line]")).toHaveLength(1);
       expect(settled.querySelector(".project-mark")).toHaveTextContent("RE");
-      expect(settled).toHaveAccessibleName(expect.stringContaining(chatProjectB.name));
+      expect(settled).toHaveAccessibleName(expect.stringContaining(memoryProjectB.name));
       // The strongest state is said in words at the end of the row's top line,
       // and the row's one accessible name carries them all.
       expect(
@@ -2569,10 +2848,10 @@ describe("ProjectSidebarSection activity view", () => {
           onReorder={vi.fn()}
           onRestore={vi.fn()}
           onSelectThread={vi.fn()}
-          projects={[chatProjectA]}
+          projects={[memoryProjectA]}
           threads={[
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-today",
               title: "Update AuroraDocs logos",
               updatedAt: "2026-08-14T12:00:00.000Z",
@@ -2598,11 +2877,11 @@ describe("ProjectSidebarSection activity view", () => {
           onReorder={vi.fn()}
           onRestore={vi.fn()}
           onSelectThread={vi.fn()}
-          projects={[chatProjectA]}
+          projects={[memoryProjectA]}
           unfiledLabel="Recents"
           threads={[
             {
-              projectId: String(chatProjectA.id),
+              projectId: String(memoryProjectA.id),
               threadId: "thread-today",
               title: "Update AuroraDocs logos",
               updatedAt: "2026-08-14T12:00:00.000Z",
@@ -2630,10 +2909,10 @@ describe("ProjectSidebarSection activity view", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-today",
             title: "Update AuroraDocs logos",
             updatedAt: "2026-08-14T12:00:00.000Z",
@@ -2735,7 +3014,7 @@ describe("ProjectSidebarSection code project views", () => {
         onProjectOpen={vi.fn()}
         onReorder={vi.fn()}
         onRestore={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
       />,
     );
 
@@ -2860,7 +3139,7 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.getByRole("radio", { name: "Rocket", checked: true })).toBeEnabled();
     expect(screen.getByRole("radio", { name: "Purple", checked: true })).toBeEnabled();
     await user.keyboard("{Escape}");
-    expect(window.localStorage.getItem("octant.code.project-views.v1")).toBeNull();
+    expect(window.localStorage.getItem("octant.thread.checkout.project-views.v1")).toBeNull();
     await user.type(name, " today");
     await user.click(create);
     expect(save).toHaveBeenLastCalledWith(
@@ -2871,7 +3150,7 @@ describe("ProjectSidebarSection code project views", () => {
       }),
     );
     expect(
-      JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}"),
+      JSON.parse(window.localStorage.getItem("octant.thread.checkout.project-views.v1") ?? "{}"),
     ).toMatchObject({
       views: [{ icon: "rocket", color: "purple" }],
     });
@@ -3078,7 +3357,7 @@ describe("ProjectSidebarSection code project views", () => {
 
     expect(screen.getByRole("button", { name: "Project view, Main" })).toBeVisible();
     expect(
-      JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}"),
+      JSON.parse(window.localStorage.getItem("octant.thread.checkout.project-views.v1") ?? "{}"),
     ).toMatchObject({ views: [{ name: "Main", icon: "code", color: "red" }] });
     expect(screen.getByRole("button", { name: "Collapse octant" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Collapse auroradocs" })).not.toBeInTheDocument();
@@ -3093,7 +3372,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "view-main",
         views: [
@@ -3147,7 +3426,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "all",
         views: [{ id: "view-main", name: "Main", projectIds: [codeProjectA.id] }],
@@ -3183,7 +3462,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "all",
         views: [{ id: "view-main", name: "Main", projectIds: [codeProjectA.id] }],
@@ -3260,7 +3539,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "all",
         views: [
@@ -3487,7 +3766,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           lifecycle: "active",
@@ -3543,7 +3822,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "all",
         views: [{ id: "view-main", name: "Main", projectIds: [codeProjectA.id] }],
@@ -3577,11 +3856,13 @@ describe("ProjectSidebarSection code project views", () => {
     await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown} ");
 
     expect(
-      JSON.parse(window.localStorage.getItem("octant.code.project-view-preferences.v1") ?? "{}"),
+      JSON.parse(
+        window.localStorage.getItem("octant.thread.checkout.project-view-preferences.v1") ?? "{}",
+      ),
     ).toMatchObject({ filters: { grouping: "none" } });
     expect(
-      JSON.parse(window.localStorage.getItem("octant.code.project-views.v1") ?? "{}").views[0]
-        .filters,
+      JSON.parse(window.localStorage.getItem("octant.thread.checkout.project-views.v1") ?? "{}")
+        .views[0].filters,
     ).toBeUndefined();
   });
 
@@ -3626,7 +3907,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-views.v1",
+      "octant.thread.checkout.project-views.v1",
       JSON.stringify({
         activeViewId: "view-main",
         views: [
@@ -3669,15 +3950,15 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.queryByRole("heading", { name: "Archived" })).not.toBeInTheDocument();
   });
 
-  it("keeps Work Project View filters independent of Code", async () => {
+  it("keeps folder Project View filters independent of Code", async () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.work.project-view-preferences.v1",
+      "octant.thread.folder.project-view-preferences.v1",
       JSON.stringify({ filters: { grouping: "none" } }),
     );
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { grouping: "status", lifecycle: "all" } }),
     );
 
@@ -3718,7 +3999,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           activity: "today",
@@ -3767,7 +4048,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { activity: "today", showEmptyProjects: false } }),
     );
 
@@ -3837,7 +4118,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { activity: "today" } }),
     );
 
@@ -3875,7 +4156,7 @@ describe("ProjectSidebarSection code project views", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({ filters: { lifecycle: "archived", activity: "today" } }),
     );
     const archived = { ...codeProjectA, lifecycle: "archived" as const };
@@ -3980,16 +4261,16 @@ describe("ProjectSidebarSection search", () => {
     onReorder: vi.fn(),
     onRestore: vi.fn(),
     onSelectThread: vi.fn(),
-    projects: [chatProjectA, chatProjectB],
+    projects: [memoryProjectA, memoryProjectB],
     threads: [
       {
-        projectId: String(chatProjectA.id),
+        projectId: String(memoryProjectA.id),
         threadId: "thread-planning",
         title: "Planning",
         updatedAt: "2026-08-14T12:00:00.000Z",
       },
       {
-        projectId: String(chatProjectB.id),
+        projectId: String(memoryProjectB.id),
         threadId: "thread-notes",
         title: "Notes",
         updatedAt: "2026-08-13T18:00:00.000Z",
@@ -4006,7 +4287,7 @@ describe("ProjectSidebarSection search", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           lifecycle: "active",
@@ -4057,7 +4338,7 @@ describe("ProjectSidebarSection search", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           lifecycle: "active",
@@ -4105,7 +4386,7 @@ describe("ProjectSidebarSection search", () => {
     window.localStorage.clear();
     chooseProjectTree();
     window.localStorage.setItem(
-      "octant.code.project-view-preferences.v1",
+      "octant.thread.checkout.project-view-preferences.v1",
       JSON.stringify({
         filters: {
           lifecycle: "active",
@@ -4208,29 +4489,29 @@ describe("ProjectSidebarSection context health", () => {
       onProjectOpen={vi.fn()}
       onReorder={vi.fn()}
       onRestore={vi.fn()}
-      projects={[chatProjectA, chatProjectB]}
+      projects={[memoryProjectA, memoryProjectB]}
     />
   );
 
   it("makes non-focused warnings keyboard actionable and non-color-only", async () => {
     const user = userEvent.setup();
     const onOpenContextHealth = vi.fn();
-    render(sidebar(new Map([[chatProjectA.id, "rate-limited"]]), onOpenContextHealth));
+    render(sidebar(new Map([[memoryProjectA.id, "rate-limited"]]), onOpenContextHealth));
 
     const warning = screen.getByRole("button", { name: /Test.*Rate limited/ });
     expect(warning).toHaveTextContent("Rate limited");
     warning.focus();
     await user.keyboard("{Enter}");
     expect(onOpenContextHealth).toHaveBeenCalledOnce();
-    expect(onOpenContextHealth.mock.calls[0]?.[0]).toBe(chatProjectA.id);
+    expect(onOpenContextHealth.mock.calls[0]?.[0]).toBe(memoryProjectA.id);
   });
 
   it("marks only the Projects whose context is degraded", () => {
     render(
       sidebar(
         new Map([
-          [chatProjectA.id, "blocked"],
-          [chatProjectB.id, "healthy"],
+          [memoryProjectA.id, "blocked"],
+          [memoryProjectB.id, "healthy"],
         ]),
       ),
     );
@@ -4266,11 +4547,11 @@ describe("snoozed and completed shelves", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={onSelectThread}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
-          { projectId: String(chatProjectA.id), threadId: "thread-a", title: "Planning" },
+          { projectId: String(memoryProjectA.id), threadId: "thread-a", title: "Planning" },
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-b",
             title: "Parked until Monday",
             shelf: "snoozed",
@@ -4278,7 +4559,7 @@ describe("snoozed and completed shelves", () => {
             wakeLabel: "7d",
           },
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-c",
             title: "Shipped the fix",
             shelf: "completed",
@@ -4317,7 +4598,7 @@ describe("snoozed and completed shelves", () => {
     async (arrangement) => {
       const user = userEvent.setup();
       window.localStorage.setItem("octant.sidebar.activity-view.v1.chat", arrangement);
-      const projectId = String(chatProjectA.id);
+      const projectId = String(memoryProjectA.id);
       const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
       const pullRequests = {
         items: [
@@ -4352,7 +4633,7 @@ describe("snoozed and completed shelves", () => {
           onReorder={vi.fn()}
           onRestore={vi.fn()}
           onSelectThread={vi.fn()}
-          projects={[chatProjectA]}
+          projects={[memoryProjectA]}
           {...(rowLayouts === undefined ? {} : { rowLayouts })}
           threads={[
             {
@@ -4417,16 +4698,16 @@ describe("snoozed and completed shelves", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-a",
             title: "Stopped on a limit",
             limited: { resetsAt },
           },
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-b",
             title: "Parked until the reset",
             limited: { resetsAt },
@@ -4467,11 +4748,11 @@ describe("snoozed and completed shelves", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
-          { projectId: String(chatProjectA.id), threadId: "thread-a", title: "Planning" },
+          { projectId: String(memoryProjectA.id), threadId: "thread-a", title: "Planning" },
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-c",
             title: "Shipped the fix",
             shelf: "completed",
@@ -4507,17 +4788,17 @@ describe("snoozed and completed shelves", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={[
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-c",
             title: "Shipped the fix",
             shelf: "completed",
             completedAt: "2026-09-06T10:00:00.000Z",
           },
           {
-            projectId: String(chatProjectA.id),
+            projectId: String(memoryProjectA.id),
             threadId: "thread-d",
             title: "Wrote the notes",
             shelf: "completed",
@@ -4544,7 +4825,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     chooseProjectTree();
   });
 
-  const codeThread = {
+  const checkoutThread = {
     checkoutChip: { checkoutKind: "managed-worktree", label: "feature/sidebar" },
     projectId: String(codeProjectA.id),
     pullRequests: {
@@ -4588,7 +4869,7 @@ describe("ProjectSidebarSection row property visibility", () => {
       onSelectThread: vi.fn(),
       projectViewsEnabled: true,
       projects: [codeProjectA],
-      threads: [codeThread],
+      threads: [checkoutThread],
       ...(rowProperties === undefined ? {} : { rowProperties }),
       ...(onRowPropertiesChange === undefined ? {} : { onRowPropertiesChange }),
     };
@@ -4624,12 +4905,12 @@ describe("ProjectSidebarSection row property visibility", () => {
       <ProjectSidebarSection
         {...sidebarProps()}
         threads={[
-          codeThread,
+          checkoutThread,
           {
-            ...codeThread,
+            ...checkoutThread,
             threadId: "branch",
             title: "Alternate plan",
-            lineageParentThreadId: codeThread.threadId,
+            lineageParentThreadId: checkoutThread.threadId,
           },
         ]}
       />,
@@ -4663,7 +4944,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     await user.unhover(row);
     await user.pointer({ target: row, keys: "[MouseRight]" });
     await user.click(await screen.findByRole("menuitem", { name: "Open pull request #12" }));
-    expect(onOpenPullRequest).toHaveBeenCalledWith(codeThread.pullRequests.items[0].identity);
+    expect(onOpenPullRequest).toHaveBeenCalledWith(checkoutThread.pullRequests.items[0].identity);
     expect(props.onSelectThread).not.toHaveBeenCalled();
   });
 
@@ -4677,9 +4958,9 @@ describe("ProjectSidebarSection row property visibility", () => {
           {...props}
           activeThreadId="thread-old-open"
           threads={[
-            codeThread,
-            { ...codeThread, threadId: "thread-old", title: "Old spike", pinned: true },
-            { ...codeThread, threadId: "thread-old-open", title: "Old but open", pinned: true },
+            checkoutThread,
+            { ...checkoutThread, threadId: "thread-old", title: "Old spike", pinned: true },
+            { ...checkoutThread, threadId: "thread-old-open", title: "Old but open", pinned: true },
           ]}
         />,
       );
@@ -4710,12 +4991,12 @@ describe("ProjectSidebarSection row property visibility", () => {
     await chooseArrangement(user, "Activity");
     const pin = screen.getByRole("button", { name: "Pin thread" });
     await user.click(pin);
-    expect(onPinThread).toHaveBeenCalledWith(codeThread.threadId, true);
+    expect(onPinThread).toHaveBeenCalledWith(checkoutThread.threadId, true);
     expect(props.onSelectThread).not.toHaveBeenCalled();
     const overflow = screen.getByRole("button", { name: "Thread actions" });
     await user.click(overflow);
     await user.click(await screen.findByRole("menuitem", { name: "Archive thread" }));
-    expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
+    expect(onArchiveThread).toHaveBeenCalledWith(checkoutThread.threadId);
   });
 
   it("leads with the Project in the list, over the title, this computer and linked work, while keeping the Project tree compact", async () => {
@@ -4724,7 +5005,7 @@ describe("ProjectSidebarSection row property visibility", () => {
       <HostNetworkNameContext.Provider value="Studio">
         <ProjectSidebarSection
           {...sidebarProps()}
-          threads={[{ ...codeThread, runningSubagentCount: 2 }]}
+          threads={[{ ...checkoutThread, runningSubagentCount: 2 }]}
         />
       </HostNetworkNameContext.Provider>,
     );
@@ -4839,7 +5120,7 @@ describe("ProjectSidebarSection folded Project status", () => {
   });
 
   function renderProject(
-    threads: ReadonlyArray<Omit<ChatThreadNavigationItem, "projectId">>,
+    threads: ReadonlyArray<Omit<ThreadNavigationItem, "projectId">>,
     rowProperties?: SidebarRowProperties,
   ) {
     return render(
@@ -4852,10 +5133,10 @@ describe("ProjectSidebarSection folded Project status", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threads={threads.map((thread) => ({
           ...thread,
-          projectId: String(chatProjectA.id),
+          projectId: String(memoryProjectA.id),
         }))}
         {...(rowProperties === undefined ? {} : { rowProperties })}
       />,
@@ -4947,7 +5228,7 @@ describe("ProjectSidebarSection colour", () => {
   }
 
   it("shows each Project's mark, in the colour picked or the one assigned", () => {
-    const projects = [{ ...chatProjectA, color: "teal" as const }, chatProjectB];
+    const projects = [{ ...memoryProjectA, color: "teal" as const }, memoryProjectB];
     const hues = projectMarkHues(projects);
     render(
       <ProjectHuesContext.Provider value={hues}>
@@ -4972,13 +5253,13 @@ describe("ProjectSidebarSection colour", () => {
     );
     expect(mark(/Collapse Research/)).toHaveTextContent("RE");
     expect(mark(/Collapse Research/)?.style.getPropertyValue("--project-mark-hue")).toBe(
-      String(hues.get(String(chatProjectB.id))),
+      String(hues.get(String(memoryProjectB.id))),
     );
   });
 
   it("picks a colour and clears it from the row menu", async () => {
     const user = userEvent.setup();
-    const onColorChange = renderWithColour({ ...chatProjectA, color: "red" });
+    const onColorChange = renderWithColour({ ...memoryProjectA, color: "red" });
 
     async function chooseColour(name: string) {
       screen.getByRole("button", { name: "Project actions for Test" }).focus();
@@ -4994,16 +5275,16 @@ describe("ProjectSidebarSection colour", () => {
     await user.keyboard("{Escape}{Escape}");
     await chooseColour("Green");
     await user.keyboard(" ");
-    expect(onColorChange).toHaveBeenCalledWith(chatProjectA.id, "green");
+    expect(onColorChange).toHaveBeenCalledWith(memoryProjectA.id, "green");
 
     await chooseColour("Automatic");
     await user.keyboard(" ");
-    expect(onColorChange).toHaveBeenLastCalledWith(chatProjectA.id, null);
+    expect(onColorChange).toHaveBeenLastCalledWith(memoryProjectA.id, null);
   });
 
   it("offers no colour change on an archived Project", async () => {
     const user = userEvent.setup();
-    renderWithColour({ ...chatProjectA, lifecycle: "archived" });
+    renderWithColour({ ...memoryProjectA, lifecycle: "archived" });
 
     screen.getByRole("button", { name: "Project actions for Test" }).focus();
     await user.keyboard("{ArrowDown}");
@@ -5095,7 +5376,7 @@ describe("ProjectSidebarSection scratch Projects", () => {
       />,
     );
 
-    // Existing default-folder Work Project stays visible as its own row.
+    // Existing default-folder folder Project stays visible as its own row.
     expect(screen.getByRole("button", { name: /Collapse Work/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /Existing default-folder thread/ })).toBeVisible();
     // Scratch Projects never appear as Project rows; their threads join the one No Project group.
@@ -5173,7 +5454,7 @@ describe("ProjectSidebarSection selecting several threads", () => {
     chooseProjectTree();
   });
 
-  const threads: ReadonlyArray<ChatThreadNavigationItem> = [
+  const threads: ReadonlyArray<ThreadNavigationItem> = [
     "One",
     "Two",
     "Three",
@@ -5181,7 +5462,7 @@ describe("ProjectSidebarSection selecting several threads", () => {
     "Five",
     "Six",
   ].map((title, index) => ({
-    projectId: String(chatProjectA.id),
+    projectId: String(memoryProjectA.id),
     threadId: `thread-${title.toLowerCase()}`,
     title,
     updatedAt: `2026-08-14T1${String(5 - index)}:00:00.000Z`,
@@ -5200,7 +5481,7 @@ describe("ProjectSidebarSection selecting several threads", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threadActions={actions}
         threads={threads}
       />,
@@ -5374,7 +5655,7 @@ describe("ProjectSidebarSection selecting several threads", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={onSelectThread}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         threadActions={{ onCompleteThread: vi.fn() }}
         threads={threads}
       />,
@@ -5422,10 +5703,10 @@ describe("ProjectSidebarSection long Status list", () => {
   const VIEWPORT = 160;
   const ROW = 32;
 
-  function manyThreads(count: number): ReadonlyArray<ChatThreadNavigationItem> {
+  function manyThreads(count: number): ReadonlyArray<ThreadNavigationItem> {
     const newest = Date.parse("2026-08-14T14:00:00.000Z");
     return Array.from({ length: count }, (_, index) => ({
-      projectId: String(chatProjectA.id),
+      projectId: String(memoryProjectA.id),
       threadId: `thread-${String(index)}`,
       title: `Thread ${String(index)}`,
       updatedAt: new Date(newest - index * 60_000).toISOString(),
@@ -5434,10 +5715,7 @@ describe("ProjectSidebarSection long Status list", () => {
 
   // The sidebar's scroller is 160px tall and each drawn row 32px; jsdom lays
   // nothing out, so the sizes are given.
-  function renderInViewport(
-    threads: ReadonlyArray<ChatThreadNavigationItem>,
-    statusHeadings = true,
-  ) {
+  function renderInViewport(threads: ReadonlyArray<ThreadNavigationItem>, statusHeadings = true) {
     window.localStorage.clear();
     const viewport = document.createElement("div");
     viewport.style.overflowY = "auto";
@@ -5473,7 +5751,7 @@ describe("ProjectSidebarSection long Status list", () => {
         onReorder={vi.fn()}
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
-        projects={[chatProjectA]}
+        projects={[memoryProjectA]}
         statusHeadings={statusHeadings}
         threads={threads}
       />,
@@ -5522,7 +5800,7 @@ describe("ProjectSidebarSection long Status list", () => {
       [
         ...threads,
         {
-          projectId: String(chatProjectA.id),
+          projectId: String(memoryProjectA.id),
           threadId: "thread-running",
           title: "Running",
           activity: "working",

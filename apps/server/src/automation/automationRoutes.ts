@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import {
   isAgentGrantSession,
   principalActsAsHostPerson,
@@ -40,7 +42,7 @@ import {
   type AutomationCommandResult,
   type AutomationDefinition,
   type AutomationThreadDefinition,
-  type WorkAccess,
+  type FolderThreadAccess,
   type AutomationFinishWaitRemoteMember,
   type AutomationFinishWaitTargetCandidate,
   type AutomationId,
@@ -70,6 +72,7 @@ import {
   triggerWithoutWebhookEndpoint,
   type AutomationFollowUpThreadFacts,
   type ThreadFinishTargetFacts,
+  type WebhookLeftOutReason,
 } from "@octant/domain";
 import { ClientPrincipalError, WINDOW_CAPABILITY_HEADER } from "../clientPrincipal";
 import { resolvePrincipalRouteContext, type PrincipalRouteContext } from "../principalRouteContext";
@@ -83,6 +86,11 @@ import {
 } from "./automationCommandService";
 import type { AutomationProjection } from "./automationProjection";
 import type { RoutineProposalService } from "./routineProposalService";
+import {
+  webhookDeliveryResults,
+  webhookRunResult,
+  type WebhookDeliveryRow,
+} from "./webhookDeliveryResults";
 import { webhookRoutineSaveRefusal } from "./webhookRoutineInputs";
 import type { ThreadRoutineDraftInput, ThreadRoutineDraftResult } from "./threadRoutineDraft";
 import type {
@@ -105,11 +113,13 @@ export interface AutomationRouteDependencies {
   readonly eventSourceChoices?: () => Promise<ReadonlyArray<AutomationEventSourceChoice>>;
   /** The spoke's log of a webhook endpoint's latest deliveries and the requests it kept. */
   readonly webhookDeliveries?: {
-    readonly log: (endpointId: string) => ReadonlyArray<{
-      readonly at: number;
-      readonly outcome: string;
-      readonly deliveryId?: string;
-    }>;
+    readonly log: (endpointId: string) => ReadonlyArray<WebhookDeliveryRow>;
+    /** Why a routine's rules left out these events of its endpoint; one it cannot tell is absent. */
+    readonly leftOutReasons: (input: {
+      readonly endpointId: string;
+      readonly filters: Readonly<Record<string, string>>;
+      readonly events: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+    }) => Promise<ReadonlyMap<string, WebhookLeftOutReason>>;
     readonly detail: (
       endpointId: string,
       deliveryId: string,
@@ -140,13 +150,13 @@ export interface AutomationRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly projects: Pick<ProjectService, "bootstrap">;
   /**
-   * The Code and Work Projects on the person's registered servers. They are a
+   * The checkout and folder Projects on the person's registered servers. They are a
    * catalog of their own, so the local bootstrap never lists them, and a
    * routine there is reached only by the host's own person, who reads that catalog.
    */
   readonly serverProjects?: () => ReadonlyArray<{
     readonly id: string;
-    readonly mode: "code" | "work";
+    readonly mode: FolderBoundRoute;
   }>;
   /** The identity of the host that owns every Automation this server holds. */
   readonly hostId: string;
@@ -190,12 +200,12 @@ export interface AutomationRouteDependencies {
   readonly readThreadLevel?: (input: {
     readonly mode: AutomationMode;
     readonly threadId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
   /** The level a Project's new threads start at now; absent where it is not read. */
   readonly readProjectLevel?: (input: {
     readonly mode: AutomationMode;
     readonly projectId: string;
-  }) => WorkAccess | undefined;
+  }) => FolderThreadAccess | undefined;
   /**
    * Reads a local target thread's current finish state (including baseline
    * completed turn id) when arming a `thread-finished` trigger or one-shot wait.
@@ -218,7 +228,7 @@ export interface AutomationRouteDependencies {
   }) => Promise<RemoteFinishWaitTargetRead>;
   /** Lists local (and connected remote) threads the caller can wait on. */
   readonly listFinishWaitTargets?: (input: {
-    readonly accessible: ReadonlyMap<string, "chat" | "work" | "code">;
+    readonly accessible: ReadonlyMap<string, ThreadRoute>;
   }) =>
     | ReadonlyArray<AutomationFinishWaitTargetCandidate>
     | Promise<
@@ -338,7 +348,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
       if (route === "event-sources" && request.method === "GET") {
         if (!principalActsAsHostPerson(context.principal))
           return failureResponse(
-            "Configure event sources from a window on this host or a device you paired there.",
+            "Configure event sources from a window on this computer or a device you paired at Full access.",
             403,
             origin,
           );
@@ -379,7 +389,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
       if (route === "finish-wait-targets" && request.method === "GET") {
         if (!canArmFinishWaitPrincipal(context.principal)) {
           return failureResponse(
-            "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+            "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
             403,
             origin,
           );
@@ -416,7 +426,7 @@ export function createAutomationRouteHandler(dependencies: AutomationRouteDepend
 
 const AUTOMATION_TOTALS_WINDOW_DAYS = 30;
 
-type AccessibleProjects = ReadonlyMap<string, "chat" | "work" | "code">;
+type AccessibleProjects = ReadonlyMap<string, ThreadRoute>;
 
 /** Active Projects the authenticated principal can reach right now. */
 async function accessibleProjects(
@@ -424,7 +434,7 @@ async function accessibleProjects(
   context: PrincipalRouteContext,
 ): Promise<AccessibleProjects> {
   const bootstrap = await dependencies.projects.bootstrap(context.scopeId);
-  const accessible = new Map<string, "chat" | "work" | "code">();
+  const accessible = new Map<string, ThreadRoute>();
   for (const project of bootstrap.active) {
     if (project.lifecycle === "active") accessible.set(String(project.id), project.type);
   }
@@ -457,7 +467,12 @@ async function handleList(
   }
   const includeThreadFinished = readsThreadFinished(url);
   const mode = url.searchParams.get("mode") ?? "all";
-  if (mode !== "all" && mode !== "chat" && mode !== "work" && mode !== "code") {
+  if (
+    mode !== "all" &&
+    mode !== THREAD_ROUTE.text &&
+    mode !== THREAD_ROUTE.folder &&
+    mode !== THREAD_ROUTE.checkout
+  ) {
     return failureResponse("Automation list mode is invalid.", 400, origin);
   }
   let projectId: ProjectId | undefined;
@@ -606,7 +621,7 @@ async function handleWebhookDeliveries(
 ): Promise<Response> {
   if (!principalActsAsHostPerson(context.principal))
     return failureResponse(
-      "Open webhook deliveries from a window on this host or a device you paired there.",
+      "Open webhook deliveries from a window on this computer or a device you paired at Full access.",
       403,
       origin,
     );
@@ -636,20 +651,30 @@ async function handleWebhookDeliveries(
   }
   const deliveryId = url.searchParams.get("deliveryId");
   if (deliveryId === null) {
+    const { webhookDeliveries, projection } = dependencies;
+    const filters = trigger?.kind === "integration-event" ? trigger.filters : {};
+    const rows = webhookDeliveries.log(endpointId).slice(0, 50);
+    const results = await webhookDeliveryResults({
+      rows,
+      createdAt: definition.createdAt,
+      lifecycle: definition.lifecycle,
+      runs: projection.listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES }).runs,
+      checkpoint: projection.getEventSource(automationId),
+      unstarted: projection.getUnstartedEvents(automationId),
+      leftOutReasons: (events) => webhookDeliveries.leftOutReasons({ endpointId, filters, events }),
+    });
     return jsonResponse(
       decodeAutomationWebhookDeliveryQueryResponse({
         kind: "automation-webhook-deliveries",
         automationId,
         // The spoke's rows carry more than the contract names (the endpoint
         // id among them), and the strict decode refuses an extra key.
-        deliveries: dependencies.webhookDeliveries
-          .log(endpointId)
-          .slice(0, 50)
-          .map((entry) => ({
-            at: entry.at,
-            outcome: entry.outcome,
-            ...(entry.deliveryId === undefined ? {} : { deliveryId: entry.deliveryId }),
-          })),
+        deliveries: rows.map((entry, index) => ({
+          at: entry.at,
+          outcome: entry.outcome,
+          ...(entry.deliveryId === undefined ? {} : { deliveryId: entry.deliveryId }),
+          ...(results[index] === undefined ? {} : { result: results[index] }),
+        })),
       }),
       200,
       origin,
@@ -664,7 +689,12 @@ async function handleWebhookDeliveries(
   }
   const run = dependencies.projection
     .listRuns({ automationId, limit: MAX_AUTOMATION_HISTORY_ENTRIES })
-    .runs.find((candidate) => automationRunEventSource(candidate)?.event.id === detail.eventId);
+    .runs.find(
+      (candidate) =>
+        automationRunEventSource(candidate)?.event.id === detail.eventId &&
+        // A run that has not started received no prompt.
+        webhookRunResult(candidate) === "started",
+    );
   const prompt =
     run === undefined || !isAutomationThreadRun(run)
       ? undefined
@@ -845,7 +875,7 @@ async function handleCommand(
     return jsonResponse(
       commandFailure(
         "unauthorized",
-        "Change a file automation's activity history from an Octant window on this host or a device you paired there.",
+        "Change a file automation's activity history from an Octant window on this computer or a device you paired at Full access.",
       ),
       200,
       origin,
@@ -904,7 +934,9 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure an event automation from a window on this host or a device you paired there.",
+          command.kind === "update-automation" && command.rearmEvents === true
+            ? "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access."
+            : "Configure an event automation from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -947,14 +979,7 @@ async function handleCommand(
       ) !== undefined ||
       !current()
     )
-      return jsonResponse(
-        commandFailure(
-          "blocked",
-          "The selected event source is unavailable or changed. Check its connection and filters. Source changes require explicit re-arm.",
-        ),
-        200,
-        origin,
-      );
+      return jsonResponse(commandFailure("blocked", eventSourceRefusal(checked)), 200, origin);
     command = { ...checked, definition: eventPreparation.definition };
   }
   if (command.kind === "rearm-file-automation") {
@@ -965,7 +990,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Re-arm this file automation from an Octant window on this host or a device you paired there.",
+          "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1004,7 +1029,7 @@ async function handleCommand(
         return jsonResponse(
           commandFailure(
             "stale-version",
-            "The input review or its authority changed. Refresh it before re-arming.",
+            "This review is out of date. Refresh, look at the files again, then turn the automation on.",
           ),
           200,
           origin,
@@ -1032,7 +1057,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Configure a file automation from an Octant window on this host or a device you paired there.",
+          "Configure a file automation from an Octant window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1121,7 +1146,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+          "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1233,7 +1258,7 @@ async function handleCommand(
         return jsonResponse(
           commandFailure(
             "unauthorized",
-            "Only a local window or a device paired at Full access can update a thread-finished wait.",
+            "Only you can change a wait for another thread, from a window on this computer or a device you paired at Full access.",
           ),
           200,
           origin,
@@ -1250,7 +1275,7 @@ async function handleCommand(
       return jsonResponse(
         commandFailure(
           "unauthorized",
-          "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+          "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
         ),
         200,
         origin,
@@ -1400,7 +1425,7 @@ async function handleProposalDecision(
           return refuse(
             armed.kind === "automation-command-failed"
               ? armed
-              : commandFailure("invalid", "The finish wait was not armed."),
+              : commandFailure("invalid", "The wait could not be set up. Try again."),
           );
         }
         claimed.settle({ status: "confirmed", automationId: armed.automation.id });
@@ -1629,7 +1654,7 @@ async function handleThreadRoutine(
  */
 async function checkRoutineThreadTarget(
   dependencies: AutomationRouteDependencies,
-  accessible: ReadonlyMap<string, "chat" | "work" | "code">,
+  accessible: ReadonlyMap<string, ThreadRoute>,
   command: AutomationCommand,
 ): Promise<
   | { readonly kind: "verified"; readonly target: AutomationThreadTarget }
@@ -1877,7 +1902,7 @@ async function armThreadFinishFollowUp(
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
       "unauthorized",
-      "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+      "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
     );
   }
   const armedAt = new Date(nowMs).toISOString() as UtcTimestamp;
@@ -1966,7 +1991,7 @@ async function armRoutineFinishWait(
   if (!canArmFinishWaitPrincipal(context.principal)) {
     return commandFailure(
       "unauthorized",
-      "Only a local window or a device paired at Full access can arm a thread-finished wait.",
+      "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
     );
   }
   if (dependencies.historyAvailable?.() === false) {
@@ -2183,7 +2208,7 @@ function turnPrincipalCurrent(
 function armerChanged(): AutomationCommandFailure {
   return commandFailure(
     "unauthorized",
-    "The window or paired device authority changed while arming this wait.",
+    "Your access from this window or device changed while the wait was being set up. Try again.",
   );
 }
 
@@ -2502,7 +2527,7 @@ function routineRunsAboveDeviceGrant(
   >,
   threadId: string | undefined,
 ): DeviceGrantExcess {
-  if (principalActsAsHostPerson(principal) || routine.mode === "chat") return undefined;
+  if (principalActsAsHostPerson(principal) || routine.mode === THREAD_ROUTE.text) return undefined;
   if (routine.targetPolicy === "workflow-run" || routine.authorityProfile === undefined)
     return undefined;
   const levels = routineRunLevels({
@@ -2624,6 +2649,24 @@ function routineCommandRunsAboveDeviceGrant(
       runsIn(placed.draft, placed.threadId ?? current?.originThreadId),
     ),
   );
+}
+
+/**
+ * What helps when the host cannot take a command's event source. An edit keeps
+ * the source and, except for a webhook's, the filters the automation began on.
+ */
+function eventSourceRefusal(
+  command: Extract<AutomationCommand, { readonly kind: "create-automation" | "update-automation" }>,
+): string {
+  if (command.kind === "update-automation" && command.rearmEvents === true)
+    return "Octant could not check this source. Finish and review the threads it has started, check its connection, then turn the automation on again.";
+  const unusable = "Octant could not use this event source. Check its connection and filters.";
+  if (command.kind === "create-automation") return unusable;
+  const { trigger } = command.definition;
+  return trigger.kind === "integration-event" &&
+    trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+    ? `${unusable} To watch another source, make a new automation.`
+    : `${unusable} To watch another source or use other filters, make a new automation.`;
 }
 
 function commandFailure(

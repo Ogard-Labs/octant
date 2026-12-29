@@ -49,14 +49,15 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
   const disabled = props.disabled === true;
   return (
     <SettingsSection
-      description="Files an agent sends to or saves from a page. Only Strict below Full access asks first."
+      description="Files an agent sends to a web page or saves from one. With Strict on, Octant asks you first, unless the thread has Full access."
       title={props.title ?? "Browser uploads and downloads"}
     >
       <div className="setgroup">
         <SettingRow
-          description="Off blocks downloads below Full access, and Strict asks before each one."
+          description="Lets an agent save files from web pages."
           focused={props.focusedSetting === "browser-agent-downloads"}
           label="Let agents download files"
+          more="When this is off, only threads with Full access can download. With Strict on, Octant asks you before each download, unless the thread has Full access."
           scope="host"
           settingId="browser-agent-downloads"
         >
@@ -70,7 +71,7 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
           />
         </SettingRow>
         <SettingRow
-          description="For what an agent uploads and downloads."
+          description="The largest file an agent may upload or download."
           focused={props.focusedSetting === "browser-transfer-file-limit"}
           label="Largest file"
           scope="host"
@@ -91,9 +92,10 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
           />
         </SettingRow>
         <SettingRow
-          description="Until an agent saves them, with a new one replacing the oldest."
+          description="How many downloads a page holds until the agent saves them."
           focused={props.focusedSetting === "browser-held-download-limit"}
           label="Downloads kept waiting"
+          more="A new download replaces the oldest one still waiting."
           scope="host"
           settingId="browser-held-download-limit"
         >

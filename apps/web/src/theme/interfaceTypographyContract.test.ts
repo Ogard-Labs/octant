@@ -20,7 +20,7 @@ const technicalMonoSelectors = new Set([
   ".github-settings__device-code",
   // A path the host observed changing is an identifier, not prose: mono is
   // what keeps `research/notes.txt` legible and its segments distinguishable.
-  ".work-thread-workspace__file",
+  ".folder-workspace__file",
   // A suggested server is named by its host and port, which the Browser opens
   // verbatim: an address, set in mono like the paths and branches above.
   // An archived thread's worktree row names its branch and its folder on
@@ -214,7 +214,7 @@ describe("interface typography contract", () => {
       ["environment.css", ".environment-row__path", "var(--oct-text-2xs)"],
       ["surface.css", ".oct-meta.oct-meta--mono", "var(--oct-text-2xs)"],
       ["surface.css", ".oct-meta .oct-meta--mono", "var(--oct-text-2xs)"],
-      ["chat.css", ".chat-rich-text code", "var(--oct-text-transcript-code)"],
+      ["conversation.css", ".thread-rich-text code", "var(--oct-text-transcript-code)"],
     ];
     for (const [file, selector, size] of runs) {
       const blocks = cssBlocks(readFileSync(resolve(cssRoot, file), "utf8")).filter(
@@ -237,8 +237,8 @@ describe("interface typography contract", () => {
     expect(modifier.map((block) => block.declarations).join("\n")).not.toMatch(/font-size/);
     // Inline code sets no line of its own height: the mono face's taller box
     // grew a reply line that held code by a pixel.
-    const inlineCode = cssBlocks(readFileSync(resolve(cssRoot, "chat.css"), "utf8")).filter(
-      (candidate) => candidate.selector.trim() === ".chat-rich-text :not(pre) > code",
+    const inlineCode = cssBlocks(readFileSync(resolve(cssRoot, "conversation.css"), "utf8")).filter(
+      (candidate) => candidate.selector.trim() === ".thread-rich-text :not(pre) > code",
     );
     expect(inlineCode.map((block) => block.declarations).join("\n")).toContain("line-height: 1;");
     // A caption's line is a whole pixel, so the line under a row's name does
@@ -326,7 +326,11 @@ describe("interface typography contract", () => {
       ["environment.css", "row-label", [".environment-thread-pr__title"]],
       ["environment.css", "meta", [".environment-thread-pr__meta"]],
       ["settings.css", "section-head", [".setgroup-head", ".settings-search-results__section"]],
-      ["settings.css", "row-label", [".setrow-label", ".settings-view__setting-copy"]],
+      [
+        "settings.css",
+        "row-label",
+        [".setrow-label", ".settings-view__setting-copy", ".settings-view .setadd > label"],
+      ],
       [
         "settings.css",
         "meta",

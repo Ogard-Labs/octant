@@ -26,7 +26,7 @@ import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { createRemoteDevicePrincipal } from "./clientPrincipal";
 import {
-  chatThreadStandsInProject,
+  folderlessThreadStandsInProject,
   windowReachesPromptThread,
 } from "./extensions/pairedDeviceApprovalAuthority";
 import { ExtensionToolApprovalService } from "./extensions/extensionToolApprovalService";
@@ -65,7 +65,7 @@ const codeApproval = decodeThreadPendingRequest({
     approvalId: "00000000-0000-4000-8000-000000000906",
   },
 });
-const chatQuestion = decodeThreadPendingRequest({
+const folderlessQuestion = decodeThreadPendingRequest({
   mode: "chat",
   kind: "question",
   threadId: "00000000-0000-4000-8000-000000000907",
@@ -215,13 +215,13 @@ describe("pending request route", () => {
     const { route } = fixture({
       work: [],
       code: [],
-      chat: [chatQuestion],
+      chat: [folderlessQuestion],
       workflowQuestions: many,
     });
     const response = await route(
-      request(`?threadId=${String(chatQuestion.threadId)}&reads=${WORKFLOW_QUESTIONS_READ}`),
+      request(`?threadId=${String(folderlessQuestion.threadId)}&reads=${WORKFLOW_QUESTIONS_READ}`),
     );
-    expect(await response?.json()).toEqual({ requests: [chatQuestion], truncated: false });
+    expect(await response?.json()).toEqual({ requests: [folderlessQuestion], truncated: false });
   });
 
   it("an older reader never receives the kind, and an agent's grant is never shown it", async () => {
@@ -258,7 +258,7 @@ describe("pending request route", () => {
       code: [],
       chat: [],
       workflowQuestions: [{ ...workflowQuestion, mode: "work" }],
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
     });
     const body = await (await route(request(`?reads=${WORKFLOW_QUESTIONS_READ}`)))?.json();
     expect(body.requests).toEqual([]);
@@ -266,7 +266,7 @@ describe("pending request route", () => {
 
   it("exposes a pending Chat question's file options only to a reader that can display them", async () => {
     const managed = decodeThreadPendingRequest({
-      ...chatQuestion,
+      ...folderlessQuestion,
       attachmentKinds: ["text", "image"],
       imageMediaTypes: ["image/jpeg"],
       questionnaire: {
@@ -352,30 +352,30 @@ describe("pending request route", () => {
     const response = await route(request());
     expect(response?.status).toBe(200);
     expect(await response?.json()).toEqual({
-      requests: [codeDecision, codeApproval, workApproval, chatQuestion],
+      requests: [codeDecision, codeApproval, workApproval, folderlessQuestion],
       truncated: false,
     });
   });
 
   it("returns history and suggestions only to an opted-in person and keeps live requests ahead of the history cap", async () => {
     const older = decodeThreadPendingRequest({ ...codeDecision, historical: true });
-    const chatSuggestions = vi.fn(() => [suggestion()]);
+    const folderlessSuggestions = vi.fn(() => [suggestion()]);
     const reviewFor = vi.fn(() => undefined);
     const { route } = fixture({
       code: Array.from({ length: MAX_PENDING_REQUESTS }, () => older),
-      chatSuggestions,
+      folderlessSuggestions,
       reviews: { reviewFor },
     });
     const ordinary = await (await route(request()))?.json();
     expect(ordinary.requests).toHaveLength(2);
     expect(ordinary).not.toHaveProperty("suggestions");
-    expect(chatSuggestions).not.toHaveBeenCalled();
+    expect(folderlessSuggestions).not.toHaveBeenCalled();
     const list = request();
     list.headers.set("accept", PENDING_REQUEST_DECISIONS_MEDIA_TYPE);
     const body = await (await route(list))?.json();
     expect(body.truncated).toBe(true);
     expect(body.requests).toHaveLength(MAX_PENDING_REQUESTS);
-    expect(body.requests.slice(0, 2)).toEqual([workApproval, chatQuestion]);
+    expect(body.requests.slice(0, 2)).toEqual([workApproval, folderlessQuestion]);
     expect(body.requests[2]).toEqual(older);
     expect(body.suggestions).toEqual([suggestion()]);
     expect(reviewFor).not.toHaveBeenCalled();
@@ -385,7 +385,7 @@ describe("pending request route", () => {
     const denied = await (await route(agent))?.json();
     expect(denied.requests).toHaveLength(2);
     expect(denied).not.toHaveProperty("suggestions");
-    expect(chatSuggestions).toHaveBeenCalledOnce();
+    expect(folderlessSuggestions).toHaveBeenCalledOnce();
   });
 
   it("authorizes each attention change against the current thread and never resolves a live question", async () => {
@@ -397,7 +397,7 @@ describe("pending request route", () => {
     const older = decodeThreadPendingRequest({ ...codeDecision, historical: true });
     const { route } = fixture({
       code: [older],
-      chatSuggestions: () => [suggestion()],
+      folderlessSuggestions: () => [suggestion()],
       deferrals: { resolved: (key) => closed.has(key), resolve, read: () => undefined, record },
     });
     const read = async () => {
@@ -476,7 +476,7 @@ describe("pending request route", () => {
       codeChildQuestion,
       codeApproval,
       workApproval,
-      chatQuestion,
+      folderlessQuestion,
       workChildApproval,
     ]);
     expect(body.requests[0]).not.toHaveProperty("answer");
@@ -504,7 +504,7 @@ describe("pending request route", () => {
     expect(body.requests[0]).not.toHaveProperty("answer");
 
     const off = fixture({
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
       children: [leadApproval],
     });
     const hidden = await (await off.route(request()))?.json();
@@ -515,7 +515,7 @@ describe("pending request route", () => {
 
   it("lists no subagent row for a mode that is switched off", async () => {
     const { route } = fixture({
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
       children: [workChildApproval, codeChildQuestion],
     });
     const body = await (await route(request()))?.json();
@@ -581,26 +581,29 @@ describe("pending request route", () => {
     );
     const workOff = fixture({
       asks: [toolAsk, chatSignIn],
-      settings: { ...defaultShellSettings(), workEnabled: false },
+      settings: { ...defaultShellSettings(), folderThreadsEnabled: false },
     });
     expect((await (await workOff.route(request()))?.json()).asks).toEqual([chatSignIn]);
   });
 
-  it("lists a Chat turn's MCP prompt the host raised with no window to every local window, which answers it once", async () => {
-    const chatThreadId = "00000000-0000-4000-8000-000000000921";
+  it("lists a folderless turn's MCP prompt the host raised with no window to every local window, which answers it once", async () => {
+    const folderlessThreadId = "00000000-0000-4000-8000-000000000921";
     const approvalId = "00000000-0000-4000-8000-000000000922";
-    let chatThread: { lifecycle: string; projectId?: string } | undefined = { lifecycle: "active" };
+    let folderlessThread: { lifecycle: string; projectId?: string } | undefined = {
+      lifecycle: "active",
+    };
     const approvals = new ExtensionToolApprovalService({
       uuid: () => approvalId,
       now: () => Date.parse("2026-10-06T08:06:00.000Z"),
       isHostScope: isRoutineHostScope,
       threadAuthorityIsCurrent: (thread, project) =>
-        thread === chatThreadId && chatThreadStandsInProject(chatThread, project),
+        thread === folderlessThreadId && folderlessThreadStandsInProject(folderlessThread, project),
       windowCanReachThread: (_scope, thread, project) =>
         windowReachesPromptThread(
           { threadId: thread, projectId: project },
           {
-            readChatThread: (id) => (id === chatThreadId ? chatThread : undefined),
+            readThreadWithoutFolder: (id) =>
+              id === folderlessThreadId ? folderlessThread : undefined,
             readProject: () => undefined,
             windowDrivesProjectThread: () => false,
           },
@@ -621,7 +624,7 @@ describe("pending request route", () => {
             threadSecrets: [],
           },
           (id) =>
-            id === chatThreadId && chatThread?.lifecycle === "active"
+            id === folderlessThreadId && folderlessThread?.lifecycle === "active"
               ? { mode: "chat", title: "Morning digest" }
               : undefined,
         ),
@@ -630,7 +633,7 @@ describe("pending request route", () => {
     // own scope, since no window sent the turn.
     const call = approvals.request({
       windowId: ROUTINE_HOST_SCOPE_ID,
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       extensionId: "00000000-0000-4000-8000-000000000923",
       packageId: "00000000-0000-4000-8000-000000000924",
       componentId: "linear",
@@ -646,7 +649,7 @@ describe("pending request route", () => {
         kind: "tool-approval",
         askId: approvalId,
         mode: "chat",
-        threadId: chatThreadId,
+        threadId: folderlessThreadId,
         threadTitle: "Morning digest",
         requestedAt: "2026-10-06T08:06:00.000Z",
         text: "Run search_issues from Linear?",
@@ -655,7 +658,7 @@ describe("pending request route", () => {
     ]);
     // The card the row opens carries the same prompt, unrememberable.
     expect(approvals.list({ kind: "local-window", scopeId: windowId })).toEqual([
-      expect.objectContaining({ approvalId, threadId: chatThreadId, rememberable: false }),
+      expect.objectContaining({ approvalId, threadId: folderlessThreadId, rememberable: false }),
     ]);
 
     const answer = { approvalId: body.asks[0].askId, decision: "approved" } as const;
@@ -667,7 +670,7 @@ describe("pending request route", () => {
     // Archived while it waits, nobody can answer the next one, and it is released.
     const withdrawn = approvals.request({
       windowId: ROUTINE_HOST_SCOPE_ID,
-      threadId: chatThreadId,
+      threadId: folderlessThreadId,
       extensionId: "00000000-0000-4000-8000-000000000923",
       packageId: "00000000-0000-4000-8000-000000000924",
       componentId: "linear",
@@ -676,9 +679,9 @@ describe("pending request route", () => {
       mcpToolName: "search_issues",
       inputJson: "{}",
     });
-    chatThread = { lifecycle: "archived" };
+    folderlessThread = { lifecycle: "archived" };
     expect(approvals.list({ kind: "local-window", scopeId: windowId })).toEqual([]);
-    approvals.withdrawThread(chatThreadId);
+    approvals.withdrawThread(folderlessThreadId);
     await expect(withdrawn).resolves.toBe(false);
   });
 
@@ -692,7 +695,7 @@ describe("pending request route", () => {
     const response = await route(request());
     expect(response?.status).toBe(200);
     expect(await response?.json()).toEqual({
-      requests: [codeApproval, workApproval, chatQuestion],
+      requests: [codeApproval, workApproval, folderlessQuestion],
       truncated: false,
     });
     expect(sources.work).toHaveBeenCalledWith(windowId);
@@ -701,7 +704,11 @@ describe("pending request route", () => {
 
   it("asks a disabled mode for nothing and lists nothing from it", async () => {
     const { route, sources } = fixture({
-      settings: { ...defaultShellSettings(), chatEnabled: false, workEnabled: false },
+      settings: {
+        ...defaultShellSettings(),
+        textThreadsEnabled: false,
+        folderThreadsEnabled: false,
+      },
     });
     const response = await route(request());
     expect(await response?.json()).toEqual({ requests: [codeApproval], truncated: false });
@@ -740,13 +747,17 @@ describe("pending request route", () => {
         answer: { requestId: "00000000-0000-4000-8000-000000000903", expectedVersion: index + 1 },
       }),
     );
-    const { route } = fixture({ work: elsewhere, code: [codeApproval], chat: [chatQuestion] });
+    const { route } = fixture({
+      work: elsewhere,
+      code: [codeApproval],
+      chat: [folderlessQuestion],
+    });
     const whole = await (await route(request()))?.json();
     expect(whole.truncated).toBe(true);
-    expect(whole.requests).not.toContainEqual(chatQuestion);
-    const response = await route(request(`?threadId=${String(chatQuestion.threadId)}`));
+    expect(whole.requests).not.toContainEqual(folderlessQuestion);
+    const response = await route(request(`?threadId=${String(folderlessQuestion.threadId)}`));
     expect(response?.status).toBe(200);
-    expect(await response?.json()).toEqual({ requests: [chatQuestion], truncated: false });
+    expect(await response?.json()).toEqual({ requests: [folderlessQuestion], truncated: false });
   });
 
   it("refuses a read without the window capability", async () => {
@@ -801,8 +812,8 @@ describe("pending request route", () => {
     const { route } = fixture();
     for (const query of [
       `?windowId=${String(windowId)}`,
-      `?threadId=${String(chatQuestion.threadId)}&windowId=${String(windowId)}`,
-      `?threadId=${String(chatQuestion.threadId)}&threadId=x`,
+      `?threadId=${String(folderlessQuestion.threadId)}&windowId=${String(windowId)}`,
+      `?threadId=${String(folderlessQuestion.threadId)}&threadId=x`,
       "?threadId=../x",
     ]) {
       expect((await route(request(query)))?.status).toBe(400);
@@ -835,9 +846,9 @@ describe("pending request route", () => {
 function suggestion() {
   return Schema.decodeUnknownSync(DecisionSuggestion)({
     mode: "chat",
-    threadId: chatQuestion.threadId,
-    threadTitle: chatQuestion.threadTitle,
-    requestedAt: chatQuestion.requestedAt,
+    threadId: folderlessQuestion.threadId,
+    threadTitle: folderlessQuestion.threadTitle,
+    requestedAt: folderlessQuestion.requestedAt,
     sourceTurnId: "00000000-0000-4000-8000-000000000917",
     sourceOffset: 6,
     text: "Should we go?",
@@ -873,7 +884,7 @@ function fixture(
   options: {
     readonly deferrals?: PendingRequestSources["deferrals"];
     readonly reviews?: PendingRequestSources["reviews"];
-    readonly chatSuggestions?: PendingRequestSources["chatSuggestions"];
+    readonly folderlessSuggestions?: PendingRequestSources["folderlessSuggestions"];
     readonly settings?: ProductSurfaceSettings;
     readonly work?: ReadonlyArray<PendingRequest>;
     readonly code?: ReadonlyArray<PendingRequest> | (() => Promise<ReadonlyArray<PendingRequest>>);
@@ -896,8 +907,10 @@ function fixture(
     readSettings: () => options.settings ?? defaultShellSettings(),
     work: vi.fn(async () => [...(options.work ?? [workApproval])]),
     code: vi.fn(typeof code === "function" ? code : async () => code ?? [codeApproval]),
-    chat: vi.fn(() => options.chat ?? [chatQuestion]),
-    ...(options.chatSuggestions === undefined ? {} : { chatSuggestions: options.chatSuggestions }),
+    chat: vi.fn(() => options.chat ?? [folderlessQuestion]),
+    ...(options.folderlessSuggestions === undefined
+      ? {}
+      : { folderlessSuggestions: options.folderlessSuggestions }),
     children: vi.fn(async () => options.children ?? []),
     asks: vi.fn(options.asksFor ?? (() => options.asks ?? [])),
     workflowQuestions: vi.fn(async () => options.workflowQuestions ?? []),
@@ -912,7 +925,7 @@ function fixture(
 
 it("defers the exact question across windows and replay without answering it", async () => {
   const records: Array<{ key: string; until: string | null }> = [];
-  const questions = [chatQuestion];
+  const questions = [folderlessQuestion];
   const source = {
     readSettings: defaultShellSettings,
     work: async () => [workApproval],
@@ -933,7 +946,7 @@ it("defers the exact question across windows and replay without answering it", a
     "missing";
   const change = { key, until: decodeUtcTimestamp("2026-10-06T10:00:00.000Z") };
   expect(await service.defer(windowId, change, () => true)).toBe(true);
-  expect(questions).toEqual([chatQuestion]);
+  expect(questions).toEqual([folderlessQuestion]);
   expect(
     (
       await new PendingRequestService(source).list(
@@ -1011,7 +1024,7 @@ it("keeps deferral bound to the current choices and access in every answerable m
       requestId: "00000000-0000-4000-8000-000000000906",
     },
   });
-  for (const question of [chatQuestion, workQuestion, codeQuestion]) {
+  for (const question of [folderlessQuestion, workQuestion, codeQuestion]) {
     const record = vi.fn();
     let available = [question];
     const source = {

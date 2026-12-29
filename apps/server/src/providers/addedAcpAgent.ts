@@ -7,7 +7,7 @@
  * `decideAcpAgentLaunch`: until the person trusts it, Octant's sandbox at
  * every level, nothing remembered and none of Octant's tools.
  */
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import { ACP_CLIENT_TOOL_NAMES } from "@octant/provider-sdk";
 import type { ProviderConnection, ProviderDriver } from "@octant/provider-sdk/driver";
 import type { AddedAcpAgentProviderInstance, ProviderToolDefinition } from "@octant/contracts";
@@ -46,7 +46,7 @@ export function addedAcpAgentProfile(instance: AddedAcpAgentProviderInstance): A
     sessionMode: () => "",
     selectsNoMode: true,
     modelSelection: "follow-session",
-    chatSessionRoot: "managed-home",
+    folderlessSessionRoot: "managed-home",
     userQuestions: "unsupported",
     resumeMethod: "session/load",
     closesSessions: false,
@@ -184,6 +184,17 @@ export function withAddedAcpAgentLaunch(
           ...(resume.executionPolicy === "full-access" ? { fullAccessSandbox: true } : {}),
         });
       },
+      // Every answer covers one call, so no card may offer a longer one.
+      subscribe: connection.subscribe.pipe(
+        Effect.map((events) =>
+          Stream.map(events, (event) => {
+            if (event.kind !== "approval-request" || event.sessionAnswer === undefined)
+              return event;
+            const { sessionAnswer: _kept, sessionDescription: _adds, ...oneCall } = event;
+            return oneCall;
+          }),
+        ),
+      ),
       answerApproval: (answer) => connection.answerApproval({ ...answer, scope: "once" }),
     };
   }

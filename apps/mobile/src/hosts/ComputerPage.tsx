@@ -131,6 +131,8 @@ export function ComputerPage(props: ComputerPageProps) {
       if (ready === undefined && status?.kind !== "stale") break;
       return (
         <DeviceRevokePanel
+          key={host.keyId}
+          computer={host.label}
           authenticator={authenticator}
           bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
           onRevoked={props.onRemove}

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
@@ -25,6 +26,8 @@ import { tShared } from "../language/translate";
 export interface ChosenHostFolder {
   readonly receiptId: string;
   readonly displayName: string;
+  /** Two of the computer's own breadcrumb labels, never an absolute path. */
+  readonly trail?: string;
 }
 
 const SEARCH_PAUSE_MS = 300;
@@ -128,9 +131,13 @@ export function HostFolderBrowser(props: {
       setError(outcome.message);
       return;
     }
+    const parentLabel = result?.breadcrumbs
+      .slice(1)
+      .at(candidate === shown.parent ? -2 : -1)?.label;
     props.onSelected({
       receiptId: outcome.value.receiptId,
       displayName: outcome.value.displayName,
+      ...(parentLabel ? { trail: `${parentLabel} / ${outcome.value.displayName}` } : {}),
     });
   };
 
@@ -320,7 +327,7 @@ export function HostFolderBrowser(props: {
         >
           {result.candidates.map((candidate, index) => {
             const note = candidate.isSelectable
-              ? mode === "code" && !candidate.isGitRepository
+              ? mode === THREAD_ROUTE.checkout && !candidate.isGitRepository
                 ? FOLDER_BROWSER_COPY.notGit
                 : undefined
               : candidate.unselectableReason;

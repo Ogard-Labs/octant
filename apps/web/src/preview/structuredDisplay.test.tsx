@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
 import DocumentModule from "../dockModules/DocumentModule";
 import { FileDisplayMaskContext } from "../privacy/displayMask";
@@ -22,7 +22,7 @@ function dock(manifest: PreviewManifest, chunks: readonly PreviewChunk[]) {
   const { target } = manifest;
   const subject = {
     mode: "work" as const,
-    threadId: decodeCodeThreadId("10000000-0000-4000-8000-000000000001"),
+    threadId: decodeThreadId("10000000-0000-4000-8000-000000000001"),
     projectId: target.projectId,
   };
   const append = vi.fn(() => true);

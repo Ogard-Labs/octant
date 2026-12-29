@@ -772,7 +772,7 @@ describe("the agent message delivery service", () => {
     expect(await service.carryIntoTurn(String(recipientThreadId))).toHaveLength(1);
   });
 
-  it("delivers between two Work threads of one Project, marks the recipient, and takes its receipt", async () => {
+  it("delivers between two folder threads of one Project, marks the recipient, and takes its receipt", async () => {
     const { service, endpoints, ingested } = fixture();
     const work = { mode: "work" as const, projectId: PROJECT_A, terminal: false };
     endpoints.set(String(senderThreadId), work);
@@ -796,7 +796,7 @@ describe("the agent message delivery service", () => {
     ).toMatchObject([{ status: "ok", receipt: { state: "acknowledged" } }]);
   });
 
-  it("refuses a Work thread messaging a Code thread, even one recorded in its own Project", async () => {
+  it("refuses a folder thread messaging a checkout thread, even one recorded in its own Project", async () => {
     const { service, endpoints, projection } = fixture();
     endpoints.set(String(senderThreadId), { mode: "work", projectId: PROJECT_A, terminal: false });
     const [sent] = await service.send({
@@ -808,7 +808,7 @@ describe("the agent message delivery service", () => {
     expect(projection.inFlight()).toEqual([]);
   });
 
-  it("gives a Chat thread no receipts", async () => {
+  it("gives a text thread no receipts", async () => {
     const { service, endpoints } = fixture();
     endpoints.set(String(senderThreadId), { mode: "chat", projectId: PROJECT_A, terminal: false });
     expect(

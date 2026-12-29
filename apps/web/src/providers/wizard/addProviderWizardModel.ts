@@ -125,7 +125,7 @@ export function wizardSignInChoices(
         id: "external",
         label: "External server",
         detail:
-          "OpenCode 2.4.1+ must use the same Project path. This server receives your prompts and files. Work and Code only, outside Strict and Plan.",
+          "OpenCode 2.4.1+ must use the same Project path. This server receives your prompts and files. Requires folder access, with Strict off and outside Plan.",
         needsKey: true,
         keyLabel: "Server password",
       },

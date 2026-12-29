@@ -130,7 +130,7 @@ it("says in the row's own sentence why New download permission… is off", async
   );
   expect(
     await screen.findByText(
-      "Lets one local automation save files from a site into a folder you approve. No local Work or Code automation in this Project can take one yet.",
+      "Lets one local automation save files from a site into a folder you approve. No local automation in this Project can take one yet.",
     ),
   ).toBeVisible();
   expect(screen.getByRole("button", { name: "New download permission…" })).toBeDisabled();

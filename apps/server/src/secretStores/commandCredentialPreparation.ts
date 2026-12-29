@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpath } from "node:fs/promises";
 import {
   AggregateId,
   ToolEgressLaunchId,
-  decodeCodeThreadId,
-  type CodeThread,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
+  type ThreadWithCheckout,
   type ProviderDriverKind,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -20,9 +21,9 @@ import { acquireSandboxCommand, registerSandboxCleanup } from "../process/sandbo
 
 /** Ordinary Code policy and egress are additional to one-use credential consent. */
 export function createCommandCredentialPreparation(options: {
-  readonly readThread: (id: CodeThreadId) => CodeThread | undefined;
-  readonly providerKind: (thread: CodeThread) => ProviderDriverKind | undefined;
-  readonly ordinary: Pick<NativeHarnessComposition, "prepareCodeCommand">;
+  readonly readThread: (id: ThreadId) => ThreadWithCheckout | undefined;
+  readonly providerKind: (thread: ThreadWithCheckout) => ProviderDriverKind | undefined;
+  readonly ordinary: Pick<NativeHarnessComposition, "prepareCheckoutCommand">;
   readonly egress: Pick<ToolEgressRules, "startLaunch">;
   readonly endpoint: ToolEgressProxyEndpointRequest | undefined;
   readonly fullAccessProcess: PreparedCredentialCommand["process"];
@@ -46,13 +47,13 @@ export function createCommandCredentialPreparation(options: {
     | { readonly status: "admitted"; readonly command: PreparedCredentialCommand }
     | { readonly status: "refused" }
   > => {
-    const thread = options.readThread(decodeCodeThreadId(context.threadId));
+    const thread = options.readThread(decodeThreadId(context.threadId));
     if (thread === undefined || !context.current() || signal.aborted) return { status: "refused" };
     // Quoting is solely for the existing policy/reviewer; this text is never executed.
     const commandText = [binding.definition.executable, ...binding.definition.args]
       .map((argument) => `'${argument.replaceAll("'", "'\\''")}'`)
       .join(" ");
-    const policy = await options.ordinary.prepareCodeCommand({
+    const policy = await options.ordinary.prepareCheckoutCommand({
       thread,
       checkoutRoot: context.root,
       windowId: context.windowId,
@@ -70,7 +71,7 @@ export function createCommandCredentialPreparation(options: {
               threadId: context.threadId,
               projectId: context.projectId,
               root: context.root,
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               provider,
             });
     } catch {

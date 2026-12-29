@@ -180,21 +180,21 @@ export function decideThreadFinishWaitArming(input: {
     return {
       kind: "refused",
       reason: "child-run-wait",
-      message: "A thread cannot wait on one of its own child runs.",
+      message: "A thread cannot wait on an agent it started.",
     };
   }
   if (input.activeWaitsForOriginThread >= MAX_AUTOMATION_FINISH_WAITS_PER_THREAD) {
     return {
       kind: "refused",
       reason: "thread-wait-limit",
-      message: `A thread can have at most ${String(MAX_AUTOMATION_FINISH_WAITS_PER_THREAD)} active finish waits.`,
+      message: `A thread can have at most ${String(MAX_AUTOMATION_FINISH_WAITS_PER_THREAD)} waits for other threads at once.`,
     };
   }
   if (input.activeWaitsForHost >= MAX_AUTOMATION_FINISH_WAITS_PER_HOST) {
     return {
       kind: "refused",
       reason: "host-wait-limit",
-      message: `This host can have at most ${String(MAX_AUTOMATION_FINISH_WAITS_PER_HOST)} active finish waits.`,
+      message: `This computer can have at most ${String(MAX_AUTOMATION_FINISH_WAITS_PER_HOST)} waits for other threads at once.`,
     };
   }
   const armedMs = Date.parse(input.armedAt);

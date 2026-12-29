@@ -25,7 +25,7 @@ import {
   SHIELD_WATCHER_SOURCE_PREFIX,
   shieldWatcherLabelOfSource,
 } from "@octant/domain/shield-watcher-policy";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 

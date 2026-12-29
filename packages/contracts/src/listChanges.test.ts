@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { ChatNavigation } from "./chat";
+import { FolderlessThreadNavigation } from "./folderlessThreads";
 import { decodeHostAnswer } from "./hostAnswer";
 import { ListChangesQuery, listChangesSchema } from "./listChanges";
 
@@ -8,7 +8,7 @@ const base = "90000000-0000-4000-8000-000000000001";
 const cursor = "90000000-0000-4000-8000-000000000002";
 const value = { threads: [] };
 const delta = { kind: "delta", base, cursor, value, removed: {}, order: {} };
-const decode = decodeHostAnswer(listChangesSchema(ChatNavigation));
+const decode = decodeHostAnswer(listChangesSchema(FolderlessThreadNavigation));
 
 describe("list changes", () => {
   it("requests a first snapshot or sends back an opaque cursor", () => {

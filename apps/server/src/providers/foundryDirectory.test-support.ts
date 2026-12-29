@@ -125,13 +125,13 @@ export function foundryEndpoint(
     if (String(input).endsWith("/models")) {
       return Response.json({ data: [{ id: FOUNDRY_DEPLOYMENT }] });
     }
-    return chatStream(options.reply ?? "Hello from Foundry.");
+    return folderlessStream(options.reply ?? "Hello from Foundry.");
   };
   return Object.assign(fetch, { authorizations });
 }
 
 /** A streamed chat completion carrying `text`. */
-export function chatStream(text: string): Response {
+export function folderlessStream(text: string): Response {
   const chunks = [
     {
       id: "chatcmpl_fixture",

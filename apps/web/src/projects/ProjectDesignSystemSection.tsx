@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type {
   DesignSystemChoice,
@@ -81,7 +82,7 @@ function placeOf(location: DesignSystemLocation, mainFolder: string | undefined)
 export function ProjectDesignSystemSection(props: ProjectDesignSystemSectionProps) {
   const projectId = props.project.id;
   const mainFolder =
-    props.project.type === "chat" ? undefined : props.project.binding.canonicalRoot;
+    props.project.type === THREAD_ROUTE.text ? undefined : props.project.binding.canonicalRoot;
   const [list, setList] = useState<Loaded<DesignSystemList>>({ status: "loading" });
   const [selected, setSelected] = useState<DesignSystemLocation | undefined>(undefined);
   const [document, setDocument] = useState<Loaded<DesignSystemDocument> | undefined>(undefined);
@@ -230,9 +231,9 @@ export function ProjectDesignSystemSection(props: ProjectDesignSystemSectionProp
         <div>
           <h2 id={`design-system-${String(projectId)}`}>Design system</h2>
           <p>
-            Each DESIGN.md in this Project&apos;s folder is a design system. Every Work and Code
-            turn follows it, and artifact documents, decks, and designs draw with its tokens. The
-            nearest DESIGN.md above a file governs it.
+            Each DESIGN.md in this Project&apos;s folder is a design system. Unless you turn design
+            systems off here, threads follow it, and artifact documents, decks, and designs draw
+            with its tokens. The nearest DESIGN.md above a file governs it.
           </p>
         </div>
       </div>
@@ -425,8 +426,8 @@ function DesignSystemView(props: {
       ) : null}
       {reading.frontMatter === "absent" ? (
         <p className="project-provider-policy__hint">
-          This file has no tokens. Turns still follow its text; add colours, typography, radius, and
-          spacing in front matter for artifacts to use them.
+          This file has only text, no tokens. Add colours, typography, radius, and spacing in front
+          matter for artifacts to use them.
         </p>
       ) : null}
       {groups.map(({ group, tokens }) => (

@@ -18,7 +18,7 @@ import {
   decodeCanvasDefinition,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -58,7 +58,7 @@ import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
 
 // Keep the fixture's code excerpt in plain text. Monaco's theme service
 // reads matchMedia from a timer after render, which jsdom doesn't provide.
-vi.mock("../code/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+vi.mock("../checkout/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
 
 const skillDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -72,7 +72,7 @@ const canvasTab = {
 };
 
 const workRootId = "77777777-7777-4777-8777-777777777777";
-const workThreadId = "12121212-1212-4212-8212-121212121212";
+const folderThreadId = "12121212-1212-4212-8212-121212121212";
 
 const readyVersion = {
   kind: "ready" as const,
@@ -983,7 +983,7 @@ describe("CanvasWorkspaceTab", () => {
           ...readyVersion.version,
           definition: {
             ...canvasFixture,
-            provenance: { ...canvasFixture.provenance, mode: "work", threadId: workThreadId },
+            provenance: { ...canvasFixture.provenance, mode: "work", threadId: folderThreadId },
           },
         },
       } as unknown as Awaited<ReturnType<CanvasClient["get"]>>,
@@ -1120,6 +1120,45 @@ describe("CanvasWorkspaceTab", () => {
     expect(marker).toHaveFocus();
   });
 
+  it("names each block's comment marker as the drawer it opens does", async () => {
+    const text = (blockId: string) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text: "We ship on Friday.",
+    });
+    const client = createCanvasClient(
+      {
+        ...readyVersion,
+        version: {
+          ...readyVersion.version,
+          definition: decodeCanvasDefinition({
+            ...canvasFixture,
+            blocks: [text("text-1"), text("text-2")],
+          }),
+        },
+      },
+      undefined,
+      {
+        comments: async () => ({
+          kind: "ready" as const,
+          canvasId: quarterlyCanvasId,
+          sequence: 0,
+          threads: [],
+        }),
+        comment: vi.fn(),
+      } as unknown as Partial<CanvasClient>,
+    );
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    expect(
+      await screen.findByRole("button", { name: "Comment on We ship on Friday." }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Comment on We ship on Friday. (2)" }));
+    expect(await screen.findByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
+      "We ship on Friday. (2)",
+    );
+  });
+
   function commentingClient(comment = vi.fn()) {
     const comments = vi.fn(async () => ({
       kind: "ready" as const,
@@ -1157,7 +1196,9 @@ describe("CanvasWorkspaceTab", () => {
     fireEvent.click(await boardNode("b"), { detail: 1 });
 
     expect(screen.getByRole("complementary", { name: "Comments" })).toBeVisible();
-    expect(screen.getByText("On Board · Report")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
+      "Board · Report",
+    );
   });
 
   it("shows no tools on a Canvas that takes no comments here", async () => {
@@ -1177,7 +1218,9 @@ describe("CanvasWorkspaceTab", () => {
     const close = screen.getByRole("button", { name: "Close comments" });
     await waitFor(() => expect(close).toHaveFocus());
     fireEvent.click(await boardNode("a"), { detail: 1 });
-    expect(screen.getByText("On Board · Ingest")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
+      "Board · Ingest",
+    );
 
     fireEvent.keyDown(close, { key: "Escape" });
     expect(tool).toHaveFocus();
@@ -3024,7 +3067,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     );
     await user.click(await screen.findByRole("radio", { name: /Staged/ }));
     expect(queue.execute).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Send to the Chat thread" }));
+    await user.click(screen.getByRole("button", { name: "Send to this thread" }));
 
     await waitFor(() => expect(queue.execute).toHaveBeenCalledTimes(1));
     expect(queue.execute.mock.calls[0]?.[0]).toMatchObject({
@@ -3053,7 +3096,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
         />,
       );
       await user.click(await screen.findByRole("radio", { name: /Staged/ }));
-      await user.click(screen.getByRole("button", { name: "Send to the Chat thread" }));
+      await user.click(screen.getByRole("button", { name: "Send to this thread" }));
       expect(await screen.findByText(/Answers sent/)).toBeInTheDocument();
       view.unmount();
     };
@@ -3753,7 +3796,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
             ...canvasFixture.provenance,
             mode: "work" as const,
             projectId: canvasInventoryProjectId,
-            threadId: workThreadId as never,
+            threadId: folderThreadId as never,
           },
           blocks: [designWithAssetsAndFonts],
         },
@@ -3792,6 +3835,29 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     await waitFor(() => {
       expect(designAssets).toHaveBeenCalledTimes(1);
     });
+
+    // While both are still to come from another computer, one request asks again for both.
+    cleanup();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      designAssets.mockClear();
+      const comes = { status: "unavailable", reason: "missing", onItsWay: true };
+      designAssets.mockResolvedValueOnce({
+        ...(await designAssets()),
+        assets: [{ assetId: "hero-photo", ...comes }],
+        resolvedFonts: [{ family: "Playfair Display", ...comes }],
+      } as never);
+      designAssets.mockClear();
+      render(<CanvasWorkspaceTab client={client} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+      await waitFor(() => expect(designAssets).toHaveBeenCalledTimes(1));
+      await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
+      expect(designAssets).toHaveBeenCalledTimes(2);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+      expect(designAssets).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("suppresses the Agent editing pulse for the user's own manual edits and shows live presence when the owning thread runs", async () => {
@@ -6022,7 +6088,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
           {
             id: "a3000000-0000-4000-8000-000000000101",
             status: "completed",
-            threadKind: "chat-thread",
+            threadKind: "thread.text",
             scopeId: String(canvasFixture.provenance.threadId),
             profileInstanceId: "a3000000-0000-4000-8000-000000000005",
             modelId: "image-model",

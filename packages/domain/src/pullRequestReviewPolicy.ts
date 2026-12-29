@@ -55,7 +55,7 @@ export interface PullRequestReviewerExecutionAuthority {
 
 /**
  * The fixed authority a pull request reviewer run always executes under:
- * Plan's read-only research gate, whatever the parent Code thread's level
+ * Plan's read-only research gate, whatever the parent checkout thread's level
  * (including Full access).
  */
 export function pullRequestReviewerExecutionPolicy(

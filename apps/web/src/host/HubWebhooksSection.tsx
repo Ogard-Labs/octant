@@ -19,6 +19,7 @@ import {
   useHubEntranceAction,
   type HubRequest,
 } from "./hubEntranceAction";
+import { webhookOutcomeText } from "./webhookOutcomes";
 import "../styles/hub-entrance.css";
 
 /**
@@ -134,18 +135,6 @@ export function schemeName(scheme: string): string {
   );
 }
 
-const OUTCOME_COPY: Readonly<Record<string, string>> = {
-  accepted: "Accepted",
-  duplicate: "Already taken; nothing ran again",
-  "bad-signature": "Refused: the signature did not match",
-  "missing-signature": "Refused: no signature",
-  "stale-timestamp": "Refused: too old",
-  "unknown-endpoint": "Refused: no such endpoint",
-  "public-not-granted": "Refused: Public is not ticked",
-  busy: "Held on the hub: the automation has not caught up",
-  paused: "Held on the hub: remote access is paused",
-};
-
 const REFUSALS: Readonly<Record<string, string>> = {
   "public-not-granted": "Tick Public in this computer's hub grant first.",
   "unknown-endpoint": "That endpoint is gone. The list is up to date now.",
@@ -160,7 +149,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
 
 /** A signed-body sender signs the body alone (hub-and-spokes.md, Webhook triggers). */
 const SIGNED_BODY_HINT =
-  "The sender signs only the body: its query and headers are not signed, and a captured delivery can be sent again. Give each automation on this endpoint a replay key so a repeat starts nothing.";
+  "The sender signs only the body, not its headers or query. In each automation on this endpoint, fill in “Skip a delivery whose key was seen in the last seven days”, so a captured delivery sent again starts nothing.";
 
 interface Minted {
   readonly endpointId: string;
@@ -711,7 +700,7 @@ export default function HubWebhooksSection(props: {
                   <li className="setrow" key={`${entry.at}-${entry.endpointId}-${index}`}>
                     <span className="setrow-label">{labelOf(entry.endpointId)}</span>
                     <p className="setrow-hint">
-                      {`${OUTCOME_COPY[entry.outcome] ?? `Refused: ${entry.outcome}`} · ${formatWhen(entry.at, now)}`}
+                      {`${webhookOutcomeText(entry.outcome)} · ${formatWhen(entry.at, now)}`}
                     </p>
                   </li>
                 ))}

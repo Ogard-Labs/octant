@@ -1,4 +1,5 @@
-import type { ChatThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
+import type { CoordinatorProgressLine } from "@octant/contracts";
+import type { ThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
 import type { sidebarThreadGroupsForMode } from "../shell/shellModeRouting";
 
 /**
@@ -10,29 +11,33 @@ import type { sidebarThreadGroupsForMode } from "../shell/shellModeRouting";
 export interface ShellNavigationModel {
   readonly hiddenProjectWorkers: ReadonlyMap<
     string,
-    NonNullable<ChatThreadNavigationItem["hiddenWorkers"]>
+    NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
+  /** Host-derived progress line for each Project's permanent conversation, by Project id. */
+  readonly projectCoordinatorProgress?: ReadonlyMap<string, CoordinatorProgressLine>;
   /** Projects whose own conversation holds something unread, for the Project's mark. */
   readonly unreadProjects: ReadonlySet<string>;
-  readonly codeProjectThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly checkoutProjectThreads: ReadonlyArray<ThreadNavigationItem>;
   /** The Code rows the sidebar lists: workers hidden by Show workers are left out. */
-  readonly codeSidebarThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly liveThreadTitles: ReadonlyMap<string, string>;
-  readonly markedChatNavigation: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly markedFolderlessThreadNavigation: ReadonlyArray<ThreadNavigationItem>;
   readonly markedThreadGroups: ReturnType<typeof sidebarThreadGroupsForMode>;
   readonly providerByThreadId: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly runningThreadIds: ReadonlySet<string>;
   /** Threads parked on the person, by what each asks: not running, needing an answer. */
   readonly needsPersonByThreadId: ReadonlyMap<
     string,
-    NonNullable<ChatThreadNavigationItem["awaitingKind"]>
+    NonNullable<ThreadNavigationItem["awaitingKind"]>
   >;
-  readonly withProviderMark: (thread: ChatThreadNavigationItem) => ChatThreadNavigationItem;
+  readonly withProviderMark: (thread: ThreadNavigationItem) => ThreadNavigationItem;
   /**
    * The Work rows every list and count reads. A Project's own conversation
    * belongs to its Project, so it is not among them.
    */
-  readonly workProjectThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly folderProjectThreads: ReadonlyArray<ThreadNavigationItem>;
+  /** Work rows the sidebar lists: workers hidden by Show workers are left out consistently with Code. */
+  readonly folderSidebarThreads?: ReadonlyArray<ThreadNavigationItem>;
   /** Every Work row, with the Project conversations a pane may show or be asked about. */
-  readonly workPaneThreads: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly folderPaneThreads: ReadonlyArray<ThreadNavigationItem>;
 }

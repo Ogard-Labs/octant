@@ -36,7 +36,7 @@ import {
   type PeerReadThreadsDepth,
   type ProjectId,
   ProjectId as ProjectIdSchema,
-  type WorkAccess,
+  type FolderThreadAccess,
   type RosterMember,
   type SignedHubRoster,
 } from "@octant/contracts";
@@ -1192,7 +1192,7 @@ export class SpokeLinkService {
    * or undefined where they may not act there: read again for every action a
    * thread they started takes, so a lowered or ended grant holds it.
    */
-  peerThreadActionLevel(memberId: string, projectId: ProjectId): WorkAccess | undefined {
+  peerThreadActionLevel(memberId: string, projectId: ProjectId): FolderThreadAccess | undefined {
     const peer = this.#peerOf(memberId);
     return peer === undefined ? undefined : peerGrantThreadActionLevel(peer, projectId);
   }
@@ -1209,7 +1209,7 @@ export class SpokeLinkService {
    * The highest level a member's agents may run a thread at in a Project
    * here, or undefined when this host keeps no grant for that member.
    */
-  peerThreadLevel(memberId: string, projectId: string): WorkAccess | undefined {
+  peerThreadLevel(memberId: string, projectId: string): FolderThreadAccess | undefined {
     const link = this.#options.state.load().link;
     if (link === undefined || link.removed === true) return undefined;
     const grant = link.peerGrants.find((entry) => String(entry.memberId) === memberId);
@@ -1220,7 +1220,7 @@ export class SpokeLinkService {
   }
 
   /** The level a member's agents may act at in every Project here, where this host gives it one. */
-  peerLevel(memberId: string): WorkAccess | undefined {
+  peerLevel(memberId: string): FolderThreadAccess | undefined {
     const link = this.#options.state.load().link;
     if (link === undefined || link.removed === true) return undefined;
     const grant = link.peerGrants.find((entry) => String(entry.memberId) === memberId);

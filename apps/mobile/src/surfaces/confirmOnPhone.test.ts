@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { CodeOperationApprovalClient } from "@octant/client-runtime";
 import {
   decodeCodeApprovalId,
@@ -101,7 +102,7 @@ describe("confirming actions on the phone", () => {
     for (const auth of blockedCases) {
       const approvals = client();
       const alert = pressing("Approve once");
-      const command = { kind: "rewind-code-thread" } as unknown as CodeOperationCommand;
+      const command = { kind: THREAD_COMMAND.checkout.rewind } as unknown as CodeOperationCommand;
       await expect(
         confirmCodeOperationOnPhone(approvals, alert, auth)(command),
       ).resolves.toBeUndefined();
@@ -127,11 +128,19 @@ describe("confirming actions on the phone", () => {
   it("confirms a Code operation and an Android emulator action with biometric authentication", async () => {
     const approvals = client();
     const alert = pressing("Approve once");
-    const command = { kind: "rewind-code-thread" } as unknown as CodeOperationCommand;
+    const command = { kind: THREAD_COMMAND.checkout.rewind } as unknown as CodeOperationCommand;
     await expect(confirmCodeOperationOnPhone(approvals, alert, allowAuth)(command)).resolves.toBe(
       approvalId,
     );
     expect(approvals.ask).toHaveBeenCalledWith({ effect: { kind: "operation", command } });
+    const scope = "example/app · feature/one · aaaaaaa";
+    await confirmCodeOperationOnPhone(approvals, alert, allowAuth)(command, scope);
+    expect(alert).toHaveBeenLastCalledWith(
+      challenge.message,
+      `${challenge.detail}\n\n${scope}`,
+      expect.any(Array),
+      expect.any(Object),
+    );
 
     await expect(confirmAndroidOnPhone(approvals, alert, allowAuth)(androidRequest)).resolves.toBe(
       approvalId,

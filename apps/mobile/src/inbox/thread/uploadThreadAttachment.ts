@@ -1,24 +1,25 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MobileInboxFailure,
-  uploadMobileChatAttachment,
-  uploadMobileCodeAttachment,
-  uploadMobileWorkAttachment,
+  uploadMobileFolderlessAttachment,
+  uploadMobileCheckoutAttachment,
+  uploadMobileFolderAttachment,
   type MobileAttachmentMode,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import {
-  MAX_CHAT_TURN_ATTACHMENTS,
-  MAX_CODE_TURN_ATTACHMENTS,
-  MAX_WORK_TURN_ATTACHMENTS,
+  MAX_FOLDERLESS_TURN_ATTACHMENTS,
+  MAX_CHECKOUT_TURN_ATTACHMENTS,
+  MAX_FOLDER_TURN_ATTACHMENTS,
 } from "@octant/contracts";
 import { MOBILE_COPY } from "../../copy";
 import { defaultAttachmentName } from "./imageBytes";
 import type { PendingAttachment } from "./pendingAttachments";
 
 export const TURN_ATTACHMENT_LIMITS: Readonly<Record<MobileAttachmentMode, number>> = {
-  chat: MAX_CHAT_TURN_ATTACHMENTS,
-  work: MAX_WORK_TURN_ATTACHMENTS,
-  code: MAX_CODE_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.text]: MAX_FOLDERLESS_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.folder]: MAX_FOLDER_TURN_ATTACHMENTS,
+  [THREAD_ROUTE.checkout]: MAX_CHECKOUT_TURN_ATTACHMENTS,
 };
 
 export interface StagedThreadAttachmentUpload {
@@ -46,14 +47,14 @@ export async function uploadStagedThreadAttachment(
     mediaType: item.mediaType,
     bytes: item.bytes,
   };
-  if (mode === "chat") {
-    const attachment = await uploadMobileChatAttachment(upload);
+  if (mode === THREAD_ROUTE.text) {
+    const attachment = await uploadMobileFolderlessAttachment(upload);
     return { id: String(attachment.id), displayName: attachment.displayName };
   }
   const reference =
-    mode === "work"
-      ? await uploadMobileWorkAttachment(upload)
-      : await uploadMobileCodeAttachment(upload);
+    mode === THREAD_ROUTE.folder
+      ? await uploadMobileFolderAttachment(upload)
+      : await uploadMobileCheckoutAttachment(upload);
   return { id: String(reference.attachmentId), displayName: reference.displayName };
 }
 
@@ -77,18 +78,21 @@ export async function uploadStagedThreadAttachments(input: {
   readonly threadId: string;
   readonly items: ReadonlyArray<StagedThreadAttachmentUpload>;
   readonly existingCount?: number;
+  readonly onProgress?: (index: number, state: "uploading" | "uploaded" | "failed") => void;
 }): Promise<StagedBatchUploadResult> {
   const limit = TURN_ATTACHMENT_LIMITS[input.mode];
   if (input.items.length + (input.existingCount ?? 0) > limit) {
     return { status: "failed", message: MOBILE_COPY.attachLimit(limit), rejected: true };
   }
   const uploaded: PendingAttachment[] = [];
-  for (const item of input.items) {
+  for (const [index, item] of input.items.entries()) {
+    input.onProgress?.(index, "uploading");
     try {
       uploaded.push(
         await uploadStagedThreadAttachment(input.mode, input.transport, input.threadId, item),
       );
     } catch (cause) {
+      input.onProgress?.(index, "failed");
       return {
         status: "failed",
         message: cause instanceof MobileInboxFailure ? cause.message : MOBILE_COPY.attachFailed,
@@ -96,6 +100,7 @@ export async function uploadStagedThreadAttachments(input: {
         ...(uploaded.length === 0 ? {} : { uploaded }),
       };
     }
+    input.onProgress?.(index, "uploaded");
   }
   return { status: "ok", uploaded };
 }

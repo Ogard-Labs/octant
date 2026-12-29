@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -150,7 +152,7 @@ export type CodexLaunchAuthority =
       readonly extraFolders?: ReadonlyArray<string>;
       /** Folders read and never written: the thread's attachments folder. */
       readonly readOnlyFolders?: ReadonlyArray<string>;
-      readonly mode: "chat" | "work" | "code";
+      readonly mode: ThreadRoute;
       readonly executionPolicy: ProviderExecutionPolicy;
       /**
        * Opt-in sandbox at Full access: the launch stays under Octant's
@@ -184,7 +186,7 @@ export type CodexLaunchAuthority =
 
 /**
  * Whether a thread lease runs in Codex's own sandbox instead of Octant's
- * profile: a Work or Code thread below Full access outside Strict, outside
+ * profile: a folder or checkout thread below Full access outside Strict, outside
  * Plan, with no chosen sandbox policy (`providerHoldsLevelWithoutSandbox`,
  * maintainer decision, 2026-11-21). Codex's own `workspace-write` sandbox and
  * approval policy then hold the level (`codexExecutionSettings`). macOS
@@ -193,7 +195,7 @@ export type CodexLaunchAuthority =
  * profile, and Full access keeps no sandbox unless the thread keeps Octant's.
  */
 export function codexRunsNativeSandbox(input: {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly strict?: boolean | undefined;
   readonly fullAccessSandbox?: boolean | undefined;
@@ -1122,7 +1124,7 @@ export function prepareCodexLaunch(input: {
         : existingRealPaths(authority.readOnlyFolders ?? []);
     const readOnlyFolders =
       authority.kind === "thread" ? existingRealPaths(authority.readOnlyFolders ?? []) : [];
-    const mode = authority.kind === "thread" ? authority.mode : "chat";
+    const mode = authority.kind === "thread" ? authority.mode : THREAD_ROUTE.text;
     const executionPolicy = authority.kind === "thread" ? authority.executionPolicy : "plan";
     const home = input.environment.HOME ?? homedir();
     const codexHome = input.environment.CODEX_HOME ?? join(home, ".codex");
@@ -1168,7 +1170,7 @@ export function prepareCodexLaunch(input: {
       extraBoundRoots: extraFolders,
       temporaryDirectory,
       networkEgress,
-      writeBoundRoot: !(executionPolicy === "plan" || mode === "chat"),
+      writeBoundRoot: !(executionPolicy === "plan" || mode === THREAD_ROUTE.text),
       additionalWriteRoots: accountRoots,
       readRoots: [
         ...accountRoots,

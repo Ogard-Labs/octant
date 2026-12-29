@@ -84,7 +84,7 @@ function request(
     asked.add(key);
     // The engine draws a tab as spaces, so it colours the code with each tab
     // as one space, and the runs are laid back onto the code by length.
-    void import("../code/monacoRuntime")
+    void import("../checkout/monacoRuntime")
       .then((runtime) => runtime.colorizeCode(code.replaceAll("\t", " "), language, colors))
       .then((html) => {
         if (html === undefined) return;

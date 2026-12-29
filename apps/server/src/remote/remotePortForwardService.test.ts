@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeRemotePortForwardRequest,
   type EventActor,
   type RemotePortForwardRequest,
@@ -92,7 +92,7 @@ function service(
       opened.connection
         .prepare(
           `SELECT event_name, payload_json FROM event_journal
-           WHERE aggregate_type = 'remote-port-forward' ORDER BY global_sequence`,
+           WHERE stream = 'remote-port-forward' ORDER BY global_sequence`,
         )
         .all() as ReadonlyArray<{ readonly event_name: string; readonly payload_json: string }>
     ).map((row) => ({ name: row.event_name, payload: JSON.parse(row.payload_json) }));
@@ -349,8 +349,8 @@ describe("a port forward on a paired computer", () => {
   });
 });
 
-const THREAD = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
-const OTHER_THREAD = decodeCodeThreadId("66666666-6666-4666-8666-666666666666");
+const THREAD = decodeThreadId("77777777-7777-4777-8777-777777777777");
+const OTHER_THREAD = decodeThreadId("66666666-6666-4666-8666-666666666666");
 const ACT_PROJECT = "88888888-8888-4888-8888-888888888888";
 const OTHER_PROJECT = "99999999-9999-4999-8999-999999999999";
 const LISTENER = `lsn_${"c".repeat(32)}`;
@@ -370,7 +370,7 @@ const runningServiceRow = () =>
 
 /**
  * A member in a hub whose Act item names `act.projects` while `act.ticked`,
- * one Code thread in each Project, and a listing that answers `observed`.
+ * one checkout thread in each Project, and a listing that answers `observed`.
  */
 function hubMember(observed: { value: RemoteThreadServerObservation }) {
   const act: { ticked: boolean; projects: ReadonlyArray<string> } = {

@@ -30,6 +30,9 @@ import { CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION } from "@octant/contracts/canvas-
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { buildCanvasPublicShareDocument } from "@octant/domain/canvas-share-policy";
 import {
+  CONNECT_SHARE_END_PATH,
+  type ConnectShareLimits,
+  connectShareEndPayload,
   connectSharePassPayload,
   formatConnectSharePass,
 } from "@octant/domain/octant-connect-policy";
@@ -41,6 +44,7 @@ const DAY_MS = 86_400_000;
 const START = Date.parse("2026-10-21T00:00:00.000Z");
 
 let service: ShareService | undefined;
+let config: ShareConfig;
 let dataDir = "";
 let now = START;
 
@@ -54,7 +58,7 @@ afterEach(() => {
 
 function start(overrides: Partial<ShareConfig> = {}): ShareService {
   dataDir = mkdtempSync(join(tmpdir(), "octant-share-"));
-  const config: ShareConfig = {
+  config = {
     host: "127.0.0.1",
     port: 0,
     usercontentPort: 0,
@@ -132,6 +136,63 @@ async function create(body: unknown = createBody()): Promise<Created> {
 }
 
 const owner = (secret: string) => ({ authorization: `Bearer ${secret}` });
+
+const CONNECT_PASS_KEY = "k".repeat(43);
+const BESIDE_CONNECT = { connectPassKey: CONNECT_PASS_KEY };
+
+/** Stops it and starts it again on what it left. */
+function restart(): void {
+  service?.stop();
+  service = startShareService(config, { clock: () => now });
+}
+
+/** A link whose id comes from its owner secret, which is the only kind published beside Connect. */
+function ownedCreate(letter: string, expiry: object = { kind: "days", days: 30 }) {
+  const ownerSecret = letter.repeat(43);
+  const shareId = createHash("sha256")
+    .update("octant-canvas-public-share-id-v1\0" + ownerSecret)
+    .digest()
+    .subarray(0, 16)
+    .toString("base64url");
+  const kind = "canvas-public-share-owned-create";
+  return { ...createBody(undefined, { kind, expiry }), shareId, ownerSecret };
+}
+function passFor(shareId: string, limits?: ConnectShareLimits): Record<string, string> {
+  const pass = {
+    shareId,
+    expiresAt: now + 60_000,
+    ...(limits === undefined ? {} : { limits }),
+  };
+  const signature = createHmac("sha256", CONNECT_PASS_KEY)
+    .update(connectSharePassPayload({ ...pass, shareOrigin: service?.publicUrl ?? "" }))
+    .digest("base64url");
+  return { "octant-connect-pass": formatConnectSharePass(pass, signature) };
+}
+const publish = (body: ReturnType<typeof ownedCreate>, limits?: ConnectShareLimits) =>
+  fetch(`${service?.publicUrl}/api/v1/shares`, {
+    method: "POST",
+    headers: passFor(body.shareId, limits),
+    body: JSON.stringify(body),
+  });
+const update = (
+  { ownerSecret, shareId }: ReturnType<typeof ownedCreate>,
+  expiry: object,
+  limits?: ConnectShareLimits,
+  passIsFor = shareId,
+) =>
+  fetch(`${service?.publicUrl}/api/v1/shares/${shareId}`, {
+    method: "PUT",
+    headers: {
+      ...owner(ownerSecret),
+      ...(limits === undefined ? {} : passFor(passIsFor, limits)),
+    },
+    body: JSON.stringify({
+      schemaVersion: 1,
+      kind: "canvas-public-share-update",
+      document: documentWith([heading], "Updated"),
+      expiry,
+    }),
+  });
 
 const OPERATOR_TOKEN = "t".repeat(40);
 /** What the operator's shell holds to reach the running service's operator listener. */
@@ -363,6 +424,181 @@ describe("share service", () => {
       headers: { authorization: `Bearer ${ownerSecret}` },
     });
     expect(revoked.status).toBe(200);
+  });
+
+  test("beside Octant Connect, an account has only so many live links at once", async () => {
+    start(BESIDE_CONNECT);
+    const [mine, theirs] = [
+      { mark: "m".repeat(43), mostLinks: 2, mostDays: Infinity },
+      { mark: "t".repeat(43), mostLinks: 1, mostDays: Infinity },
+    ];
+    const month = ownedCreate("a");
+    expect((await publish(month, mine)).status).toBe(201);
+    expect((await publish(ownedCreate("b", { kind: "days", days: 1 }), mine)).status).toBe(201);
+    const third = ownedCreate("c");
+    const full = await publish(third, mine);
+    expect([full.status, full.headers.get("octant-share-most-links")]).toEqual([403, "2"]);
+    // A host from before reads this one too, as a link that was refused.
+    expect(await full.json()).toMatchObject({
+      kind: "canvas-public-share-refused",
+      code: "unauthorized",
+    });
+    expect((await fetch(`${service?.publicUrl}/s/${third.shareId}`)).status).toBe(404);
+    // What there is can still be sent again, changed and read, and others are not held up.
+    expect((await publish(month, mine)).status).toBe(201);
+    expect((await update(month, { kind: "days", days: 60 }, mine)).status).toBe(200);
+    expect((await publish(ownedCreate("d"), theirs)).status).toBe(201);
+    // One from a service that set no limits counts for nobody.
+    expect((await publish(ownedCreate("e"))).status).toBe(201);
+
+    // It counts the same after a start, and one that ended or was revoked makes room.
+    restart();
+    expect((await publish(third, mine)).status).toBe(403);
+    now += DAY_MS;
+    expect((await publish(third, mine)).status).toBe(201);
+    const [one, other] = [ownedCreate("f"), ownedCreate("g")];
+    expect((await publish(one, mine)).status).toBe(403);
+    await fetch(`${service?.publicUrl}/api/v1/shares/${month.shareId}`, {
+      method: "DELETE",
+      headers: owner(month.ownerSecret),
+    });
+    // Two that ask for the last place at once get it once.
+    const both = await Promise.all([publish(one, mine), publish(other, mine)]);
+    expect(both.map(({ status }) => status).sort()).toEqual([201, 403]);
+    // A lower number ends none of them.
+    expect((await publish(ownedCreate("h"), { ...mine, mostLinks: 1 })).status).toBe(403);
+    expect((await fetch(`${service?.publicUrl}/s/${third.shareId}`)).status).toBe(200);
+  });
+
+  test("a link that ended while its update was on the way stays ended", async () => {
+    start(BESIDE_CONNECT);
+    const mine = { mark: "m".repeat(43), mostLinks: 1, mostDays: Infinity };
+    const [first, second] = [ownedCreate("a", { kind: "days", days: 1 }), ownedCreate("b")];
+    expect((await publish(first, mine)).status).toBe(201);
+    // What an update does once all of it is here, which is after it was let in.
+    const store = new ShareStore(dataDir, { clock: () => now, maxTotalBytes: 1_000_000_000 });
+    const change = () => store.replace(first.shareId, (link) => ({ ...link, viewCount: 0 }));
+    now += DAY_MS - 1;
+    expect(change().status).toBe("replaced");
+    now += 1;
+    expect((await publish(second, mine)).status).toBe(201);
+    expect(change().status).toBe("missing");
+  });
+
+  test("beside Octant Connect, a link lasts only as long as its account's may", async () => {
+    start(BESIDE_CONNECT);
+    const ends = async (response: Response) => {
+      expect([200, 201]).toContain(response.status);
+      const { expiresAt } = (await response.json()) as { expiresAt: string | null };
+      return expiresAt === null ? "never" : (Date.parse(expiresAt) - START) / DAY_MS;
+    };
+    const [never, year] = [{ kind: "never" } as const, { kind: "days", days: 365 } as const];
+    const mine = { mark: "m".repeat(43), mostLinks: Infinity, mostDays: 30 };
+    const link = ownedCreate("a", never);
+    expect(await ends(await publish(link, mine))).toBe(30);
+    expect(await ends(await publish(ownedCreate("b", year), mine))).toBe(30);
+    expect(await ends(await publish(ownedCreate("c", { kind: "days", days: 7 }), mine))).toBe(7);
+    // The answer to one that is sent again stays the same.
+    now += 10 * DAY_MS;
+    expect(await ends(await publish(link, mine))).toBe(30);
+
+    // Without a pass, or with one for something else, an update cannot make it last longer.
+    expect(await ends(await update(link, year))).toBe(30);
+    expect(await ends(await update(link, never, { ...mine, mark: "t".repeat(43) }))).toBe(30);
+    expect(await ends(await update(link, never, mine, "s".repeat(22)))).toBe(30);
+    restart();
+    expect(await ends(await update(link, never))).toBe(30);
+    expect(await ends(await update(link, { kind: "days", days: 1 }))).toBe(11);
+    // With its own account's it goes by what that may have now.
+    expect(await ends(await update(link, never, mine))).toBe(40);
+    expect(await ends(await update(link, never, { ...mine, mostDays: 5 }))).toBe(15);
+    expect(await ends(await update(link, year, { ...mine, mostDays: Infinity }))).toBe(375);
+    expect(await ends(await update(link, never))).toBe("never");
+
+    // One from before is nobody's, and goes on as it was.
+    const before = ownedCreate("d", never);
+    expect(await ends(await publish(before))).toBe("never");
+    expect(await ends(await update(before, year, mine))).toBe(375);
+    const stored = readFileSync(join(dataDir, "shares", `${before.shareId}.json`), "utf8");
+    expect(stored).not.toContain(mine.mark);
+  });
+
+  test("ends every link of an account when Octant Connect says that it is gone", async () => {
+    start(BESIDE_CONNECT);
+    const [mine, theirs] = ["m", "t"].map((letter) => ({
+      mark: letter.repeat(43),
+      mostLinks: Infinity,
+      mostDays: Infinity,
+    }));
+    const [one, other, kept, nobodys] = ["a", "b", "c", "d"].map((letter) => ownedCreate(letter));
+    if (mine === undefined || one === undefined || other === undefined) throw new Error("No link.");
+    if (kept === undefined || nobodys === undefined) throw new Error("No link.");
+    for (const [link, limits] of [
+      [one, mine],
+      [other, mine],
+      [kept, theirs],
+      [nobodys, undefined],
+    ] as const) {
+      expect((await publish(link, limits)).status).toBe(201);
+    }
+    const end = async ({
+      key = CONNECT_PASS_KEY,
+      shareOrigin = service?.publicUrl ?? "",
+      expiresAt = now + 60_000,
+      signed = mine.mark,
+      method = "POST",
+    } = {}) => {
+      const payload = connectShareEndPayload({ shareOrigin, mark: signed, expiresAt });
+      const signature = createHmac("sha256", key).update(payload).digest("base64url");
+      return await fetch(`${service?.publicUrl}${CONNECT_SHARE_END_PATH}`, {
+        method,
+        ...(method === "GET"
+          ? {}
+          : { body: JSON.stringify({ mark: mine.mark, expiresAt, signature }) }),
+      });
+    };
+    const seen = async () =>
+      await Promise.all(
+        [one, other, kept, nobodys].map(
+          async ({ shareId }) => (await fetch(`${service?.publicUrl}/s/${shareId}`)).status,
+        ),
+      );
+
+    for (const [asked, status] of [
+      [{ key: "x".repeat(43) }, 403],
+      [{ shareOrigin: "https://other.example.com" }, 403],
+      [{ signed: "t".repeat(43) }, 403],
+      [{ expiresAt: now }, 403],
+      [{ expiresAt: now + 3_600_000 }, 403],
+      [{ method: "GET" }, 404],
+    ] as const) {
+      expect((await end(asked)).status).toBe(status);
+    }
+    expect(await seen()).toEqual([200, 200, 200, 200]);
+
+    // Also for links that it only knows from its folder.
+    restart();
+    const ended = await end();
+    expect([ended.status, await ended.json()]).toEqual([200, { ended: 2 }]);
+    expect(await seen()).toEqual([410, 410, 200, 200]);
+    const left = readdirSync(join(dataDir, "shares")).sort();
+    expect(left).toEqual([kept, nobodys].map(({ shareId }) => `${shareId}.json`).sort());
+    // What stays of them says when they ended, and nothing of whose they were.
+    expect(readFileSync(join(dataDir, "tombstones", `${one.shareId}.json`), "utf8")).not.toContain(
+      mine.mark,
+    );
+    expect(await (await end()).json()).toEqual({ ended: 0 });
+    // Whoever has one of them learns the same as after revoking it, and cannot bring it back.
+    expect((await publish(one, mine)).status).toBe(410);
+  });
+
+  test("ends no account's links where no Octant Connect is beside it", async () => {
+    start();
+    const asked = await fetch(`${service?.publicUrl}${CONNECT_SHARE_END_PATH}`, {
+      method: "POST",
+      body: JSON.stringify({ mark: "m".repeat(43), expiresAt: now + 1, signature: "s".repeat(43) }),
+    });
+    expect(asked.status).toBe(404);
   });
 
   test("replays an owned create without changing its receipt, payload or protected terms", async () => {

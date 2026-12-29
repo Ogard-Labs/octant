@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CodeCheckoutIdentity, WindowId } from "@octant/contracts";
 import type { CodeOfficeEdit } from "./codeFilePreviews";
 import { extname } from "node:path";
@@ -7,8 +8,8 @@ import type { PreviewTextRequest, PreviewTextReply } from "@octant/contracts/pre
 import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { Schema } from "effect";
-import type { OctantMode } from "@octant/contracts/modes";
-import type { CodeThreadId } from "@octant/contracts/code";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type { ProjectId, ProjectType } from "@octant/contracts/projects";
 import {
   PreviewChunkSequence,
@@ -92,14 +93,14 @@ function safeParse<T>(parse: () => T | undefined): T | "parse-failed" {
 /**
  * Authority posture of the active thread, resolved by the route from the
  * authenticated window and the target's Project. Plan mode is always
- * read-only, including when Full access is remembered for a Code Project.
+ * read-only, including when Full access is remembered for a checkout Project.
  */
 export interface PreviewAuthorityContext {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectType: ProjectType;
   readonly activeProjectId: ProjectId;
   readonly activeHostId: PreviewHostId;
-  readonly activeThreadId?: CodeThreadId;
+  readonly activeThreadId?: ThreadId;
   readonly localWindowId?: WindowId;
   readonly posture: PreviewPosture;
 }
@@ -166,7 +167,7 @@ export interface PreviewTargetResolver {
 
 /**
  * Server-side resolution of a Project id to its canonical confined root. A
- * Work or Code Project's root is the binding's canonical absolute path; the
+ * folder or checkout Project's root is the binding's canonical absolute path; the
  * preview service re-resolves it on every request so a moved or revoked root
  * surfaces as `unavailable` rather than reading from a stale location.
  */
@@ -249,10 +250,10 @@ export class PreviewService {
     readonly current: () => Promise<boolean>;
   }): Promise<PreviewTextReply> {
     const { authority, request } = input;
-    const code = authority.mode === "code";
+    const code = authority.mode === THREAD_ROUTE.checkout;
     if (
-      (!code && authority.mode !== "work") ||
-      code !== (request.target.boundCodeThreadId !== undefined) ||
+      (!code && authority.mode !== THREAD_ROUTE.folder) ||
+      code !== (request.target.checkoutThreadId !== undefined) ||
       (code && !authority.localWindowId) ||
       authority.posture === "plan" ||
       request.target.kind !== "file" ||
@@ -344,9 +345,9 @@ export class PreviewService {
         relativePath: resolution.relativePath,
       },
       ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
-      ...(input.target.boundCodeThreadId === undefined
+      ...(input.target.checkoutThreadId === undefined
         ? {}
-        : { boundCodeThreadId: input.target.boundCodeThreadId }),
+        : { checkoutThreadId: input.target.checkoutThreadId }),
       budget: this.#budget,
     });
     if (!manifest.ok) {
@@ -440,9 +441,10 @@ export class PreviewService {
         input.afterSequence === 0 &&
         input.confirmPdfRead !== undefined &&
         resolution.current !== undefined &&
-        ((input.authority.mode === "work" && input.target.boundCodeThreadId === undefined) ||
-          (input.authority.mode === "code" &&
-            input.target.boundCodeThreadId !== undefined &&
+        ((input.authority.mode === THREAD_ROUTE.folder &&
+          input.target.checkoutThreadId === undefined) ||
+          (input.authority.mode === THREAD_ROUTE.checkout &&
+            input.target.checkoutThreadId !== undefined &&
             Buffer.isBuffer(resolution.confinedRead)));
       const reply = await this.#produceChunks({
         localDocument,
@@ -550,9 +552,9 @@ export class PreviewService {
         relativePath: resolution.relativePath,
       },
       ...(resolution.confinedRead === undefined ? {} : { confinedRead: resolution.confinedRead }),
-      ...(input.target.boundCodeThreadId === undefined
+      ...(input.target.checkoutThreadId === undefined
         ? {}
-        : { boundCodeThreadId: input.target.boundCodeThreadId }),
+        : { checkoutThreadId: input.target.checkoutThreadId }),
       budget: this.#budget,
     });
     if (!manifest.ok) {
@@ -995,7 +997,7 @@ export class PreviewService {
         ...capabilities,
         canEditInMonaco:
           capabilities.canEditInMonaco &&
-          authority.mode === "work" &&
+          authority.mode === THREAD_ROUTE.folder &&
           manifest.target.kind === "file",
       },
     });

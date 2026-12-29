@@ -14,7 +14,7 @@ describe("CI test scheduling", () => {
     "assigns every file exactly once across %i independent runners",
     (count) => {
       const files = [
-        spec("environment/personalCodeMoves.integration.test.ts"),
+        spec("environment/personalCheckoutMoves.integration.test.ts"),
         spec("code/codeOperationRuntime.test.ts"),
         ...Array.from({ length: 500 }, (_, i) => spec(`new/${i}.test.ts`)),
       ];

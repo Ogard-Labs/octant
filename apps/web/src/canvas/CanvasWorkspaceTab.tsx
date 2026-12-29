@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/canvas-forms.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useDockBarControls, useDockBarPlacement } from "../shell/dockBarControls";
@@ -20,10 +22,11 @@ import {
   CANVAS_SAVE_TEMPLATE_TITLE_ID,
   CanvasSaveTemplatePanel,
 } from "./CanvasSaveTemplatePanel";
+import { anyOnItsWay } from "./askUntilHere";
 import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { CodeThreadId, ProjectId, WorkThreadId } from "@octant/contracts";
+import type { ProjectId, ThreadId } from "@octant/contracts";
 import type { DesignSystemComponentEntry } from "@octant/contracts/design-systems";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -285,12 +288,12 @@ const CANVAS_TOOL_DIALOGS = [
   "network",
   "suggestions",
 ] as const;
-const CHOICE_MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
+
 /** Whose pictures a Canvas's thread holds, by the thread's mode. */
 const IMAGE_THREAD_KINDS: Readonly<Record<string, ImageJobThreadKind | undefined>> = {
-  chat: "chat-thread",
-  work: "work-thread",
-  code: "code-thread",
+  [THREAD_ROUTE.text]: "thread.text",
+  [THREAD_ROUTE.folder]: "thread.folder",
+  [THREAD_ROUTE.checkout]: "thread.checkout",
 };
 type CanvasToolDialog = (typeof CANVAS_TOOL_DIALOGS)[number];
 
@@ -359,7 +362,7 @@ export interface CanvasWorkspaceTabProps {
    * written into it. The person still sends it; nothing is created here.
    */
   readonly onStartPlanTask?: (request: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly projectId: ProjectId;
     readonly prompt: string;
   }) => void;
@@ -377,9 +380,7 @@ export interface CanvasWorkspaceTabProps {
    * through the file surface of the thread the Canvas belongs to, which checks
    * the reader before it reads. Absent, a file the document names is its name.
    */
-  readonly onOpenProjectFile?:
-    | ((threadId: WorkThreadId | CodeThreadId, path: string) => void)
-    | undefined;
+  readonly onOpenProjectFile?: ((threadId: ThreadId, path: string) => void) | undefined;
 }
 
 /** The typed block `/` in the text editor adds after the text: a starter, never made-up data. */
@@ -458,6 +459,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     canvasId: props.tab.canvasId,
   });
   const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentsOpenings, setCommentsOpenings] = useState(0);
   const [focusedBlockId, setFocusedBlockId] = useState<string | undefined>(undefined);
   const [focusedRowId, setFocusedRowId] = useState<string | undefined>(undefined);
   const [focusedPart, setFocusedPart] = useState<
@@ -1376,6 +1378,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           ) {
             setHasUnrecordedProjectImages(true);
           }
+          // What is still to come is asked for again.
+          if (
+            outcome.kind === "ready" &&
+            (anyOnItsWay(outcome.assets) || anyOnItsWay(outcome.resolvedFonts))
+          ) {
+            inFlightByBlock.delete(blockId);
+          }
           return outcome;
         },
         () => {
@@ -1498,7 +1507,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     // A task starts as Work or Code in the Canvas's own Project. A Chat
     // Project has no folder to bind, so a Chat Canvas offers no start.
     const startMode =
-      props.tab.mode === "work" || props.tab.mode === "code" ? props.tab.mode : undefined;
+      props.tab.mode === THREAD_ROUTE.folder || props.tab.mode === THREAD_ROUTE.checkout
+        ? props.tab.mode
+        : undefined;
     const startProjectId = props.tab.projectId;
     const onStartPlanTask = props.onStartPlanTask;
     const start: Pick<PlanTaskRuntime, "onStartTask"> =
@@ -1777,7 +1788,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // A Work or Code Canvas names the files of its Project's folder; a Chat
   // Canvas has no folder to name.
   const projectFileThreadId =
-    definition === undefined || definition.provenance.mode === "chat"
+    definition === undefined || definition.provenance.mode === THREAD_ROUTE.text
       ? undefined
       : definition.provenance.threadId;
   const namesProjectFiles = projectFileThreadId !== undefined;
@@ -1832,7 +1843,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       onSave: () => {
         void editSession.flush();
       },
-      allowProjectFonts: props.tab.mode === "work" || props.tab.mode === "code",
+      allowProjectFonts:
+        props.tab.mode === THREAD_ROUTE.folder || props.tab.mode === THREAD_ROUTE.checkout,
       ...(editSession.staleConflict === undefined
         ? {}
         : { staleConflict: editSession.staleConflict, onDiscardReload: handleReloadAfterConflict }),
@@ -2699,11 +2711,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             ...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups }),
           }
         : {}),
-      ...(onStartCodeTask === undefined || studioProjectId === null || props.tab.mode === "chat"
+      ...(onStartCodeTask === undefined ||
+      studioProjectId === null ||
+      props.tab.mode === THREAD_ROUTE.text
         ? {}
         : {
-            startCodeThread: (prompt: string) =>
-              onStartCodeTask({ mode: "code", projectId: studioProjectId, prompt }),
+            startCheckoutThread: (prompt: string) =>
+              onStartCodeTask({ mode: THREAD_ROUTE.checkout, projectId: studioProjectId, prompt }),
           }),
     });
   }, [
@@ -2769,10 +2783,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // can stay on screen, but neither can speak for the current version.
   const workspace = reviseBase?.workspace;
   const planRuntime: PlanTaskRuntime | undefined =
-    props.tab.mode === "code" &&
-    definition.provenance.mode === "code" &&
+    props.tab.mode === THREAD_ROUTE.checkout &&
+    definition.provenance.mode === THREAD_ROUTE.checkout &&
     definition.provenance.projectId === props.tab.projectId &&
-    workspace?.kind === "code-worktree" &&
+    workspace?.kind === THREAD_WORKSPACE.checkout &&
     workspace.verified &&
     workspace.projectId === props.tab.projectId &&
     selectedVersionId !== undefined
@@ -3088,7 +3102,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             }
           : {
               kind: "can-send",
-              threadLabel: `the ${CHOICE_MODE_NAMES[reviseBase.mode]} thread`,
+              threadLabel: "this thread",
               ...answersField,
               onSendForm: async (block, answers) => {
                 const answer = [
@@ -3274,7 +3288,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           },
         ]
       : []),
-    ...(props.client?.revise !== undefined && reviseBase !== null && reviseBase.mode === "chat"
+    ...(props.client?.revise !== undefined &&
+    reviseBase !== null &&
+    reviseBase.mode === THREAD_ROUTE.text
       ? [
           {
             label: "Refine…",
@@ -3478,6 +3494,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     setFocusedPart(undefined);
     setDraftMark(undefined);
     setCommentsOpen(true);
+    setCommentsOpenings((count) => count + 1);
   };
   // The Comment tool: the drawer opens on the part the person pointed at.
   const openCommentsOnPick = (pick: CanvasCommentPick) => {
@@ -3495,7 +3512,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // Every tool but Select ends in a comment, so a Canvas that takes none
   // keeps the pointer it always had and shows no rail.
   const activeTool: CanvasTool = commentsAvailable ? tool : "select";
-  const anchorIds = new Set(canvasCommentAnchorChoices(definition).map((choice) => choice.id));
+  const anchorChoices = canvasCommentAnchorChoices(definition);
+  const anchorIds = new Set(anchorChoices.map((choice) => choice.id));
+  const blockNames = new Map(
+    anchorChoices.flatMap(({ anchor, label }) =>
+      anchor.kind === "block" ? [[String(anchor.blockId), label] as const] : [],
+    ),
+  );
   const closeComments = () => {
     setDraftMark(undefined);
     setCommentsOpen(false);
@@ -3804,12 +3827,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 ) : null}
                 {props.onStartPlanTask !== undefined &&
                 props.tab.projectId !== null &&
-                (props.tab.mode === "work" || props.tab.mode === "code") ? (
+                (props.tab.mode === THREAD_ROUTE.folder ||
+                  props.tab.mode === THREAD_ROUTE.checkout) ? (
                   <OctantButton
                     onClick={() => {
                       if (
                         props.tab.projectId === null ||
-                        (props.tab.mode !== "work" && props.tab.mode !== "code")
+                        (props.tab.mode !== THREAD_ROUTE.folder &&
+                          props.tab.mode !== THREAD_ROUTE.checkout)
                       ) {
                         return;
                       }
@@ -4313,6 +4338,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                       {...(commentsAvailable
                         ? {
                             comments: {
+                              names: blockNames,
                               openCounts,
                               openRowCounts,
                               openNodeCounts,
@@ -4385,6 +4411,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
               {...(focusedRowId === undefined ? {} : { focusedRowId })}
               {...(focusedPart === undefined ? {} : { focusedPart })}
+              openings={commentsOpenings}
               {...(draftMark === undefined ? {} : { draftMark })}
             />
           </aside>
@@ -4399,7 +4426,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             onClose={() => setDialog(undefined)}
             open
           >
-            {reviseBase !== null && reviseBase.mode === "chat" ? (
+            {reviseBase !== null && reviseBase.mode === THREAD_ROUTE.text ? (
               <ReviseCanvasDraft
                 expectedSequence={expectedSequence}
                 onCancel={() => setDialog(undefined)}

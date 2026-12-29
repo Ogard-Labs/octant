@@ -57,7 +57,7 @@ backing Code thread carries checkout and delivery defaults for the workers it
 starts. The Project owns its lifecycle. Workers assigned from a detached
 Project checkout start at the commit recorded when the conversation opened.
 Work Projects support the same lasting Project conversation binding
-(`work-project-conversation` / `work.project-conversation-bound@1`, opened via
+(`work-project-conversation` / `folder.project-conversation-bound@1`, opened via
 `open-work-project-conversation`) without consuming a Project's manual Work
 coordinator designation. Settled worker turns supply reports linked to the
 worker, including blockers and decisions. A completed turn uses its recorded
@@ -82,7 +82,7 @@ unanswered request until the person answers it.
   an ordinary thread again. Only a person does any of this, from a local window
   on the host or a device the host's own person paired (maintainer decision, 2026-11-12); an agent, a routine, or a peer cannot. The role
   is a field on the thread's own record: each change is journaled as
-  `code.thread-updated@1` under the thread's expected version (commands
+  `thread.updated@1` under the thread's expected version (commands
   `set-code-thread-coordinator`, `set-code-thread-coordinator-bounds`,
   `set-code-thread-coordinator-done-when`,
   `set-code-thread-coordinator-choices`, `set-code-thread-message-wake`, and
@@ -152,7 +152,8 @@ make changes itself.
   not write handed every small edit to a worker. Under the thread's Strict,
   read as each turn starts, it reads and its workers write: its own file,
   shell, and Git actions go through the same read-only gate Plan access
-  applies, at every level, Full access included (built). Reading the
+  applies, at every level, Full access included (built). Only then does its
+  roster call the turn read-only (built). Reading the
   checkout, GitHub reads, Canvas, `ask-user`, Project memory, and the
   coordinator operations below stay offered there, and child runs it
   delegates take the same read-only gate. At every level its guardrail level
@@ -171,7 +172,13 @@ make changes itself.
   in Project memory, as for any thread. It also carries the person's
   Orchestration text, which no ordinary thread gets; the text guides when and
   how it starts workers and grants nothing
-  ([Octant instructions](octant-instructions.md)).
+  ([Octant instructions](octant-instructions.md)). Where a change in a worker
+  this turn starts would wake it, the roster also tells it to end its turn once
+  only waiting for workers is left, so the person can talk to it meanwhile. It
+  would when the coordinator is not at Plan, its wake switch is on, and neither
+  the rounds nor the hourly count stops the next wake. That is advice: `wait`
+  stays offered. The roster explains other computers only while one is linked or
+  holds a worker of its.
 - **It is set apart in the workspace, and its workers live inside it.** A
   coordinator sits in its own section at the top of its Project. Its workers are
   not part of the thread list: by default they are not listed in the sidebar or
@@ -267,7 +274,7 @@ checkout choices below apply to local workers.
   as ordinary threads; they keep the lineage as history, and nothing wakes them
   for that coordinator any more.
 - **Journal.** An admitted start is journaled as the worker's own
-  `code.thread-created@1`, whose thread record carries the coordinator, the
+  `thread.created@1`, whose thread record carries the coordinator, the
   provider, model, and level, and, when the roles chose the model, how
   (`coordinatorChoice`: the role, where the model sits in its list, the
   host's reason, and the coordinator's `why`), and the review flow the start
@@ -316,7 +323,7 @@ its original ID. A missing reply never moves the assignment elsewhere.
   one to 256 such pairs. Among the named, responding, compatible targets the
   host prefers the fewest active assignments from this coordinator, then
   lighter load, then input order. Each start sends the assignment to one
-  computer. Start independent tasks before waiting so their turns overlap.
+  computer. Start independent tasks together so their turns overlap.
   There is no fallback to local execution or an unlisted computer.
 - **Authority.** Role, starting policy, worker level, profile, Strict, open
   worker and hourly limits apply before dispatch. A proposed or Strict start
@@ -464,7 +471,7 @@ them are in that design. This section holds what `start` does with a name.
   its `why`. A role with **Ask before using** still proposes. The host's
   restart after a failed first request stays in the Build role.
 - **It is recorded.** The host journals the name on the worker
-  (`coordinatorFlow`) in the same `code.thread-created@1` as the model choice.
+  (`coordinatorFlow`) in the same `thread.created@1` as the model choice.
   Only the host's own start and a confirmed proposal set it. A wire command
   that carries it is refused, and a thread with no coordinator never carries
   one. The worker keeps it after **Stop coordinating**, as it keeps its
@@ -575,7 +582,12 @@ on). The person's fallback list is their consent (maintainer decision,
   coordinator under Start without asking starts a cross-provider
   `task: "review"` worker by itself once a non-review worker finishes with
   observed file changes or an open PR, under all normal open-worker, hourly,
-  Strict, and Reviewer ask-first bounds. When
+  Strict, and Reviewer ask-first bounds. Nothing starts while the model roles
+  hold no Builder, or no model on another provider that can run, and the
+  setting's details say so. While Settings has no Builder, **Choose a Builder
+  first** stands beside the choice in both places and opens Model roles
+  (2026-12-28). A Project with a Builder of its own starts the review with that
+  one, so its overview leaves the link out. When
   the Project configures named Project actions, the auto-review prompt notes
   their names for verification (host execution gates remain under explicit
   Review flows / Project actions per [Review flows](review-flows.md)).
@@ -722,6 +734,22 @@ capped ([Starting workers](#starting-workers)).
   no text an agent wrote, so it does not mark the coordinator. At most one
   state notice waits per worker; a newer state replaces it. Notices reach the coordinator's next turn
   beside its roster and wake it when it is idle, under the wake bounds below.
+- **A change while the coordinator works** wakes it once it is idle, and one
+  that the hourly count, the rounds or the switch holds back wakes it when it is
+  allowed again. One wake covers every change waiting then. A change wakes
+  nothing once a turn has carried its notice, once the coordinator's own `read`
+  or `wait` told it that state, or once the worker works again, as it does when
+  the person answers it first. That a worker moved to another model is news
+  while it works on, and no `read` tells it. A helper's look tells the helper
+  alone, a paged read names no state and a refused call says nothing, so none
+  of them counts. What changed during a turn that is then stopped waits for the
+  next turn, as the messages queued behind it do, so a Stop is not answered with
+  a wake. Settling or archiving the coordinator and **Stop coordinating** drop
+  the changes it was still to be woken for. All of this holds for a linked
+  worker too, except that one that finished is not asked again until the
+  coordinator writes to it: started again on its own computer, it still reads as
+  finished. Rationale: the coordinator is told to end its turn and trust the
+  wake, so a worker that finished in the meantime must not be left unheard.
 - **Bounds on waking.** Wake turns keep the messaging bounds: one at a time per
   thread, an hourly count per thread, and the hop count. The hourly count and
   the rounds are settings a person changes per coordinator, with defaults of
@@ -736,7 +764,9 @@ capped ([Starting workers](#starting-workers)).
   state notice
   takes the hop count of the worker turn that caused it, so a coordinator and a
   worker answering each other stop waking each other after the round bound and
-  continue when a person runs a turn on either. The wake turns and hops are
+  continue when a person runs a turn on either. A worker's first turn counts
+  from the turn that started it, so a coordinator that answers each finished
+  worker with a new one stops as well. The wake turns and hops are
   recorded in host storage, so a restart neither resets the hourly bound nor
   lets a round past the bound wake; pending state notices stay in memory, since the
   first sweep after a restart reads every worker's state again. Each wake is
@@ -746,7 +776,8 @@ capped ([Starting workers](#starting-workers)).
   ([Architecture: coordinator wake restart recovery](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 Rationale: without notices, a coordinator learns that a worker finished only by
-polling with `wait`, which spends its turn budget and its context. A closed set
+polling with `wait`, which spends its turn budget and its context and keeps the
+person from being answered. A closed set
 of states is enough to decide whether to read the worker, and it keeps the
 coordinator unmarked until it chooses to read.
 
@@ -862,7 +893,7 @@ workers itself.
 - **Journaled and person-only.** Setting or clearing the condition runs through
   `set-code-thread-coordinator-done-when` under the thread's expected version
   and journals the optional `coordinatorDoneWhen` field on
-  `code.thread-updated@1` (backward-compatible so older journals without it
+  `thread.updated@1` (backward-compatible so older journals without it
   replay cleanly). Only a person at a local window or a device the host's own
   person paired may set or clear it; agents, routines, hub-roster devices, and
   agent-grant sessions are refused. **Stop coordinating** drops it with the
@@ -1015,7 +1046,11 @@ never starts work the coordinator's agent did not start.
   On success the window reads the result when visible and ignores late answers
   from the cancelled read.
 - **The person's side.** **Coordinator → Playbooks** in the
-  pane header ([Workspace: Coordinators](workspace.md#coordinators))
+  pane header ([Workspace: Coordinators](workspace.md#coordinators)) and the
+  contextual **Playbooks** control in Automation Center (for eligible named
+  Code coordinators in the window's authorized Projects, including linked
+  same-thread Code routines and coordinators without a schedule) open the same
+  lazy dialog. It
   shows each live run and the Project's playbooks, and the person stops a
   run, answers or withdraws a waiting step, and deletes a playbook there, and
   stopping and deleting each ask first; the
@@ -1116,6 +1151,19 @@ reaches the person through the coordinator they are already talking to.
   above the composer shows one request at a time with a choice between them;
   the thread view shows every one as its own row. A finished turn's decision
   stays in Needs you and the worker, since it is not the worker waiting.
+- **On the phone.** A coordinator's waiting-worker bar presents one waiting
+  worker's eligible approvals, questions, and person-addressed escalations at a
+  time with position controls (`1 of N`, Previous/Next) and **Open worker**,
+  reusing the existing mobile approval and question cards against the original
+  worker request and device identity so the coordinator agent never participates
+  in human approvals. Host, worker, request revision, pairing, and permissions
+  are rechecked at answer time; offline, read-only, and protected credential or
+  sign-in requests block inline mutation and direct the person to reconnect or
+  open the originating worker safely without exposing secrets.
+- **Host-derived progress line.** A coordinator's concise, timestamped progress
+  line in the sidebar, Navigator, and mobile is derived solely from host and
+  turn facts for human visibility and is never placed in the host's trusted
+  coordinator roster.
 
 ## Seeing workers' subagents
 
@@ -1225,13 +1273,13 @@ edits them is described in
   keep none: the Project's choice per role is already the Project
   conversation's own, and a planner holds no bounds of its own either. A
   change there is refused with its reason ("The Project conversation keeps no
-  model routing of its own. It uses the Project's." and "A designated planner
-  keeps no model routing of its own. It uses the Project's."), as it is on a
-  thread that is not a coordinator ("Only a coordinator thread keeps its own
-  model routing."). A coordinator that is designated planner afterwards reads
+  model routing of its own. It uses the Project's." and "The thread that surveys
+  the board keeps no model routing of its own. It uses the Project's."), as it
+  is on a thread that is not a coordinator ("Only a coordinator thread keeps its
+  own model routing."). A coordinator that is designated planner afterwards reads
   none while the designation lasts, and neither do the workers it starts.
 - **Stop coordinating drops them.** The choices go with the role, in the same
-  `code.thread-updated@1`. Its workers keep their lineage and read the
+  `thread.updated@1`. Its workers keep their lineage and read the
   Project's lists and flows from then on, and making the thread a coordinator
   again starts with none.
 - **The menu.** **Model routing…** in the pane header's **Coordinator** menu
@@ -1264,7 +1312,12 @@ the start setting and the role refused from an agent, a routine, and a paired
 device; a marked coordinator's worker starting marked, and a mark that cannot be
 journaled refusing the start; the open-worker and hourly bounds; state notices
 not marking the coordinator; the hop count stopping a coordinator and worker
-after the round bound; and, under Strict, a coordinator's own write, shell, and Git actions refused by the read-only gate. For the model choice: every hard rule, the size
+after the round bound; a worker's change while the coordinator works, or while
+the hourly count, the rounds or the switch holds the wake back, waking it once
+when it may be woken, and not at all once the coordinator read that state itself,
+the worker works again or the coordinator's turn was stopped; the advice to end
+the turn standing only while such a wake would come; the wake naming its worker from the host's own state, and
+naming none for a playbook run, a staged start or a computer that is gone; and, under Strict, a coordinator's own write, shell, and Git actions refused by the read-only gate. For the model choice: every hard rule, the size
 map, an empty role using Builder, a Project's role beating Settings, a retry
 climbing and never dropping, borrowing and the lower-tier flag, a review
 avoiding the reviewed provider, an override without `why` refused, a named
@@ -1331,8 +1384,9 @@ for viewing, adding, removing, and clearing items in the coordinator controls.
 
 Use `coordinator:eval` when changing coordinator instructions or the threads
 tool. It compares the same synthetic cases on two checked-out revisions:
-answer a status question, start two separate assignments, and send a revision
-to the worker already assigned. The named coordinator cases exercise these
+answer a status question, leave a worker to finish without waiting for it,
+start two separate assignments, and send a revision to the worker already
+assigned. The named coordinator cases exercise these
 decisions with explicit requests. The Project conversation cases ask a
 question about work in progress, request two pieces of work without telling
 the model how to delegate, and revise an assignment by title. Each checkout assembles its own roster,
@@ -1450,9 +1504,11 @@ is independent of the Project conversation and the Planner model role.
 The existing planner identifiers remain in storage and on the wire. The
 server, contracts, domain policy (`@octant/domain/code-planner-policy`), and
 client-runtime transport implement it. On the Code Project overview, the
-**Board survey** part of the **Coordinator and workers** row lets a person designate an
-existing same-Project thread, inspect proposals, remove the designation and
-approve or decline. A paired
+**Board survey** part of the **Coordinator and workers** row lets a person choose an
+existing same-Project thread (**Use this thread**), inspect proposals, approve or
+decline them, and end the designation (**Stop using it**). Designation is the word
+of the code and of these documents; the window, the phone and the host's refusals
+never say it (2026-12-28). A paired
 browser and phone approve or decline a coordinator's proposed worker as it was
 asked for (a new managed worktree from the coordinator's base branch, on the
 named provider and model, at the requested level), journaled as the device;

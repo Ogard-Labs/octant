@@ -1,5 +1,5 @@
-import type { CodePlannerView, CodeThread } from "@octant/contracts";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CodePlannerView, ThreadWithCheckout } from "@octant/contracts";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import {
   approveCoordinatorProposal,
   approveCoordinatorProposalBatch,
@@ -8,7 +8,8 @@ import {
   type CoordinatorProposalEntry,
 } from "@octant/client-runtime/coordinator-proposal-approval";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { requestedWorkerOptions } from "../code/plannerProposalReview";
+import { requestedWorkerOptions } from "../checkout/plannerProposalReview";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 
 /**
@@ -22,7 +23,7 @@ import { OctantButton } from "../ui/base/OctantButton";
  */
 export function RemoteCoordinatorProposals(props: {
   readonly client: Pick<
-    CodeClient,
+    CheckoutThreadClient,
     | "readPlanner"
     | "execute"
     | "executePlannerProposal"
@@ -30,7 +31,7 @@ export function RemoteCoordinatorProposals(props: {
     | "executeOperation"
     | "bootstrap"
   >;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   /** What the host said of this session; absent or false shows no decision. */
   readonly actsAsHostPerson?: boolean;
   /** False while the session is stale: the host would not hear a decision. */
@@ -193,7 +194,7 @@ export function RemoteCoordinatorProposals(props: {
             <div className="follow-up-card__actions">
               <OctantButton
                 disabled={busy || props.connected === false}
-                onClick={() => void approve(entry)}
+                onClick={onFirstPress(() => void approve(entry))}
                 size="sm"
                 type="button"
                 variant="secondary"
@@ -202,7 +203,7 @@ export function RemoteCoordinatorProposals(props: {
               </OctantButton>
               <OctantButton
                 disabled={busy || props.connected === false}
-                onClick={() => void decline(entry)}
+                onClick={onFirstPress(() => void decline(entry))}
                 size="sm"
                 type="button"
                 variant="ghost"

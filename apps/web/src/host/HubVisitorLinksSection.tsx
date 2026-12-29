@@ -11,15 +11,9 @@ import { readVisitors, VisitorLinkList, type VisitorLink } from "./VisitorLinks"
  * Visitor links).
  */
 
-const MODE_NAMES: Readonly<Record<string, string>> = { chat: "Chat", code: "Code", work: "Work" };
-
-// A thread this window has no title for (archived, or not loaded here) reads
-// by its kind and the start of its id.
+// A visitor link can outlive a title in this window. Keep it identifiable by id.
 function threadLabel(link: VisitorLink, titles: ReadonlyMap<string, string>): string {
-  return (
-    titles.get(`${link.mode}:${link.threadId}`) ??
-    `${MODE_NAMES[link.mode] ?? link.mode} thread ${link.threadId.slice(0, 8)}`
-  );
+  return titles.get(`${link.mode}:${link.threadId}`) ?? `Thread ${link.threadId.slice(0, 8)}`;
 }
 
 const NO_TITLES: ReadonlyMap<string, string> = new Map();

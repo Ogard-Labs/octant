@@ -1,11 +1,11 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createContext, useContext, useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { ComposerNoticeItem } from "./ComposerNotice";
 
 /** An archived thread as its Restore names it. */
 export interface ArchivedThreadToRestore {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   /** A Work task marked Done, which Restore un-marks and its Undo marks again. */

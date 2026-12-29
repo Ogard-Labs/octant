@@ -16,13 +16,14 @@ function compact(toolName: string): string {
 export function toolKind(toolName: string): ToolKind {
   const raw = toolName.trim().toLowerCase();
   const name = compact(toolName);
-  if (raw.startsWith("mcp__") || raw.startsWith("mcp_") || raw === "provider-tool") return "mcp";
+  if (/^mcp[_ ]/.test(raw) || raw === "provider-tool") return "mcp";
   if (name.includes("web") || name.startsWith("fetch") || name.includes("browser")) return "web";
   if (name === "task" || name === "agent" || name.includes("subagent")) return "agent";
   if (
     name === "bash" ||
     name === "shell" ||
     name === "exec" ||
+    name === "execute" ||
     name === "terminal" ||
     name.includes("command") ||
     name === "runcommand"
@@ -43,29 +44,79 @@ export function toolKind(toolName: string): ToolKind {
   }
   if (name.includes("edit") || name.includes("write") || name.includes("patch")) return "edit";
   if (name === "strreplace" || name === "createfile" || name === "deletefile") return "edit";
+  if (name === "filechange" || name === "delete" || name === "move") return "edit";
   return "other";
 }
 
 const INTERNAL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)+$/;
 
+/** Octant's own tools, as an agent calls them: `octant_threads`. */
+const OCTANT_PREFIX = "octant_";
+/** The server Octant's tools stand on in front of a provider that names it. */
+const OCTANT_SERVER = "mcp__octant__";
+
 /**
- * The words a person reads for a tool. A kebab-case name is one of the host's
- * own internal kinds ("provider-tool"), never a name a tool chose, so it is
- * spoken as words; the provider's own display names pass through unchanged.
+ * Octant's tools whose name, read as words, is not what the app calls the same
+ * thing. Every other one is its own words: `octant_past_threads` is "Past
+ * threads".
+ */
+const OCTANT_TOOL_NAMES: ReadonlyMap<string, string> = new Map([
+  ["acp_fs_read_text_file", "Read file"],
+  ["acp_fs_write_text_file", "Write file"],
+  ["acp_terminal_create", "Run command"],
+  ["acp_terminal_kill", "Stop command"],
+  ["acp_terminal_output", "Command output"],
+  ["acp_terminal_release", "Close command"],
+  ["acp_terminal_wait_for_exit", "Wait for command"],
+  ["android", "Android emulator"],
+  ["apple", "Apple apps"],
+  ["ask_thread", "Ask another thread"],
+  ["ask_user", "Question for you"],
+  ["canvas", "Artifact"],
+  ["code", "Code lookup"],
+  ["computer", "Computer use"],
+  ["debug", "Run and debug"],
+  ["github", "GitHub"],
+  ["html", "Interactive visual"],
+  ["look", "Look at image"],
+  ["propose_routine", "Propose automation"],
+  ["remember_person", "Remember about you"],
+  ["routines", "Automations"],
+  ["send_to_user", "Message to you"],
+  ["side_chat_list_files", "List files"],
+  ["side_chat_read_file", "Read file"],
+  ["side_chat_search_files", "Search files"],
+  ["submit_output", "Submit result"],
+]);
+
+function words(name: string): string {
+  const spoken = name.replace(/[-_]+/g, " ").trim();
+  return `${spoken.charAt(0).toUpperCase()}${spoken.slice(1)}`;
+}
+
+/**
+ * The words a person reads for a tool. Octant's own tools have a plain name,
+ * and a kebab-case name is one of the host's own internal kinds
+ * ("provider-tool"), never a name a tool chose, so it is spoken as words. A
+ * provider's tool Octant does not know keeps the name its provider gave it.
  */
 export function toolDisplayName(toolName: string): string {
-  const name = toolName.trim();
+  const given = toolName.trim();
+  const onServer = given.startsWith(OCTANT_SERVER) ? given.slice(OCTANT_SERVER.length) : given;
+  if (onServer.startsWith(OCTANT_PREFIX) && onServer.length > OCTANT_PREFIX.length) {
+    const own = onServer.slice(OCTANT_PREFIX.length);
+    return OCTANT_TOOL_NAMES.get(own) ?? words(own);
+  }
+  // The two sidebar tools carry no prefix.
+  if (onServer === "organize_threads" || onServer === "file_threads") return words(onServer);
+  const name = INTERNAL_NAME.test(onServer) ? onServer : given;
   if (name.startsWith("mcp__")) {
     const [, server, ...tool] = name.split("__");
     if (server !== undefined && tool.length > 0) {
       return `${tool.join(" ").replace(/_/g, " ")} (${server})`;
     }
   }
-  if (INTERNAL_NAME.test(name)) {
-    const words = name.replace(/-/g, " ");
-    return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
-  }
-  return name;
+  return INTERNAL_NAME.test(name) ? words(name) : name;
 }
 
 const COUNT_WORDS: Readonly<Record<ToolKind, readonly [string, string]>> = {
@@ -75,7 +126,7 @@ const COUNT_WORDS: Readonly<Record<ToolKind, readonly [string, string]>> = {
   search: ["search", "searches"],
   web: ["web request", "web requests"],
   mcp: ["connector call", "connector calls"],
-  agent: ["subagent", "subagents"],
+  agent: ["agent", "agents"],
   other: ["other call", "other calls"],
 };
 

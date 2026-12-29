@@ -4,7 +4,7 @@ import { applyWorkspaceOperation } from "@octant/domain/shell-policy";
 import { configure, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, vi } from "vitest";
-import { bootstrap, createdChatThreadId, workThreadId } from "./App.test-fixtures";
+import { bootstrap, createdFolderlessThreadId, folderThreadId } from "./App.test-fixtures";
 
 // Observe the real pane boundary without replacing its rendered behavior.
 const paneBoundary = vi.hoisted(() => ({
@@ -24,7 +24,7 @@ const paneBoundary = vi.hoisted(() => ({
 // for it: "opens nothing for a link to an archived Project" timed out in a full
 // local run of this file and passed alone. No test here draws an editor; a tab
 // that asks for one gets the adapters' own "Couldn't load" notice.
-vi.mock("./code/monacoRuntime", () => {
+vi.mock("./checkout/monacoRuntime", () => {
   const notLoaded = () => {
     throw new Error("This file does not load the editor runtime.");
   };
@@ -46,22 +46,26 @@ vi.mock("./app/ThreadPaneContainer", async (original) => {
 });
 
 // Observe streamed Chat workspace renders without altering rendered behavior.
-const chatBoundary = vi.hoisted(() => ({
+const folderlessThreadBoundary = vi.hoisted(() => ({
   observing: false,
   renders: 0,
-  latest: undefined as import("./chat/ChatWorkspace").ChatWorkspaceProps | undefined,
+  latest: undefined as
+    | import("./folderless/FolderlessWorkspace").FolderlessWorkspaceProps
+    | undefined,
 }));
-vi.mock("./chat/ChatWorkspace", async (original) => {
-  const actual = await original<typeof import("./chat/ChatWorkspace")>();
+vi.mock("./folderless/FolderlessWorkspace", async (original) => {
+  const actual = await original<typeof import("./folderless/FolderlessWorkspace")>();
   const { createElement } = await import("react");
   return {
     ...actual,
-    ChatWorkspace: (props: import("./chat/ChatWorkspace").ChatWorkspaceProps) => {
-      if (chatBoundary.observing) {
-        chatBoundary.renders += 1;
-        chatBoundary.latest = props;
+    FolderlessWorkspace: (
+      props: import("./folderless/FolderlessWorkspace").FolderlessWorkspaceProps,
+    ) => {
+      if (folderlessThreadBoundary.observing) {
+        folderlessThreadBoundary.renders += 1;
+        folderlessThreadBoundary.latest = props;
       }
-      return createElement(actual.ChatWorkspace, props);
+      return createElement(actual.FolderlessWorkspace, props);
     },
   };
 });
@@ -90,7 +94,7 @@ vi.mock("./palette/useCommandSkills", async (original) => {
 // Server Projects come from the host's catalog, which no test here serves; this
 // lets one test name them.
 const serverProjectsStub = vi.hoisted(() => ({
-  projects: [] as ReadonlyArray<import("./projects/serverProjectEntries").ServerCodeProject>,
+  projects: [] as ReadonlyArray<import("./projects/serverProjectEntries").ServerCheckoutProject>,
 }));
 vi.mock("./projects/serverProjectEntries", async (original) => {
   const actual = await original<typeof import("./projects/serverProjectEntries")>();
@@ -127,10 +131,10 @@ vi.mock("./host/useHostFederationLifecycle", async (original) => {
 // A paired computer's start screen reads that computer over its session. These
 // tests ask only whether it took a pane, so it stands in as an empty region
 // named for the computer.
-vi.mock("./host/PairedComputerCodeSurface", async () => {
+vi.mock("./host/PairedComputerCheckoutSurface", async () => {
   const { createElement } = await import("react");
   return {
-    PairedComputerCodeSurface: (props: { readonly selectedHostId: string }) =>
+    PairedComputerCheckoutSurface: (props: { readonly selectedHostId: string }) =>
       createElement("section", { "aria-label": `New thread on ${props.selectedHostId}` }),
   };
 });
@@ -154,8 +158,8 @@ configure({ asyncUtilTimeout: 5_000 });
 // first Settings query. Loading the chunk once here keeps that cost out of
 // every test's assertions; the lazy boundary still renders through Suspense.
 // Search threads is a lazy chunk too, so its first click needs the same head start.
-// So is a Work thread's workspace: run on its own, the test that opens a created
-// Work thread failed waiting 1 s for its prompt while the chunk loaded.
+// So is a folder thread's workspace: run on its own, the test that opens a created
+// Folder thread failed waiting 1 s for its prompt while the chunk loaded.
 beforeAll(async () => {
   await Promise.all([
     import("./app/ReaderPagesContainer"),
@@ -163,7 +167,7 @@ beforeAll(async () => {
     import("./onboarding/FirstRunOnboarding"),
     import("./shell/SettingsView"),
     import("./shell/ThreadSearchOverlay"),
-    import("./work/WorkThreadWorkspace"),
+    import("./folder/FolderWorkspace"),
   ]);
   // Cold chunks on a busy runner can near the 10 s hook default.
 }, 30_000);
@@ -272,7 +276,7 @@ async function openFromPanelAdd(
 
 /** Work with nothing open: the Work welcome tab, which renders Work's home. */
 // Search and the sidebar wait for every enabled list before declaring it empty.
-function emptyWorkThreads() {
+function emptyFolderThreads() {
   const empty = async () => ({ threads: [] });
   return { bootstrap: empty, archivedThreads: empty } as never;
 }
@@ -311,11 +315,11 @@ async function pickNewThreadProject(
   await user.click(within(list).getByRole("option", { name: project }));
 }
 
-const firstSendDisk = useFirstSendDisk(createdChatThreadId, workThreadId);
+const firstSendDisk = useFirstSendDisk(createdFolderlessThreadId, folderThreadId);
 
 export {
   paneBoundary,
-  chatBoundary,
+  folderlessThreadBoundary,
   commandAudience,
   serverProjectsStub,
   federationGate,
@@ -328,7 +332,7 @@ export {
   reopenTool,
   openAddToolMenu,
   openFromPanelAdd,
-  emptyWorkThreads,
+  emptyFolderThreads,
   codeHomeShellBootstrap,
   composeButton,
   findComposeButton,

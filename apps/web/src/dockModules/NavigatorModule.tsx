@@ -1,6 +1,6 @@
 import { decodeMentionableThreadId } from "@octant/contracts";
 import { useMemo } from "react";
-import type { ChatWorkspacePageThread } from "../chat/ChatWorkspace";
+import type { FolderlessWorkspacePageThread } from "../folderless/FolderlessWorkspace";
 import { NavigatorPanel } from "../navigator/NavigatorPanel";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 
@@ -13,7 +13,7 @@ type Props = Pick<ThreadUtilityDockContentProps, "navigator" | "subject">;
  */
 export default function NavigatorModule(props: Props) {
   const { navigator, subject } = props;
-  const pageThread = useMemo<ChatWorkspacePageThread | undefined>(() => {
+  const pageThread = useMemo<FolderlessWorkspacePageThread | undefined>(() => {
     try {
       return {
         threadId: decodeMentionableThreadId(subject.threadId),

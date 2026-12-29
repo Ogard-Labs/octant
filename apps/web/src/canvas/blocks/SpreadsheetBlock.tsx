@@ -80,6 +80,7 @@ import {
   OctantListboxOption,
 } from "../../ui/base/OctantListbox";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
+import { Plus } from "../../ui/icons";
 import { formatSpreadsheetCell } from "../spreadsheetCellFormat";
 import {
   SPREADSHEET_BAR_FILL,
@@ -1261,45 +1262,67 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         <strong className="canvas-spreadsheet__title">{evaluated.title}</strong>
         {editable ? (
           <div className="canvas-spreadsheet__actions">
-            <OctantButton onClick={handleAddRow} size="sm" type="button" variant="ghost">
-              + Row
-            </OctantButton>
-            <OctantButton
-              disabled={activeSheet.rows.length === 0}
-              onClick={handleDeleteRow}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Delete row
-            </OctantButton>
-            <OctantButton onClick={handleAddColumn} size="sm" type="button" variant="ghost">
-              + Column
-            </OctantButton>
-            {addBlockAfter === undefined ? null : (
+            <div className="canvas-spreadsheet__action-group">
+              <OctantButton onClick={handleAddRow} size="sm" type="button" variant="ghost">
+                <Plus aria-hidden="true" size={16} />
+                Add row
+              </OctantButton>
+              <OctantButton onClick={handleAddColumn} size="sm" type="button" variant="ghost">
+                <Plus aria-hidden="true" size={16} />
+                Add column
+              </OctantButton>
+            </div>
+            <div className="canvas-spreadsheet__action-group">
+              {addBlockAfter === undefined ? null : (
+                <OctantButton
+                  disabled={selection.right === selection.left || activeSheet.rows.length === 0}
+                  onClick={handleChartSelection}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Chart this
+                </OctantButton>
+              )}
               <OctantButton
-                disabled={selection.right === selection.left || activeSheet.rows.length === 0}
-                onClick={handleChartSelection}
+                disabled={activeSheet.rows.length === 0}
+                onClick={handleSummarizeSelection}
                 size="sm"
                 type="button"
                 variant="ghost"
               >
-                Chart this
+                Summarize
               </OctantButton>
-            )}
-            <OctantButton
-              disabled={activeSheet.rows.length === 0}
-              onClick={handleSummarizeSelection}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Summarize
-            </OctantButton>
-            <SpreadsheetFormatMenu
-              disabled={activeSheet.rows.length === 0}
-              onChoose={handleFormatSelection}
-            />
+              <SpreadsheetFormatMenu
+                disabled={activeSheet.rows.length === 0}
+                onChoose={handleFormatSelection}
+              />
+              <OctantButton
+                className="ml-2"
+                disabled={activeSheet.rows.length === 0}
+                onClick={handleDeleteRow}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {/* The active cell's row and no other, however many are selected.
+                    The number keeps the room of the sheet's last row, so the
+                    actions stand still as the selection moves. */}
+                {rowCount === 0 ? (
+                  "Delete row"
+                ) : (
+                  <span>
+                    Delete row{" "}
+                    <span
+                      className="inline-block text-left tabular-nums"
+                      style={{ minWidth: `${String(String(rowCount).length)}ch` }}
+                    >
+                      {clampedRow + 1}
+                    </span>
+                  </span>
+                )}
+              </OctantButton>
+            </div>
           </div>
         ) : null}
       </div>
@@ -1698,7 +1721,8 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         {editable ? (
           <>
             <OctantButton onClick={handleAddSheet} size="sm" type="button" variant="ghost">
-              + Sheet
+              <Plus aria-hidden="true" size={16} />
+              Add sheet
             </OctantButton>
             {evaluated.sheets.length > 1 ? (
               <OctantButton onClick={handleDeleteSheet} size="sm" type="button" variant="ghost">

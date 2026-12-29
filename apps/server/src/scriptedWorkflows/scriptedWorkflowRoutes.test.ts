@@ -916,7 +916,7 @@ describe("workflow routes", () => {
     });
   });
 
-  it("answers turn-owner for a Work turn a run claimed and refuses a malformed query", async () => {
+  it("answers turn-owner for a folder turn a run claimed and refuses a malformed query", async () => {
     const f = newFixture();
     const definitionId = f.harness.enable("triage");
     const runId = await f.harness.start(definitionId, "start-1");

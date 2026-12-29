@@ -1,7 +1,7 @@
 import {
   decodeThreadExternalContentRequest,
   decodeThreadMessageQueueScope,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadExternalContentRequest,
   type WindowId,
 } from "@octant/contracts";
@@ -37,7 +37,7 @@ export interface ExternalContentRouteDependencies {
   readonly withThreadStanding: <T>(
     input: {
       readonly windowId: WindowId;
-      readonly mode: OctantMode;
+      readonly mode: ThreadRoute;
       readonly threadId: string;
     },
     act: (standing: ThreadTurnStanding) => T,

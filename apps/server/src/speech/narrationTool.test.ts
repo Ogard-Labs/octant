@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
-  decodeCodeThreadView,
+  decodeCheckoutThreadView,
   decodeImageGenerationScopeId,
   decodeNarrationOffer,
   decodeProject,
@@ -27,13 +27,13 @@ import {
   type SpeechSynthesisVoice,
 } from "@octant/contracts";
 import { resolveSpeechEndpoint } from "@octant/domain";
-import { createManagedWorktreeNodePorts } from "../code/managedWorktreeNodePorts";
+import { createManagedWorktreeNodePorts } from "../checkout/managedWorktreeNodePorts";
 import type { ServiceOfferAnswer } from "../offers/serviceOfferDecision";
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import { applyProtectedFilesChoice, currentProtectedFilesChoice } from "../process/secretGuard";
 import { threadWorkingDirectoryCurrent } from "../threadWorkingDirectoryAuthority";
-import { resolveCodeThreadCheckoutRoot } from "../wiring/canvas";
-import { resolveCurrentCodeTurnRoot } from "../wiring/codeRuntime";
+import { resolveThreadCheckoutRoot } from "../wiring/canvas";
+import { resolveCurrentCheckoutTurnRoot } from "../wiring/checkoutRuntime";
 import { makeOpenAiCompatibleSpeechAdapter } from "./speechAdapter";
 import { createSpeechGates } from "./speechGates";
 import { narrationDecision, ThreadNarration, type NarrationPosture } from "./narrationTool";
@@ -62,7 +62,7 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { force: true, recursive: true }));
 
 function fixture(
-  kind: "work-thread" | "code-thread" = "work-thread",
+  kind: "thread.folder" | "thread.checkout" = "thread.folder",
   options: {
     readonly audio?: Uint8Array;
     readonly posture?: NarrationPosture;
@@ -110,7 +110,7 @@ function fixture(
       windowId,
       threadKind: kind,
       scopeId: thread,
-      ...(kind === "code-thread" ? { toolConstraints: () => toolConstraints } : {}),
+      ...(kind === "thread.checkout" ? { toolConstraints: () => toolConstraints } : {}),
       posture: () => settings.posture,
       ...(settings.strict === undefined ? {} : { strict: () => settings.strict === true }),
       offers,
@@ -189,7 +189,7 @@ function fixture(
   };
 }
 
-it.each(["work-thread", "code-thread"] as const)(
+it.each(["thread.folder", "thread.checkout"] as const)(
   "synthesizes text to narration/intro.mp3 only after approval in %s",
   async (kind) => {
     const longText = "Opening narration. " + "x".repeat(340);
@@ -232,7 +232,7 @@ it.each(["work-thread", "code-thread"] as const)(
 );
 
 it("supports wav and opus formats with matching case-insensitive extensions", async () => {
-  const wavFixture = fixture("work-thread", { audio: wavBytes });
+  const wavFixture = fixture("thread.folder", { audio: wavBytes });
   const wavPending = wavFixture.call({ relativePath: "audio/clip.WAV", format: "wav" });
   await wavFixture.answer();
   expect(await wavPending).toEqual({
@@ -240,7 +240,7 @@ it("supports wav and opus formats with matching case-insensitive extensions", as
   });
   expect(Uint8Array.from(await readFile(join(folder, "audio", "clip.WAV")))).toEqual(wavBytes);
 
-  const opusFixture = fixture("code-thread", { audio: oggBytes });
+  const opusFixture = fixture("thread.checkout", { audio: oggBytes });
   const opusPending = opusFixture.call({ relativePath: "audio/voice.ogg", format: "opus" });
   await opusFixture.answer();
   expect(await opusPending).toEqual({
@@ -250,7 +250,7 @@ it("supports wav and opus formats with matching case-insensitive extensions", as
 });
 
 it("saves RF64 WAV audio returned by the configured voice endpoint", async () => {
-  const wav = fixture("work-thread", { audio: rf64Bytes });
+  const wav = fixture("thread.folder", { audio: rf64Bytes });
   const pending = wav.call({ relativePath: "audio/rf64.wav", format: "wav" });
   await wav.answer();
   expect(await pending).toEqual({
@@ -259,7 +259,7 @@ it("saves RF64 WAV audio returned by the configured voice endpoint", async () =>
   expect(Uint8Array.from(await readFile(join(folder, "audio", "rf64.wav")))).toEqual(rf64Bytes);
 });
 
-it("writes into a Code thread's linked git worktree rather than the main project checkout", async () => {
+it("writes into a checkout thread's linked git worktree rather than the main project checkout", async () => {
   const projectRoot = join(dir, "project");
   const worktreeRoot = join(dir, "worktree");
   await mkdir(projectRoot);
@@ -291,7 +291,7 @@ it("writes into a Code thread's linked git worktree rather than the main project
   const bindingRevisionId = id(3);
   const checkoutId = id(4);
   const head = git("rev-parse", "HEAD");
-  const view = decodeCodeThreadView({
+  const view = decodeCheckoutThreadView({
     thread: {
       id: id(1),
       projectId,
@@ -366,20 +366,20 @@ it("writes into a Code thread's linked git worktree rather than the main project
     updatedAt: now,
   };
   const pinnedCheckout = threadWorkingDirectoryCurrent(worktreeRoot, worktreeRoot);
-  const f = fixture("code-thread", {
+  const f = fixture("thread.checkout", {
     root: () =>
-      resolveCurrentCodeTurnRoot({
+      resolveCurrentCheckoutTurnRoot({
         thread: view.thread,
         checkoutRoot: worktreeRoot,
         pinnedCheckout,
-        readCodeThread: (threadId) =>
+        readThreadWithCheckout: (threadId) =>
           String(threadId) === String(view.thread.id) ? view.thread : undefined,
         readProject: (readId) => (String(readId) === String(project.id) ? project : undefined),
         threadProjectAssetRoot: async ({ threadId, projectId: assetProjectId }) =>
-          resolveCodeThreadCheckoutRoot({
+          resolveThreadCheckoutRoot({
             threadId,
             projectId: assetProjectId,
-            readCodeThread: (readThreadId) =>
+            readThreadWithCheckout: (readThreadId) =>
               String(readThreadId) === String(view.thread.id) ? view.thread : undefined,
             readProject: (readId) => (String(readId) === String(project.id) ? project : undefined),
             readCodeCheckout: (readCheckoutId) =>
@@ -449,7 +449,7 @@ it("refuses oversized text, mismatched extensions, paths outside the folder, pro
 });
 
 it("withholds narration when synthesis is unconfigured, lacks a voice, is in Plan, or is excluded by Code toolConstraints", async () => {
-  const f = fixture("code-thread");
+  const f = fixture("thread.checkout");
 
   f.settings.ready = false;
   expect(f.tool()).toBeUndefined();
@@ -469,6 +469,22 @@ it("withholds narration when synthesis is unconfigured, lacks a voice, is in Pla
 
   const t = f.tool();
   if (!t) throw new Error("expected tool");
+  // The voice is taken away while the turn already holds the tool.
+  f.settings.ready = false;
+  expect(
+    await t.execute({
+      name: "octant_narrate",
+      inputJson: JSON.stringify({ text: "Hello", relativePath: "voiceless.mp3" }),
+    }),
+  ).toMatchObject({
+    isError: true,
+    result: {
+      status: "refused",
+      reason:
+        "Choose a provider's voice under Read aloud with in Settings › Voice, images & video first.",
+    },
+  });
+  f.settings.ready = true;
   f.settings.posture = "refuse";
   expect(
     await t.execute({
@@ -489,7 +505,7 @@ it("withholds narration when synthesis is unconfigured, lacks a voice, is in Pla
 });
 
 it("narrates into a new file with no card at Ask first when Strict is off, and asks under Strict", async () => {
-  const f = fixture("work-thread", { posture: "ask" });
+  const f = fixture("thread.folder", { posture: "ask" });
   f.settings.strict = false;
   expect(await f.call({ relativePath: "free.mp3" })).toEqual({
     result: { status: "saved", relativePath: "free.mp3", bytes: mp3Bytes.byteLength },
@@ -506,7 +522,7 @@ it("narrates into a new file with no card at Ask first when Strict is off, and a
 });
 
 it("skips the card for a remembered thread at Accept edits or Full access, but always asks at Ask first", async () => {
-  const f = fixture("work-thread", { posture: "allow" });
+  const f = fixture("thread.folder", { posture: "allow" });
   const first = f.call({ relativePath: "part1.mp3" });
   expect(await f.waiting()).toMatchObject({ kind: "narrate", canRemember: true });
   await f.answer(true);
@@ -596,7 +612,7 @@ it.each(["destination", "model", "voice", "access", "folder", "plan", "file", "s
 );
 
 it("writes nothing when the folder is replaced at the same path while approval waits or synthesis runs", async () => {
-  const f = fixture("work-thread", { posture: "allow" });
+  const f = fixture("thread.folder", { posture: "allow" });
   const pending = f.call({ relativePath: "narration/intro.mp3" });
   await f.waiting();
 
@@ -634,7 +650,7 @@ it("writes nothing when the folder is replaced at the same path while approval w
 
 it("fails without creating a file when the provider returns mismatched or non-audio bytes", async () => {
   // Provider returns MP3 bytes for a requested WAV file.
-  const wrongFormat = fixture("work-thread", { audio: mp3Bytes });
+  const wrongFormat = fixture("thread.folder", { audio: mp3Bytes });
   const wavPending = wrongFormat.call({ relativePath: "narration/bad.wav", format: "wav" });
   await wrongFormat.answer();
   expect(await wavPending).toMatchObject({
@@ -644,7 +660,7 @@ it("fails without creating a file when the provider returns mismatched or non-au
   expect(existsSync(join(folder, "narration", "bad.wav"))).toBe(false);
 
   // Provider returns non-audio text/HTML for an MP3 request.
-  const nonAudio = fixture("work-thread", {
+  const nonAudio = fixture("thread.folder", {
     audio: new TextEncoder().encode("<html>upstream error page</html>"),
   });
   const mp3Pending = nonAudio.call({ relativePath: "narration/html.mp3", format: "mp3" });
@@ -656,7 +672,7 @@ it("fails without creating a file when the provider returns mismatched or non-au
   expect(existsSync(join(folder, "narration", "html.mp3"))).toBe(false);
 
   // Provider returns an Ogg container without an OpusHead packet for an opus request.
-  const nonOpusOgg = fixture("work-thread", {
+  const nonOpusOgg = fixture("thread.folder", {
     audio: new TextEncoder().encode(
       "OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x01\x08\x01vorbis!!",
     ),
@@ -671,7 +687,7 @@ it("fails without creating a file when the provider returns mismatched or non-au
 });
 
 it("writes nothing when access or posture is lost while synthesis is in flight", async () => {
-  const f = fixture("work-thread", { posture: "allow" });
+  const f = fixture("thread.folder", { posture: "allow" });
   const first = f.call({ relativePath: "seed.mp3" });
   await f.answer(true);
   await first;
@@ -692,7 +708,7 @@ it("writes nothing when access or posture is lost while synthesis is in flight",
 });
 
 it("writes nothing when the turn enters Plan while synthesis runs with no card outside Strict", async () => {
-  const f = fixture("work-thread", { posture: "ask" });
+  const f = fixture("thread.folder", { posture: "ask" });
   f.settings.strict = false;
   f.fetch.mockImplementationOnce(async () => {
     f.settings.posture = "refuse";

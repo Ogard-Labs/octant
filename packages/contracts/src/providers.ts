@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { OwnerApprovalAction } from "./providerApprovalAction";
 import { NonEmptyTrimmedString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
@@ -10,7 +11,7 @@ import {
   ExtensionPackageVersion,
   ToolExtensionId,
 } from "./extensionIdentity";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ThreadForgeReferences, ThreadPublishedPage } from "./threadToolSteps";
 import { MAX_TOOL_CALL_CONTENT_EVENT_CHARACTERS } from "./threadToolCallRecords";
 import { MAX_THREAD_PLAN_STEPS } from "./threadPlan";
@@ -673,7 +674,7 @@ export const OllamaHistorySnapshot = Schema.Struct({
   instanceId: ProviderInstanceId,
   sessionId: ProviderSessionId,
   root: NonEmptyTrimmedString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   modelId: ProviderModelId,
   history: OllamaHistory,
 });
@@ -2022,10 +2023,10 @@ export const ProviderCapabilities = Schema.Struct({
    */
   turnModes: Schema.optional(
     Schema.Struct({
-      chat: ProviderCapabilitySupport,
+      [THREAD_ROUTE.text]: ProviderCapabilitySupport,
       plan: ProviderCapabilitySupport,
-      work: ProviderCapabilitySupport,
-      code: ProviderCapabilitySupport,
+      [THREAD_ROUTE.folder]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.checkout]: ProviderCapabilitySupport,
       unsupportedReason: Schema.optional(Schema.Literal("host-confinement")),
     }),
   ),
@@ -2037,7 +2038,7 @@ export const ProviderCapabilities = Schema.Struct({
    */
   forceStop: Schema.optional(ProviderCapabilitySupport),
   /**
-   * Whether the runtime can run a Code turn on a server Project's server over
+   * Whether the runtime can run a checkout turn on a server Project's server over
    * the host's SSH connection, with no Octant there: its own program runs on
    * the server and speaks to the host over that connection's standard
    * streams, and everything Octant adds travels inside its own protocol. A
@@ -2054,9 +2055,9 @@ export const ProviderCapabilities = Schema.Struct({
    */
   sessionCompaction: Schema.optional(
     Schema.Struct({
-      chat: ProviderCapabilitySupport,
-      work: ProviderCapabilitySupport,
-      code: ProviderCapabilitySupport,
+      [THREAD_ROUTE.text]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.folder]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.checkout]: ProviderCapabilitySupport,
     }),
   ),
   /**
@@ -2098,9 +2099,9 @@ export const ProviderCapabilities = Schema.Struct({
    */
   nativeArtifacts: Schema.optional(
     Schema.Struct({
-      chat: ProviderCapabilitySupport,
-      work: ProviderCapabilitySupport,
-      code: ProviderCapabilitySupport,
+      [THREAD_ROUTE.text]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.folder]: ProviderCapabilitySupport,
+      [THREAD_ROUTE.checkout]: ProviderCapabilitySupport,
       unsupportedReason: Schema.optional(ProviderNativeArtifactsUnsupportedReason),
     }),
   ),
@@ -2647,7 +2648,7 @@ export const ProviderResumeCursor = Schema.Struct({
       instanceId: ProviderInstanceId,
       sessionId: ProviderSessionId,
       projectRoot: NonEmptyTrimmedString,
-      mode: Schema.Literals(["chat", "work", "code"]),
+      mode: ThreadRoute,
       modelId: ProviderModelId,
     }),
   ),
@@ -3275,6 +3276,11 @@ export const ProviderRuntimeEvent = Schema.Union([
      * allow. Absent where a kept answer would change no later ask.
      */
     sessionAnswer: Schema.optional(Schema.Literals(["offered", "only"])),
+    /**
+     * The description for a card that offers the longer answer, where keeping
+     * it allows more than the call asked about. The host shows it only there.
+     */
+    sessionDescription: Schema.optional(NonEmptyTrimmedString),
   }),
   Schema.Struct({
     ...ProviderRuntimeEventFields,

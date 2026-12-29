@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeThreadBoardPullRequestSummaries,
   decodeWindowId,
@@ -33,7 +34,7 @@ const windowId = decodeWindowId("00000000-0000-4000-8000-000000000a01");
 const NOW = Date.parse("2026-12-13T12:00:00.000Z");
 const HOUR = 3_600_000;
 
-type Mode = "chat" | "work" | "code";
+type Mode = ThreadRoute;
 const MODES: ReadonlyArray<Mode> = ["chat", "work", "code"];
 
 interface Seed {
@@ -50,12 +51,14 @@ interface Seed {
   readonly snoozeUntil?: UtcTimestamp;
   readonly quietUpdate?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
   readonly settledFrom?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
-  /** A Code thread's last turn as its activity entry lists it, a Work thread's as its runtime row does. */
+  /** A checkout thread's last turn as its activity entry lists it, a folder thread's as its runtime row does. */
   readonly lastTurnAt?: UtcTimestamp;
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
   readonly coordinator?: boolean;
+  readonly routineBackgroundOnly?: true;
+  readonly notableLastSequence?: number;
   readonly toolsOff?: true;
   readonly pinned?: boolean;
   readonly withPullRequest?: boolean;
@@ -176,6 +179,10 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
       ? { awaitingInput: true as const, awaitingKind: "approval" as const }
       : {}),
     ...(seed.failed === true ? { latestTurnFailed: true as const } : {}),
+    ...(seed.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
+    ...(seed.notableLastSequence === undefined
+      ? {}
+      : { notableLastSequence: sequence(seed.notableLastSequence) }),
   });
   const chatSeeds = ofMode("chat");
   const inSlice = chatSeeds.filter((seed) => seed.lifecycle === "active").slice(0, 1_000);
@@ -705,7 +712,7 @@ describe("thread list", () => {
     expect(page.rows[1]).not.toHaveProperty("quietUpdate");
   });
 
-  it("carries a Code or Work thread's last turn, which its update time does not follow", async () => {
+  it("carries a checkout or folder thread's last turn, which its update time does not follow", async () => {
     const made = iso(NOW - 72 * HOUR);
     const lastTurn = iso(NOW - 5 * 60_000);
     const seeds: Seed[] = [
@@ -920,7 +927,7 @@ describe("thread list", () => {
     }
   });
 
-  it("marks only the Work thread with a visible pending request on the phone", async () => {
+  it("marks only the folder thread with a visible pending request on the phone", async () => {
     const work = { mode: "work", lifecycle: "active", updatedAt: iso(NOW) } as const;
     const handler = route([
       { ...work, id: "asking", awaitingInput: true },
@@ -936,5 +943,43 @@ describe("thread list", () => {
     });
     expect(page.rows[1]).not.toHaveProperty("awaitingKind");
     expect(page.rows[1]).not.toHaveProperty("awaitingInput");
+  });
+
+  it("carries routineBackgroundOnly and notableLastSequence onto coordinator rows in the thread list", async () => {
+    const handler = route([
+      {
+        mode: "code",
+        id: "coord-with-notable",
+        lifecycle: "active",
+        updatedAt: iso(NOW),
+        coordinator: true,
+        routineBackgroundOnly: true,
+        notableLastSequence: 5,
+      },
+      {
+        mode: "code",
+        id: "coord-routine-only",
+        lifecycle: "active",
+        updatedAt: iso(NOW - 1_000),
+        coordinator: true,
+        routineBackgroundOnly: true,
+      },
+    ]);
+    const page = await read(
+      await handler(deviceRequest(device({ admittedBy: "host-person" }), "?modes=code")),
+    );
+    expect(page.rows.find((row) => row.threadId === "coord-with-notable")).toMatchObject({
+      coordinator: true,
+      lastSequence: 7,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
+    const routineOnly = page.rows.find((row) => row.threadId === "coord-routine-only");
+    expect(routineOnly).toMatchObject({
+      coordinator: true,
+      lastSequence: 7,
+      routineBackgroundOnly: true,
+    });
+    expect(routineOnly?.notableLastSequence).toBeUndefined();
   });
 });

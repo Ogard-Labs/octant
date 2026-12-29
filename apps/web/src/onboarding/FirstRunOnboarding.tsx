@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   FirstRunComputerUse,
   FirstTaskCapabilities,
@@ -8,7 +9,7 @@ import type { PermissionMode } from "@octant/contracts/providers";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { ArrowRight, Bot, FolderOpen, Plug, SquarePen, Cpu } from "../ui/icons";
+import { ArrowRight, Bot, CircleCheck, FolderOpen, Plug, SquarePen, Cpu } from "../ui/icons";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -22,7 +23,7 @@ import {
   type FirstRunHandoffSetupTarget,
   type FirstRunTaskMode,
 } from "./firstRunHandoffModel";
-import { FirstRunModeStep } from "./FirstRunModeStep";
+import { FirstRunAccessRow } from "./FirstRunAccessRow";
 import { FirstRunModelStep } from "./FirstRunModelStep";
 import { FirstRunProjectStep, type FirstRunProviderFolderScan } from "./FirstRunProjectStep";
 import { FirstRunProviderStep, type FirstRunProviderSetup } from "./FirstRunProviderStep";
@@ -43,7 +44,12 @@ import {
   type FirstRunCapabilityChecksProps,
 } from "./FirstRunCapabilityChecks";
 import type { FirstRunDiscoveryNotice, FirstRunReadinessSummary } from "./firstRunReadinessModel";
-import { buildFirstRunSteps, firstRunStep, type FirstRunStepId } from "./firstRunStepModel";
+import {
+  buildFirstRunSteps,
+  firstRunStep,
+  readyFirstRunSteps,
+  type FirstRunStepId,
+} from "./firstRunStepModel";
 import type { FirstRunOnboardingController } from "./useFirstRunOnboardingController";
 // The blocks this surface is built from — the section object, the group, the
 // row — are defined in this sheet, and it ships with Settings, a lazy route
@@ -103,7 +109,7 @@ export interface FirstRunOnboardingProps {
   readonly providerClient?: ProviderClient | undefined;
 
   /** Whether Work is offered. Code is always available. */
-  readonly workEnabled: boolean;
+  readonly folderThreadsEnabled: boolean;
   readonly workModelGroups: ReadonlyArray<PickerGroup>;
   readonly codeModelGroups: ReadonlyArray<PickerGroup>;
   /** The model a new task in each mode starts with today, when one was chosen. */
@@ -124,13 +130,13 @@ export interface FirstRunOnboardingProps {
   readonly onSetUpdateChecks?: ((allowed: boolean) => Promise<boolean>) | undefined;
 
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
-  /** Mirrors the local Code composer's ability to create a private folder on Send. */
+  /** Mirrors the local checkout composer's ability to create a private folder on Send. */
   readonly allowNoProject?: boolean;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
   /**
    * Optional, local window only, and absent under Strict: lists and imports
-   * the provider sessions the chosen Code Project already has. Absent hides
+   * the provider sessions the chosen checkout Project already has. Absent hides
    * the step.
    */
   readonly sessionImport?: FirstRunSessionImportClient | undefined;
@@ -194,13 +200,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   // People pick a folder. An existing Project keeps its original binding
   // and model defaults, while a newly added folder uses the usual engine.
   const folders = [
-    ...projectsForMode(props.projects, "code"),
-    ...(props.workEnabled ? projectsForMode(props.projects, "work") : []),
+    ...projectsForMode(props.projects, THREAD_ROUTE.checkout),
+    ...(props.folderThreadsEnabled ? projectsForMode(props.projects, THREAD_ROUTE.folder) : []),
   ];
   const selectedFolder =
     folders.find((project) => project.id === chosenProjectId) ??
     (props.allowNoProject ? undefined : folders[0]);
-  const mode: FirstRunTaskMode = selectedFolder?.type === "work" ? "work" : "code";
+  const mode: FirstRunTaskMode =
+    selectedFolder?.type === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
 
   // A folder chosen through Project create arrives as a new Project while this
   // surface is concealed. It is the folder the user just picked, so it becomes
@@ -209,7 +216,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   if (knownProjects !== props.projects) {
     setKnownProjects(props.projects);
     const known = new Set(knownProjects.map((project) => String(project.id)));
-    const added = projectsForMode(props.projects, "code").find(
+    const added = projectsForMode(props.projects, THREAD_ROUTE.checkout).find(
       (project) => !known.has(String(project.id)),
     );
     if (added !== undefined && (selectedStep === "project" || !props.allowNoProject))
@@ -235,8 +242,8 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   }
 
   const busy = controller.submitting !== undefined || resolving;
-  const modeGroups = mode === "work" ? props.workModelGroups : props.codeModelGroups;
-  const modeModel = mode === "work" ? props.workModel : props.codeModel;
+  const modeGroups = mode === THREAD_ROUTE.folder ? props.workModelGroups : props.codeModelGroups;
+  const modeModel = mode === THREAD_ROUTE.folder ? props.workModel : props.codeModel;
   const handoff = useMemo(
     () =>
       resolveFirstRunHandoff({
@@ -305,6 +312,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       ? modeModel
       : undefined;
   const steps = buildFirstRunSteps(hostPlatform, handoff.model !== undefined);
+  const readySteps = readyFirstRunSteps(handoff.facts);
 
   // Enabling a provider is an answer like any other, so first run waits for
   // it before recording its outcome; a discarded promise let the wizard close
@@ -382,6 +390,13 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     setSelectedStep(target);
   }
 
+  /** A button inside the page goes away with it, or turns into the next page's
+   * own answer, so focus starts the new page where opening setup starts it. */
+  function turnPage(target: FirstRunStepId) {
+    goTo(target);
+    stepHeading.current?.focus();
+  }
+
   // The outcome is recorded last, and only once every answer has been
   // accepted. A rejected write is recovered by reloading the host, which
   // leaves the surface able to record an outcome against state that never
@@ -435,7 +450,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       props.onOpenProviderSettings();
       return;
     }
-    props.onCreateProject("code");
+    props.onCreateProject(THREAD_ROUTE.checkout);
   }
 
   function leaveForProviderSettings() {
@@ -468,20 +483,21 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
             {steps.map((descriptor) => {
               const Icon = SECTION_ICON[descriptor.id];
               const current = descriptor.id === step;
+              const ready = readySteps.has(descriptor.id);
               return (
                 <li key={descriptor.id}>
                   <OctantButton
                     aria-current={current ? "page" : undefined}
-                    aria-label={`${descriptor.title} ${descriptor.summary}`}
+                    aria-label={`${descriptor.title} ${descriptor.summary}${ready ? " Ready." : ""}`}
                     className="first-run__rail-step"
-                    data-progress={current ? "current" : "pending"}
+                    data-progress={current ? "current" : ready ? "ready" : "pending"}
                     disabled={importingProjects}
                     onClick={() => goTo(descriptor.id)}
                     type="button"
                     variant={current ? "secondary" : "ghost"}
                   >
                     <span className="first-run__rail-marker" aria-hidden>
-                      <Icon size={16} />
+                      {ready && !current ? <CircleCheck size={16} /> : <Icon size={16} />}
                     </span>
                     <span className="first-run__rail-title">{descriptor.title}</span>
                   </OctantButton>
@@ -523,9 +539,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           </header>
           {handoffOpen ? (
             <FirstRunReadinessStep
-              permissions={
+              access={
                 handoff.model !== undefined && props.onSetDefaultMode ? (
-                  <FirstRunModeStep
+                  <FirstRunAccessRow
                     autoSupported={autoSupported}
                     onSelect={recordMode}
                     value={permissionMode}
@@ -572,7 +588,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                   />
                 )
               }
-              {...(mode !== "code" ||
+              {...(mode !== THREAD_ROUTE.checkout ||
               handoff.project === undefined ||
               props.sessionImport === undefined
                 ? {}
@@ -601,7 +617,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               }
               handoff={handoff}
               onSetup={openSetup}
-              onChange={goTo}
+              onChange={turnPage}
               updateChecks={
                 props.onSetUpdateChecks === undefined
                   ? undefined
@@ -730,7 +746,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
           ) : (
             <OctantButton
               disabled={importingProjects}
-              onClick={() => goTo("first-thread")}
+              onClick={() => turnPage("first-thread")}
               type="button"
               // Until a provider is ready, setting one up is this step's lead.
               variant={

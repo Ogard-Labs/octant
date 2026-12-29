@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createChatClient } from "./chatClient";
+import { createFolderlessThreadClient } from "./folderlessThreadClient";
 import {
   fetchMobileThreadList,
   listAllHostsMobileInbox,
@@ -38,7 +38,7 @@ function navigation() {
     .fn<typeof globalThis.fetch>()
     .mockResolvedValueOnce(Response.json(empty, advertised))
     .mockResolvedValueOnce(full(first));
-  const client = createChatClient({ baseUrl, fetch, windowCapability: "window" });
+  const client = createFolderlessThreadClient({ baseUrl, fetch, windowCapability: "window" });
   return { fetch, client, urls: () => fetch.mock.calls.map(([input]) => input) };
 }
 
@@ -102,7 +102,9 @@ describe("incremental navigation", () => {
     fetch.mockResolvedValueOnce(delta(empty, fields)).mockResolvedValueOnce(Response.json(empty));
     await client.navigation();
     await client.navigation();
-    await expect(client.navigation()).rejects.toMatchObject({ name: "ChatClientFailure" });
+    await expect(client.navigation()).rejects.toMatchObject({
+      name: "FolderlessThreadClientFailure",
+    });
     expect(await client.navigation()).toEqual(empty);
     expect(urls().at(-1)).toBe(url);
   });
@@ -136,7 +138,7 @@ describe("incremental navigation", () => {
     controller.abort();
     const next = client.navigation();
     slow.reject(new Error("Cancelled"));
-    await expect(aborted).rejects.toMatchObject({ name: "ChatClientFailure" });
+    await expect(aborted).rejects.toMatchObject({ name: "FolderlessThreadClientFailure" });
     fresh.resolve(full(empty, other));
     expect(await next).toEqual(empty);
   });
@@ -184,8 +186,14 @@ describe("incremental navigation", () => {
       .mockResolvedValueOnce(Response.json(empty));
     await client.navigation();
     await client.navigation();
-    await createChatClient({ baseUrl, fetch, windowCapability: "another" }).navigation();
-    await expect(client.navigation()).rejects.toMatchObject({ name: "ChatClientFailure" });
+    await createFolderlessThreadClient({
+      baseUrl,
+      fetch,
+      windowCapability: "another",
+    }).navigation();
+    await expect(client.navigation()).rejects.toMatchObject({
+      name: "FolderlessThreadClientFailure",
+    });
     await client.navigation();
     expect(urls().slice(-3)).toEqual([url, url + "?changes=" + base, url]);
   });

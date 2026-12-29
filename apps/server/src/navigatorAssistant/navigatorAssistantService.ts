@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeNavigatorAssistantCommand,
   decodeNavigatorAssistantSnapshot,
   type AggregateVersion,
-  type ChatThreadId,
   type HostId,
   type NavigatorAssistantCommandResult,
   type NavigatorAssistantModelRef,
@@ -26,9 +27,9 @@ import type { NavigatorAssistantBindingStore } from "./navigatorAssistantBinding
 /** The title the host-owned Navigator conversation is created with. */
 export const NAVIGATOR_ASSISTANT_THREAD_TITLE = "Navigator";
 
-/** The thread facts Navigator needs from Chat; a subset of `ChatThreadView`. */
+/** The thread facts Navigator needs from Chat; a subset of `FolderlessThreadView`. */
 export interface NavigatorAssistantThreadFacts {
-  readonly threadId: ChatThreadId;
+  readonly threadId: ThreadId;
   readonly version: AggregateVersion;
   readonly lifecycle: string;
   readonly providerInstanceId: ProviderInstanceId;
@@ -44,21 +45,21 @@ export interface NavigatorAssistantThreadFacts {
  * maps onto a Chat command a user could have issued, and Chat keeps its own
  * server-side authority, capacity, and provider checks on every one of them.
  */
-export interface NavigatorAssistantChatPort {
+export interface NavigatorAssistantThreadPort {
   /**
    * Create the conversation at the id the durable binding already claims.
    * Navigator owns the id so the claim can be journaled before anything is
    * committed to Chat, and so a claim whose thread was never created can be
    * finished later at exactly that id.
    */
-  create(input: { readonly threadId: ChatThreadId; readonly title: string }): Promise<void>;
-  read(threadId: ChatThreadId): NavigatorAssistantThreadFacts | undefined;
+  create(input: { readonly threadId: ThreadId; readonly title: string }): Promise<void>;
+  read(threadId: ThreadId): NavigatorAssistantThreadFacts | undefined;
   restore(input: {
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly expectedVersion: AggregateVersion;
   }): Promise<void>;
   selectModel(input: {
-    readonly threadId: ChatThreadId;
+    readonly threadId: ThreadId;
     readonly expectedVersion: AggregateVersion;
     readonly providerInstanceId: ProviderInstanceId;
     readonly modelId: ProviderModelId;
@@ -70,7 +71,7 @@ export interface NavigatorAssistantServiceDependencies {
   /** The persisted Navigator settings section, read fresh on every request. */
   readonly readSettings: () => NavigatorAssistantSettings;
   readonly bindings: NavigatorAssistantBindingStore;
-  readonly chat: NavigatorAssistantChatPort;
+  readonly [THREAD_ROUTE.text]: NavigatorAssistantThreadPort;
   /**
    * The host's observed facts for one model, or `undefined` when the model has
    * not been observed. Unobserved normalizes to `unknown`, never to supported.
@@ -79,7 +80,7 @@ export interface NavigatorAssistantServiceDependencies {
     ref: NavigatorAssistantModelRef,
   ) => NavigatorAssistantImageModelFacts | undefined;
   readonly clock?: () => string;
-  /** Mints the Chat thread id the Navigator conversation is claimed at. */
+  /** Mints the text thread id the Navigator conversation is claimed at. */
   readonly uuid?: () => string;
 }
 
@@ -119,7 +120,7 @@ export class NavigatorAssistantServiceError extends Error {
  *
  * 1. The configured `defaultProvider` is what Navigator actually converses
  *    with. The conversation thread is created and then pinned to that pair
- *    through the ordinary `change-chat-provider` command each time a
+ *    through the ordinary `thread.text.changeProvider` command each time a
  *    surface opens it, so changing the setting moves the next turn and a
  *    thread that drifted is re-pinned instead of quietly answering on another
  *    model.
@@ -150,7 +151,7 @@ export class NavigatorAssistantService {
    * do not both run the create for the same claimed id and turn a benign
    * duplicate into a reported failure.
    */
-  readonly #creating = new Map<string, Promise<ChatThreadId>>();
+  readonly #creating = new Map<string, Promise<ThreadId>>();
   /**
    * Serializes the full open-and-pin sequence on this host.
    *
@@ -158,7 +159,7 @@ export class NavigatorAssistantService {
    * `open-conversation` concurrently when Zen opens Navigator. Deduplicating
    * creation alone lets both callers read the same thread version before
    * `#pinConfiguredModel` finishes its async provider probe, so the second
-   * `change-chat-provider` fails with a stale `expectedVersion`. Serializing
+   * `thread.text.changeProvider` fails with a stale `expectedVersion`. Serializing
    * open-and-pin makes each caller re-read the settled thread (and apply any
    * newer configured model against the updated version).
    */
@@ -182,7 +183,8 @@ export class NavigatorAssistantService {
     const defaultProvider = settings.defaultProvider;
     // Reading the bound conversation is a state read, so a poll still cannot
     // mint one: a claim whose thread was never created simply reads as empty.
-    const conversation = threadId === null ? undefined : this.#deps.chat.read(threadId);
+    const conversation =
+      threadId === null ? undefined : this.#deps[THREAD_ROUTE.text].read(threadId);
     return decodeNavigatorAssistantSnapshot({
       status: defaultProvider === undefined ? "unconfigured" : "ready",
       settingsTarget: NAVIGATOR_ASSISTANT_DEFAULT_MODEL_TARGET,
@@ -213,7 +215,7 @@ export class NavigatorAssistantService {
    * assistant — so this stays off the polling path that {@link snapshot}
    * deliberately keeps free of thread creation.
    */
-  async ensureConversation(): Promise<ChatThreadId> {
+  async ensureConversation(): Promise<ThreadId> {
     return (await this.#ensureConversation()).threadId;
   }
 
@@ -275,7 +277,7 @@ export class NavigatorAssistantService {
     const bound = this.#deps.bindings.read();
     // A binding whose thread is missing is a claim that was never finished, so
     // it falls through to the opening path rather than being served as ready.
-    const open = bound === undefined ? undefined : this.#deps.chat.read(bound);
+    const open = bound === undefined ? undefined : this.#deps[THREAD_ROUTE.text].read(bound);
     if (open !== undefined && open.lifecycle !== "archived") return this.#requireActive(open);
     const key = String(this.#deps.localHostId);
     const joined = this.#creating.get(key);
@@ -291,9 +293,12 @@ export class NavigatorAssistantService {
 
   // Earlier hosts could auto-archive the bound conversation. Only an explicit
   // open restores it, through Chat's versioned command, never a snapshot poll.
-  async #restoreConversation(thread: NavigatorAssistantThreadFacts): Promise<ChatThreadId> {
+  async #restoreConversation(thread: NavigatorAssistantThreadFacts): Promise<ThreadId> {
     try {
-      await this.#deps.chat.restore({ threadId: thread.threadId, expectedVersion: thread.version });
+      await this.#deps[THREAD_ROUTE.text].restore({
+        threadId: thread.threadId,
+        expectedVersion: thread.version,
+      });
     } catch {
       throw new NavigatorAssistantServiceError(
         "unavailable",
@@ -304,11 +309,11 @@ export class NavigatorAssistantService {
   }
 
   /**
-   * Claim the binding first, then create the Chat thread the claim names.
+   * Claim the binding first, then create the text thread the claim names.
    *
    * Binding already came before the model pin so a pin that fails could not
    * strand an unhidden orphan; the bind itself failing was the gap that
-   * ordering did not cover. Creating first committed a Chat thread that the
+   * ordering did not cover. Creating first committed a text thread that the
    * binding — and therefore the hidden-thread seam that reads it — might never
    * name, leaving an ordinary "Navigator" conversation in Recents and letting
    * the next attempt mint another. Claiming first closes that: nothing reaches
@@ -319,18 +324,18 @@ export class NavigatorAssistantService {
    * never left pointing at a thread that cannot be created, because the id is
    * re-creatable until it succeeds.
    */
-  async #openConversation(): Promise<ChatThreadId> {
+  async #openConversation(): Promise<ThreadId> {
     const claimed = this.#claimConversation();
-    if (this.#deps.chat.read(claimed) !== undefined) return claimed;
+    if (this.#deps[THREAD_ROUTE.text].read(claimed) !== undefined) return claimed;
     try {
-      await this.#deps.chat.create({
+      await this.#deps[THREAD_ROUTE.text].create({
         threadId: claimed,
         title: NAVIGATOR_ASSISTANT_THREAD_TITLE,
       });
     } catch {
       // A create that lost to another writer of the same claim is not a
       // second conversation: the claim names one thread, so adopt it.
-      if (this.#deps.chat.read(claimed) === undefined) {
+      if (this.#deps[THREAD_ROUTE.text].read(claimed) === undefined) {
         throw new NavigatorAssistantServiceError(
           "unavailable",
           "The Navigator conversation could not be created.",
@@ -341,12 +346,12 @@ export class NavigatorAssistantService {
   }
 
   /** The durably claimed conversation id; an existing claim always wins. */
-  #claimConversation(): ChatThreadId {
+  #claimConversation(): ThreadId {
     const existing = this.#deps.bindings.read();
     if (existing !== undefined) return existing;
     try {
       return this.#deps.bindings.bind({
-        threadId: decodeChatThreadId(this.#uuid()),
+        threadId: decodeThreadId(this.#uuid()),
         boundAt: this.#clock(),
       });
     } catch {
@@ -362,7 +367,7 @@ export class NavigatorAssistantService {
    *
    * A newly created thread carries whatever Chat's own default selection is,
    * and a thread bound before the setting changed carries the old pair, so
-   * this is re-asserted on every open through the same `change-chat-provider`
+   * this is re-asserted on every open through the same `thread.text.changeProvider`
    * command a user would issue. A pair that will not stick is reported
    * unavailable rather than opened anyway: answering on a model the user did not
    * configure is exactly the silent fallback the settings section rules out.
@@ -373,7 +378,7 @@ export class NavigatorAssistantService {
   ): Promise<NavigatorAssistantThreadFacts> {
     if (matchesModel(thread, defaultProvider)) return thread;
     try {
-      await this.#deps.chat.selectModel({
+      await this.#deps[THREAD_ROUTE.text].selectModel({
         threadId: thread.threadId,
         expectedVersion: thread.version,
         providerInstanceId: defaultProvider.providerInstanceId,
@@ -397,8 +402,8 @@ export class NavigatorAssistantService {
     return repinned;
   }
 
-  #readActiveThread(threadId: ChatThreadId): NavigatorAssistantThreadFacts {
-    return this.#requireActive(this.#deps.chat.read(threadId));
+  #readActiveThread(threadId: ThreadId): NavigatorAssistantThreadFacts {
+    return this.#requireActive(this.#deps[THREAD_ROUTE.text].read(threadId));
   }
 
   #requireActive(thread: NavigatorAssistantThreadFacts | undefined): NavigatorAssistantThreadFacts {

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { decodeVideoJob, decodeWindowId, type VideoJob } from "@octant/contracts";
 import { decodeStableHostId, DeviceId, RemoteSessionId } from "@octant/contracts/remote-access";
 import { Schema } from "effect";
@@ -18,7 +21,7 @@ const clip = Uint8Array.from({ length: 100 }, (_, index) => index);
 const job: VideoJob = decodeVideoJob({
   id: jobId,
   status: "completed",
-  threadKind: "work-thread",
+  threadKind: "thread.folder",
   scopeId,
   profileInstanceId: "e4000000-0000-4000-8000-000000000001",
   driverKind: "gemini-video",
@@ -112,7 +115,7 @@ async function ticketUrl(handler: ReturnType<typeof setup>["handler"]): Promise<
 describe("video routes", () => {
   it("lists a thread's jobs only for a window that can open the thread", async () => {
     const { handler, loseThread } = setup();
-    const path = `/api/video/jobs?threadKind=work-thread&scopeId=${scopeId}`;
+    const path = `/api/video/jobs?threadKind=thread.folder&scopeId=${scopeId}`;
     const listed = await handler(request(path));
     if (listed === undefined) throw new Error("The video routes did not answer.");
     expect(((await listed.json()) as { jobs: unknown[] }).jobs).toHaveLength(1);
@@ -161,7 +164,7 @@ describe("video routes", () => {
     const isPairedDeviceSessionCurrent = vi.fn(() => current);
     const { handler, readClipRange } = setup(isPairedDeviceSessionCurrent, {
       ...job,
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
     });
     const principal = createRemoteDevicePrincipal({
       hostId: decodeStableHostId("70000000-0000-4000-8000-000000000011"),
@@ -200,6 +203,44 @@ describe("video routes", () => {
     expect(readClipRange).toHaveBeenCalledOnce();
     current = true;
     expect((await handler(range()))?.status).toBe(404);
+  });
+
+  it("plays the copy that lies with an artifact for as long as it is there, and only a video", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "octant-artifact-clip-"));
+    try {
+      const path = join(folder, "clip");
+      const bytes = Uint8Array.from({ length: 100 }, (_, index) => index);
+      bytes.set(new TextEncoder().encode("ftypisom"), 4);
+      writeFileSync(path, bytes);
+      let isThere = true;
+      const { handler } = setup();
+      const issued = handler.issueClipTicket({
+        windowId: decodeWindowId(windowId),
+        principal: AGENT_ACCESS_ORIGIN as never,
+        file: async () => (isThere ? { path, size: bytes.byteLength } : undefined),
+      });
+      if (issued === undefined) throw new Error("No ticket.");
+      const ask = async (headers: Record<string, string> = {}) =>
+        await handler(new Request(`http://127.0.0.1:3100${issued.url}`, { headers }));
+      const part = await ask({ range: "bytes=10-19" });
+      expect(part?.status).toBe(206);
+      expect(part?.headers.get("content-range")).toBe("bytes 10-19/100");
+      expect(new Uint8Array(await (part?.arrayBuffer() ?? new ArrayBuffer(0)))).toEqual(
+        bytes.slice(10, 20),
+      );
+      const whole = await ask();
+      expect(whole?.status).toBe(200);
+      expect(new Uint8Array(await (whole?.arrayBuffer() ?? new ArrayBuffer(0)))).toEqual(bytes);
+      // Another computer can name anything a video.
+      writeFileSync(path, "<!doctype html><script>alert(1)</script>".padEnd(100));
+      expect((await ask())?.status).toBe(404);
+      writeFileSync(path, bytes);
+      expect((await ask())?.status).toBe(200);
+      isThere = false;
+      expect((await ask({ range: "bytes=10-19" }))?.status).toBe(404);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 
   it("stops a job the window can open", async () => {
@@ -243,7 +284,8 @@ describe("video routes", () => {
 
     const readOnly = makePrincipal({ admittedBy: "host-person", accessLevel: "read-only" });
     expect(
-      (await sendAs(readOnly, `/api/video/jobs?threadKind=work-thread&scopeId=${scopeId}`))?.status,
+      (await sendAs(readOnly, `/api/video/jobs?threadKind=thread.folder&scopeId=${scopeId}`))
+        ?.status,
     ).toBe(200);
     expect(
       (await sendAs(readOnly, `/api/video/jobs/${jobId}/stop`, { method: "POST" }))?.status,
@@ -252,7 +294,7 @@ describe("video routes", () => {
 
     const hubMember = makePrincipal({ admittedBy: "hub-roster" });
     expect(
-      (await sendAs(hubMember, `/api/video/jobs?threadKind=work-thread&scopeId=${scopeId}`))
+      (await sendAs(hubMember, `/api/video/jobs?threadKind=thread.folder&scopeId=${scopeId}`))
         ?.status,
     ).toBe(404);
 
@@ -261,7 +303,7 @@ describe("video routes", () => {
       origin: AGENT_ACCESS_ORIGIN,
     });
     expect(
-      (await sendAs(agentGrant, `/api/video/jobs?threadKind=work-thread&scopeId=${scopeId}`))
+      (await sendAs(agentGrant, `/api/video/jobs?threadKind=thread.folder&scopeId=${scopeId}`))
         ?.status,
     ).toBe(404);
   });

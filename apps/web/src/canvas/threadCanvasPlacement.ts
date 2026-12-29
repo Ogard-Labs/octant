@@ -29,7 +29,7 @@ export function threadTurnSpans<T>(
   for (const row of rows) {
     const startedAt = turnStartedAt(row);
     if (startedAt !== undefined) {
-      // A row may open a turn and hold its reply too, as a Chat turn does.
+      // A row may open a turn and hold its reply too, as a folderless turn does.
       spans.push({
         turnId: turnId(row),
         startedAt,

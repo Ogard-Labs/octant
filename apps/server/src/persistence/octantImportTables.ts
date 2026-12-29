@@ -48,6 +48,9 @@ export const EXCLUDED_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   // both control one link. The person's Public links setting still comes over.
   "canvas-public-share",
   "canvas-public-share-revocation",
+  // Durable caller retry receipts belong to the host that accepted or held the
+  // in-flight mutation; imported threads never carry another host's retry state.
+  "agent-mutation-receipt",
 ]);
 
 /**
@@ -93,14 +96,14 @@ export const RECORD_REMOVAL_EVENT_NAMES: ReadonlySet<string> = new Set([
   "benchmark-suite-deleted@1",
   "browser.extension-removed@1",
   "browser.flow-deleted@1",
-  "code.checkout-removed@1",
+  "checkout.removed@1",
   "todo.deleted@1",
 ]);
 
 /** A Chat deletion Octant made is dropped for a thread Nightly already holds. */
 export const THREAD_DELETION_EVENT_NAMES: ReadonlySet<string> = new Set([
-  "chat.deletion-requested@1",
-  "chat.deleted@1",
+  "thread.text.deletion-requested@1",
+  "thread.text.deleted@1",
 ]);
 
 /**
@@ -109,7 +112,7 @@ export const THREAD_DELETION_EVENT_NAMES: ReadonlySet<string> = new Set([
  * Startup compaction renumbers `code-checkout` streams in each store on its
  * own; and a dropped purge record shifts the `thread-retention` stream.
  * Every other stream is appended only where Nightly's head is exactly where
- * Octant's next event expects it: Chat threads, queues and routines store
+ * Octant's next event expects it: text threads, queues and routines store
  * their version in the payload, and a shifted copy fails the rebuild or every
  * later command's concurrency check.
  */
@@ -130,11 +133,11 @@ export const REPLACED_SETTINGS_AGGREGATE_TYPES: ReadonlySet<string> = new Set([
   // Appearance: theme and colors.
   "theme-settings",
   // Default Chat model, research and personality.
-  "chat-settings",
+  "text-settings",
   // Default Code access, models and review choices.
-  "code-settings",
+  "checkout-settings",
   // Default Work access and models.
-  "work-settings",
+  "folder-settings",
   // Web search provider choice.
   "web-search-settings",
   // Default provider and model per mode.
@@ -177,14 +180,14 @@ export const SELF_OBSERVED_AGGREGATE_TYPES: ReadonlySet<string> = new Set(["code
  * already has keeps Nightly's value.
  */
 export const COPIED_CONTENT_TABLES = [
-  "chat_content_store",
+  "text_content_store",
   "thread_tool_call_record_store",
   "thread_connector_app_page_store",
   "thread_connector_app_store",
   "thread_connector_app_note_store",
   "context_summary_content_store",
   "agent_run_content_store",
-  "code_evidence_content_store",
+  "checkout_evidence_content_store",
 ] as const;
 
 /**
@@ -223,20 +226,21 @@ export const EXCLUDED_TABLES = [
   "remote_clock_guard",
   "direct_wake_report",
   "local_authority_clock_guard",
-  "code_restart_continuation_store",
+  "checkout_restart_continuation_store",
   "thread_background_task_store",
   "usage_limit_default_store",
   "coordinator_count_store",
   "coordinator_host_turn_store",
   "thread_message_queue_content",
   "journal_verification_watermark",
-  "work_turn_projection_snapshot",
+  "folder_turn_projection_snapshot",
   "pending_session_sweep",
   "usage_audit_log",
 ] as const;
 
-/** The full-text index triggers keep in step with `thread_search_document`. */
+/** Rebuilt by the thread snapshot and search document triggers. */
 export const TRIGGER_MAINTAINED_TABLES = [
+  "thread_transcript_owner",
   "thread_search_fts",
   "thread_search_fts_config",
   "thread_search_fts_data",

@@ -109,6 +109,74 @@ and commits with its creation and purgeable history in one transaction.
 Neither note nor repository URL belongs in the journal. A repeated notice
 cannot reopen a continued handover or replace its origin.
 
+## Thread snapshots
+
+The journal remains authoritative. Each thread has one `ThreadId` and one
+`Thread` snapshot in `thread_projection`. The host projects events using
+their versioned decoders, checks the ID, version and binding against the
+source stream, and stores the current snapshot. A read validates the
+indexed columns against that snapshot. The latest usage recovery event
+overrides any embedded copy. A command uses the live journal version when
+a turn or attachment has advanced the stream since the last snapshot.
+
+The host and clients use the same thread ID for every binding. A narrower
+reader checks for the required folder grant or checkout before exposing
+its fields. The stored aggregate type is `thread`. Its stream key
+(`thread.text`, `thread.folder` or `thread.checkout`) scopes versions,
+replay and lookups. Creating or editing a thread writes `thread.created@1`
+or `thread.updated@1`. Only the actual grants in the validated snapshot
+can authorize operations. Replaying a stream replaces only its snapshots.
+
+On the first host start after upgrade, the [migration runner](#persistence)
+verifies a backup before changing the store. Migration 149 consolidates
+snapshots and preserves transcript keys. Migration 150 converts the journal,
+heads, snapshots, workspace panes, terminal actions, visibility settings,
+usage and spending references together. It removes the temporary views.
+[Migration 151](../../apps/server/src/persistence/threadRecordMigration.ts)
+renames the transcript, evidence, settings and recovery tables and the
+known journal events for each binding. It carries over the settings and
+routing stream keys in the journal, heads and import history. SQLite keeps
+the existing indexes on large tables to avoid rebuilding them during startup.
+An unknown event stays unknown for the journal check. Rewriting or removing
+a folder turn still invalidates the saved turn snapshot.
+Existing IDs, versions, order, checkout bindings and event authors survive.
+Missing folder access and delivery outcomes receive only the defaults their
+original readers used. A projection checkpoint catches up folder snapshots
+from the journal.
+
+The upgrade changes known fields on their owning records. Message bodies,
+provider data, signed receipts and historical digests stay intact. Original
+attachments and continuation receipts keep their existing locations. The
+host reads an original file from the same directory used to finalize it and
+checks the saved size and digest before passing it on.
+
+Before retiring the backup, the host checks the migrated journal, including
+the ID, version and resource binding of each recorded thread. The maintenance CLI
+and import follow the same rule when they open a store first. A failed
+upgrade or journal check restores the pre-upgrade store. The host refuses
+new writes while an interruption marker remains, since recovery would undo
+them on the next start. A later start skips completed migrations.
+New move records use the current field names. Replay accepts a complete
+older record through the [move adapter](../../packages/contracts/src/threadMoveWire.ts)
+and rejects mixed names for the same field. Transfer requests and signed
+receipts keep their published encoding. The adapter translates known
+fields on the relevant message only.
+
+Each browser upgrades its own tab references, read positions and preferences
+when it opens them. A current value takes precedence over an older copy.
+The composer upgrades saved drafts and recovery locations together in the
+browser’s database. If a recovery location already has a newer draft, the
+older draft goes to saved drafts. First-send receipts keep their identities
+so a retry can still find the original message. The phone upgrades saved
+reading positions when it restores the paired session.
+
+New IDs are unique across all routes. Older stores can have an ID in two
+streams. The snapshot key includes the original stream so both histories
+survive upgrade and replay. A scoped reference still identifies its own
+history. An operation with only an ID, including a move, must refuse an
+ambiguous source, even while one of its snapshots is missing. Never try a
+different binding when the requested operation is unavailable.
+
 ## Persistence
 
 The latest `remote.computer-link-changed@1` event in each
@@ -136,14 +204,26 @@ restart outside the event journal. Only a current grant can use the row.
 The owner rebuilds its private mapping from local routines on restart.
 
 The host records a Code Project's lasting conversation with
-`code.project-conversation-bound@1` on the Project-keyed
+`checkout.project-conversation-bound@1` on the Project-keyed
 `code-project-conversation` aggregate. Its first append and the Code thread
 creation commit atomically. Window access to the Project guards resolution.
 [Coordinator threads](coordinator-threads.md#project-owned-conversation)
 owns dispatch, reporting, and lifecycle.
 
+Durable caller retry keys for external and local MCP mutations
+([Agent access: Durable caller retry keys](agent-access.md#durable-caller-retry-keys))
+append `agent-access.mutation-claimed@1` and `agent-access.mutation-settled@1`
+on the caller-scoped `agent-mutation-receipt` aggregate (excluded from
+cross-host store import) and project idempotently into `agent_mutation_receipts`
+as part of the agent-access projection. Neither event carries raw prompts,
+credentials, raw file paths, tool outputs, or free-form provider error strings;
+rebuilding or replaying the projection never starts a provider turn or
+re-executes a command, and startup crash recovery settles orphaned `pending`
+claims solely by inspecting the authoritative thread journal for the mandatory
+`(threadId, plannedTurnId)` pair.
+
 Each change to a plain-folder thread's repository selection appends a bounded
-`code.thread-repositories-selected@1` snapshot to the `code-thread-repositories`
+`thread.repositories-selected@1` snapshot to the `checkout-repositories`
 stream keyed by thread ID. The envelope records the requesting person or
 paired device and the selection version. The snapshot pins the thread version,
 Project, binding revision, primary checkout and selected repository identities.
@@ -164,7 +244,7 @@ flowchart LR
   version --> append["Append events<br/>(atomic, versioned envelope)"]
   append --> journal[("event_journal<br/>aggregate_heads")]
   journal --> proj["Projections<br/>(idempotent, checkpointed)"]
-  proj --> read[("Read tables<br/>chat · work · code · project · usage · theme · …")]
+  proj --> read[("Read tables<br/>thread · project · usage · theme · …")]
   append --> publish["Publish committed sequence"]
   publish --> reactors["Reactors<br/>provider turns · tools · subagents"]
   read --> clients["Renderer / remote clients"]
@@ -243,9 +323,9 @@ flowchart LR
   its commit kept Stop waiting 1.4 s.
   Projecting a streamed Chat delta costs the same however long the reply
   already is: the Chat projection stores each appended reference as its own
-  row (`chat_streamed_response_projection`) instead of rewriting the attempt
+  row (`text_streamed_response_projection`) instead of rewriting the attempt
   row and its turn JSON, reads fold those rows onto the attempt in journal
-  order, and the next whole `chat.attempt-updated@1`, which carries every
+  order, and the next whole `thread.text.attempt-updated@1`, which carries every
   reference streamed before it, replaces them. A replayed delta that a later
   whole attempt already carries adds nothing, so rebuild and replay give the
   same reply. Rationale: rewriting both rows per delta made 2,000 deltas take
@@ -285,10 +365,10 @@ flowchart LR
   journals `[Output truncated by Octant.]` as its last text, interrupts the
   provider, and ends (Chat: interrupted with `output-budget-exceeded`; Code:
   failed, as at its event budget). A Work reply is held to the same 32 MiB
-  (`MAX_WORK_TURN_RESPONSE_BYTES`; 64 KiB until the maintainer decision of
+  (`MAX_FOLDER_TURN_RESPONSE_BYTES`; 64 KiB until the maintainer decision of
   2026-11-14) with the same marker, counted as it arrives and frozen once
   truncated. Work journals the reply once, with the settled
-  `work.turn-updated@1`, and a settled turn too heavy for one stream frame
+  `thread.folder.turn-updated@1`, and a settled turn too heavy for one stream frame
   is read from the transcript snapshot (`snapshot-required`). An append that
   fails on a full disk (`SQLITE_FULL`) commits nothing and carries
   `reason: "disk-full"`, and every service that reports a failed write says
@@ -496,7 +576,7 @@ flowchart LR
   its start. The start-up compatibility check still decodes every row, so a
   row that no longer decodes stops the start as before. Each scan cap counts
   only the store's own rows, and what passing it does differs by store:
-  - Work threads, Work settings, Work turns, Work artifacts, and agent
+  - Folder workflow lifecycle facts, Work settings, Work turns, Work artifacts, and agent
     messages apply rows one batch at a time under a 1,000,000-row cap, and
     refuse to start the host past it.
   - Work promotions and workflows collect every frame in memory before
@@ -515,7 +595,7 @@ flowchart LR
   - Work requests and the uncapped stores read all of their own rows.
 - **Work turns catch up from a snapshot.** The Work turn projection lives in
   memory, and replaying every Work turn row grew with every thread (11,362
-  rows on a 6,000-thread store). The `work_turn_projection_snapshot` row holds
+  rows on a 6,000-thread store). The `folder_turn_projection_snapshot` row holds
   its whole state (turns with the steered messages, results and questions
   folded into them, each thread's turn order, rewinds, the rewound-since-latest
   set and each thread's last journal position) as of a journal sequence, under
@@ -580,29 +660,27 @@ flowchart LR
   Work and the combined phone read avoid a query per thread on the seeded
   store. See the current limits in
   [Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets).
-  Decoded thread and Project rows are kept between reads the same way: Code
-  and Chat thread rows and Project rows, per store, keyed by id, and bounded
-  at 4,000,000 characters of row JSON per kind, least recently read dropped
-  first. A kept row answers only while the row read now has the same schema
+  The store keeps decoded rows between reads in one thread cache and one
+  Project cache. Each holds up to 4,000,000 characters of row JSON, keyed
+  by ID. The thread cache also checks the original stream on every hit.
+  The least recently read row leaves first. A kept row answers only while the row read now has the same schema
   version, aggregate version, checked columns and stored JSON it was decoded
   from, so a list read decodes only the rows that changed and never returns a
   row older than the one it just read, even one rewritten at an unchanged
   version. A committed append drops the kept rows of the aggregates it touched,
-  and a purge or a projection rebuild drops every kept row of the store. Work
-  threads need no such keep: their projection already holds them decoded in
-  memory.
+  and a purge or a projection rebuild drops every kept row of the store.
 - **Migrations.** Ordered, forward-only, checksum-verified, applied in
   transactions before the server reports ready. A changed checksum or an
-  unknown newer migration fails closed; a store backup is taken before a
-  migration runs, and only then: a start with no pending migration takes none.
+  unknown newer migration blocks startup. The host takes a backup only
+  when there are pending migrations.
   On macOS the pre-migration snapshot is a copy-on-write clone of the main file
   (taken after a `wal_checkpoint(TRUNCATE)`) checked with `quick_check` plus the
   migration-history and journal-head checks, which takes about constant time
-  (maintainer decision, 2026-12-13). The tradeoff: `VACUUM INTO` rebuilds
-  indexes, so a clone can carry index-to-table damage into a restore; the
-  snapshot is transient, retired after a successful upgrade, and used only to
-  undo an interrupted migration, and that restore still runs the full
-  `integrity_check`. The host clones only a volume `df -T apfs` lists, because
+  (maintainer decision, 2026-12-13). A clone can preserve damaged indexes
+  that `VACUUM INTO` would rebuild. The host retires the snapshot after a
+  successful upgrade. Restoring it after a failed or interrupted migration
+  still runs the full `integrity_check`. The host clones only a volume
+  `df -T apfs` lists, because
   `cp -c` quietly byte-copies on one that cannot clone. Such a volume, Linux,
   and Windows keep `VACUUM INTO`; manual backups, imports, and restores keep it and the full
   check. A backup the running host takes (through the host-control backup route
@@ -895,8 +973,8 @@ flowchart LR
   as for Work: the cut-off is offered to the person. An ownership read that
   fails leaves that turn untouched and sweeps the others. A turn nobody owns
   takes the path above, unchanged. The hold checks and the lift-then-sweep
-  preparation are shared with the run (`codeRestartHold`,
-  `prepareCodeContinuation`), and the attempt record stays restart
+  preparation are shared with the run (`checkoutThreadRestartHold`,
+  `prepareCheckoutContinuation`), and the attempt record stays restart
   continuation's own. A harness lift names the operation it is for, and the
   Code runtime then settles that operation alone; a lift without one sweeps
   the thread. The person's usage-limit defaults arm nothing for a Code turn a
@@ -1025,7 +1103,7 @@ flowchart LR
     record per run, keyed by the run and carrying the parent thread's id. At
     a start, a thread's cut-off turn is also held when a child run of that
     thread which the same start found cut off left a `side-effecting` call
-    unfinished ("Octant stopped while a child agent's tool ..."). When a run
+    unfinished ("Octant stopped while an agent's tool ..."). When a run
     executes again, the calls its earlier execution left open are closed as
     `superseded`, so one restart's record never holds a later one. The host's
     own resume of a cut-off run (subagent restart recovery, below) reads the
@@ -1112,7 +1190,7 @@ flowchart LR
   with the `interrupted` category, so the header reads Interrupted, the Board
   keeps the thread under Waiting with the interrupted reason, and the thread
   takes its next message. The start journals that settlement as a system
-  `work.turn-updated@1`, so the next start reads the turn as settled and does
+  `thread.folder.turn-updated@1`, so the next start reads the turn as settled and does
   not count it as cut off again; a stream that moved on in between is left
   for the next start, and rebuilding reads the same either way. A turn waiting
   on a provider usage limit keeps waiting for the reset. An approval the lead

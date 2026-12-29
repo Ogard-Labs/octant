@@ -26,6 +26,7 @@ export function ThreadShelfHeading(props: {
       onPress={toggle}
       style={({ pressed }) => [
         styles.row,
+        props.count === 0 && styles.empty,
         { paddingHorizontal: props.inset ? SIDEBAR_ROW.edge : space.md },
         pressed && { backgroundColor: colors.controlPressed },
       ]}
@@ -54,7 +55,8 @@ const styles = StyleSheet.create({
     gap: space.sm,
     paddingVertical: space.xs,
   },
-  name: { ...typography.rowLabel, flex: 1 },
+  empty: { minHeight: 32 },
+  name: { ...typography.body, flex: 1 },
   count: { ...typography.body, fontVariant: ["tabular-nums"] },
   chevron: { width: 16 },
 });

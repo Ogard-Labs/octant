@@ -39,6 +39,8 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/GlassChip")),
   ...(await import("../../design-system/GlassSurface")),
 }));
+vi.mock("expo-file-system", () => ({ File: vi.fn(), Paths: {} }));
+vi.mock("../ui/ImagePreviewModal", () => ({ ImagePreviewModal: () => null }));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 
@@ -64,6 +66,7 @@ afterEach(() => {
 });
 
 function createTransport(options?: {
+  readonly downloads?: ReadonlyArray<unknown>;
   readonly waitingForPerson?: "sign-in" | "take-over";
   readonly presentation?: "native-live" | "headless";
   /** Holds the take-over answer until this settles, as the agent's running step does. */
@@ -128,6 +131,8 @@ function createTransport(options?: {
   const transport: MobileRemoteTransport = {
     hostId: "00000000-0000-4000-8000-0000000000aa",
     authenticatedFetch: async ({ path, body }) => {
+      if (path === "/api/browser/downloads")
+        return Response.json({ downloads: options?.downloads ?? [] });
       if (path === "/api/browser/scope") {
         return Response.json({ threadId, authority });
       }
@@ -235,6 +240,7 @@ function createTransport(options?: {
 async function mountPanel(props: {
   readonly transport: MobileRemoteTransport;
   readonly actsAsHostPerson: boolean;
+  readonly checkoutId?: string;
 }) {
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -247,6 +253,9 @@ async function mountPanel(props: {
         null,
         createElement(BrowserSurfacePanel, {
           actsAsHostPerson: props.actsAsHostPerson,
+          downloadScope: props.checkoutId
+            ? { mode: "code", checkoutId: props.checkoutId }
+            : undefined,
           mode: "code",
           reach: "interactive",
           threadId,
@@ -271,6 +280,70 @@ describe("what the panel says once the phone no longer holds the page", () => {
 });
 
 describe("BrowserSurfacePanel paired hold", () => {
+  it("reveals the selected folder and all download receipts without navigating or disturbing the page", async () => {
+    const saved = {
+      kind: "saved",
+      threadId,
+      origin: "https://example.com",
+      path: "downloads/file.csv",
+      sizeBytes: 2048,
+      mediaType: "text/csv",
+      sha256: "a".repeat(64),
+      savedAt: "2026-11-20T10:00:00.000Z",
+    };
+    const { transport, sentInputs } = createTransport({
+      downloads: [
+        {
+          ...saved,
+          destination: {
+            approvedFolderId: `folder_${"a".repeat(64)}`,
+            label: "Invoices",
+            pathBase: "selected-root",
+          },
+        },
+        {
+          kind: "refused",
+          threadId,
+          origin: saved.origin,
+          name: "install.bin",
+          reason: "executable",
+          refusedAt: saved.savedAt,
+        },
+        ...Array.from({ length: 7 }, () => saved),
+        { ...saved, threadId: leaseId, path: "downloads/other-thread.csv" },
+      ],
+    });
+    const container = await mountPanel({ transport, actsAsHostPerson: true, checkoutId: actionId });
+    const find = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const browser = find("mobile-browser-surface");
+    if (!browser) throw new Error("Expected a browser page");
+    browser.scrollTop = 32;
+    expect(find("mobile-browser-download-refused-1")?.textContent).toContain(
+      "installers are blocked",
+    );
+    expect(find("mobile-browser-download-8")).toBeNull();
+    expect(find("mobile-browser-download-preview-0")).toBeNull();
+    expect(find("mobile-browser-download-preview-1")).toBeNull();
+    expect(find("mobile-browser-download-preview-2")).toBeTruthy();
+    await act(async () => find("mobile-browser-download-preview-2")?.click());
+    expect(find("mobile-browser-download-path-2")?.textContent).toContain("downloads/file.csv");
+    expect(find("mobile-browser-download-path-2")?.textContent).toContain(
+      "Files could not be read",
+    );
+    await act(async () => find("mobile-browser-download-0")?.click());
+    expect(find("mobile-browser-download-path-0")?.textContent).toContain("Invoices");
+    expect(find("mobile-browser-download-path-0")?.textContent).toContain("downloads/file.csv");
+    await act(async () => find("mobile-browser-download-0")?.click());
+    expect(find("mobile-browser-download-path-0")).toBeNull();
+    await act(async () => find("mobile-browser-downloads-toggle")?.click());
+    await act(async () => find("mobile-browser-download-8")?.click());
+    expect(find("mobile-browser-download-path-8")?.textContent).toContain("workspace");
+    expect(browser.textContent).not.toContain("other-thread");
+    expect(find("mobile-browser-surface")).toBe(browser);
+    expect(browser.scrollTop).toBe(32);
+    expect(sentInputs).toEqual([]);
+  });
+
   it("hides take-over controls on a restricted device", async () => {
     const { transport } = createTransport({ waitingForPerson: "sign-in" });
     const container = await mountPanel({ transport, actsAsHostPerson: false });

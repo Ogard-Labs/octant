@@ -1,13 +1,14 @@
+import { threadCommandDecoder } from "./threadCommandSchema";
 import { personDecides } from "./hostAnswer";
 import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
+import { ThreadId } from "./threadId";
 import {
-  CodeCommandResult,
-  CodeThreadId,
-  CreateCodeThreadCommand,
-  CreateManagedCodeThreadCommand,
-  MAX_CODE_THREAD_TITLE_LENGTH,
-} from "./code";
+  CheckoutThreadCommandResult,
+  CreateCheckoutThreadCommand,
+  CreateManagedCheckoutThreadCommand,
+  MAX_CHECKOUT_THREAD_TITLE_LENGTH,
+} from "./checkoutThreads";
 import { CoordinatorWorkerChoice, MAX_COORDINATOR_START_AFTER } from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
@@ -42,7 +43,7 @@ export const MAX_CODE_PLANNER_PROPOSAL_RATIONALE_LENGTH = 1_024;
 export const MAX_PENDING_CODE_PLANNER_PROPOSALS = 10;
 
 /**
- * Which Code thread, if any, a Code Project has designated as its planner.
+ * Which checkout thread, if any, a checkout Project has designated as its planner.
  * At most one thread per Project holds the designation, and it is the only
  * thread whose agent may read the Project's board or propose work. The
  * designation lives on its own Project-scoped aggregate so replay rebuilds it
@@ -52,7 +53,7 @@ export const CodePlannerDesignation = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("designated"),
     projectId: ProjectId,
-    plannerThreadId: CodeThreadId,
+    plannerThreadId: ThreadId,
     designatedAt: UtcTimestamp,
   }),
   Schema.Struct({
@@ -66,10 +67,10 @@ export type CodePlannerDesignation = typeof CodePlannerDesignation.Type;
 const CodePlannerProposalFields = {
   id: CodePlannerProposalId,
   projectId: ProjectId,
-  plannerThreadId: CodeThreadId,
+  plannerThreadId: ThreadId,
   title: Schema.Trimmed.check(
     Schema.isNonEmpty(),
-    Schema.isMaxLength(MAX_CODE_THREAD_TITLE_LENGTH),
+    Schema.isMaxLength(MAX_CHECKOUT_THREAD_TITLE_LENGTH),
   ),
   intent: Schema.Trimmed.check(
     Schema.isNonEmpty(),
@@ -126,7 +127,7 @@ const CodePlannerProposalFields = {
       flow: Schema.optional(ReviewFlowName),
       /** Earlier sibling workers of the same coordinator this start depends on. */
       after: Schema.optional(
-        Schema.Array(CodeThreadId).check(
+        Schema.Array(ThreadId).check(
           Schema.isMinLength(1),
           Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
         ),
@@ -138,7 +139,7 @@ const CodePlannerProposalFields = {
   /** Host-authored admission; a draft cannot assert that creation did not start. */
   creationAttempt: Schema.optional(
     Schema.Struct({
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       status: Schema.Literals(["creating", "failed"]),
       admittedAt: UtcTimestamp,
       message: Schema.optional(
@@ -149,7 +150,7 @@ const CodePlannerProposalFields = {
 } as const;
 
 /**
- * A planner-authored, approval-gated proposal to create one new Code thread.
+ * A planner-authored, approval-gated proposal to create one new checkout thread.
  * It is advisory until the user acts: confirming routes creation through the
  * ordinary thread-creation command, and declining discards it. The proposal
  * itself can never create, start, or redirect anything.
@@ -163,7 +164,7 @@ export const CodePlannerWorkProposal = Schema.Union([
     ...CodePlannerProposalFields,
     status: Schema.Literal("confirmed"),
     resolvedAt: UtcTimestamp,
-    createdThreadId: CodeThreadId,
+    createdThreadId: ThreadId,
   }),
   Schema.Struct({
     ...CodePlannerProposalFields,
@@ -185,7 +186,7 @@ export const CodePlannerCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("designate-code-planner-thread"),
     projectId: ProjectId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     expectedVersion: AggregateVersion,
   }),
   Schema.Struct({
@@ -238,18 +239,18 @@ export type CodePlannerCommandOutcome = typeof CodePlannerCommandOutcome.Type;
  * the exact contracts the create dialog already sends, so confirming a
  * proposal takes no shortcut the user could not take by hand.
  */
-export const CodePlannerThreadCreation = Schema.Union([
-  CreateManagedCodeThreadCommand,
-  CreateCodeThreadCommand,
+export const CheckoutPlannerThreadCreation = Schema.Union([
+  CreateManagedCheckoutThreadCommand,
+  CreateCheckoutThreadCommand,
 ]);
-export type CodePlannerThreadCreation = typeof CodePlannerThreadCreation.Type;
+export type CheckoutPlannerThreadCreation = typeof CheckoutPlannerThreadCreation.Type;
 
 export const CodePlannerProposalCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("confirm-planner-work-proposal"),
     proposalId: CodePlannerProposalId,
     expectedVersion: AggregateVersion,
-    creation: CodePlannerThreadCreation,
+    creation: CheckoutPlannerThreadCreation,
   }),
   Schema.Struct({
     kind: Schema.Literal("decline-planner-work-proposal"),
@@ -279,7 +280,7 @@ export const CodePlannerProposalOutcome = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("confirmed"),
     proposal: CodePlannerWorkProposal,
-    creation: CodeCommandResult,
+    creation: CheckoutThreadCommandResult,
   }),
   Schema.Struct({
     status: Schema.Literal("declined"),
@@ -350,10 +351,7 @@ export const decodeCodePlannerCommandOutcome = Schema.decodeUnknownSync(
   CodePlannerCommandOutcome,
   STRICT_DECODE_OPTIONS,
 );
-export const decodeCodePlannerProposalCommand = Schema.decodeUnknownSync(
-  CodePlannerProposalCommand,
-  STRICT_DECODE_OPTIONS,
-);
+export const decodeCodePlannerProposalCommand = threadCommandDecoder(CodePlannerProposalCommand);
 export const decodeCodePlannerProposalOutcome = Schema.decodeUnknownSync(
   CodePlannerProposalOutcome,
   STRICT_DECODE_OPTIONS,

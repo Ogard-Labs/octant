@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   ProviderInstance,
   ProviderModel,
@@ -186,7 +187,7 @@ function observed(
 function groups(
   instances: ReadonlyArray<ProviderInstance>,
   observedByInstance: Map<ProviderInstanceId, ProviderObservedState>,
-  mode: "chat" | "work" | "code" = "chat",
+  mode: ThreadRoute = "chat",
   currentSelection?: ModelPickerSelection,
 ): ReadonlyArray<PickerGroup> {
   return buildModelPickerGroups({ instances, observedByInstance, mode, currentSelection });
@@ -236,7 +237,7 @@ describe("Direct-provider preview gate web coverage", () => {
     expect(openAiLabels).toHaveLength(2);
   });
 
-  it("sections Work and Code into chat-and-analysis-only for unverified direct-provider models", () => {
+  it("sections Work and Code into without-tools for unverified direct-provider models", () => {
     const openai = openAiInstance("10000000-0000-4000-8000-000000000001", "Direct API");
     const unverified = model({
       id: "chat-only",
@@ -248,13 +249,13 @@ describe("Direct-provider preview gate web coverage", () => {
     const { rerender } = render(
       <ModelPicker groups={groups([openai], observedByInstance, "work")} onSelect={vi.fn()} />,
     );
-    expect(screen.getByRole("group", { name: "Chat and analysis only" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Conversation and analysis only" })).toBeVisible();
     expect(screen.getByText(/has not been verified|does not support tool calling/)).toBeVisible();
 
     rerender(
       <ModelPicker groups={groups([openai], observedByInstance, "code")} onSelect={vi.fn()} />,
     );
-    expect(screen.getByRole("group", { name: "Chat and analysis only" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Conversation and analysis only" })).toBeVisible();
   });
 
   it("keeps credential sentinel values out of renderer DOM state across all direct-provider types", () => {

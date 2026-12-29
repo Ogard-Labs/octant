@@ -492,13 +492,13 @@ async function refusedCredential(response: Response): Promise<never> {
 
 const LINKED_SECRET_MESSAGES: Readonly<Record<string, string>> = {
   "linked-store-locked":
-    "The linked secret store is locked. Unlock it so Octant can read this provider's key.",
+    "The linked password manager is locked. Unlock it so Octant can read this provider's key.",
   "linked-store-unavailable":
-    "The linked secret store could not be reached, so this provider's key could not be read.",
+    "The linked password manager could not be reached, so this provider's key could not be read.",
   "linked-store-not-linked":
-    "This provider's key points at a secret store that is no longer linked. Link it again in Settings.",
+    "This provider's key points at a password manager that is no longer linked. Link it again in Settings.",
   "linked-item-missing":
-    "The item this provider's key points at was not found in the linked secret store.",
+    "The item this provider's key points at was not found in the linked password manager.",
 };
 
 /** Whether a provider's stored key is a pointer into a linked secret store. */

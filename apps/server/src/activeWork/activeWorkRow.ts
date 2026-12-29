@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_ACTIVE_WORK_LINKS,
   MAX_ACTIVE_WORK_TITLE_LENGTH,
@@ -8,12 +9,13 @@ import {
 import type {
   AgentRunLifecycleStatus,
   CodeBoardCard,
+  CoordinatorProgressLine,
   ThreadQuietUpdate,
   WorkBoardCard,
 } from "@octant/contracts";
-import type { ChatNavigationThread } from "@octant/contracts/chat";
-import type { CodeNavigationRuntime } from "@octant/contracts/code";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { FolderlessNavigationRow } from "@octant/contracts/folderless-threads";
+import type { CheckoutThreadNavigationRuntime } from "@octant/contracts/checkout-threads";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { ThreadBoardDerivation } from "@octant/contracts/thread-board";
 import { deriveThreadBoardStatus } from "@octant/domain/thread-board-policy";
@@ -30,12 +32,13 @@ export interface ActiveWorkProject {
 export function activeWorkProject(project: ProjectSummary | undefined): {
   readonly project?: ActiveWorkProject;
 } {
-  if (project === undefined || (project.type !== "chat" && project.origin === "scratch")) return {};
+  if (project === undefined || (project.type !== THREAD_ROUTE.text && project.origin === "scratch"))
+    return {};
   return {
     project: {
       id: String(project.id),
       name: project.name,
-      ...(project.type !== "code" || project.connectedRepository === undefined
+      ...(project.type !== THREAD_ROUTE.checkout || project.connectedRepository === undefined
         ? {}
         : { repository: project.connectedRepository }),
     },
@@ -44,7 +47,7 @@ export function activeWorkProject(project: ProjectSummary | undefined): {
 
 /** What a host holds about one piece of work. Nothing here is fetched for the row. */
 export interface ActiveWorkFacts {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
   readonly board: ThreadBoardDerivation;
@@ -60,8 +63,9 @@ export interface ActiveWorkFacts {
   };
   readonly branch?: string;
   readonly ownWorktree?: boolean;
-  readonly pullRequests?: CodeNavigationRuntime["threadPullRequests"];
-  readonly issues?: CodeNavigationRuntime["touchedIssues"];
+  readonly pullRequests?: CheckoutThreadNavigationRuntime["threadPullRequests"];
+  readonly issues?: CheckoutThreadNavigationRuntime["touchedIssues"];
+  readonly coordinatorProgress?: CoordinatorProgressLine;
 }
 
 /**
@@ -107,6 +111,9 @@ export function activeWorkRow(facts: ActiveWorkFacts): ActiveWorkRow {
           }
         : { forge: issue.forge, identifier: issue.identifier },
     ),
+    ...(facts.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: facts.coordinatorProgress }),
     updatedAt: facts.updatedAt,
   });
 }
@@ -122,11 +129,11 @@ export function codeActiveWork(input: {
   readonly quietUpdate?: ThreadQuietUpdate | undefined;
   readonly coordinator: boolean;
   readonly project?: ActiveWorkProject;
-  readonly runtime?: CodeNavigationRuntime;
+  readonly runtime?: CheckoutThreadNavigationRuntime;
 }): ActiveWorkFacts {
   const { card, runtime } = input;
   return {
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
     threadId: String(card.threadId),
     title: card.title,
     board: { status: card.status, reason: card.statusReason },
@@ -143,6 +150,9 @@ export function codeActiveWork(input: {
       ? {}
       : { pullRequests: runtime.threadPullRequests }),
     ...(runtime?.touchedIssues === undefined ? {} : { issues: runtime.touchedIssues }),
+    ...(runtime?.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: runtime.coordinatorProgress }),
   };
 }
 
@@ -154,27 +164,33 @@ export function workActiveWork(input: {
   readonly updatedAt: string;
   /** The thread's quiet-update record: a pin or an Undo of a Settle leaves the age alone. */
   readonly quietUpdate?: ThreadQuietUpdate | undefined;
+  readonly coordinator?: boolean;
+  readonly coordinatorProgress?: CoordinatorProgressLine;
   readonly project?: ActiveWorkProject;
 }): ActiveWorkFacts {
   const { card } = input;
   return {
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     threadId: String(card.threadId),
     title: card.title,
     board: { status: card.status, reason: card.statusReason },
     updatedAt: later(card.lastMeaningfulActivityAt, threadActivityTime(input)),
+    ...(input.coordinator === true ? { coordinator: true } : {}),
+    ...(input.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: input.coordinatorProgress }),
     ...(input.project === undefined ? {} : { project: input.project }),
   };
 }
 
 /**
- * A Chat thread while it runs or waits on the person. Chat has no board and no
+ * A text thread while it runs or waits on the person. Chat has no board and no
  * delivery, so an idle Chat is no work to list; the same derivation names the
  * two states it can have.
  */
-export function chatActiveWork(
+export function folderlessActiveWork(
   thread: Pick<
-    ChatNavigationThread,
+    FolderlessNavigationRow,
     "id" | "title" | "executing" | "awaitingInput" | "updatedAt" | "quietUpdate" | "completedAt"
   >,
   project?: ActiveWorkProject,
@@ -182,7 +198,7 @@ export function chatActiveWork(
   const awaitingInput = thread.awaitingInput === true;
   if (thread.completedAt !== undefined || (!thread.executing && !awaitingInput)) return undefined;
   return {
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     threadId: String(thread.id),
     title: thread.title,
     board: deriveThreadBoardStatus({

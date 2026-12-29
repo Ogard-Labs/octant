@@ -1,12 +1,13 @@
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
-  decodeWorkThreadId,
+  decodeThreadId,
   decodeProjectId,
   decodeWorkspaceOperation,
   decodeWindowId,
   decodeWorkspaceLayoutNode,
   type ShellBootstrap,
   type ShellCommand,
-  type CodeEnvironmentObservation,
+  type CheckoutEnvironmentObservation,
   type ProjectBootstrap,
   type ProjectCommand,
   type ProjectCommandResult,
@@ -18,8 +19,11 @@ import {
   type WorkspaceLayoutNode,
 } from "@octant/contracts";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import {
+  FolderlessThreadClientFailure,
+  type FolderlessThreadClient,
+} from "@octant/client-runtime/folderless-thread-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import {
@@ -39,20 +43,18 @@ import { compactionStateFixture, contextFixture } from "./context/contextFixture
 import { type SplitWorkspaceProps } from "./shell/SplitWorkspace";
 import type { WorkspaceSurfaceDragHandle } from "./shell/useWorkspaceTabDrag";
 import {
-  decodeChatBootstrap,
-  decodeChatNavigation,
-  decodeChatCommandResult,
-  decodeChatThread,
-  decodeChatThreadId,
-  decodeChatThreadView,
-  type ChatThread,
-} from "@octant/contracts/chat";
+  decodeFolderlessThreadBootstrap,
+  decodeFolderlessThreadNavigation,
+  decodeFolderlessThreadCommandResult,
+  decodeThreadWithoutFolder,
+  decodeFolderlessThreadView,
+  type ThreadWithoutFolder,
+} from "@octant/contracts/folderless-threads";
 import {
-  decodeCodeThreadActivity,
+  decodeCheckoutThreadActivity,
   decodeCodeProjectReport,
-  decodeCodeThread,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+  decodeThreadWithCheckout,
+} from "@octant/contracts/checkout-threads";
 
 /**
  * Shell settings for a host that has already resolved first run. These suites
@@ -80,12 +82,12 @@ export const projectWindowCapability = "C".repeat(43);
 export const bindingReceipt = `${"R".repeat(42)}A`;
 export const projectId = decodeProjectId("00000000-0000-4000-8000-000000000801");
 export const otherProjectId = decodeProjectId("00000000-0000-4000-8000-000000000802");
-export const oldChatThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000803");
-export const createdChatThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000804");
-export const archivedChatThreadId = decodeChatThreadId("00000000-0000-4000-8000-000000000805");
-export const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000805");
-export const workProjectId = decodeProjectId("00000000-0000-4000-8000-000000000806");
-export const workThreadId = decodeWorkThreadId("00000000-0000-4000-8000-000000000807");
+export const oldFolderlessThreadId = decodeThreadId("00000000-0000-4000-8000-000000000803");
+export const createdFolderlessThreadId = decodeThreadId("00000000-0000-4000-8000-000000000804");
+export const archivedFolderlessThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
+export const checkoutThreadId = decodeThreadId("00000000-0000-4000-8000-000000000805");
+export const folderProjectId = decodeProjectId("00000000-0000-4000-8000-000000000806");
+export const folderThreadId = decodeThreadId("00000000-0000-4000-8000-000000000807");
 export const styles = [
   readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8").replace(
     '@import "./styles/shell.css";',
@@ -95,11 +97,11 @@ export const styles = [
   readFileSync(resolve(process.cwd(), "src/styles/dock.css"), "utf8"),
 ].join("\n");
 
-export const readyEnvironment: Extract<CodeEnvironmentObservation, { status: "ready" }> = {
+export const readyEnvironment: Extract<CheckoutEnvironmentObservation, { status: "ready" }> = {
   status: "ready",
   projectId,
   projectName: "Octant",
-  observedAt: "2026-07-16T09:00:00.000Z" as CodeEnvironmentObservation["observedAt"],
+  observedAt: "2026-07-16T09:00:00.000Z" as CheckoutEnvironmentObservation["observedAt"],
   repositoryRoot: "/Users/example/Dev/Repos/octant",
   worktreeRoot: "/Users/example/Dev/Repos/octant/.agent-worktrees/issue-52-distilled-shell",
   branch: { kind: "named", name: "feature/issue-52-distilled-shell" },
@@ -223,7 +225,7 @@ export function bootstrap(): ShellBootstrap {
   };
 }
 
-export function chatShellBootstrap(): ShellBootstrap {
+export function folderlessShellBootstrap(): ShellBootstrap {
   const value = bootstrap();
   return {
     ...value,
@@ -232,19 +234,19 @@ export function chatShellBootstrap(): ShellBootstrap {
 }
 
 export function splitChatShellBootstrap(): ShellBootstrap {
-  const value = chatShellBootstrap();
-  const chatLayout = value.workspace.layouts.chat;
-  if (chatLayout.kind !== "pane") throw new Error("Expected the default Chat pane.");
+  const value = folderlessShellBootstrap();
+  const folderlessThreadLayout = value.workspace.layouts.chat;
+  if (folderlessThreadLayout.kind !== "pane") throw new Error("Expected the default Chat pane.");
   const withOlderChat = applyWorkspaceOperation(
     value.workspace,
     decodeWorkspaceOperation({
       kind: "open-surface",
       mode: "chat",
-      paneId: String(chatLayout.paneId),
+      paneId: String(folderlessThreadLayout.paneId),
       surface: {
-        kind: "chat-thread",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000831",
-        threadId: oldChatThreadId,
+        threadId: oldFolderlessThreadId,
         mode: "chat",
         title: "Older chat",
       },
@@ -257,11 +259,11 @@ export function splitChatShellBootstrap(): ShellBootstrap {
       decodeWorkspaceOperation({
         kind: "split-pane",
         mode: "chat",
-        targetPaneId: String(chatLayout.paneId),
+        targetPaneId: String(folderlessThreadLayout.paneId),
         surface: {
-          kind: "chat-thread",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000832",
-          threadId: createdChatThreadId,
+          threadId: createdFolderlessThreadId,
           mode: "chat",
           title: "Exact created chat",
         },
@@ -276,7 +278,7 @@ export function splitChatShellBootstrap(): ShellBootstrap {
   };
 }
 
-export function codeShellBootstrap(): ShellBootstrap {
+export function checkoutShellBootstrap(): ShellBootstrap {
   const value = bootstrap();
   const activeCodeWorkspace = applyWorkspaceOperation(value.workspace, {
     kind: "set-active-mode",
@@ -293,9 +295,9 @@ export function codeShellBootstrap(): ShellBootstrap {
         mode: "code",
         paneId: String(layout.paneId),
         surface: {
-          kind: "code-overview",
+          kind: "thread",
           id: "00000000-0000-4000-8000-000000000806",
-          threadId: codeThreadId,
+          threadId: checkoutThreadId,
           mode: "code",
           title: "Controller foundation",
         },
@@ -304,11 +306,11 @@ export function codeShellBootstrap(): ShellBootstrap {
   };
 }
 
-export function chats(options: { readonly threadProjectId?: string } = {}): ChatClient {
+export function chats(options: { readonly threadProjectId?: string } = {}): FolderlessThreadClient {
   const now = "2026-07-20T08:00:00.000Z";
   const providerInstanceId = "10000000-0000-4000-8000-000000000001";
   const oldThread = {
-    id: oldChatThreadId,
+    id: oldFolderlessThreadId,
     title: "Older chat",
     ...(options.threadProjectId === undefined ? {} : { projectId: options.threadProjectId }),
     lifecycle: "active" as const,
@@ -321,17 +323,24 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
     createdAt: now,
     updatedAt: now,
   };
-  const createdThread = { ...oldThread, id: createdChatThreadId, title: "Exact created chat" };
+  const createdThread = {
+    ...oldThread,
+    id: createdFolderlessThreadId,
+    title: "Exact created chat",
+  };
   let created = false;
   return {
     attachment: vi.fn(async () => new Blob()),
     attachmentThumbnail: vi.fn(async () => new Blob()),
     // A host from before thread windows: the client falls back to the whole read.
     threadWindow: vi.fn(async () => {
-      throw new ChatClientFailure({ category: "unsupported", message: "Not found." }, 404);
+      throw new FolderlessThreadClientFailure(
+        { category: "unsupported", message: "Not found." },
+        404,
+      );
     }),
     bootstrap: vi.fn(async () =>
-      decodeChatBootstrap({
+      decodeFolderlessThreadBootstrap({
         settings: {
           defaultProviderInstanceId: providerInstanceId,
           defaultModelId: "model-a",
@@ -344,9 +353,9 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
         threads: created ? [createdThread, oldThread] : [oldThread],
       }),
     ),
-    execute: vi.fn<ChatClient["execute"]>(async (command) => {
-      if (command.kind === "send-chat-turn")
-        return decodeChatCommandResult({
+    execute: vi.fn<FolderlessThreadClient["execute"]>(async (command) => {
+      if (command.kind === THREAD_COMMAND.text.sendTurn)
+        return decodeFolderlessThreadCommandResult({
           kind: "turn-created",
           turn: {
             id: crypto.randomUUID(),
@@ -364,10 +373,10 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
           },
         });
       created = true;
-      return decodeChatCommandResult({ kind: "thread-created", thread: createdThread });
+      return decodeFolderlessThreadCommandResult({ kind: "thread-created", thread: createdThread });
     }),
     navigation: vi.fn(async () =>
-      decodeChatNavigation({
+      decodeFolderlessThreadNavigation({
         threads: (created ? [createdThread, oldThread] : [oldThread]).map((thread) => ({
           id: thread.id,
           ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
@@ -383,8 +392,8 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
     searchTranscript: vi.fn(async () => ({ query: "", hits: [], truncated: false })),
     subscribe: vi.fn(async function* () {}),
     thread: vi.fn(async (threadId) =>
-      decodeChatThreadView({
-        thread: String(threadId) === String(createdChatThreadId) ? createdThread : oldThread,
+      decodeFolderlessThreadView({
+        thread: String(threadId) === String(createdFolderlessThreadId) ? createdThread : oldThread,
         turns: [],
         lastSequence: 0,
         contents: [],
@@ -400,11 +409,11 @@ export function chats(options: { readonly threadProjectId?: string } = {}): Chat
   };
 }
 
-/** One archived Chat thread, as only the host's thread search can report it. */
-export function archivedChatThread(): ChatThread {
+/** One archived text thread, as only the host's thread search can report it. */
+export function archivedFolderlessThread(): ThreadWithoutFolder {
   const now = "2026-07-20T08:00:00.000Z";
-  return decodeChatThread({
-    id: archivedChatThreadId,
+  return decodeThreadWithoutFolder({
+    id: archivedFolderlessThreadId,
     title: "Retired chat",
     lifecycle: "archived",
     providerInstanceId: "10000000-0000-4000-8000-000000000001",
@@ -419,11 +428,11 @@ export function archivedChatThread(): ChatThread {
 }
 
 /**
- * The Code thread `codes()` lists, then `count - 1` more in the same Project, as
+ * The checkout thread `codes()` lists, then `count - 1` more in the same Project, as
  * a host with that many listed threads answers. Rows are fresh objects on every
  * call, so a list read after a change never shares identity with the one before.
  */
-export async function codeThreadRows(base: CodeClient, count: number) {
+export async function checkoutThreadRows(base: CheckoutThreadClient, count: number) {
   const first = (await base.navigation()).threads[0];
   if (first === undefined) throw new Error("The Code fixture listed no thread.");
   return (version = 0, changed?: { readonly index: number; readonly title: string }) =>
@@ -440,7 +449,7 @@ export async function codeThreadRows(base: CodeClient, count: number) {
     });
 }
 
-export function codes(): CodeClient {
+export function codes(): CheckoutThreadClient {
   const now = "2026-07-21T12:00:00.000Z";
   const checkout = {
     id: "40000000-0000-4000-8000-000000000001",
@@ -451,7 +460,7 @@ export function codes(): CodeClient {
     observedAt: now,
   } as const;
   const thread = {
-    id: codeThreadId,
+    id: checkoutThreadId,
     projectId,
     bindingRevisionId: "30000000-0000-4000-8000-000000000001",
     repositoryId: checkout.repositoryId,
@@ -573,17 +582,17 @@ export function codes(): CodeClient {
   };
 }
 
-export async function projectConversationCodes(): Promise<CodeClient> {
+export async function projectConversationCodes(): Promise<CheckoutThreadClient> {
   const api = codes();
   const bootstrap = await api.bootstrap();
-  const view = await api.thread(codeThreadId);
-  const conversation = decodeCodeThread({
+  const view = await api.thread(checkoutThreadId);
+  const conversation = decodeThreadWithCheckout({
     ...view.thread,
     id: "00000000-0000-4000-8000-000000000891",
     title: "Octant",
     coordinator: true,
   });
-  const worker = decodeCodeThread({
+  const worker = decodeThreadWithCheckout({
     ...view.thread,
     title: "Fix updater retries",
     coordinatorThreadId: conversation.id,
@@ -600,7 +609,7 @@ export async function projectConversationCodes(): Promise<CodeClient> {
     updatedAt: worker.updatedAt,
   });
   const activity = [
-    decodeCodeThreadActivity({
+    decodeCheckoutThreadActivity({
       threadId: conversation.id,
       lastSequence: 0,
       projectReportSequence: report.sequence,
@@ -619,8 +628,8 @@ export async function projectConversationCodes(): Promise<CodeClient> {
     bootstrap: async () => ({ ...bootstrap, threads, projectConversationIds, activity, runtime }),
     navigation: async () => ({ threads, projectConversationIds, activity, runtime }),
     thread: async (id) => ({ ...view, thread: id === conversation.id ? conversation : worker }),
-    execute: vi.fn<CodeClient["execute"]>(async (command, signal) => {
-      if (command.kind === "open-code-project-conversation")
+    execute: vi.fn<CheckoutThreadClient["execute"]>(async (command, signal) => {
+      if (command.kind === THREAD_COMMAND.checkout.openProjectConversation)
         return { kind: "project-conversation-opened", thread: conversation };
       if (command.kind === "read-code-project-report-page")
         return { kind: "project-report-page", reports: [report] };
@@ -629,7 +638,7 @@ export async function projectConversationCodes(): Promise<CodeClient> {
   };
 }
 
-export function client(value: ShellBootstrap = codeShellBootstrap()) {
+export function client(value: ShellBootstrap = checkoutShellBootstrap()) {
   let state = value;
   return {
     bootstrap: vi.fn(async () => state),
@@ -727,14 +736,14 @@ export function providersWithChatOnlyModel(): ProviderClient {
   };
 }
 
-export function workProjects(
+export function folderProjects(
   overrides: Partial<ProjectBootstrap> = {},
   availabilityStatus: "available" | "unavailable" = "available",
 ): ProjectClient {
   return projects({
     active: [
       {
-        id: workProjectId,
+        id: folderProjectId,
         type: "work",
         name: "Strategy Docs",
         lifecycle: "active",
@@ -750,7 +759,7 @@ export function workProjects(
     archived: [],
     availability: [
       {
-        projectId: workProjectId,
+        projectId: folderProjectId,
         status: availabilityStatus,
         ...(availabilityStatus === "available" ? {} : { reason: "Folder moved." }),
         observedAt:
@@ -776,7 +785,7 @@ export function workShellBootstrap(): ShellBootstrap {
       ...activeWorkModeWorkspace.contextByMode,
       work: {
         ...activeWorkModeWorkspace.contextByMode.work,
-        projectId: workProjectId,
+        projectId: folderProjectId,
         boundRoot: "/Users/example/Documents/strategy-docs",
       },
     },
@@ -792,7 +801,7 @@ export function workShellBootstrap(): ShellBootstrap {
         surface: {
           kind: "project",
           id: "00000000-0000-4000-8000-000000000808",
-          projectId: workProjectId,
+          projectId: folderProjectId,
           mode: "work",
           title: "Strategy Docs",
         },
@@ -801,7 +810,7 @@ export function workShellBootstrap(): ShellBootstrap {
   };
 }
 
-export function workDraftShellBootstrap(): ShellBootstrap {
+export function folderDraftShellBootstrap(): ShellBootstrap {
   const value = workShellBootstrap();
   const layout = value.workspace.layouts.work;
   if (layout.kind !== "pane") throw new Error("Expected the Work layout pane.");
@@ -817,8 +826,8 @@ export function workDraftShellBootstrap(): ShellBootstrap {
           kind: "draft-thread",
           id: "00000000-0000-4000-8000-000000000809",
           mode: "work",
-          title: "New Work thread",
-          projectId: workProjectId,
+          title: "New thread",
+          projectId: folderProjectId,
         },
       }),
     ),
@@ -826,11 +835,11 @@ export function workDraftShellBootstrap(): ShellBootstrap {
 }
 
 /**
- * A Code draft tab still bound to `draftProjectId` while the Code mode context
+ * A checkout draft tab still bound to `draftProjectId` while the Code mode context
  * is bound to a different Project — the shape a rehydrated draft has after its
  * chosen Project was archived or deleted.
  */
-export function codeDraftShellBootstrap(draftProjectId: ProjectId): ShellBootstrap {
+export function checkoutDraftShellBootstrap(draftProjectId: ProjectId): ShellBootstrap {
   const value = bootstrap();
   const activeWorkspace = applyWorkspaceOperation(value.workspace, {
     kind: "set-active-mode",
@@ -856,7 +865,7 @@ export function codeDraftShellBootstrap(draftProjectId: ProjectId): ShellBootstr
           kind: "draft-thread",
           id: "00000000-0000-4000-8000-000000000810",
           mode: "code",
-          title: "New Code thread",
+          title: "New thread",
           projectId: String(draftProjectId),
         },
       }),
@@ -864,7 +873,7 @@ export function codeDraftShellBootstrap(draftProjectId: ProjectId): ShellBootstr
   };
 }
 
-/** The active "Octant" Code Project plus an archived Code Project. */
+/** The active "Octant" checkout Project plus an archived checkout Project. */
 export function projectsWithArchivedCodeProject(): ProjectClient {
   const base = projectBootstrap();
   const active = base.active[0]!;
@@ -904,7 +913,7 @@ export function codesRecordingCreates() {
     // not serve; the controller reports the failure instead of crashing.
     throw new Error(`Unhandled ${command.kind}`);
   });
-  return { ...value, execute } as unknown as CodeClient & { execute: typeof execute };
+  return { ...value, execute } as unknown as CheckoutThreadClient & { execute: typeof execute };
 }
 
 export function hostClient() {

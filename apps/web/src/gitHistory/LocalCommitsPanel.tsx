@@ -2,18 +2,19 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useEffect, useMemo, useState } from "react";
 import type { GitHistoryClient } from "@octant/client-runtime/git-history-client";
-import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId } from "@octant/contracts/checkout-threads";
 import type { GitHistoryCommit, GitHistoryDetail } from "@octant/contracts/git-history";
-import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreference";
-import { parseUnifiedDiff } from "../code/unifiedDiff";
-import { UnifiedDiffList } from "../code/UnifiedDiffList";
+import { useCodeDiffIgnoreWhitespace } from "../checkout/codeDiffWhitespacePreference";
+import { parseUnifiedDiff } from "../checkout/unifiedDiff";
+import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { WhitespaceToggle } from "./CommitDetail";
 
 export interface LocalCommitsPanelProps {
   readonly reader: GitHistoryClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
 }
 
@@ -142,7 +143,7 @@ export function LocalCommitsPanel(props: LocalCommitsPanelProps) {
 function LocalCommit(props: {
   readonly commit: GitHistoryCommit;
   readonly reader: GitHistoryClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly ignoreWhitespace: boolean;
 }) {
@@ -168,7 +169,7 @@ function LocalCommit(props: {
 function LocalCommitDiff(props: {
   readonly commit: GitHistoryCommit;
   readonly reader: GitHistoryClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   readonly ignoreWhitespace: boolean;
 }) {

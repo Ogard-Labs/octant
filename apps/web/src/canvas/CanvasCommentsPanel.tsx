@@ -22,11 +22,13 @@ import {
 } from "@octant/contracts/canvas";
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
+import { MARKDOWN_TARGET } from "@octant/domain/markdown-words";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { canvasBlockLabel } from "./canvasBlockLabel";
 import { canvasTableRowLabel } from "./blocks/TableBlock";
 import { canvasCommentAgentState } from "./canvasCommentAgentTurn";
+import { numberSameNames } from "./numberSameNames";
 import {
   canvasAnchorInputOfMark,
   canvasMarkLabel,
@@ -67,6 +69,11 @@ export interface CanvasCommentsPanelProps {
    * narrows to its threads and a new comment lands on it.
    */
   readonly focusedPart?: { readonly kind: "node" | "edge"; readonly id: string };
+  /**
+   * How many times a reader has opened the drawer on a part. Opened again on
+   * the same one, a new comment lands there again, whatever was picked since.
+   */
+  readonly openings?: number;
   /**
    * An area a reader has just marked on a block. The next comment lands on
    * it unless the reader picks another anchor, which gives the area up.
@@ -128,6 +135,7 @@ export interface AnchorChoice {
 }
 
 const OPENING_LENGTH = 48;
+const LINK = new RegExp(String.raw`!?\[([^\]]*)\]${MARKDOWN_TARGET}`, "gu");
 
 /**
  * A text's first words, as a comment on it names it: a document has many texts
@@ -138,7 +146,7 @@ function openingWords(text: string): string | undefined {
   for (const raw of text.split("\n")) {
     const line = raw
       .replace(/^\s*(?:#+|>|[-*+]|\d+[.)])\s+/u, "")
-      .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
+      .replace(LINK, "$1")
       .replace(/[*_`~]/gu, "")
       .replace(/\s+/gu, " ")
       .trim();
@@ -152,11 +160,19 @@ function openingWords(text: string): string | undefined {
 
 /**
  * Every place the Canvas takes a comment by name: each block, and the nodes,
- * edges, and rows the comment contract can anchor to.
+ * edges, and rows the comment contract can anchor to. Two that would read the
+ * same are counted in the order they stand, so whatever names a part from here
+ * says which one it is.
  */
 export function canvasCommentAnchorChoices(
   definition: CanvasDefinition,
 ): ReadonlyArray<AnchorChoice> {
+  const choices = namedParts(definition);
+  const labels = numberSameNames(choices.map((choice) => choice.label));
+  return choices.map((choice, index) => ({ ...choice, label: labels[index] ?? choice.label }));
+}
+
+function namedParts(definition: CanvasDefinition): ReadonlyArray<AnchorChoice> {
   const choices: AnchorChoice[] = [];
   for (const block of definition.blocks) {
     const blockLabel =
@@ -409,6 +425,23 @@ function sameAnchor(left: CanvasCommentAnchor, right: CanvasCommentAnchor): bool
 
 const OUTDATED_ANCHOR_LABEL = "No longer on the artifact";
 
+/** How many comments a drawer opened on one part leaves out; nothing when it leaves out none. */
+function heldBackLabel(count: number): string | undefined {
+  if (count === 0) return undefined;
+  return count === 1 ? "1 comment on another part" : `${String(count)} comments on other parts`;
+}
+
+/**
+ * The line in place of an empty list, naming the part a drawer opened on one
+ * part lists. The name stands last: a text is named by its opening words, which
+ * may bring their own stop.
+ */
+function emptyLabel(filter: CommentFilter, part: string | undefined): string {
+  const none = filter === "all" ? "No comments yet" : `No ${filter} comments`;
+  if (part === undefined) return `${none}.`;
+  return `${none} on ${part}${/[.!?…]$/u.test(part) ? "" : "."}`;
+}
+
 /** A choice's anchor when it is a named part another comment can stand beside. */
 function partOf(anchor: CanvasCommentAnchor): CanvasCommentPartAnchor | undefined {
   return anchor.kind === "region" || anchor.kind === "stroke" || anchor.kind === "parts"
@@ -474,7 +507,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   const [working, setWorking] = useState(false);
   const [deletingThread, setDeletingThread] = useState<CanvasCommentThread>();
   const choices = useMemo(() => canvasCommentAnchorChoices(props.definition), [props.definition]);
-  const [anchorId, setAnchorId] = useState<string>();
+  // The part the person picked or opened the drawer on, and apart from it the
+  // one that was only offered when the comment they are writing was begun.
+  const [pickedId, setPickedId] = useState<string>();
+  const [heldId, setHeldId] = useState<string>();
+  const [openedAt, setOpenedAt] = useState(props.openings);
   // The further parts a new comment is also on, by choice id, in the order
   // they were added; the picked anchor stays the first part.
   const [alsoIds, setAlsoIds] = useState<ReadonlyArray<string>>([]);
@@ -488,15 +525,30 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           ? `${props.focusedPart.kind}:${props.focusedBlockId}:${props.focusedPart.id}`
           : `block:${props.focusedBlockId}`;
   useEffect(() => {
-    if (focusedChoiceId !== undefined) setAnchorId(focusedChoiceId);
-  }, [focusedChoiceId]);
+    if (focusedChoiceId !== undefined) setPickedId(focusedChoiceId);
+  }, [focusedChoiceId, props.openings]);
+  // The box offers a part before the person picks one, and once a comment is
+  // begun it holds on to that part as it does to a picked one. What the comment
+  // is on then changes only by the person's own hand: when the part leaves the
+  // artifact, the picker asks for another. Before that there is nothing to
+  // lose, and the box offers the first part the artifact has.
+  const offered = focusedChoiceId ?? choices[0]?.id;
+  const begun = body !== "" || alsoIds.length > 0;
+  if (openedAt !== props.openings) {
+    setOpenedAt(props.openings);
+    if (focusedChoiceId === undefined && !begun) setPickedId(undefined);
+  }
+  const anchorId = pickedId ?? heldId;
+  if (!begun && heldId !== undefined) setHeldId(undefined);
+  else if (begun && anchorId === undefined && offered !== undefined) setHeldId(offered);
+  const onId = anchorId ?? offered;
   // A reader focused on a row or block that a later version removed has
-  // nothing to add a comment to. Falling back to the first anchor would land
-  // the comment on an unrelated block, hidden by the focused filter, so the
-  // composer is withheld until the reader shows all comments or picks again.
+  // nothing to add a comment to, and a comment on another part would be hidden
+  // by the focused filter, so the composer is withheld until the reader shows
+  // all comments or picks again.
   const focusLeftCanvas =
     focusedChoiceId !== undefined &&
-    anchorId === focusedChoiceId &&
+    onId === focusedChoiceId &&
     !choices.some((choice) => choice.id === focusedChoiceId);
   // A drawn mark leads the picker while it waits for its comment. Its block
   // may have left the Canvas since it was made, and then there is no mark.
@@ -519,15 +571,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           },
     [draftMark, draftBlockLabel],
   );
-  const selectedAnchor =
-    draftChoice ??
-    (focusLeftCanvas
-      ? undefined
-      : (choices.find((choice) => choice.id === anchorId) ?? choices[0]));
+  const selectedAnchor = draftChoice ?? choices.find((choice) => choice.id === onId);
   // A drawn mark stands alone: its area or line is drawn over one block.
   const firstPart = selectedAnchor === undefined ? undefined : partOf(selectedAnchor.anchor);
   const alsoChoices =
-    firstPart === undefined
+    draftChoice !== undefined
       ? []
       : alsoIds.flatMap((id) => {
           const choice = choices.find((candidate) => candidate.id === id);
@@ -714,10 +762,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
       thread.comment.resolvedAt === undefined &&
       canvasCommentAgentState(thread.comment, props.history ?? []).kind !== "sent",
   );
-  const visible = outcome.threads.filter((thread) => {
+  const inFilter = outcome.threads.filter((thread) => {
     const resolved = thread.comment.resolvedAt !== undefined;
-    if (filter === "open" && resolved) return false;
-    if (filter === "resolved" && !resolved) return false;
+    return filter === "all" || resolved === (filter === "resolved");
+  });
+  const visible = inFilter.filter((thread) => {
     if (props.focusedBlockId === undefined) return true;
     // A comment on several parts is shown on each of them.
     return canvasCommentAnchorParts(thread.comment.anchor).some((anchor) => {
@@ -732,6 +781,15 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
         : anchor.kind === "edge" && String(anchor.edgeId) === part.id;
     });
   });
+  const focused = props.focusedBlockId !== undefined;
+  // Each comment, or the line in their place, names the part the drawer was
+  // opened on; the box may be on another by now. So this says only what is held
+  // back, or that the part itself has gone.
+  const heldBack = !focused
+    ? undefined
+    : focusedLabel === undefined
+      ? "The part you opened is no longer on the artifact."
+      : heldBackLabel(inFilter.length - visible.length);
 
   return (
     <section aria-label="Artifact comments" className="canvas-comments">
@@ -762,21 +820,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           </OctantButton>
         </div>
       )}
-      {props.focusedBlockId === undefined ? null : (
-        <p className="canvas-comments__scope">
-          <span>On {focusedLabel ?? OUTDATED_ANCHOR_LABEL}</span>
-          {props.onShowAllBlocks === undefined ? null : (
-            <OctantButton onClick={props.onShowAllBlocks} size="sm" type="button" variant="ghost">
-              Show all
-            </OctantButton>
-          )}
-        </p>
-      )}
       {outcome.threads.length === 0 ? (
         <p className="canvas-comments__note">No comments yet.</p>
       ) : visible.length === 0 ? (
         <p className="canvas-comments__note">
-          {filter === "resolved" ? "No resolved comments." : "No open comments."}
+          {emptyLabel(filter, focused ? (focusedLabel ?? "the part you opened") : undefined)}
         </p>
       ) : (
         <ul aria-label="Comment threads" className="canvas-comments__list">
@@ -941,7 +989,17 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           })}
         </ul>
       )}
-      {selectedAnchor === undefined ? null : (
+      {heldBack === undefined ? null : (
+        <p className="canvas-comments__scope">
+          <span>{heldBack}</span>
+          {props.onShowAllBlocks === undefined ? null : (
+            <OctantButton onClick={props.onShowAllBlocks} size="sm" type="button" variant="ghost">
+              Show all
+            </OctantButton>
+          )}
+        </p>
+      )}
+      {choices.length === 0 || (focusLeftCanvas && draftChoice === undefined) ? null : (
         <form
           className="canvas-comments__compose"
           noValidate
@@ -971,7 +1029,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               () => {
                 setBody("");
                 setAlsoIds([]);
-                if (selectedAnchor.id === DRAFT_MARK_CHOICE_ID) props.onDraftMarkDone?.();
+                if (selectedAnchor?.id === DRAFT_MARK_CHOICE_ID) props.onDraftMarkDone?.();
               },
             );
           }}
@@ -985,13 +1043,14 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               disabled={working}
               onValueChange={(id) => {
                 if (id === DRAFT_MARK_CHOICE_ID) return;
-                setAnchorId(id);
+                setPickedId(id);
                 if (draftChoice !== undefined) props.onDraftMarkDone?.();
               }}
               options={(draftChoice === undefined ? choices : [draftChoice, ...choices]).map(
                 (choice) => ({ id: choice.id, label: choice.label }),
               )}
-              value={selectedAnchor.id}
+              placeholder="Choose a part"
+              value={selectedAnchor?.id ?? ""}
               variant="bare"
             />
             {alsoChoices.length === 0 ? null : (
@@ -1016,7 +1075,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
             {firstPart === undefined ||
             1 + alsoChoices.length >= CANVAS_COMMENT_MAX_PARTS ? null : (
               <OctantSelectField
-                aria-label="Also on another part"
+                aria-label="Add a part"
                 disabled={working}
                 onValueChange={(id) => {
                   if (id === "") return;
@@ -1030,7 +1089,8 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                       partOf(choice.anchor) !== undefined,
                   )
                   .map((choice) => ({ id: choice.id, label: choice.label }))}
-                placeholder="Add a part"
+                placeholder={alsoChoices.length === 0 ? "Add a part" : "Add"}
+                triggerClassName="canvas-comments__add-part"
                 value=""
                 variant="bare"
               />
@@ -1047,7 +1107,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           />
           <OctantButton
             className="canvas-comments__submit"
-            disabled={working || body.trim() === ""}
+            disabled={working || body.trim() === "" || newAnchor === undefined}
             type="submit"
           >
             Comment

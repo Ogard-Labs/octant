@@ -20,6 +20,7 @@ import {
   subagentRoleWord,
   subagentStatusWord,
 } from "./subagentStatus";
+import { LIVE_CONVERSATION_RECONNECTING } from "./useAgentRunConversation";
 import "./agent-hierarchy.css";
 
 type RunCommand = (input: { runId: string; version: number }) => void;
@@ -317,8 +318,10 @@ function AgentRunReply(props: {
   if (conversation?.status === "stale") {
     notes.push(conversation.staleReason ?? "The live conversation is stale.");
   }
-  if (props.reconnecting) notes.push("Live conversation disconnected; reconnecting.");
-  if (props.errorMessage !== undefined) notes.push(props.errorMessage);
+  if (props.reconnecting) notes.push(LIVE_CONVERSATION_RECONNECTING);
+  if (props.errorMessage !== undefined && !notes.includes(props.errorMessage)) {
+    notes.push(props.errorMessage);
+  }
 
   if (entries.length > 0) {
     return (
@@ -330,7 +333,7 @@ function AgentRunReply(props: {
           block.kind === "assistant" ? (
             <Markdown
               body={block.text}
-              className="chat-rich-text agent-run-detail__message"
+              className="thread-rich-text agent-run-detail__message"
               key={block.key}
             />
           ) : (
@@ -356,7 +359,7 @@ function AgentRunReply(props: {
   if (result?.text !== undefined) {
     return (
       <>
-        <Markdown body={result.text} className="chat-rich-text agent-run-detail__message" />
+        <Markdown body={result.text} className="thread-rich-text agent-run-detail__message" />
         {result.truncated ? (
           <p className="agent-run-detail__note">The reply was truncated.</p>
         ) : null}

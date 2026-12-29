@@ -75,21 +75,22 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
             <SettingsSection title="Defaults">
               <div className="setgroup">
                 <SettingRow
-                  description="With Current session only, approval cards can offer Allow for this session."
-                  label="Permission persistence"
+                  description="Whether you can approve something for the rest of a session or one action at a time."
+                  more="With Up to the whole session, cards in folder threads and the cards of agents can also offer Allow for this session. General threads and Octant's own agent can offer that with either choice. With One action at a time, OpenCode running as itself still saves to its own settings what you approve in folder threads, and the card says so. What an agent on Google Antigravity asks for is then refused, as under Strict, because it takes no answer for one action."
+                  label="How long approvals last"
                   scope="host"
                   settingId="provider-permission-persistence"
                 >
                   <OctantSelectField
-                    aria-label="Permission persistence"
+                    aria-label="How long approvals last"
                     className="settings-view__select window-no-drag"
                     disabled={props.busy}
                     onValueChange={(value) =>
                       void props.onPermissionPersistenceChange(value as PermissionPersistence)
                     }
                     options={[
-                      { id: "current-session", label: "Current session only" },
-                      { id: "project-default", label: "Remember for this Project" },
+                      { id: "current-session", label: "Up to the whole session" },
+                      { id: "project-default", label: "One action at a time" },
                     ]}
                     value={props.defaults.permissionPersistence}
                   />
@@ -100,7 +101,7 @@ export function ProviderAdvancedSettings(props: ProviderAdvancedSettingsProps) {
               <SettingsSection title="Model endpoints">
                 <div className="setgroup">
                   <SettingRow
-                    description="An API provider or a service you run, which Octant's own agent needs."
+                    description="Add an API provider or a model service you run yourself to use Octant's own agent."
                     label="None added"
                     scope="host"
                     settingId="model-endpoints"

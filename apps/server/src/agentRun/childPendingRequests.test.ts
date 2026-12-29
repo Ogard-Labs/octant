@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,7 +65,7 @@ const source = {
 
 function agentRun(
   input: {
-    readonly mode?: "chat" | "work" | "code";
+    readonly mode?: ThreadRoute;
     readonly parentThreadId?: string;
     readonly task?: string;
   } = {},
@@ -257,7 +258,7 @@ describe("subagent pending requests", () => {
         projectId,
         threadId: parentThread,
         threadTitle: "Quarterly report",
-        text: "shell: bun run test",
+        text: "Take an action: shell: bun run test",
         requestedAt: now,
         child: {
           runId: childRunId,
@@ -468,7 +469,7 @@ describe("subagent pending requests", () => {
       summary: "edit /Users/me/report.md from https://example.com/x",
     });
     const [request] = await list();
-    expect(request?.text).toBe("edit [redacted path] from [redacted reference]");
+    expect(request?.text).toBe("Take an action: edit [redacted path] from [redacted reference]");
   });
 
   it("redacts a path or URL from a Work subagent's task, and leaves a Code task as written", async () => {
@@ -631,8 +632,7 @@ describe("windowMayListChildThread", () => {
   };
   const reads = (overrides: Partial<ChildParentReads> = {}): ChildParentReads => ({
     purged: () => false,
-    codeThread: () => undefined,
-    workThread: () => ({ projectId: project, lifecycle: "active" }),
+    thread: () => ({ mode: "work", projectId: project, lifecycle: "active" }),
     workspace: () => bound,
     hasActiveProject: () => true,
     ...overrides,
@@ -651,14 +651,14 @@ describe("windowMayListChildThread", () => {
     for (const lifecycle of ["archived", "deleting", "deleted"]) {
       expect(
         windowMayListChildThread(
-          reads({ workThread: () => ({ projectId: project, lifecycle }) }),
+          reads({ thread: () => ({ mode: "work", projectId: project, lifecycle }) }),
           ask,
         ),
       ).toBe(false);
     }
     expect(
       windowMayListChildThread(
-        reads({ codeThread: () => ({ projectId: project, lifecycle: "archived" }) }),
+        reads({ thread: () => ({ mode: "code", projectId: project, lifecycle: "archived" }) }),
         ask,
       ),
     ).toBe(false);
@@ -666,6 +666,6 @@ describe("windowMayListChildThread", () => {
 
   it("lists nothing when the parent's project is gone or the parent is unknown", () => {
     expect(windowMayListChildThread(reads({ hasActiveProject: () => false }), ask)).toBe(false);
-    expect(windowMayListChildThread(reads({ workThread: () => undefined }), ask)).toBe(false);
+    expect(windowMayListChildThread(reads({ thread: () => undefined }), ask)).toBe(false);
   });
 });

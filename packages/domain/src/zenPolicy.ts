@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ZenSpace,
   ZenSpaceId,
@@ -604,6 +605,20 @@ export function removeChecklistItem(
 }
 
 /**
+ * Numbers the elements from the back, 1 and up, with `front` over them all. They
+ * keep the order they have in the space: a window draws them in it, and a card
+ * moved in the page loses its scroll place and loads its frames again.
+ */
+export function renumberElements(
+  elements: ReadonlyArray<ZenElementPayload>,
+  front?: ZenElementId,
+): ReadonlyArray<ZenElementPayload> {
+  const layer = (el: ZenElementPayload) => (el.elementId === front ? Infinity : el.zIndex);
+  const fromBack = [...elements].sort((a, b) => layer(a) - layer(b));
+  return elements.map((el) => ({ ...el, zIndex: fromBack.indexOf(el) + 1 }));
+}
+
+/**
  * Apply a remove-element command to a Zen space.
  */
 export function removeElement(
@@ -620,19 +635,12 @@ export function removeElement(
     reject("unknown-element", `Element ${elementId} not found`);
   }
 
-  // Renumber z-indices to maintain contiguous ordering
-  const sorted = [...remaining].sort((a, b) => a.zIndex - b.zIndex);
-  const renumbered = sorted.map((el, i) => ({
-    ...el,
-    zIndex: (i + 1) as typeof el.zIndex,
-  }));
-
   const now = utcNow();
 
   return {
     ...space,
     version: (space.version + 1) as AggregateVersion,
-    elements: renumbered,
+    elements: renumberElements(remaining),
     updatedAt: now,
   };
 }
@@ -762,8 +770,8 @@ export function dockResearch(
     reject("stale-version", `Expected version ${expectedVersion} but space is at ${space.version}`);
   }
   if (research !== null && "sourceContext" in research) {
-    if (research.sourceContext.threadKind === "chat") {
-      reject("invalid-source-context", "A Chat thread has no browsing context to dock.");
+    if (research.sourceContext.threadKind === THREAD_ROUTE.text) {
+      reject("invalid-source-context", "This thread has no browser to dock.");
     }
   } else if (research !== null) {
     validateLocalHost(research.project.hostId, localHostId);

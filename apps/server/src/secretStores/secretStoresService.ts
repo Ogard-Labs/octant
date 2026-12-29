@@ -198,7 +198,7 @@ export function createSecretStoresService(
         if (!journaled({ name: "secret-store.unlinked", store, windowId })) {
           return secretStoresRefusal(
             "journal-unavailable",
-            "The store was unlinked, but the change could not be recorded.",
+            "The password manager was unlinked, but the change could not be recorded.",
           );
         }
         return viewFromBroker();
@@ -268,8 +268,8 @@ export function createSecretStoresService(
           return secretStoresRefusal(
             "journal-unavailable",
             removed.status === "broker-unavailable"
-              ? "The change could not be recorded or undone. Remove this provider's secret store reference, then set it again."
-              : "The change could not be recorded and the earlier item could not be restored, so this provider's secret store reference was removed.",
+              ? "The change could not be recorded or undone. Remove this provider's password manager reference, then set it again."
+              : "The change could not be recorded and the earlier item could not be restored, so this provider's password manager reference was removed.",
           );
         }
         reprobe(windowId, instance);
@@ -452,8 +452,8 @@ export function createSecretStoresService(
           return secretStoresRefusal(
             "journal-unavailable",
             removed.status === "broker-unavailable"
-              ? "The change could not be recorded or undone. Remove the AWS command line's secret store reference, then set it again."
-              : "The change could not be recorded and the earlier items could not be restored, so the AWS command line's secret store reference was removed.",
+              ? "The change could not be recorded or undone. Remove the AWS command line's password manager reference, then set it again."
+              : "The change could not be recorded and the earlier items could not be restored, so the AWS command line's password manager reference was removed.",
           );
         }
         return { kind: "secret-stores-aws-cli-key", reference: pointer };

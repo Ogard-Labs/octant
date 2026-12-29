@@ -23,6 +23,7 @@ import {
 import { radii, space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { EmptyPlace } from "../ui/EmptyPlace";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
@@ -75,12 +76,9 @@ export function UsageHistory(props: {
   });
   if (host === undefined) {
     return (
-      <Text
-        style={[styles.alone, { color: colors.textSecondary }]}
-        testID="mobile-usage-history-no-computer"
-      >
-        {COPY.noComputer}
-      </Text>
+      <View testID="mobile-usage-history-no-computer">
+        <EmptyPlace icon="speedometer-outline" text={COPY.noComputer} />
+      </View>
     );
   }
   const state = usageHistoryReadState(reading);
@@ -167,13 +165,16 @@ function HistoryFigures(props: {
   const [chosenBasis, setChosenBasis] = useState<UsageHistoryCostBasis>("apiEstimateUsd");
   const basis = availableCostBasis(data.cost, chosenBasis);
   const empty = !busy && data.totals.requestCount === 0;
+  const complete =
+    data.coverage.length > 0 &&
+    data.coverage.every((source) => source.status === "ready" && !source.hasMore);
   return (
     <>
       {empty ? (
         <ListSection testID="mobile-usage-history-empty" title={COPY.overview}>
           <ListNote
             last
-            text={`${COPY.noUsage} ${data.coverage.length === 0 ? COPY.noUsageNoSource : COPY.noUsageLonger}`}
+            text={`${complete ? COPY.noUsage : COPY.noReports} ${data.coverage.length === 0 ? COPY.noUsageNoSource : COPY.noUsageLonger}`}
           />
         </ListSection>
       ) : (
@@ -240,8 +241,6 @@ function Overview(props: {
       : data.cost[basis]
     : undefined;
   const reported = stacks.filter((stack) => stack.reported);
-  const first = reported[0];
-  const last = reported[reported.length - 1];
   const rows = order.flatMap((key) => {
     const provider = data.providers.find((entry) => entry.key === key);
     if (provider === undefined) return [];
@@ -307,7 +306,11 @@ function Overview(props: {
           .join(", ")}`;
   return (
     <ListSection
-      footer={notes.join(" ")}
+      footer={
+        day === undefined || metric === "tokens"
+          ? notes.join(" ")
+          : `${COPY.chartWholePeriod} · ${notes.join(" ")}`
+      }
       testID="mobile-usage-history-overview"
       title={COPY.overview}
     >
@@ -337,6 +340,30 @@ function Overview(props: {
             />
           )}
         </View>
+        <View style={styles.key} testID="mobile-usage-history-key">
+          <Text
+            style={[styles.caption, { color: colors.textSecondary }]}
+            testID="mobile-usage-history-days"
+          >
+            {COPY.daysReported(reported.length, stacks.length)}
+          </Text>
+          {known
+            ? rows.map((row) => (
+                <View key={row.key} style={styles.keyItem}>
+                  <View style={[styles.keySwatch, { backgroundColor: series.get(row.key) }]} />
+                  <Text style={[styles.caption, { color: colors.textPrimary, flexShrink: 1 }]}>
+                    {row.name}
+                  </Text>
+                </View>
+              ))
+            : null}
+          {known && reported.length < stacks.length ? (
+            <View style={styles.keyItem}>
+              <View style={[styles.keyMissing, { backgroundColor: colors.textTertiary }]} />
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>{COPY.noReport}</Text>
+            </View>
+          ) : null}
+        </View>
         {metric === "cost" &&
         data.cost.apiEstimateUsd !== undefined &&
         data.cost.providerRecordedUsd !== undefined ? (
@@ -353,9 +380,16 @@ function Overview(props: {
           </View>
         ) : null}
         <View style={styles.chart}>
-          <Text style={[styles.chartTitle, { color: colors.textPrimary }]}>
-            {metric === "tokens" ? COPY.dailyTokens : COPY.dailyCost}
-          </Text>
+          <View style={styles.key}>
+            <Text style={[styles.chartTitle, { color: colors.textPrimary }]}>
+              {metric === "tokens" ? COPY.dailyTokens : COPY.dailyCost}
+            </Text>
+            {known ? (
+              <Text style={[styles.caption, { color: colors.textSecondary }]}>
+                {COPY.chartHint}
+              </Text>
+            ) : null}
+          </View>
           {known ? (
             <UsageHistoryChart
               colors={series}
@@ -368,19 +402,6 @@ function Overview(props: {
           ) : (
             <Text style={[styles.detail, styles.noChart, { color: colors.textSecondary }]}>
               {metric === "cost" ? COPY.noPricedActivity : COPY.noRecordedActivity}
-            </Text>
-          )}
-          {first === undefined || last === undefined ? null : (
-            <Text
-              style={[styles.caption, { color: colors.textSecondary }]}
-              testID="mobile-usage-history-days"
-            >
-              {COPY.daysReported(
-                reported.length,
-                formatUsageDay(first.day, spokenLocale()),
-                formatUsageDay(last.day, spokenLocale()),
-              )}
-              {known && reported.length < stacks.length ? `. ${COPY.daysMissing}` : ""}
             </Text>
           )}
         </View>
@@ -474,7 +495,10 @@ function Totals(props: { readonly data: LocalUsageHistoryResponse }) {
     },
   ].filter((row) => row.value !== undefined);
   return (
-    <ListSection testID="mobile-usage-history-totals" title={COPY.totals}>
+    <ListSection
+      testID="mobile-usage-history-totals"
+      title={`${COPY.totals} · ${COPY.chartWholePeriod}`}
+    >
       {rows.map((row, index) => (
         <ListRow
           detail={tShared(row.detail)}
@@ -537,7 +561,10 @@ function Breakdown(props: {
   const shown = all ? rows : rows.slice(0, FIRST_ROWS);
   const more = rows.length > FIRST_ROWS;
   return (
-    <ListSection testID="mobile-usage-history-breakdown" title={COPY.breakdown}>
+    <ListSection
+      testID="mobile-usage-history-breakdown"
+      title={`${COPY.breakdown} · ${COPY.chartWholePeriod}`}
+    >
       <View style={styles.sectionHead}>
         <SegmentedControl<"model" | "day">
           onSelect={(next) => {
@@ -620,14 +647,6 @@ function Coverage(props: { readonly data: LocalUsageHistoryResponse }) {
 }
 
 const styles = StyleSheet.create({
-  alone: {
-    ...typography.detail,
-    paddingHorizontal: space.xl,
-    paddingVertical: space.sm,
-    width: "100%",
-    maxWidth: 720,
-    alignSelf: "center",
-  },
   pills: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -671,6 +690,16 @@ const styles = StyleSheet.create({
   headline: typography.large,
   detail: typography.detail,
   caption: typography.caption,
+  key: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: space.sm,
+    rowGap: space.xs,
+  },
+  keyItem: { flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" },
+  keySwatch: { width: 8, height: 8, borderRadius: radii.xs },
+  keyMissing: { width: 12, height: 3, opacity: 0.55 },
   chart: { gap: space.sm },
   chartTitle: { ...typography.detail, fontWeight: "600" },
   noChart: { paddingVertical: space.lg, textAlign: "center" },

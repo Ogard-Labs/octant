@@ -1,6 +1,8 @@
 import { useContext, useState } from "react";
 import { Alert, StyleSheet } from "react-native";
-import { MenuView, type MenuAction } from "@expo/ui/community/menu";
+import { MenuView } from "@expo/ui/community/menu";
+import type { AndroidMenuItem } from "../ui/androidMenu";
+import { useAndroidMenu } from "../ui/useAndroidMenu";
 import { useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { MOBILE_COPY } from "../copy";
@@ -20,19 +22,20 @@ const PROMOTE_SCRATCH_ACTION = "promote-scratch";
 const MOVE_TO_FOLDER_ACTION = "move-to-folder";
 const DETAILS_ACTION = "details";
 
-function item(action: ThreadRowAction): MenuAction {
+function item(action: ThreadRowAction): AndroidMenuItem {
   return {
     id: action.id,
-    title: action.value === undefined ? action.label : `${action.label} · ${action.value}`,
+    icon: action.icon,
+    label: action.value === undefined ? action.label : `${action.label} · ${action.value}`,
   };
 }
 
 /** A choice opens a menu of its own; a refused action still says its name, and why once tapped. */
-function offered(offer: ThreadRowActionOffer): MenuAction {
+function offered(offer: ThreadRowActionOffer): AndroidMenuItem {
   if (offer.kind === "action") return item(offer.action);
   return offer.kind === "choice"
-    ? { id: offer.label, title: offer.label, subactions: offer.actions.map(item) }
-    : { id: offer.id, title: offer.label };
+    ? { id: offer.id, label: offer.label, icon: offer.icon, items: offer.actions.map(item) }
+    : { id: offer.id, label: offer.label, icon: offer.icon };
 }
 
 /** A thread row with its actions in a Material 3 dropdown menu on long press. */
@@ -62,43 +65,60 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
     },
   });
 
+  const actions = useAndroidMenu([
+    ...(props.onSelect === undefined
+      ? []
+      : [
+          {
+            id: "select",
+            label: MOBILE_COPY.selectThreads,
+            icon: "checkbox-outline",
+          } satisfies AndroidMenuItem,
+        ]),
+    ...(openBeside === undefined
+      ? []
+      : [
+          {
+            id: OPEN_BESIDE_ACTION,
+            label: MOBILE_COPY.openBeside,
+            icon: "albums-outline",
+          } satisfies AndroidMenuItem,
+        ]),
+    ...(props.details === undefined
+      ? []
+      : [
+          {
+            id: DETAILS_ACTION,
+            label: rowDetailsLabel(props.details.shown),
+            icon: "information-circle-outline",
+          } satisfies AndroidMenuItem,
+        ]),
+    ...direct.map(offered),
+    ...(props.onMoveToFolder === undefined
+      ? []
+      : [
+          {
+            id: MOVE_TO_FOLDER_ACTION,
+            label: MOBILE_COPY.moveToFolder,
+            icon: "folder-outline",
+          } satisfies AndroidMenuItem,
+        ]),
+    ...offers.slice(direct.length).map(offered),
+    ...(props.onPromoteScratch === undefined
+      ? []
+      : [
+          {
+            id: PROMOTE_SCRATCH_ACTION,
+            label: MOBILE_COPY.promoteScratchAction,
+            icon: "folder-open-outline",
+          } satisfies AndroidMenuItem,
+        ]),
+  ]);
+
   return (
     <>
       <MenuView
-        actions={[
-          ...(props.onSelect === undefined
-            ? []
-            : [{ id: "select", title: MOBILE_COPY.selectThreads } satisfies MenuAction]),
-          ...(openBeside === undefined
-            ? []
-            : [{ id: OPEN_BESIDE_ACTION, title: MOBILE_COPY.openBeside } satisfies MenuAction]),
-          ...(props.details === undefined
-            ? []
-            : [
-                {
-                  id: DETAILS_ACTION,
-                  title: rowDetailsLabel(props.details.shown),
-                } satisfies MenuAction,
-              ]),
-          ...direct.map(offered),
-          ...(props.onMoveToFolder === undefined
-            ? []
-            : [
-                {
-                  id: MOVE_TO_FOLDER_ACTION,
-                  title: MOBILE_COPY.moveToFolder,
-                } satisfies MenuAction,
-              ]),
-          ...offers.slice(direct.length).map(offered),
-          ...(props.onPromoteScratch === undefined
-            ? []
-            : [
-                {
-                  id: PROMOTE_SCRATCH_ACTION,
-                  title: MOBILE_COPY.promoteScratchAction,
-                } satisfies MenuAction,
-              ]),
-        ]}
+        actions={actions}
         colorScheme={scheme}
         onPressAction={({ nativeEvent }) => {
           if (nativeEvent.event === "select") {

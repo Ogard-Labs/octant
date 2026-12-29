@@ -56,7 +56,7 @@ describe("side task client: starting an agent", () => {
       kind: "side-task-refused",
       sideTaskId,
       reason: "outside-content",
-      message: "Let this thread start helper agents?",
+      message: "Let this thread start agents?",
     };
     const { client } = clientAnswering(409, refused);
     await expect(client.start(threadId, sideTaskId)).resolves.toEqual(refused);

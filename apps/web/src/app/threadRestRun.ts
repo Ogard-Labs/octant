@@ -1,8 +1,7 @@
-import { decodeUtcTimestamp, decodeWorkThreadId, type AggregateVersion } from "@octant/contracts";
-import { decodeChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { decodeUtcTimestamp, decodeThreadId, type AggregateVersion } from "@octant/contracts";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { couldNot } from "../shell/windowNotice";
 import type {
   ThreadRestBatchItem,
@@ -123,81 +122,81 @@ function senders(actions: ThreadRestShellActions) {
     change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
-    const id = decodeCodeThreadId(threadId);
+    const id = decodeThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":
         return version === undefined
-          ? actions.setCodeThreadPin(id, change.kind === "pin")
-          : actions.setCodeThreadPin(id, change.kind === "pin", version);
+          ? actions.setCheckoutThreadPin(id, change.kind === "pin")
+          : actions.setCheckoutThreadPin(id, change.kind === "pin", version);
       case "settle":
         return version === undefined
-          ? actions.completeCodeThread(id)
-          : actions.completeCodeThread(id, version);
+          ? actions.completeCheckoutThread(id)
+          : actions.completeCheckoutThread(id, version);
       case "restore-done":
         return version === undefined
-          ? actions.restoreCodeThreadDoneMark(id)
-          : actions.restoreCodeThreadDoneMark(id, version);
+          ? actions.restoreCheckoutThreadDoneMark(id)
+          : actions.restoreCheckoutThreadDoneMark(id, version);
       case "reopen":
         return version === undefined
-          ? actions.reopenCodeThread(id)
-          : actions.reopenCodeThread(id, {
+          ? actions.reopenCheckoutThread(id)
+          : actions.reopenCheckoutThread(id, {
               expectedVersion: version,
               ...(change.undoesSettle === true ? { undoesSettle: true } : {}),
             });
       case "snooze":
         return version === undefined
-          ? actions.snoozeCodeThread(id, change.until)
-          : actions.snoozeCodeThread(id, change.until, version);
+          ? actions.snoozeCheckoutThread(id, change.until)
+          : actions.snoozeCheckoutThread(id, change.until, version);
       case "snooze-checks": {
         const expectedVersion = version ?? change.expectedVersion;
         return expectedVersion === undefined
           ? { status: "refused", message: "Reopen Snooze to check the current request." }
-          : actions.snoozeCodeThread(id, change.target, expectedVersion);
+          : actions.snoozeCheckoutThread(id, change.target, expectedVersion);
       }
       case "wake":
         return version === undefined
-          ? actions.wakeCodeThread(id)
-          : actions.wakeCodeThread(id, version);
+          ? actions.wakeCheckoutThread(id)
+          : actions.wakeCheckoutThread(id, version);
       case "archive":
-        return actions.archiveCodeThread(id);
+        return actions.archiveCheckoutThread(id);
       case "restore":
-        return actions.restoreCodeThread(id);
+        return actions.restoreCheckoutThread(id);
     }
   };
-  const sendChat = async (
+  const sendFolderlessTurn = async (
     threadId: string,
     change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
-    const id = decodeChatThreadId(threadId);
+    const id = decodeThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":
         return version === undefined
-          ? actions.setChatThreadPin(id, change.kind === "pin")
-          : actions.setChatThreadPin(id, change.kind === "pin", version);
+          ? actions.setFolderlessThreadPin(id, change.kind === "pin")
+          : actions.setFolderlessThreadPin(id, change.kind === "pin", version);
       case "settle":
         return version === undefined
-          ? actions.completeChatThread(id)
-          : actions.completeChatThread(id, version);
+          ? actions.completeFolderlessThread(id)
+          : actions.completeFolderlessThread(id, version);
       case "reopen":
         return version === undefined
-          ? actions.reopenChatThread(id)
-          : actions.reopenChatThread(id, {
+          ? actions.reopenFolderlessThread(id)
+          : actions.reopenFolderlessThread(id, {
               expectedVersion: version,
               ...(change.undoesSettle === true ? { undoesSettle: true } : {}),
             });
       case "snooze-checks":
-        return { status: "refused", message: "Only a linked code thread can wait for checks." };
+        return { status: "refused", message: "Link a thread to wait for checks." };
       case "snooze":
-        return actions.snoozeChatThread(id, change.until);
+        return actions.snoozeFolderlessThread(id, change.until);
       case "wake":
-        return actions.wakeChatThread(id);
+        return actions.wakeFolderlessThread(id);
       case "archive":
-        return actions.archiveChatThread(id);
+        return actions.archiveFolderlessThread(id);
       case "restore":
-        return actions.restoreChatThread(id);
+        return actions.restoreFolderlessThread(id);
       case "restore-done":
         return { status: "refused", message: "Text conversations can’t be marked Done." };
     }
@@ -210,26 +209,26 @@ function senders(actions: ThreadRestShellActions) {
     change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
-    const workThreadId = decodeWorkThreadId(threadId);
+    const folderThreadId = decodeThreadId(threadId);
     switch (change.kind) {
       case "pin":
       case "unpin":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "pin-work-thread",
-          threadId: workThreadId,
+          kind: THREAD_COMMAND.folder.pin,
+          threadId: folderThreadId,
           expectedVersion: version ?? expectedVersion,
           pinned: change.kind === "pin",
         }));
       case "settle":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "complete-work-thread",
-          threadId: workThreadId,
+          kind: THREAD_COMMAND.folder.complete,
+          threadId: folderThreadId,
           expectedVersion: version ?? expectedVersion,
         }));
       case "reopen":
         return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
-          kind: "reopen-work-thread",
-          threadId: workThreadId,
+          kind: THREAD_COMMAND.folder.reopen,
+          threadId: folderThreadId,
           expectedVersion: version ?? expectedVersion,
           ...(change.undoesSettle === true && reopenMayMarkSettleUndo(thread)
             ? { undoesSettle: true as const }
@@ -238,40 +237,44 @@ function senders(actions: ThreadRestShellActions) {
       // Undo restores a legacy Work mark using the host's original title check.
       case "restore-done":
         return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
-          kind: "confirm-work-thread-completion",
-          threadId: workThreadId,
+          kind: THREAD_COMMAND.folder.confirmCompletion,
+          threadId: folderThreadId,
           expectedVersion: version ?? expectedVersion,
           deliveryTarget: thread.title,
         }));
       case "snooze-checks":
-        return { status: "refused", message: "Only a linked code thread can wait for checks." };
+        return { status: "refused", message: "Link a thread to wait for checks." };
       case "snooze":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "snooze-work-thread",
-          threadId: workThreadId,
+          kind: THREAD_COMMAND.folder.snooze,
+          threadId: folderThreadId,
           expectedVersion,
           until: decodeUtcTimestamp(change.until),
         }));
       case "wake":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "wake-work-thread",
-          threadId: workThreadId,
+          kind: THREAD_COMMAND.folder.wake,
+          threadId: folderThreadId,
           expectedVersion,
         }));
       case "archive":
       case "restore":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
-          kind: "change-work-thread-lifecycle",
-          threadId: workThreadId,
+          kind: THREAD_COMMAND.folder.changeLifecycle,
+          threadId: folderThreadId,
           expectedVersion,
           lifecycle: change.kind === "archive" ? "archived" : "active",
         }));
     }
   };
   const send: Record<
-    OctantMode,
+    ThreadRoute,
     (threadId: string, change: RestStep, version?: AggregateVersion) => Promise<RestOutcome>
-  > = { code: sendCode, chat: sendChat, work: sendWork };
+  > = {
+    [THREAD_ROUTE.checkout]: sendCode,
+    [THREAD_ROUTE.text]: sendFolderlessTurn,
+    [THREAD_ROUTE.folder]: sendWork,
+  };
   return send;
 }
 
@@ -312,7 +315,7 @@ async function undoChange(
         change.kind === "unpin" ||
         change.kind === "settle" ||
         change.kind === "reopen" ||
-        (mode === "code" &&
+        (mode === THREAD_ROUTE.checkout &&
           (change.kind === "snooze" || change.kind === "wake" || change.kind === "snooze-checks")))
     ) {
       return {
@@ -341,7 +344,7 @@ async function undoChange(
  */
 export function runThreadRestChange(input: {
   readonly actions: ThreadRestShellActions;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly change: ThreadRestChange;
   readonly sequence: number;

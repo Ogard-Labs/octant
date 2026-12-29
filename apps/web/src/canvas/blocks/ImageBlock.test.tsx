@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
@@ -41,6 +41,28 @@ describe("an image block that draws a generated image", () => {
     expect(picture).toHaveAttribute("src", `data:image/png;base64,${PIXEL}`);
     expect(screen.getByText("Cover art")).toBeInTheDocument();
     expect(resolve).toHaveBeenCalledWith("cover");
+  });
+
+  it("draws the picture once it has come from the person's other computer", async () => {
+    vi.useFakeTimers();
+    try {
+      const resolve = vi
+        .fn<DesignAssetRuntime["resolve"]>()
+        .mockResolvedValueOnce([
+          { assetId: "image" as never, status: "unavailable", reason: "missing", onItsWay: true },
+        ])
+        .mockResolvedValue([
+          { assetId: "image" as never, status: "resolved", mediaType: "image/png", data: PIXEL },
+        ]);
+      drawWith({ resolve });
+      await act(async () => {});
+      expect(screen.getByText("Image not here yet")).toBeInTheDocument();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+      const picture = screen.getByRole("img", { name: "A lighthouse at dusk" });
+      expect(picture).toHaveAttribute("src", `data:image/png;base64,${PIXEL}`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says the image is unavailable when its job is gone or no host can be asked", async () => {

@@ -1,10 +1,14 @@
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_AGENT_GRANT_LIMITS,
+  THREAD_RESPONSE_MESSAGES,
   type AgentGrant,
   type AgentGrantScope,
 } from "@octant/contracts";
 import type { AuthenticatedProductDispatchHandoff } from "../authenticatedProductRoutes";
+import { readAgentThread } from "../threadReadAuthority";
 import {
   AGENT_ACCESS_ORIGIN,
   agentToolPolicy,
@@ -12,7 +16,7 @@ import {
   guardAgentRequest,
   type AgentSessionDependencies,
   type AgentThreadAccess,
-  chatTurnProviders,
+  folderlessTurnProviders,
 } from "./agentAccessSession";
 
 const grantId = "10000000-0000-4000-8000-000000000001";
@@ -47,12 +51,12 @@ function grant(overrides: Partial<AgentGrantScope> = {}): AgentGrant {
 }
 
 const autoThread = "30000000-0000-4000-8000-000000000004";
-const chatThread = "30000000-0000-4000-8000-000000000005";
+const folderlessThread = "30000000-0000-4000-8000-000000000005";
 const turnKey = "60000000-0000-4000-8000-000000000001";
 const otherModelThread = "30000000-0000-4000-8000-000000000006";
-const workThread = "30000000-0000-4000-8000-000000000007";
+const folderThread = "30000000-0000-4000-8000-000000000007";
 const antigravityThread = "30000000-0000-4000-8000-000000000008";
-const ownChatThread = "30000000-0000-4000-8000-000000000009";
+const ownFolderlessThread = "30000000-0000-4000-8000-000000000009";
 const ANTIGRAVITY_OUTSIDE_AGENT_REFUSAL =
   "Google doesn't support another agent driving Google Antigravity on a personal Google sign-in. Continue this thread yourself in Octant, or switch this provider to a Gemini API key or Agent Platform in Settings.";
 
@@ -65,7 +69,7 @@ function deps() {
     threadOwner: (threadId: string) =>
       threadId === ownThread || threadId === autoThread
         ? { threadId, grantId, mode: "code" as const, startedAt: "2026-11-11T10:00:00.000Z" }
-        : threadId === ownChatThread
+        : threadId === ownFolderlessThread
           ? { threadId, grantId, mode: "chat" as const, startedAt: "2026-11-11T10:00:00.000Z" }
           : undefined,
     recordThreadStarted: (input) => {
@@ -90,9 +94,9 @@ function deps() {
     threadId === projectThread ||
     threadId === ownThread ||
     threadId === autoThread ||
-    threadId === chatThread ||
-    threadId === ownChatThread ||
-    threadId === workThread ||
+    threadId === folderlessThread ||
+    threadId === ownFolderlessThread ||
+    threadId === folderThread ||
     threadId === otherModelThread ||
     threadId === antigravityThread
       ? { projectId: granted }
@@ -100,7 +104,7 @@ function deps() {
         ? { projectId: other }
         : undefined;
   // The agent's own thread at Ask first, another it made at Auto, the
-  // person's Chat thread in the granted Project, and a thread on another model.
+  // person's text thread in the granted Project, and a thread on another model.
   const askFirst = {
     kind: "code" as const,
     modelId: "fake-model",
@@ -113,11 +117,11 @@ function deps() {
       ? askFirst
       : threadId === autoThread
         ? { ...askFirst, autoApprove: true }
-        : threadId === chatThread || threadId === ownChatThread
+        : threadId === folderlessThread || threadId === ownFolderlessThread
           ? { kind: "chat", modelId: "fake-model" }
           : threadId === otherModelThread
             ? { ...askFirst, modelId: "other-model" }
-            : threadId === workThread
+            : threadId === folderThread
               ? {
                   kind: "work",
                   modelId: "fake-model",
@@ -159,50 +163,53 @@ describe("the agent grant guard", () => {
     ).toBe("refused");
   });
 
-  it("starts a Code thread only in a granted Project and only at or below the grant's level", () => {
-    const create = (thread: Record<string, unknown>) =>
-      guard({
-        path: "/api/code/commands",
-        method: "POST",
-        body: { kind: "create-code-thread", thread },
-      });
-    const base = {
-      id: "t",
-      projectId: granted,
-      modelId: "m",
-      permissionPersistence: "current-session",
-    };
-    expect(create({ ...base, executionPolicy: "approval-gated" })).toBe("allowed");
-    expect(create({ ...base, executionPolicy: "plan" })).toBe("allowed");
-    expect(create({ ...base, executionPolicy: "full-access" })).toBe("refused");
-    expect(create({ ...base, executionPolicy: "approval-gated", autoApprove: true })).toBe(
-      "refused",
-    );
-    expect(create({ ...base, executionPolicy: "auto-accept-edits" })).toBe("refused");
-    expect(
-      create({
-        ...base,
-        executionPolicy: "approval-gated",
-        permissionPersistence: "project-default",
-      }),
-    ).toBe("refused");
-    expect(create({ ...base, projectId: other, executionPolicy: "approval-gated" })).toBe(
-      "refused",
-    );
-    expect(
-      guard(
-        {
+  it.each([THREAD_COMMAND.checkout.create, WIRE_THREAD_COMMAND.checkout.create])(
+    "starts a checkout thread with %s only in a granted Project and only at or below the grant's level",
+    (kind) => {
+      const create = (thread: Record<string, unknown>) =>
+        guard({
           path: "/api/code/commands",
           method: "POST",
-          body: {
-            kind: "create-code-thread",
-            thread: { ...base, executionPolicy: "approval-gated", autoApprove: true },
+          body: { kind, thread },
+        });
+      const base = {
+        id: "t",
+        projectId: granted,
+        modelId: "m",
+        permissionPersistence: "current-session",
+      };
+      expect(create({ ...base, executionPolicy: "approval-gated" })).toBe("allowed");
+      expect(create({ ...base, executionPolicy: "plan" })).toBe("allowed");
+      expect(create({ ...base, executionPolicy: "full-access" })).toBe("refused");
+      expect(create({ ...base, executionPolicy: "approval-gated", autoApprove: true })).toBe(
+        "refused",
+      );
+      expect(create({ ...base, executionPolicy: "auto-accept-edits" })).toBe("refused");
+      expect(
+        create({
+          ...base,
+          executionPolicy: "approval-gated",
+          permissionPersistence: "project-default",
+        }),
+      ).toBe("refused");
+      expect(create({ ...base, projectId: other, executionPolicy: "approval-gated" })).toBe(
+        "refused",
+      );
+      expect(
+        guard(
+          {
+            path: "/api/code/commands",
+            method: "POST",
+            body: {
+              kind,
+              thread: { ...base, executionPolicy: "approval-gated", autoApprove: true },
+            },
           },
-        },
-        { highestLevel: "auto" },
-      ),
-    ).toBe("allowed");
-  });
+          { highestLevel: "auto" },
+        ),
+      ).toBe("allowed");
+    },
+  );
 
   it("runs at Full access only when the person chose Full access for the grant, and never remembers it on a Project", () => {
     const thread = {
@@ -217,7 +224,7 @@ describe("the agent grant guard", () => {
         {
           path: "/api/code/commands",
           method: "POST",
-          body: { kind: "create-code-thread", thread: { ...thread, ...overrides } },
+          body: { kind: THREAD_COMMAND.checkout.create, thread: { ...thread, ...overrides } },
         },
         scope,
       );
@@ -226,7 +233,11 @@ describe("the agent grant guard", () => {
         {
           path: "/api/work/threads/commands",
           method: "POST",
-          body: { kind: "change-work-thread-access", threadId: ownThread, access: "full-access" },
+          body: {
+            kind: THREAD_COMMAND.folder.changeAccess,
+            threadId: ownThread,
+            access: "full-access",
+          },
         },
         scope,
       );
@@ -274,10 +285,10 @@ describe("the agent grant guard", () => {
     expect(read(projectThread)).toBe("refused");
     expect(read(projectThread, "project")).toBe("allowed");
     expect(read(strangerThread, "project")).toBe("refused");
-    // One Work thread by id, so an archived one can be restored; the archive
+    // One folder thread by id, so an archived one can be restored; the archive
     // list itself stays out of reach.
     const workRead = (path: string) => guard({ path, method: "GET" }, { threads: "project" });
-    expect(workRead(`/api/work/threads/${workThread}`)).toBe("allowed");
+    expect(workRead(`/api/work/threads/${folderThread}`)).toBe("allowed");
     expect(workRead(`/api/work/threads/${strangerThread}`)).toBe("refused");
     expect(workRead("/api/work/threads/archived")).toBe("refused");
     expect(
@@ -294,7 +305,7 @@ describe("the agent grant guard", () => {
       path: "/api/work/threads/commands",
       method: "POST" as const,
       body: {
-        kind: "create-work-thread",
+        kind: THREAD_COMMAND.folder.create,
         projectId: granted,
         modelId: "fake-model",
         access: "full-access",
@@ -317,16 +328,16 @@ describe("the agent grant guard", () => {
     const starts = [
       {
         path: "/api/chat/commands",
-        body: { kind: "create-chat-thread", projectId: granted },
+        body: { kind: THREAD_COMMAND.text.create, projectId: granted },
       },
       {
         path: "/api/work/threads/commands",
-        body: { kind: "create-work-thread", projectId: granted, modelId: "fake-model" },
+        body: { kind: THREAD_COMMAND.folder.create, projectId: granted, modelId: "fake-model" },
       },
       {
         path: "/api/code/commands",
         body: {
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: {
             id: "t",
             projectId: granted,
@@ -352,9 +363,9 @@ describe("the agent grant guard", () => {
       });
     }
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "set-chat-thread-helper-model", ownChatThread],
-      ["/api/work/threads/commands", "set-work-thread-helper-model", workThread],
-      ["/api/code/commands", "set-code-thread-helper-model", ownThread],
+      ["/api/chat/commands", THREAD_COMMAND.text.setHelperModel, ownFolderlessThread],
+      ["/api/work/threads/commands", THREAD_COMMAND.folder.setHelperModel, folderThread],
+      ["/api/code/commands", THREAD_COMMAND.checkout.setHelperModel, ownThread],
     ] as const) {
       for (const helperModel of [{ kind: "thread-model" }, undefined])
         expect(
@@ -369,7 +380,11 @@ describe("the agent grant guard", () => {
 
   it("refuses a mode, a tool, a model, or a route the grant does not name", () => {
     expect(
-      guard({ path: "/api/chat/commands", method: "POST", body: { kind: "create-chat-thread" } }),
+      guard({
+        path: "/api/chat/commands",
+        method: "POST",
+        body: { kind: THREAD_COMMAND.text.create },
+      }),
     ).toBe("refused");
     expect(
       guard({
@@ -383,7 +398,7 @@ describe("the agent grant guard", () => {
         {
           path: "/api/work/threads/commands",
           method: "POST",
-          body: { kind: "create-work-thread", projectId: granted, modelId: "other-model" },
+          body: { kind: THREAD_COMMAND.folder.create, projectId: granted, modelId: "other-model" },
         },
         { models: ["fake-model"] },
       ),
@@ -412,16 +427,21 @@ describe("managing a thread's lifecycle and model", () => {
       {
         path: "/api/code/commands",
         method: "POST",
-        body: { kind: "change-code-thread-lifecycle", threadId, expectedVersion: 1, lifecycle },
+        body: {
+          kind: THREAD_COMMAND.checkout.changeLifecycle,
+          threadId,
+          expectedVersion: 1,
+          lifecycle,
+        },
       },
       { tools: ["start_work", "archive_thread"], ...overrides },
     );
 
   it("keeps direct pins outside an agent grant, even with permission to archive", () => {
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "pin-chat-thread", chatThread],
-      ["/api/work/threads/commands", "pin-work-thread", workThread],
-      ["/api/code/commands", "pin-code-thread", ownThread],
+      ["/api/chat/commands", THREAD_COMMAND.text.pin, folderlessThread],
+      ["/api/work/threads/commands", THREAD_COMMAND.folder.pin, folderThread],
+      ["/api/code/commands", THREAD_COMMAND.checkout.pin, ownThread],
     ] as const) {
       expect(
         guard(
@@ -457,8 +477,8 @@ describe("managing a thread's lifecycle and model", () => {
           path: "/api/chat/commands",
           method: "POST",
           body: {
-            kind: "change-chat-thread-lifecycle",
-            threadId: chatThread,
+            kind: THREAD_COMMAND.text.changeLifecycle,
+            threadId: folderlessThread,
             expectedVersion: 1,
             lifecycle: "archived",
           },
@@ -472,8 +492,8 @@ describe("managing a thread's lifecycle and model", () => {
           path: "/api/work/threads/commands",
           method: "POST",
           body: {
-            kind: "change-work-thread-lifecycle",
-            threadId: workThread,
+            kind: THREAD_COMMAND.folder.changeLifecycle,
+            threadId: folderThread,
             expectedVersion: 1,
             lifecycle: "archived",
           },
@@ -493,7 +513,7 @@ describe("managing a thread's lifecycle and model", () => {
         path: "/api/code/commands",
         method: "POST",
         body: {
-          kind: "change-code-thread-provider",
+          kind: THREAD_COMMAND.checkout.changeProvider,
           threadId,
           expectedVersion: 1,
           providerInstanceId: "30000000-0000-4000-8000-0000000000aa",
@@ -511,8 +531,8 @@ describe("managing a thread's lifecycle and model", () => {
     expect(setModel("fake-model", {}, strangerThread)).toBe("refused");
     expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
     for (const [path, kind, threadId] of [
-      ["/api/chat/commands", "change-chat-provider", chatThread],
-      ["/api/work/threads/commands", "change-work-thread-provider", workThread],
+      ["/api/chat/commands", THREAD_COMMAND.text.changeProvider, folderlessThread],
+      ["/api/work/threads/commands", THREAD_COMMAND.folder.changeProvider, folderThread],
     ] as const) {
       const request = {
         path,
@@ -532,7 +552,7 @@ describe("managing a thread's lifecycle and model", () => {
     }
   });
 
-  const chooseChatModel = (
+  const chooseFolderlessModel = (
     threadId: string,
     expectedVersion: number,
     overrides: Partial<AgentGrantScope> = {},
@@ -542,7 +562,7 @@ describe("managing a thread's lifecycle and model", () => {
         path: "/api/chat/commands",
         method: "POST",
         body: {
-          kind: "change-chat-provider",
+          kind: THREAD_COMMAND.text.changeProvider,
           threadId,
           expectedVersion,
           providerInstanceId: "30000000-0000-4000-8000-0000000000aa",
@@ -553,17 +573,23 @@ describe("managing a thread's lifecycle and model", () => {
     );
 
   it("start_work in Chat with a model works for a grant without set_thread_model", () => {
-    expect(chooseChatModel(ownChatThread, 1)).toBe("allowed");
-    expect(chooseChatModel(ownChatThread, 1, { models: ["fake-model"] })).toBe("allowed");
-    expect(chooseChatModel(ownChatThread, 1, { models: ["other-model"] })).toBe("refused");
+    expect(chooseFolderlessModel(ownFolderlessThread, 1)).toBe("allowed");
+    expect(chooseFolderlessModel(ownFolderlessThread, 1, { models: ["fake-model"] })).toBe(
+      "allowed",
+    );
+    expect(chooseFolderlessModel(ownFolderlessThread, 1, { models: ["other-model"] })).toBe(
+      "refused",
+    );
   });
 
   it("changing an existing thread's model still needs set_thread_model", () => {
     // Anything after creation, a turn included, moves the thread past its first version.
-    expect(chooseChatModel(ownChatThread, 2)).toBe("refused");
-    expect(chooseChatModel(chatThread, 1, { threads: "project" })).toBe("refused");
+    expect(chooseFolderlessModel(ownFolderlessThread, 2)).toBe("refused");
+    expect(chooseFolderlessModel(folderlessThread, 1, { threads: "project" })).toBe("refused");
     expect(setModel("fake-model", { tools: ["start_work"] })).toBe("refused");
-    expect(chooseChatModel(ownChatThread, 2, { tools: ["set_thread_model"] })).toBe("allowed");
+    expect(chooseFolderlessModel(ownFolderlessThread, 2, { tools: ["set_thread_model"] })).toBe(
+      "allowed",
+    );
   });
 });
 
@@ -600,7 +626,7 @@ describe("an agent session", () => {
       path: "/api/code/commands",
       method: "POST",
       body: {
-        kind: "create-code-thread",
+        kind: THREAD_COMMAND.checkout.create,
         thread: {
           id: "50000000-0000-4000-8000-000000000001",
           projectId: granted,
@@ -728,7 +754,111 @@ describe("prompts an outside agent sends", () => {
       body: { kind: "start-provider-turn", operationId: turnKey, threadId: ownThread },
     });
     expect(answer.status).toBe(503);
+    expect(answer.body).toMatchObject({
+      category: "unavailable",
+      refusalCode: "outside-content-mark-failed",
+      preDispatchRefusal: true,
+    });
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("returns the same deterministic pre-dispatch refusal when initial outside-content marking fails on thread creation", async () => {
+    const { service, threadProject, threadAccess, recorded } = deps();
+    const createdId = "30000000-0000-4000-8000-000000000077";
+    const session = createAgentSession({
+      grant: grant({ modes: ["chat", "code"] }),
+      signal: new AbortController().signal,
+      deps: {
+        service,
+        threadProject,
+        threadAccess,
+        hostId: () => "40000000-0000-4000-8000-000000000001",
+        markOutsideContent: () => {
+          throw new Error("store unavailable");
+        },
+        dispatch: async () => Response.json({ kind: "thread-created", thread: { id: createdId } }),
+      },
+    });
+    const answer = await session.send({
+      path: "/api/chat/commands",
+      method: "POST",
+      body: { kind: THREAD_COMMAND.text.create, threadId: createdId, title: "Test" },
+    });
+    expect(recorded).toEqual([{ grantId, threadId: createdId, mode: "chat" }]);
+    expect(answer.status).toBe(503);
+    expect(answer.body).toMatchObject({
+      category: "unavailable",
+      refusalCode: "outside-content-mark-failed",
+      preDispatchRefusal: true,
+    });
+  });
+
+  it("returns an uncertain 503 instead of a synthetic 404 when product dispatch throws", async () => {
+    const { service, threadProject, threadAccess } = deps();
+    const session = createAgentSession({
+      grant: grant(),
+      signal: new AbortController().signal,
+      deps: {
+        service,
+        threadProject,
+        threadAccess,
+        hostId: () => "40000000-0000-4000-8000-000000000001",
+        markOutsideContent: () => undefined,
+        dispatch: async () => {
+          throw new Error("transport exploded mid-dispatch");
+        },
+      },
+    });
+    const answer = await session.send({
+      path: "/api/code/commands",
+      method: "POST",
+      body: { kind: "start-provider-turn", operationId: turnKey, threadId: ownThread },
+    });
+    expect(answer.status).toBe(503);
+    expect(answer.body).toMatchObject({
+      category: "unconfirmed",
+      uncertainDispatch: true,
+    });
+  });
+
+  it("fails closed on receipt replay when thread lookup returns undefined (deleted or unreadable thread)", () => {
+    const { service, threadProject, threadAccess } = deps();
+    const policy = agentToolPolicy(
+      grant({ tools: ["start_work", "send_message", "read_thread"] }),
+      {
+        service,
+        threadProject,
+        threadAccess,
+      },
+    );
+    const missingThreadId = "30000000-0000-4000-8000-0000000000ff";
+    expect(
+      policy.recheckReceiptAccess?.({
+        toolName: "start_work",
+        mode: "code",
+        projectId: granted as never,
+        threadId: missingThreadId,
+        outcome: "unconfirmed",
+      }),
+    ).toBe("forbidden");
+    expect(
+      policy.recheckReceiptAccess?.({
+        toolName: "send_message",
+        mode: "code",
+        projectId: granted as never,
+        threadId: missingThreadId,
+        outcome: "accepted",
+      }),
+    ).toBe("forbidden");
+    expect(
+      policy.recheckReceiptAccess?.({
+        toolName: "start_work",
+        mode: "code",
+        projectId: granted as never,
+        threadId: ownThread,
+        outcome: "unconfirmed",
+      }),
+    ).toBe("allowed");
   });
 });
 
@@ -749,6 +879,464 @@ describe("the running-turn limit", () => {
     if (second.kind === "admitted") second.release();
     expect((await policy.beforeTurn(session)).kind).toBe("admitted");
   });
+
+  it("scans all owned and non-owned threads past twenty, forgets inactive non-owned threads, treats 404 as inactive, and fails closed on 503 or thrown reads", async () => {
+    const { service, threadProject, threadAccess } = deps();
+    const now = "2026-11-11T10:00:00.000Z";
+    const mkChatView = (id: string, outcome: "streaming" | "completed") => {
+      const digest = "a".repeat(64);
+      const turnId = "70000000-0000-4000-8000-000000000001";
+      const contentId = "70000000-0000-4000-8000-000000000003";
+      const providerInstanceId = "86000000-0000-4000-8000-000000000003";
+      return {
+        thread: {
+          id,
+          title: "T",
+          lifecycle: "active",
+          providerInstanceId,
+          modelId: "fake-model",
+          researchEnabled: false,
+          researchRouting: "automatic",
+          personalityInstructions: "Be concise.",
+          version: 2,
+          createdAt: now,
+          updatedAt: now,
+        },
+        turns: [
+          {
+            id: turnId,
+            threadId: id,
+            sequence: 1,
+            submissionId: "70000000-0000-4000-8000-000000000002",
+            userMessageRef: {
+              contentId,
+              byteLength: 2,
+              digest,
+            },
+            attachmentIds: [],
+            createdAt: now,
+            attempts: [
+              {
+                id: "70000000-0000-4000-8000-000000000004",
+                turnId,
+                threadId: id,
+                providerInstanceId,
+                providerSessionId: "70000000-0000-4000-8000-000000000005",
+                modelId: "fake-model",
+                contextManifestId: "70000000-0000-4000-8000-000000000006",
+                outcome,
+                responseRefs: [],
+                citationIds: [],
+                createdAt: now,
+                updatedAt: now,
+              },
+            ],
+          },
+        ],
+        lastSequence: 2,
+        contents: [
+          {
+            contentId,
+            role: "user",
+            body: "hi",
+            byteLength: 2,
+            digest,
+          },
+        ],
+        attachments: [],
+        citations: [],
+        workItems: [],
+        workListVersion: 0,
+        followUpVersion: 0,
+      };
+    };
+
+    const owned21 = Array.from({ length: 21 }, (_, idx) => ({
+      threadId: `31000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+      grantId,
+      mode: "chat" as const,
+      startedAt: now,
+    }));
+    // Newest first, so the oldest (index 0) is at position 20 (past the old 20-thread cap).
+    const newestFirst = [...owned21].reverse();
+    const oldestId = owned21[0]?.threadId ?? "";
+    const forgotten: string[] = [];
+    let takeTurnCalls = 0;
+    const scanService: AgentSessionDependencies["service"] = {
+      ...service,
+      threadsOf: () => newestFirst,
+      turnThreadsOf: () => [{ threadId: folderlessThread, mode: "chat" }],
+      forgetTurnThread: (_gid, tid) => {
+        forgotten.push(tid);
+      },
+      takeTurn: () => {
+        takeTurnCalls += 1;
+        return true;
+      },
+    };
+    const policy = agentToolPolicy(
+      grant({
+        modes: ["chat", "code"],
+        limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 1 },
+      }),
+      { service: scanService, threadProject, threadAccess },
+    );
+
+    // 1. Oldest of 21 threads is running -> admission refuses with rate-limited.
+    const runningSession = {
+      kind: "opened" as const,
+      windowId: scopeId,
+      workspace: "none" as const,
+      send: async (req: { readonly path: string }) => {
+        const id = req.path.split("/").at(-1) ?? "";
+        return {
+          status: 200,
+          body: mkChatView(id, id === oldestId ? "streaming" : "completed"),
+        };
+      },
+      close: async () => undefined,
+    };
+    const blockedUnkeyed = await policy.beforeTurn(runningSession);
+    expect(blockedUnkeyed).toMatchObject({ kind: "refused", category: "rate-limited" });
+    expect(takeTurnCalls).toBe(0);
+
+    // 2. Deleted thread (404) + idle non-owned thread -> admitted, and idle non-owned thread forgotten.
+    const idleAnd404Session = {
+      ...runningSession,
+      send: async (req: { readonly path: string }) => {
+        const id = req.path.split("/").at(-1) ?? "";
+        if (id === oldestId) return { status: 404, body: { message: "Not found" } };
+        return { status: 200, body: mkChatView(id, "completed") };
+      },
+    };
+    const admitted = await policy.beforeTurn(idleAnd404Session);
+    expect(admitted.kind).toBe("admitted");
+    if (admitted.kind === "admitted") admitted.release();
+    expect(forgotten).toEqual([folderlessThread]);
+    expect(takeTurnCalls).toBe(1);
+
+    // 3. HTTP 503 on thread status read -> fails closed with unavailable on beforeTurn, admitMutationClaim, and liveRunningThreadIds.
+    const failing503Session = {
+      ...runningSession,
+      send: async () => ({ status: 503, body: { message: "Unavailable" } }),
+    };
+    expect(await policy.beforeTurn(failing503Session)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(takeTurnCalls).toBe(1);
+    const claimSpy = vi.fn(async () => {
+      throw new Error("runClaim must not run when thread status reads fail");
+    });
+    expect(await policy.admitMutationClaim?.(failing503Session, claimSpy)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+      refusalCode: "thread-unavailable",
+    });
+    expect(claimSpy).not.toHaveBeenCalled();
+    expect(await policy.liveRunningThreadIds?.(failing503Session)).toMatchObject({
+      kind: "unavailable",
+    });
+
+    // 4. Thrown transport error during read -> also fails closed with unavailable without leaking hold.
+    const throwingSession = {
+      ...runningSession,
+      send: async () => {
+        throw new Error("socket closed");
+      },
+    };
+    expect(await policy.beforeTurn(throwingSession)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(await policy.admitMutationClaim?.(throwingSession, claimSpy)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+      refusalCode: "thread-unavailable",
+    });
+    // Subsequent healthy read succeeds cleanly (zero leaked hold).
+    const afterFailure = await policy.beforeTurn(idleAnd404Session);
+    expect(afterFailure.kind).toBe("admitted");
+    if (afterFailure.kind === "admitted") afterFailure.release();
+  });
+
+  it("keeps counting a running tracked thread after grant narrowing (project -> own) and preserves it for revoke-and-stop", async () => {
+    const trackedId = "30000000-0000-4000-8000-000000000077";
+    const forgotten: string[] = [];
+    let takeTurnCalls = 0;
+    let threadRunning = true;
+    const narrowedGrant = grant({
+      modes: ["chat"],
+      threads: "own",
+      limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 1 },
+    });
+    const service: AgentSessionDependencies["service"] = {
+      ...deps().service,
+      threadOwner: () => undefined,
+      threadsOf: () => [],
+      turnThreadsOf: () =>
+        forgotten.includes(trackedId) ? [] : [{ threadId: trackedId, mode: "chat" }],
+      forgetTurnThread: (_gid, tid) => {
+        forgotten.push(tid);
+      },
+      takeTurn: () => {
+        takeTurnCalls += 1;
+        return true;
+      },
+    };
+    const threadProject = (tid: string) => (tid === trackedId ? {} : undefined);
+    const threadAccess = (tid: string): AgentThreadAccess | undefined =>
+      tid === trackedId ? { kind: "chat", modelId: "fake-model" } : undefined;
+    const dispatch: AgentSessionDependencies["dispatch"] = async ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname === `/api/chat/threads/${trackedId}`) {
+        const now = "2026-11-11T09:00:00.000Z";
+        const digest = "a".repeat(64);
+        const turnId = "70000000-0000-4000-8000-000000000077";
+        const contentId = "70000000-0000-4000-8000-000000000078";
+        const providerInstanceId = "86000000-0000-4000-8000-000000000003";
+        return Response.json({
+          thread: {
+            id: trackedId,
+            title: "Narrowed running thread",
+            lifecycle: "active",
+            providerInstanceId,
+            modelId: "fake-model",
+            researchEnabled: false,
+            researchRouting: "automatic",
+            personalityInstructions: "Be concise.",
+            version: 2,
+            createdAt: now,
+            updatedAt: now,
+          },
+          turns: [
+            {
+              id: turnId,
+              threadId: trackedId,
+              sequence: 1,
+              submissionId: "70000000-0000-4000-8000-000000000079",
+              userMessageRef: { contentId, byteLength: 2, digest },
+              attachmentIds: [],
+              createdAt: now,
+              attempts: [
+                {
+                  id: "70000000-0000-4000-8000-000000000080",
+                  turnId,
+                  threadId: trackedId,
+                  providerInstanceId,
+                  providerSessionId: "70000000-0000-4000-8000-000000000081",
+                  modelId: "fake-model",
+                  contextManifestId: "70000000-0000-4000-8000-000000000082",
+                  outcome: threadRunning ? "streaming" : "completed",
+                  responseRefs: [],
+                  citationIds: [],
+                  createdAt: now,
+                  updatedAt: now,
+                },
+              ],
+            },
+          ],
+          lastSequence: 2,
+          contents: [{ contentId, role: "user", body: "hi", byteLength: 2, digest }],
+          attachments: [],
+          citations: [],
+          workItems: [],
+          workListVersion: 0,
+          followUpVersion: 0,
+        });
+      }
+      return Response.json({ message: THREAD_RESPONSE_MESSAGES.missing }, { status: 404 });
+    };
+    const fullDeps: AgentSessionDependencies = {
+      service,
+      dispatch,
+      hostId: () => "40000000-0000-4000-8000-000000000001",
+      threadProject,
+      threadAccess,
+      markOutsideContent: () => undefined,
+    };
+    const callerSession = createAgentSession({
+      grant: narrowedGrant,
+      signal: new AbortController().signal,
+      deps: fullDeps,
+    });
+
+    // 1. With production dispatch wired, stopOnly probe reads real status despite narrowing:
+    //    both unkeyed and keyed admission see the running turn and refuse with rate-limited,
+    //    and the thread stays tracked for revoke-and-stop.
+    const wiredPolicy = agentToolPolicy(narrowedGrant, fullDeps);
+    expect(await wiredPolicy.beforeTurn(callerSession)).toMatchObject({
+      kind: "refused",
+      category: "rate-limited",
+    });
+    expect(takeTurnCalls).toBe(0);
+    expect(forgotten).toEqual([]);
+    let seenLive: ReadonlyArray<string> | undefined;
+    const claimSpy = vi.fn(async (live: ReadonlyArray<string>) => {
+      seenLive = live;
+      return {
+        kind: "refused" as const,
+        category: "rate-limited" as const,
+        refusalCode: "running-turns-limit" as const,
+        message: "This agent already has the maximum running turns.",
+      };
+    });
+    expect(await wiredPolicy.admitMutationClaim?.(callerSession, claimSpy)).toMatchObject({
+      kind: "refused",
+      category: "rate-limited",
+    });
+    expect(seenLive).toEqual([trackedId]);
+    expect(forgotten).toEqual([]);
+
+    // 2. Without dispatch (callerSession returns 403 because of narrowing), probe fails closed
+    //    with unavailable and NEVER forgets the tracked thread.
+    const fallbackPolicy = agentToolPolicy(narrowedGrant, {
+      service,
+      threadProject,
+      threadAccess,
+    });
+    expect(await fallbackPolicy.beforeTurn(callerSession)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(takeTurnCalls).toBe(0);
+    expect(forgotten).toEqual([]);
+    const claimSpy2 = vi.fn(async () => {
+      throw new Error("runClaim must not run when narrowed read returns 403");
+    });
+    expect(await fallbackPolicy.admitMutationClaim?.(callerSession, claimSpy2)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(claimSpy2).not.toHaveBeenCalled();
+    expect(forgotten).toEqual([]);
+
+    // 3. Once the thread genuinely finishes (idle), wired probe confirms inactivity,
+    //    forgets the non-owned tracked thread, and admits new work.
+    threadRunning = false;
+    const admitted = await wiredPolicy.beforeTurn(callerSession);
+    expect(admitted.kind).toBe("admitted");
+    if (admitted.kind === "admitted") admitted.release();
+    expect(forgotten).toEqual([trackedId]);
+  });
+
+  it("fails closed when persistence read errors convert to undefined via readAgentThread, and treats confirmed missing responses as inactive", async () => {
+    const trackedId = "30000000-0000-4000-8000-000000000088";
+    const forgotten: string[] = [];
+    let takeTurnCalls = 0;
+    const activeGrant = grant({
+      modes: ["chat"],
+      threads: "own",
+      limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 1 },
+    });
+    const service: AgentSessionDependencies["service"] = {
+      ...deps().service,
+      threadOwner: (tid) =>
+        tid === trackedId
+          ? { threadId: trackedId, grantId, mode: "chat", startedAt: "2026-11-11T09:00:00.000Z" }
+          : undefined,
+      threadsOf: () => [
+        { threadId: trackedId, grantId, mode: "chat", startedAt: "2026-11-11T09:00:00.000Z" },
+      ],
+      turnThreadsOf: () => [{ threadId: trackedId, mode: "chat" }],
+      forgetTurnThread: (_gid, tid) => {
+        forgotten.push(tid);
+      },
+      takeTurn: () => {
+        takeTurnCalls += 1;
+        return true;
+      },
+    };
+    // Exact production wiring: readAgentThread swallows persistence exceptions to undefined.
+    const throwingPersistence = {
+      readThread: () => {
+        throw new Error("SQLITE_BUSY");
+      },
+    };
+    const threadProject = (tid: string) => {
+      const thread = readAgentThread(throwingPersistence, tid);
+      if (!thread) return undefined;
+      return thread.projectId === undefined ? {} : { projectId: String(thread.projectId) };
+    };
+    const threadAccess = (tid: string): AgentThreadAccess | undefined => {
+      const thread = readAgentThread(throwingPersistence, tid);
+      if (!thread) return undefined;
+      return { kind: "chat", modelId: String(thread.modelId) };
+    };
+    const sessionWith403 = createAgentSession({
+      grant: activeGrant,
+      signal: new AbortController().signal,
+      deps: {
+        service,
+        dispatch: async () =>
+          Response.json({ category: "unavailable", message: "DB unavailable" }, { status: 503 }),
+        hostId: () => "40000000-0000-4000-8000-000000000001",
+        threadProject,
+        threadAccess,
+        markOutsideContent: () => undefined,
+      },
+    });
+
+    // 1. Throwing persistence reader through guardAgentRequest (403) MUST fail closed (unavailable),
+    //    never charging a turn or passing an empty live list to claim.
+    const policyWithoutDispatch = agentToolPolicy(activeGrant, {
+      service,
+      threadProject,
+      threadAccess,
+    });
+    expect(await policyWithoutDispatch.beforeTurn(sessionWith403)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(takeTurnCalls).toBe(0);
+    expect(forgotten).toEqual([]);
+    const claimSpy = vi.fn(async () => {
+      throw new Error("runClaim must not run when persistence throws");
+    });
+    expect(
+      await policyWithoutDispatch.admitMutationClaim?.(sessionWith403, claimSpy),
+    ).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(claimSpy).not.toHaveBeenCalled();
+
+    // 2. Throwing persistence reader with dispatch wired (503 from route) ALSO fails closed.
+    const policyWith503 = agentToolPolicy(activeGrant, {
+      service,
+      dispatch: async () =>
+        Response.json(
+          { category: "unavailable", message: "The thread service is unavailable." },
+          { status: 503 },
+        ),
+      hostId: () => "40000000-0000-4000-8000-000000000001",
+      threadProject,
+      threadAccess,
+    });
+    expect(await policyWith503.beforeTurn(sessionWith403)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(takeTurnCalls).toBe(0);
+
+    // 3. Confirmed Chat missing-thread response (400 with THREAD_RESPONSE_MESSAGES.missing)
+    //    IS treated as confirmed deleted/inactive and admits new work.
+    const policyConfirmedMissing = agentToolPolicy(activeGrant, {
+      service,
+      dispatch: async () =>
+        Response.json(
+          { category: "invalid", message: THREAD_RESPONSE_MESSAGES.missing },
+          { status: 400 },
+        ),
+      hostId: () => "40000000-0000-4000-8000-000000000001",
+      threadProject,
+      threadAccess,
+    });
+    const admitted = await policyConfirmedMissing.beforeTurn(sessionWith403);
+    expect(admitted.kind).toBe("admitted");
+    if (admitted.kind === "admitted") admitted.release();
+    expect(takeTurnCalls).toBe(1);
+  });
 });
 
 describe("naming Full access in a tool call", () => {
@@ -765,7 +1353,7 @@ describe("naming Full access in a tool call", () => {
 
 describe("threads the person made in a granted Project", () => {
   it("are out of reach in a mode the grant does not name", () => {
-    const read = { path: `/api/chat/threads/${chatThread}`, method: "GET" as const };
+    const read = { path: `/api/chat/threads/${folderlessThread}`, method: "GET" as const };
     expect(guard(read, { threads: "project" })).toBe("refused");
     expect(guard(read, { threads: "project", modes: ["code", "work", "chat"] })).toBe("allowed");
   });
@@ -880,7 +1468,7 @@ describe("the sender of each turn", () => {
   // What the host answers when it starts the turn the request named.
   const started = (body: Readonly<Record<string, unknown>>) =>
     Response.json(
-      body["kind"] === "send-chat-turn"
+      body["kind"] === THREAD_COMMAND.text.sendTurn
         ? { kind: "turn-created", turn: { submissionId: body["submissionId"] } }
         : { kind: "provider-turn-state", operationId: body["operationId"], state: "running" },
     );
@@ -895,27 +1483,31 @@ describe("the sender of each turn", () => {
     await agent.send({
       path: "/api/chat/commands",
       method: "POST",
-      body: { kind: "send-chat-turn", submissionId: turnKey, threadId: chatThread },
+      body: {
+        kind: THREAD_COMMAND.text.sendTurn,
+        submissionId: turnKey,
+        threadId: folderlessThread,
+      },
     });
     expect(sentTurns).toEqual([
       { threadId: projectThread, turnKey },
-      { threadId: chatThread, turnKey },
+      { threadId: folderlessThread, turnKey },
     ]);
   });
 
-  it("records a Work turn the host started, and nothing when it cannot tell whether the turn started", async () => {
+  it("records a folder turn the host started, and nothing when it cannot tell whether the turn started", async () => {
     const send = {
       path: "/api/work/turns",
       method: "POST" as const,
-      body: { kind: "start-work-thread-turn", turnId: turnKey, threadId: workThread },
+      body: { kind: THREAD_COMMAND.folder.startTurn, turnId: turnKey, threadId: folderThread },
     };
     const accepted = session(() =>
-      Response.json({ kind: "accepted", turn: { turnId: turnKey, threadId: workThread } }),
+      Response.json({ kind: "accepted", turn: { turnId: turnKey, threadId: folderThread } }),
     );
     await accepted.session.send(send);
-    expect(accepted.sentTurns).toEqual([{ threadId: workThread, turnKey }]);
+    expect(accepted.sentTurns).toEqual([{ threadId: folderThread, turnKey }]);
     const ambiguous = session(() =>
-      Response.json({ kind: "ambiguous", turnId: turnKey, threadId: workThread }),
+      Response.json({ kind: "ambiguous", turnId: turnKey, threadId: folderThread }),
     );
     await ambiguous.session.send(send);
     expect(ambiguous.sentTurns).toEqual([]);
@@ -961,7 +1553,7 @@ describe("the sender of each turn", () => {
     await agent.send({
       path: "/api/chat/commands",
       method: "POST",
-      body: { kind: "answer-chat-turn-question", threadId: chatThread },
+      body: { kind: THREAD_COMMAND.text.answerTurnQuestion, threadId: folderlessThread },
     });
     expect(sentTurns).toEqual([]);
   });
@@ -980,10 +1572,10 @@ describe("the sender of each turn", () => {
   });
 });
 
-describe("the providers an outside agent's Chat turn could run on", () => {
+describe("the providers an outside agent's folderless turn could run on", () => {
   it("takes the thread's own, the running turn's, every local pool candidate and the Chat fallback", () => {
     expect(
-      chatTurnProviders({
+      folderlessTurnProviders({
         selected: "p-thread",
         live: "p-live",
         pool: [
@@ -993,12 +1585,12 @@ describe("the providers an outside agent's Chat turn could run on", () => {
         fallback: "p-fallback",
       }),
     ).toEqual(["p-thread", "p-live", "p-pool", "p-fallback"]);
-    expect(chatTurnProviders({ selected: "p-thread" })).toEqual(["p-thread"]);
+    expect(folderlessTurnProviders({ selected: "p-thread" })).toEqual(["p-thread"]);
   });
 
   it("leaves out a pool candidate or fallback that is turned off, which routing never sends to", () => {
     expect(
-      chatTurnProviders({
+      folderlessTurnProviders({
         selected: "p-thread",
         pool: [
           { hostId: "local", providerInstanceId: "p-pool-off" },

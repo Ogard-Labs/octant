@@ -38,7 +38,7 @@ function choose(targets: ReadonlyArray<PlacementTarget>, settings = preferences,
   return chooseProjectPlacement(settings, local.projectId, targets, now, manual);
 }
 
-describe("placing new Code drafts across this client's computers", () => {
+describe("placing new checkout drafts across this client's computers", () => {
   it("keeps ordinary drafts unchanged until the person enables balancing and links the Project", () => {
     for (const value of [null, "{}", '{"enabled":true}', "unreadable"]) {
       expect(readPlacementPreferences({ getItem: () => value }).enabled).toBe(false);

@@ -28,7 +28,7 @@ const AT_24: ReadonlyMap<string, string> = new Map([
   ["agents/AgentsCenter.tsx", "an empty state's mark"],
   ["artifacts/ArtifactLibraryView.tsx", "an empty state's mark"],
   ["automation/workflows/WorkflowsView.tsx", "an empty state's mark"],
-  ["code/CodeProjectPullRequests.tsx", "an empty state's mark"],
+  ["checkout/CodeProjectPullRequests.tsx", "an empty state's mark"],
   ["composer/SavedDraftsDialog.tsx", "an empty state's mark"],
   ["gallery/foundations.tsx", "the gallery's specimen of the icon steps"],
   ["gallery/patterns.tsx", "the gallery's empty states"],
@@ -41,6 +41,7 @@ const AT_24: ReadonlyMap<string, string> = new Map([
   ["shell/ArchiveView.tsx", "an empty state's mark"],
   ["shell/DockProjectPullRequestReviewTool.tsx", "an empty state's mark"],
   ["threadActivity/ThreadActivityPictureInPicture.tsx", "an empty state's mark"],
+  ["threadBoard/ThreadBoardView.tsx", "an empty state's mark"],
   ["todos/TodosView.tsx", "an empty state's mark"],
 ]);
 
@@ -73,7 +74,7 @@ const DRAWN_HERE: ReadonlyMap<string, string> = new Map([
   ],
   ["agents/AgentRunDependencyGraph.tsx", "diagram edges, a hairline weight of their own"],
   ["agents/AgentsCenterGraph.tsx", "diagram edges, a hairline weight of their own"],
-  ["code/PullRequestChecksDonut.tsx", "proportional segmented SVG donut ring for PR checks"],
+  ["checkout/PullRequestChecksDonut.tsx", "proportional segmented SVG donut ring for PR checks"],
   ["browser/BrowserMarkupStage.tsx", "marks a person draws on a page; the width is their choice"],
 ]);
 

@@ -29,7 +29,7 @@ describe("Suggest my next message setting", () => {
         ))}
       </>,
     );
-    expect(screen.getByText(/Needs Tools on/)).toBeVisible();
+    expect(screen.getByText(/Suggests what to write next/)).toBeVisible();
     for (const name of [
       "Suggest my next message in text conversations",
       "Suggest my next message in folder threads",
@@ -87,6 +87,24 @@ describe("Suggest my next message setting", () => {
     await userEvent.click(screen.getByRole("combobox", { name: "Suggest my next message" }));
     await userEvent.click(await screen.findByRole("option", { name: "Off" }));
     expect(onChange).toHaveBeenLastCalledWith({ enabled: false, modes: ["code"] });
+  });
+
+  it("says which threads the general row is for, and what to turn on while it is off", () => {
+    const row = (enabled: boolean) => (
+      <NextMessageSuggestionsSettings
+        focusedSetting={undefined}
+        onChange={vi.fn()}
+        value={{ enabled, modes: ["code"] }}
+      />
+    );
+    const { rerender } = render(row(true));
+    const general = () =>
+      screen.getByRole("switch", { name: "Suggest my next message in general threads" });
+    expect(general()).toHaveAccessibleDescription(
+      /Every thread except text conversations and folder threads\./,
+    );
+    rerender(row(false));
+    expect(general()).toHaveAccessibleDescription(/Turn on suggestions first\./);
   });
 
   it("does not let a mode change while the switch is off", () => {

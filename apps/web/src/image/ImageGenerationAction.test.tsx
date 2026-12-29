@@ -25,7 +25,7 @@ function queuedJob(): ImageJob {
   return {
     id: "a3000000-0000-4000-8000-000000000003" as ImageJob["id"],
     status: "queued",
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId: scopeId as ImageJob["scopeId"],
     profileInstanceId: profile().instanceId,
     modelId: "gpt-image-2" as ImageJob["modelId"],
@@ -50,7 +50,7 @@ describe("ImageGenerationAction", () => {
       nodeId: "00000000-0000-4000-8000-000000000611",
       paneId: "00000000-0000-4000-8000-000000000612",
       surface: {
-        kind: "chat-thread",
+        kind: "thread",
         id: "00000000-0000-4000-8000-000000000613",
         mode: "chat",
         threadId: scopeId,
@@ -68,7 +68,7 @@ describe("ImageGenerationAction", () => {
               client={client}
               profiles={[profile()]}
               scopeId={scopeId as never}
-              threadKind="chat-thread"
+              threadKind="thread.text"
             />
           </>
         )}
@@ -94,7 +94,7 @@ describe("ImageGenerationAction", () => {
       <ImageGenerationAction
         profiles={[profile()]}
         scopeId={scopeId as never}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
     expect(screen.queryByRole("button", { name: /^Create image$/ })).not.toBeInTheDocument();
@@ -125,7 +125,7 @@ describe("ImageGenerationAction", () => {
         client={client}
         profiles={[profile()]}
         scopeId={scopeId as never}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
     await user.click(screen.getByRole("button", { name: "Create image" }));
@@ -154,7 +154,7 @@ describe("ImageGenerationAction", () => {
         client={client}
         profiles={[profile()]}
         scopeId={scopeId as never}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />,
     );
     await user.click(screen.getByRole("button", { name: "Create image" }));

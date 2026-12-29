@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ArtifactLibraryImageEntry } from "@octant/contracts/artifact-library";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -27,7 +28,7 @@ import { CanvasGeneratorDialog } from "../canvas/CanvasGeneratorDialog";
 import { CanvasPowerPointDownloadDialog } from "../canvas/CanvasPowerPointDownloadDialog";
 import { CanvasWordDownloadDialog } from "../canvas/CanvasWordDownloadDialog";
 import { CanvasSpreadsheetDownloadDialog } from "../canvas/CanvasSpreadsheetDownloadDialog";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import { Surface } from "../surface/SurfaceHeader";
 import { ARTIFACT_PREVIEWS } from "./artifactPreviewFixtures";
 import { CANVAS_RECIPES } from "./canvasRecipeFixtures";
@@ -42,7 +43,7 @@ const HARBOR_ID = decodeCanvasId("00000000-0000-4000-8000-000000000703");
 const picture = (n: number, mime: string, more: Record<string, string>) => ({
   jobId: `00000000-0000-4000-8000-00000000071${String(n)}`,
   attachmentId: `00000000-0000-4000-8000-00000000072${String(n)}`,
-  threadKind: "chat-thread",
+  threadKind: "thread.text",
   scopeId: "00000000-0000-4000-8000-000000000730",
   mime,
   size: 182_000,
@@ -98,7 +99,7 @@ function GeneratorScene() {
       onStart={async () => undefined}
       pictures={{ list: async () => PICTURES, read: pictureBytes }}
       project={{
-        mode: "code",
+        mode: THREAD_ROUTE.checkout,
         projectId: decodeProjectId("00000000-0000-4000-8000-000000000101"),
         name: "Storefront",
         groups,
@@ -168,7 +169,7 @@ const LOOK_QUESTION = {
 const CHOICE_DOCUMENT = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Looks for the client reports",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -272,6 +273,14 @@ const NOTHING_MADE: ArtifactLibraryListing = {
 const GALLERY: ArtifactLibraryListing = {
   ...ARTIFACT_LISTING,
   entries: ARTIFACT_LISTING.entries.map((entry) => {
+    if (entry.title === "Checkout flow") {
+      return {
+        ...entry,
+        kind: "prototype",
+        title: "Cart prototype (phone size)",
+        preview: { format: "svg", markup: ARTIFACT_PREVIEWS.phone },
+      };
+    }
     const markup =
       entry.title === "Launch plan"
         ? ARTIFACT_PREVIEWS.chart
@@ -325,7 +334,7 @@ const DOWNLOADS = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Quarterly sales",
   sourceManifest: [],
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   blocks: [
     {
       ...base,

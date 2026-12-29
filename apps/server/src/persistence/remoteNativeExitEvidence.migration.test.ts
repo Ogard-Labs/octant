@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,10 +47,10 @@ const correlationId = "44444444-4444-4444-8444-444444444444";
 // remote-access events, so the migration exercises the envelope-only transforms
 // (Chat/Work/Code) and the embedded-host layout transform, and a full
 // projection rebuild replays every migrated payload.
-const chatThreadId = "84000000-0000-4000-8000-000000000001";
+const folderlessThreadId = "84000000-0000-4000-8000-000000000001";
 const chatProviderId = "84000000-0000-4000-8000-000000000003";
-const codeThreadId = "82000000-0000-4000-8000-000000000001";
-const workThreadId = "83000000-0000-4000-8000-000000000001";
+const checkoutThreadId = "82000000-0000-4000-8000-000000000001";
+const folderThreadId = "83000000-0000-4000-8000-000000000001";
 const windowId = "10000000-0000-4000-8000-000000000001";
 
 const keyFingerprint = "a".repeat(64);
@@ -83,7 +84,7 @@ const insertLegacyRow = (
 ): void => {
   connection
     .prepare(
-      "INSERT INTO event_journal (event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version, host_id, correlation_id, actor_kind, actor_id, occurred_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO event_journal (event_id, stream, aggregate_id, aggregate_version, event_name, event_version, host_id, correlation_id, actor_kind, actor_id, occurred_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       row.eventId,
@@ -108,7 +109,7 @@ const insertLegacyRow = (
  * strict payload validated in `runtimeRegistry.test.ts`.
  */
 function legacyWorkspaceLayoutPayload(hostId: string): unknown {
-  const group = (prefix: string, mode: "chat" | "work" | "code") => ({
+  const group = (prefix: string, mode: ThreadRoute) => ({
     kind: "group" as const,
     nodeId: `${prefix}0000000-0000-4000-8000-000000000001`,
     groupId: `${prefix}0000000-0000-4000-8000-000000000002`,
@@ -190,13 +191,13 @@ function seedPopulatedLegacyStore(connection: SqliteConnection): void {
   });
   insertLegacyRow(connection, {
     eventId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-    aggregateType: "chat-thread",
-    aggregateId: chatThreadId,
-    eventName: "chat.thread-created@1",
+    aggregateType: "thread.text",
+    aggregateId: folderlessThreadId,
+    eventName: "thread.created@1",
     payload: {
       kind: "thread-created",
       thread: {
-        id: chatThreadId,
+        id: folderlessThreadId,
         title: "Provider-neutral Chat",
         lifecycle: "active",
         providerInstanceId: chatProviderId,
@@ -212,13 +213,13 @@ function seedPopulatedLegacyStore(connection: SqliteConnection): void {
   });
   insertLegacyRow(connection, {
     eventId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-    aggregateType: "code-thread",
-    aggregateId: codeThreadId,
-    eventName: "code.thread-created@1",
+    aggregateType: "thread.checkout",
+    aggregateId: checkoutThreadId,
+    eventName: "thread.created@1",
     payload: {
       kind: "thread-created",
       thread: {
-        id: codeThreadId,
+        id: checkoutThreadId,
         projectId: "82000000-0000-4000-8000-000000000002",
         bindingRevisionId: "82000000-0000-4000-8000-000000000003",
         repositoryId: `repo_${"a".repeat(64)}`,
@@ -244,13 +245,13 @@ function seedPopulatedLegacyStore(connection: SqliteConnection): void {
   });
   insertLegacyRow(connection, {
     eventId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-    aggregateType: "work-thread",
-    aggregateId: workThreadId,
-    eventName: "work.thread-created@1",
+    aggregateType: "thread.folder",
+    aggregateId: folderThreadId,
+    eventName: "thread.created@1",
     payload: {
       kind: "thread-created",
       thread: {
-        id: workThreadId,
+        id: folderThreadId,
         projectId: "83000000-0000-4000-8000-000000000002",
         title: "Work thread",
         lifecycle: "active",
@@ -407,10 +408,14 @@ describe("remote native exit evidence: migration and projection rebuild", () => 
       state: "active",
     });
     expect(
-      connection.prepare("SELECT count(*) AS count FROM chat_thread_projection").get(),
+      connection
+        .prepare("SELECT count(*) AS count FROM thread_projection WHERE stream = 'thread.text'")
+        .get(),
     ).toEqual({ count: 1 });
     expect(
-      connection.prepare("SELECT count(*) AS count FROM code_thread_projection").get(),
+      connection
+        .prepare("SELECT count(*) AS count FROM thread_projection WHERE stream = 'thread.checkout'")
+        .get(),
     ).toEqual({ count: 1 });
     connection.close();
   });
@@ -514,8 +519,8 @@ describe("remote native exit evidence: migration and projection rebuild", () => 
               .all(),
             hostIdentity: readHostIdentity(connection),
             devices: readDeviceRegistrations(connection),
-            chatThreads: persistence.readChatThreads().length,
-            codeThreads: persistence.readCodeThreads().length,
+            folderlessThreads: persistence.readThreadsWithoutFolder().length,
+            checkoutThreads: persistence.readThreadsWithCheckout().length,
             layoutJson: readLayoutPayload(connection),
           };
         }).pipe(
@@ -536,8 +541,8 @@ describe("remote native exit evidence: migration and projection rebuild", () => 
     expect(observed.hostIdentity).toMatchObject({ host_id: stableHostId });
     expect(observed.devices).toHaveLength(1);
     expect(observed.devices[0]).toMatchObject({ device_id: deviceId, host_id: stableHostId });
-    expect(observed.chatThreads).toBe(1);
-    expect(observed.codeThreads).toBe(1);
+    expect(observed.folderlessThreads).toBe(1);
+    expect(observed.checkoutThreads).toBe(1);
     expect(observed.layoutJson).not.toContain('"host":"local"');
     expect(observed.layoutJson).toContain(stableHostId);
   });

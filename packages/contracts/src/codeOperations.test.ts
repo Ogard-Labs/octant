@@ -1,3 +1,4 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import {
   decodeCodeBranchConflictQuery,
   decodeCodeBranchConflicts,
@@ -8,14 +9,14 @@ import { describe, expect, it } from "vitest";
 import {
   CODE_OPERATION_COMMAND_KINDS,
   decodeCodeConversationPage,
-  decodeCodeTurnReviewPreview,
+  decodeCheckoutTurnReviewPreview,
   decodeCodeConversationWindow,
-  decodeCodeConversationTurnSteps,
-  decodeCodeConversationTurnStepsRequest,
+  decodeCheckoutConversationTurnSteps,
+  decodeCheckoutConversationTurnStepsRequest,
   decodeCodeConversationWindowRequest,
-  MAX_CODE_TURN_STEPS_PAGE_SIZE,
-  MAX_CODE_CONVERSATION_PAGE_SIZE,
-  MAX_CODE_TURN_CHANGED_PATHS,
+  MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE,
+  MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
+  MAX_CHECKOUT_TURN_CHANGED_PATHS,
   decodeCodeOperationCommand,
   decodeCodeEvidenceBatchRequest,
   decodeCodeOperationApprovalReceipt,
@@ -26,8 +27,8 @@ import {
   decodeCodeReviewTarget,
   decodeCodeReviewFindingReferences,
   decodeCodeReviewFindingUpdated,
-  decodeCodeThreadOperationalMetadata,
-  decodeCodeThreadOperationalMetadataView,
+  decodeCheckoutThreadOperationalMetadata,
+  decodeCheckoutThreadOperationalMetadataView,
   decodeCodeBoardStatus,
   decodeCodeBoardStatusReason,
   decodeCodeBoardQuery,
@@ -35,10 +36,10 @@ import {
   decodeCodeBoardView,
   decodeCodeFileOpenResultEnvelope,
   decodeCodeFollowUpCommand,
-  decodeCodeThreadFollowUp,
-  decodeCodeThreadFollowUpUpdated,
-  decodePersistedCodeThreadFollowUpUpdated,
-  decodeCodeThreadFollowUpView,
+  decodeCheckoutThreadFollowUp,
+  decodeCheckoutThreadFollowUpUpdated,
+  decodePersistedCheckoutThreadFollowUpUpdated,
+  decodeCheckoutThreadFollowUpView,
   decodeCodeTerminalInspection,
   decodeCodeTerminalInspectionRequest,
   decodeCodeTerminalLiveFrame,
@@ -797,7 +798,7 @@ describe("Code operation contracts", () => {
     ).toThrow();
   });
 
-  it("carries a Code turn's `#thread` mentions as ids the host resolves itself", () => {
+  it("carries a checkout turn's `#thread` mentions as ids the host resolves itself", () => {
     const turn = {
       kind: "start-provider-turn",
       ...scope,
@@ -822,7 +823,7 @@ describe("Code operation contracts", () => {
     ).toThrow();
   });
 
-  it("carries a Code turn's `@file` mentions as paths the host re-checks itself", () => {
+  it("carries a checkout turn's `@file` mentions as paths the host re-checks itself", () => {
     const turn = {
       kind: "start-provider-turn",
       ...scope,
@@ -1102,7 +1103,9 @@ describe("Code operation contracts", () => {
       description: evidence,
       diff: evidence,
       commits: [{ oid: "a".repeat(40), messageHeadline: "feat: deliver", author: "octocat" }],
-      files: [{ path: "apps/web/src/code/CodePullRequestPane.tsx", additions: 12, deletions: 3 }],
+      files: [
+        { path: "apps/web/src/checkout/CodePullRequestPane.tsx", additions: 12, deletions: 3 },
+      ],
       checks: [{ name: "web tests", state: "pending" }],
       reviews: [{ author: "reviewer", state: "changes-requested", body: "Tighten the guardrail." }],
       comments: [{ author: "octocat", body: "Ready for review." }],
@@ -1382,13 +1385,13 @@ describe("Code operation contracts", () => {
     expect(decodeCodeConversationWindowRequest({ limit: 20 })).toEqual({ limit: 20 });
     expect(
       decodeCodeConversationWindowRequest({
-        limit: MAX_CODE_CONVERSATION_PAGE_SIZE,
+        limit: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE,
         through: ids.operation,
       }).through,
     ).toBe(ids.operation);
     for (const invalid of [
       { limit: 0 },
-      { limit: MAX_CODE_CONVERSATION_PAGE_SIZE + 1 },
+      { limit: MAX_CHECKOUT_CONVERSATION_PAGE_SIZE + 1 },
       { limit: 2.5 },
       { limit: 20, before: "not-an-operation" },
       { limit: 20, before: ids.operation, through: ids.operation },
@@ -1406,24 +1409,24 @@ describe("Code operation contracts", () => {
       state: "completed",
     } as const;
     expect(
-      decodeCodeConversationTurnSteps({ steps: [step], nextCursor: 1, truncated: true }),
+      decodeCheckoutConversationTurnSteps({ steps: [step], nextCursor: 1, truncated: true }),
     ).toEqual({ steps: [step], nextCursor: 1, truncated: true });
     expect(() =>
-      decodeCodeConversationTurnSteps({
-        steps: Array.from({ length: MAX_CODE_TURN_STEPS_PAGE_SIZE + 1 }, () => step),
+      decodeCheckoutConversationTurnSteps({
+        steps: Array.from({ length: MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE + 1 }, () => step),
         truncated: false,
       }),
     ).toThrow();
-    expect(decodeCodeConversationTurnStepsRequest({ after: 0, limit: 256 })).toEqual({
+    expect(decodeCheckoutConversationTurnStepsRequest({ after: 0, limit: 256 })).toEqual({
       after: 0,
       limit: 256,
     });
     for (const invalid of [
       { after: -1, limit: 10 },
       { after: 0, limit: 0 },
-      { after: 0, limit: MAX_CODE_TURN_STEPS_PAGE_SIZE + 1 },
+      { after: 0, limit: MAX_CHECKOUT_TURN_STEPS_PAGE_SIZE + 1 },
     ]) {
-      expect(() => decodeCodeConversationTurnStepsRequest(invalid)).toThrow();
+      expect(() => decodeCheckoutConversationTurnStepsRequest(invalid)).toThrow();
     }
   });
 
@@ -1483,7 +1486,7 @@ describe("Code operation contracts", () => {
       decodeCodeConversationPage(
         withRecord({
           ...changedFiles,
-          files: Array.from({ length: MAX_CODE_TURN_CHANGED_PATHS + 1 }, (_, index) => ({
+          files: Array.from({ length: MAX_CHECKOUT_TURN_CHANGED_PATHS + 1 }, (_, index) => ({
             ...file,
             path: `src/file-${index}.ts`,
           })),
@@ -1585,7 +1588,7 @@ describe("Code operation contracts", () => {
       rebuiltFromJournal: true,
     } as const;
 
-    expect(decodeCodeThreadOperationalMetadata(metadata)).toEqual(metadata);
+    expect(decodeCheckoutThreadOperationalMetadata(metadata)).toEqual(metadata);
 
     const view = {
       version: 1,
@@ -1608,25 +1611,25 @@ describe("Code operation contracts", () => {
         },
       ],
     } as const;
-    expect(decodeCodeThreadOperationalMetadataView(view)).toEqual(view);
+    expect(decodeCheckoutThreadOperationalMetadataView(view)).toEqual(view);
 
     // Duplicate thread ids are rejected.
     expect(() =>
-      decodeCodeThreadOperationalMetadataView({ ...view, threads: [metadata, metadata] }),
+      decodeCheckoutThreadOperationalMetadataView({ ...view, threads: [metadata, metadata] }),
     ).toThrow();
     // Stale must be a known freshness literal.
     expect(() =>
-      decodeCodeThreadOperationalMetadata({ ...metadata, githubFreshness: "unknown" }),
+      decodeCheckoutThreadOperationalMetadata({ ...metadata, githubFreshness: "unknown" }),
     ).toThrow();
     // Recovery reasons must be non-empty and unique.
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         recovery: { kind: "recovering", reasons: [] },
       }),
     ).toThrow();
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         recovery: {
           kind: "recovering",
@@ -1635,10 +1638,12 @@ describe("Code operation contracts", () => {
       }),
     ).toThrow();
     // Excess properties are rejected.
-    expect(() => decodeCodeThreadOperationalMetadata({ ...metadata, unexpected: true })).toThrow();
+    expect(() =>
+      decodeCheckoutThreadOperationalMetadata({ ...metadata, unexpected: true }),
+    ).toThrow();
     // Observed changed-file state requires insertion and deletion totals.
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         changedFiles: {
           kind: "observed",
@@ -1651,14 +1656,14 @@ describe("Code operation contracts", () => {
       }),
     ).toThrow();
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         changedFiles: { ...metadata.changedFiles, insertions: -1 },
       }),
     ).toThrow();
     // Unavailable carries no partial numbers.
     expect(() =>
-      decodeCodeThreadOperationalMetadata({
+      decodeCheckoutThreadOperationalMetadata({
         ...metadata,
         changedFiles: { kind: "unavailable", insertions: 1, deletions: 0 },
       }),
@@ -1914,7 +1919,7 @@ describe("Code board contracts", () => {
   });
 });
 
-describe("Code thread follow-up contracts", () => {
+describe("Checkout thread follow-up contracts", () => {
   const openFollowUp = {
     threadId: ids.thread,
     state: "open",
@@ -1926,7 +1931,7 @@ describe("Code thread follow-up contracts", () => {
   } as const;
 
   it("strictly decodes an open and a completed follow-up marker", () => {
-    expect(decodeCodeThreadFollowUp(openFollowUp)).toEqual(openFollowUp);
+    expect(decodeCheckoutThreadFollowUp(openFollowUp)).toEqual(openFollowUp);
 
     const completed = {
       ...openFollowUp,
@@ -1934,16 +1939,16 @@ describe("Code thread follow-up contracts", () => {
       acknowledgedThroughSequence: 7,
       completedAt: "2026-07-21T12:10:00.000Z",
     } as const;
-    expect(decodeCodeThreadFollowUp(completed)).toEqual(completed);
+    expect(decodeCheckoutThreadFollowUp(completed)).toEqual(completed);
 
     // Reason cannot be empty; excess properties are rejected.
-    expect(() => decodeCodeThreadFollowUp({ ...openFollowUp, reason: "  " })).toThrow();
-    expect(() => decodeCodeThreadFollowUp({ ...openFollowUp, extra: 1 })).toThrow();
+    expect(() => decodeCheckoutThreadFollowUp({ ...openFollowUp, reason: "  " })).toThrow();
+    expect(() => decodeCheckoutThreadFollowUp({ ...openFollowUp, extra: 1 })).toThrow();
   });
 
   it("decodes manual and automatic open commands and completion commands", () => {
     const open = {
-      kind: "open-code-follow-up",
+      kind: THREAD_COMMAND.checkout.openFollowUp,
       threadId: ids.thread,
       expectedVersion: 0,
       reason: "Revisit after review",
@@ -1953,7 +1958,7 @@ describe("Code thread follow-up contracts", () => {
     expect(decodeCodeFollowUpCommand(open)).toEqual(open);
 
     const complete = {
-      kind: "complete-code-follow-up",
+      kind: THREAD_COMMAND.checkout.completeFollowUp,
       threadId: ids.thread,
       expectedVersion: 1,
       acknowledgedThroughSequence: 3,
@@ -1965,21 +1970,21 @@ describe("Code thread follow-up contracts", () => {
 
   it("decodes the follow-up updated event and per-thread view", () => {
     expect(
-      decodeCodeThreadFollowUpUpdated({ kind: "follow-up-updated", followUp: openFollowUp }),
+      decodeCheckoutThreadFollowUpUpdated({ kind: "follow-up-updated", followUp: openFollowUp }),
     ).toEqual({ kind: "follow-up-updated", followUp: openFollowUp });
     expect(
-      decodePersistedCodeThreadFollowUpUpdated({
+      decodePersistedCheckoutThreadFollowUpUpdated({
         kind: "code-follow-up-updated",
         followUp: openFollowUp,
       }),
     ).toEqual({ kind: "code-follow-up-updated", followUp: openFollowUp });
 
     const view = { threadId: ids.thread, followUpVersion: 2, followUp: openFollowUp } as const;
-    expect(decodeCodeThreadFollowUpView(view)).toEqual(view);
+    expect(decodeCheckoutThreadFollowUpView(view)).toEqual(view);
 
     // The marker is absent until first opened.
     const empty = { threadId: ids.thread, followUpVersion: 0 } as const;
-    expect(decodeCodeThreadFollowUpView(empty)).toEqual(empty);
+    expect(decodeCheckoutThreadFollowUpView(empty)).toEqual(empty);
   });
 });
 
@@ -2041,19 +2046,21 @@ it("decodes bounded live capture identity and refuses an apparently ready previe
     capture,
     explanation: "Compared captured checkout trees; later writes may be uncaptured.",
   };
-  expect(decodeCodeTurnReviewPreview(ready)).toEqual(ready);
-  expect(decodeCodeTurnReviewPreview({ ...ready, status: "unavailable" }).capture).toEqual(capture);
+  expect(decodeCheckoutTurnReviewPreview(ready)).toEqual(ready);
+  expect(decodeCheckoutTurnReviewPreview({ ...ready, status: "unavailable" }).capture).toEqual(
+    capture,
+  );
   expect(() =>
-    decodeCodeTurnReviewPreview({ status: "ready", explanation: "No evidence" }),
+    decodeCheckoutTurnReviewPreview({ status: "ready", explanation: "No evidence" }),
   ).toThrow();
   expect(() =>
-    decodeCodeTurnReviewPreview({ ...ready, capture: { ...capture, cursor: 0 } }),
+    decodeCheckoutTurnReviewPreview({ ...ready, capture: { ...capture, cursor: 0 } }),
   ).toThrow();
   expect(() =>
-    decodeCodeTurnReviewPreview({ ...ready, capture: { ...capture, version: 0 } }),
+    decodeCheckoutTurnReviewPreview({ ...ready, capture: { ...capture, version: 0 } }),
   ).toThrow();
   expect(() =>
-    decodeCodeTurnReviewPreview({
+    decodeCheckoutTurnReviewPreview({
       ...ready,
       capture: { ...capture, label: "untrusted extra identity" },
     }),
@@ -2112,7 +2119,7 @@ it("decodes optional pullRequestLineNotesSource on start-provider-turn and rejec
 it("lets Rewind name a preview and a scope, never supply paths", () => {
   const command = {
     ...scope,
-    kind: "rewind-code-thread",
+    kind: THREAD_COMMAND.checkout.rewind,
     scope: "files",
     fromOperationId: ids.resourceOperation,
     previewOperationId: ids.approval,
@@ -2136,7 +2143,10 @@ it("lets Rewind name a preview and a scope, never supply paths", () => {
     files: { kind: "changes", changes: { files: [], total: 1, truncated: true } },
   };
   expect(decodeCodeOperationResult(preview)).toEqual(preview);
-  for (const threadPaths of [["../other"], Array(MAX_CODE_TURN_CHANGED_PATHS + 1).fill("path")]) {
+  for (const threadPaths of [
+    ["../other"],
+    Array(MAX_CHECKOUT_TURN_CHANGED_PATHS + 1).fill("path"),
+  ]) {
     expect(() =>
       decodeCodeOperationResult({
         ...preview,

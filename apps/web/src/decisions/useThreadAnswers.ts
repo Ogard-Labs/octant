@@ -1,17 +1,18 @@
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { decodeChatThreadId } from "@octant/contracts/chat";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import type { ThreadUtilityDockSubject } from "../shell/dockModuleContext";
-import { chatAnswers, sessionAnswers, type ThreadAnswer } from "./threadAnswers";
+import { folderlessThreadAnswers, sessionAnswers, type ThreadAnswer } from "./threadAnswers";
 
 const REFRESH_MS = 10_000;
 const NO_ANSWERS: ReadonlyArray<ThreadAnswer> = [];
 
 export interface ThreadAnswerClients {
-  readonly chatClient?: Pick<ChatClient, "thread"> | undefined;
+  readonly folderlessThreadClient?: Pick<FolderlessThreadClient, "thread"> | undefined;
   readonly nativeHarnessClient?: Pick<NativeHarnessClient, "session"> | undefined;
 }
 
@@ -24,7 +25,7 @@ export function useThreadAnswers(
   clients: ThreadAnswerClients,
   subject: Pick<ThreadUtilityDockSubject, "mode" | "threadId">,
 ): ReadonlyArray<ThreadAnswer> {
-  const { chatClient, nativeHarnessClient } = clients;
+  const { folderlessThreadClient, nativeHarnessClient } = clients;
   const { mode, threadId } = subject;
   const [read, setRead] = useState<{
     readonly threadId: string;
@@ -34,8 +35,10 @@ export function useThreadAnswers(
     let current = true;
     let inFlight = false;
     const load = async () => {
-      if (mode === "chat" && chatClient !== undefined)
-        return chatAnswers(await chatClient.thread(decodeChatThreadId(threadId)));
+      if (mode === THREAD_ROUTE.text && folderlessThreadClient !== undefined)
+        return folderlessThreadAnswers(
+          await folderlessThreadClient.thread(decodeThreadId(threadId)),
+        );
       const session = await nativeHarnessClient?.session(threadId);
       return session === undefined || session === null ? NO_ANSWERS : sessionAnswers(session);
     };
@@ -64,6 +67,6 @@ export function useThreadAnswers(
       current = false;
       stop();
     };
-  }, [chatClient, mode, nativeHarnessClient, threadId]);
+  }, [folderlessThreadClient, mode, nativeHarnessClient, threadId]);
   return read?.threadId === threadId ? read.answers : NO_ANSWERS;
 }

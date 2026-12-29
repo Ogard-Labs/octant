@@ -133,6 +133,10 @@ export function canvasLookProperties(
     `color-mix(in oklab, ${strong} ${String(percent)}%, transparent)`;
   const tint = (color: string, percent: number) =>
     `color-mix(in oklab, ${color} ${String(percent)}%, transparent)`;
+  const deepened = (percent: number) =>
+    scheme === "light"
+      ? `color-mix(in oklab, ${accent}, black ${String(percent)}%)`
+      : `color-mix(in oklab, ${accent}, white ${String(percent + 2)}%)`;
   const properties: Array<readonly [string, string]> = [
     ["color-scheme", scheme],
     // The app roles the Canvas stylesheets read by name.
@@ -140,6 +144,9 @@ export function canvasLookProperties(
     ["--octant-card", surface],
     ["--octant-floating", surface],
     ["--octant-control", control],
+    ["--octant-control-hover", ink(11)],
+    ["--octant-control-pressed", ink(15)],
+    ["--octant-divider-strong", `color-mix(in oklab, ${strong} 55%, ${bg})`],
     ["--octant-text-strong", strong],
     ["--octant-text-primary", text],
     ["--octant-text-secondary", muted],
@@ -150,7 +157,9 @@ export function canvasLookProperties(
     ["--octant-accent-text", accentText],
     ["--octant-accent-foreground", onAccent],
     ["--octant-success-text", success],
+    ["--octant-success-surface", tint(success, 14)],
     ["--octant-warning-text", warning],
+    ["--octant-warning-surface", tint(warning, 14)],
     ["--octant-danger-text", danger],
     // The names the app's shared controls read (a table's filter and
     // grouping), which the app also resolves at the root.
@@ -182,13 +191,20 @@ export function canvasLookProperties(
     ["--oct-fg-faint", role("--oct-fg-faint")],
     ["--oct-fg-soft", ink(7)],
     ["--oct-border", border],
+    ["--oct-field-hint", meta],
     ["--oct-border-soft", `color-mix(in oklab, ${border} 55%, ${bg})`],
     ["--oct-selection", tint(accent, 24)],
     ["--oct-focus-edge", `color-mix(in srgb, ${text} 62%, transparent)`],
+    // The ink the stylesheets mix their own faint lines and fills from: a
+    // chart's gridlines, a card's edge, a bar's track.
+    ["--oct-wash-ink", strong],
     ["--oct-fill-1", ink(14)],
     ["--oct-fill-2", ink(8)],
     ["--oct-fill-3", ink(6)],
     ["--oct-fill-4", ink(4)],
+    ["--oct-tray", ink(scheme === "light" ? 8 : 6)],
+    ["--oct-tray-thumb", scheme === "light" ? bg : ink(14)],
+    ["--oct-tray-thumb-shadow", scheme === "light" ? `0 1px 2px ${ink(16)}` : "none"],
     ["--oct-wash-hover", ink(4.5)],
     ["--oct-wash-selected", ink(9.5)],
     ["--oct-wash-pressed", ink(12.5)],
@@ -199,6 +215,8 @@ export function canvasLookProperties(
     ["--oct-accent", accent],
     ["--oct-accent-fg", accentText],
     ["--oct-accent-on", onAccent],
+    ["--oct-accent-hover", deepened(10)],
+    ["--oct-accent-active", deepened(18)],
     ["--oct-accent-soft", tint(accentText, 14)],
     ["--oct-accent-tint", tint(accent, 13)],
     ["--oct-success", success],

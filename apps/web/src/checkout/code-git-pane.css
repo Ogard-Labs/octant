@@ -1,0 +1,272 @@
+/* The Git pane. These rules load with the lazily loaded view that draws it, not with
+   the window: the start-up stylesheet has a byte budget
+   (scripts/initial-renderer-budget.json), and it was 5,248 bytes over with
+   these in styles/code.css. */
+
+.code-git-pane__status {
+  gap: 2px;
+  padding: var(--oct-space-2);
+}
+
+.code-git-pane__status li {
+  display: grid;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-height: 28px;
+  padding: var(--oct-space-1) var(--oct-space-2);
+}
+
+/* Plan mode has no select checkbox, so the status code leads the row. */
+.code-git-pane__status-row {
+  grid-template-columns: 24px auto minmax(0, 1fr);
+}
+
+.code-git-pane__status-row--selectable {
+  grid-template-columns: auto 24px auto minmax(0, 1fr);
+}
+
+.code-git-pane__status-label {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-detail);
+}
+
+/* The Git pane: the branch and its two quiet actions (Pull, Refresh) on one
+   line under the title; the changed files as a list of rows a person ticks
+   into the next commit; the message and the two answers, Commit and Push, at
+   the end. Seven full-width grey buttons, three of them saying "0 files",
+   stood here before. */
+.code-delivery-pane__toolbar > .code-git-pane__toolbar-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--oct-space-1);
+}
+
+/* One head for the pane: the branch on the left, its actions on the right,
+   on the pane's own ground. A white band holding a "Git" eyebrow and a
+   "Checkout changes" title stood under a tab that already said Git. */
+.code-git-pane > .code-delivery-pane__toolbar {
+  padding-inline: var(--oct-space-4) var(--oct-space-3);
+  background: transparent;
+}
+
+.code-git-pane__toolbar-meta > .code-git-pane__branch {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  margin-inline-end: auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+  overflow-wrap: anywhere;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
+}
+
+.code-git-pane__branch > svg {
+  flex: none;
+  color: var(--oct-meta);
+}
+
+/* A clean checkout is the pane's one empty state, centred in it as Review's
+   "Checkout is clean" is, not hung at its top. */
+.code-git-pane > .surface-empty {
+  flex: 1 1 auto;
+  align-content: center;
+  padding: var(--oct-space-6) var(--oct-space-3);
+}
+
+/* The changed files sit under the message and take the rest of the pane, so
+   the form is not followed by an empty half of it. */
+.code-git-pane__changes {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.code-git-pane__changes-head,
+.code-git-pane__file {
+  display: grid;
+  /* Checkbox, the change's letter, the file. The line counts and Discard
+     share the last column, so they, the head's count and the buttons above
+     all end on one edge. */
+  grid-template-columns: 16px 12px minmax(0, 1fr) minmax(var(--oct-rail-button-h), auto);
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-inline: var(--oct-space-4);
+}
+
+.code-git-pane__changes-head {
+  min-height: 36px;
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+/* The list's head reads like the page's other heads (Commit message): the
+   detail size and medium weight in the secondary ink, not a bold title. */
+.code-git-pane__changes-head > .oct-section-label,
+.code-git-pane__message-head > label {
+  color: var(--oct-fg-2);
+  font-family: inherit;
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+
+.code-git-pane__changes-head > .oct-section-label {
+  grid-column: 2 / 4;
+}
+
+.code-git-pane__included {
+  /* The rows' line counts, and the buttons above, end on this edge too. */
+  grid-column: 4;
+  justify-self: end;
+}
+
+.code-git-pane__files {
+  min-height: 0;
+  /* The list keeps up to two fifths of the room; the chosen file's diff below
+     takes the rest to the pane's foot. */
+  max-height: 40%;
+  flex: none;
+  margin: 0;
+  padding: var(--oct-space-1) 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.code-git-pane__file {
+  min-height: 32px;
+}
+
+.code-git-pane__file:hover {
+  background: var(--oct-wash-hover);
+}
+
+.code-git-pane__file:has(> [aria-current="true"]) {
+  background: var(--oct-selection);
+}
+
+/* The path is the row's button: it shows that file's diff below. Its keyboard
+   ring is rounded and stands 4px off the name; square and tight on the text
+   it read as a selection box. */
+button.code-git-pane__path {
+  height: auto;
+  justify-content: flex-start;
+  margin-inline: calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  font: inherit;
+  text-align: left;
+}
+
+/* The chosen file's lines, drawn by Review's diff view, scroll inside the
+   room under the list; the pane stood empty there below two rows. */
+.code-git-pane__diff {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  overflow: auto;
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.code-git-pane__diff > .surface-empty {
+  flex: 1 1 auto;
+  align-content: center;
+}
+
+.code-git-pane__path {
+  grid-column: 3;
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.code-git-pane__name {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  text-overflow: ellipsis;
+}
+
+/* The folder follows the name. Held to the row's end it stood against line
+   counts of any width, so neither of its edges lined up. It takes what the name
+   leaves, and cuts from its start so the part nearest the file stays readable. */
+.code-git-pane__folder {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: start;
+}
+
+/* Fixed columns: under Plan a row has no checkbox, and the letter must not
+   fall into its 16px column. */
+.code-git-pane__file > .code-diff-pane__file-status {
+  grid-column: 2;
+  grid-row: 1;
+  font-size: var(--oct-text-xs);
+}
+
+.code-git-pane__file > .code-diff-pane__file-counts {
+  grid-column: 4;
+  grid-row: 1;
+  justify-self: end;
+}
+
+/* Discard waits behind the pointer or the keyboard over the line counts, at
+   the row's trailing edge, and they give it the place while it shows, so
+   nothing moves. A row Discard cannot act on keeps them. */
+.code-git-pane__file > [data-slot="tooltip-trigger"],
+.code-git-pane__discard {
+  grid-column: 4;
+  grid-row: 1;
+  justify-self: end;
+  opacity: 0;
+}
+
+.code-git-pane__file:hover .code-git-pane__discard,
+.code-git-pane__discard:focus-visible {
+  opacity: 1;
+}
+
+.code-git-pane__file:is(:hover, :has(.code-git-pane__discard:focus-visible)):has(
+    .code-git-pane__discard
+  )
+  .code-diff-pane__file-counts {
+  visibility: hidden;
+}
+
+.code-git-pane__commit {
+  display: grid;
+  flex: none;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
+.code-git-pane__message-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
+}
+
+.code-git-pane__answers {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--oct-space-2);
+}

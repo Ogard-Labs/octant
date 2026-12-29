@@ -11,7 +11,7 @@ from that thread's row menu, uses this same path: the mention search, given
 the thread's id, returns that thread only when this window can Open it, so
 where its title would rank does not matter, and the renderer does not read the
 transcript to attach the chip. A turn records the ids its message mentioned
-(`threadMentionIds` on the Chat turn, on Work's `work.turn-accepted@1` and on
+(`threadMentionIds` on the Chat turn, on Work's `thread.folder.turn-accepted@1` and on
 Code's `conversation-turn-started`; absent when it mentioned none), so a reader
 can show which thread a `#[Title]` in the message names (maintainer decision,
 2026-11-25). They are presentation alone: no title, transcript or authority of
@@ -234,7 +234,7 @@ approved by the maintainer on 2026-10-12. This section is the effective rule.
 - **Waking an idle recipient.** Every Code thread has a **Wake when a message
   arrives** switch in its header menu and its row's context menu. It is off by
   default, only a person sets it (a window on the host or a device the host's own person paired, journaled as that device; never an agent, a routine, or a peer; maintainer decision, 2026-11-12; an owner device the host honors as its person sets it as a paired device does (maintainer decision, 2026-11-30), and one the person requires an unlock of sets it through the owner routes `code-threads/wake/read` and `code-threads/wake/change` with its own fresh unlock),
-  and each change is journaled as the thread's own `code.thread-updated@1`
+  and each change is journaled as the thread's own `thread.updated@1`
   (command `set-code-thread-message-wake`). When a
   message is admitted for a thread with the switch on and the thread is idle,
   the host starts one turn to carry it, so agents can coordinate without a
@@ -536,7 +536,7 @@ worker thread under the rules in
   (maintainer decision, 2026-11-13): off by default, set by a person from the
   thread's row menu at a local window (command
   `set-work-thread-message-wake`, journaled as the thread's own
-  `work.thread-updated@1`; a paired device is refused today, as for Code's
+  `thread.updated@1`; a paired device is refused today, as for Code's
   switch). With it on, a message for an idle Work thread starts one host turn
   to carry it, under the same decision and the same bounds as Code (30 wake
   turns a thread in any hour, 10 rounds by hop count), counted in the same
@@ -656,11 +656,22 @@ worker thread under the rules in
   so later provider switches honor the connection's sharing choice. This
   enforces the [hard line on where data goes](../architecture.md#overview-and-principles) at
   every level. For hub reads, see [Messaging between members](hub-and-spokes.md#messaging-between-members).
-  `wait` returns when the target leaves `working`, or after the caller's
+  `wait` returns when the target leaves `working`, after the caller's
   timeout, 30 seconds by default and at most the person's thread wait limit
-  (120 seconds by default, up to an hour, in Settings under Limits), with the
-  state only; a provider's own tool-call ceiling still applies, so a longer
-  setting does not outlast it; `working` in its answer means the time ran out.
+  (120 seconds by default, up to an hour, in Settings under Limits), or when
+  the person writes to the caller, with the state only; a provider's own
+  tool-call ceiling still applies, so a longer setting does not outlast it;
+  `working` in its answer means the time ran out, unless `endedBy` says
+  `person-message`.
+- **A person's message ends a wait.** A runtime shows an agent a new message
+  only once its tool call has returned, so a wait would otherwise keep the
+  person unheard until it ran out. Whatever the person writes to the thread ends
+  every wait its running turn has open, on this computer, on a linked one or for
+  a result (`untilOutput`): a message for this turn, one queued for the next, or
+  a steering note to Octant's own agent. The answer tells the agent to answer
+  them before it waits again, or to end its turn if their message is for the
+  next one. One message ends a wait once. An agent's message ends none. A
+  helper's own waits run on, since the person writes to its parent's thread.
 - **References and journaling.** A local reference is
   `<thread id>@<project id>` (used by `read`, `wait`, and `send`); a remote
   reference is `<thread id>@<project id>@<member id>` (accepted by `read` and
@@ -687,7 +698,7 @@ worker thread under the rules in
   a call that cannot be marked returns `unavailable` and nothing else. Each
   call journals its own mark, under the source label `sibling-thread`,
   whether or not the caller was already marked. `wait` returns a closed set
-  of states and does not mark. A thread that lists its siblings therefore
+  of states, and of reasons it ended, and does not mark. A thread that lists its siblings therefore
   asks for single-use confirmation on risky actions afterwards, and that mark
   clears only by a person.
 - **Offer and bounds.** The read operations are offered in Plan, since none
@@ -767,17 +778,27 @@ maintainer decision, 2026-12-23). The transcript draws it
   reader names the thread as it is called now, and not at all where it is gone
   or closed to that reader.
 
-| Kind            | Who                                                                                                                |
-| --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `thread`        | Another thread on this computer                                                                                    |
-| `coordinator`   | The coordinator whose worker this thread is                                                                        |
-| `worker`        | A worker of the coordinator this thread is                                                                         |
-| `navigator`     | Navigator, which sends only what the person confirmed                                                              |
-| `automation`    | A routine, a scheduled follow-up or a workflow's step                                                              |
-| `computer`      | An agent on another of the person's computers                                                                      |
-| `outside-agent` | An agent the person gave access to                                                                                 |
-| `wake`          | Octant itself: a mailbox message arrived, a wake-up the thread asked for, or the thread carries on after a restart |
+| Kind            | Who                                                                                                                                       |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `thread`        | Another thread on this computer                                                                                                           |
+| `coordinator`   | The coordinator whose worker this thread is                                                                                               |
+| `worker`        | A worker of the coordinator this thread is                                                                                                |
+| `navigator`     | Navigator, which sends only what the person confirmed                                                                                     |
+| `automation`    | A routine, a scheduled follow-up or a workflow's step                                                                                     |
+| `computer`      | An agent on another of the person's computers                                                                                             |
+| `outside-agent` | An agent the person gave access to                                                                                                        |
+| `wake`          | Octant itself: a worker changed, a mailbox message arrived, a wake-up the thread asked for came, or the thread carries on after a restart |
 
+- **The worker a wake is for** (maintainer decision, 2026-12-28). A wake that
+  tells a coordinator about a worker's change also holds that worker's thread
+  id, what it did (`finished`, `failed`, `needs-person`, `settled`, `asked` or
+  `changed-model`), the name of the computer a linked worker runs on, and how
+  many more workers changed before the wake. The host reads these from the
+  workers' own state, the facts the roster carries, and never from what a worker
+  wrote. A linked worker whose computer is gone from the list is left out,
+  because its id would then name no thread here. A wake for a playbook run, a
+  staged start or an unmet done-when item names no worker. The record is for the
+  person's transcript; the coordinator reads which workers changed in its roster.
 - **The sender's own words.** Where the host put a frame or a heading round
   them, the journal keeps where they stand in the stored prompt and no second
   copy, so removing the prompt removes them too. A client gets them cut out,
@@ -799,8 +820,9 @@ maintainer decision, 2026-12-23). The transcript draws it
   so an older one shows the message as before. An older phone reads a running
   Code turn's stream strictly, so that stream names no sender to anyone, and gives what
   the turn sent only to a reader that asks for newer fields; both are read
-  from the conversation. An older host cannot replay either field, so the
-  store version advances with them and that host refuses the data folder.
+  from the conversation. An older host cannot replay a field it does not know,
+  so the store version advances with each, the worker a wake is for included,
+  and that host refuses the data folder.
 - **Copies.** A fork, a branch and a resend after a usage pause keep the
   sender. An export, a shared snapshot and the page a
   [visitor link](hub-and-spokes.md#visitor-links) opens name only the kind,
@@ -861,7 +883,7 @@ sender's own words end inside the frame.
   source, and the call then runs through the same host read the Files panel
   uses (Code's checkout listing and search; Work's folder listing and
   confined read), which re-authorizes the window against the source's root. A
-  Code read goes through `CodeService.readFile`, the same checkout authority
+  Code read goes through `CheckoutThreadService.readFile`, the same checkout authority
   and confinement sequence without the desktop file helper that the editor's
   open needs, and Code calls wait briefly while the host is still resolving a
   `waiting` checkout. Paths are relative and confined; results are bounded and recorded as

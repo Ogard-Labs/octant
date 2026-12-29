@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { randomUUID } from "node:crypto";
 import { homedir, tmpdir } from "node:os";
 import {
@@ -10,7 +12,10 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { personalSignInRefusals } from "@octant/contracts/acp-agent-profiles";
-import { permissionModeOf, workAccessOfPermissionMode } from "@octant/domain/guardrail-policy";
+import {
+  permissionModeOf,
+  folderThreadAccessOfPermissionMode,
+} from "@octant/domain/guardrail-policy";
 import { SCRIPTED_WORKFLOW_RETRY_DELAY_MS } from "@octant/domain/scripted-workflow-policy";
 import { isDeviceRegistrationCurrent } from "../extensions/pairedDeviceApprovalAuthority";
 import type { ExtensionProcessPort } from "../extensions/extensionSupervisor";
@@ -51,7 +56,7 @@ import { ScriptedWorkflowEventStore } from "./scriptedWorkflowEventStore";
 import {
   wakeScriptedWorkflowRunsOnCodeOperations,
   wakeScriptedWorkflowRunsOnThreads,
-  wakeScriptedWorkflowRunsOnWorkTurns,
+  wakeScriptedWorkflowRunsOnFolderTurns,
   type ScriptedWorkflowAttachment,
   type ScriptedWorkflowHost,
 } from "./scriptedWorkflowHost";
@@ -120,7 +125,7 @@ export interface ScriptedWorkflowEngineDependencies {
   readonly windowHoldsProject: (
     windowId: WindowId,
     projectId: ProjectId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => boolean;
   /** The settings as stored, or the defaults. */
   readonly readSettings: () => ShellSettings;
@@ -344,13 +349,13 @@ export function createScriptedWorkflowEngine(
     ...(host.code === undefined
       ? {}
       : {
-          readCodeThread: (threadId: string) => {
+          readThreadWithCheckout: (threadId: string) => {
             const thread = host.code?.readThread(threadId);
             return thread === undefined
               ? undefined
               : {
-                  // The level a Code thread runs at, in the words the run's level uses.
-                  access: workAccessOfPermissionMode(permissionModeOf(thread)),
+                  // The level a checkout thread runs at, in the words the run's level uses.
+                  access: folderThreadAccessOfPermissionMode(permissionModeOf(thread)),
                   providerInstanceId: String(thread.providerInstanceId),
                   modelId: String(thread.modelId),
                 };
@@ -358,10 +363,10 @@ export function createScriptedWorkflowEngine(
         }),
   };
   /** A Project's mode, by its type; a Project that is neither, or cannot be read, has none. */
-  const projectMode = (projectId: string): "work" | "code" | undefined => {
+  const projectMode = (projectId: string): FolderBoundRoute | undefined => {
     try {
       const type = persistence.readProject(decodeProjectId(projectId))?.type;
-      return type === "work" || type === "code" ? type : undefined;
+      return type === THREAD_ROUTE.folder || type === THREAD_ROUTE.checkout ? type : undefined;
     } catch {
       return undefined;
     }
@@ -395,7 +400,7 @@ export function createScriptedWorkflowEngine(
     providerRefusesUnattended,
     // The stopped turn's own identity says which receiver it ran on.
     predecessorHolds: (run, claim, phase) =>
-      stoppedClaim(run, claim)?.identity.mode === "code"
+      stoppedClaim(run, claim)?.identity.mode === THREAD_ROUTE.checkout
         ? (codePredecessorHolds?.(run, claim, phase) ?? false)
         : workPredecessorHolds(run, claim, phase),
     ingestionRecorded: scriptedWorkflowReceiptRecorded(store, outsideContent),
@@ -525,12 +530,12 @@ export function createScriptedWorkflowEngine(
     driver: running,
     definitions,
     facts: sources,
-    // Definitions live in Work and Code Projects, so the window is asked in the Project's own mode.
+    // Definitions live in folder and checkout Projects, so the window is asked in the Project's own mode.
     windowHoldsProject: (windowId, projectId) =>
       deps.windowHoldsProject(
         decodeWindowId(windowId),
         decodeProjectId(projectId),
-        projectMode(projectId) ?? "work",
+        projectMode(projectId) ?? THREAD_ROUTE.folder,
       ),
     switchedOn: () => settings().switchedOn,
     logLines: (runId) => activations.log(runId),
@@ -542,7 +547,7 @@ export function createScriptedWorkflowEngine(
   });
 
   const recovery = gateScriptedWorkflowRecovery(() => running.recoverAll());
-  const unsubscribeWake = wakeScriptedWorkflowRunsOnWorkTurns({
+  const unsubscribeWake = wakeScriptedWorkflowRunsOnFolderTurns({
     journal: host.journal,
     projection: host.projection,
     wake: (runId) => {

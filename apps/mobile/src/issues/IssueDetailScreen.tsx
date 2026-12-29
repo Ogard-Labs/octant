@@ -1,16 +1,10 @@
 import { MAX_ISSUE_ACTION_COMMENT_BYTES } from "@octant/contracts/issue-actions";
-import * as Clipboard from "expo-clipboard";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Linking,
-  RefreshControl,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ForgeLinkMenu } from "../ui/ForgeLinkMenu";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, RefreshControl, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
+import { t } from "../language/translate";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useNewThread } from "../inbox/NewThreadContext";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -33,7 +27,7 @@ import {
   type IssueAnswers,
   type IssueDetail,
 } from "./issueDetail";
-import { issueDrafts } from "./issueDrafts";
+import { issueDrafts, useIssueDraft } from "./issueDrafts";
 import {
   issueActionTarget,
   linearIssueState,
@@ -48,34 +42,65 @@ import { useIssueAnswer, type IssueAnswer } from "./useIssueAnswer";
 
 type OpenSheet = "status" | "labels" | "people" | "close";
 
-/** Opens a tracker's own page; nothing but https leaves the app. */
-function openPage(url: string): void {
-  if (url.startsWith("https://")) void Linking.openURL(url).catch(() => undefined);
-}
-
 /**
  * One issue: its text and comments, a thread to start from it, and the
  * person's answers. Everything goes through the computer it was read on, with
  * the accounts signed in there.
  */
-export function IssueDetailScreen(props: {
+interface IssueDetailProps {
   readonly issue: MobileIssueRouteParams;
   /** On the workbench the page has the stage's own bar. */
   readonly stageBar?: StageBarControls | undefined;
-}) {
+}
+
+export function IssueDetailScreen(props: IssueDetailProps) {
+  const { hosts } = useMobileSession();
+  const { lastStanding } = useMobileThreads();
+  const host = hosts.find((item) => item.hostId === props.issue.hostId);
+  if (!host) {
+    const title = t("Computer unavailable");
+    return props.stageBar ? (
+      <StageHeaderBar controls={props.stageBar} title={title} actions={[]} />
+    ) : (
+      <ScreenHeader title={title} />
+    );
+  }
+  const standing = lastStanding(host.hostId);
+  const mayRead = hasFullForgeAccess(standing);
+  const draftKey = JSON.stringify([
+    issueRouteKey(props.issue),
+    host.keyId,
+    host.hostKeyFingerprint,
+  ]);
+  // Reset the loaded issue and its action sheets when access changes, even
+  // while the person is reading a pull request on the other side.
+  return (
+    <IssueDetail
+      key={JSON.stringify([draftKey, mayRead])}
+      {...props}
+      draftKey={draftKey}
+      mayRead={mayRead}
+      accessRefused={standing !== undefined && !mayRead}
+    />
+  );
+}
+
+function IssueDetail(
+  props: IssueDetailProps & {
+    readonly mayRead: boolean;
+    readonly accessRefused: boolean;
+    readonly draftKey: string;
+  },
+) {
   const { hostId, issue } = props.issue;
+  const { mayRead, accessRefused, draftKey } = props;
   const issueKey = issueRouteKey(props.issue);
   const reference = issueReference(issue);
   const number = issue.forge === "github" ? `#${issue.number}` : issue.identifier;
   const { colors } = useTheme();
   const { transportForHost, health } = useMobileSession();
-  const { lastStanding } = useMobileThreads();
-  const { startCodeThreadFromIssue } = useNewThread();
+  const { startCheckoutThreadFromIssue } = useNewThread();
   const transport = transportForHost(hostId);
-  const standing = lastStanding(hostId);
-  const mayRead = hasFullForgeAccess(standing);
-  // Not yet answered is not a refusal.
-  const accessRefused = standing !== undefined && !mayRead;
   const offline = transport === undefined || hostHealthIsStale(hostId, health);
 
   const [detail, setDetail] = useState<IssueDetail>();
@@ -111,15 +136,9 @@ export function IssueDetailScreen(props: {
     setReads((count) => count + 1);
   }, []);
 
-  const [comment, setComment] = useState(() => issueDrafts.read(issueKey));
-  const commentNow = useRef(comment);
-  commentNow.current = comment;
-  const changeComment = (text: string) => {
-    setComment(text);
-    issueDrafts.keep(issueKey, text);
-  };
+  const comment = useIssueDraft(draftKey);
+  const changeComment = (text: string) => issueDrafts.keep(draftKey, text);
   const [sheet, setSheet] = useState<OpenSheet>();
-  const [linkCopied, setLinkCopied] = useState(false);
   const { busy, notice, send: sendAnswer } = useIssueAnswer(transport);
   // Which part of the page the last answer belongs to, where its outcome stands.
   const [answered, setAnswered] = useState<"facts" | "comment">("comment");
@@ -213,7 +232,7 @@ export function IssueDetailScreen(props: {
   const github = context?.forge === "github" ? context : undefined;
   const linear = context?.forge === "linear" ? context : undefined;
   const target = issueActionTarget(issue);
-  const mayWrite = !offline && !busy;
+  const mayWrite = mayRead && !offline && !busy;
   const mayTriage = mayWrite && (github?.canTriage === true || linear?.canWrite === true);
   const mayComment = mayWrite && (github?.canComment === true || linear?.canWrite === true);
   const labels = github?.labels ?? linear?.labels.map((label) => label.name) ?? detail?.labels;
@@ -353,7 +372,7 @@ export function IssueDetailScreen(props: {
                   disabled={offline}
                   label={ISSUES_COPY.startThread}
                   onPress={() =>
-                    startCodeThreadFromIssue({
+                    startCheckoutThreadFromIssue({
                       hostId,
                       reference,
                       title: detail.title,
@@ -382,25 +401,7 @@ export function IssueDetailScreen(props: {
                   primary
                   testID="mobile-issue-start-thread"
                 />
-                <IssueButton
-                  label={ISSUES_COPY.openOn(issue.forge)}
-                  onPress={() => openPage(detail.url)}
-                  role="link"
-                  testID="mobile-issue-open-external"
-                />
-                <IssueButton
-                  label={linkCopied ? ISSUES_COPY.linkCopied : ISSUES_COPY.copyLink}
-                  onPress={() => {
-                    void Clipboard.setStringAsync(detail.url)
-                      .then(() => {
-                        setLinkCopied(true);
-                        AccessibilityInfo.announceForAccessibility(ISSUES_COPY.linkCopied);
-                        setTimeout(() => setLinkCopied(false), 1_500);
-                      })
-                      .catch(() => undefined);
-                  }}
-                  testID="mobile-issue-copy-link"
-                />
+                <ForgeLinkMenu reference={reference} url={detail.url} testID="mobile-issue-links" />
               </View>
             </View>
 
@@ -526,7 +527,7 @@ export function IssueDetailScreen(props: {
                             "comment",
                             () => {
                               // Words typed while it was sent are the next comment.
-                              if (commentNow.current === comment) changeComment("");
+                              if (issueDrafts.read(draftKey) === comment) changeComment("");
                             },
                           )
                         }

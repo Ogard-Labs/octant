@@ -24,7 +24,7 @@ import {
   type ConnectCircleEntry,
 } from "@octant/contracts/octant-connect-circle";
 import type { ConnectBytes } from "../connectClient";
-import type { LibraryOutgoing } from "./connectLibraryComputer";
+import type { LibraryFilePoint, LibraryOutgoing } from "./connectLibraryComputer";
 
 /** Sends one signed request, or says why this computer cannot. */
 export type LibraryAsk = (request: {
@@ -130,6 +130,18 @@ export class ConnectLibraryClient {
       method: "POST",
       path: CONNECT_LIBRARY_ROUTES.over,
       body: bytesOf(said),
+    });
+  }
+
+  /** Has the service let go of files that a note of this computer says are deleted. */
+  async drop(asked: {
+    readonly note: Omit<LibraryFilePoint, "digest">;
+    readonly files: ReadonlyArray<Omit<LibraryFilePoint, "digest">>;
+  }): Promise<LibraryReply<ConnectLibraryNotTakenWhy | "done">> {
+    return await this.#say({
+      method: "POST",
+      path: CONNECT_LIBRARY_ROUTES.drop,
+      body: bytesOf(asked),
     });
   }
 

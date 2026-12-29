@@ -8,7 +8,7 @@ export const ARCHIVED_SEARCH_MAX_PAGES = 5;
 const PAGE_SIZE = 100;
 
 /**
- * Archived Code or Work threads for the Thread Search overlay. Their lists no
+ * Archived checkout or folder threads for the Thread Search overlay. Their lists no
  * longer carry archived threads, so the overlay reads the host's archive pages
  * while it is open and reports a pending or refused read as such rather than
  * as an empty group.

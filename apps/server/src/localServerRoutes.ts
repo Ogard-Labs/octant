@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeLocalServerCommand,
   decodeLocalServerCommandResult,
@@ -45,7 +46,7 @@ export interface LocalServerRouteDependencies {
 }
 
 /**
- * Authoritative Local servers surface for bound Code threads, and the
+ * Authoritative Local servers surface for bound checkout threads, and the
  * host-wide Running services read of the same service.
  *
  * A host-wide command names no Project, so there is no Project to check here:
@@ -180,12 +181,20 @@ async function assertAccessibleCodeProject(
 ): Promise<void> {
   const bootstrap = await dependencies.projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
-  if (accessible === undefined || accessible.type !== "code" || accessible.lifecycle !== "active") {
-    throw new LocalServerRouteRejected("Code Project is unavailable for this window.", 404);
+  if (
+    accessible === undefined ||
+    accessible.type !== THREAD_ROUTE.checkout ||
+    accessible.lifecycle !== "active"
+  ) {
+    throw new LocalServerRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = dependencies.persistence.readProject(projectId);
-  if (project === undefined || project.type !== "code" || project.lifecycle !== "active") {
-    throw new LocalServerRouteRejected("Code Project is unavailable for this window.", 404);
+  if (
+    project === undefined ||
+    project.type !== THREAD_ROUTE.checkout ||
+    project.lifecycle !== "active"
+  ) {
+    throw new LocalServerRouteRejected("Project is unavailable for this window.", 404);
   }
 }
 

@@ -510,7 +510,8 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
                     ),
                   })}
             >
-              Roles need a model endpoint, whose models then do each job.
+              Model roles choose between models you reach with an API key or run yourself. Add one
+              first.
             </SettingsEmptyRow>
           </div>
         ) : (
@@ -587,7 +588,8 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
             <SettingRow
               atDefault={helpers === DEFAULT_HELPERS_OF_STARTED_THREADS}
               defaultValue={HELPERS_DEFAULT_LABEL}
-              description="Agents use the thread's model or model roles, and a model tagged in a message wins."
+              description="Which model an agent uses in a thread you start."
+              more="The thread's own model, or the model roles above. A model you tag in a message is always used."
               focused={props.focusedHelpers === true}
               label={HELPERS_LABEL}
               scope="host"
@@ -607,7 +609,8 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
               />
             </SettingRow>
             <SettingRow
-              description="Adds an Agents row to a new thread's model picker."
+              description="Lets you choose the agents' model when you start a thread."
+              more="It adds an Agents row to the model picker."
               focused={props.focusedAgentModels === true}
               label={AGENT_MODELS_LABEL}
               scope="host"

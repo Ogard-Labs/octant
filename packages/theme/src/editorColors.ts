@@ -50,6 +50,14 @@ export const INCREASED_CONTRAST_TEXT: Readonly<
   dark: { foreground: "#ffffff", mutedForeground: "#c2c2c7" },
 };
 
+/**
+ * How a search hit is marked on a light ground: a marker pen's yellow, and a
+ * deeper one for the hit the find stands on. The stylesheet's `--oct-hit` and
+ * `--oct-hit-current` are the same pair; the editor and the terminal draw
+ * their own marks and take them from here.
+ */
+export const LIGHT_SEARCH_HIT = { match: "#ffe08a", current: "#ffbf47" } as const;
+
 export function resolveEditorColorProjection(
   resolved: Pick<ResolvedTheme, "mode" | "tokens"> & Partial<Pick<ResolvedTheme, "painted">>,
   options: { readonly increasedContrast?: boolean } = {},

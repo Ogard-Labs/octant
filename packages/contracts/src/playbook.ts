@@ -3,7 +3,7 @@ import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
 import { MAX_QUESTION_OPTIONS } from "./questionnaire";
 import { ProjectId } from "./projects";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 
 /**
  * The agent run brand, declared here rather than imported: the panel loads
@@ -181,7 +181,7 @@ export type PlaybookDeleted = typeof PlaybookDeleted.Type;
 
 export const PlaybookRunStarted = Schema.Struct({
   playbookRunId: PlaybookRunId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   projectId: ProjectId,
   playbookId: PlaybookId,
   revisionId: PlaybookRevisionId,
@@ -198,7 +198,7 @@ export type PlaybookRunStarted = typeof PlaybookRunStarted.Type;
 
 export const PlaybookRunStepChanged = Schema.Struct({
   playbookRunId: PlaybookRunId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   /** Counted from 1. */
   step: PositiveInt,
   status: PlaybookRunStepStatus,
@@ -218,7 +218,7 @@ export type PlaybookRunStepChanged = typeof PlaybookRunStepChanged.Type;
 
 export const PlaybookRunSettled = Schema.Struct({
   playbookRunId: PlaybookRunId,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   status: PlaybookRunSettledStatus,
   reason: PlaybookRunSettledReason,
   at: UtcTimestamp,
@@ -325,17 +325,17 @@ export const decodePlaybookLimitsSet = Schema.decodeUnknownSync(
 export const PlaybookPersonCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("delete-playbook"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     name: Schema.String,
   }),
   Schema.Struct({
     kind: Schema.Literal("stop-playbook-run"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     playbookRunId: PlaybookRunId,
   }),
   Schema.Struct({
     kind: Schema.Literal("answer-step"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     playbookRunId: PlaybookRunId,
     step: PositiveInt,
     choice: Schema.String,
@@ -343,13 +343,13 @@ export const PlaybookPersonCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("withdraw-step"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     playbookRunId: PlaybookRunId,
     step: PositiveInt,
   }),
   Schema.Struct({
     kind: Schema.Literal("retry-step"),
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     playbookRunId: PlaybookRunId,
     step: PositiveInt,
   }),

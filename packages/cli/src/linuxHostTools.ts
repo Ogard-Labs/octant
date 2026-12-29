@@ -19,7 +19,7 @@ const LINUX_HOST_TOOLS: ReadonlyArray<LinuxHostTool & { readonly path?: string }
     // The server confines Work and Code only through this exact path.
     path: "/usr/bin/bwrap",
     package: "bubblewrap",
-    consequence: "Work and Code terminals and shell commands will not start",
+    consequence: "Thread terminals and shell commands will not start",
   },
   {
     name: "lsof",

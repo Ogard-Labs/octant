@@ -52,11 +52,13 @@ export interface ListSectionProps {
   readonly title?: string | undefined;
   readonly titleMarks?: ReadonlyArray<TextMark> | undefined;
   /** A trailing action on the header row, such as "See all". */
-  readonly action?: {
-    readonly label: string;
-    readonly onPress: () => void;
-    readonly testID?: string;
-  };
+  readonly action?:
+    | {
+        readonly label: string;
+        readonly onPress: () => void;
+        readonly testID?: string;
+      }
+    | undefined;
   readonly footer?: string | undefined;
   readonly children: ReactNode;
   readonly testID?: string;
@@ -146,6 +148,8 @@ export interface ListRowProps {
   /** How far the detail may wrap at ordinary text sizes; one line unless told. */
   readonly detailLines?: number | undefined;
   readonly icon?: MobileIconName;
+  /** Reserve room for a thumbnail without moving the label when it loads. */
+  readonly iconWidth?: number | undefined;
   /** Colour of a bare status glyph, without changing its size or adding a badge. */
   readonly iconColor?: string | undefined;
   /** The icon's badge hue; without one the glyph sits bare in the secondary ink. */
@@ -155,6 +159,8 @@ export interface ListRowProps {
   readonly valueTone?: string | undefined;
   readonly valueMarks?: ReadonlyArray<TextMark> | undefined;
   readonly accessory?: "chevron" | "check" | "none";
+  readonly expanded?: boolean;
+  readonly ellipsizeMode?: "middle" | "tail";
   readonly labelTone?: string | undefined;
   readonly last?: boolean;
   /** Among the thread rows of the workbench's sidebar, on their edges. */
@@ -248,7 +254,9 @@ export function ListRow(props: ListRowProps) {
           <Icon color={colors.statusForeground} name={props.icon} size={17} />
         </View>
       ) : (
-        <View style={styles.bareIcon}>
+        <View
+          style={[styles.bareIcon, props.iconWidth !== undefined && { width: props.iconWidth }]}
+        >
           <Icon color={props.iconColor ?? colors.textSecondary} name={props.icon} size={20} />
         </View>
       )}
@@ -256,6 +264,7 @@ export function ListRow(props: ListRowProps) {
         <View style={styles.text}>
           <Text
             numberOfLines={lines}
+            ellipsizeMode={props.ellipsizeMode}
             style={[
               styles.label,
               props.labelTone === undefined ? null : { color: props.labelTone },
@@ -288,13 +297,24 @@ export function ListRow(props: ListRowProps) {
         {props.accessory === "check" ? (
           <Icon color={colors.accent} name="checkmark" size={20} />
         ) : props.accessory === "none" || props.onPress === undefined ? null : (
-          <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
+          <Icon
+            color={colors.textTertiary}
+            name={
+              props.expanded === undefined
+                ? "chevron-forward"
+                : props.expanded
+                  ? "chevron-up"
+                  : "chevron-down"
+            }
+            size={17}
+          />
         )}
       </View>
     </>
   );
 
   const accessibilityState = {
+    ...(props.expanded === undefined ? {} : { expanded: props.expanded }),
     ...(props.disabled === true ? { disabled: true } : {}),
     ...(props.accessory === "check" ? { checked: true } : {}),
   };

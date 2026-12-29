@@ -1,6 +1,7 @@
 import { View } from "react-native";
-import { MenuView, type MenuAction } from "@expo/ui/community/menu";
+import { MenuView } from "@expo/ui/community/menu";
 import { useTheme } from "../../design-system";
+import { useAndroidMenu } from "./useAndroidMenu";
 import type { MessageMenuProps } from "./MessageMenu";
 
 /**
@@ -9,13 +10,11 @@ import type { MessageMenuProps } from "./MessageMenu";
  */
 export function MessageMenu(props: MessageMenuProps) {
   const { scheme } = useTheme();
+  const actions = useAndroidMenu(props.actions);
   if (props.actions.length === 0) return <View style={props.style}>{props.children}</View>;
   return (
     <MenuView
-      actions={props.actions.map((action): MenuAction => ({
-        id: action.id,
-        title: action.label,
-      }))}
+      actions={actions}
       colorScheme={scheme}
       {...(props.onReveal === undefined ? {} : { onOpenMenu: props.onReveal })}
       onPressAction={({ nativeEvent }) => {

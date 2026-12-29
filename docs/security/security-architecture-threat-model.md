@@ -229,7 +229,7 @@ stays out of a stolen device's reach.
 | Action catalog     | Closed remote-approvable and local-host-required action sets; unknown actions fail closed; a device the host's own person paired passes the local-host-required set, every other device session is refused it           | `packages/domain/src/remoteAccessPolicy.ts` (`classifyRemoteAction`, `authorizePrincipalAction`)                                       | Exists today |
 | Laundering denial  | A remote principal, a person-paired device included, can never become local-window or mint native/local approval receipts                                                                                               | `remoteAccessPolicy.ts` (`remote-cannot-mint-local-receipt`, `principal-laundering`)                                                   | Exists today |
 | Session lifecycle  | Pairing TTL and attempt limits, session idle/absolute expiry and rotation, device expiry and revocation                                                                                                                 | `remoteAccessPolicy.ts`, `apps/server/src/remoteCredentialLifecycleService.ts`                                                         | Exists today |
-| Operation clamps   | Remote Code operations resolve to host-clamped decisions (`host-thread-credential-clamped` for push/PR)                                                                                                                 | `packages/domain/src/codePolicy.ts` (`authorizeCodeOperation`)                                                                         | Exists today |
+| Operation clamps   | Remote Code operations resolve to host-clamped decisions (`host-thread-credential-clamped` for push/PR)                                                                                                                 | `packages/domain/src/checkoutThreadPolicy.ts` (`authorizeCodeOperation`)                                                               | Exists today |
 | Route policy       | Per-route security policy and request-proof validation on remote transports                                                                                                                                             | `apps/server/src/remoteRoutePolicy.ts`, `remoteRequestProofService.ts`                                                                 | Exists today |
 
 ### AC5 — Loopback caller claiming the local owner
@@ -324,10 +324,10 @@ governed by external stacks.
   authority: `apps/server/src/browser/browserAuthorityResolver.ts` plus
   `packages/domain/src/browserAutomationPolicy.ts` (origin allowlist denies by default, isolated
   profile default, credential-field protection), `packages/domain/src/computerUsePolicy.ts`
-  (allowlisted apps, visible stop, process ownership), `packages/domain/src/codePolicy.ts`
+  (allowlisted apps, visible stop, process ownership), `packages/domain/src/checkoutThreadPolicy.ts`
   (actor × posture × operation; `pr-mutation` denied unconditionally; Plan denies every mutation),
   `packages/domain/src/workConfinementPolicy.ts` with
-  `apps/server/src/work/workMutationService.ts` (canonical relative paths, traversal and
+  `apps/server/src/folder/workMutationService.ts` (canonical relative paths, traversal and
   symlink-escape rejection, `/` root rejected), and
   `apps/server/src/threadWorkingDirectoryAuthority.ts` for working-directory authority.
 
@@ -401,11 +401,13 @@ governed by external stacks.
   Standing session grants and remembered Full access do not silently satisfy these classes on a
   tainted thread. Enforcement: the policy engine's thread-elevation step,
   `resolveThreadElevation` in `packages/domain/src/toolCallPolicy.ts`, fed by the taint projection
-  in `apps/server`. It asks afresh, under every posture that allows the tool at all (Plan refuses
-  most of them outright), for each closed-catalog entry marked `irreversibleUnderTaint`, and a
+  in `apps/server`. It asks afresh, under every posture below Full access that allows the tool at all
+  (Plan refuses most of them outright), for each closed-catalog entry marked `irreversibleUnderTaint`, and a
   catalog test refuses an entry in any of the four classes without that flag. Today `mcp-tool`
   (privilege expansion) is the only entry in one of the four classes; the flag also covers
-  `computer-use`, `web-fetch`, and the harness `bash`, `edit`, `write`, `goal-check`, and `diagnostics`. A Code Git action a person takes from a window (discard, restore, push, create a
+  `computer-use`, `web-fetch`, and the harness `bash`, `edit`, `write`, `goal-check`, and `diagnostics`.
+  Computer use and MCP servers ask because of the mark only under Strict; the harness tools ask with
+  Strict on or off ([Thread data](../design/thread-data.md#untrusted-content-taint), 2026-12-29). A Code Git action a person takes from a window (discard, restore, push, create a
   pull request, bring a run home) is that person's own per-action act, and no agent tool issues
   one. The prompt says the mark is why it asks and names the sources that marked the thread,
   with how often and when each was last read: the harness, MCP tool, and Computer use approvals
@@ -579,7 +581,7 @@ governed by external stacks.
   environments.
 - **Worktree and workspace isolation.** Code children require a verified isolated worktree receipt
   (`AgentRunWorkspaceService`, `admitAgentRunWorkspace`); Chat tools use
-  isolated scratch areas (`apps/server/src/chat/chatScratchStore.ts`).
+  isolated scratch areas (`apps/server/src/folderless/folderlessScratchStore.ts`).
   Work children must match the current Project root and binding revision.
 - **Browser and computer-use confinement.** Per-thread isolated browser contexts with
   deny-by-default origin allowlists and credential-field protection
@@ -592,7 +594,7 @@ governed by external stacks.
 - **Sandbox profiles for every tool subprocess.** The Seatbelt launch pattern used for provider
   processes extends to every Octant-spawned tool subprocess that can execute arbitrary code:
   shell commands (`apps/server/src/shellService.ts`), the project-confined test runner
-  (`apps/server/src/code/repositoryTestProcessPort.ts`), and Git helper invocations. Each profile
+  (`apps/server/src/checkout/repositoryTestProcessPort.ts`), and Git helper invocations. Each profile
   confines writes to exactly one bound root (the thread's Work root, Code worktree, or scratch
   area) plus a private temp directory, and enumerates deny rules for the remainder of the user
   home, exactly as the provider profiles do. Module: a shared profile builder extracted to
@@ -665,7 +667,7 @@ service journals its own authority-relevant acts directly:
 - Approvals and grants: `thread.standing-answer-recorded@1`, `code.language-server-approval-granted@1`,
   `code.debug-configuration-approved@1`, `extension.tool-grant-recorded@1` / `revoked@1`,
   `browser.session-granted@1` / `revoked@1` / `expired@1`, and owner approval audit records.
-- Thread and Project access or posture changes: `code.thread-updated@1`, `work.thread-updated@1`,
+- Thread and Project access or posture changes: `thread.updated@1`,
   `project.code-access-changed@1`, `project.code-permission-mode-changed@1`,
   `project.work-permission-mode-changed@1`, `project.access-limit-changed@1`, and
   `remote-access.security-audit-recorded@1`.
@@ -719,7 +721,7 @@ the gate.
 
 1. **Pure policy tests** (fastest, exhaustive): truth tables against
    `packages/domain/src/toolCallPolicy.ts` (new), `toolActionPolicy.ts`, `agentRunPolicy.ts`,
-   `remoteAccessPolicy.ts`, `codePolicy.ts`, `workConfinementPolicy.ts`, and
+   `remoteAccessPolicy.ts`, `checkoutThreadPolicy.ts`, `workConfinementPolicy.ts`, and
    `packages/plugin-host/src/activation.ts`, asserting the exact structured denial per fixture row.
 2. **Server integration tests**: fixtures driven through real routes and services
    (`apps/server/src`) asserting deny-before-side-effect, journal audit events, and that no
@@ -794,25 +796,25 @@ crosses a server authority or sandbox boundary without additional local compromi
 
 ## Exists-Today Versus Newly-Specified Summary
 
-| Control                                                              | State           | Owner module(s)                                                                                |
-| -------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------- |
-| Strict tool contracts, closed capability tokens, bounded payloads    | Exists          | `packages/contracts/src/toolActions.ts` and sibling tool contracts                             |
-| Fail-closed authority comparison per tool action                     | Exists          | `packages/domain/src/toolActionPolicy.ts`                                                      |
-| Unified policy-engine resolution order and single server choke point | Newly specified | `packages/domain/src/toolCallPolicy.ts`, `apps/server/src/toolCallAuthorityService.ts` (new)   |
-| Untrusted-content provenance, framing, and thread taint              | Newly specified | `packages/contracts` journal schemas, context assembly, policy engine step 7                   |
-| Work/Code path confinement and working-directory authority           | Exists          | `workConfinementPolicy.ts`, `workMutationService.ts`, `threadWorkingDirectoryAuthority.ts`     |
-| Provider subprocess Seatbelt profiles and env sanitization           | Exists          | `apps/server/src/providers/*Process.ts`, `childProcessEnvironment.ts`                          |
-| Seatbelt profiles for shell/test/Git tool subprocesses               | Newly specified | shared builder in `apps/server/src/process/`                                                   |
-| Per-thread network egress policy                                     | Newly specified | policy engine + Seatbelt profile materialization                                               |
-| Keychain broker with indirect references                             | Exists          | `packages/host-runtime/src/credentialBroker.ts`, `apps/desktop/src/keychainCredentialStore.ts` |
-| Child authority clamps, depth/capacity, workspace receipts           | Exists          | `packages/domain/src/agentRunPolicy.ts`, `agentRunAuthorityCeiling.ts`                         |
-| Live-grant-derived child clamping and Code worktree children         | Exists today    | `agentRunLiveGrant.ts`, `clampAgentRunAuthorityAgainstLiveGrant`, Code receipt port            |
-| Extension quarantine, activation ladder, supervised processes        | Exists          | `packages/plugin-host/src/activation.ts`, `apps/server/src/extensions/`                        |
-| Declared-capability ceiling enforced at call resolution              | Newly specified | policy engine + extension manifest data                                                        |
-| Historical package records confer no runtime authority               | Required        | [Retired packages and replay](../design/extensions.md#retired-packages-and-replay)             |
-| Remote principal separation, closed action catalog, clamps           | Exists          | `remoteAccessPolicy.ts`, `clientPrincipal.ts`, `remoteRoutePolicy.ts`, `codePolicy.ts`         |
-| Consolidated audit taxonomy with principal attribution               | Newly specified | `packages/contracts/src/events.ts` or audit payload schemas + owning services                  |
-| Escape suite fixtures and exit gate                                  | Newly specified | `apps/server/src/security/escapeSuite/` (new) + domain policy tests                            |
+| Control                                                              | State           | Owner module(s)                                                                                  |
+| -------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------ |
+| Strict tool contracts, closed capability tokens, bounded payloads    | Exists          | `packages/contracts/src/toolActions.ts` and sibling tool contracts                               |
+| Fail-closed authority comparison per tool action                     | Exists          | `packages/domain/src/toolActionPolicy.ts`                                                        |
+| Unified policy-engine resolution order and single server choke point | Newly specified | `packages/domain/src/toolCallPolicy.ts`, `apps/server/src/toolCallAuthorityService.ts` (new)     |
+| Untrusted-content provenance, framing, and thread taint              | Newly specified | `packages/contracts` journal schemas, context assembly, policy engine step 7                     |
+| Work/Code path confinement and working-directory authority           | Exists          | `workConfinementPolicy.ts`, `workMutationService.ts`, `threadWorkingDirectoryAuthority.ts`       |
+| Provider subprocess Seatbelt profiles and env sanitization           | Exists          | `apps/server/src/providers/*Process.ts`, `childProcessEnvironment.ts`                            |
+| Seatbelt profiles for shell/test/Git tool subprocesses               | Newly specified | shared builder in `apps/server/src/process/`                                                     |
+| Per-thread network egress policy                                     | Newly specified | policy engine + Seatbelt profile materialization                                                 |
+| Keychain broker with indirect references                             | Exists          | `packages/host-runtime/src/credentialBroker.ts`, `apps/desktop/src/keychainCredentialStore.ts`   |
+| Child authority clamps, depth/capacity, workspace receipts           | Exists          | `packages/domain/src/agentRunPolicy.ts`, `agentRunAuthorityCeiling.ts`                           |
+| Live-grant-derived child clamping and Code worktree children         | Exists today    | `agentRunLiveGrant.ts`, `clampAgentRunAuthorityAgainstLiveGrant`, Code receipt port              |
+| Extension quarantine, activation ladder, supervised processes        | Exists          | `packages/plugin-host/src/activation.ts`, `apps/server/src/extensions/`                          |
+| Declared-capability ceiling enforced at call resolution              | Newly specified | policy engine + extension manifest data                                                          |
+| Historical package records confer no runtime authority               | Required        | [Retired packages and replay](../design/extensions.md#retired-packages-and-replay)               |
+| Remote principal separation, closed action catalog, clamps           | Exists          | `remoteAccessPolicy.ts`, `clientPrincipal.ts`, `remoteRoutePolicy.ts`, `checkoutThreadPolicy.ts` |
+| Consolidated audit taxonomy with principal attribution               | Newly specified | `packages/contracts/src/events.ts` or audit payload schemas + owning services                    |
+| Escape suite fixtures and exit gate                                  | Newly specified | `apps/server/src/security/escapeSuite/` (new) + domain policy tests                              |
 
 ## Approved Decisions (maintainers, 2026-08-12)
 

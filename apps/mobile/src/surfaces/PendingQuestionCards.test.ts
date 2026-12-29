@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { act } from "react";
@@ -38,8 +39,8 @@ const { executeMobileCodeOperation } = await import("@octant/client-runtime");
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const chatThreadId = "30000000-0000-4000-8000-000000000001";
-const codeThreadId = "30000000-0000-4000-8000-000000000002";
+const folderlessThreadId = "30000000-0000-4000-8000-000000000001";
+const checkoutThreadId = "30000000-0000-4000-8000-000000000002";
 const checkoutId = "30000000-0000-4000-8000-000000000003";
 const roots: Root[] = [];
 
@@ -54,10 +55,10 @@ afterEach(() => {
   vi.mocked(executeMobileCodeOperation).mockReset();
 });
 
-const chatQuestionnaire = {
+const folderlessQuestionnaire = {
   mode: "chat",
   kind: "question",
-  threadId: chatThreadId,
+  threadId: folderlessThreadId,
   threadTitle: "Trip",
   requestedAt: "2026-11-28T10:00:00.000Z",
   text: "Dates · Budget",
@@ -85,7 +86,7 @@ const chatQuestionnaire = {
     ],
   },
   answer: {
-    threadId: chatThreadId,
+    threadId: folderlessThreadId,
     expectedVersion: 7,
     turnId: "30000000-0000-4000-8000-000000000011",
     attemptId: "30000000-0000-4000-8000-000000000012",
@@ -97,12 +98,12 @@ const codeQuestion = {
   mode: "code",
   kind: "question",
   projectId: "20000000-0000-4000-8000-000000000001",
-  threadId: codeThreadId,
+  threadId: checkoutThreadId,
   threadTitle: "Fix login",
   requestedAt: "2026-11-28T10:00:00.000Z",
   text: "Which branch?",
   options: [{ label: "main" }, { label: "develop" }],
-  answer: { threadId: codeThreadId, checkoutId, requestId: "provider-req-1" },
+  answer: { threadId: checkoutThreadId, checkoutId, requestId: "provider-req-1" },
 };
 
 const evidence = {
@@ -194,13 +195,13 @@ describe("a Chat question on the phone", () => {
   it("sends pasted images with the Chat answer only for formats the session accepts", async () => {
     for (const imageMediaTypes of [["image/jpeg"], ["image/png", "image/jpeg"]]) {
       const request = {
-        ...chatQuestionnaire,
+        ...folderlessQuestionnaire,
         attachmentKinds: ["image", "text"],
         imageMediaTypes,
-        answer: { ...chatQuestionnaire.answer, requestId: imageMediaTypes.join("-") },
+        answer: { ...folderlessQuestionnaire.answer, requestId: imageMediaTypes.join("-") },
       };
       const { transport, sent } = hostListing([request]);
-      const card = await render(transport, "chat", chatThreadId);
+      const card = await render(transport, "chat", folderlessThreadId);
       await act(async () =>
         card.querySelector<HTMLElement>('[data-testid="mobile-questionnaire-other"]')?.click(),
       );
@@ -231,11 +232,11 @@ describe("a Chat question on the phone", () => {
       expect(sent).toHaveLength(1);
       expect(sent[0]?.path).toBe("/api/chat/question-files");
       expect(JSON.parse(String(sent[0]?.body))).toMatchObject({
-        kind: "answer-chat-turn-question",
+        kind: WIRE_THREAD_COMMAND.text.answerTurnQuestion,
         ...request.answer,
         attachments: [
           {
-            threadId: chatThreadId,
+            threadId: folderlessThreadId,
             requestId: request.answer.requestId,
             questionId: "q0",
             displayName: "sketch.png",
@@ -248,8 +249,8 @@ describe("a Chat question on the phone", () => {
   });
 
   it("draws the whole questionnaire as one card and answers it with one command", async () => {
-    const { transport, sent } = hostListing([chatQuestionnaire]);
-    const container = await render(transport, "chat", chatThreadId);
+    const { transport, sent } = hostListing([folderlessQuestionnaire]);
+    const container = await render(transport, "chat", folderlessThreadId);
     expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);
     expect(container.textContent).toContain("Question 1 of 2");
     await press(container, "radio", "Second week, recommended");
@@ -262,8 +263,8 @@ describe("a Chat question on the phone", () => {
     expect(command?.path).toBe("/api/chat/commands");
     const body = JSON.parse(String(command?.body)) as Record<string, unknown>;
     expect(body).toMatchObject({
-      kind: "answer-chat-turn-question",
-      threadId: chatThreadId,
+      kind: WIRE_THREAD_COMMAND.text.answerTurnQuestion,
+      threadId: folderlessThreadId,
       expectedVersion: 7,
       requestId: "q-1",
     });
@@ -277,29 +278,33 @@ describe("a Chat question on the phone", () => {
   });
 
   it("reads its own thread's requests, so a host with many waiting elsewhere still shows it", async () => {
-    const { transport, reads } = hostListing([chatQuestionnaire, codeQuestion]);
-    const container = await render(transport, "chat", chatThreadId);
+    const { transport, reads } = hostListing([folderlessQuestionnaire, codeQuestion]);
+    const container = await render(transport, "chat", folderlessThreadId);
     expect(reads).toEqual([
-      `/api/pending-requests?threadId=${chatThreadId}&reads=approval-answers`,
+      `/api/pending-requests?threadId=${folderlessThreadId}&reads=approval-answers`,
     ]);
     expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);
   });
 
   it("reads its own thread again without the answers word on a host that refuses it", async () => {
-    const { transport, reads } = hostListing([chatQuestionnaire], { refusesAnswerReads: true });
-    const container = await render(transport, "chat", chatThreadId);
+    const { transport, reads } = hostListing([folderlessQuestionnaire], {
+      refusesAnswerReads: true,
+    });
+    const container = await render(transport, "chat", folderlessThreadId);
     expect(reads).toEqual([
-      `/api/pending-requests?threadId=${chatThreadId}&reads=approval-answers`,
-      `/api/pending-requests?threadId=${chatThreadId}`,
+      `/api/pending-requests?threadId=${folderlessThreadId}&reads=approval-answers`,
+      `/api/pending-requests?threadId=${folderlessThreadId}`,
     ]);
     expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);
   });
 
   it("falls back to the whole list on a host that takes no thread read", async () => {
-    const { transport, reads } = hostListing([chatQuestionnaire], { refusesThreadReads: true });
-    const container = await render(transport, "chat", chatThreadId);
+    const { transport, reads } = hostListing([folderlessQuestionnaire], {
+      refusesThreadReads: true,
+    });
+    const container = await render(transport, "chat", folderlessThreadId);
     expect(reads).toEqual([
-      `/api/pending-requests?threadId=${chatThreadId}&reads=approval-answers`,
+      `/api/pending-requests?threadId=${folderlessThreadId}&reads=approval-answers`,
       "/api/pending-requests",
     ]);
     expect(container.querySelectorAll('[data-testid="mobile-chat-question"]')).toHaveLength(1);
@@ -307,16 +312,16 @@ describe("a Chat question on the phone", () => {
 
   it("keeps an unsent answer when the host's list is cut short", async () => {
     const { transport } = hostListing([], { truncated: true, refusesThreadReads: true });
-    const scope = `${transport.hostId}|chat|${chatThreadId}`;
+    const scope = `${transport.hostId}|chat|${folderlessThreadId}`;
     const key = `${scope}|turn|attempt|request`;
     const draft = { answers: [] };
-    holdQuestionnaireDraft(key, chatQuestionnaire.questionnaire as never, draft as never);
-    await render(transport, "chat", chatThreadId);
-    expect(heldQuestionnaireDraft(key, chatQuestionnaire.questionnaire as never)).toBe(draft);
+    holdQuestionnaireDraft(key, folderlessQuestionnaire.questionnaire as never, draft as never);
+    await render(transport, "chat", folderlessThreadId);
+    expect(heldQuestionnaireDraft(key, folderlessQuestionnaire.questionnaire as never)).toBe(draft);
   });
 
   it("shows only its own thread's questions", async () => {
-    const { transport } = hostListing([chatQuestionnaire, codeQuestion]);
+    const { transport } = hostListing([folderlessQuestionnaire, codeQuestion]);
     const container = await render(transport, "chat", "30000000-0000-4000-8000-0000000000ff");
     expect(container.querySelector('[data-testid="mobile-chat-question"]')).toBeNull();
   });
@@ -330,7 +335,7 @@ describe("a Code question on the phone", () => {
       answer: { ...codeQuestion.answer, requestId: "mirrored-id" },
     };
     const { transport } = hostListing([mirror, codeQuestion]);
-    const container = await render(transport, "code", codeThreadId, ["mirrored-id"]);
+    const container = await render(transport, "code", checkoutThreadId, ["mirrored-id"]);
     expect(container.textContent).not.toContain("Which layout?");
     expect(container.textContent).toContain("Which branch?");
   });
@@ -345,14 +350,14 @@ describe("a Code question on the phone", () => {
         }) as never,
     );
     const { transport, sent } = hostListing([codeQuestion]);
-    const container = await render(transport, "code", codeThreadId);
+    const container = await render(transport, "code", checkoutThreadId);
     expect(container.querySelectorAll('[data-testid="mobile-code-question"]')).toHaveLength(1);
     await press(container, "radio", "develop");
     await press(container, "button", "Send answer");
     expect(sent).toEqual([{ method: "PUT", path: "/api/code/evidence", body: "develop" }]);
     expect(vi.mocked(executeMobileCodeOperation).mock.calls[0]?.[1]).toMatchObject({
       kind: "answer-provider-input",
-      threadId: codeThreadId,
+      threadId: checkoutThreadId,
       checkoutId,
       requestId: "provider-req-1",
       response: evidence,
@@ -370,7 +375,7 @@ describe("a Code question on the phone", () => {
         }) as never,
     );
     const { transport } = hostListing([codeQuestion]);
-    const container = await render(transport, "code", codeThreadId);
+    const container = await render(transport, "code", checkoutThreadId);
     await press(container, "radio", "develop");
     await press(container, "button", "Send answer");
     expect(container.textContent).toContain("That question is no longer pending.");

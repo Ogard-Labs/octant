@@ -1,9 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import {
   CODEX_BLOCKABLE_TOOLS,
   mcpServerTool,
@@ -65,9 +67,9 @@ import {
   renderOctantInstructions,
   renderProviderContextSections,
   renderProviderTurnPrompt,
-  unsupportedChatCapabilities,
-  validateChatTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+  validateFolderlessTurnInput,
+} from "@octant/provider-sdk/thread-conformance";
 import { Cause, Effect, Exit, Option, Queue, Scope, Stream } from "effect";
 import {
   APP_DECLINED,
@@ -78,6 +80,7 @@ import {
   mapCodexSubagentCall,
   mapCodexSubagentRequest,
   mapCodexSubagentWebSearch,
+  noteCodexFileChange,
   type CodexSubagentCall,
   type CodexEventContext,
   type CodexMappedMessage,
@@ -85,7 +88,7 @@ import {
   type CodexPendingQuestion,
 } from "./codexEventMapper";
 import { answerProviderQuestionnaire } from "./providerQuestionnaire";
-import { providerApprovalCall } from "./providerApprovalCall";
+import { MAX_JUDGED_ENTRIES, providerApprovalCall } from "./providerApprovalCall";
 import { launchOwnChannels } from "./providerOwnChannels";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import { isAtLeastRelease } from "./releaseVersion";
@@ -181,7 +184,7 @@ export interface CodexThreadStartInput {
   /**
    * app-server config overrides: `model_reasoning_effort` carries the reasoning
    * selection, every thread carries its Project skills switched off, and a
-   * Work or Chat thread carries its mode's overrides.
+   * folder or text thread carries its mode's overrides.
    */
   readonly config?: CodexThreadConfig;
   /** An empty list gives the thread no execution environment (Chat). */
@@ -213,7 +216,7 @@ export function codexReviewRequest(prompt: string): CodexReviewTarget | undefine
 /** Codex's `/review`, listed among the provider's commands in every composer. */
 const CODEX_REVIEW_COMMAND = {
   name: "review",
-  description: "Codex reviews this checkout and reports its findings (Work and Code)",
+  description: "Codex reviews this checkout and reports its findings",
   argumentHint: "[what to review]",
 } as const;
 
@@ -272,7 +275,7 @@ export interface CodexThreadResumeInput {
 }
 
 /**
- * Chat has no shell, so a Chat thread starts with Codex's shell tools
+ * Chat has no shell, so a text thread starts with Codex's shell tools
  * switched off rather than offered and asked about. Declining `command`
  * approvals alone is not enough: measured against codex-cli 0.155.1 under the
  * read-only sandbox, `echo` ran with no approval request at all, because a
@@ -289,10 +292,10 @@ const CODEX_SHELL_OFF_CONFIG = {
 
 /**
  * Chat has no filesystem or shell authority, but Codex's read-only sandbox
- * still reads the whole disk: measured against codex-cli 0.159.2, a Chat turn
+ * still reads the whole disk: measured against codex-cli 0.159.2, a folderless turn
  * in its scratch directory ran `ls` and `cat` on another repository and read
  * the user's Codex memories without asking, because reads never escalate. A
- * Chat thread therefore gets no execution environment at all (`environments:
+ * text thread therefore gets no execution environment at all (`environments:
  * []` on the thread and on every turn), which removes the shell, `apply_patch`,
  * and `view_image` together. The feature overrides say the same thing to a
  * CLI that ignores `environments`, and switching plugins and apps off removes
@@ -305,9 +308,9 @@ const CODEX_SHELL_OFF_CONFIG = {
  * environment and no approval. No setting switches every configured server
  * off, and `mcp_servers = {}` merges into the user's table rather than
  * replacing it, so each server the effective config names is switched off by
- * name (see `codexChatThreadConfig`).
+ * name (see `codexFolderlessThreadConfig`).
  */
-const CODEX_CHAT_CONFIG = {
+const CODEX_FOLDERLESS_CONFIG = {
   ...CODEX_SHELL_OFF_CONFIG,
   "features.view_image": false,
   "features.plugins": false,
@@ -315,13 +318,13 @@ const CODEX_CHAT_CONFIG = {
 } as const satisfies CodexThreadConfig;
 
 /**
- * A Chat thread whose person let Codex use their own tool servers: still no
+ * A text thread whose person let Codex use their own tool servers: still no
  * execution environment, shell, or image view, but the person's MCP servers,
  * plugins, and apps stay as their Codex config has them. Those run with their
  * own reach, which Chat's no-filesystem rule does not cover, and the switch
  * says so.
  */
-const CODEX_CHAT_OWN_TOOL_SERVERS_CONFIG = {
+const CODEX_FOLDERLESS_OWN_TOOL_SERVERS_CONFIG = {
   ...CODEX_SHELL_OFF_CONFIG,
   "features.view_image": false,
 } as const satisfies CodexThreadConfig;
@@ -357,18 +360,18 @@ function codexRunsOwnSubagents(input: {
 }
 
 /**
- * A Chat thread's overrides: `CODEX_CHAT_CONFIG` plus every MCP server in the
+ * A text thread's overrides: `CODEX_FOLDERLESS_CONFIG` plus every MCP server in the
  * effective config at `cwd`, switched off by name. The names go in a nested
  * table rather than dotted keys, which would split a server named with a dot.
- * A Chat thread whose servers cannot be listed does not start.
+ * A text thread whose servers cannot be listed does not start.
  */
-function codexChatThreadConfig(
+function codexFolderlessThreadConfig(
   client: CodexClientPort,
   cwd: string,
 ): Effect.Effect<CodexThreadConfig, ProviderFailure> {
   return request(() => client.configRead({ cwd })).pipe(
     Effect.map((result) => ({
-      ...CODEX_CHAT_CONFIG,
+      ...CODEX_FOLDERLESS_CONFIG,
       mcp_servers: Object.fromEntries(
         Object.keys(result.config.mcp_servers ?? {}).map((name) => [
           name,
@@ -384,7 +387,7 @@ function codexChatThreadConfig(
  * `cwd` switched off by name, except the ones the person marked "Read-only —
  * allowed with Plan access" (`planReadOnlyToolServers`). Plan leaves the account's
  * tool servers off because their tools can write, and Codex has no setting
- * that switches every server off at once (see `CODEX_CHAT_CONFIG`). A Plan
+ * that switches every server off at once (see `CODEX_FOLDERLESS_CONFIG`). A Plan
  * thread whose servers cannot be listed does not start.
  */
 function codexPlanThreadConfig(
@@ -809,7 +812,7 @@ interface SessionState {
   readonly allowsAppApprovals: boolean;
   /**
    * Whether a secret question Codex asks is shown to the person: a session
-   * outside Strict, whose surface (a Code, Work or Chat thread, or a subagent
+   * outside Strict, whose surface (a checkout, folder or text thread, or a subagent
    * of one) answers it masked and keeps the typed value out of every record.
    * A Strict session, or one whose surface never said, refuses it unseen.
    */
@@ -844,10 +847,11 @@ interface SessionState {
   active: boolean;
   context?: CodexEventContext;
   /**
-   * `outsideProject` marks an ask that reaches outside the Project's folders:
-   * it is answered for that one call, never kept for the session.
+   * `oneCall` marks an ask that reaches outside the Project's folders, or a
+   * file change that names no file: it is answered for that one call, never
+   * kept for the session.
    */
-  readonly pendingApprovals: Map<string, CodexPendingApproval & { readonly outsideProject?: true }>;
+  readonly pendingApprovals: Map<string, CodexPendingApproval & { readonly oneCall?: true }>;
   readonly pendingTools: Map<
     string,
     {
@@ -937,7 +941,7 @@ const capabilities = {
   harnessAutoReview: "supported",
   reviewVerdicts: { allow: "supported", deny: "supported" },
   modelSwitch: "supported",
-  // A rewound Code thread continues Codex's own `thread/fork` copy cut at the
+  // A rewound checkout thread continues Codex's own `thread/fork` copy cut at the
   // last kept turn's anchor (`lastTurnId`, from 0.143.0), leaving the source
   // untouched; probing an older release lowers this to unsupported.
   sessionRollback: "supported",
@@ -946,7 +950,7 @@ const capabilities = {
   // Its app-server speaks over standard streams and carries Octant's tools in
   // its own protocol, so it runs on a server Project's server over SSH.
   serverPlacement: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   appManagedTools: "supported",
   nativeSetup: {
     // A subagent's requests reach the parent's approval path at every level.
@@ -966,7 +970,7 @@ const capabilities = {
   },
 } as const;
 
-function codexChatCapabilities(
+function codexThreadCapabilities(
   models: ReadonlyArray<{ readonly inputModalities: ReadonlyArray<"text" | "image"> }>,
   version: string,
 ): ProviderCapabilities {
@@ -979,9 +983,9 @@ function codexChatCapabilities(
       : "unsupported",
     sessionRollback: codexForksSessions(version) ? "supported" : "unsupported",
     sessionCompaction: {
-      chat: sessionCompaction,
-      work: sessionCompaction,
-      code: sessionCompaction,
+      [THREAD_ROUTE.text]: sessionCompaction,
+      [THREAD_ROUTE.folder]: sessionCompaction,
+      [THREAD_ROUTE.checkout]: sessionCompaction,
     },
     // A thread's config carries `model_auto_compact_token_limit` (Codex has
     // applied a thread's `config` since 0.56.0), so every version that can
@@ -1775,10 +1779,10 @@ export function codexProtectedSignIns(
  */
 export function codexProjectTrustConfig(input: {
   readonly projectFolders: ReadonlyArray<string>;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
 }): Pick<CodexThreadConfig, "projects"> {
-  if (input.mode === "chat" || input.executionPolicy === "plan") return {};
+  if (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan") return {};
   return {
     projects: Object.fromEntries(
       input.projectFolders.map((folder) => [folder, { trust_level: "trusted" as const }]),
@@ -1797,13 +1801,13 @@ export function codexProjectTrustConfig(input: {
  */
 export function codexStrictProjectConfigRefusal(input: {
   readonly projectRoot: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly strict: boolean | undefined;
   readonly nativeSetup: ProviderNativeSetup | undefined;
   readonly exists?: (path: string) => boolean;
 }): string | undefined {
-  if (input.mode === "chat" || input.executionPolicy === "plan") return undefined;
+  if (input.mode === THREAD_ROUTE.text || input.executionPolicy === "plan") return undefined;
   if (input.strict === false || input.nativeSetup?.projectCode === true) return undefined;
   const exists = input.exists ?? entryExists;
   const found = projectCodeEntries("codex").filter((entry) =>
@@ -2303,7 +2307,7 @@ export function makeCodexDriver(options: CodexDriverOptions): ProviderDriver {
           ),
         );
       }
-      const threadMode = mode ?? "code";
+      const threadMode = mode ?? THREAD_ROUTE.checkout;
       // The process is leased when the first session names its posture, so
       // one lease is one root under one mode and posture and Octant's profile
       // can be exact for it.
@@ -2494,8 +2498,9 @@ interface CodexLeasePosture {
   readonly explicitStrict: boolean;
   /**
    * The person lets providers send their own telemetry and the lease is
-   * outside Strict, so Codex's analytics follow the person's own
-   * `config.toml`; under Strict the channel is closed whatever they chose.
+   * outside Strict and outside Octant's sandbox, so Codex's analytics follow
+   * the person's own `config.toml`; under Strict, and in a thread that keeps
+   * or chose a sandbox, the channel is closed whatever they chose.
    */
   readonly ownTelemetry: boolean;
   /**
@@ -2507,13 +2512,17 @@ interface CodexLeasePosture {
   readonly credentialPassThrough: ReadonlyArray<string>;
 }
 
-function codexLeasePosture(input: {
-  readonly executionPolicy: ProviderExecutionPolicy;
-  readonly nativeSetup?: ProviderNativeSetup;
-  readonly fullAccessSandbox?: boolean;
-  readonly strict?: boolean;
-  readonly ownChannels?: ProviderOwnChannels;
-}): CodexLeasePosture {
+function codexLeasePosture(
+  input: {
+    readonly executionPolicy: ProviderExecutionPolicy;
+    readonly nativeSetup?: ProviderNativeSetup;
+    readonly fullAccessSandbox?: boolean;
+    readonly strict?: boolean;
+    readonly ownChannels?: ProviderOwnChannels;
+  },
+  /** The thread chose a sandbox policy, which may be saved without Strict. */
+  sandboxPolicySelected: boolean,
+): CodexLeasePosture {
   const strict = input.strict !== false;
   return {
     executionPolicy: input.executionPolicy,
@@ -2521,7 +2530,10 @@ function codexLeasePosture(input: {
     fullAccessSandbox: input.fullAccessSandbox === true,
     strict,
     explicitStrict: input.strict === true,
-    ownTelemetry: launchOwnChannels(strict, input.ownChannels).telemetry,
+    ownTelemetry: launchOwnChannels(
+      strict || input.fullAccessSandbox === true || sandboxPolicySelected,
+      input.ownChannels,
+    ).telemetry,
     github: strict ? undefined : input.ownChannels?.github,
     credentialPassThrough: strict
       ? [...new Set(input.ownChannels?.credentialPassThrough ?? [])].sort()
@@ -2811,7 +2823,7 @@ function normalizeProbe(
     processState: "running",
     detectedVersion: version,
     models,
-    capabilities: codexChatCapabilities(models, version),
+    capabilities: codexThreadCapabilities(models, version),
     commands: [CODEX_REVIEW_COMMAND],
     ...(ready
       ? { lastSuccessfulProbeAt: observedAt as UtcTimestamp }
@@ -2898,6 +2910,8 @@ export function withHeldTurnInput(
   };
 }
 
+/** What a file change's own places may take of the pending call that holds them (`MAX_PROVIDER_APPROVAL_CALL_INPUT_LENGTH`). */
+const MAX_CODEX_LISTED_FILES_CHARACTERS = 7_000;
 /** How far a subagent's subagents are followed back to the thread that owns them. */
 const MAX_CODEX_SUBAGENT_DEPTH = 8;
 /** Subagent threads a driver remembers; the oldest is forgotten first. */
@@ -3010,10 +3024,10 @@ function makeConnection(
             ? undefined
             : yield* codexProjectSkillsConfig(client, version, projectRoot);
         const modeConfig =
-          mode === "chat"
+          mode === THREAD_ROUTE.text
             ? nativeSetup?.toolServers === true
-              ? CODEX_CHAT_OWN_TOOL_SERVERS_CONFIG
-              : yield* codexChatThreadConfig(client, projectRoot)
+              ? CODEX_FOLDERLESS_OWN_TOOL_SERVERS_CONFIG
+              : yield* codexFolderlessThreadConfig(client, projectRoot)
             : executionPolicy === "plan"
               ? yield* codexPlanThreadConfig(
                   client,
@@ -3043,7 +3057,7 @@ function makeConnection(
       readonly strict?: boolean;
     }) =>
       ((options.platform ?? process.platform) === "win32" || serverPlacement !== undefined) &&
-      mode !== "chat" &&
+      mode !== THREAD_ROUTE.text &&
       input.executionPolicy === "plan" &&
       input.strict === false;
     const hostPlatform = options.platform ?? process.platform;
@@ -3068,7 +3082,7 @@ function makeConnection(
           }
         : (process.platform === "win32" && input.strict !== true) ||
             codexRunsNativeSandbox({
-              mode: mode ?? "code",
+              mode: mode ?? THREAD_ROUTE.checkout,
               executionPolicy: input.executionPolicy,
               strict: input.strict,
               fullAccessSandbox: input.fullAccessSandbox,
@@ -3194,7 +3208,7 @@ function makeConnection(
       return {
         ...codexProjectTrustConfig({
           projectFolders: [projectRoot, ...extraFolders],
-          mode: mode ?? "code",
+          mode: mode ?? THREAD_ROUTE.checkout,
           executionPolicy: input.executionPolicy,
         }),
         ...(profile === undefined
@@ -3270,7 +3284,7 @@ function makeConnection(
     }) => {
       const refusal = codexStrictProjectConfigRefusal({
         projectRoot,
-        mode: mode ?? "code",
+        mode: mode ?? THREAD_ROUTE.checkout,
         executionPolicy: input.executionPolicy,
         strict: input.strict,
         nativeSetup: input.nativeSetup,
@@ -3311,9 +3325,9 @@ function makeConnection(
       deferred: CodexHeldTurnInput | undefined,
     ): Effect.Effect<void, ProviderFailure> =>
       Effect.gen(function* () {
-        if (mode === "chat") {
+        if (mode === THREAD_ROUTE.text) {
           return yield* Effect.fail(
-            failure("unsupported", "Codex's review runs in Work and Code, which have a Project."),
+            failure("unsupported", "Choose a thread with a Project folder to run a Codex review."),
           );
         }
         const reviewStart = client.reviewStart;
@@ -3579,11 +3593,12 @@ function makeConnection(
     };
     /**
      * A message on one of Codex's own subagent threads. A request it sends
-     * is answered through the owning session, below. Of its notifications two
+     * is answered through the owning session, below. Of its notifications three
      * things are read: a web search the subagent ran, which marks the owning
-     * thread, and a subagent call it made, which shows the agents it started,
-     * waited on, or closed as child runs under it. Everything else on those
-     * threads is Codex's own.
+     * thread; the files a change of its names, which the approval of that
+     * change is judged and worded by; and a subagent call it made, which shows
+     * the agents it started, waited on, or closed as child runs under it.
+     * Everything else on those threads is Codex's own.
      */
     const observeSubagentThread = (message: CodexServerMessage) => {
       if (message.kind === "request") {
@@ -3626,8 +3641,10 @@ function makeConnection(
         }
         return;
       }
-      if (message.method !== "item/started" || item.type !== "webSearch") return;
-      if (owner.terminal || owner.context === undefined) return;
+      if (message.method !== "item/started" || owner.terminal || owner.context === undefined)
+        return;
+      noteCodexFileChange(owner.context, subagentThread, item);
+      if (item.type !== "webSearch") return;
       const mark = mapCodexSubagentWebSearch(owner.context, item.query);
       if (mark.kind === "event") offer(mark.event);
     };
@@ -3679,16 +3696,19 @@ function makeConnection(
         );
         return "admitted";
       }
+      // A server's links are not this computer's to follow.
+      const followed = serverPlacement === undefined ? withLinksFollowed : undefined;
       const outsideProject = !approvalRequestIsProjectConfined(
         item.approval,
         state.projectRoot,
         extraFolders,
+        followed,
       );
       if (
         state.executionPolicy === "plan" ||
         // Chat has no filesystem or shell authority at all, so nothing
         // Codex asks for is anyone's to approve.
-        mode === "chat" ||
+        mode === THREAD_ROUTE.text ||
         // Strict holds the session to the Project's folders. Outside it the
         // person decides, as in Codex itself (maintainer decision,
         // 2026-11-25): declining here unseen left the agent refused with
@@ -3700,8 +3720,13 @@ function makeConnection(
         );
         return "admitted";
       }
+      // A change Codex named no file for proves nothing about where it writes:
+      // nothing waives it, and no answer to it is kept.
+      const unnamedFiles =
+        item.approval.kind === "file-change" && fileChangeReach(item.approval).length === 0;
       if (
         !outsideProject &&
+        !unnamedFiles &&
         state.executionPolicy === "auto-accept-edits" &&
         item.approval.kind === "file-change"
       ) {
@@ -3722,30 +3747,48 @@ function makeConnection(
       // Codex keeps an allow for the session (`acceptForSession`) only on a
       // command or a file change inside the Project, and under Strict not in
       // its own sandbox; only there does the card offer Allow for this session.
+      const oneCall = outsideProject || unnamedFiles;
       const keepable =
-        !outsideProject &&
+        !oneCall &&
         item.approval.kind !== "permissions" &&
         !(state.sandbox.kind === "native" && state.strict !== false);
-      const approval =
-        outsideProject && item.approval.event.kind === "approval-request"
-          ? {
-              ...item.approval,
-              outsideProject: true as const,
-              event: {
-                ...item.approval.event,
-                description: `Codex asks to reach outside the Project's folders: ${approvalOutsideReach(item.approval)}. Approval applies to this request only.`,
-              },
-            }
-          : keepable && item.approval.event.kind === "approval-request"
+      const description =
+        item.approval.kind === "permissions"
+          ? widerAccessAsk(item.approval, { projectRoot: state.projectRoot, extraFolders, mode })
+          : item.approval.kind === "file-change"
+            ? fileChangeAsk(item.approval, outsideProject)
+            : outsideProject
+              ? outsideCommandAsk(item.approval)
+              : undefined;
+      const files =
+        item.approval.kind === "file-change"
+          ? listedFiles(
+              item.approval,
+              (path) => changesInProject(path, state.projectRoot, extraFolders, followed),
+              (path) =>
+                followed !== undefined && changesInProject(path, state.projectRoot, extraFolders)
+                  ? followed(resolve(state.projectRoot, path))
+                  : path,
+            )
+          : undefined;
+      const { event } = item.approval;
+      const approval = {
+        ...item.approval,
+        ...(oneCall ? { oneCall: true as const } : {}),
+        event:
+          event.kind === "approval-request"
             ? {
-                ...item.approval,
-                event: { ...item.approval.event, sessionAnswer: "offered" as const },
+                ...event,
+                ...(files?.reviewable === false ? { requiresUser: true } : {}),
+                ...(description === undefined ? {} : { description }),
+                ...(keepable ? { sessionAnswer: "offered" as const } : {}),
               }
-            : item.approval;
+            : event,
+      };
       state.pendingApprovals.set(approval.requestId, approval);
       pendingApprovalOwners.set(approval.requestId, state.sessionId);
       if (message.kind === "request") {
-        const call = codexApprovalCall(approval.event, message.params);
+        const call = codexApprovalCall(approval.event, files?.arguments ?? message.params);
         if (call !== undefined) approvalCalls.set(approval.requestId, call);
       }
       offer(approval.event);
@@ -4191,7 +4234,7 @@ function makeConnection(
       start: (input) =>
         withPendingLifecycle(() =>
           Effect.gen(function* () {
-            yield* ensureRuntime(codexLeasePosture(input));
+            yield* ensureRuntime(codexLeasePosture(input, sandboxPolicySelected));
             ensureSubscribed();
             const settings = codexExecutionSettings(
               input.executionPolicy,
@@ -4255,7 +4298,7 @@ function makeConnection(
                   : { ...unsandboxed, permissions: CODEX_OCTANT_PROFILE }),
                 ...optionSettings,
                 config,
-                ...(mode === "chat" ? { environments: [] as const } : {}),
+                ...(mode === THREAD_ROUTE.text ? { environments: [] as const } : {}),
                 ...(dynamicTools === undefined ? {} : { dynamicTools }),
               }),
             );
@@ -4329,7 +4372,7 @@ function makeConnection(
         }
         return withPendingLifecycle(() =>
           Effect.gen(function* () {
-            yield* ensureRuntime(codexLeasePosture(input));
+            yield* ensureRuntime(codexLeasePosture(input, sandboxPolicySelected));
             ensureSubscribed();
             yield* refuseStrictProjectConfig(input);
             yield* refuseServerUnprotectedSignIns(input);
@@ -4357,7 +4400,7 @@ function makeConnection(
                   // `read-only` still wrote in-root without asking. The posture is
                   // re-asserted per turn instead, where it does take effect.
                   // `config` is different: measured against codex-cli 0.155.1, a
-                  // Work thread started with its shell off had it back after a
+                  // Folder thread started with its shell off had it back after a
                   // plain resume, and had it off again when the resume carried
                   // the same overrides, so they are stated on every resume.
                   client.threadResume({
@@ -4385,7 +4428,7 @@ function makeConnection(
                 Effect.catch((error) =>
                   isActiveWriterConflict(error) && attempt < CODEX_RESUME_WRITER_CONFLICT_ATTEMPTS
                     ? (attempt === 1
-                        ? closeIdleOtherLeases(codexLeasePosture(input))
+                        ? closeIdleOtherLeases(codexLeasePosture(input, sandboxPolicySelected))
                         : Effect.void
                       ).pipe(
                         Effect.andThen(
@@ -4453,7 +4496,7 @@ function makeConnection(
           Effect.flatMap((state) => {
             const observed = options.runtimeRegistry.observedState(options.instanceId);
             const model = observed?.models.find((candidate) => candidate.id === state.modelId);
-            const rejected = validateChatTurnInput(
+            const rejected = validateFolderlessTurnInput(
               input,
               observed?.capabilities ?? capabilities,
               model,
@@ -4506,7 +4549,7 @@ function makeConnection(
                       ...(state.collaborationMode === undefined
                         ? {}
                         : { collaborationMode: state.collaborationMode }),
-                      ...(mode === "chat" ? { environments: [] as const } : {}),
+                      ...(mode === THREAD_ROUTE.text ? { environments: [] as const } : {}),
                     });
                     if (state.activeTurnId !== undefined && state.activeTurnId !== turn.turn.id) {
                       throw failure(
@@ -4711,7 +4754,8 @@ function makeConnection(
                   pending,
                   input.approved,
                   // A one-call answer is never accepted for the session, nor
-                  // is an ask that reaches outside the Project's folders.
+                  // is an ask that reaches outside the Project's folders or
+                  // names no file.
                   // Under Strict a command in Codex's own sandbox is not
                   // either: Codex would run a later matching command outside
                   // it unasked. Outside Strict the person's choice to keep the
@@ -4719,7 +4763,7 @@ function makeConnection(
                   // (maintainer decision, 2026-11-25): always answering
                   // `accept` made Codex ask again for every such command.
                   input.scope === "once" ||
-                    pending.outsideProject === true ||
+                    pending.oneCall === true ||
                     (state.sandbox.kind === "native" && state.strict !== false)
                     ? "project-default"
                     : (input.persistence ?? permissionPersistence(options)),
@@ -4900,6 +4944,8 @@ export function approvalRequestIsProjectConfined(
   pending: CodexApprovalScope,
   projectRoot: string,
   extraFolders: ReadonlyArray<string> = [],
+  /** Reads a changed file's path as the place it leads to, where the driver can. */
+  followed?: (path: string) => string,
 ): boolean {
   // An extra folder is inside the Project exactly as the main folder is.
   const inProject = (path: string, cwd: string) =>
@@ -4908,7 +4954,9 @@ export function approvalRequestIsProjectConfined(
     return typeof pending.requestedCwd === "string" && inProject(pending.requestedCwd, projectRoot);
   }
   if (pending.kind === "file-change") {
-    return pending.grantRoot == null || inProject(pending.grantRoot, projectRoot);
+    return fileChangeReach(pending).every((path) =>
+      changesInProject(path, projectRoot, extraFolders, followed),
+    );
   }
   if (pending.requestedCwd !== projectRoot) return false;
   const fileSystem = pending.permissions.fileSystem;
@@ -4927,29 +4975,262 @@ export function approvalRequestIsProjectConfined(
   });
 }
 
-/** What an approval outside the Project's folders asks to reach, for the person's card. */
-function approvalOutsideReach(pending: CodexApprovalScope): string {
-  if (pending.kind === "command") {
-    return typeof pending.requestedCwd === "string"
+/** How long a yes to something outside the Project's folders lasts, as its card says. */
+const ONE_CALL_ONLY = "Approval applies to this request only.";
+
+/** The card's sentence on a command outside the Project's folders. */
+function outsideCommandAsk(
+  pending: Extract<CodexApprovalScope, { readonly kind: "command" }>,
+): string {
+  const where =
+    typeof pending.requestedCwd === "string"
       ? `a command in ${pending.requestedCwd}`
       : "a command with no working directory";
+  return `Codex asks to reach outside the Project's folders: ${where}. ${ONE_CALL_ONLY}`;
+}
+
+/** Whether a changed file is in one of the Project's folders, by the place its path leads to. */
+function changesInProject(
+  path: string,
+  projectRoot: string,
+  extraFolders: ReadonlyArray<string>,
+  followed: (path: string) => string = (named) => named,
+): boolean {
+  const place = followed(resolve(projectRoot, path));
+  return [projectRoot, ...extraFolders].some((root) =>
+    pathIsProjectConfined(place, followed(root), projectRoot),
+  );
+}
+
+/** How many links to files that are not there yet one path is followed through, so a circle ends. */
+const MAX_MISSING_LINKS = 40;
+
+/**
+ * The place a path leads to: the links of its nearest folder that exists are
+ * followed, and so is one to a file that is not there yet. A person may name a
+ * file through another path to the same folder, and a link in the Project may
+ * lead out of it.
+ */
+function withLinksFollowed(path: string): string {
+  const missing: string[] = [];
+  let at = resolve(path);
+  let links = 0;
+  for (;;) {
+    try {
+      return join(realpathSync.native(at), ...missing);
+    } catch {
+      const target = links === MAX_MISSING_LINKS ? undefined : linkTarget(at);
+      if (target !== undefined) {
+        links += 1;
+        at = target;
+        continue;
+      }
+      const parent = dirname(at);
+      if (parent === at) return path;
+      missing.unshift(basename(at));
+      at = parent;
+    }
   }
-  if (pending.kind === "file-change") return `file changes under ${String(pending.grantRoot)}`;
-  const fileSystem = pending.permissions.fileSystem;
-  const paths = [
-    ...(fileSystem?.read ?? []),
-    ...(fileSystem?.write ?? []),
-    ...(fileSystem?.entries ?? []).map(({ path }) =>
-      path.type === "path"
-        ? path.path
-        : path.type === "glob_pattern"
-          ? path.pattern
-          : path.value.kind,
-    ),
+}
+
+/** The path a link points to; none for anything that is not a link. */
+function linkTarget(path: string): string | undefined {
+  try {
+    const target = readlinkSync(path);
+    return resolve(realpathSync.native(dirname(path)), target);
+  } catch {
+    return undefined;
+  }
+}
+
+type CodexFileChangeScope = Extract<CodexApprovalScope, { readonly kind: "file-change" }>;
+
+/** Every place a file change would write to, as far as Codex named them; empty where it named none. */
+function fileChangeReach(pending: CodexFileChangeScope): ReadonlyArray<string> {
+  return pending.grantRoot == null ? pending.files : [pending.grantRoot, ...pending.files];
+}
+
+/**
+ * What the pending call holds of a file change, for its card and for a
+ * reviewer: the folder it asks for, and its files, those outside the Project's
+ * folders first, with a count of the ones there was no room for. No reviewer
+ * answers for what the call cannot show it: a whole folder, or a file left out.
+ * `outsideName` names a file outside those folders, so that a link in the
+ * Project that leads out of it stands as the file it leads to.
+ */
+function listedFiles(
+  pending: CodexFileChangeScope,
+  inProject: (path: string) => boolean,
+  outsideName: (path: string) => string,
+): { readonly arguments: object; readonly reviewable: boolean } {
+  const { files, grantRoot } = pending;
+  const outside = files.filter((path) => !inProject(path)).map(outsideName);
+  const ordered = [...new Set([...outside, ...files.filter(inProject)])];
+  let room = MAX_CODEX_LISTED_FILES_CHARACTERS;
+  const over = ordered.findIndex(
+    (path, index) => index === MAX_JUDGED_ENTRIES || (room -= JSON.stringify(path).length + 1) < 0,
+  );
+  const paths = over === -1 ? ordered : ordered.slice(0, over);
+  const morePaths = ordered.length - paths.length;
+  return {
+    arguments: {
+      ...(grantRoot == null ? {} : { grantRoot }),
+      ...(paths.length === 0 ? {} : { paths }),
+      ...(morePaths === 0 ? {} : { morePaths }),
+    },
+    reviewable: grantRoot == null && morePaths === 0,
+  };
+}
+
+/**
+ * The card's sentence on a file change, where the files it lists do not say
+ * it all: one that reaches outside the Project's folders, one that asks for a
+ * whole folder, and one whose files are unknown.
+ */
+function fileChangeAsk(pending: CodexFileChangeScope, outsideProject: boolean): string | undefined {
+  const { files, grantRoot } = pending;
+  if (outsideProject)
+    return grantRoot == null
+      ? `Codex asks to change files outside the Project's folders. ${ONE_CALL_ONLY}`
+      : `Codex asks to reach outside the Project's folders: file changes under ${grantRoot}. ${ONE_CALL_ONLY}`;
+  if (grantRoot != null) return `Codex asks to change files under ${grantRoot}.`;
+  return files.length === 0 ? "Codex asks to change files and does not say which." : undefined;
+}
+
+type CodexPermissionsScope = Extract<CodexApprovalScope, { readonly kind: "permissions" }>;
+
+/** Where a wider-access ask is read from: the thread's folders, and its mode. */
+interface WiderAccessFrom {
+  readonly projectRoot: string;
+  readonly extraFolders: ReadonlyArray<string>;
+  readonly mode: ThreadRoute | undefined;
+}
+
+/**
+ * The card's sentence on an ask for wider access. Codex holds what it is
+ * given for the rest of the turn, so the card says that and names each part.
+ * How long comes first: a card that cuts a long list still shows it.
+ */
+function widerAccessAsk(pending: CodexPermissionsScope, from: WiderAccessFrom): string {
+  const { network, fileSystem } = pending.permissions;
+  const entries = fileSystem?.entries ?? [];
+  const shown = widerAccessPlaces(from.mode, pending.requestedCwd);
+  const named = (
+    listed: ReadonlyArray<string> | null | undefined,
+    access: "read" | "write",
+  ): string =>
+    [
+      ...new Set([
+        ...(listed ?? []).map((path) => resolve(pending.requestedCwd, path)),
+        ...entries
+          .filter((entry) => entry.access === access)
+          .map(({ path }) =>
+            path.type === "path" ? resolve(pending.requestedCwd, path.path) : path,
+          ),
+      ]),
+    ]
+      .map((place) => (typeof place === "string" ? shown.folder(place) : shown.special(place)))
+      .join(", ");
+  const read = named(fileSystem?.read, "read");
+  const write = named(fileSystem?.write, "write");
+  const parts = [
+    ...(network?.enabled === true ? ["to use the network"] : []),
+    ...(read === "" ? [] : [`to read ${read}`]),
+    ...(write === "" ? [] : [`to change ${write}`]),
   ];
-  return paths.length === 0
-    ? `permissions in ${pending.requestedCwd}`
-    : `permissions for ${paths.join(", ")}`;
+  const access = widerAccessReachesOutside(pending, from)
+    ? "access outside the Project's folders"
+    : "wider access";
+  const asked = `Codex asks for ${access} until this turn ends${
+    parts.length === 0 ? ", and does not say to what" : `: ${parts.join("; ")}`
+  }.`;
+  return pending.requestedCwd === from.projectRoot
+    ? asked
+    : `${asked} It is working in ${shown.folder(pending.requestedCwd)}.`;
+}
+
+type CodexWiderAccessPath = NonNullable<
+  NonNullable<CodexPermissionsScope["permissions"]["fileSystem"]>["entries"]
+>[number]["path"];
+
+/**
+ * Whether the folder Codex works in, or one it would read or change, lies
+ * outside the Project's. An entry it must not touch opens nothing.
+ */
+function widerAccessReachesOutside(pending: CodexPermissionsScope, from: WiderAccessFrom): boolean {
+  const inProject = (path: string, cwd = pending.requestedCwd) =>
+    [from.projectRoot, ...from.extraFolders].some((root) => pathIsProjectConfined(path, root, cwd));
+  const reachesOutside = (path: CodexWiderAccessPath): boolean => {
+    if (path.type === "path") return !inProject(path.path);
+    if (path.type === "glob_pattern")
+      return path.pattern.split("/").includes("..") || !inProject(globFolder(path.pattern));
+    return (
+      path.value.kind !== "project_roots" ||
+      (path.value.subpath !== null && !inProject(path.value.subpath, from.projectRoot))
+    );
+  };
+  const fileSystem = pending.permissions.fileSystem;
+  return (
+    [pending.requestedCwd, ...(fileSystem?.read ?? []), ...(fileSystem?.write ?? [])].some(
+      (path) => !inProject(path),
+    ) ||
+    (fileSystem?.entries ?? []).some(
+      ({ access, path }) => access !== "deny" && reachesOutside(path),
+    )
+  );
+}
+
+/** The folder a pattern starts in: everything before its first wildcard segment. */
+function globFolder(pattern: string): string {
+  const segments = pattern.split("/");
+  const wild = segments.findIndex((segment) => /[*?[{]/.test(segment));
+  const folder = wild < 0 ? pattern : segments.slice(0, wild).join("/");
+  return folder === "" && pattern.startsWith("/") ? "/" : folder;
+}
+
+/**
+ * The places a wider-access ask names, as a person reads them. No path reaches
+ * a Work window, so there a place goes by its own name, without its folders.
+ */
+function widerAccessPlaces(
+  mode: ThreadRoute | undefined,
+  cwd: string,
+): {
+  readonly folder: (path: string) => string;
+  readonly special: (path: Exclude<CodexWiderAccessPath, { readonly type: "path" }>) => string;
+} {
+  const namesOnly = mode === THREAD_ROUTE.folder;
+  const folder = (path: string) =>
+    namesOnly ? basename(path) || "every folder on this computer" : path;
+  return {
+    folder,
+    special: (path) => {
+      if (path.type === "glob_pattern")
+        return namesOnly
+          ? `some files in ${folder(resolve(cwd, globFolder(path.pattern)))}`
+          : path.pattern;
+      switch (path.value.kind) {
+        case "root":
+          return "every folder on this computer";
+        case "minimal":
+          return "the system folders programs need";
+        case "project_roots":
+          return path.value.subpath === null
+            ? "the Project's folders"
+            : `${folder(path.value.subpath)} in the Project's folders`;
+        case "tmpdir":
+          return "the temporary folder";
+        case "slash_tmp":
+          return folder("/tmp");
+        case "unknown":
+          return folder(
+            path.value.subpath === null
+              ? path.value.path
+              : `${path.value.path}/${path.value.subpath}`,
+          );
+      }
+    },
+  };
 }
 
 function pathIsProjectConfined(path: string, projectRoot: string, cwd: string): boolean {
@@ -5013,6 +5294,7 @@ function makeEventContext(state: SessionState, factories: ConnectionFactories): 
     agentMessages: new Map(),
     taskIds: new Map(),
     toolStates: new Map(),
+    fileChanges: new Map(),
     subagentUsage: factories.subagentUsage,
     makeRequestId: factories.makeRequestId,
     makeTaskId: factories.makeTaskId,
@@ -5034,19 +5316,19 @@ function defaultSleep(milliseconds: number): Promise<void> {
 }
 
 /**
- * The call a Codex approval request is about, from its own params without the
- * identifiers that only correlate it: a command and its working directory, a
- * file change's grant root, or the permissions a sandbox widening asks for.
+ * The call a Codex approval request is about, without the identifiers that only
+ * correlate it: a command and its working directory, the permissions a sandbox
+ * widening asks for, or what a file change's item named (`listedFiles`).
  */
 function codexApprovalCall(
   event: ProviderRuntimeEvent,
-  params: object,
+  asked: object,
 ): ProviderApprovalCall | undefined {
   if (event.kind !== "approval-request") return undefined;
-  const record = params as Record<string, unknown>;
+  const { cwd } = asked as { readonly cwd?: unknown };
   return providerApprovalCall({
     tool: event.action,
-    arguments: record,
-    workingDirectory: typeof record.cwd === "string" ? record.cwd : undefined,
+    arguments: asked,
+    workingDirectory: typeof cwd === "string" ? cwd : undefined,
   });
 }

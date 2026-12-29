@@ -1,12 +1,13 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AgentRunResultPacket, AgentRunReviewResponse } from "@octant/contracts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { agentResultWorkspaceLabel } from "../agents/AgentRunResults";
-import { parseUnifiedDiff } from "../code/unifiedDiff";
-import { useDiffDisplay } from "../code/diffDisplayMask";
-import { UnifiedDiffList } from "../code/UnifiedDiffList";
+import { parseUnifiedDiff } from "../checkout/unifiedDiff";
+import { useDiffDisplay } from "../checkout/diffDisplayMask";
+import { UnifiedDiffList } from "../checkout/UnifiedDiffList";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export interface AgentResultReviewRequest {
@@ -38,7 +39,7 @@ export function SavedAgentReview(props: {
     review !== undefined &&
     packet.review !== undefined &&
     packet.files.reviewStatus === "available" &&
-    packet.workspace.kind === "code-worktree" &&
+    packet.workspace.kind === THREAD_WORKSPACE.checkout &&
     String(packet.parentThreadId) === props.parentThreadId;
   useEffect(() => {
     if (!canRead || review === undefined) return;
@@ -74,7 +75,7 @@ export function SavedAgentReview(props: {
   const unavailable = !canRead || failed || response?.status === "unavailable";
 
   return (
-    <section aria-label="Saved child review" className="git-history agent-review">
+    <section aria-label="Saved agent review" className="git-history agent-review">
       <div className="git-history__toolbar">
         {props.onBack === undefined ? null : (
           <OctantButton ref={back} onClick={props.onBack} variant="ghost" size="sm">

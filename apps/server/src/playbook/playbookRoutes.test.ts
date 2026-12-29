@@ -72,7 +72,7 @@ function setup() {
   const route = createPlaybookRouteHandler({
     service,
     windowAuthorityStore,
-    readCodeThread: (threadId) => {
+    readThreadWithCheckout: (threadId) => {
       const projectId = threads.get(threadId);
       return projectId === undefined ? undefined : { projectId, lifecycle: "active" };
     },

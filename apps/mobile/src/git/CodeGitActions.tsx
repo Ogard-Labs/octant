@@ -7,7 +7,7 @@ import {
   type MobileCommitChanges,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { useTheme } from "../../design-system";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
@@ -16,8 +16,9 @@ import { CodeCommitSheet } from "./CodeCommitSheet";
 import { CODE_GIT_COPY as COPY } from "./codeGitCopy";
 import { announceGitOutcome, type GitNotice } from "./GitSheetParts";
 import { SwitchBranchSheet } from "./SwitchBranchSheet";
+import { confirmGit, pushTarget } from "./gitTarget";
 
-/** What this device may ask of a Code thread's checkout; the host decides each step again. */
+/** What this device may ask of a checkout thread's checkout; the host decides each step again. */
 export interface CodeGitStanding {
   readonly watchingOnly: boolean;
   readonly actsAsHostPerson: boolean;
@@ -28,7 +29,7 @@ export interface CodeGitStanding {
 }
 
 export function codeGitOffers(
-  thread: Pick<CodeThread, "executionPolicy">,
+  thread: Pick<ThreadWithCheckout, "executionPolicy">,
   standing: CodeGitStanding,
 ): { readonly commits: boolean; readonly movesBranch: boolean; readonly suggests: boolean } {
   const commits =
@@ -46,14 +47,14 @@ export function codeGitOffers(
 }
 
 /**
- * Commit, push and switch branch for a Code thread, where its branch and its
+ * Commit, push and switch branch for a checkout thread, where its branch and its
  * changes are shown. `Environment` has all three rows; `Review` only Commit,
  * over the list it commits from.
  */
 export function CodeGitActions(props: {
   readonly place: "environment" | "review";
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly standing: CodeGitStanding;
   /** Commits the remote does not have, where the host counted them. */
   readonly commitsAhead?: number | undefined;
@@ -63,6 +64,8 @@ export function CodeGitActions(props: {
   const { colors } = useTheme();
   const { onDone, standing, thread, transport } = props;
   const [changes, setChanges] = useState<MobileCommitChanges | undefined>();
+  const [justPushed, setJustPushed] = useState<MobileCommitChanges["push"]>();
+  const [revision, setRevision] = useState(0);
   const [sheet, setSheet] = useState<"commit" | "switch" | "pull-request" | undefined>();
   const [pushing, setPushing] = useState(false);
   const [notice, setNotice] = useState<GitNotice | undefined>();
@@ -72,6 +75,7 @@ export function CodeGitActions(props: {
   const offers = codeGitOffers(thread, standing);
 
   useEffect(() => {
+    setChanges(undefined);
     if (!offers.commits) return;
     let current = true;
     void loadMobileCommitChanges(transport, thread).then((read) => {
@@ -80,7 +84,7 @@ export function CodeGitActions(props: {
     return () => {
       current = false;
     };
-  }, [offers.commits, thread.checkoutId, thread.id, transport]);
+  }, [offers.commits, thread.checkoutId, thread.id, transport, revision]);
 
   if (!offers.commits) return null;
   const confirm =
@@ -100,8 +104,8 @@ export function CodeGitActions(props: {
     const outcome = await pushMobileCodeBranch({
       transport,
       thread,
-      shownBranch: target.branch,
-      ...confirm,
+      shownTarget: target,
+      ...confirmGit(standing.confirmOperation, pushTarget(thread, target)),
     });
     setPushing(false);
     const next: GitNotice =
@@ -113,7 +117,11 @@ export function CodeGitActions(props: {
           };
     announceGitOutcome(next);
     if (outcome.status === "pushed") onDone(next.text);
-    else setNotice(next);
+    else {
+      setNotice(next);
+      if (outcome.reason === "branch-moved" || outcome.reason === "changed")
+        setRevision((value) => value + 1);
+    }
   };
 
   const environment = props.place === "environment";
@@ -133,7 +141,7 @@ export function CodeGitActions(props: {
         {environment && target !== undefined ? (
           <ListRow
             accessory="none"
-            detail={COPY.pushDestination(target.branch, target.remote)}
+            detail={pushTarget(thread, target)}
             icon="arrow-up"
             label={pushing ? COPY.pushing : COPY.push(target.remote)}
             last={!offers.movesBranch && notice === undefined}
@@ -176,7 +184,10 @@ export function CodeGitActions(props: {
           moved.current = true;
         }}
         onClose={close}
-        onCreatePullRequest={() => setSheet("pull-request")}
+        onCreatePullRequest={(target) => {
+          setJustPushed(target);
+          setSheet("pull-request");
+        }}
         thread={thread}
         transport={transport}
         visible={sheet === "commit"}
@@ -197,6 +208,7 @@ export function CodeGitActions(props: {
       ) : null}
       <CreatePullRequestSheet
         {...confirm}
+        justPushed={justPushed}
         onClose={close}
         onCreated={() => {
           moved.current = true;

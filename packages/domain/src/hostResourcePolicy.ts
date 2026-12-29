@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   DEFAULT_KEEP_AWAKE_POLICY,
   type DesktopAgentWorkSnapshot,
@@ -49,7 +50,11 @@ export function keepAwakeDemand(
   routineLeadMs: number = KEEP_AWAKE_ROUTINE_LEAD_MS,
 ): KeepAwakeDemand {
   const totalTurns =
-    snapshot === undefined ? 0 : snapshot.turns.chat + snapshot.turns.work + snapshot.turns.code;
+    snapshot === undefined
+      ? 0
+      : snapshot.turns[THREAD_ROUTE.text] +
+        snapshot.turns[THREAD_ROUTE.folder] +
+        snapshot.turns[THREAD_ROUTE.checkout];
   const childRuns = snapshot?.childRuns ?? 0;
   const coordinatorWorkers = snapshot?.coordinatorWorkers ?? 0;
   const dueMs =
@@ -76,7 +81,7 @@ export function formatKeepAwakeSummary(counts: KeepAwakeWorkSummaryCounts): stri
     parts.push(`${counts.totalTurns} ${counts.totalTurns === 1 ? "turn" : "turns"}`);
   }
   if (counts.childRuns > 0) {
-    parts.push(`${counts.childRuns} ${counts.childRuns === 1 ? "child run" : "child runs"}`);
+    parts.push(`${counts.childRuns} ${counts.childRuns === 1 ? "agent" : "agents"}`);
   }
   if (counts.coordinatorWorkers > 0) {
     parts.push(

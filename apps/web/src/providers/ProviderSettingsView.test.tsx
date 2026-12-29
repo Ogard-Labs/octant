@@ -3,13 +3,18 @@ import {
   decodeDiscoverySnapshot,
   decodeProviderInstance,
   decodeProviderInstanceId,
+  ProviderDriverKind,
   type DiscoverySnapshot,
   type ProviderCredentialStatus,
   type ProviderInstance,
   type ProviderObservedState,
   type ProviderRegistrySnapshot,
 } from "@octant/contracts";
-import { implicitClaudeAccountOwnerId, implicitCodexAccountOwnerId } from "@octant/domain";
+import {
+  implicitClaudeAccountOwnerId,
+  implicitCodexAccountOwnerId,
+  isMediaProfileDriverKind,
+} from "@octant/domain";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import type { HostPlatform } from "@octant/contracts/host";
 import { readFileSync } from "node:fs";
@@ -28,6 +33,9 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 
 const id = decodeProviderInstanceId("80000000-0000-4000-8000-000000000092");
+// What the card says of an approval, whatever How long approvals last is set to.
+const APPROVAL_REACH =
+  "An approval covers only what its card asks about, unless you choose something longer there, such as Allow for this session.";
 
 // Settings here run against a macOS host, which keeps keys in its Keychain,
 // unless a test names another host platform.
@@ -259,7 +267,7 @@ describe("ProviderSettingsView", () => {
     const discovery = screen.getByRole("region", { name: "Find providers" });
     const providers = screen.getByRole("region", { name: "Providers" });
     // The defaults stand in Advanced, the page's last fold.
-    expect(screen.queryByLabelText("Permission persistence")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("How long approvals last")).not.toBeInTheDocument();
     expect(
       providers.compareDocumentPosition(discovery) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
@@ -1667,7 +1675,7 @@ describe("ProviderSettingsView", () => {
     },
   );
 
-  it("renders Codex identity, provider-native login guidance, and bounded authority copy", () => {
+  it("renders Codex identity, provider-native login guidance, and what an approval covers", () => {
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
@@ -1682,11 +1690,17 @@ describe("ProviderSettingsView", () => {
     expect(within(card).queryByText(/\bCLI$/)).toBeNull();
     expect(within(card).getByText(/Sign in to Codex/)).toBeVisible();
     expect(within(card).getByLabelText("Account directory")).toHaveValue("~/.codex");
-    expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(/one-shot/i);
-    expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(
-      /Current session only/i,
-    );
+    expect(within(card).getByText(APPROVAL_REACH)).toBeInTheDocument();
     expect(card.textContent).not.toMatch(/account identity|config\.toml|access token/i);
+  });
+
+  it("says the same of an approval on a provider that only hears yes or no", () => {
+    for (const instance of [piProvider(), ohMyPiProvider()]) {
+      const { unmount } = renderExpanded(<ProviderSettingsView {...fixture({ instance })} />);
+      const card = screen.getByRole("article", { name: instance.displayName });
+      expect(within(card).getByText(APPROVAL_REACH)).toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("renders Kimi Code identity, provider-native login guidance, and no credential surface", () => {
@@ -1987,10 +2001,10 @@ describe("ProviderSettingsView", () => {
     const openCodeCard = screen.getByRole("article", { name: "OpenCode local" });
     await user.click(within(openCodeCard).getByText("Connection details"));
     await user.click(within(openCodeCard).getByText("Runtime details"));
-    expect(within(openCodeCard).getByText("Chat on Windows")).toBeVisible();
+    expect(within(openCodeCard).getByText("Text conversations on Windows")).toBeVisible();
     expect(
       within(openCodeCard).getByText(
-        /OpenCode’s own permission rules—not Octant—keep its file and shell tools off in Chat/,
+        /OpenCode’s own permission rules keep its file and shell tools off in text conversations/,
       ),
     ).toBeVisible();
     unmount();
@@ -2007,11 +2021,9 @@ describe("ProviderSettingsView", () => {
     const kiloCard = screen.getByRole("article", { name: "Kilo local" });
     await user.click(within(kiloCard).getByText("Connection details"));
     await user.click(within(kiloCard).getByText("Runtime details"));
-    expect(within(kiloCard).getByText("Chat on Windows")).toBeVisible();
+    expect(within(kiloCard).getByText("Text conversations on Windows")).toBeVisible();
     expect(
-      within(kiloCard).getByText(
-        /this agent’s own permission handling—not Octant confinement—applies in Chat/,
-      ),
+      within(kiloCard).getByText(/the agent controls permissions in text conversations/),
     ).toBeVisible();
     unmountAcp();
 
@@ -2026,7 +2038,7 @@ describe("ProviderSettingsView", () => {
     );
     const macCard = screen.getByRole("article", { name: "OpenCode local" });
     await user.click(within(macCard).getByText("Connection details"));
-    expect(within(macCard).queryByText("Chat on Windows")).not.toBeInTheDocument();
+    expect(within(macCard).queryByText("Text conversations on Windows")).not.toBeInTheDocument();
   });
 
   it("explains the fail-closed Kimi runtime and provider-owned profile boundary", () => {
@@ -2093,7 +2105,7 @@ describe("ProviderSettingsView", () => {
     expect(within(details).getByText(fact("Capabilities Not confirmed"))).toBeVisible();
   });
 
-  it("renders Claude provider-native guidance, auth configuration, and one-shot authority copy", () => {
+  it("renders Claude provider-native guidance, auth configuration, and what an approval covers", () => {
     renderExpanded(
       <ProviderSettingsView
         {...fixture({
@@ -2106,7 +2118,7 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Claude local" });
     expect(within(card).getByText("Claude Code")).toBeVisible();
     expect(within(card).getAllByText(/official Claude Code/i)).toHaveLength(2);
-    expect(within(card).getByText(/Remember for this Project/)).toHaveTextContent(/one-shot/i);
+    expect(within(card).getByText(APPROVAL_REACH)).toBeInTheDocument();
     expect(within(card).getByLabelText("Claude authentication for Claude local")).toHaveTextContent(
       "Claude subscription",
     );
@@ -2596,14 +2608,14 @@ describe("ProviderSettingsView", () => {
     ["Anthropic-compatible", anthropicProvider()],
     ["Azure AI Foundry", foundryProvider()],
   ] as const)(
-    "verifies tools for a Chat only model of an %s endpoint on request",
+    "verifies tools for an unverified model of an %s endpoint on request",
     async (_label, instance) => {
       const user = userEvent.setup();
       const props = fixture({ instance, observed: observation() });
       renderExpanded(<ModelEndpointSettingsView {...props} />);
 
       const models = screen.getByRole("list", { name: `${instance.displayName} models` });
-      expect(within(models).getByText("Chat only")).toBeVisible();
+      expect(within(models).getByText("No tools")).toBeVisible();
       await user.click(within(models).getByRole("button", { name: "Verify tools for Model One" }));
 
       expect(props.onVerifyModelTools).toHaveBeenCalledWith(id, "model-1");
@@ -2627,7 +2639,7 @@ describe("ProviderSettingsView", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says why a model stayed Chat only after a tool check the host ran by itself, and keeps Verify tools", () => {
+  it("says why a model remained unverified after a tool check the host ran by itself, and keeps Verify tools", () => {
     const props = fixture({
       instance: httpProvider(),
       observed: observation({
@@ -2654,7 +2666,7 @@ describe("ProviderSettingsView", () => {
     ).toBeEnabled();
   });
 
-  it("drops the Chat only tag from a model verified for tools and keeps it on the others", () => {
+  it("drops the No tools tag from a model verified for tools and keeps it on the others", () => {
     const props = fixture({
       instance: httpProvider(),
       observed: observation({
@@ -2669,8 +2681,8 @@ describe("ProviderSettingsView", () => {
 
     const models = screen.getByRole("list", { name: "Private gateway models" });
     const [first, second] = within(models).getAllByRole("listitem");
-    expect(within(first!).queryByText("Chat only")).toBeNull();
-    expect(within(second!).getByText("Chat only")).toBeVisible();
+    expect(within(first!).queryByText("No tools")).toBeNull();
+    expect(within(second!).getByText("No tools")).toBeVisible();
     expect(
       within(second!).getByRole("button", { name: "Verify tools for Model Two" }),
     ).toBeVisible();
@@ -5048,6 +5060,72 @@ describe("ProviderSettingsView", () => {
     },
   );
 
+  // What a card says of each service that makes images or video.
+  const MEDIA_SERVICES = {
+    "openai-image": "OpenAI Image",
+    "gemini-native-image": "Gemini Image",
+    "bfl-image": "Black Forest Labs Image",
+    "ideogram-image": "Ideogram Image",
+    "gemini-video": "Gemini Video",
+    "runway-video": "Runway Video",
+    "fal-video": "fal Video",
+  } as const;
+
+  function cardKind(
+    instance: Pick<ProviderInstance, "driverKind" | "enabled"> & { readonly configuration: object },
+  ) {
+    renderProviderSettings(
+      <ProviderSettingsList
+        {...fixture({
+          instance: decodeProviderInstance({
+            ...instance,
+            id,
+            displayName: "My service",
+            environmentPolicy: "inherit-host",
+            version: 1,
+            createdAt: "2026-08-28T10:00:00.000Z",
+            updatedAt: "2026-08-28T10:00:00.000Z",
+          }),
+        })}
+        discoverySnapshot={undefined}
+      />,
+    );
+    const row = screen.getByRole("article", { name: "My service" });
+    return row.querySelector(".prov-observation > .prov-meta")?.textContent;
+  }
+
+  it("knows what the card says of every image and video service", () => {
+    expect(Object.keys(MEDIA_SERVICES)).toEqual(
+      ProviderDriverKind.literals.filter(isMediaProfileDriverKind),
+    );
+  });
+
+  it.each(Object.entries(MEDIA_SERVICES))(
+    "says once what a card for %s is: %s",
+    (driverKind, says) => {
+      const configuration = {
+        kind: `${driverKind}-http`,
+        modelAllowlist: ["a-model"],
+        defaultModel: "a-model",
+      };
+      expect(
+        cardKind({
+          driverKind: driverKind as keyof typeof MEDIA_SERVICES,
+          enabled: true,
+          configuration,
+        }),
+      ).toBe(says);
+    },
+  );
+
+  it("says that an added ACP agent is one, and no other kind after it", () => {
+    const source = { kind: "registry", registryId: "example", version: "1", distribution: "npx" };
+    const configuration = { kind: "acp-agent", source, args: [], trusted: false };
+    expect(cardKind({ driverKind: "acp-agent", enabled: false, configuration })).toBe(
+      "Added ACP agent",
+    );
+  });
+
   it("opens only the first provider that needs attention, and none when every provider is fine", () => {
     const second = {
       ...codexProvider(),
@@ -6072,20 +6150,20 @@ describe("where Settings lists each provider kind", () => {
     expect(props.onProbe).toHaveBeenCalledWith(id, { quiet: true });
   });
 
-  it("labels an endpoint whose models are all unverified Chat only, as the model pickers do", async () => {
+  it("labels an endpoint whose models are all unverified No tools, as the model pickers do", async () => {
     const user = userEvent.setup();
     const props = fixture({ instance: httpProvider(), observed: observation() });
     renderProviderSettings(<ModelEndpointSettingsView {...props} />);
 
     const row = screen.getByRole("link", { name: /^Private gateway, ready/ }).closest("li")!;
-    expect(within(row).getByText("Chat only")).toBeVisible();
+    expect(within(row).getByText("No tools")).toBeVisible();
     await user.click(within(row).getByRole("button", { name: "Verify tools for Private gateway" }));
 
     // Verifying opens the endpoint on its models' Verify tools, one request away.
     expect(screen.getByRole("button", { name: "Verify tools for Model One" })).toHaveFocus();
   });
 
-  it("drops the Chat only label from a row once one of its models is verified", () => {
+  it("drops the No tools label from a row once one of its models is verified", () => {
     const props = fixture({
       instance: httpProvider(),
       observed: observation({ verifiedToolModelIds: ["model-1" as never] }),
@@ -6093,7 +6171,7 @@ describe("where Settings lists each provider kind", () => {
     renderProviderSettings(<ModelEndpointSettingsView {...props} />);
 
     const row = screen.getByRole("link", { name: /^Private gateway, ready/ }).closest("li")!;
-    expect(within(row).queryByText("Chat only")).toBeNull();
+    expect(within(row).queryByText("No tools")).toBeNull();
   });
 
   it("says Needs key for an endpoint added from a browser without its key", async () => {

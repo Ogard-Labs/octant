@@ -49,7 +49,7 @@ export interface ZenClient {
   searchThreads(query?: string): Promise<ZenThreadCatalogResponse>;
   pinThread(request: ZenThreadPinRequest): Promise<ZenThreadPinResult>;
   /**
-   * Pins a terminal one of this window's Code threads owns. The request names
+   * Pins a terminal one of this window's checkout threads owns. The request names
    * the terminal; the card itself is written by the server.
    */
   pinTerminal(request: ZenTerminalPinRequest): Promise<ZenTerminalPinResult>;

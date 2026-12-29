@@ -15,7 +15,7 @@ struct OctantDestination: AppEntity {
     Self(id: "octant://projects", title: OutsideWords.text("Open Project"), symbol: "folder")
   }
   static var draft: Self {
-    Self(id: "octant://new-chat", title: OutsideWords.text("Start Draft"), symbol: "square.and.pencil")
+    Self(id: "octant://new-thread", title: OutsideWords.text("Start Draft"), symbol: "square.and.pencil")
   }
   let id: String
   let title: String
@@ -39,6 +39,11 @@ struct OctantDestinations: EntityQuery {
   func entities(for identifiers: [String]) async throws -> [OctantDestination] {
     let options = try await suggestedEntities()
     return identifiers.compactMap { id in
+      // A saved control still looks up its original entity identifier.
+      if id == "octant://new-chat" {
+        let draft = OctantDestination.draft
+        return OctantDestination(id: id, title: draft.title, symbol: draft.symbol)
+      }
       if let option = options.first(where: { $0.id == id }) { return option }
       // Preserve a removed selection, including when the widget cache was
       // evicted. Activity checks the exact ID again after unlock.

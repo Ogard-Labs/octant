@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
+import { WIRE_THREAD_COMMAND } from "@octant/contracts/thread-wire";
 import { AppState } from "react-native";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { decodeCodeThread, decodeWorkThread } from "@octant/contracts";
+import { decodeThreadWithCheckout, decodeThreadWithFolderGrant } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import { CoordinatorProposalsPanel } from "./CoordinatorProposalsPanel";
+import type { ThreadRoutineScope } from "./threadRoutineScope";
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => undefined) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -26,7 +28,7 @@ afterEach(() => {
 const PROJECT = "20000000-0000-4000-8000-000000000001";
 const COORDINATOR = "84000000-0000-4000-8000-000000000009";
 const NOW = "2026-11-10T00:00:00.000Z";
-const coordinator = decodeCodeThread({
+const coordinator = decodeThreadWithCheckout({
   id: COORDINATOR,
   projectId: PROJECT,
   bindingRevisionId: "70000000-0000-4000-8000-000000000001",
@@ -66,7 +68,11 @@ const PENDING = {
   proposalVersion: 1,
 };
 
-async function renderPanel(transport: MobileRemoteTransport, actsAsHostPerson: boolean) {
+async function renderPanel(
+  transport: MobileRemoteTransport,
+  actsAsHostPerson: boolean,
+  scope?: ThreadRoutineScope,
+) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -79,6 +85,7 @@ async function renderPanel(transport: MobileRemoteTransport, actsAsHostPerson: b
           transport,
           thread: coordinator,
           actsAsHostPerson,
+          scope,
         }),
       }),
     ),
@@ -108,6 +115,32 @@ describe("a coordinator's proposals on the phone", () => {
     expect(container.querySelectorAll("[role=button]")).toHaveLength(0);
   });
 
+  it("links to a refresh in the named scope when a stale coordinator cannot decide", async () => {
+    const host = pairedHost("running");
+    const onRefresh = vi.fn();
+    const container = await renderPanel(host.transport, true, {
+      computer: "Studio",
+      project: "Website",
+      thread: "Release",
+      coordinator: true,
+      watchingOnly: false,
+      actsAsHostPerson: true,
+      connected: false,
+      onRefresh,
+      onDetails: vi.fn(),
+    });
+    expect(container.textContent).toContain("Website · Studio · Release");
+    expect(container.textContent).toContain("Refresh to check worker proposals");
+    expect(container.textContent).not.toContain("Approve and start");
+    await act(async () =>
+      container
+        .querySelector<HTMLElement>('[data-testid="mobile-coordinator-proposals-help"]')
+        ?.click(),
+    );
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(host.calls.some((call) => call.path.includes("/commands"))).toBe(false);
+  });
+
   it("approves a worker as it was asked for from a phone the person paired, then sends its request", async () => {
     const host = pairedHost("running");
     const container = await renderPanel(host.transport, true);
@@ -120,7 +153,7 @@ describe("a coordinator's proposals on the phone", () => {
       proposalId: PENDING.proposal.id,
       expectedVersion: 1,
       creation: {
-        kind: "create-managed-code-thread",
+        kind: WIRE_THREAD_COMMAND.checkout.createManaged,
         projectId: PROJECT,
         providerInstanceId: coordinator.providerInstanceId,
         modelId: "model-a",
@@ -221,7 +254,7 @@ describe("a coordinator's proposals on the phone", () => {
   });
 
   it("loads and approves a Work coordinator proposal over the remote session", async () => {
-    const workCoordinator = decodeWorkThread({
+    const workCoordinator = decodeThreadWithFolderGrant({
       id: COORDINATOR,
       projectId: PROJECT,
       bindingRevisionId: "70000000-0000-4000-8000-000000000001",

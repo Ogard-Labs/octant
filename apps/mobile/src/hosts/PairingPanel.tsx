@@ -1,6 +1,6 @@
 import { mobileRemoteFetch } from "../runtime/mobileRemoteFetch";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, Platform, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import {
@@ -23,12 +23,15 @@ import {
 } from "./pairingStatusPolicy";
 import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
 import { mobileBuildVersion } from "../session/mobileBuildVersion";
-import { useTheme } from "../../design-system";
-import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
-import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
+import { radii, space, typography, useTheme } from "../../design-system";
+import { ListRow, ListSection } from "../ui/NativeChrome";
+import { ToolButton } from "../ui/ToolButton";
+import { MIN_TAP_TARGET } from "../ui/touchTarget";
 import { finishLiveMobilePairing } from "../session/mobileSessionLifecycle";
 import type { MobileHostRegistry } from "./HostRegistry";
 import { t, tShared } from "../language/translate";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { messageTime } from "../ui/turnTime";
 
 export interface PairedHost {
   readonly hostId: string;
@@ -42,8 +45,6 @@ export interface PairingPanelProps {
   readonly deviceLabel?: string;
   /** Runs once the computer is connected; the page around the panel leads on from there. */
   readonly onPaired?: (paired: PairedHost) => void;
-  /** Focused mockup layout (headline + card). Default true. */
-  readonly focused?: boolean;
   /** Open the QR scanner as soon as the screen appears (the first-run path). */
   readonly openScanner?: boolean;
 }
@@ -74,12 +75,12 @@ type PairingPhase =
   | { readonly kind: "idle" }
   | { readonly kind: "working"; readonly message: string }
   | PendingPhase
+  | { readonly kind: "expired"; readonly computer: string }
   | { readonly kind: "approved"; readonly message: string }
   | { readonly kind: "failed"; readonly message: string };
 
 export function PairingPanel(props: PairingPanelProps) {
   const { colors } = useTheme();
-  const focused = props.focused !== false;
   const [pairingCode, setPairingCode] = useState("");
   const [scanning, setScanning] = useState(props.openScanner === true);
   const [showCode, setShowCode] = useState(false);
@@ -98,104 +99,32 @@ export function PairingPanel(props: PairingPanelProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        panel: { gap: mobileSpacing.md },
-        headline: {
-          color: colors.textStrong,
-          fontSize: mobileTypography.large.fontSize,
-          fontWeight: "500",
-          letterSpacing: -0.3,
-        },
-        subhead: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.body.fontSize,
-          lineHeight: 20,
-          marginBottom: mobileSpacing.sm,
-        },
-        title: {
-          color: colors.textStrong,
-          fontSize: mobileTypography.title.fontSize,
-          fontWeight: mobileTypography.title.fontWeight,
-        },
-        help: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.caption.fontSize,
-          lineHeight: 18,
-        },
-        card: {
-          padding: mobileSpacing.md,
-          gap: mobileSpacing.md,
-        },
-        field: { gap: 6 },
+        inset: { paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.sm },
+        help: { color: colors.textSecondary, ...typography.detail },
+        field: { gap: space.xs, paddingHorizontal: space.md, paddingBottom: space.sm },
         label: {
           color: colors.textSecondary,
-          fontSize: mobileTypography.caption.fontSize,
+          fontSize: typography.caption.fontSize,
           fontWeight: "500",
         },
         inputRow: {
           flexDirection: "row",
           alignItems: "center",
-          gap: mobileSpacing.sm,
+          gap: space.sm,
           backgroundColor: colors.control,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
-          borderRadius: mobileRadii.sm,
-          paddingHorizontal: mobileSpacing.md,
-          paddingVertical: 12,
+          borderRadius: radii.sm,
+          paddingHorizontal: space.md,
         },
         input: {
           flex: 1,
+          minHeight: MIN_TAP_TARGET,
           color: colors.textPrimary,
-          fontSize: mobileTypography.body.fontSize,
+          fontSize: typography.body.fontSize,
           padding: 0,
         },
-        button: {
-          backgroundColor: colors.send,
-          minHeight: 48,
-          paddingVertical: 13,
-          paddingHorizontal: mobileSpacing.md,
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: mobileRadii.md,
-        },
-        buttonLabel: {
-          color: colors.sendLabel,
-          fontWeight: "600",
-          fontSize: mobileTypography.body.fontSize,
-          textAlign: "center",
-        },
-        buttonDisabled: { opacity: 0.4 },
-        buttonSecondary: {
-          marginTop: mobileSpacing.sm,
-          backgroundColor: colors.control,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          minHeight: 46,
-          paddingVertical: 12,
-          paddingHorizontal: mobileSpacing.md,
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: mobileRadii.md,
-        },
-        buttonSecondaryLabel: {
-          color: colors.textPrimary,
-          fontWeight: "600",
-        },
-        link: { alignItems: "center", paddingVertical: mobileSpacing.xs },
-        linkLabel: {
-          color: colors.accent,
-          fontWeight: "500",
-          fontSize: mobileTypography.body.fontSize,
-        },
-        linkLabelSmall: {
-          color: colors.accent,
-          fontSize: mobileTypography.caption.fontSize,
-        },
-        statusBox: {
-          gap: mobileSpacing.sm,
-          padding: mobileSpacing.md,
-          backgroundColor: colors.surface,
-          borderRadius: mobileRadii.md,
-        },
+        actions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
         statusTitle: {
           color: colors.textPrimary,
           fontWeight: "500",
@@ -331,6 +260,16 @@ export function PairingPanel(props: PairingPanelProps) {
         return;
       }
       if (status.kind === "failed") {
+        if (status.category === "expired") {
+          // An expired claim cannot be corrected. Keep its display name only.
+          setPairingCode("");
+          setLinkInput("");
+          setPhase({
+            kind: "expired",
+            computer: formatScreenshotSafeLabel(current.claim.hostDisplayName),
+          });
+          return;
+        }
         if (pairingStatusFailureKeepsClaim(status)) {
           keepPending(status.message, status.category === "rate-limited");
           return;
@@ -415,6 +354,7 @@ export function PairingPanel(props: PairingPanelProps) {
       <View style={styles.inputRow}>
         <Icon color={colors.textTertiary} name={input.icon} size={18} />
         <TextInput
+          accessibilityLabel={input.label}
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={input.onChangeText}
@@ -435,22 +375,22 @@ export function PairingPanel(props: PairingPanelProps) {
 
   const fields = (
     <>
-      <Pressable
-        accessibilityRole="button"
+      <ListRow
+        icon="qr-code-outline"
+        label={phase.kind === "expired" ? t("Scan a new code") : t("Scan QR code")}
+        labelTone={colors.accent}
+        iconColor={colors.accent}
         onPress={() => setScanning(true)}
-        style={styles.button}
         testID="mobile-pairing-scan"
-      >
-        <Text style={styles.buttonLabel}>{t("Scan QR code")}</Text>
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
+      />
+      <ListRow
+        icon="key-outline"
+        label={MOBILE_COPY.pairEnterCode}
+        expanded={showCode}
         onPress={() => setShowCode((open) => !open)}
-        style={styles.link}
         testID="mobile-pairing-enter-code"
-      >
-        <Text style={styles.linkLabel}>{MOBILE_COPY.pairEnterCode}</Text>
-      </Pressable>
+        last={showCode}
+      />
       {showCode
         ? textField({
             label: MOBILE_COPY.pairCodeLabel,
@@ -461,17 +401,17 @@ export function PairingPanel(props: PairingPanelProps) {
             testID: "mobile-pairing-code",
           })
         : null}
-      <Pressable
-        accessibilityRole="button"
+      <ListRow
+        label={MOBILE_COPY.pairUseLink}
+        icon="link-outline"
+        last
+        expanded={showLink}
         onPress={() => {
           setPairingCode((code) => pairingCodeAfterTogglingDetails(code, !showLink));
           setShowLink(!showLink);
         }}
-        style={styles.link}
         testID="mobile-pairing-use-link"
-      >
-        <Text style={styles.linkLabelSmall}>{MOBILE_COPY.pairUseLink}</Text>
-      </Pressable>
+      />
       {showLink
         ? textField({
             label: MOBILE_COPY.pairLinkLabel,
@@ -483,17 +423,15 @@ export function PairingPanel(props: PairingPanelProps) {
           })
         : null}
       {showCode || showLink ? (
-        <Pressable
-          accessibilityRole="button"
-          disabled={!canStart}
-          onPress={() => {
-            void startPairing();
-          }}
-          style={[styles.buttonSecondary, canStart ? null : styles.buttonDisabled]}
-          testID="mobile-pairing-start"
-        >
-          <Text style={styles.buttonSecondaryLabel}>{MOBILE_COPY.pairStart}</Text>
-        </Pressable>
+        <View style={styles.inset}>
+          <ToolButton
+            primary
+            label={MOBILE_COPY.pairStart}
+            disabled={!canStart}
+            onPress={() => void startPairing()}
+            testID="mobile-pairing-start"
+          />
+        </View>
       ) : null}
     </>
   );
@@ -517,8 +455,15 @@ export function PairingPanel(props: PairingPanelProps) {
   const status = (
     <>
       {phase.kind === "pending" ? (
-        <View style={styles.statusBox}>
+        <View style={styles.inset}>
           <Text style={styles.statusTitle}>{MOBILE_COPY.pairApproveTitle}</Text>
+          <Text style={styles.statusBody} testID="mobile-pairing-scope">
+            {[
+              phase.claim.deviceLabel || defaultDeviceLabel,
+              t("Choose access on the computer"),
+              t`Request expires ${messageTime(phase.claim.expiresAt, new Date())}`,
+            ].join(" · ")}
+          </Text>
           <Text style={styles.statusBody}>{MOBILE_COPY.pairCompareHint}</Text>
           <Text style={styles.statusBody}>
             {t`Comparison code ${phase.claim.comparisonCode} · ${phase.claim.hostDisplayName}`}
@@ -528,39 +473,34 @@ export function PairingPanel(props: PairingPanelProps) {
               {tShared(phase.notice)}
             </Text>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              void pollStatus(phase);
-            }}
-            style={styles.buttonSecondary}
-            testID="mobile-pairing-poll"
-          >
-            <Text style={styles.buttonSecondaryLabel}>{MOBILE_COPY.pairCheckNow}</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              lifetime.current.abort();
-              lifetime.current = new AbortController();
-              checking.current = false;
-              setPhase({ kind: "idle" });
-            }}
-            style={styles.link}
-            testID="mobile-pairing-cancel"
-          >
-            <Text style={styles.linkLabel}>{t("Cancel and start over")}</Text>
-          </Pressable>
+          <View style={styles.actions}>
+            <ToolButton
+              primary
+              label={MOBILE_COPY.pairCheckNow}
+              onPress={() => void pollStatus(phase)}
+              testID="mobile-pairing-poll"
+            />
+            <ToolButton
+              label={t("Cancel and start over")}
+              onPress={() => {
+                lifetime.current.abort();
+                lifetime.current = new AbortController();
+                checking.current = false;
+                setPhase({ kind: "idle" });
+              }}
+              testID="mobile-pairing-cancel"
+            />
+          </View>
         </View>
       ) : null}
       {phase.kind === "working" ? (
-        <View style={styles.statusBox}>
+        <View style={styles.inset}>
           <ActivityIndicator color={colors.accent} />
           <Text style={styles.statusBody}>{tShared(phase.message)}</Text>
         </View>
       ) : null}
       {phase.kind === "approved" ? (
-        <Text style={styles.success} testID="mobile-pairing-approved">
+        <Text style={[styles.inset, styles.success]} testID="mobile-pairing-approved">
           {tShared(phase.message)}
         </Text>
       ) : null}
@@ -572,35 +512,40 @@ export function PairingPanel(props: PairingPanelProps) {
   // starting over. A Try again step that rebuilt the fields used to lose it.
   const body = (
     <>
+      {phase.kind === "expired" ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.inset, styles.error]}
+          testID="mobile-pairing-expired"
+        >
+          {t`The code for ${phase.computer} expired. Create a new one on that computer.`}
+        </Text>
+      ) : null}
       {phase.kind === "failed" ? (
-        <Text accessibilityLiveRegion="polite" style={styles.error} testID="mobile-pairing-failed">
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[styles.inset, styles.error]}
+          testID="mobile-pairing-failed"
+        >
           {tShared(phase.message)}
         </Text>
       ) : null}
-      {phase.kind === "idle" || phase.kind === "failed" ? fields : null}
+      {phase.kind === "idle" || phase.kind === "failed" || phase.kind === "expired" ? fields : null}
       {status}
     </>
   );
 
   // How to scan a code no longer applies once the computer is paired.
-  const showWhere = phase.kind !== "approved";
   return (
-    <View style={styles.panel} testID="mobile-pairing-panel">
-      {focused ? (
-        <>
-          <Text style={styles.headline}>{MOBILE_COPY.pairHostHeadline}</Text>
-          {showWhere ? <Text style={styles.subhead}>{MOBILE_COPY.pairWhere}</Text> : null}
-          <LiquidGlassSurface contentStyle={styles.card} radius={mobileRadii.lg}>
-            {body}
-          </LiquidGlassSurface>
-        </>
-      ) : (
-        <>
-          <Text style={styles.title}>{MOBILE_COPY.pairHostTitle}</Text>
-          {showWhere ? <Text style={styles.help}>{MOBILE_COPY.pairWhere}</Text> : null}
-          {body}
-        </>
-      )}
+    <View testID="mobile-pairing-panel">
+      <ListSection title={MOBILE_COPY.pairHostTitle}>
+        {phase.kind === "idle" || phase.kind === "failed" || phase.kind === "expired" ? (
+          <View style={styles.inset}>
+            <Text style={styles.help}>{MOBILE_COPY.pairWhere}</Text>
+          </View>
+        ) : null}
+        {body}
+      </ListSection>
       {scanner}
     </View>
   );

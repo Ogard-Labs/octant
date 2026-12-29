@@ -30,7 +30,7 @@ export type ThreadToolStepState = typeof ThreadToolStepState.Type;
  * stamps, minus the person-facing approval wait clipped to that span. Absent
  * when the bounds are missing, malformed, out of order, or distorted by a
  * wait that could not be attributed — never an invented duration. Shared by
- * every mode: a Code turn's tool event and a Chat or Work step carry the
+ * every mode: a checkout turn's tool event and a Chat or Work step carry the
  * same record.
  */
 export const ThreadCallTiming = Schema.Struct({
@@ -41,7 +41,7 @@ export const ThreadCallTiming = Schema.Struct({
 export type ThreadCallTiming = typeof ThreadCallTiming.Type;
 
 /**
- * One tool call a Chat or Work turn made: its id, its name, how it stands, and
+ * One tool call a folderless or folder turn made: its id, its name, how it stands, and
  * the provider's latest progress or result message. The same fields a Code
  * turn's tool step carries, and nothing more: the step holds no tool input
  * and no tool output beyond a page the call published. Those are kept apart

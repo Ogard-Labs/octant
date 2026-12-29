@@ -16,7 +16,7 @@ import type {
   ArtifactMirrorRefusal,
   ArtifactMirrorSettings,
 } from "@octant/contracts/artifact-mirror";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 
 export type MirrorRefusal = ArtifactMirrorRefusal;
 
@@ -64,7 +64,7 @@ export function isSameArtifactDestination(
 export interface ArtifactBundleNaming {
   readonly canvasId: string;
   readonly title: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectName: string;
 }
 

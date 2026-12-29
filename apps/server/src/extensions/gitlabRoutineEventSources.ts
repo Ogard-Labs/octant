@@ -3,7 +3,7 @@ import type { AutomationIntegrationEvent, ProjectId, UtcTimestamp } from "@octan
 import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
 import type { ForgeChangeRequest } from "@octant/plugin-host/ports/forge";
 import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
-import { mapConcurrentOrdered } from "../code/boundedReads";
+import { mapConcurrentOrdered } from "../checkout/boundedReads";
 import type { ForgeRouterWrites } from "../forges/forgeRouter";
 import { openedFilterValues, openedItemData } from "./openedItemData";
 
@@ -110,7 +110,7 @@ function eventsInWindow(
   } as const;
 }
 
-/** Only a host-resolved Code Project can select the GitLab repository. */
+/** Only a host-resolved checkout Project can select the GitLab repository. */
 export function gitlabRoutineEventSources(host: GitlabRoutineHost): IntegrationEventSourceProvider {
   // A refused bind has no source through which the scheduler can learn the
   // retry delay. Respect it across routines using the same GitLab instance.
@@ -155,7 +155,7 @@ export function gitlabRoutineEventSources(host: GitlabRoutineHost): IntegrationE
             },
             {
               id: "hold-own-merge-requests",
-              label: "Hold this routine’s own merge requests for review",
+              label: "Hold this automation’s own merge requests for review",
               required: false,
               options: [{ value: "yes", label: "Hold them" }],
             },

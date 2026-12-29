@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeProject,
   decodeProjectId,
@@ -31,7 +32,7 @@ const otherWindowId = decodeWindowId(ids.otherWindow);
 function project(
   overrides: {
     readonly id?: string;
-    readonly type?: "code" | "work" | "chat";
+    readonly type?: ThreadRoute;
     readonly lifecycle?: "active" | "archived";
     readonly revisionId?: string;
   } = {},
@@ -218,7 +219,7 @@ describe("Project browsers", () => {
     expect(runtime.created).toEqual([]);
   });
 
-  it("gives a Chat Project no browser and refuses a window that does not hold the Project", async () => {
+  it("gives a memory Project no browser and refuses a window that does not hold the Project", async () => {
     const projects = new Map([
       [ids.project, project()],
       [ids.chat, project({ id: ids.chat, type: "chat" })],

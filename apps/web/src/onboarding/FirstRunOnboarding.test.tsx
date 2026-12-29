@@ -101,9 +101,9 @@ function controller(
   };
 }
 
-const codeProjectId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as ProjectId;
+const checkoutProjectId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as ProjectId;
 const codeProject = {
-  id: codeProjectId,
+  id: checkoutProjectId,
   name: "octant",
   type: "code" as const,
   lifecycle: "active" as const,
@@ -132,7 +132,7 @@ function baseProps(): FirstRunOnboardingProps {
     onOpenProviderSettings: vi.fn(),
     onRescan: vi.fn(),
     scanning: false,
-    workEnabled: true,
+    folderThreadsEnabled: true,
     workModelGroups: [],
     codeModelGroups: [],
     onSelectModel: vi.fn(async () => true),
@@ -155,6 +155,16 @@ function mount(overrides: Partial<FirstRunOnboardingProps> = {}) {
 
 function railStep(title: "Providers" | "Project" | "Model" | "First thread") {
   return screen.getByRole("button", { name: (name) => name.startsWith(title + " ") });
+}
+
+/** Opening setup moves focus to the step's heading a frame later. */
+async function headingFocused(name: string) {
+  await waitFor(() => expect(screen.getByRole("heading", { name })).toHaveFocus());
+}
+
+async function openAccess(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Change Access" }));
+  return screen.findByRole("menu");
 }
 
 async function openHandoff(user: ReturnType<typeof userEvent.setup>) {
@@ -196,7 +206,7 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
     await waitFor(() =>
       expect(view.onStartThread).toHaveBeenCalledWith({
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         mode: "code",
         prompt: expect.stringContaining("entry points"),
       }),
@@ -217,7 +227,10 @@ describe("FirstRunOnboarding", () => {
     await user.click(task);
     pending.resolve(true);
     await waitFor(() =>
-      expect(view.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId }),
+      expect(view.onStartThread).toHaveBeenCalledWith({
+        mode: "code",
+        projectId: checkoutProjectId,
+      }),
     );
   });
 
@@ -800,7 +813,7 @@ describe("FirstRunOnboarding", () => {
   it("excludes existing Work folders when Work is turned off", async () => {
     const user = userEvent.setup();
     const props = mount({
-      workEnabled: false,
+      folderThreadsEnabled: false,
       projects: [{ ...codeProject, name: "Notes", type: "work" }],
     });
 
@@ -900,7 +913,10 @@ describe("FirstRunOnboarding", () => {
 
     acceptSelection(true);
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
-    expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
+    expect(props.onStartThread).toHaveBeenCalledWith({
+      mode: "code",
+      projectId: checkoutProjectId,
+    });
   });
 
   it("waits for turning a provider on to land before recording completion", async () => {
@@ -998,7 +1014,10 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
-    expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
+    expect(props.onStartThread).toHaveBeenCalledWith({
+      mode: "code",
+      projectId: checkoutProjectId,
+    });
   });
 
   it("says when the host did not record the outcome itself", () => {
@@ -1045,7 +1064,10 @@ describe("FirstRunOnboarding", () => {
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
     await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
-    expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
+    expect(props.onStartThread).toHaveBeenCalledWith({
+      mode: "code",
+      projectId: checkoutProjectId,
+    });
   });
 
   it("releases the modal when it sends the user to provider settings", async () => {
@@ -1165,18 +1187,20 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => true, onSetDefaultMode });
 
-    expect(screen.getByRole("heading", { name: "Access" })).toBeVisible();
-    const modes = screen.getByRole("radiogroup", { name: "Access for new threads" });
-    expect(within(modes).getByRole("radio", { name: /Auto/ })).toHaveAttribute(
+    expect(screen.getByText("Auto: the provider's own reviewer approves")).toBeVisible();
+    const modes = await openAccess(user);
+    expect(within(modes).getByRole("menuitemradio", { name: /Auto/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     expect(within(modes).getByText("Recommended")).toBeVisible();
-    expect(within(modes).getByRole("radio", { name: /Full access/ })).toHaveAttribute(
+    expect(within(modes).getByRole("menuitemradio", { name: /Full access/ })).toHaveAttribute(
       "aria-checked",
       "false",
     );
-    expect(within(modes).queryByRole("radio", { name: /Off/ })).toBeNull();
+    expect(within(modes).queryByRole("menuitemradio", { name: /Off/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(onSetDefaultMode).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
@@ -1188,18 +1212,123 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => false, onSetDefaultMode });
 
-    const auto = screen.getByRole("radio", { name: /Auto/ });
-    expect(auto).toBeDisabled();
+    expect(screen.getByText("Ask first: you approve commands and edits")).toBeVisible();
+    const modes = await openAccess(user);
+    const auto = within(modes).getByRole("menuitemradio", { name: /Auto/ });
+    expect(auto).toHaveAttribute("aria-disabled", "true");
     expect(auto).toHaveAccessibleDescription(
       "Auto needs a reviewer, and this provider has none. You are asked instead.",
     );
-    expect(screen.getByRole("radio", { name: /Ask first/ })).toHaveAttribute(
+    expect(within(modes).getByRole("menuitemradio", { name: /Ask first/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
-    await user.click(screen.getByRole("radio", { name: /Accept edits/ }));
+    await user.click(within(modes).getByRole("menuitemradio", { name: /Accept edits/ }));
 
     expect(onSetDefaultMode).toHaveBeenLastCalledWith("accept-edits");
+    expect(
+      screen.getByText("Accept edits: edits go through, asks before some commands"),
+    ).toBeVisible();
+  });
+
+  it("lists access as a row of what a thread needs, after Project and Model", () => {
+    mount({ ...readyHandoff(), onSetDefaultMode: vi.fn(async () => true) });
+
+    const group = screen.getByRole("region", { name: "Ready to start" });
+    expect(
+      within(group)
+        .getAllByRole("button", { name: /^Change / })
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Change Project", "Change Model", "Change Access"]);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("changes access from the keyboard, and Escape closes the choices without leaving setup", async () => {
+    const user = userEvent.setup();
+    const onSetDefaultMode = vi.fn(async () => true);
+    const view = mount({ ...readyHandoff(), onSetDefaultMode });
+    const change = screen.getByRole("button", { name: "Change Access" });
+    await headingFocused("Your first thread");
+
+    change.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(change).toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Welcome to Octant" })).toBeVisible();
+    expect(view.controller.skip).not.toHaveBeenCalled();
+    expect(onSetDefaultMode).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await waitFor(() =>
+      expect(screen.getByRole("menuitemradio", { name: /Ask first/ })).toHaveFocus(),
+    );
+    await user.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(onSetDefaultMode).toHaveBeenCalledWith("accept-edits"));
+    await waitFor(() => expect(change).toHaveFocus());
+  });
+
+  it("warns before Full access and keeps the level when the person backs out", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const onSetDefaultMode = vi.fn(async () => true);
+    mount({ ...readyHandoff(), onSetDefaultMode });
+
+    const modes = await openAccess(user);
+    await user.click(within(modes).getByRole("menuitemradio", { name: /Full access/ }));
+    const warning = await screen.findByRole("dialog", { name: "Use Full access?" });
+    await user.click(within(warning).getByRole("button", { name: "Cancel" }));
+
+    expect(onSetDefaultMode).not.toHaveBeenCalled();
+    expect(screen.getByText("Ask first: you approve commands and edits")).toBeVisible();
+  });
+
+  it("ticks what is ready in the rail, marks the open step and says both", async () => {
+    const user = userEvent.setup();
+    const view = mount();
+    expect(railStep("Providers")).toHaveAttribute("data-progress", "current");
+    expect(railStep("Project")).toHaveAttribute("data-progress", "pending");
+
+    view.rerender({ ...readyHandoff(), allowNoProject: true });
+    for (const title of ["Providers", "Project", "Model"] as const) {
+      expect(railStep(title)).toHaveAttribute("data-progress", "ready");
+      expect(railStep(title)).toHaveAccessibleName(/ Ready\.$/);
+    }
+    expect(railStep("First thread")).toHaveAttribute("data-progress", "current");
+    expect(railStep("First thread")).not.toHaveAccessibleName(/Ready/);
+
+    await headingFocused("Your first thread");
+    // Back and on again from the keyboard: the open step takes the mark, and
+    // still says it is ready.
+    railStep("Project").focus();
+    await user.keyboard("{Enter}");
+    expect(railStep("Project")).toHaveAttribute("data-progress", "current");
+    expect(railStep("Project")).toHaveAccessibleName(/ Ready\.$/);
+    expect(railStep("First thread")).toHaveAttribute("data-progress", "pending");
+    screen.getByRole("button", { name: "Continue" }).focus();
+    await user.keyboard("{Enter}");
+    expect(railStep("First thread")).toHaveAttribute("data-progress", "current");
+  });
+
+  it("starts the next page at its heading, so the keyboard goes on from there", async () => {
+    const user = userEvent.setup();
+    const view = mount(readyHandoff());
+    await headingFocused("Your first thread");
+
+    screen.getByRole("button", { name: "Change Model" }).focus();
+    await user.keyboard("{Enter}");
+    await headingFocused("Pick a starting model");
+
+    // Continue becomes Start a thread in the same place: pressed twice, it
+    // must not start one.
+    screen.getByRole("button", { name: "Continue" }).focus();
+    await user.keyboard("{Enter}{Enter}");
+    await headingFocused("Your first thread");
+    expect(view.controller.complete).not.toHaveBeenCalled();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Change Project" })).toHaveFocus();
   });
 
   it("waits for the displayed permission default before opening the draft", async () => {
@@ -1281,7 +1410,7 @@ describe("FirstRunOnboarding", () => {
 
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       expect(recorded).toEqual(["completed"]);
-      expect(onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
+      expect(onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: checkoutProjectId });
     });
 
     it("closes and records the skip from the final step", async () => {
@@ -1530,7 +1659,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     accounts: [{ providerInstanceId: instanceId, displayName: "Ollama", driverKind: "ollama" }],
     projects: [
       {
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         sessions: [
           session("session-a", "Fix the login", Date.parse("2026-12-01T10:00:00Z")),
           session("session-b", "Add billing", Date.parse("2026-11-28T10:00:00Z")),
@@ -1596,7 +1725,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
 
     await screen.findByRole("checkbox", { name: "Fix the login" });
     expect(list).toHaveBeenCalledWith(
-      { projectIds: [codeProjectId], withinDays: 30 },
+      { projectIds: [checkoutProjectId], withinDays: 30 },
       expect.anything(),
     );
     expect(screen.queryAllByRole("checkbox", { checked: true })).toHaveLength(0);
@@ -1617,7 +1746,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await waitFor(() => expect(importSessions).toHaveBeenCalledOnce());
     expect(importSessions).toHaveBeenCalledWith(
       {
-        projectId: codeProjectId,
+        projectId: checkoutProjectId,
         providerInstanceId: instanceId,
         nativeSessionIds: ["session-a", "session-c"],
       },
@@ -1736,7 +1865,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
       ...listed,
       projects: [
         {
-          projectId: codeProjectId,
+          projectId: checkoutProjectId,
           sessions: [
             { ...session("session-a", "Fix the login", 1_764_583_200_000), sizeBytes: 2_621_440 },
           ],
@@ -1817,7 +1946,7 @@ describe("FirstRunOnboarding bringing in past sessions", () => {
     await user.click(screen.getByRole("radio", { name: "Last 7 days" }));
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     expect(list).toHaveBeenLastCalledWith(
-      { projectIds: [codeProjectId], providerInstanceIds: [instanceId], withinDays: 7 },
+      { projectIds: [checkoutProjectId], providerInstanceIds: [instanceId], withinDays: 7 },
       expect.anything(),
     );
   });

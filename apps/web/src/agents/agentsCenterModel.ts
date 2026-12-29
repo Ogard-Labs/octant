@@ -1,21 +1,23 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AgentRunCenterSummary,
   AgentRunCenterStatusFilter,
   AgentRunUsageQuality,
-  OctantMode,
+  ThreadRoute,
 } from "@octant/contracts";
 import type { AgentRunCenterQueryInput } from "@octant/client-runtime/agent-run-client";
 import {
   accessLevelReceiptName,
   AGENT_RUN_DEPENDENCY_WAITING_REASON,
   isAgentRunActiveStatus,
+  receiptCapabilitiesText,
 } from "@octant/domain";
 
 export type AgentsCenterStatusFilter = AgentRunCenterStatusFilter;
 export type AgentsCenterModeFilter = AgentRunCenterQueryInput["mode"];
 
 export interface AgentsCenterThreadTarget {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   /** When present, open the Code child worktree thread instead of the parent. */
   readonly childThreadId?: string;
@@ -32,31 +34,21 @@ export function agentRunUsageQualityLabel(quality: AgentRunUsageQuality): string
   return usageQualityLabels[quality];
 }
 
-export function agentRunModeLabel(mode: OctantMode): string {
-  if (mode === "chat") return "Chat";
-  if (mode === "work") return "Work";
-  return "Code";
-}
-
 export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["authority"]): string {
-  const capabilities = (
-    ["filesystem", "shell", "git", "network", "tools", "subagents"] as const
-  ).filter((key) => authority[key]);
-  const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
-  const persistence =
-    authority.permissionPersistence === "current-session" ? "this session only" : "Project default";
   // Only a helper started at Auto records a reviewer: Octant Shield answers
   // its prompts first. No other level records one.
   const reviewed =
     authority.reviewer !== undefined && authority.executionPolicy === "approval-gated";
   const level = accessLevelReceiptName(authority.executionPolicy, reviewed);
-  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${capabilityText} · ${persistence}`;
+  // How long an approval lasts is left out: the record always names one value,
+  // while the computer's setting, Strict and the provider decide it.
+  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${receiptCapabilitiesText(authority)}`;
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {
-  if (kind === "chat-virtual") return "Chat virtual workspace";
-  if (kind === "work-root") return "Work project root";
-  return "Code child worktree";
+  if (kind === THREAD_WORKSPACE.text) return "No folder access";
+  if (kind === THREAD_WORKSPACE.folder) return "Project folder";
+  return "Agent worktree";
 }
 
 export function agentRunRouteLabel(summary: AgentRunCenterSummary): string {
@@ -82,7 +74,7 @@ export function agentRunAcknowledgementLabel(
 export function agentRunRecoveryLabel(recoveryReason: string | undefined): string | undefined {
   if (recoveryReason === undefined) return undefined;
   if (recoveryReason === "Managed AgentRun turn exceeded its runtime deadline.")
-    return "Reached the 30-minute working-time limit. Retry or Resume starts a fresh window; approval and answer waits do not count.";
+    return "Reached its working-time limit. Retry or Resume starts the time again. Waiting for your approval or answer does not count.";
   if (recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON) {
     return "Starts when the runs it comes after finish.";
   }
@@ -98,9 +90,9 @@ export function agentRunRecoveryLabel(recoveryReason: string | undefined): strin
 export function agentRunCenterThreadTarget(
   summary: AgentRunCenterSummary,
 ): AgentsCenterThreadTarget {
-  if (summary.mode === "code" && summary.childThreadId !== undefined) {
+  if (summary.mode === THREAD_ROUTE.checkout && summary.childThreadId !== undefined) {
     return {
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: String(summary.parentThreadId),
       childThreadId: String(summary.childThreadId),
     };

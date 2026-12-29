@@ -10,10 +10,10 @@ function numbersOf(match: RegExpMatchArray | null | undefined): ReadonlyArray<nu
   return (match ?? []).slice(1).map(Number);
 }
 
-it("draws the compact Island's mark from the blade, rounding, slant and turns of the app's own mark", () => {
+it("draws the compact Island and share receipt mark from the blade, rounding, slant and turns of the app's own mark", () => {
   const sprite = readFileSync(join(repoRoot, "apps/web/public/icons.svg"), "utf8");
   const widget = readFileSync(
-    join(repoRoot, "apps/mobile/modules/octant-push/status-widget/OctantStatusWidget.swift"),
+    join(repoRoot, "apps/mobile/modules/octant-push/status-widget/OctantMark.swift"),
     "utf8",
   );
   const symbol = /<symbol id="aperture"[\s\S]*?<\/symbol>/.exec(sprite)?.[0] ?? "";

@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import { randomUUID } from "node:crypto";
 import {
   MAX_VIDEO_REFERENCES,
@@ -58,7 +60,6 @@ import type { VideoGenerationChoice, VideoOfferService } from "./videoOfferServi
  */
 export const VIDEO_TOOL_WAIT_MS = 120_000;
 
-type ThreadKind = "chat-thread" | "work-thread" | "code-thread";
 type ReadyProfile = ReturnType<VideoJobService["readyProfilesNow"]>[number];
 type AskOutcome = VideoOfferOutcome | { readonly status: "too-many-waiting" };
 
@@ -103,7 +104,7 @@ export interface VideoAgentToolPort {
  * need the card.
  */
 function buildVideoGenerationHostPort(options: {
-  readonly threadKind: ThreadKind;
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly port: VideoAgentToolPort;
 }): MediaVideoGenerationHostPort {
@@ -118,7 +119,7 @@ function buildVideoGenerationHostPort(options: {
 }
 
 export function createVideoAgentTools(options: {
-  readonly threadKind: ThreadKind;
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly port: VideoAgentToolPort;
   readonly recordExternalContentIngestion: TaintAppManagedToolResultsInput["recordExternalContentIngestion"];
@@ -127,11 +128,11 @@ export function createVideoAgentTools(options: {
   const mediaPort: MediaToolHostPort = {
     turn: {
       mode:
-        options.threadKind === "chat-thread"
-          ? "chat"
-          : options.threadKind === "work-thread"
-            ? "work"
-            : "code",
+        options.threadKind === "thread.text"
+          ? THREAD_ROUTE.text
+          : options.threadKind === "thread.folder"
+            ? THREAD_ROUTE.folder
+            : THREAD_ROUTE.checkout,
       hasFolder: port.save !== undefined,
       unattended: port.unattended === true,
       inPlan: () => false,
@@ -325,7 +326,7 @@ function requestedOptions(
 
 async function generateVideo(
   options: {
-    readonly threadKind: ThreadKind;
+    readonly threadKind: ThreadStream;
     readonly scopeId: ImageGenerationScopeId;
     readonly port: VideoAgentToolPort;
   },
@@ -555,7 +556,7 @@ function waitForTerminal(
 async function saveVideo(
   options: {
     readonly scopeId: ImageGenerationScopeId;
-    readonly threadKind: ThreadKind;
+    readonly threadKind: ThreadStream;
     readonly port: VideoAgentToolPort;
   },
   request: MediaVideoSaveRequest,
@@ -625,7 +626,7 @@ async function saveVideo(
  */
 export interface ThreadVideoGenerationHostPortInput {
   readonly windowId: WindowId;
-  readonly threadKind: ThreadKind;
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly offers: Pick<VideoOfferService, "offerGenerate" | "offerSave">;
   readonly kept: Pick<KeptImageGenerationChoices, "remembered" | "forget" | "asksAgain">;
@@ -654,8 +655,8 @@ function threadVideoAgentToolPort(input: ThreadVideoGenerationHostPortInput): Vi
         ...withSignal(signal),
       }),
     askSave: async (offer, signal) =>
-      // A Chat thread has no folder, so it is never asked to save.
-      scope.threadKind === "chat-thread"
+      // A text thread has no folder, so it is never asked to save.
+      scope.threadKind === "thread.text"
         ? { status: "cancelled" }
         : input.offers.offerSave({
             windowId: input.windowId,
@@ -676,7 +677,7 @@ function threadVideoAgentToolPort(input: ThreadVideoGenerationHostPortInput): Vi
     ...(input.imageJobs === undefined
       ? {}
       : { generatedImage: generatedImageOf(input.imageJobs, scope) }),
-    ...(input.save === undefined || scope.threadKind === "chat-thread"
+    ...(input.save === undefined || scope.threadKind === "thread.text"
       ? {}
       : { save: savesUnaskedOutsideStrict(input.save, input.strict) }),
   };
@@ -699,7 +700,7 @@ export function createThreadVideoAgentTools(
 /** A finished image this thread generated, by attachment id, read only when the clip is sent. */
 function generatedImageOf(
   jobs: Pick<ImageJobService, "listByScope" | "readArtifact">,
-  scope: { readonly threadKind: ThreadKind; readonly scopeId: ImageGenerationScopeId },
+  scope: { readonly threadKind: ThreadStream; readonly scopeId: ImageGenerationScopeId },
 ): (attachmentId: string) => ImageSource | undefined {
   return (attachmentId) => {
     for (const job of jobs.listByScope(scope.scopeId)) {

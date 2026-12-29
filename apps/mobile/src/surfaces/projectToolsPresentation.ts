@@ -13,7 +13,7 @@ export function projectPageAddress(typed: string): string | undefined {
 
 const DROP_LABEL: Readonly<Record<CanvasHtmlImportDropKind, readonly [string, string]>> = {
   "script-file": [t("script file"), t("script files")],
-  stylesheet: ["stylesheet", "stylesheets"],
+  stylesheet: [t("stylesheet"), t("stylesheets")],
   file: [t("image, font, or media file"), t("images, fonts, or media files")],
   link: [t("link out of the page"), t("links out of the page")],
   "embedded-document": [t("embedded page"), t("embedded pages")],

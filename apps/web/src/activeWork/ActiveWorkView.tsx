@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/board.css";
 import "./active-work.css";
 import type { ActiveWorkIssue, ActiveWorkKind, ActiveWorkRow } from "@octant/contracts/active-work";
@@ -12,6 +13,7 @@ import { useContext, useMemo, useState } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { ProjectNamed } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
+import { useMaskedProgressLine } from "../projects/useWorkingRowLine";
 import { revealRows } from "../threadBoard/revealRows";
 import {
   threadBoardGroupLabel,
@@ -103,30 +105,31 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
         />
       ))}
       {listed.length > 0 ? null : reading ? (
-        <OctantEmpty layout="line" title="Reading active work…" />
+        <div className="surface-page-empty">
+          <OctantEmpty layout="line" title="Reading active work…" />
+        </div>
       ) : (
-        <OctantEmpty
-          detail="Threads that are working, need you or have finished show here."
-          icon={<Bot size={24} />}
-          layout="line"
-          title={
-            notes.length === 0 ? "No active work" : "No active work on the computers that answered"
-          }
-          {...(props.onStartThread === undefined
-            ? {}
-            : {
-                action: (
-                  <OctantButton
-                    onClick={props.onStartThread}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Start a thread
-                  </OctantButton>
-                ),
-              })}
-        />
+        <div className="surface-page-empty">
+          <OctantEmpty
+            detail="Threads that are working, need you or have finished show here."
+            icon={<Bot size={24} />}
+            layout="line"
+            title={
+              notes.length === 0
+                ? "No active work"
+                : "No active work on the computers that answered"
+            }
+            {...(props.onStartThread === undefined
+              ? {}
+              : {
+                  action: (
+                    <OctantButton onClick={props.onStartThread} type="button" variant="outline">
+                      Start a thread
+                    </OctantButton>
+                  ),
+                })}
+          />
+        </div>
       )}
       {notes.length === 0 ? null : (
         <ul aria-label="Computers" className="active-work__notes oct-meta">
@@ -172,6 +175,10 @@ function ActiveWorkSection(props: {
       ariaLabel={`${label} (${String(props.rows.length)})`}
       count={props.rows.length}
       label={label}
+      mark={{
+        state: WORK_GROUP_PRESENTATION[props.group],
+        still: !props.rows.some(({ row }) => row.board.reason === "executing"),
+      }}
       note={threadBoardGroupNote(props.group)}
     >
       <ul className="page-list">
@@ -186,7 +193,7 @@ function ActiveWorkSection(props: {
             props.group === "finished" && isThisComputer(host) && row.kind === "thread";
           return (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
-              {props.settleListed === undefined || !settleable || row.mode === "chat" ? (
+              {props.settleListed === undefined || !settleable || row.mode === THREAD_ROUTE.text ? (
                 <div className="page-row">{item}</div>
               ) : (
                 <SettleThread
@@ -239,6 +246,11 @@ export function ActiveWorkRowItem(props: {
 }) {
   const { host, row } = props;
   const at = props.at ?? row.updatedAt;
+  const progressLine = useMaskedProgressLine(
+    row.kind === "coordinator" ? row.coordinatorProgress : undefined,
+    props.now,
+    { projectId: row.projectId === undefined ? undefined : String(row.projectId) },
+  );
   const place = [
     KIND_LABEL[row.kind],
     row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
@@ -246,6 +258,7 @@ export function ActiveWorkRowItem(props: {
     isThisComputer(host) || props.onOpen === undefined ? undefined : host.name,
   ].filter((fact) => fact !== undefined);
   const details = [
+    progressLine,
     row.repository,
     row.branch === undefined
       ? undefined

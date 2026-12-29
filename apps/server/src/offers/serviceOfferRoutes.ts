@@ -1,3 +1,4 @@
+import { isThreadStream } from "@octant/contracts/thread-route";
 import {
   decodeImageGenerationOfferDecision,
   decodeImageGenerationOfferDecisionResult,
@@ -120,7 +121,7 @@ export function createServiceOfferRouteHandler<Outcome>(input: {
       }
       if (list && request.method === "GET") {
         const kind = url.searchParams.get("threadKind");
-        if (kind !== "chat-thread" && kind !== "work-thread" && kind !== "code-thread") {
+        if (!isThreadStream(kind)) {
           return fail("Offers require a thread.", 400);
         }
         let scopeId;

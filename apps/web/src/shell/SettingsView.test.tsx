@@ -1,13 +1,25 @@
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
-import { decodeChatBootstrap } from "@octant/contracts/chat";
+import { decodeFolderlessThreadBootstrap } from "@octant/contracts/folderless-threads";
 import { decodeTodoListHostView } from "@octant/contracts/todos";
 import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
-import type { ProviderInstance, SettingsDeepLink } from "@octant/contracts";
+import {
+  decodeSettingsDeepLink,
+  type ProviderInstance,
+  type SettingsDeepLink,
+} from "@octant/contracts";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement, useState } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -15,6 +27,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { settingsPastFirstRun } from "../App.test-fixtures";
 import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
+import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { settingsPageOf } from "../settings/settingsPages";
 import { HostPlatformContext } from "../platform";
 import { drawSettingsInOneColumn, oneColumnRules } from "./settingsColumns.test-support";
@@ -22,8 +35,8 @@ import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
-import type { ChatController } from "../chat/useChatController";
-import type { CodeController } from "../code/useCodeController";
+import type { FolderlessThreadController } from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import type { DiscoveryController } from "../providers/useDiscoveryController";
 import type { ProviderController } from "../providers/useProviderController";
 import type { OctantHostBridge } from "./hostBridge";
@@ -39,9 +52,9 @@ const retiredAccount = {
   version: 1,
 };
 
-function chatControllerFixture(): ChatController {
+function folderlessThreadControllerFixture(): FolderlessThreadController {
   return {
-    bootstrap: decodeChatBootstrap({
+    bootstrap: decodeFolderlessThreadBootstrap({
       settings: {
         defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
         defaultModelId: "model-a",
@@ -54,10 +67,10 @@ function chatControllerFixture(): ChatController {
       threads: [],
     }),
     updateSettings: vi.fn(async () => true),
-  } as unknown as ChatController;
+  } as unknown as FolderlessThreadController;
 }
 
-function codeControllerFixture(): CodeController {
+function checkoutThreadControllerFixture(): CheckoutThreadController {
   return {
     bootstrap: {
       settings: {
@@ -72,7 +85,7 @@ function codeControllerFixture(): CodeController {
     },
     client: {},
     updateSettings: vi.fn(async () => true),
-  } as unknown as CodeController;
+  } as unknown as CheckoutThreadController;
 }
 
 function providerControllerFixture(): ProviderController {
@@ -118,7 +131,7 @@ function renderSettings(overrides: Partial<SettingsViewProps> = {}) {
 
 const COMPACTION_PAGE = { initialDeepLink: { section: "compaction" } } as const;
 const NOTIFICATIONS_PAGE = { initialDeepLink: { section: "notifications" } } as const;
-const THREADS_PAGE = { initialDeepLink: { section: "code" } } as const;
+const THREADS_PAGE = { initialDeepLink: { section: "threads" } } as const;
 
 function pageNamed(label: string) {
   const section = Object.values(octantSettingsNavigation).find((each) => each.label === label);
@@ -158,24 +171,45 @@ function expectOpen(label: string) {
   }
 }
 
-it("starts background Browser ownership off and saves only an explicit local choice", async () => {
+it("keeps the Browser without windows off until it is chosen, and promises it to automations only", async () => {
+  const user = userEvent.setup();
   const { props } = renderSettings();
   navigateTo("Browser");
   const toggle = screen.getByRole("switch", { name: "Keep Browser available without windows" });
   expect(toggle).not.toBeChecked();
-  await userEvent.setup().click(toggle);
+  expect(
+    screen.getByText("Lets automations keep using the Browser after the last window closes."),
+  ).toBeVisible();
+  await user.click(toggle);
   expect(props.onSettingsChange).toHaveBeenCalledWith({ persistentBrowserOwner: true });
+  await user.click(screen.getByLabelText("More about Keep Browser available without windows"));
+  const details = await screen.findByText(
+    /A thread's own Browser page still closes with its window\./,
+  );
+  expect(details).toBeVisible();
+  // Download and upload permissions live on when this goes off, so it names the one kind it ends.
+  expect(details).toHaveTextContent(
+    "It covers session permissions you give an automation or an agent under Automation permissions while this is on. Turning this off ends them",
+  );
 });
+
+/** The names in a page's scope line, without its count of the rest. */
+function namesInScopeLine(line: string): ReadonlyArray<string> {
+  const one = /, except (.+), which applies to /.exec(line)?.[1];
+  if (one !== undefined) return [one];
+  const several = /, except (.+) and (.+), which apply to /.exec(line);
+  return [...(several?.[1]?.split(", ") ?? []), several?.[2] ?? ""].filter(
+    (name) => name !== "" && !/^\d+ more$/.test(name),
+  );
+}
 
 /**
  * Rows whose one sentence may run past the length below, each with its
  * reason. A row is added here only when shortening it would hide what a
  * person must read before choosing (a cost, data leaving this computer, an
- * effect that cannot be undone). The Full access risk (139 characters) is
- * one: it shows on the access row once Full access is chosen.
+ * effect that cannot be undone).
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
-  ["work-default-access", "the Full access risk is read before choosing Full access"],
   ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
 ]);
 
@@ -360,9 +394,9 @@ describe("SettingsView", () => {
 
   it("keeps Coordinators on Orchestration and off Threads", async () => {
     renderSettings({
-      codeController: codeControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
       // The link an earlier layout wrote for Threads & files.
-      initialDeepLink: { section: "code", setting: "code-coordinator-starting" },
+      initialDeepLink: { section: "threads", setting: "code-coordinator-starting" },
     });
     expectOpen("Orchestration");
     expect(screen.getByRole("combobox", { name: "Starting workers" })).toBeVisible();
@@ -511,10 +545,10 @@ describe("SettingsView", () => {
     const { unmount } = renderSettings(COMPACTION_PAGE);
     const page = screen.getByRole("region", { name: "Compaction" });
     for (const name of [
-      "Compact Octant threads",
-      "Compact runtime threads",
+      "Compact threads on Octant's agent",
+      "Compact threads on a provider's agent",
       "Compact quiet threads",
-      "Claude threads after the cache expires",
+      "Compact Claude threads after a break",
       "Compact near a usage limit",
     ]) {
       expect(within(page).getByRole("combobox", { name })).toBeVisible();
@@ -590,7 +624,7 @@ describe("SettingsView", () => {
     ).toEqual([
       "When the window fills for Claude work",
       "When a thread goes quiet for Claude work",
-      "After the cache expires for Claude work",
+      "After a break for Claude work",
       "Between scheduled runs for Claude work",
       "Near a usage limit for Claude work",
     ]);
@@ -662,10 +696,10 @@ describe("SettingsView", () => {
   it("compacts Octant threads at 85% by default and leaves runtimes to themselves", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings(COMPACTION_PAGE);
-    const octant = screen.getByRole("combobox", { name: "Compact Octant threads" });
-    const runtime = screen.getByRole("combobox", { name: "Compact runtime threads" });
+    const octant = screen.getByRole("combobox", { name: "Compact threads on Octant's agent" });
+    const runtime = screen.getByRole("combobox", { name: "Compact threads on a provider's agent" });
     expect(octant).toHaveTextContent("At 85% full");
-    expect(runtime).toHaveTextContent("Runtime decides");
+    expect(runtime).toHaveTextContent("Provider decides");
     await user.click(runtime);
     await user.click(await screen.findByRole("option", { name: "At 70% full" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({ autoCompactRuntimeWindowPercent: 70 });
@@ -702,7 +736,7 @@ describe("SettingsView", () => {
       } as never,
     });
 
-    await user.click(screen.getByLabelText("More about Compact runtime threads"));
+    await user.click(screen.getByLabelText("More about Compact threads on a provider's agent"));
 
     expect(
       await screen.findByText(
@@ -724,10 +758,10 @@ describe("SettingsView", () => {
   it("offers to compact a Claude thread when the person returns by default, and saves the choice they pick", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings(COMPACTION_PAGE);
-    const rule = screen.getByRole("combobox", { name: "Claude threads after the cache expires" });
+    const rule = screen.getByRole("combobox", { name: "Compact Claude threads after a break" });
     expect(rule).toHaveTextContent("When you return");
     await user.click(rule);
-    await user.click(await screen.findByRole("option", { name: "Before the cache expires" }));
+    await user.click(await screen.findByRole("option", { name: "Before it costs more" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({
       claudeQuietCompaction: "before-cache-expiry",
     });
@@ -742,8 +776,8 @@ describe("SettingsView", () => {
       settings: { ...defaultShellSettings(), claudeCacheCompaction: true },
     });
     expect(
-      screen.getByRole("combobox", { name: "Claude threads after the cache expires" }),
-    ).toHaveTextContent("Before the cache expires");
+      screen.getByRole("combobox", { name: "Compact Claude threads after a break" }),
+    ).toHaveTextContent("Before it costs more");
   });
 
   it("leaves the limit rule off by default and turns it on at the share the person picks", async () => {
@@ -789,7 +823,7 @@ describe("SettingsView", () => {
 
   it("opens a page on one compact heading, with no breadcrumb and no section index under four sections", () => {
     renderSettings();
-    navigateTo("Sidebar");
+    navigateTo("Text");
 
     // The list already names the page, so nothing above the heading repeats it.
     expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull();
@@ -800,8 +834,8 @@ describe("SettingsView", () => {
       [...(header?.querySelectorAll("svg") ?? [])].map((glyph) => glyph.closest("button")),
     ).toEqual([screen.getByRole("button", { name: "Back to Settings" })]);
     expect(header?.querySelectorAll("p")).toHaveLength(1);
-    // Sidebar has three sections: too few for an index to save any scrolling.
-    expect(document.querySelectorAll(".settings-card-section")).toHaveLength(3);
+    // Text has one section here: too few for an index to save any scrolling.
+    expect(document.querySelectorAll(".settings-card-section")).toHaveLength(1);
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
   });
 
@@ -1011,7 +1045,7 @@ describe("SettingsView", () => {
         fetch,
       },
     });
-    expect(await screen.findByText(/Octant 0\.2\.0 · Preview · self-managed/)).toBeVisible();
+    expect(await screen.findByText(/^Octant 0\.2\.0 · Preview · (?!self-managed)/)).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Automatic updates" })).toBeVisible();
     expect(requests.map((r) => r.action)).toEqual(["inspect"]);
     fireEvent.click(screen.getByRole("button", { name: "Update all computers…" }));
@@ -1070,31 +1104,21 @@ describe("SettingsView", () => {
     expect(screen.getByText("Everything is optional and kept on this Mac.")).toBeVisible();
   });
 
-  it("uses the host computer name in the Computer use page description instead of hardcoding Mac", () => {
-    const props = {
-      ...defaultProps(),
-      initialDeepLink: { section: "computer-use" as const },
-    };
-    const { unmount } = render(
+  it("promises no use of a Linux computer's own apps on the Computer use page", () => {
+    render(
       <HostPlatformContext.Provider value="linux">
-        <SettingsView {...props} />
+        <SettingsView {...defaultProps()} initialDeepLink={{ section: "computer-use" }} />
       </HostPlatformContext.Provider>,
     );
     expect(
       screen.getByText(
-        "Let agents use apps on this computer, and keep the simulator tools current.",
+        "Let agents use apps and disposable desktops, and keep the simulator tools current.",
       ),
     ).toBeVisible();
-    unmount();
-
-    render(
-      <HostPlatformContext.Provider value="darwin">
-        <SettingsView {...props} />
-      </HostPlatformContext.Provider>,
+    expect(screen.getByRole("group", { name: "Computer use setting" })).toHaveTextContent(
+      "Lets you and agents use disposable desktops here.",
     );
-    expect(
-      screen.getByText("Let agents use apps on this Mac, and keep the simulator tools current."),
-    ).toBeVisible();
+    expect(screen.queryByText(/use apps on this/)).toBeNull();
   });
 
   it("keeps links to the pages folded into General and Permissions on the page that holds them now", () => {
@@ -1129,7 +1153,7 @@ describe("SettingsView", () => {
   ] as const)(
     "opens a link to the folded %s page on %s, which has no row of its own",
     (section, page) => {
-      renderSettings({ initialDeepLink: { section } });
+      renderSettings({ initialDeepLink: decodeSettingsDeepLink({ section }) });
       expectOpen(page);
       const rail = screen.getByRole("navigation", { name: "Settings sections" });
       for (const folded of [
@@ -1157,9 +1181,9 @@ describe("SettingsView", () => {
   it("holds text conversations and folder threads in one closed fold at the end of Threads", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
-      chatController: chatControllerFixture(),
-      codeController: codeControllerFixture(),
-      workSettings: {
+      folderlessThreadController: folderlessThreadControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
+      folderSettings: {
         busy: false,
         message: undefined,
         settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
@@ -1176,12 +1200,12 @@ describe("SettingsView", () => {
       "Composer",
       "Replies",
       "Settled threads",
-      "Earlier thread kinds",
+      "Visibility and defaults",
     ]);
 
     const title = screen.getByText("Text conversations and folder threads");
     const fold = title.closest("details");
-    if (fold === null) throw new Error("The earlier thread kinds are not in a fold.");
+    if (fold === null) throw new Error("The thread visibility controls are missing.");
     expect(fold).not.toHaveAttribute("open");
     // Closed, it says whether either kind is out of New thread.
     expect(within(fold).getByText("Both shown")).toBeVisible();
@@ -1194,7 +1218,7 @@ describe("SettingsView", () => {
     expect(
       chat.getByRole("switch", { name: "Suggest my next message in text conversations" }),
     ).toBeChecked();
-    expect(chat.getByRole("combobox", { name: "Default research backend" })).toBeVisible();
+    expect(chat.getByRole("combobox", { name: "Search used for research" })).toBeVisible();
     const work = within(within(fold).getByRole("group", { name: "Folder threads" }));
     expect(work.getByRole("switch", { name: "Show folder threads" })).toBeChecked();
     expect(
@@ -1203,13 +1227,17 @@ describe("SettingsView", () => {
     expect(work.getByRole("group", { name: "Default access for folder threads" })).toBeVisible();
 
     await user.click(work.getByRole("switch", { name: "Show folder threads" }));
-    expect(props.onSettingsChange).toHaveBeenCalledWith({ workEnabled: false });
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ folderThreadsEnabled: false });
   });
 
-  it("keeps the fold for the earlier thread kinds while both are hidden, so either can be shown again", async () => {
+  it("keeps visibility controls available when both scopes are hidden", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings({
-      settings: { ...defaultShellSettings(), chatEnabled: false, workEnabled: false },
+      settings: {
+        ...defaultShellSettings(),
+        textThreadsEnabled: false,
+        folderThreadsEnabled: false,
+      },
     });
     navigateTo("Threads");
     expect(screen.getByText("Both hidden")).toBeVisible();
@@ -1217,7 +1245,7 @@ describe("SettingsView", () => {
     const show = screen.getByRole("switch", { name: "Show text conversations" });
     expect(show).not.toBeChecked();
     await user.click(show);
-    expect(props.onSettingsChange).toHaveBeenCalledWith({ chatEnabled: true });
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ textThreadsEnabled: true });
   });
 
   it.each([
@@ -1228,9 +1256,9 @@ describe("SettingsView", () => {
     async (page, rows) => {
       const user = userEvent.setup();
       renderSettings({
-        chatController: chatControllerFixture(),
-        codeController: codeControllerFixture(),
-        workSettings: {
+        folderlessThreadController: folderlessThreadControllerFixture(),
+        checkoutThreadController: checkoutThreadControllerFixture(),
+        folderSettings: {
           busy: false,
           message: undefined,
           settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
@@ -1270,12 +1298,12 @@ describe("SettingsView", () => {
 
   it("focuses a Chat row from a link written for the old Chat page", () => {
     renderSettings({
-      chatController: chatControllerFixture(),
-      initialDeepLink: { section: "chat", setting: "chat-research-backend" },
+      folderlessThreadController: folderlessThreadControllerFixture(),
+      initialDeepLink: { section: "threads", setting: "text-research-backend" },
     });
     expectOpen("Threads");
     // Its row is in the closed fold, which the link opens.
-    expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveFocus();
+    expect(screen.getByRole("combobox", { name: "Search used for research" })).toHaveFocus();
   });
 
   it("lands a coordinator limit's old Permissions link on its row on Orchestration", () => {
@@ -1537,6 +1565,154 @@ describe("SettingsView", () => {
     const general = screen.getByRole("heading", { name: "General" }).closest("section")!;
     const firstRow = within(general).getAllByTestId("setting-row")[0]!;
     expect(within(firstRow).queryByText("This app")).toBeNull();
+  });
+
+  it.each([
+    ["notifications", /paired phones|automation updates/],
+    ["editor", /Language servers|Debug adapters/],
+    ["orchestration", /Agents|Coordinator playbooks/],
+    ["worktrees", /Worktree location/],
+    ["threads", /Default model|folder threads/],
+    ["usage", /Show spend ceiling/],
+    ["sidebar", /suggest groups|into groups/],
+  ] as const)(
+    "leaves rows this window cannot draw out of the scope line on %s",
+    (section, notDrawn) => {
+      renderSettings({ initialDeepLink: { section } });
+
+      const line = within(screen.getByRole("main")).queryByText(/^Applies to/);
+      expect(line?.textContent ?? "").not.toMatch(notDrawn);
+    },
+  );
+
+  // Every page with rows of both kinds, so a new one is held to it as well.
+  it.each(
+    octantSettingsRegistry.sections
+      .filter(({ settings }) =>
+        (["app", "host"] as const).every((scope) => settings.some((row) => row.scope === scope)),
+      )
+      .map(({ id }) => id),
+  )("names in the scope line of %s only what stands on the page", async (section) => {
+    const loaded: Partial<SettingsViewProps> = {
+      folderlessThreadController: folderlessThreadControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
+      settings: { ...defaultShellSettings(), threadFoldersEnabled: true },
+      usageClient: { query: vi.fn(() => new Promise(() => {})) } as never,
+      folderSettings: {
+        busy: false,
+        message: undefined,
+        settings: { defaultAccess: "ask-first", strict: false, restartContinuation: true },
+        update: vi.fn(async () => true),
+      } as never,
+    };
+    for (const window of [{}, loaded]) {
+      const { unmount } = renderSettings({ ...window, initialDeepLink: { section } });
+      const main = within(screen.getByRole("main"));
+      const line = main.queryByText(/^Applies to/)?.textContent ?? "";
+      for (const name of namesInScopeLine(line)) {
+        expect(await main.findAllByText(name), `${name}, named in "${line}"`).not.toHaveLength(0);
+      }
+      unmount();
+    }
+  });
+
+  it("names each notification row this computer answers for in the scope line once it stands", async () => {
+    const phone = Promise.withResolvers<unknown>();
+    const automation = Promise.withResolvers<unknown>();
+    renderSettings({
+      ...NOTIFICATIONS_PAGE,
+      automationNotificationClient: { status: () => automation.promise } as never,
+      hostBridge: { hubAdministrationRequest: () => phone.promise } as never,
+    });
+    const main = within(screen.getByRole("main"));
+    const line = () => main.queryByText(/^Applies to/)?.textContent;
+
+    expect(main.getByText("Reading phone notification settings…")).toBeVisible();
+    expect(line()).toBeUndefined();
+    await act(async () =>
+      phone.resolve({
+        status: 200,
+        body: {
+          pushSender: {
+            enabled: false,
+            environment: "production",
+            ios: "not-stored",
+            android: "not-stored",
+          },
+        },
+      }),
+    );
+    expect(line()).toBe(
+      "Applies to this app, except Send to paired phones, which applies to this computer.",
+    );
+    await act(async () =>
+      automation.resolve({ preferences: { enabled: false }, providerDelivery: "unavailable" }),
+    );
+    expect(line()).toBe(
+      "Applies to this app, except Send to paired phones and Send automation updates, which apply to this computer.",
+    );
+  });
+
+  it("leaves a notification row that could not be read out of the scope line", async () => {
+    const fails = () => Promise.reject(new Error("no answer"));
+    renderSettings({
+      ...NOTIFICATIONS_PAGE,
+      automationNotificationClient: { status: fails } as never,
+      hostBridge: { hubAdministrationRequest: fails } as never,
+    });
+    const main = within(screen.getByRole("main"));
+
+    expect(
+      await main.findByText("Phone notification settings could not be read from this computer."),
+    ).toBeVisible();
+    expect(
+      await main.findByText("Automation notification settings are unavailable."),
+    ).toBeVisible();
+    expect(main.queryByText(/^Applies to/)).toBeNull();
+  });
+
+  it("points at no Push sender from Notifications, since only a computer in a group has that row", async () => {
+    const pushSender = {
+      enabled: true,
+      environment: "production",
+      ios: "not-stored",
+      android: "not-stored",
+      route: "service",
+      service: "https://octant.example",
+    };
+    const app = renderSettings({
+      ...NOTIFICATIONS_PAGE,
+      hostBridge: {
+        hubAdministrationRequest: async () => ({ status: 200, body: { pushSender } }),
+      } as never,
+    });
+    await screen.findByRole("switch", { name: "Phone notifications" });
+    expect(screen.queryByText(/other computers/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open Computers & devices" }),
+    ).not.toBeInTheDocument();
+    app.unmount();
+
+    renderSettings(NOTIFICATIONS_PAGE);
+    expect(screen.getByText(/^To set up phone notifications/)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Open Computers & devices" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names the choices under Thread groups in the scope line once it is on", () => {
+    const { props, rerender } = renderSettings({ initialDeepLink: { section: "sidebar" } });
+    const line = () => within(screen.getByRole("main")).getByText(/^Applies to/).textContent;
+    expect(line()).toBe(
+      "Applies to this app, except Thread groups, which applies to this computer.",
+    );
+
+    rerender(
+      <SettingsView {...props} settings={{ ...props.settings, threadFoldersEnabled: true }} />,
+    );
+    expect(line()).toBe(
+      "Applies to this app, except Thread groups, Let agents suggest groups and Sort new threads into groups, which apply to this computer.",
+    );
   });
 
   it("tells a screen reader the scope of a page whose settings all apply to one place", () => {
@@ -1863,7 +2039,7 @@ describe("SettingsView", () => {
       discoveryController: discoveryControllerFixture(),
       initialDeepLink: { section: "orchestration" },
     });
-    const pause = await screen.findByRole("combobox", { name: "Tool-call pause limit" });
+    const pause = await screen.findByRole("combobox", { name: "Time allowed for a running tool" });
     expect(pause).toHaveTextContent("2 hours");
     await user.click(pause);
     await user.click(await screen.findByRole("option", { name: "8 hours" }));
@@ -2035,14 +2211,14 @@ describe("SettingsView", () => {
   });
 
   it("keeps the active Chat field and draft when another default is saved", () => {
-    const controller = chatControllerFixture();
-    const { props, rerender } = renderSettings({ chatController: controller });
+    const controller = folderlessThreadControllerFixture();
+    const { props, rerender } = renderSettings({ folderlessThreadController: controller });
     navigateTo("Threads");
     fireEvent.click(screen.getByText("Text conversations and folder threads"));
     const field = screen.getByLabelText("Instructions for text conversations");
     field.focus();
     fireEvent.change(field, { target: { value: "An unfinished draft" } });
-    const bootstrap = decodeChatBootstrap({
+    const bootstrap = decodeFolderlessThreadBootstrap({
       ...controller.bootstrap,
       settings: {
         ...controller.bootstrap?.settings,
@@ -2050,7 +2226,7 @@ describe("SettingsView", () => {
         defaultResearchEnabled: true,
       },
     });
-    rerender(<SettingsView {...props} chatController={{ ...controller, bootstrap }} />);
+    rerender(<SettingsView {...props} folderlessThreadController={{ ...controller, bootstrap }} />);
     expect(screen.getByLabelText("Instructions for text conversations")).toBe(field);
     expect(field).toHaveFocus();
     expect(field).toHaveValue("An unfinished draft");
@@ -2058,17 +2234,17 @@ describe("SettingsView", () => {
   });
 
   it("integrates authoritative Chat defaults as a searchable section", () => {
-    const chatController = {
-      ...chatControllerFixture(),
+    const folderlessThreadController = {
+      ...folderlessThreadControllerFixture(),
       settingsMessage:
         "Text conversation settings changed elsewhere. Review the updated values and save again.",
-    } as ChatController;
-    renderSettings({ chatController });
+    } as FolderlessThreadController;
+    renderSettings({ folderlessThreadController });
 
     navigateTo("Threads");
     fireEvent.click(screen.getByText("Text conversations and folder threads"));
     expect(screen.getByRole("form", { name: "Text conversations" })).toBeVisible();
-    expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
+    expect(screen.getByRole("combobox", { name: "Search used for research" })).toHaveTextContent(
       "Automatic",
     );
     expect(screen.getByRole("alert")).toHaveTextContent("changed elsewhere");
@@ -2076,8 +2252,8 @@ describe("SettingsView", () => {
 
   it("integrates authoritative Code defaults as a searchable section", () => {
     renderSettings({
-      codeController: codeControllerFixture(),
-      initialDeepLink: { section: "code", setting: "code-require-git" },
+      checkoutThreadController: checkoutThreadControllerFixture(),
+      initialDeepLink: { section: "threads", setting: "checkout-require-git" },
     });
     expectOpen("Threads");
     expect(screen.getByRole("switch", { name: "Require a Git repository" })).toHaveFocus();
@@ -2144,10 +2320,58 @@ describe("SettingsView", () => {
     expect(control).toHaveAttribute("aria-checked", "true");
     expect(control).toHaveAttribute("aria-describedby", "sidebar-more-description");
     expect(document.getElementById("sidebar-more-description")).toHaveTextContent(
-      "Off keeps the destinations you use less in the account menu.",
+      "Puts destinations you use less under a More button instead of in the account menu.",
     );
     await user.click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ sidebarMoreEnabled: false });
+  });
+
+  it("keeps each of the Sidebar page's rows under the heading it belongs to", () => {
+    renderSettings({ settings: { ...defaultShellSettings(), threadFoldersEnabled: true } });
+    navigateTo("Sidebar");
+
+    const outline = screen.getByRole("navigation", { name: "On this page" });
+    expect(
+      within(outline)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Layout", "Thread list", "Destinations", "Background", "Thread rows"]);
+    const rowsUnder = (title: string) =>
+      [
+        ...(screen
+          .getByRole("heading", { level: 2, name: title })
+          .closest("section")
+          ?.querySelectorAll<HTMLElement>("[data-testid='setting-row']") ?? []),
+      ].map((row) => row.dataset.settingId);
+    expect(rowsUnder("Layout")).toEqual(["sidebar-width", "sidebar-collapsed", "sidebar-usage"]);
+    expect(rowsUnder("Thread list")).toEqual([
+      "sidebar-list-headings",
+      "thread-folders",
+      "thread-folders-agent-proposals",
+      "thread-folders-auto-file",
+      "project-view-switcher",
+    ]);
+    expect(rowsUnder("Destinations")).toEqual(["sidebar-destinations", "sidebar-more"]);
+  });
+
+  it("says on the Sidebar page what each choice changes on screen", () => {
+    renderSettings();
+    navigateTo("Sidebar");
+    const sentences = {
+      "sidebar-list-headings":
+        "Groups threads under Needs you, Finished and Earlier instead of in one list.",
+      "sidebar-usage":
+        "Shows what is left of your plan as a ring around your picture, or as a button.",
+      "project-view-switcher":
+        "How you switch between the Project views you saved: one menu, or a button for each.",
+    };
+    for (const [id, sentence] of Object.entries(sentences)) {
+      expect(document.getElementById(`${id}-description`)).toHaveTextContent(sentence);
+    }
+    // The ring and the button are the icon rail's, so the row says when neither shows.
+    expect(screen.getByRole("group", { name: "Plan usage setting" })).toHaveTextContent(
+      "they show only while the rail does",
+    );
   });
 
   it("says in the row what the chosen Transparency lets through", () => {
@@ -2264,6 +2488,10 @@ describe("SettingsView", () => {
     );
     expect(note).toHaveClass("settings-view__effective-note");
     expect(note).toHaveAttribute("data-visible-when-material", "opaque");
+    // It is the row's own sentence, so the row keeps its two columns.
+    const row = screen.getByRole("group", { name: "Transparency setting" });
+    expect(note.closest(".setrow-hint")).not.toBeNull();
+    expect(row.querySelector(".setrow-control")).not.toContainElement(note);
 
     rerender(
       <SettingsView
@@ -3053,13 +3281,20 @@ describe("SettingsView", () => {
     navigateTo("Usage");
 
     expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
+    // The page's scope line names one of them, so it goes with them.
+    const scopeLine = () => within(screen.getByRole("main")).queryByText(/^Applies to/);
+    expect(scopeLine()).toHaveTextContent(
+      "Applies to this computer, except Show spend ceiling, which applies to this app.",
+    );
     // Each tab draws the tabs in its own toolbar, so they are found afresh.
     const tab = (name: string) =>
       within(screen.getByRole("group", { name: "Usage source" })).getByRole("button", { name });
     await user.click(tab("Requests"));
     expect(screen.queryByRole("switch", { name: "Show spend ceiling" })).not.toBeInTheDocument();
+    expect(scopeLine()).toBeNull();
     await user.click(tab("Spending"));
     expect(await screen.findByRole("switch", { name: "Show spend ceiling" })).toBeVisible();
+    expect(scopeLine()).toBeVisible();
   });
 
   it("offers Turn health in Usage and leaves Settings for the thread of a failed turn", async () => {
@@ -3112,7 +3347,7 @@ describe("SettingsView", () => {
     // Embedded, it adds no second page title to Settings.
     expect(screen.queryByRole("heading", { name: "Diagnostics" })).toBeNull();
     fireEvent.click(within(turns).getByRole("button", { name: /Open the thread/ }));
-    expect(onOpenUsageSubject).toHaveBeenCalledWith("work-thread", threadId);
+    expect(onOpenUsageSubject).toHaveBeenCalledWith("thread.folder", threadId);
   });
 
   it("draws the Usage dashboard under the page's one title", async () => {
@@ -3121,7 +3356,7 @@ describe("SettingsView", () => {
         records: [
           {
             reconciliationId: "rec-1",
-            subject: { aggregateType: "chat-thread", aggregateId: "thread-1" },
+            subject: { aggregateType: "thread.text", aggregateId: "thread-1" },
             providerInstanceId: "provider-1",
             modelId: "gpt-4o",
             requestShape: "chat-turn",
@@ -3305,6 +3540,27 @@ describe("SettingsView", () => {
     expect(client.exportSupportBundle).not.toHaveBeenCalled();
   });
 
+  it("gives the command that prints the brief, with Copy, where no window can open it", async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      diagnosticsExportClient: {
+        readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),
+        exportEvidence: vi.fn(),
+        readSupportBundlePreview: vi.fn(),
+        exportSupportBundle: vi.fn(),
+      } as never,
+    });
+    navigateTo("Diagnostics");
+    const row = screen.getByRole("group", { name: "Troubleshoot Octant setting" });
+    expect(row).toHaveAccessibleDescription(expect.stringContaining("nothing is sent"));
+    // A thread's own terminal has another octant, which cannot do this.
+    expect(row).toHaveTextContent(/in a terminal outside Octant/);
+    const copy = within(row).getByRole("button", { name: "Copy octant diagnostics triage" });
+    await user.click(copy);
+    expect(await navigator.clipboard.readText()).toBe("octant diagnostics triage");
+    expect(copy).toHaveTextContent("Copied");
+  });
+
   it("offers Save diagnostics on the Diagnostics page beside the failure report", async () => {
     const diagnosticsExportClient = {
       readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),
@@ -3396,12 +3652,12 @@ describe("SettingsView", () => {
       } as never,
     });
     // Skill folders sit directly under Skills without an extra sub-tab hop.
-    expect(await screen.findByText(/future-skills: Folder does not exist yet/)).toBeVisible();
+    expect(await screen.findByText(/future-skills: This folder does not exist yet/)).toBeVisible();
     const before = execute.mock.calls.length;
     readable = true;
     fireEvent.click(screen.getByRole("button", { name: "Refresh folder status" }));
-    expect(await screen.findByText(/future-skills: Folder is readable/)).toHaveTextContent(
-      "1 skill entry indexed",
+    expect(await screen.findByText(/future-skills: Octant can read this folder/)).toHaveTextContent(
+      "1 skill found",
     );
     expect(execute.mock.calls.length).toBeGreaterThan(before);
     expect(execute.mock.calls.every(([command]) => command.kind === "reconcile-skills")).toBe(true);
@@ -3462,7 +3718,7 @@ describe("SettingsView", () => {
     expectOpen("MCP & Connectors");
     navigateTo("Skills");
     expectOpen("Skills");
-    expect(await screen.findByText(/missing-skills: Folder does not exist yet/)).toBeVisible();
+    expect(await screen.findByText(/missing-skills: This folder does not exist yet/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await waitFor(() =>
       expect(onSettingsChange).toHaveBeenCalledWith({
@@ -3514,9 +3770,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { name: "Uploads and downloads" })).toBeInTheDocument();
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
-    expect(
-      screen.getByText("Off blocks downloads below Full access, and Strict asks before each one."),
-    ).toBeVisible();
+    expect(screen.getByText("Lets an agent save files from web pages.")).toBeVisible();
     await userEvent.setup().click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentBrowserDownloads: true });
   });
@@ -3564,11 +3818,11 @@ describe("SettingsView", () => {
     // under the row's name.
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Tool steps kept per turn" }));
-    expect(screen.getByText(/stops after 64 runtime events for each step kept/)).toBeVisible();
+    expect(screen.getByText(/more than 64 updates for each step kept/)).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: "Tool steps kept per turn at Full access" }),
     );
-    expect(screen.getByText(/no event count stops the turn/)).toBeVisible();
+    expect(screen.getByText(/the number of steps never stops the turn/)).toBeVisible();
     const belowFull = screen.getByRole("spinbutton", { name: "Tool steps kept per turn" });
     await user.clear(belowFull);
     await user.type(belowFull, "63");
@@ -3859,10 +4113,10 @@ describe("SettingsView", () => {
     expectOpen("Integrations");
     const page = within(screen.getByRole("main"));
     // Each heading names web search, since GitHub and Linear share the page.
-    expect(await page.findByRole("heading", { name: "Web search backends" })).toBeVisible();
+    expect(await page.findByRole("heading", { name: "Web search services" })).toBeVisible();
     expect(
       page.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(["Built-in integrations", "Web search", "Web search backends"]);
+    ).toEqual(["Built-in integrations", "Web search", "Web search services"]);
     await waitFor(() =>
       expect(document.querySelector('[data-setting-id="web-search-add"]')).toHaveAttribute(
         "data-focused",
@@ -4007,7 +4261,7 @@ describe("SettingsView", () => {
     const user = userEvent.setup();
     renderSettings({
       ...THREADS_PAGE,
-      codeController: codeControllerFixture(),
+      checkoutThreadController: checkoutThreadControllerFixture(),
       themeController: {
         draft: DEFAULT_THEME_SETTINGS,
         applyPatch: vi.fn(async () => true),
@@ -4022,7 +4276,7 @@ describe("SettingsView", () => {
       "Composer",
       "Replies",
       "Settled threads",
-      "Earlier thread kinds",
+      "Visibility and defaults",
     ]);
     const replies = screen.getByRole("heading", { name: "Replies" }).closest("section")!;
     replies.scrollIntoView = vi.fn();
@@ -4033,8 +4287,8 @@ describe("SettingsView", () => {
       `#${replies.id}`,
     );
 
-    // Sidebar has three sections, so it has no row.
-    navigateTo("Sidebar");
+    // Text has two sections, so it has no row.
+    navigateTo("Text");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
     // Appearance is a long page of a preview and five sections, so it has the row.
     navigateTo("Appearance");
@@ -4179,7 +4433,7 @@ describe("SettingsView", () => {
       ["Bots", "botsEnabled"],
       ["Workflows", "workflowsEnabled"],
       ["Browser page tools", "browserPageToolsEnabled"],
-      ["Cloud machine provisioning", "cloudMachineProvisioningEnabled"],
+      ["Create cloud machines", "cloudMachineProvisioningEnabled"],
     ] as const;
     for (const [label, key] of rows) {
       const toggle = screen.getByRole("switch", { name: label });
@@ -4235,17 +4489,22 @@ describe("every Settings row at rest", () => {
       navigateTo(page);
       for (const row of document.querySelectorAll<HTMLElement>("[data-testid='setting-row']")) {
         const id = row.dataset.settingId ?? "";
-        const sentence =
-          row
-            .querySelector(
-              ":scope > .setrow-hint > span, :scope > .setrow-note > .setrow-hint > span",
-            )
-            ?.textContent?.trim() ?? "";
-        if (sentence !== "") read += 1;
-        if (LONG_ROW_SENTENCES.has(id)) continue;
-        const twoSentences = /[.!?]\s+[A-Z(]/.test(sentence);
-        if (twoSentences || sentence.length > ROW_SENTENCE_LIMIT) {
-          long.push(`${page} › ${id}: ${sentence}`);
+        const words = row.querySelector(
+          ":scope > .setrow-hint > span, :scope > .setrow-note > .setrow-hint > span",
+        );
+        // Transparency holds two sentences and the stylesheet draws one of them,
+        // so each is held to the limit on its own.
+        const either = words?.querySelectorAll(
+          ".settings-view__effective-words, .settings-view__effective-note",
+        );
+        const drawn = either === undefined || either.length === 0 ? [words] : [...either];
+        for (const sentence of drawn.map((part) => part?.textContent?.trim() ?? "")) {
+          if (sentence !== "") read += 1;
+          if (LONG_ROW_SENTENCES.has(id)) continue;
+          const twoSentences = /[.!?]\s+[“"A-Z(]/.test(sentence);
+          if (twoSentences || sentence.length > ROW_SENTENCE_LIMIT) {
+            long.push(`${page} › ${id}: ${sentence}`);
+          }
         }
       }
     }
@@ -4282,7 +4541,7 @@ describe("every Settings row at rest", () => {
         const id = /settingId="([^"]+)"/.exec(row[1] ?? "")?.[1] ?? file;
         read += 1;
         if (LONG_ROW_SENTENCES.has(id)) continue;
-        if (/[.!?]\s+[A-Z(]/.test(sentence) || sentence.length > ROW_SENTENCE_LIMIT) {
+        if (/[.!?]\s+[“"A-Z(]/.test(sentence) || sentence.length > ROW_SENTENCE_LIMIT) {
           long.push(`${file} › ${id}: ${sentence}`);
         }
       }

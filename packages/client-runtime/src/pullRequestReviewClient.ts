@@ -3,7 +3,7 @@ import {
   PullRequestReviewPullRequestView,
   PullRequestReviewThreadView,
   decodeHostAnswer,
-  type CodeThreadId,
+  type ThreadId,
   type ProjectId,
   type PullRequestReviewProjectSettingsCommand,
   type PullRequestReviewPullRequestSettingsCommand,
@@ -21,12 +21,20 @@ export interface PullRequestReviewClientOptions {
 export class PullRequestReviewClientFailure extends Error {
   readonly status: number;
   readonly reason?: string;
+  /** The Project's saved choice, which the host sends where the reviewer does not run. */
+  readonly saved?: PullRequestReviewProjectView;
 
-  constructor(message: string, status: number, reason?: string) {
+  constructor(
+    message: string,
+    status: number,
+    reason?: string,
+    saved?: PullRequestReviewProjectView,
+  ) {
     super(message);
     this.name = "PullRequestReviewClientFailure";
     this.status = status;
     if (reason !== undefined) this.reason = reason;
+    if (saved !== undefined) this.saved = saved;
   }
 }
 
@@ -36,13 +44,13 @@ export interface PullRequestReviewClient {
     command: PullRequestReviewProjectSettingsCommand,
     signal?: AbortSignal,
   ): Promise<PullRequestReviewProjectView>;
-  queryThread(threadId: CodeThreadId, signal?: AbortSignal): Promise<PullRequestReviewThreadView>;
+  queryThread(threadId: ThreadId, signal?: AbortSignal): Promise<PullRequestReviewThreadView>;
   updateThread(
     command: PullRequestReviewThreadOverrideCommand,
     signal?: AbortSignal,
   ): Promise<PullRequestReviewThreadView>;
   queryPullRequest(
-    input: { readonly target: PullRequestReviewTarget; readonly threadId?: CodeThreadId },
+    input: { readonly target: PullRequestReviewTarget; readonly threadId?: ThreadId },
     signal?: AbortSignal,
   ): Promise<PullRequestReviewPullRequestView>;
   updatePullRequest(
@@ -103,7 +111,11 @@ export function createPullRequestReviewClient(
         typeof body.reason === "string"
           ? body.reason
           : undefined;
-      throw new PullRequestReviewClientFailure(error, response.status, reason);
+      const saved =
+        reason === "unsupported" && typeof body === "object" && body !== null && "settings" in body
+          ? decodeHostAnswer(PullRequestReviewProjectView)(body)
+          : undefined;
+      throw new PullRequestReviewClientFailure(error, response.status, reason, saved);
     }
     return body;
   };

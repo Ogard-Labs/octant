@@ -17,7 +17,7 @@ import {
 } from "./canvasCards";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
 import {
   ExtensionPackageVersion,
@@ -100,7 +100,7 @@ export const CanvasRefreshRecipe = Schema.Struct({
   recipeId: CanvasRefreshRecipeId,
   canvasId: CanvasId,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   providerInstanceId: ProviderInstanceId,
@@ -123,7 +123,7 @@ export const CanvasRefreshRequest = Schema.Struct({
   recipe: CanvasRefreshRecipe,
   expectedSequence: PositiveInt,
   hostId: HostId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   workspace: CanvasWorkspaceScope,
   originThreadId: CanvasOriginThreadId,
   actor: CanvasActor,

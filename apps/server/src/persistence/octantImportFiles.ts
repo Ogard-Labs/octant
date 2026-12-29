@@ -19,6 +19,7 @@ import {
 } from "node:fs";
 import { IMAGE_LIBRARY_SCOPE_ID } from "@octant/contracts";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { THREAD_ATTACHMENT_DIRECTORIES } from "../attachments/threadAttachmentPaths";
 import { remapIds, type OctantImportCopyFiles } from "./octantImportCopies";
 import { isPathWithinDirectory } from "./storePath";
 
@@ -32,9 +33,7 @@ import { isPathWithinDirectory } from "./storePath";
 
 /** Folders holding one folder per thread, named by the thread's id. */
 const THREAD_FOLDERS = [
-  join("chat", "threads"),
-  "work-threads",
-  "code-threads",
+  ...Object.values(THREAD_ATTACHMENT_DIRECTORIES),
   "generated-images",
   "generated-video",
   "browser-captures",

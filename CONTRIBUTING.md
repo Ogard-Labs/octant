@@ -97,6 +97,23 @@ bun scripts/benchmark-server-start.ts 5 --idle --data-folder "$output/data"
 bun scripts/benchmark-server-start.ts 5 --primed --idle --data-folder "$output/data"
 ```
 
+To run the opt-in comparison harness and emit one redacted JSON and Markdown
+report into a disposable directory outside the repository (explicitly naming
+any omitted phases on partial runs), use:
+
+```sh
+output="$(mktemp -d)"
+bun scripts/benchmark-workspace-evidence.ts --out "$output" --size small --runs 3
+# Full 120- vs 6,000-thread and primed idle comparison:
+bun scripts/benchmark-workspace-evidence.ts --out "$output" --size both --runs 5 --primed
+```
+
+Keep machine-specific benchmark outputs out of Git. `threadLists.benchmark.test.ts`
+reports local and simulated paired switches both at rest and while other agents
+stream scripted replies, keeping host reads separate from renderer switch
+readiness (`OCTANT_PERF_TRACE=1` records `thread-switch-ready` only once the
+latest requested thread's transcript and usable composer are visible).
+
 Readiness runs from process launch to storage reporting ready. On the last
 cached empty start or the last seeded start, `--idle` allows five seconds
 to settle, then measures host CPU as a percentage of one core and resident
@@ -113,7 +130,7 @@ To measure Code history reads against a temporary store with all migrations,
 run the opt-in evidence benchmark from the repository root:
 
 ```sh
-OCTANT_RUN_CODE_HISTORY_BENCHMARK=1 bun run --cwd apps/server test:evidence -- src/code/codeOperationHistory.benchmark.test.ts
+OCTANT_RUN_CODE_HISTORY_BENCHMARK=1 bun run --cwd apps/server test:evidence -- src/checkout/codeOperationHistory.benchmark.test.ts
 ```
 
 It compares advancing reads with unchanged reads through another store on the
@@ -145,7 +162,7 @@ a temporary Octant data directory. It sends two prompts across a host restart
 and checks that retrying the first send does not generate another response.
 
 ```sh
-OCTANT_OLLAMA_TOOLS_OFF_SMOKE=1 bun run --cwd apps/server test:evidence -- src/chat/toolsOffOllamaSmoke.integration.test.ts
+OCTANT_OLLAMA_TOOLS_OFF_SMOKE=1 bun run --cwd apps/server test:evidence -- src/folderless/toolsOffOllamaSmoke.integration.test.ts
 ```
 
 ## Branches and pull requests
@@ -222,7 +239,7 @@ files. `bun run style:check` enforces the baseline in `scripts/code-style-baseli
   Name an access level with `accessLevelName`, never with a local string.
 - Use `readonly` and `ReadonlyArray<T>` at boundaries and `#private` for class
   state. Keep mutation inside the function that owns the value.
-- Compare branded IDs such as `CodeThreadId` and `WindowId` with
+- Compare branded IDs such as `ThreadId` and `WindowId` with
   `String(a) === String(b)` when cross-type comparison is necessary.
 - Return a discriminated union for expected failures so callers handle refused,
   failed and truncated cases. Throw only for broken invariants.

@@ -140,7 +140,7 @@ describe("owner administration session, posture, and sign-in copy contracts", ()
     "accepts the Work level %s without inventing Code persistence",
     (posture) => {
       const change = {
-        subject: { kind: "work-thread", threadId: uuid },
+        subject: { kind: "thread.folder", threadId: uuid },
         expectedVersion: "a".repeat(64),
         posture,
       };
@@ -151,7 +151,7 @@ describe("owner administration session, posture, and sign-in copy contracts", ()
       expect(() =>
         decodeOwnerPostureChangeRequest({
           ...change,
-          subject: { kind: "code-thread", threadId: uuid },
+          subject: { kind: "thread.checkout", threadId: uuid },
         }),
       ).toThrow();
     },
@@ -166,7 +166,7 @@ describe("owner administration session, posture, and sign-in copy contracts", ()
     ).toThrow();
   });
 
-  it("names a posture for a Code Project or a Code thread and refuses any other subject", () => {
+  it("names a posture for a checkout Project or a checkout thread and refuses any other subject", () => {
     const change = {
       posture: "plan",
       expectedVersion: "a".repeat(64),
@@ -180,13 +180,13 @@ describe("owner administration session, posture, and sign-in copy contracts", ()
     expect(
       decodeOwnerPostureChangeRequest({
         ...change,
-        subject: { kind: "code-thread", threadId: uuid },
+        subject: { kind: "thread.checkout", threadId: uuid },
       }).subject.kind,
-    ).toBe("code-thread");
+    ).toBe("thread.checkout");
     expect(() =>
       decodeOwnerPostureChangeRequest({
         ...change,
-        subject: { kind: "work-thread", threadId: uuid },
+        subject: { kind: "thread.folder", threadId: uuid },
       }),
     ).toThrow();
     expect(() =>

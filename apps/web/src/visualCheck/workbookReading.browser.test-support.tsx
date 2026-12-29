@@ -1,9 +1,7 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
-import {
-  decodeCodeCheckoutId,
-  decodeCodeRelativePath,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+import { decodeThreadId } from "@octant/contracts/thread-id";
+import { decodeCodeCheckoutId, decodeCodeRelativePath } from "@octant/contracts/checkout-threads";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { createRoot } from "react-dom/client";
@@ -24,40 +22,47 @@ const root = createRoot(host);
 
 declare global {
   interface Window {
-    showWorkbook: (mode: "work" | "code", dock?: boolean) => void;
+    showWorkbook: (
+      mode: typeof THREAD_ROUTE.folder | typeof THREAD_ROUTE.checkout,
+      dock?: boolean,
+    ) => void;
     workbookDraft: string;
-    showSheetRange: (anchor: string, text: string) => void;
+    showSheetRange: (anchor: string, text: string, editable?: boolean) => void;
     maskSheetRange: (enabled: boolean) => void;
   }
 }
 
-window.showSheetRange = (anchor, text) => {
+window.showSheetRange = (anchor, text, editable = false) => {
   const drive = {
     opaqueRef: "drive",
     label: "Drive",
     account: "Lea",
     service: "files",
     route: "Personal",
-    access: "read-only",
+    access: editable ? "read-write" : "read-only",
   } as const;
   const refused = async () => ({ outcome: "refused" }) as const;
   const reader = (
     <IconDefaults>
       <CloudDocumentReader
+        key={String(editable)}
         entry={{ kind: "document", title: "Forecast", opaqueRef: "forecast" }}
         root={drive}
-        detail="Drive · Personal · Read only"
+        detail={editable ? "Drive · Lea · Read and write" : "Drive · Personal · Read only"}
         documents={{
           scopeKey: "drive",
           roots: [drive],
-          destinations: [],
+          destinations: editable
+            ? [{ opaqueRef: "mine", label: "My Drive", account: "Lea", formats: ["sheets"] }]
+            : [],
           client: {
             open: async () => ({
               outcome: "opened",
               revision: "30000000-0000-4000-8000-000000000003",
               content: { kind: "formula", anchor, text },
               canSave: false,
-              canCopy: false,
+              canCopy: editable,
+              ...(editable && { copyFormat: "sheets" }),
             }),
             browse: refused,
             save: refused,
@@ -77,17 +82,22 @@ window.showSheetRange = (anchor, text) => {
 
 // Work and Code docks and a Code tab reading the same two-window worksheet.
 // On refresh the second row unfreezes and the selected calculation changes.
-window.showWorkbook = (mode, dock = mode === "work") => {
+window.showWorkbook = (mode, dock = mode === THREAD_ROUTE.folder) => {
   window.workbookDraft = mode + " draft";
   const base = buildManifest({
     kind: "workbook",
     displayName: "Costs.xlsx",
     bounds: { worksheets: 2, rows: 600, columns: 26 },
   });
-  const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
-  const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
+  const threadId = decodeThreadId("20000000-0000-4000-8000-000000000002");
+  const target = {
+    ...base.target,
+    ...(mode === THREAD_ROUTE.checkout ? { checkoutThreadId: threadId } : {}),
+  };
   const checkoutId =
-    mode === "code" ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003") : undefined;
+    mode === THREAD_ROUTE.checkout
+      ? decodeCodeCheckoutId("30000000-0000-4000-8000-000000000003")
+      : undefined;
   const subject = {
     mode,
     threadId,
@@ -125,7 +135,7 @@ window.showWorkbook = (mode, dock = mode === "work") => {
     },
     readChunks: async (_target, sourceVersion) => {
       const revised = sourceVersion.contentSha256.startsWith("1");
-      const frozenPane = { rows: revised ? 1 : 2, columns: mode === "work" ? 1 : 2 };
+      const frozenPane = { rows: revised ? 1 : 2, columns: mode === THREAD_ROUTE.folder ? 1 : 2 };
       const mergedCells = [
         { startRow: 500, endRow: 502, startColumn: 3, endColumn: 4 },
         ...(!revised
@@ -171,7 +181,7 @@ window.showWorkbook = (mode, dock = mode === "work") => {
             },
             payload: {
               kind: "workbook",
-              worksheetName: mode === "work" ? "Costs" : "Forecast",
+              worksheetName: mode === THREAD_ROUTE.folder ? "Costs" : "Forecast",
               rows,
               ...(sequence === 0
                 ? { frozenPane, mergedCells }

@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type {
   CloudDocumentDestination,
   CloudDocumentEntry,
@@ -10,7 +11,7 @@ export type { CloudDocumentDestination, CloudDocumentEntry, CloudDocumentResult 
 
 /** Host-only caller identity. bindingId identifies the active checkout or Work folder binding. */
 export interface CloudDocumentScope {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly principalId: string;
   readonly projectId: string;
   readonly threadId: string;

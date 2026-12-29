@@ -117,6 +117,23 @@ describe("FirstRunProjectStep folder choice", () => {
     // The sentence never breaks inside a word that would fit on its own line.
     expect(styles).toMatch(/\.first-run__step \.setrow-hint \{ overflow-wrap: break-word; \}/);
   });
+
+  it("stands a group's name nearer its own rows than what is above it", () => {
+    const styles = readFileSync(
+      resolve(process.cwd(), "src/onboarding/first-run.css"),
+      "utf8",
+    ).replace(/\s+/g, " ");
+    // 16px between every two things on a step, and 8px more over a group. The
+    // name's own padding keeps its rows 12px below it.
+    expect(styles).toContain(
+      ".first-run__step { display: flex; flex-direction: column; gap: var(--oct-space-4);",
+    );
+    expect(styles).toContain(
+      ".first-run__step > * + .settings-card-section { margin-block-start: var(--oct-space-2); }",
+    );
+    // An even 12px on the last step tied each name to neither.
+    expect(styles).not.toContain("[data-handoff] .first-run__step {");
+  });
 });
 
 describe("FirstRunProjectStep provider folder scan", () => {
@@ -195,7 +212,7 @@ describe("FirstRunProjectStep provider folder scan", () => {
     expect(screen.getByText(/OpenCode, Pi, Oh My Pi, acme-agent/i)).toBeInTheDocument();
   });
 
-  it("imports only the ticked folders as Code Projects and offers rescan in the ready view", async () => {
+  it("imports only the ticked folders as checkout Projects and offers rescan in the ready view", async () => {
     const user = userEvent.setup();
     const scan = vi.fn(async (): Promise<ProviderFolderScanResult> => ({
       status: "ready",

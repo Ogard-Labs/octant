@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import type {
@@ -11,15 +13,15 @@ import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 /** The Canvas's own thread, as its provenance names it. */
 export interface CanvasProjectFileOwner {
   readonly projectId: ProjectId;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
 }
 
 /**
  * The folder `@` in a Canvas document lists: the one a file cited in the
  * Canvas's thread opens from first, so a path the search offers opens the
- * same file. A Code thread's is its own checkout, a managed worktree
- * included; a Work thread's is its working folder and the sub-folder it
+ * same file. A checkout thread's is its own checkout, a managed worktree
+ * included; a folder thread's is its working folder and the sub-folder it
  * works in. A thread of another Project, or one whose checkout is not this
  * thread's now, has none.
  */
@@ -27,14 +29,14 @@ export async function canvasProjectFileRoot(
   owner: CanvasProjectFileOwner,
   sources: {
     readonly readProject: (projectId: ProjectId) => Project | undefined;
-    readonly readWorkThread: (threadId: string) =>
+    readonly readThreadWithFolderGrant: (threadId: string) =>
       | {
           readonly projectId: ProjectId;
           readonly workingFolderId?: ProjectWorkingFolderId | undefined;
           readonly workingDirectory?: ThreadWorkingDirectory | undefined;
         }
       | undefined;
-    /** The checkout an active Code thread is bound to now, or undefined. */
+    /** The checkout an active checkout thread is bound to now, or undefined. */
     readonly codeCheckoutRoot: (threadId: string, projectId: string) => Promise<string | undefined>;
   },
 ): Promise<string | undefined> {
@@ -42,11 +44,11 @@ export async function canvasProjectFileRoot(
   if (project === undefined || project.type !== owner.mode || project.lifecycle !== "active") {
     return undefined;
   }
-  if (owner.mode === "code") {
+  if (owner.mode === THREAD_ROUTE.checkout) {
     return sources.codeCheckoutRoot(owner.threadId, String(owner.projectId));
   }
-  if (project.type !== "work") return undefined;
-  const thread = sources.readWorkThread(owner.threadId);
+  if (project.type !== THREAD_ROUTE.folder) return undefined;
+  const thread = sources.readThreadWithFolderGrant(owner.threadId);
   if (thread === undefined || String(thread.projectId) !== String(owner.projectId)) {
     return undefined;
   }

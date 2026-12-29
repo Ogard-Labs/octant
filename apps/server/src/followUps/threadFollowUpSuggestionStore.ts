@@ -27,7 +27,7 @@ import {
   type NativeHarnessFollowUpDelivery,
   type NativeHarnessFollowUpId,
   type NativeHarnessFollowUpSet,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ThreadFollowUpSuggestions,
 } from "@octant/contracts";
@@ -300,7 +300,7 @@ export class ThreadFollowUpSuggestionStore {
    */
   recordReply(input: {
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId?: ProjectId | undefined;
     readonly suggestedBy: FollowUpSuggestedBy;
     readonly followUps: NativeHarnessFollowUpSet | undefined;

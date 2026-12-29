@@ -41,7 +41,32 @@ export interface StoredShare {
   readonly viewCount: number;
   /** Keyed request digest and original receipt; never plaintext password terms. */
   readonly creation?: { readonly requestDigest: string; readonly expiresAt: string | null };
+  /** Which of its Octant Connect's accounts it counts for. A link from before counts for none. */
+  readonly account?: ShareAccount;
 }
+
+export interface ShareAccount {
+  /** The same for each link of one account, and nothing that says which account that is. */
+  readonly mark: string;
+  /** The latest it may end, however it is updated, until a new pass says more. Null is never. */
+  readonly endsBy: string | null;
+}
+
+/** What is known of each link without reading it in. */
+interface ShareSummary {
+  readonly byteLength: number;
+  readonly expiresAt: string | null;
+  readonly ownerSecretHash: string;
+  readonly hasCreation: boolean;
+  readonly mark: string | undefined;
+}
+const summaryOf = (share: Omit<StoredShare, "document">): ShareSummary => ({
+  byteLength: share.byteLength,
+  expiresAt: share.expiresAt,
+  ownerSecretHash: share.ownerSecretHash,
+  hasCreation: share.creation !== undefined,
+  mark: share.account?.mark,
+});
 
 export type TombstoneReason = "revoked" | "expired" | "taken-down";
 
@@ -66,6 +91,8 @@ export interface ShareImages {
 export type CreateOutcome =
   | { readonly status: "created" }
   | { readonly status: "unavailable" }
+  /** Its account has as many live links as it may. */
+  | { readonly status: "too-many" }
   | { readonly status: "id-taken" };
 
 export type ReplaceOutcome =
@@ -124,7 +151,20 @@ function readShareTerms(parsed: unknown): Omit<StoredShare, "document"> | undefi
       (creation.expiresAt !== null && typeof creation.expiresAt !== "string"))
   )
     return undefined;
+  const { account } = parsed;
+  if (
+    account !== undefined &&
+    (!isRecord(account) ||
+      typeof account.mark !== "string" ||
+      (account.endsBy !== null && typeof account.endsBy !== "string"))
+  )
+    return undefined;
   return {
+    ...(isRecord(account) &&
+    typeof account.mark === "string" &&
+    (account.endsBy === null || typeof account.endsBy === "string")
+      ? { account: { mark: account.mark, endsBy: account.endsBy } }
+      : {}),
     ...(isRecord(creation) &&
     typeof creation.requestDigest === "string" &&
     (creation.expiresAt === null || typeof creation.expiresAt === "string")
@@ -186,15 +226,7 @@ export class ShareStore {
    * Lightweight in-memory metadata per stored share so startup accounting and
    * hourly expiry sweeps avoid re-reading and decoding full multi-MB payloads.
    */
-  readonly #entries = new Map<
-    string,
-    {
-      readonly byteLength: number;
-      readonly expiresAt: string | null;
-      readonly ownerSecretHash: string;
-      readonly hasCreation: boolean;
-    }
-  >();
+  readonly #entries = new Map<string, ShareSummary>();
   /**
    * The shares whose whole file this process has read or written. Their
    * images may be served from their heads; any other share's document might
@@ -233,12 +265,7 @@ export class ShareStore {
       }
       const share = this.#readShare(id);
       if (share !== undefined) {
-        this.#entries.set(id, {
-          byteLength: share.byteLength,
-          expiresAt: share.expiresAt,
-          ownerSecretHash: share.ownerSecretHash,
-          hasCreation: share.creation !== undefined,
-        });
+        this.#entries.set(id, summaryOf(share));
         this.#totalBytes += share.byteLength;
       }
     }
@@ -316,9 +343,13 @@ export class ShareStore {
     return answer({ passwordHash, revision, images: documentImages(document) });
   }
 
-  create(id: string, share: StoredShare): CreateOutcome {
+  /** `mostLinks` is how many of its account's may be live at once, this one with them. */
+  create(id: string, share: StoredShare, mostLinks = Infinity): CreateOutcome {
     if (existsSync(this.#sharePath(id)) || existsSync(this.#tombstonePath(id))) {
       return { status: "id-taken" };
+    }
+    if (share.account !== undefined && this.#liveLinksOf(share.account.mark) >= mostLinks) {
+      return { status: "too-many" };
     }
     if (this.#totalBytes + share.byteLength > this.#maxTotalBytes) return { status: "unavailable" };
     this.#writeShare(id, share);
@@ -326,9 +357,20 @@ export class ShareStore {
     return { status: "created" };
   }
 
+  #liveLinksOf(mark: string): number {
+    let live = 0;
+    for (const entry of this.#entries.values()) {
+      if (entry.mark === mark && !this.#hasExpired(entry)) live += 1;
+    }
+    return live;
+  }
+
+  /** One that ended while its update was on the way stays ended, since its place may be taken. */
   replace(id: string, change: (current: StoredShare) => StoredShare): ReplaceOutcome {
     const current = this.#readShare(id);
-    if (current === undefined || this.#hasTombstone(id)) return { status: "missing" };
+    if (current === undefined || this.#hasTombstone(id) || this.#hasExpired(current)) {
+      return { status: "missing" };
+    }
     const next = change(current);
     if (this.#totalBytes - current.byteLength + next.byteLength > this.#maxTotalBytes) {
       return { status: "unavailable" };
@@ -382,6 +424,13 @@ export class ShareStore {
     if (share === undefined) return false;
     this.#remove(id, share, reason);
     return true;
+  }
+
+  /** Ends every link of the account with this mark, as if each had been revoked, and says how many. */
+  endAccount(mark: string): number {
+    const its = [...this.#entries].filter(([, entry]) => entry.mark === mark);
+    for (const [id, entry] of its) this.#removeSummary(id, entry, "revoked");
+    return its.length;
   }
 
   addReport(report: {
@@ -539,43 +588,13 @@ export class ShareStore {
     return { status: "gone", tombstone };
   }
 
-  #readShareSummary(id: string):
-    | {
-        readonly byteLength: number;
-        readonly expiresAt: string | null;
-        readonly ownerSecretHash: string;
-        readonly hasCreation: boolean;
-      }
-    | undefined {
+  #readShareSummary(id: string): ShareSummary | undefined {
     const head = withShareHead(this.#sharePath(id), ({ terms: stored }) => readShareTerms(stored));
-    if (head.status === "read") {
-      if (head.value === undefined) return undefined;
-      return {
-        byteLength: head.value.byteLength,
-        expiresAt: head.value.expiresAt,
-        ownerSecretHash: head.value.ownerSecretHash,
-        hasCreation: head.value.creation !== undefined,
-      };
-    }
-    const share = this.#readShare(id);
-    if (share === undefined) return undefined;
-    return {
-      byteLength: share.byteLength,
-      expiresAt: share.expiresAt,
-      ownerSecretHash: share.ownerSecretHash,
-      hasCreation: share.creation !== undefined,
-    };
+    const terms = head.status === "read" ? head.value : this.#readShare(id);
+    return terms === undefined ? undefined : summaryOf(terms);
   }
 
-  #removeSummary(
-    id: string,
-    summary: {
-      readonly byteLength: number;
-      readonly ownerSecretHash: string;
-      readonly hasCreation: boolean;
-    },
-    reason: TombstoneReason,
-  ): void {
+  #removeSummary(id: string, summary: ShareSummary, reason: TombstoneReason): void {
     this.#writeAtomic(
       this.#tombstonePath(id),
       JSON.stringify({
@@ -592,26 +611,13 @@ export class ShareStore {
   }
 
   #remove(id: string, share: StoredShare, reason: TombstoneReason): void {
-    this.#removeSummary(
-      id,
-      {
-        byteLength: share.byteLength,
-        ownerSecretHash: share.ownerSecretHash,
-        hasCreation: share.creation !== undefined,
-      },
-      reason,
-    );
+    this.#removeSummary(id, summaryOf(share), reason);
   }
 
   #writeShare(id: string, share: StoredShare): void {
     this.#writeAtomic(this.#sharePath(id), encodeShareFile(share));
     this.#readable.add(id);
-    this.#entries.set(id, {
-      byteLength: share.byteLength,
-      expiresAt: share.expiresAt,
-      ownerSecretHash: share.ownerSecretHash,
-      hasCreation: share.creation !== undefined,
-    });
+    this.#entries.set(id, summaryOf(share));
   }
 
   #writeAtomic(path: string, content: string): void {

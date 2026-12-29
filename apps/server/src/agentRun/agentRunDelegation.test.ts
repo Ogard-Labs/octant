@@ -118,7 +118,7 @@ const everyTarget = [
 ];
 
 describe("agentRunEligibleTargets", () => {
-  it("offers only whitelisted providers to a Work Project's delegates", () => {
+  it("offers only whitelisted providers to a folder Project's delegates", () => {
     const project = decodeProject({
       ...boundProject,
       type: "work",
@@ -129,7 +129,7 @@ describe("agentRunEligibleTargets", () => {
     ]);
   });
 
-  it("offers only EU or ZDR models to delegates of a residency-restricted Work Project", () => {
+  it("offers only EU or ZDR models to delegates of a residency-restricted folder Project", () => {
     const project = decodeProject({
       ...boundProject,
       type: "work",
@@ -138,14 +138,14 @@ describe("agentRunEligibleTargets", () => {
     expect(targetsFor(project)).toEqual([{ provider: "Resident", models: ["resident-eu"] }]);
   });
 
-  it("keeps every ready target for a Chat Project, which carries no provider policy", () => {
+  it("keeps every ready target for a memory Project, which carries no provider policy", () => {
     const { binding: _binding, bindingHistory: _history, ...virtual } = boundProject;
     const project = decodeProject({ ...virtual, type: "chat" });
     expect(targetsFor(project, () => false)).toEqual(everyTarget);
     expect(targetsFor(undefined, () => false)).toEqual(everyTarget);
   });
 
-  it("still applies a Code Project's provider policy to its delegates", () => {
+  it("still applies a checkout Project's provider policy to its delegates", () => {
     const project = decodeProject({
       ...boundProject,
       type: "code",
@@ -297,7 +297,7 @@ describe("agentRunTargetAvailability", () => {
       isTargetAllowed: () => true,
     });
     const refusal =
-      "Google Antigravity can't run as a helper on Agent Platform: helpers can't read your Application Default Credentials. Use a Gemini API key account for helper work.";
+      "Google Antigravity can't run as another thread's agent when it signs in with Agent Platform: such an agent can't read your Application Default Credentials. Use a Gemini API key account for it.";
     expect(availability.targets).toEqual([]);
     expect(availability.unavailable).toEqual([
       {

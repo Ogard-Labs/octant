@@ -1066,6 +1066,24 @@ export function DesignStudio({
     [block.frames],
   );
 
+  // A pick may be on any frame, while `layers` holds only the one shown.
+  const pickedLayers = useMemo(() => {
+    const picked = new Set(picks.map((pick) => pick.frameId));
+    return new Map(
+      block.frames
+        .filter((frame) => picked.has(String(frame.frameId)))
+        .map((frame) => [
+          String(frame.frameId),
+          readDesignFrameLayers(ensureDesignLayerIds(frame.html).html),
+        ]),
+    );
+  }, [block.frames, picks]);
+  const layerOf = useCallback(
+    (frameId: string, layerId: string) =>
+      pickedLayers.get(frameId)?.find((layer) => layer.id === layerId),
+    [pickedLayers],
+  );
+
   const reportAgent = useCallback((outcome: DesignStudioAgentOutcome, sent: string) => {
     setNotice(outcome.status === "sent" ? sent : outcome.message);
   }, []);
@@ -1323,8 +1341,8 @@ export function DesignStudio({
     const items: OctantMenuItem[] = [];
     if (host?.buildInCode !== undefined) {
       items.push({
-        label: "Build in Code",
-        description: "A Code thread in this Project with the design",
+        label: "Build in a new thread",
+        description: "Use this design in a new thread in this Project",
         value: "build",
       });
     }
@@ -1971,6 +1989,7 @@ export function DesignStudio({
           {askOpen && host?.ask !== undefined && stage === "design" ? (
             <StudioAskBar
               frameTitle={frameTitle}
+              layerOf={layerOf}
               markKind={markKind}
               marks={marks}
               onClearMarks={() => setMarks([])}

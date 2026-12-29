@@ -1,0 +1,68 @@
+/* What takes room on Octant Connect: a list to search, so the dialog takes
+   the width for one. */
+.connect-room {
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+}
+
+.connect-room__said > * {
+  margin-block-start: var(--oct-space-3);
+}
+
+/* The rows scroll and the sums under them stay. */
+.connect-room__list {
+  --oct-settings-row-inset: 0px;
+  max-height: min(48vh, 26rem);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.connect-room__list > .crow + .crow {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.connect-room__list > p {
+  margin: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+}
+
+/* A long title gives way, and never how many versions there are. */
+.connect-room .crow__meta {
+  flex: 1 0 auto;
+}
+
+.connect-room__size {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Its figures stand under those of the rows, which end before the 24px mark
+   that deletes one. */
+.connect-room__rest {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding-block-start: var(--oct-space-3);
+  padding-inline-end: calc(24px + var(--oct-space-2));
+  border-block-start: 1px solid var(--oct-hairline);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-type-meta);
+}
+
+.connect-room__rest > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--oct-space-4);
+}
+
+.connect-room__rest dd {
+  flex: none;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

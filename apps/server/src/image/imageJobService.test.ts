@@ -274,7 +274,7 @@ describe("image job service", () => {
   it("finalizes a generated image as a hash-verified attachment and journals only refs", async () => {
     const { service, journal, connection } = openHarness(successfulAdapter());
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -313,7 +313,7 @@ describe("image job service", () => {
     };
     const { service, connection } = openHarness(silentAdapter);
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -334,7 +334,7 @@ describe("image job service", () => {
   it("finds the completed job that made an image by the image's id alone", async () => {
     const { service } = openHarness(successfulAdapter());
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -345,7 +345,7 @@ describe("image job service", () => {
     if (artifact === undefined) throw new Error("expected an artifact");
     expect(service.completedJobFor(artifact.attachmentId)).toMatchObject({
       id: completed.id,
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
     });
     expect(
@@ -356,7 +356,7 @@ describe("image job service", () => {
   it("chains an edit job to the parent artifact without retaining provider URLs", async () => {
     const { service } = openHarness(successfulAdapter());
     const original = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -367,7 +367,7 @@ describe("image job service", () => {
     expect(parent).toBeDefined();
     if (parent === undefined) return;
     const edit = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -390,7 +390,7 @@ describe("image job service", () => {
   it("refuses an edit that also carries explicit reference images", async () => {
     const { service } = openHarness(successfulAdapter());
     const original = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -402,7 +402,7 @@ describe("image job service", () => {
     if (parent === undefined) return;
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: profileId,
         modelId,
@@ -428,7 +428,7 @@ describe("image job service", () => {
     }));
     const { service } = openHarness({ generate });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -455,7 +455,7 @@ describe("image job service", () => {
     );
     const { service, attachments } = openHarness({ generate });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -482,7 +482,7 @@ describe("image job service", () => {
     );
     const { service } = openHarness({ generate }, { concurrency: 1 });
     const running = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -492,7 +492,7 @@ describe("image job service", () => {
       expect(service.get(running.id)?.status).toBe("running");
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -517,7 +517,7 @@ describe("image job service", () => {
     const bytes = Uint8Array.from(png);
     const reference = { bytes, mediaType: "image/png" as const };
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -541,7 +541,7 @@ describe("image job service", () => {
     const { service } = openHarness({ generate });
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: profileId,
         modelId,
@@ -557,7 +557,7 @@ describe("image job service", () => {
     expect(generate).not.toHaveBeenCalled();
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: profileId,
         modelId,
@@ -578,7 +578,7 @@ describe("image job service", () => {
       }),
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -598,7 +598,7 @@ describe("image job service", () => {
       }),
     );
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -625,7 +625,7 @@ describe("image job service", () => {
       }),
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -646,7 +646,7 @@ describe("image job service", () => {
     }));
     const { service } = openHarness({ generate }, { failToStatus: "running" });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -658,7 +658,7 @@ describe("image job service", () => {
     expect(failed.artifacts).toEqual([]);
     expect(generate).not.toHaveBeenCalled();
     const later = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -685,7 +685,7 @@ describe("image job service", () => {
         { failAppendAfter: 2 },
       );
       const queued = await service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: profileId,
         modelId,
@@ -707,7 +707,7 @@ describe("image job service", () => {
     const movedScope = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000010");
     const carried = {
       jobId: "a3000000-0000-4000-8000-000000000011" as never,
-      threadKind: "chat-thread" as const,
+      threadKind: "thread.text" as const,
       scopeId: movedScope,
       profileInstanceId: profileId,
       modelId,
@@ -743,7 +743,7 @@ describe("image job service", () => {
       failAppendAfter: 2,
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -765,7 +765,7 @@ describe("image job service", () => {
       return finalized;
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -788,7 +788,7 @@ describe("image job service", () => {
     );
     const first = openHarness({ generate: firstGenerate });
     const queued = await first.service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -850,14 +850,14 @@ describe("image jobs across a host restart", () => {
       },
     );
     const running = await first.service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
       prompt: "holds the only slot",
     });
     const queued = await first.service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -912,7 +912,7 @@ describe("custom image sources", () => {
       customSources,
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: compatibleId,
       modelId: compatibleModelId,
@@ -929,7 +929,7 @@ describe("custom image sources", () => {
     });
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: compatibleId,
         modelId: compatibleModelId,
@@ -948,7 +948,7 @@ describe("custom image sources", () => {
     });
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: compatibleId,
         modelId: compatibleModelId,
@@ -973,7 +973,7 @@ describe("custom image sources", () => {
       fetch,
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: compatibleId,
       modelId: compatibleModelId,
@@ -1013,7 +1013,7 @@ describe("custom image sources", () => {
     // for this configuration kind, not a test double.
     const { service } = openHarness(undefined, { bflInstance: bflInstance(), fetch });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -1051,7 +1051,7 @@ describe("custom image sources", () => {
     // for this configuration kind, not a test double.
     const { service } = openHarness(undefined, { ideogramInstance: ideogramInstance(), fetch });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: ideogramId,
       modelId: ideogramModelId,
@@ -1114,7 +1114,7 @@ describe("image providers behind the image seam", () => {
       imageDrivers: [driver],
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -1154,7 +1154,7 @@ describe("image providers behind the image seam", () => {
       resolveCredential: resolve,
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -1175,7 +1175,7 @@ describe("image providers behind the image seam", () => {
       admittedImageDriverKinds: new Set<ProviderDriverKind>(["ideogram-image"]),
     });
     const queued = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -1223,7 +1223,7 @@ describe("image providers behind the image seam", () => {
         imageDrivers: [driver],
       });
       const queued = await service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
@@ -1259,17 +1259,17 @@ describe("image providers behind the image seam", () => {
 describe("image job spend ceilings", () => {
   const projectId = "a3000000-0000-4000-8000-000000000090";
 
-  function seedChatThreadProject(
+  function seedFolderlessThreadProject(
     connection: ReturnType<typeof openSqlite>,
     threadId: string,
     targetProjectId: string,
   ): void {
     connection
       .prepare(
-        `INSERT INTO chat_thread_projection (
-          thread_id, project_id, lifecycle, schema_version, thread_json,
+        `INSERT INTO thread_projection (
+          stream, thread_id, project_id, lifecycle, schema_version, thread_json,
           aggregate_version, updated_at, last_sequence
-        ) VALUES (?, ?, 'active', 1, '{}', 1, ?, 1)`,
+        ) VALUES ('thread.text', ?, ?, 'active', 1, '{}', 1, ?, 1)`,
       )
       .run(threadId, targetProjectId, now);
   }
@@ -1282,7 +1282,7 @@ describe("image job spend ceilings", () => {
     const { service, spendCeiling } = openHarness({ generate }, { withSpendCeiling: true });
     spendCeiling?.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: String(scopeId) },
+      scope: { kind: "thread", threadType: "thread.text", threadId: String(scopeId) },
       expectedVersion: decodeAggregateVersion(0),
       policy: { costBudgetUsdCents: 5 },
       window: { kind: "lifetime" },
@@ -1290,7 +1290,7 @@ describe("image job spend ceilings", () => {
 
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: profileId,
         modelId,
@@ -1320,7 +1320,7 @@ describe("image job spend ceilings", () => {
       { generate },
       { withSpendCeiling: true, threadProjectId: projectId },
     );
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     spendCeiling?.execute("local-window", {
       kind: "set-spend-ceiling",
       scope: { kind: "project", projectId: decodeProjectId(projectId) },
@@ -1333,7 +1333,7 @@ describe("image job spend ceilings", () => {
     // two variants of high 1024x1024 cost 106,000 micros (11 cents) -> refused.
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: profileId,
         modelId,
@@ -1391,7 +1391,7 @@ describe("image job spend ceilings", () => {
 
     // Without a monetary ceiling, an unpriced custom source is admitted normally.
     const unconstrained = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: compatibleId,
       modelId: compatibleModelId,
@@ -1403,7 +1403,7 @@ describe("image job spend ceilings", () => {
     const otherScope = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000089");
     spendCeiling?.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: String(otherScope) },
+      scope: { kind: "thread", threadType: "thread.text", threadId: String(otherScope) },
       expectedVersion: decodeAggregateVersion(0),
       policy: { costBudgetUsdCents: 100 },
       window: { kind: "lifetime" },
@@ -1411,7 +1411,7 @@ describe("image job spend ceilings", () => {
 
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId: otherScope,
         profileInstanceId: unlistedProfile.id,
         modelId: unknownModelId,
@@ -1427,7 +1427,7 @@ describe("image job spend ceilings", () => {
     });
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId: otherScope,
         profileInstanceId: compatibleId,
         modelId: compatibleModelId,
@@ -1466,7 +1466,7 @@ describe("image job spend ceilings", () => {
       threadProjectId: projectId,
       bflInstance: bflInstance(),
     });
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     // flux-pro-1.1 costs 40,000 micros = 4 cents. Budget = 7 cents -> fits 1, refuses 2nd.
     spendCeiling?.execute("local-window", {
       kind: "set-spend-ceiling",
@@ -1477,7 +1477,7 @@ describe("image job spend ceilings", () => {
     });
 
     const first = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -1486,7 +1486,7 @@ describe("image job spend ceilings", () => {
     // While in flight, 4 cents are reserved so a second 4-cent job is refused.
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
@@ -1517,7 +1517,7 @@ describe("image job spend ceilings", () => {
     // Subsequent 4-cent job still refuses against the settled 4 cents (3 cents left).
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
@@ -1536,7 +1536,7 @@ describe("image job spend ceilings", () => {
       const snapshot = spendCeiling?.snapshot({
         principalKind: "local-window",
         threadId: String(scopeId),
-        threadType: "chat-thread",
+        threadType: "thread.text",
       });
       if (snapshot === undefined || "kind" in snapshot) throw new Error("expected snapshot");
       expect(snapshot.threadRemaining).toMatchObject({
@@ -1548,7 +1548,7 @@ describe("image job spend ceilings", () => {
     const setThreadCeiling = (spendCeiling: SpendCeilingService | undefined) => {
       spendCeiling?.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: String(scopeId) },
+        scope: { kind: "thread", threadType: "thread.text", threadId: String(scopeId) },
         expectedVersion: decodeAggregateVersion(0),
         policy: { costBudgetUsdCents: budgetCents },
         window: { kind: "lifetime" },
@@ -1568,7 +1568,7 @@ describe("image job spend ceilings", () => {
       );
       setThreadCeiling(spendCeiling);
       const job = await service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
@@ -1588,7 +1588,7 @@ describe("image job spend ceilings", () => {
       );
       setThreadCeiling(spendCeiling);
       const job = await service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
@@ -1618,20 +1618,20 @@ describe("image job spend ceilings", () => {
       });
       spendCeiling?.execute("local-window", {
         kind: "set-spend-ceiling",
-        scope: { kind: "thread", threadType: "chat-thread", threadId: String(scopeId) },
+        scope: { kind: "thread", threadType: "thread.text", threadId: String(scopeId) },
         expectedVersion: decodeAggregateVersion(0),
         policy: { costBudgetUsdCents: 8 },
         window: { kind: "lifetime" },
       });
       const running = await service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
         prompt: "first running",
       });
       const queued = await service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
@@ -1642,7 +1642,7 @@ describe("image job spend ceilings", () => {
       const snapshot = spendCeiling?.snapshot({
         principalKind: "local-window",
         threadId: String(scopeId),
-        threadType: "chat-thread",
+        threadType: "thread.text",
       });
       if (snapshot === undefined || "kind" in snapshot) throw new Error("expected snapshot");
       expect(snapshot.threadRemaining).toMatchObject({
@@ -1663,7 +1663,7 @@ describe("image job spend ceilings", () => {
       });
       setThreadCeiling(spendCeiling);
       await service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
@@ -1682,14 +1682,14 @@ describe("image job spend ceilings", () => {
     });
     spendCeiling?.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: String(scopeId) },
+      scope: { kind: "thread", threadType: "thread.text", threadId: String(scopeId) },
       expectedVersion: decodeAggregateVersion(0),
       policy: { tokenBudget: 100 },
       window: { kind: "lifetime" },
     });
 
     const threadJob = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -1779,21 +1779,21 @@ describe("image job spend ceilings", () => {
     // Low square gpt-image-2 is 6,000 micros (0.6 cents); budget of 2 cents admits 2 low jobs, never a high job (53,000 micros).
     spendCeiling.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: String(scopeId) },
+      scope: { kind: "thread", threadType: "thread.text", threadId: String(scopeId) },
       expectedVersion: decodeAggregateVersion(0),
       policy: { costBudgetUsdCents: 2 },
       window: { kind: "lifetime" },
     });
 
     const first = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
       prompt: "first queued",
     });
     const second = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -1821,7 +1821,7 @@ describe("image job spend ceilings", () => {
     // flux-pro-1.1 costs 40,000 micros (4 cents); a 4-cent ceiling allows only one billed generation.
     spendCeiling?.execute("local-window", {
       kind: "set-spend-ceiling",
-      scope: { kind: "thread", threadType: "chat-thread", threadId: String(scopeId) },
+      scope: { kind: "thread", threadType: "thread.text", threadId: String(scopeId) },
       expectedVersion: decodeAggregateVersion(0),
       policy: { costBudgetUsdCents: 4 },
       window: { kind: "lifetime" },
@@ -1830,7 +1830,7 @@ describe("image job spend ceilings", () => {
     vi.spyOn(attachments, "stage").mockRejectedValueOnce(diskFull);
 
     const first = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -1842,7 +1842,7 @@ describe("image job spend ceilings", () => {
     // The provider already billed 4 cents, so a retry must be refused by the 4-cent ceiling.
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: bflId,
         modelId: bflModelId,
@@ -1897,9 +1897,9 @@ describe("image job spend ceilings", () => {
       projectExists: () => true,
     });
     let currentProjectId = projectId;
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000096");
-    seedChatThreadProject(connection, String(otherThread), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), projectId);
 
     const service = new ImageJobService({
       journal,
@@ -1928,14 +1928,14 @@ describe("image job spend ceilings", () => {
     });
 
     const first = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: otherThread,
       profileInstanceId: bflId,
       modelId: bflModelId,
       prompt: "occupies the single slot",
     });
     const queuedInA = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -1945,7 +1945,9 @@ describe("image job spend ceilings", () => {
     // Move scopeId's thread to Project B while its job is still queued.
     currentProjectId = projectB;
     connection
-      .prepare("UPDATE chat_thread_projection SET project_id = ? WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET project_id = ? WHERE stream = 'thread.text' AND thread_id = ?",
+      )
       .run(projectB, String(scopeId));
 
     releaseFirst?.();
@@ -2000,9 +2002,9 @@ describe("image job spend ceilings", () => {
       projectExists: () => true,
     });
     let currentProjectId = projectId;
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000093");
-    seedChatThreadProject(connection, String(otherThread), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), projectId);
 
     const service = new ImageJobService({
       journal,
@@ -2032,7 +2034,7 @@ describe("image job spend ceilings", () => {
     });
 
     const blocker = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: otherThread,
       profileInstanceId: profileId,
       modelId,
@@ -2041,7 +2043,7 @@ describe("image job spend ceilings", () => {
       size: "1024x1024",
     });
     const affordable = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -2051,7 +2053,7 @@ describe("image job spend ceilings", () => {
       variantCount: 1,
     });
     const oversized = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -2064,7 +2066,9 @@ describe("image job spend ceilings", () => {
     // Move scopeId from Project A (uncapped) to Project B (8-cent ceiling) while both jobs are queued.
     currentProjectId = projectB;
     connection
-      .prepare("UPDATE chat_thread_projection SET project_id = ? WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET project_id = ? WHERE stream = 'thread.text' AND thread_id = ?",
+      )
       .run(projectB, String(scopeId));
 
     releaseFirst?.();
@@ -2132,9 +2136,9 @@ describe("image job spend ceilings", () => {
       projectExists: () => true,
     });
     let currentProjectId = projectId;
-    seedChatThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000091");
-    seedChatThreadProject(connection, String(otherThread), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), projectId);
 
     const service = new ImageJobService({
       journal,
@@ -2154,21 +2158,21 @@ describe("image job spend ceilings", () => {
     });
 
     const blocker = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: otherThread,
       profileInstanceId: bflId,
       modelId: bflModelId,
       prompt: "occupies the single slot",
     });
     const firstMoved = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
       prompt: "first moved 4-cent job",
     });
     const secondMoved = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -2178,7 +2182,9 @@ describe("image job spend ceilings", () => {
     // Move scopeId into Project B while Project B has no ceiling yet.
     currentProjectId = projectB;
     connection
-      .prepare("UPDATE chat_thread_projection SET project_id = ? WHERE thread_id = ?")
+      .prepare(
+        "UPDATE thread_projection SET project_id = ? WHERE stream = 'thread.text' AND thread_id = ?",
+      )
       .run(projectB, String(scopeId));
 
     // Release blocker so firstMoved begins running on Project B (and secondMoved stays queued).
@@ -2248,8 +2254,8 @@ describe("image job spend ceilings", () => {
     });
     const otherProject = "a3000000-0000-4000-8000-000000000089";
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000088");
-    seedChatThreadProject(connection, String(scopeId), projectId);
-    seedChatThreadProject(connection, String(otherThread), otherProject);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), otherProject);
 
     const service = new ImageJobService({
       journal,
@@ -2269,7 +2275,7 @@ describe("image job spend ceilings", () => {
     });
 
     const blocker = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: otherThread,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -2277,7 +2283,7 @@ describe("image job spend ceilings", () => {
     });
     // Queued on scopeId while neither the thread nor its Project has a monetary ceiling.
     const queuedJob = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: bflId,
       modelId: bflModelId,
@@ -2344,8 +2350,8 @@ describe("image job spend ceilings", () => {
     });
     const otherProject = "a3000000-0000-4000-8000-000000000087";
     const otherThread = decodeImageGenerationScopeId("a3000000-0000-4000-8000-000000000086");
-    seedChatThreadProject(connection, String(scopeId), projectId);
-    seedChatThreadProject(connection, String(otherThread), otherProject);
+    seedFolderlessThreadProject(connection, String(scopeId), projectId);
+    seedFolderlessThreadProject(connection, String(otherThread), otherProject);
 
     // 11-cent ceiling fits two 5.3-cent gpt-image-2 high square images (10.6 cents), not three (15.9 cents).
     spendCeiling.execute("local-window", {
@@ -2374,7 +2380,7 @@ describe("image job spend ceilings", () => {
     });
 
     const blocker = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId: otherThread,
       profileInstanceId: profileId,
       modelId,
@@ -2383,7 +2389,7 @@ describe("image job spend ceilings", () => {
       size: "1024x1024",
     });
     const first = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -2392,7 +2398,7 @@ describe("image job spend ceilings", () => {
       size: "1024x1024",
     });
     const second = await service.enqueue({
-      threadKind: "chat-thread",
+      threadKind: "thread.text",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -2404,7 +2410,7 @@ describe("image job spend ceilings", () => {
     // Both queued jobs hold active reservations (10.6 cents), so a third refuses immediately at enqueue.
     await expect(
       service.enqueue({
-        threadKind: "chat-thread",
+        threadKind: "thread.text",
         scopeId,
         profileInstanceId: profileId,
         modelId,

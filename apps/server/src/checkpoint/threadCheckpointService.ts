@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ActorId,
   AggregateId,
@@ -10,10 +11,9 @@ import {
   decodeThreadCheckpoint,
   decodeThreadCheckpointCommand,
   decodeThreadCheckpointId,
-  type ChatThreadId,
-  type ChatTurnId,
+  type ThreadId,
+  type FolderlessTurnId,
   type CodeOperationId,
-  type CodeThreadId,
   type EventActor as EventActorValue,
   type ThreadCheckpoint,
   type ThreadCheckpointCommandResult,
@@ -24,8 +24,8 @@ import type { WindowId } from "@octant/contracts/shell";
 import {
   planThreadCheckpointMark,
   planThreadCheckpointRestore,
-  type CheckpointChatThreadFacts,
-  type CheckpointCodeThreadFacts,
+  type CheckpointFolderlessThreadFacts,
+  type CheckpointCheckoutThreadFacts,
   type CheckpointThreadFacts,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -57,33 +57,33 @@ export type CheckpointRestoreOutcome<Id> =
   | Readonly<{ status: "created"; threadId: Id }>
   | Readonly<{ status: "refused"; reason: ThreadCheckpointRefusalReason }>;
 
-export interface ThreadCheckpointChatPort {
+export interface ThreadCheckpointTextPort {
   readonly facts: (
-    threadId: ChatThreadId,
-    turnId: ChatTurnId,
-  ) => CheckpointChatThreadFacts | undefined;
+    threadId: ThreadId,
+    turnId: FolderlessTurnId,
+  ) => CheckpointFolderlessThreadFacts | undefined;
   /** Branch the conversation through the marked turn into a second thread. */
   readonly branch: (input: {
     readonly authenticatedWindowId: WindowId;
-    readonly threadId: ChatThreadId;
-    readonly turnId: ChatTurnId;
+    readonly threadId: ThreadId;
+    readonly turnId: FolderlessTurnId;
     readonly title: string;
-  }) => Promise<CheckpointRestoreOutcome<ChatThreadId>>;
+  }) => Promise<CheckpointRestoreOutcome<ThreadId>>;
 }
 
-export interface ThreadCheckpointCodePort {
+export interface ThreadCheckpointCheckoutPort {
   readonly facts: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     operationId: CodeOperationId,
-  ) => CheckpointCodeThreadFacts | undefined;
+  ) => CheckpointCheckoutThreadFacts | undefined;
   /** Start a thread on its own managed worktree at the marked revision. */
   readonly restore: (input: {
     readonly authenticatedWindowId: WindowId;
-    readonly sourceThreadId: CodeThreadId;
+    readonly sourceThreadId: ThreadId;
     readonly operationId: CodeOperationId;
     readonly revision: string;
     readonly title: string;
-  }) => Promise<CheckpointRestoreOutcome<CodeThreadId>>;
+  }) => Promise<CheckpointRestoreOutcome<ThreadId>>;
 }
 
 export interface ThreadCheckpointServiceOptions {
@@ -99,9 +99,9 @@ export interface ThreadCheckpointServiceOptions {
     authenticatedWindowId: WindowId,
     projectId: string | undefined,
   ) => Promise<boolean>;
-  readonly chat: ThreadCheckpointChatPort;
+  readonly [THREAD_ROUTE.text]: ThreadCheckpointTextPort;
   /** Absent on a host assembled without Code, where a Code anchor names no thread. */
-  readonly code?: ThreadCheckpointCodePort;
+  readonly [THREAD_ROUTE.checkout]?: ThreadCheckpointCheckoutPort;
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly actor: EventActorValue;
@@ -256,8 +256,8 @@ export class ThreadCheckpointService {
     // came from. Recording the restore first would leave the opposite: a
     // checkpoint claiming a thread nobody can open.
     let restore: ThreadCheckpointRestoreValue;
-    if (current.anchor.mode === "chat") {
-      const outcome = await this.#options.chat.branch({
+    if (current.anchor.mode === THREAD_ROUTE.text) {
+      const outcome = await this.#options[THREAD_ROUTE.text].branch({
         authenticatedWindowId,
         threadId: current.anchor.threadId,
         turnId: current.anchor.turnId,
@@ -265,9 +265,9 @@ export class ThreadCheckpointService {
       });
       if (outcome.status === "refused")
         return { kind: "checkpoint-refused", reason: outcome.reason };
-      restore = { mode: "chat", threadId: outcome.threadId };
+      restore = { mode: THREAD_ROUTE.text, threadId: outcome.threadId };
     } else {
-      const code = this.#options.code;
+      const code = this.#options[THREAD_ROUTE.checkout];
       if (code === undefined) return { kind: "checkpoint-refused", reason: "restore-unavailable" };
       const outcome = await code.restore({
         authenticatedWindowId,
@@ -278,7 +278,7 @@ export class ThreadCheckpointService {
       });
       if (outcome.status === "refused")
         return { kind: "checkpoint-refused", reason: outcome.reason };
-      restore = { mode: "code", threadId: outcome.threadId };
+      restore = { mode: THREAD_ROUTE.checkout, threadId: outcome.threadId };
     }
 
     const restoredAt = decodeTimestamp(this.#options.clock());
@@ -298,8 +298,9 @@ export class ThreadCheckpointService {
   }
 
   #facts(anchor: ThreadCheckpointAnchorLike): CheckpointThreadFacts | undefined {
-    if (anchor.mode === "chat") return this.#options.chat.facts(anchor.threadId, anchor.turnId);
-    return this.#options.code?.facts(anchor.threadId, anchor.operationId);
+    if (anchor.mode === THREAD_ROUTE.text)
+      return this.#options[THREAD_ROUTE.text].facts(anchor.threadId, anchor.turnId);
+    return this.#options[THREAD_ROUTE.checkout]?.facts(anchor.threadId, anchor.operationId);
   }
 
   #require(checkpointId: ThreadCheckpointId, expectedVersion: number): ThreadCheckpoint {
@@ -341,9 +342,13 @@ export class ThreadCheckpointService {
 }
 
 type ThreadCheckpointRestoreValue =
-  | Readonly<{ mode: "chat"; threadId: ChatThreadId }>
-  | Readonly<{ mode: "code"; threadId: CodeThreadId }>;
+  | Readonly<{ mode: typeof THREAD_ROUTE.text; threadId: ThreadId }>
+  | Readonly<{ mode: typeof THREAD_ROUTE.checkout; threadId: ThreadId }>;
 
 type ThreadCheckpointAnchorLike =
-  | Readonly<{ mode: "chat"; threadId: ChatThreadId; turnId: ChatTurnId }>
-  | Readonly<{ mode: "code"; threadId: CodeThreadId; operationId: CodeOperationId }>;
+  | Readonly<{ mode: typeof THREAD_ROUTE.text; threadId: ThreadId; turnId: FolderlessTurnId }>
+  | Readonly<{
+      mode: typeof THREAD_ROUTE.checkout;
+      threadId: ThreadId;
+      operationId: CodeOperationId;
+    }>;

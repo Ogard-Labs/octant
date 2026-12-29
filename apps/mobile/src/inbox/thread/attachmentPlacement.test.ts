@@ -1,8 +1,8 @@
-import type { ChatAttachment } from "@octant/contracts";
+import type { FolderlessAttachment } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { placeAttachments } from "./attachmentPlacement";
 
-function attachment(id: string, turnId?: string): ChatAttachment {
+function attachment(id: string, turnId?: string): FolderlessAttachment {
   return {
     id,
     threadId: "thread-1",
@@ -13,7 +13,7 @@ function attachment(id: string, turnId?: string): ChatAttachment {
     digest: "sha256:0",
     status: "finalized",
     createdAt: "2026-11-14T10:00:00.000Z",
-  } as ChatAttachment;
+  } as FolderlessAttachment;
 }
 
 const turns = [

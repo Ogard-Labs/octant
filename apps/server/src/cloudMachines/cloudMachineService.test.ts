@@ -35,7 +35,7 @@ import {
 import { offeredCloudMachineTargets } from "@octant/plugin-host/cloud-machine-targets";
 import { decodeEventActor, decodeProjectId, decodeWindowId } from "@octant/contracts";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
-import { TerminalService } from "../code/terminalService";
+import { TerminalService } from "../checkout/terminalService";
 import { Journal } from "../persistence/journal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import {
@@ -608,6 +608,41 @@ describe("machines in the person's cloud account", () => {
       CLOUD_MACHINES_EVENT_NAMES.creationRequested,
       CLOUD_MACHINES_EVENT_NAMES.creationEnded,
     ]);
+  });
+
+  it("names the switch to turn on when a window asks for a machine while it is off", async () => {
+    const journal = openJournal();
+    const fake = fakeCloudMachineTarget();
+    const { machines, provisioningEnabled } = host(journal, fake.target);
+    provisioningEnabled.mockReturnValue(false);
+    const capability = "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDA";
+    const windows = new WindowAuthorityStore();
+    windows.register({
+      windowId: decodeWindowId("00000000-0000-4000-8000-000000000939"),
+      capability,
+      now: 0,
+    });
+    const route = createCloudMachineRouteHandler({
+      service: machines,
+      windowAuthorityStore: windows,
+      now: () => 1,
+    });
+
+    const refused = await route(
+      new Request("http://127.0.0.1/api/cloud-machines", {
+        method: "POST",
+        body: JSON.stringify({ kind: "create-cloud-machine", ...createInput }),
+        headers: { "x-octant-window-capability": capability },
+      }),
+    );
+
+    expect(refused?.status).toBe(409);
+    expect(await refused?.json()).toEqual({
+      kind: "cloud-machines-refused",
+      reason: "provisioning-disabled",
+      message: "Turn on Create cloud machines in Settings › Experimental first.",
+    });
+    expect(fake.calls).toEqual([]);
   });
 
   it("takes the principal from the request, so only a local window creates, and the server Project shows the machine", async () => {

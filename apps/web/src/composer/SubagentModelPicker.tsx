@@ -136,7 +136,7 @@ export function SubagentModelPicker(props: {
       rows.push({
         key: item.projectId,
         title: item.name,
-        meta: item.mode === "code" ? "Code" : "Work",
+        meta: "Project",
         icon: "project",
         choose: () => {
           setProjectId(item.projectId);
@@ -223,7 +223,7 @@ export function SubagentModelPicker(props: {
           ? `Reasoning for ${model.modelName}`
           : place || (providersOnly ? "Choose a provider" : "Choose an agent model")
       }
-      className="chat-composer__command-typeahead subagent-model-picker"
+      className="folderless-composer__command-typeahead subagent-model-picker"
       role="group"
     >
       <div className="subagent-model-picker__head">
@@ -275,7 +275,7 @@ export function SubagentModelPicker(props: {
           value={query}
         />
         {place ? (
-          <span className="chat-composer__command-meta" title={place}>
+          <span className="folderless-composer__command-meta" title={place}>
             {place}
           </span>
         ) : null}
@@ -284,11 +284,11 @@ export function SubagentModelPicker(props: {
         activeDescendantId={active < 0 ? undefined : optionId(active)}
         aria-label={list}
         as="ul"
-        className="chat-composer__command-list"
+        className="folderless-composer__command-list"
         id={listId}
       >
         {rows.map((row, index) => (
-          <li className="chat-composer__command-option" key={row.key} role="presentation">
+          <li className="folderless-composer__command-option" key={row.key} role="presentation">
             <OctantListboxOption
               id={optionId(index)}
               onClick={row.choose}
@@ -309,18 +309,20 @@ export function SubagentModelPicker(props: {
               ) : row.icon === "computer" ? (
                 <Monitor size={16} aria-hidden="true" />
               ) : null}
-              <span className="chat-composer__command-title">{row.title}</span>
-              {row.meta ? <span className="chat-composer__command-meta">{row.meta}</span> : null}
+              <span className="folderless-composer__command-title">{row.title}</span>
+              {row.meta ? (
+                <span className="folderless-composer__command-meta">{row.meta}</span>
+              ) : null}
             </OctantListboxOption>
           </li>
         ))}
         {limited ? (
-          <li className="chat-composer__command-empty" role="status">
+          <li className="folderless-composer__command-empty" role="status">
             This computer shared a partial model list.
           </li>
         ) : null}
         {rows.length === 0 ? (
-          <li className="chat-composer__command-empty" role="status">
+          <li className="folderless-composer__command-empty" role="status">
             {empty}
           </li>
         ) : null}

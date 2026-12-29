@@ -5,6 +5,7 @@ import type { AsciiFieldOptions, AsciiFieldStop } from "./appBackdropAscii";
 import type { DecodedPhoto } from "./appBackdropPhoto";
 import { readingVeil, type PictureTones } from "./readingVeil";
 import { useReadingPage } from "./ThemeSettingsProvider";
+import { useLightScheme } from "./useLightScheme";
 
 const FALLBACK_ASCII_OPTIONS: AsciiFieldOptions = {
   characterSet: DEFAULT_CHARACTER_SET,
@@ -16,7 +17,7 @@ const FALLBACK_ASCII_OPTIONS: AsciiFieldOptions = {
 export type BackgroundImageFetcher = (backgroundId: string) => Promise<Blob>;
 
 /** The new-thread start screens, the only place the shell's ground answers a click. */
-const START_SCREEN_SELECTOR = ".draft-thread, .work-composer-adapter, .code-composer-adapter";
+const START_SCREEN_SELECTOR = ".draft-thread, .folder-composer-adapter, .checkout-composer-adapter";
 
 /**
  * Where the ground is drawn: in the window frame, as one layer, for as long as
@@ -54,11 +55,12 @@ export function AppBackdrop({ resolved, fetcher, placement }: AppBackdropProps) 
   const photoId =
     resolved.kind === "photo" || resolved.kind === "pixels" ? resolved.backgroundId : null;
   // A built-in printed through an effect is drawn on the canvas from its
-  // still frame, like a photo; left plain it stays a CSS image, which keeps
-  // an animated preset moving.
+  // still frame, like a photo, or from its light print in a light window; left
+  // plain it stays a CSS image, which keeps an animated preset moving.
+  const lightScheme = useLightScheme();
   const printedBuiltinUrl =
     resolved.kind === "builtin" && resolved.effect.kind !== "none"
-      ? resolved.backgroundStillUrl
+      ? ((lightScheme ? resolved.backgroundLightUrl : null) ?? resolved.backgroundStillUrl)
       : null;
   const pictureSource = photoId ?? printedBuiltinUrl;
 

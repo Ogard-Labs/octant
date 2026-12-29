@@ -1,4 +1,4 @@
-import type { OctantMode, WindowId } from "@octant/contracts";
+import type { ThreadRoute, WindowId } from "@octant/contracts";
 import type {
   PlatformThreadFolderHostPort,
   PlatformToolHostPort,
@@ -11,7 +11,7 @@ import {
   ORGANIZE_THREADS_TOOL_DEFINITION,
   ORGANIZE_THREADS_TOOL_NAME,
 } from "@octant/plugin-host/platform-tools";
-import type { AppManagedToolSet } from "../chat/chatTurnRunner";
+import type { AppManagedToolSet } from "../folderless/folderlessTurnRunner";
 import { ThreadFolderServiceError, type ThreadFolderServiceApi } from "./threadFolderService";
 
 export {
@@ -23,7 +23,7 @@ export {
 
 export interface ThreadFolderToolsInput {
   readonly windowId: WindowId;
-  readonly defaultMode: OctantMode;
+  readonly defaultMode: ThreadRoute;
   readonly sourceThreadId?: string;
   readonly allowed?: () => boolean;
   readonly service: Pick<

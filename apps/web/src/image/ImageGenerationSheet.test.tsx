@@ -50,7 +50,7 @@ function runningJob(): ImageJob {
   return {
     id: "a3000000-0000-4000-8000-000000000003" as ImageJob["id"],
     status: "running",
-    threadKind: "chat-thread",
+    threadKind: "thread.text",
     scopeId: "a3000000-0000-4000-8000-000000000002" as ImageJob["scopeId"],
     profileInstanceId: openAiProfile().instanceId,
     modelId: "gpt-image-2" as ImageJob["modelId"],
@@ -121,7 +121,10 @@ describe("ImageGenerationSheet", () => {
     const generate = screen.getByRole("button", { name: "Generate" });
     expect(generate).not.toBeDisabled();
     expect(generate).toHaveAttribute("aria-disabled", "true");
-    expect(generate).toHaveClass("aria-disabled:opacity-50", "aria-disabled:pointer-events-none");
+    expect(generate).toHaveClass(
+      "held:opacity-(--oct-disabled-opacity)",
+      "aria-disabled:pointer-events-none",
+    );
     generate.focus();
     expect(generate).toHaveFocus();
     await user.keyboard("{Enter}");

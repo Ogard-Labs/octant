@@ -3,12 +3,12 @@ import {
   CodeDebugClientFailure,
   type CodeDebugClient,
 } from "@octant/client-runtime/code-debug-client";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
   decodeCodeFileId,
   decodeCodeFileMetadata,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import {
   decodeCodeDebugSessionId,
   decodeCodeDebugConfiguration,
@@ -22,14 +22,14 @@ import { resolve } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { codeDebugThreadKey, CodeDebugWindowState } from "./codeDebugWindowState";
+import { checkoutDebugThreadKey, CodeDebugWindowState } from "./codeDebugWindowState";
 import { RunDebugPanel } from "./RunDebugPanel";
 
-const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000001");
+const threadId = decodeThreadId("20000000-0000-4000-8000-000000000001");
 const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
 const sessionId = "80000000-0000-4000-8000-000000000001";
 const adapter = "10000000-0000-4000-8000-000000000001/adapter";
-const key = codeDebugThreadKey(String(threadId), String(checkoutId));
+const key = checkoutDebugThreadKey(String(threadId), String(checkoutId));
 const fast = { running: 5, stopped: 5 };
 
 const configuration = decodeCodeDebugConfiguration({
@@ -1082,14 +1082,14 @@ describe("Run and debug panel", () => {
     expect(fullHost.client.approve).not.toHaveBeenCalled();
   });
 
-  it("explains why Attach is disabled when no adapter supports attach or below Full access, and attaches by PID or loopback port and detaches cleanly at Full access", async () => {
+  it("offers no Attach when no adapter can, explains why it is disabled below Full access, and attaches by PID or loopback port and detaches cleanly at Full access", async () => {
     const user = userEvent.setup();
     const attachAdapter = {
       ...fixtureAdapter,
       attachModes: ["process", "port"] as const,
     };
 
-    // 1. No attach-capable adapter installed: Attach is disabled with explanation.
+    // 1. No attach-capable adapter installed: the part is not drawn, and the rest of the panel is.
     const noAttachHost = fakeHost();
     vi.mocked(noAttachHost.client.configurations).mockResolvedValue(
       decodeCodeDebugConfigurationsResult({
@@ -1110,12 +1110,9 @@ describe("Run and debug panel", () => {
         threadId={threadId}
       />,
     );
-    expect(
-      await screen.findByText(
-        "No installed debug adapter supports attaching to a running process.",
-      ),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: "Attach" })).toHaveAttribute("aria-disabled", "true");
+    expect(await screen.findByRole("heading", { name: "Configurations" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "New" })).toBeEnabled();
+    expect(screen.queryByText(/attach/i)).not.toBeInTheDocument();
     view1.unmount();
 
     // 2. Attach-capable adapter installed, but thread is below Full access: disabled with explanation.

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { managedToolAnswer } from "./managedToolAnswer";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -69,9 +70,9 @@ import {
   renderContextBesideRequest,
   renderOctantInstructions,
   renderProviderTurnPrompt,
-  unsupportedChatCapabilities,
-  validateChatTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+  validateFolderlessTurnInput,
+} from "@octant/provider-sdk/thread-conformance";
 import { Cause, Effect, Exit, Fiber, Option, PubSub, Scope, Stream } from "effect";
 import { claudeOffersTool, isSanitizedFailure, permissionMode } from "./claudeAgentSdkDecoder";
 
@@ -531,13 +532,14 @@ export function claudeExecutionOptions(
   // tools Octant names one by one rather than every tool a new runtime adds.
   const options: ClaudeExecutionOptions = {
     ...policyOptions,
-    fullToolSet: policyOptions.fullToolSet && (mode === "work" || mode === "code"),
+    fullToolSet:
+      policyOptions.fullToolSet && (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout),
   };
   // Elsewhere Chat's file and shell tools ask and are declined inside
   // Octant's sandbox. Windows has no such sandbox, so a Chat session there is
   // started without them: Claude Code then has no tool that reads a folder or
   // runs a command, whatever a hook or the gate would have answered.
-  if (mode === "chat" && platform === "win32") {
+  if (mode === THREAD_ROUTE.text && platform === "win32") {
     return {
       ...options,
       tools: options.tools.filter((tool) => !CLAUDE_FOLDER_AND_SHELL_TOOLS.has(tool)),
@@ -548,7 +550,7 @@ export function claudeExecutionOptions(
   // approvals, so the sandbox, not a person, is what keeps them read-only.
   if (
     policy === "plan" &&
-    (mode === "code" || mode === "work") &&
+    (mode === THREAD_ROUTE.checkout || mode === THREAD_ROUTE.folder) &&
     claudePlanRunsCommands(platform)
   ) {
     return { ...options, tools: [...options.tools, "Bash"] };
@@ -775,7 +777,7 @@ export function claudeOffersArtifacts(input: {
     input.threadChoseArtifacts &&
     !input.hostTrafficDisabled &&
     claudeArtifactsAvailable(input) &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== "plan"
   );
 }
@@ -823,7 +825,7 @@ export function claudeOffersCodeMode(input: {
     input.codeMode &&
     input.authentication !== "gateway" &&
     !input.strict &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== "plan" &&
     !input.singleUse &&
     !input.hostOptedOut &&
@@ -856,7 +858,7 @@ export function claudeArtifactCallRefusal(input: {
     // would; only the login keychain folder is never the model's to name.
     const action = typeof input.input.action === "string" ? input.input.action : "publish";
     if (input.readOnly === true && !CLAUDE_ARTIFACT_READ_ACTIONS.has(action)) {
-      return "Chat and Plan only read Claude artifacts; publishing one needs a Work or Code thread outside Plan.";
+      return "This thread can only read Claude artifacts. Publishing or deleting them requires folder access outside Plan.";
     }
     const filePath = input.input.file_path;
     if (typeof filePath === "string" && claudeToolPathIsInKeychainFolder(filePath)) {
@@ -998,7 +1000,7 @@ export function claudeOwnPermissions(input: {
   return (
     !input.strict &&
     claudeReadsPersonSettings(input.setup) &&
-    (input.mode === "work" || input.mode === "code") &&
+    (input.mode === THREAD_ROUTE.folder || input.mode === THREAD_ROUTE.checkout) &&
     input.executionPolicy !== "plan"
   );
 }
@@ -1028,7 +1030,7 @@ export function claudeOctantConfiguresSandbox(input: {
     claudeRunsSandbox(input.executionPolicy) &&
     !input.ownPermissions &&
     !providerHoldsLevelWithoutSandbox({
-      mode: input.mode ?? "code",
+      mode: input.mode ?? THREAD_ROUTE.checkout,
       executionPolicy: input.executionPolicy,
       strict: input.strict,
       fullAccessSandbox: input.fullAccessSandbox,
@@ -1191,7 +1193,7 @@ export async function claudeSessionInstructions(input: {
   readonly onDiagnostic: (message: string) => void;
 }): Promise<string | undefined> {
   if (input.singleUse) return undefined;
-  const chat = input.mode === "chat";
+  const isFolderless = input.mode === THREAD_ROUTE.text;
   const sources = claudeNativeQueryOptions(input.nativeSetup).settingSources;
   const ownAccountPaths = claudeOwnAccountPaths(input.environment);
   const accountDir = ownAccountPaths[0];
@@ -1202,7 +1204,7 @@ export async function claudeSessionInstructions(input: {
     // account's folder, so that folder stays an import root.
     ...(accountDir === undefined || sources.includes("user") ? {} : { configDir: accountDir }),
     ...(accountDir === undefined ? {} : { importRoots: [accountDir] }),
-    ...(chat || sources.includes("project") ? {} : { projectRoot: input.projectRoot }),
+    ...(isFolderless || sources.includes("project") ? {} : { projectRoot: input.projectRoot }),
     refuses: (path) =>
       isClaudeAccountCredentialFile(path, input.environment) ||
       (guarded &&
@@ -1470,7 +1472,7 @@ export const CLAUDE_ATTACHMENTS_READ_ONLY =
 
 /** Claude's message when Chat or Plan refuses a write into its own memory. */
 export const CLAUDE_MEMORY_WRITE_REFUSAL =
-  "Claude's memory is read-only in Chat and Plan. Save a memory from a Work or Code thread outside Plan.";
+  "To save a Claude memory, use a thread with folder access outside Plan.";
 
 /**
  * Why a file write into Claude's own memory is refused: in Chat and Plan the
@@ -1491,7 +1493,7 @@ export function claudeMemoryWriteRefusal(input: {
   readonly workingDirectory: string;
   readonly configurationDirectory: string;
 }): string | undefined {
-  if (input.mode !== "chat" && input.executionPolicy !== "plan") return undefined;
+  if (input.mode !== THREAD_ROUTE.text && input.executionPolicy !== "plan") return undefined;
   if (!CLAUDE_EDIT_TOOLS.has(input.toolName)) return undefined;
   const configurations = new Set([
     resolve(input.configurationDirectory),
@@ -1608,7 +1610,7 @@ const availableCapabilities: ProviderCapabilities = {
   // carries Octant's tools, approvals and hooks inside it, so the process can
   // run on a server Project's server over SSH (`claudeServerProcess.ts`).
   serverPlacement: "supported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   appManagedTools: "supported",
 };
 
@@ -1626,7 +1628,7 @@ const unavailableCapabilities: ProviderCapabilities = {
   taskProgress: "unavailable",
   nativeChildAgents: "unsupported",
   harnessAutoReview: "unsupported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
 };
 
 type ClaudeEnvironmentFactory = (
@@ -2640,9 +2642,9 @@ function observation(
               ? "supported"
               : "unsupported",
             sessionCompaction: {
-              chat: sessionCompaction,
-              work: sessionCompaction,
-              code: sessionCompaction,
+              [THREAD_ROUTE.text]: sessionCompaction,
+              [THREAD_ROUTE.folder]: sessionCompaction,
+              [THREAD_ROUTE.checkout]: sessionCompaction,
             },
             nativeArtifacts,
           }
@@ -3479,8 +3481,8 @@ function makeConnection(
   extraFolders: ReadonlyArray<string>,
   mode: ProviderAcquireInput["mode"],
   factories: ConnectionFactories,
-  /** The Work thread this connection serves, which names it to the network reviewer. */
-  workThreadId?: string,
+  /** The folder thread this connection serves, which names it to the network reviewer. */
+  folderThreadId?: string,
   /** The thread's attachments folder, which the session reads and never writes. */
   attachmentsFolder?: string,
   /**
@@ -4403,7 +4405,7 @@ function makeConnection(
       // starts with no file or shell tool (`claudeExecutionOptions`).
       if ((options.platform ?? process.platform) === "win32") {
         const windows = windowsProviderLaunch({
-          mode: mode ?? "code",
+          mode: mode ?? THREAD_ROUTE.checkout,
           executionPolicy: input.executionPolicy,
           fullAccessSandbox: input.fullAccessSandbox,
           strict: input.strict,
@@ -4429,13 +4431,13 @@ function makeConnection(
       if (observed.readiness === "unauthenticated") {
         throw failure(
           "unauthenticated",
-          "Claude is not signed in. Open Settings, then Providers, sign in to this account and try again.",
+          "Claude is not signed in. Open Settings › Providers & Models, sign in to this account and try again.",
         );
       }
       if (observed.readiness !== "ready") {
         throw failure(
           "unavailable",
-          "Octant could not check this Claude account. Open Settings, then Providers, check the account and try again.",
+          "Octant could not check this Claude account. Open Settings › Providers & Models, check the account and try again.",
         );
       }
       const selectedModel = observed.models.find((model) => model.id === input.modelId);
@@ -4613,7 +4615,7 @@ function makeConnection(
                     ? {}
                     : { listener: "loopback" as const }),
                   sessionId: String(input.sessionId),
-                  ...(workThreadId === undefined ? {} : { threadId: workThreadId }),
+                  ...(folderThreadId === undefined ? {} : { threadId: folderThreadId }),
                 }).pipe(Effect.provideService(Scope.Scope, scope)),
                 signal,
               );
@@ -4688,7 +4690,7 @@ function makeConnection(
             throw failure(
               "unauthenticated",
               confined
-                ? "Claude could not read this account's sign-in inside the Plan sandbox. Sign in with the account's command in Settings › Providers, then try again."
+                ? "Claude could not read this account's sign-in inside the Plan sandbox. Sign in with the account's command in Settings › Providers & Models, then try again."
                 : "Claude authentication is required.",
             );
           }
@@ -4818,7 +4820,7 @@ function makeConnection(
         // changes; asking changes nothing in this session. Plan holds
         // `ExitPlanMode` in its read-only list either way.
         const levelChanges =
-          input.levelChanges === true && input.singleUse !== true && mode !== "chat";
+          input.levelChanges === true && input.singleUse !== true && mode !== THREAD_ROUTE.text;
         const executionOptions: ClaudeExecutionOptions = offersArtifacts
           ? {
               ...baseExecutionOptions,
@@ -4850,7 +4852,7 @@ function makeConnection(
             projectRoot,
             isProjectConfinedPath: options.isProjectConfinedPath,
             strict,
-            readOnly: mode === "chat" || input.executionPolicy === "plan",
+            readOnly: mode === THREAD_ROUTE.text || input.executionPolicy === "plan",
           });
         // Claude Code has no command sandbox on Windows; an admitted turn
         // there runs on Claude's own permission modes alone.
@@ -4871,7 +4873,7 @@ function makeConnection(
                 executionPolicy: networkPolicy,
                 autoReview: input.autoApprove === true,
                 sessionId: String(input.sessionId),
-                ...(workThreadId === undefined ? {} : { threadId: workThreadId }),
+                ...(folderThreadId === undefined ? {} : { threadId: folderThreadId }),
                 // The sandbox points its commands at a bare port on the
                 // host's loopback and sends no proxy credentials.
                 authentication: "none",
@@ -5123,31 +5125,34 @@ function makeConnection(
             });
             return deny("Claude approval request was duplicated.");
           }
+          const fromOutside =
+            grant.outsideWorkingDirectory === true
+              ? // No path reaches a Work window, so there the folder goes by its name.
+                `Claude is working in ${mode === THREAD_ROUTE.folder ? basename(grant.workingDirectory) : grant.workingDirectory}, outside the Project's folders. Allowing once covers this call only.`
+              : undefined;
           const asked: ClaudePendingApprovalState = {
             ...mapped.request,
-            ...(grant.outsideWorkingDirectory === true &&
-            mapped.request.event.kind === "approval-request"
+            ...(fromOutside !== undefined && mapped.request.event.kind === "approval-request"
               ? {
                   event: {
                     ...mapped.request.event,
-                    description: `Claude is working in ${grant.workingDirectory}, outside the Project's folders. Allowing lets this session work there. ${mapped.request.event.description}`,
+                    description: `${fromOutside} ${mapped.request.event.description}`,
+                    sessionDescription: `${fromOutside} Allowing for the session, where the card offers it, lets Claude keep working there. ${mapped.request.event.description}`,
                   },
                 }
               : {}),
             ...(grant.unsandboxed === true
               ? {
                   unsandboxed: true as const,
-                  event:
-                    mapped.request.event.kind === "approval-request"
-                      ? {
+                  ...(input.strict === true && mapped.request.event.kind === "approval-request"
+                    ? {
+                        event: {
                           ...mapped.request.event,
-                          ...(input.strict === true ? { requiresUser: true } : {}),
-                          description:
-                            input.strict === true
-                              ? `This command leaves Strict's command sandbox and can access personal files and host services. Approval applies to this command only. ${mapped.request.event.description}`
-                              : mapped.request.event.description,
-                        }
-                      : mapped.request.event,
+                          requiresUser: true,
+                          description: `This command leaves Strict's command sandbox and can access personal files and host services. Approval applies to this command only. ${mapped.request.event.description}`,
+                        },
+                      }
+                    : {}),
                 }
               : {}),
             // Outside Strict, in Work and Code outside Plan, a kept approval
@@ -5156,7 +5161,7 @@ function makeConnection(
             // ask again for every new command. The asks Octant keeps per call
             // carry none.
             ...(!strict &&
-            (mode === "work" || mode === "code") &&
+            (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) &&
             executionPolicy !== "plan" &&
             request.sessionPermissions !== undefined &&
             grant.unsandboxed !== true &&
@@ -5261,7 +5266,7 @@ function makeConnection(
             outsideWorkingDirectory &&
             (strict ||
               sandboxedFullAccess ||
-              (mode !== "work" && mode !== "code") ||
+              (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout) ||
               claudeGateLevel(activeState, input.executionPolicy) === "plan")
           ) {
             return deny("Claude tool request is outside the Project.");
@@ -5829,7 +5834,7 @@ function makeConnection(
           serverPlacement === undefined || serverSources === undefined
             ? undefined
             : await readClaudeInstructionsOnServer(serverPlacement, {
-                project: mode !== "chat" && !serverSources.includes("project"),
+                project: mode !== THREAD_ROUTE.text && !serverSources.includes("project"),
                 account: !serverSources.includes("user"),
               });
         const instructions =
@@ -5855,7 +5860,7 @@ function makeConnection(
           serverPlacement === undefined &&
           options.authentication === "subscription" &&
           !strict &&
-          (mode === "work" || mode === "code") &&
+          (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) &&
           input.executionPolicy !== "plan" &&
           input.singleUse !== true &&
           nativeSetup?.toolServers === true &&
@@ -6008,7 +6013,7 @@ function makeConnection(
         // A Work or Code session opens in its Project, so its list holds the
         // Project's own commands and skills that the probe's folder lacks.
         const announced = query.initialization.commands;
-        if (mode !== "chat" && announced !== undefined && announced.length > 0) {
+        if (mode !== THREAD_ROUTE.text && announced !== undefined && announced.length > 0) {
           options.runtimeRegistry.setObservedCommands(options.instanceId, announced);
         }
         state.activeSession = options.runtimeLifecycle?.beginActiveSession(options.instanceId);
@@ -6344,7 +6349,7 @@ function makeConnection(
         }
         const observed = options.runtimeRegistry.observedState(options.instanceId);
         const model = observed?.models.find((candidate) => candidate.id === state.modelId);
-        const rejected = validateChatTurnInput(
+        const rejected = validateFolderlessTurnInput(
           input,
           observed?.capabilities ?? unavailableCapabilities,
           model,

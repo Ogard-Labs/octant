@@ -5,6 +5,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe("kept workspace presentation", () => {
+  it("upgrades saved folder transcript positions in place and prefers the current position", () => {
+    const key = "octant.workspace.views.v1:host:window";
+    const view = { kind: "transcript", offset: 24, following: false, firstKey: "a", width: 400 };
+    localStorage.setItem(
+      key,
+      JSON.stringify([
+        { key: "project:transcript:work:a", value: view },
+        { key: "project:transcript:thread.folder:b", value: { ...view, offset: 48 } },
+        { key: "project:transcript:work:b", value: view },
+      ]),
+    );
+    const store = createWorkspaceViewStore("host:window");
+    expect(store.read("project:transcript:thread.folder:a")).toEqual(view);
+    expect(store.read("project:transcript:thread.folder:b")).toEqual({ ...view, offset: 48 });
+    store.flush();
+    expect(localStorage.getItem(key)).not.toContain("transcript:work:");
+  });
+
   it("restores only bounded references for the same endpoint, window and exact content version", () => {
     vi.useFakeTimers();
     const first = createWorkspaceViewStore("host-a:window-a");

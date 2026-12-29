@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
@@ -5,17 +7,14 @@ import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import type { PreparationTarget } from "../projects/WorktreePreparationDialog";
 import { HostPullRequestReviewModule } from "../dockModules/HostPullRequestReviewModule";
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
-import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
 import {
-  decodeChatThreadId,
-  decodeChatTurnId,
+  decodeFolderlessTurnId,
   decodeCodeOperationId,
-  decodeWorkThreadId,
-  decodeWorkTurnId,
+  decodeFolderTurnId,
 } from "@octant/contracts";
 import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
 import { ThreadFindContext, type ThreadFindHost } from "../transcript/threadFind";
@@ -29,21 +28,24 @@ import {
   CoordinatorWorkersToggle,
   WorkerOfStrip,
   type CoordinatorModelRoutingSource,
-} from "../code/CoordinatorWorkersPanel";
+} from "../checkout/CoordinatorWorkersPanel";
 import {
   modelRolePickerGroups,
   modelRoleProviderOptions,
   nativeHarnessReadinessById,
 } from "../harness/modelRoleOptions";
 import { threadRowActivity } from "../shell/navigationModel";
-import { memo, useMemo, type ReactNode, type RefObject } from "react";
+import { memo, useMemo, useRef, type ReactNode } from "react";
 import type { useAgentProfiles } from "../agentProfile/useAgentProfiles";
 import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
-import type { ChatController, createChatReadCursorStore } from "../chat/useChatController";
-import type { CodeThreadControllerRegistry } from "../code/codeThreadControllers";
-import type { CoordinatorWorkerRequestSource } from "../code/CoordinatorWorkerRequests";
-import type { CodeThreadProviderChoice } from "../code/codeThreadCreate";
-import type { CodeController } from "../code/useCodeController";
+import type {
+  FolderlessThreadController,
+  createFolderlessThreadReadCursorStore,
+} from "../folderless/useFolderlessThreadController";
+import type { CheckoutThreadControllerRegistry } from "../checkout/checkoutThreadControllers";
+import type { CoordinatorWorkerRequestSource } from "../checkout/CoordinatorWorkerRequests";
+import type { CheckoutProviderChoice } from "../checkout/checkoutThreadCreate";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
 import { ComposerContextMeterShortcut } from "../context/composerContextMeterReading";
 import {
   ComposerContextMeterProvider,
@@ -72,8 +74,8 @@ import { ThreadStatsDetailDialog, ThreadStatsProvider } from "../threadStats/thr
 import type { useThreadTurnMetrics } from "../threadStats/useThreadTurnMetrics";
 import { OutputLimitContinueProvider } from "../transcript/outputLimitNote";
 import { ToolStepSettingsContext } from "../transcript/toolStepSettings";
-import type { useWorkPromotionController } from "../work/useWorkPromotionController";
-import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import type { useWorkPromotionController } from "../folder/useWorkPromotionController";
+import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import type { useZenController } from "../zen/useZenController";
 import type { createLaunchedShellClients } from "./createLaunchedShellClients";
 import type { ShellActions } from "./shellActions";
@@ -90,7 +92,7 @@ import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/Octant
 import { FolderPlus, Monitor } from "../ui/icons";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
-import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
+import { checkoutThreadCoordinatorActions } from "./checkoutThreadCoordinatorActions";
 import { threadRestRowActions, type ThreadRestShellActions } from "./threadRestRowActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import type { ShellNavigationModel } from "./shellNavigationModel";
@@ -103,16 +105,14 @@ export interface ThreadPaneContainerProps {
     Pick<
       ShellActions,
       | "restoreArchivedThread"
-      | "selectChatThread"
-      | "selectWorkThread"
-      | "selectCodeThread"
-      | "pinCodeThread"
-      | "setCodeThreadCoordinator"
-      | "editCodeThreadCoordinatorBounds"
-      | "setCodeThreadCoordinatorWake"
-      | "setCodeThreadMessageWake"
-      | "setCodeThreadRestartContinuation"
-      | "setCodeThreadAutoSettle"
+      | "selectThread"
+      | "pinCheckoutThread"
+      | "setCheckoutThreadCoordinator"
+      | "editCheckoutThreadCoordinatorBounds"
+      | "setCheckoutThreadCoordinatorWake"
+      | "setCheckoutThreadMessageWake"
+      | "setCheckoutThreadRestartContinuation"
+      | "setCheckoutThreadAutoSettle"
       | "setWindowNotice"
       | "addDockTab"
       | "activateContentTab"
@@ -123,15 +123,15 @@ export interface ThreadPaneContainerProps {
       | "arrangeSideBySide"
       | "closePane"
       | "closeWorkspaceReaders"
-      | "createChat"
+      | "createFolderlessThread"
       | "commitSplitResize"
       | "createProject"
       | "dismissCrossContextOffer"
       | "ensureDefaultProject"
       | "focusPane"
-      | "handleCreateChatProjectThread"
-      | "handleCreateWorkThread"
-      | "handleDraftCreateCodeThread"
+      | "handleCreateMemoryProjectThread"
+      | "handleCreateFolderThread"
+      | "handleDraftCreateCheckoutThread"
       | "handleDraftCreateThread"
       | "handleSelectCreateHost"
       | "noteCanvasReferences"
@@ -139,9 +139,8 @@ export interface ThreadPaneContainerProps {
       | "onComputerUseSessionChange"
       | "openCanvasInSidebar"
       | "openCanvas"
-      | "openChatThread"
+      | "openThread"
       | "openCodeSurface"
-      | "openCodeThread"
       | "openCreatedFollowUp"
       | "openCrossContextInNewWindow"
       | "openDraftThread"
@@ -155,7 +154,6 @@ export interface ThreadPaneContainerProps {
       | "openSurface"
       | "openThreadBrowser"
       | "openThreadBrowserPage"
-      | "openWorkThread"
       | "previewSplitResize"
       | "addProjectExtraFolder"
       | "removeProjectExtraFolder"
@@ -173,9 +171,9 @@ export interface ThreadPaneContainerProps {
       | "resetNewTaskDraft"
       | "selectProjectPullRequestIdentity"
       | "openLinkedProjectPullRequestThread"
-      | "openProjectPullRequestChat"
+      | "openProjectPullRequestThread"
       | "sendPullRequestLineNotes"
-      | "setCodeNewThreadWorkspace"
+      | "setNewThreadWorkspace"
       | "setCodePullRequestsOpen"
       | "setDraftError"
       | "setDraftModelId"
@@ -212,13 +210,13 @@ export interface ThreadPaneContainerProps {
       | "setCodeIssueUpdates"
       | "setProjectWorkDeveloperTools"
       | "setUsageOpen"
-      | "setWorkComposerSelection"
+      | "setFolderComposerSelection"
       | "spendRevealTurn"
       | "splitPane"
       | "touchMemoryRevision"
-      | "viewAllChatProjectThreads"
+      | "viewAllMemoryProjectThreads"
     >;
-  readonly activeCodeThreadUsageFallback: Parameters<
+  readonly activeCheckoutThreadUsageFallback: Parameters<
     typeof ComposerContextMeterProvider
   >[0]["fallback"];
   readonly activeThreadUsageReporting?: Parameters<
@@ -227,7 +225,7 @@ export interface ThreadPaneContainerProps {
   /** The account the active thread runs on, whose plan its context popover shows. */
   readonly activeThreadProviderInstanceId?: string;
   readonly activeProject: ProjectController["activeProject"];
-  readonly activeMode: OctantMode;
+  readonly activeMode: ThreadRoute;
   readonly agentProfiles: ReturnType<typeof useAgentProfiles>;
   readonly allProjects: ProjectController["allProjects"];
   readonly availabilityByProject: ProjectController["availabilityByProject"];
@@ -237,16 +235,18 @@ export interface ThreadPaneContainerProps {
   readonly threadBrowserPages: NonNullable<WorkspaceViewProps["threadBrowserPages"]>;
   readonly canOpenCrossContextInNewWindow: boolean;
   readonly canvasRevisionsById?: WorkspaceViewProps["canvasRevisionsById"];
-  readonly chatController: ChatController;
-  readonly chatProviderGroups: ReturnType<typeof buildModelPickerGroups>;
-  readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
+  readonly folderlessThreadController: FolderlessThreadController;
+  readonly folderlessProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly folderlessThreadReadCursorStore: ReturnType<
+    typeof createFolderlessThreadReadCursorStore
+  >;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
   /** Work's Strict default in Settings. */
-  readonly workDefaultStrict?: boolean;
-  readonly codeController: CodeController;
-  readonly codeProviderChoices: ReadonlyArray<CodeThreadProviderChoice>;
-  readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
-  readonly codeThreadControllers: CodeThreadControllerRegistry;
+  readonly folderDefaultStrict?: boolean;
+  readonly checkoutThreadController: CheckoutThreadController;
+  readonly codeProviderChoices: ReadonlyArray<CheckoutProviderChoice>;
+  readonly checkoutProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly checkoutThreadControllers: CheckoutThreadControllerRegistry;
   readonly composerCompaction: ComposerCompaction;
   readonly contentTabs: ShellController["contentTabs"];
   readonly contextController: ReturnType<typeof useContextController>;
@@ -261,8 +261,12 @@ export interface ThreadPaneContainerProps {
   readonly draftCreating: boolean;
   readonly draftError?: string;
   readonly draftPendingMessage?: string;
-  readonly draftProjectBinding: RefObject<Promise<void> | undefined>;
-  readonly draftProjectSelection: Partial<Readonly<Record<OctantMode, ProjectId>>>;
+  readonly bindDraftProject: (
+    mode: ThreadRoute,
+    bind: () => Promise<boolean>,
+    onAccepted: () => void,
+  ) => Promise<void>;
+  readonly draftProjectSelection: Partial<Readonly<Record<ThreadRoute, ProjectId>>>;
   readonly draftProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly draftResetRevisions: Readonly<Record<string, number>>;
   readonly pendingSavedDraft?: WorkspaceViewProps["pendingSavedDraft"];
@@ -274,15 +278,15 @@ export interface ThreadPaneContainerProps {
   /** A page, Settings or Zen covers the panes: nobody is looking at their threads. */
   readonly threadsCovered: boolean;
   readonly hostBridge?: OctantHostBridge;
-  /** Opens worktree setup for one Code thread's checkout. */
+  /** Opens worktree setup for one checkout thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
   readonly hosts: NonNullable<WorkspaceViewProps["hosts"]>;
   readonly imageGenerationProfiles?: ReturnType<typeof listEligibleImageProfiles>;
   readonly isNarrow: boolean;
   readonly lastSelectedHealthyHostId?: HostId;
   readonly linearClient: NonNullable<WorkspaceViewProps["linearClient"]>;
-  readonly codeNavigationRevision: number;
-  readonly workNavigationRevision: number;
+  readonly checkoutThreadNavigationRevision: number;
+  readonly folderThreadNavigationRevision: number;
   readonly activeModeNavigationRevision: number;
   readonly pendingRequestSettingsKey: string;
   readonly pendingRequestWorkspaceKey: string;
@@ -291,7 +295,7 @@ export interface ThreadPaneContainerProps {
   readonly pendingDraftBranch?: string;
   /** Set by "New task on another branch…": that Project's draft opens with its branch choice shown. */
   readonly draftStartFrom?: { readonly projectId: string } | undefined;
-  /** The Project the open Code draft's thread will coordinate in. */
+  /** The Project the open checkout draft's thread will coordinate in. */
   readonly pendingDraftCoordinator?: ProjectId;
   /** The workers' level and bounds the person chose in that draft. */
   readonly pendingDraftCoordinatorChoices: import("../shell/CoordinatorOption").CoordinatorDraftChoices;
@@ -315,10 +319,10 @@ export interface ThreadPaneContainerProps {
   readonly threadStatsSummary: ReturnType<typeof useThreadTurnMetrics>;
   readonly welcomeGround?: boolean;
   readonly windowCapability: string;
-  readonly workCreateThreadAvailable: boolean;
-  readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
+  readonly canCreateFolderThread: boolean;
+  readonly folderThreadNavigation: ReturnType<typeof useFolderThreadNavigation>;
   readonly workPromotionController: ReturnType<typeof useWorkPromotionController>;
-  readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly folderProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly workspace: NonNullable<ShellController["workspace"]>;
   readonly workspaceVersion: ShellController["workspaceVersion"];
   readonly workspaceDrag: ReturnType<typeof useWorkspaceSurfaceDrag>;
@@ -341,7 +345,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   const firstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const {
     actions,
-    activeCodeThreadUsageFallback,
+    activeCheckoutThreadUsageFallback,
     activeMode,
     activeProject,
     activeThreadProviderInstanceId,
@@ -352,14 +356,14 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     browserToolThreadId,
     canOpenCrossContextInNewWindow,
     canvasRevisionsById,
-    chatController,
-    chatProviderGroups,
-    chatReadCursorStore,
-    workDefaultStrict,
-    codeController,
+    folderlessThreadController,
+    folderlessProviderGroups,
+    folderlessThreadReadCursorStore,
+    folderDefaultStrict,
+    checkoutThreadController,
     codeProviderChoices,
-    codeProviderGroups,
-    codeThreadControllers,
+    checkoutProviderGroups,
+    checkoutThreadControllers,
     composerCompaction,
     contentTabs,
     contextController,
@@ -373,7 +377,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     draftCreating,
     draftError,
     draftPendingMessage,
-    draftProjectBinding,
+    bindDraftProject,
     draftProjectSelection,
     draftProviderGroups,
     draftResetRevisions,
@@ -387,8 +391,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     isNarrow,
     lastSelectedHealthyHostId,
     linearClient,
-    codeNavigationRevision,
-    workNavigationRevision,
+    checkoutThreadNavigationRevision,
+    folderThreadNavigationRevision,
     activeModeNavigationRevision,
     pendingRequestSettingsKey,
     pendingRequestWorkspaceKey,
@@ -414,10 +418,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     threadStatsSummary,
     welcomeGround,
     windowCapability,
-    workCreateThreadAvailable,
-    workNavigation,
+    canCreateFolderThread,
+    folderThreadNavigation,
     workPromotionController,
-    workProviderGroups,
+    folderProviderGroups,
     workspace,
     workspaceDrag,
     workspaceVersion,
@@ -433,14 +437,14 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     closePane,
     closeWorkspaceReaders,
     commitSplitResize,
-    createChat,
+    createFolderlessThread,
     createProject,
     dismissCrossContextOffer,
     ensureDefaultProject,
     focusPane,
-    handleCreateChatProjectThread,
-    handleCreateWorkThread,
-    handleDraftCreateCodeThread,
+    handleCreateMemoryProjectThread,
+    handleCreateFolderThread,
+    handleDraftCreateCheckoutThread,
     handleDraftCreateThread,
     handleSelectCreateHost,
     noteCanvasReferences,
@@ -448,9 +452,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     onComputerUseSessionChange,
     openCanvas,
     openCanvasInSidebar,
-    openChatThread,
+    openThread,
     openCodeSurface,
-    openCodeThread,
     openCreatedFollowUp,
     openCrossContextInNewWindow,
     openDraftInProject,
@@ -467,7 +470,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     openSurface,
     openThreadBrowser,
     openThreadBrowserPage,
-    openWorkThread,
     previewSplitResize,
     refuseUnlessCreatableDestination,
     addProjectExtraFolder,
@@ -478,9 +480,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     revealBrowserActivity,
     selectProjectPullRequestIdentity,
     openLinkedProjectPullRequestThread,
-    openProjectPullRequestChat,
+    openProjectPullRequestThread,
     sendPullRequestLineNotes,
-    setCodeNewThreadWorkspace,
+    setNewThreadWorkspace,
     setCodePullRequestsOpen,
     setDraftError,
     setDraftModelId,
@@ -517,16 +519,20 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     setCodeIssueUpdates,
     setProjectWorkDeveloperTools,
     setUsageOpen,
-    setWorkComposerSelection,
+    setFolderComposerSelection,
     spendRevealTurn,
     splitPane,
     touchMemoryRevision,
-    viewAllChatProjectThreads,
+    viewAllMemoryProjectThreads,
   } = actions;
-  // A Code thread pane's header menu carries the thread's coordinator items,
+  const pendingDraftCoordinatorRef = useRef(pendingDraftCoordinator);
+  pendingDraftCoordinatorRef.current = pendingDraftCoordinator;
+  const allProjectsRef = useRef(allProjects);
+  allProjectsRef.current = allProjects;
+  // A checkout thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
-  const coordinatorActions = codeThreadCoordinatorActions(actions);
+  const coordinatorActions = checkoutThreadCoordinatorActions(actions);
   const openModelRouting = () =>
     void openSettings({ section: "orchestration", setting: "model-roles" });
   // Environment opens on the move itself, not only on the panel that holds it.
@@ -545,8 +551,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   ): CoordinatorModelRoutingSource => ({
     choices:
       keepsNone === undefined
-        ? codeController.bootstrap?.threads.find((thread) => String(thread.id) === threadId)
-            ?.coordinatorChoices
+        ? checkoutThreadController.bootstrap?.threads.find(
+            (thread) => String(thread.id) === threadId,
+          )?.coordinatorChoices
         : undefined,
     client: props.clients.nativeHarnessClient,
     groups: modelRolePickerGroups(providerController),
@@ -554,22 +561,18 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     ...(keepsNone === undefined ? {} : { keepsNone }),
     onEditInSettings: openModelRouting,
     onSave: (choices) =>
-      codeController.setThreadCoordinatorChoices(decodeCodeThreadId(threadId), choices),
+      checkoutThreadController.setThreadCoordinatorChoices(decodeThreadId(threadId), choices),
     projectId: projectId ?? "",
     projectReviewFlowsOff:
       projectId !== undefined &&
-      codeController.bootstrap?.settings.reviewFlowsByProject?.[projectId as ProjectId] === "off",
+      checkoutThreadController.bootstrap?.settings.reviewFlowsByProject?.[
+        projectId as ProjectId
+      ] === "off",
     readiness: nativeHarnessReadinessById(modelRoleProviderOptions(providerController)),
   });
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
-    if (
-      surface.kind !== "work-thread" &&
-      surface.kind !== "code-overview" &&
-      surface.kind !== "chat-thread"
-    )
-      return undefined;
-    const mode =
-      surface.kind === "code-overview" ? "code" : surface.kind === "work-thread" ? "work" : "chat";
+    if (surface.kind !== "thread") return undefined;
+    const { mode } = surface;
     const move =
       active && props.hostBridge && workspace.contextByMode[mode].host === "local" ? (
         <OctantContextMenuGroup>
@@ -582,19 +585,19 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           </OctantContextMenuItem>
         </OctantContextMenuGroup>
       ) : undefined;
-    if (surface.kind === "work-thread") {
-      const workThread = workNavigation.bootstrap?.threads.find(
+    if (mode === THREAD_ROUTE.folder) {
+      const folderThread = folderThreadNavigation.bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(surface.threadId),
       );
       const scratchProject =
-        workThread === undefined
+        folderThread === undefined
           ? undefined
           : allProjects.find(
               (candidate) =>
-                String(candidate.id) === String(workThread.projectId) &&
+                String(candidate.id) === String(folderThread.projectId) &&
                 isScratchProject(candidate),
             );
-      if (scratchProject === undefined || workThread === undefined) return move;
+      if (scratchProject === undefined || folderThread === undefined) return move;
       return (
         <OctantContextMenuGroup>
           <OctantContextMenuItem
@@ -603,7 +606,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
             onClick={() =>
               actions.requestPromoteScratchProject({
                 projectId: scratchProject.id,
-                threadTitle: workThread.title,
+                threadTitle: folderThread.title,
               })
             }
           >
@@ -612,8 +615,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         </OctantContextMenuGroup>
       );
     }
-    if (surface.kind === "chat-thread") return move;
-    const row = navigation.codeProjectThreads.find(
+    if (mode === THREAD_ROUTE.text) return move;
+    const row = navigation.checkoutProjectThreads.find(
       (thread) => String(thread.threadId) === String(surface.threadId),
     );
     return row === undefined || !threadCoordinatorMenuOffers(row, coordinatorActions) ? (
@@ -626,10 +629,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     );
   };
   // A coordinator's pane header offers its Workers panel; a worker's names its
-  // coordinator and the way back. Code reads Code threads; Work reads Work threads.
+  // coordinator and the way back. Each lookup uses the pane’s binding.
   const threadHeader = (surface: WorkspaceTab): ReactNode => {
-    if (surface.kind === "work-thread") {
-      const rows = navigation.workPaneThreads;
+    if (surface.kind === "thread" && surface.mode === THREAD_ROUTE.folder) {
+      const rows = navigation.folderPaneThreads;
       const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
       if (row === undefined) return undefined;
       if (row.coordinator === true) {
@@ -654,7 +657,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       if (
         row.coordinatorThreadId !== undefined &&
         workProject !== undefined &&
-        workNavigation.bootstrap?.projectConversationIds?.some(
+        folderThreadNavigation.bootstrap?.projectConversationIds?.some(
           (id) => String(id) === row.coordinatorThreadId,
         )
       ) {
@@ -671,27 +674,26 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         <WorkerOfStrip
           coordinatorTitle={coordinator.title}
           onBack={() =>
-            void openWorkThread(
-              decodeWorkThreadId(coordinator.threadId),
-              coordinator.title,
-              undefined,
-              coordinator.projectId as ProjectId | undefined,
-            )
+            void openThread(THREAD_ROUTE.folder, {
+              id: decodeThreadId(coordinator.threadId),
+              title: coordinator.title,
+              projectId: coordinator.projectId as ProjectId | undefined,
+            })
           }
         />
       );
     }
-    if (surface.kind !== "code-overview") return undefined;
-    const rows = navigation.codeProjectThreads;
+    if (surface.kind !== "thread" || surface.mode !== THREAD_ROUTE.checkout) return undefined;
+    const rows = navigation.checkoutProjectThreads;
     const row = rows.find((thread) => String(thread.threadId) === String(surface.threadId));
     if (row === undefined) {
       // The Project conversation coordinates without a row in the thread
       // lists. Its menu holds Limits and Done when, and Model routing, which
       // shows the Project's choices it runs on.
-      const conversation = codeController.bootstrap?.projectConversationIds?.some(
+      const conversation = checkoutThreadController.bootstrap?.projectConversationIds?.some(
         (id) => String(id) === String(surface.threadId),
       )
-        ? codeController.bootstrap.threads.find(
+        ? checkoutThreadController.bootstrap.threads.find(
             (candidate) => String(candidate.id) === String(surface.threadId),
           )
         : undefined;
@@ -735,7 +737,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     }
     if (row.coordinator === true) {
       const workers = rows.filter((thread) => thread.coordinatorThreadId === row.threadId);
-      const thread = codeController.bootstrap?.threads.find(
+      const thread = checkoutThreadController.bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(row.threadId),
       );
       return (
@@ -775,7 +777,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     if (
       row.coordinatorThreadId !== undefined &&
       project !== undefined &&
-      codeController.bootstrap?.projectConversationIds?.some(
+      checkoutThreadController.bootstrap?.projectConversationIds?.some(
         (id) => String(id) === row.coordinatorThreadId,
       )
     ) {
@@ -791,19 +793,18 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     return (
       <WorkerOfStrip
         {...(project !== undefined &&
-        codeController.navigation.some(
+        checkoutThreadController.navigation.some(
           (thread) => thread.projectId === project.id && thread.projectConversation === true,
         )
           ? { onOpenProject: () => void actions.openSelectedProject(project, "conversation") }
           : {})}
         coordinatorTitle={coordinator.title}
         onBack={() =>
-          void openCodeThread(
-            coordinator.threadId as CodeThreadId,
-            coordinator.title,
-            undefined,
-            coordinator.projectId as ProjectId | undefined,
-          )
+          void openThread(THREAD_ROUTE.checkout, {
+            id: decodeThreadId(coordinator.threadId),
+            title: coordinator.title,
+            projectId: coordinator.projectId as ProjectId | undefined,
+          })
         }
       />
     );
@@ -814,7 +815,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     automationClient,
     browserAutomationClient,
     canvasClient,
-    chatClient,
+    folderlessThreadClient,
     computerUseClient,
     contextClient,
     desktopPaneClient,
@@ -840,35 +841,40 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     workOverviewClient,
     workRequestClient,
     workResearchClient,
-    workThreadClient,
-    workTurnClient,
+    folderThreadClient,
+    folderTurnClient,
   } = props.clients;
   const { liveThreadTitles, needsPersonByThreadId, providerByThreadId, runningThreadIds } =
     navigation;
   // A coordinator's composer reads the same pending-request list as Needs you
   // and answers through the same clients; a remote window has no reader.
-  const { codeClient, pendingRequestClient } = props.clients;
+  const { checkoutThreadClient, pendingRequestClient } = props.clients;
   const workerRequestSource = useMemo<CoordinatorWorkerRequestSource | undefined>(
     () =>
       pendingRequestClient === undefined
         ? undefined
         : {
             pendingRequestClient,
-            answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
-            feedRevision: codeNavigationRevision,
-            modes: ["code"],
+            answerClients: {
+              folderlessThreadClient,
+              checkoutThreadClient,
+              workRequestClient,
+              folderTurnClient,
+            },
+            feedRevision: checkoutThreadNavigationRevision,
+            modes: [THREAD_ROUTE.checkout],
             settings: pendingRequestSettingsKey,
             workspace: pendingRequestWorkspaceKey,
           },
     [
-      chatClient,
-      codeClient,
-      codeNavigationRevision,
+      folderlessThreadClient,
+      checkoutThreadClient,
+      checkoutThreadNavigationRevision,
       pendingRequestClient,
       pendingRequestSettingsKey,
       pendingRequestWorkspaceKey,
       workRequestClient,
-      workTurnClient,
+      folderTurnClient,
     ],
   );
   // A draft only: the quote lands in a clean composer in the same Project and
@@ -879,8 +885,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     const targetProjectId = isScratchProject(project) ? undefined : request.projectId;
     void afterDraftKept(resetNewTaskDraft(request.mode), () => {
       closeWorkspaceReaders();
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
+      setDraftError(undefined, request.mode);
+      setDraftPendingMessage(undefined, request.mode);
       setPendingDraftPrompt(request.prompt);
       setDraftProjectSelection((current) => {
         if (targetProjectId === undefined) {
@@ -917,7 +923,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
               >
                 <OutputLimitContinueProvider
                   mode={
-                    activeMode === "chat" || activeMode === "work" || activeMode === "code"
+                    activeMode === THREAD_ROUTE.text ||
+                    activeMode === THREAD_ROUTE.folder ||
+                    activeMode === THREAD_ROUTE.checkout
                       ? activeMode
                       : undefined
                   }
@@ -935,9 +943,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       void contextController.setPinned(entryId, pinned)
                     }
                     status={contextController.status}
-                    {...(activeMode !== "code" || activeCodeThreadUsageFallback === undefined
+                    {...(activeMode !== THREAD_ROUTE.checkout ||
+                    activeCheckoutThreadUsageFallback === undefined
                       ? {}
-                      : { fallback: activeCodeThreadUsageFallback })}
+                      : { fallback: activeCheckoutThreadUsageFallback })}
                     {...(activeThreadProviderInstanceId === undefined ||
                     // Another computer's account is not one this window reads.
                     workspace.contextByMode[activeMode].host !== "local"
@@ -959,7 +968,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                     <ThreadStatsDetailDialog />
                     <WorkspaceView
                       threadHeader={threadHeader}
-                      {...(workDefaultStrict === true ? { workDefaultStrict: true } : {})}
+                      {...(folderDefaultStrict === true ? { folderDefaultStrict: true } : {})}
                       octantInstructionsClient={props.clients.octantInstructionsClient}
                       threadMenuItems={threadMenuItems}
                       sandboxRestrictionsClient={props.clients.sandboxRestrictionsClient}
@@ -983,17 +992,21 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         // persisted workspace does not name. Re-opening the draft
                         // with the Project records it on the surface the server
                         // reads.
-                        const binding = openDraftThread(mode, projectId).then((accepted) => {
-                          if (accepted) {
-                            if (mode === "code") {
+                        void bindDraftProject(
+                          mode,
+                          () => openDraftThread(mode, projectId),
+                          () => {
+                            if (mode === THREAD_ROUTE.checkout) {
                               // A branch handed in by Start a fix names a
                               // branch of the Project it came from.
                               setPendingDraftBranch(undefined);
                               // A coordinator is a choice about the thread, so
                               // it follows the draft; a server's Project
                               // cannot hold one.
-                              if (pendingDraftCoordinator !== undefined) {
-                                if (allProjects.some((project) => project.id === projectId))
+                              if (pendingDraftCoordinatorRef.current !== undefined) {
+                                if (
+                                  allProjectsRef.current.some((project) => project.id === projectId)
+                                )
                                   coordinateDraft(projectId);
                                 else cancelCoordinatorDraft();
                               }
@@ -1002,31 +1015,30 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                               ...current,
                               [mode]: projectId,
                             }));
-                          }
-                        });
-                        draftProjectBinding.current = binding;
-                        void binding.catch(() => undefined);
+                          },
+                        );
                       }}
                       onDraftSelectUnfiled={(mode) => {
                         // No Project from the question works in every mode that
                         // offers it, as it does in New thread's own list: the
                         // draft keeps its words and names no Project. Only a
-                        // Chat draft leaves the window's Project as well.
-                        const binding = openDraftThread(
+                        // Folderless draft leaves the window's Project as well.
+                        void bindDraftProject(
                           mode,
-                          undefined,
-                          mode === "chat" ? { unfiled: true } : undefined,
-                        ).then((accepted) => {
-                          if (accepted) {
-                            if (mode === "code") {
+                          () =>
+                            openDraftThread(
+                              mode,
+                              undefined,
+                              mode === THREAD_ROUTE.text ? { unfiled: true } : undefined,
+                            ),
+                          () => {
+                            if (mode === THREAD_ROUTE.checkout) {
                               setPendingDraftBranch(undefined);
                               cancelCoordinatorDraft();
                             }
                             setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
-                          }
-                        });
-                        draftProjectBinding.current = binding;
-                        void binding.catch(() => undefined);
+                          },
+                        );
                       }}
                       onOpenCodeWorkerBeside={actions.openCodeWorkerBeside}
                       onOpenProjectDestination={actions.openSelectedProject}
@@ -1046,9 +1058,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onReviewSubagentChanges={reviewSubagentChanges}
                       {...(workerRequestSource === undefined ? {} : { workerRequestSource })}
                       onOpenAgents={openSubagent}
-                      chatClient={chatClient}
-                      chatController={chatController}
-                      chatReadCursorStore={chatReadCursorStore}
+                      folderlessThreadClient={folderlessThreadClient}
+                      folderlessThreadController={folderlessThreadController}
+                      folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
                       {...(revealTurn === undefined ? {} : { revealTurn })}
                       onTurnRevealed={spendRevealTurn}
                       {...(zen.enabled
@@ -1060,14 +1072,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                             ) => void zen.pinCanvas(request),
                             onDockResearch: (request: {
                               readonly threadId: string;
-                              readonly mode: "work" | "code";
+                              readonly mode: FolderBoundRoute;
                             }) =>
                               void zen.dockResearch({
                                 thread: {
-                                  threadId:
-                                    request.mode === "code"
-                                      ? decodeCodeThreadId(request.threadId)
-                                      : decodeWorkThreadId(request.threadId),
+                                  threadId: decodeThreadId(request.threadId),
                                   mode: request.mode,
                                 },
                               }),
@@ -1076,8 +1085,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onStartPlanTask={(request) => {
                         void afterDraftKept(resetNewTaskDraft(request.mode), () => {
                           closeWorkspaceReaders();
-                          setDraftError(undefined);
-                          setDraftPendingMessage(undefined);
+                          setDraftError(undefined, request.mode);
+                          setDraftPendingMessage(undefined, request.mode);
                           setPendingDraftPrompt(request.prompt);
                           setDraftProjectSelection((current) => ({
                             ...current,
@@ -1091,8 +1100,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         : { draftPendingPrompt: pendingDraftPrompt })}
                       onDraftPendingPromptConsumed={() => setPendingDraftPrompt(undefined)}
                       {...(draftTodoSource === undefined ? {} : { draftTodoSource })}
-                      codeController={codeController}
-                      codeControllers={codeThreadControllers}
+                      checkoutThreadController={checkoutThreadController}
+                      checkoutThreadControllers={checkoutThreadControllers}
                       extensionClient={extensionClient}
                       automationClient={automationClient}
                       onOpenRoutine={openRoutine}
@@ -1141,45 +1150,45 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       }
                       onClosePane={closePane}
                       onCommitResize={commitSplitResize}
-                      onCreateChat={createChat}
-                      onCreateChatProjectThread={handleCreateChatProjectThread}
-                      onOpenChatThread={(threadId, title, projectId) => {
+                      onCreateFolderlessThread={createFolderlessThread}
+                      onCreateMemoryProjectThread={handleCreateMemoryProjectThread}
+                      onOpenFolderlessThread={(threadId, title, projectId) => {
                         // A thread this window's sidebar controller has never seen
                         // (a branch minted from a tab's own controller) must reach
                         // navigation the same way a draft-created thread does:
                         // through an authoritative bootstrap reload.
                         if (
-                          !chatController.navigation.some(
+                          !folderlessThreadController.navigation.some(
                             (item) => item.threadId === String(threadId),
                           )
                         ) {
-                          void chatController.refreshNavigation();
+                          void folderlessThreadController.refreshNavigation();
                         }
-                        void openChatThread(threadId, title, projectId);
+                        void openThread(THREAD_ROUTE.text, { id: threadId, title, projectId });
                       }}
-                      onViewAllChatProjectThreads={viewAllChatProjectThreads}
+                      onViewAllMemoryProjectThreads={viewAllMemoryProjectThreads}
                       onOpenSideChat={(sidecar) => void openSideChat(sidecar)}
-                      {...(activeMode === "chat" && draftCreating
-                        ? { chatWelcomeCreating: true }
+                      {...(activeMode === THREAD_ROUTE.text && draftCreating
+                        ? { folderlessWelcomeCreating: true }
                         : {})}
-                      {...(activeMode === "chat" && draftError !== undefined
-                        ? { chatWelcomeError: draftError }
+                      {...(activeMode === THREAD_ROUTE.text && draftError !== undefined
+                        ? { folderlessWelcomeError: draftError }
                         : {})}
-                      workCreateThreadAvailable={workCreateThreadAvailable}
+                      canCreateFolderThread={canCreateFolderThread}
                       workMutationClient={workMutationClient}
-                      workThreadClient={workThreadClient}
-                      workThreads={workNavigation.bootstrap?.threads ?? []}
-                      {...(workNavigation.bootstrap?.projectConversationIds === undefined
+                      folderThreadClient={folderThreadClient}
+                      folderThreads={folderThreadNavigation.bootstrap?.threads ?? []}
+                      {...(folderThreadNavigation.bootstrap?.projectConversationIds === undefined
                         ? {}
                         : {
-                            workProjectConversationIds:
-                              workNavigation.bootstrap.projectConversationIds,
+                            folderProjectConversationIds:
+                              folderThreadNavigation.bootstrap.projectConversationIds,
                           })}
-                      workNavigationRows={navigation.workPaneThreads}
-                      onRefreshWorkThreads={() => void workNavigation.refresh()}
-                      onWorkThreadUpdated={workNavigation.applyThread}
-                      workTurnClient={workTurnClient}
-                      workChangeRevision={workNavigationRevision}
+                      folderThreadNavigationRows={navigation.folderPaneThreads}
+                      onRefreshFolderThreads={() => void folderThreadNavigation.refresh()}
+                      onFolderThreadUpdated={folderThreadNavigation.applyThread}
+                      folderTurnClient={folderTurnClient}
+                      workChangeRevision={folderThreadNavigationRevision}
                       sideTaskNavigationRevision={activeModeNavigationRevision}
                       workRequestClient={workRequestClient}
                       workOverviewClient={workOverviewClient}
@@ -1210,8 +1219,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onComputerUseSessionChange={onComputerUseSessionChange}
                       isNarrow={isNarrow}
                       onFocus={(paneId) => void focusPane(paneId)}
-                      onCreateWorkThread={(projectId, draft, images, modelOptionValues) =>
-                        handleCreateWorkThread(
+                      onCreateFolderThread={(projectId, draft, images, modelOptionValues) =>
+                        handleCreateFolderThread(
                           projectId,
                           draft,
                           images,
@@ -1219,21 +1228,20 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           modelOptionValues,
                         )
                       }
-                      onOpenWorkThread={(threadId, projectId, title) => {
-                        const thread = workNavigation.navigation.find(
+                      onOpenFolderThread={(threadId, projectId, title) => {
+                        const thread = folderThreadNavigation.navigation.find(
                           (candidate) => candidate.threadId === String(threadId),
                         );
-                        void openWorkThread(
-                          threadId,
-                          title ?? thread?.title ?? "Thread",
-                          undefined,
+                        void openThread(THREAD_ROUTE.folder, {
+                          id: threadId,
+                          title: title ?? thread?.title ?? "Thread",
                           projectId,
-                        );
+                        });
                       }}
                       onArchiveProject={(projectId) => void setProjectArchived(projectId, true)}
-                      onPinCodeThread={actions.pinCodeThread}
-                      onOpenCodeThread={(threadId, title, projectId) =>
-                        void openCodeThread(threadId, title, undefined, projectId)
+                      onPinCheckoutThread={actions.pinCheckoutThread}
+                      onOpenCheckoutThread={(threadId, title, projectId) =>
+                        void openThread(THREAD_ROUTE.checkout, { id: threadId, title, projectId })
                       }
                       onOpenReview={(threadId, request) =>
                         openReviewForThread(String(threadId), request)
@@ -1247,9 +1255,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       }
                       renderThreadPullRequest={({ pullRequest, onUnlink }) => (
                         <HostPullRequestReviewModule
-                          codeClient={codeClient}
+                          checkoutThreadClient={checkoutThreadClient}
                           layout="page"
-                          onOpenChat={openProjectPullRequestChat}
+                          onOpenReviewThread={openProjectPullRequestThread}
                           onOpenLinkedThread={(thread) =>
                             openLinkedProjectPullRequestThread(thread, pullRequest.projectId)
                           }
@@ -1353,7 +1361,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           mode: card.scope.mode,
                           title: card.title,
                           canvasId: card.canvasId,
-                          // Null for a Canvas owned by a Chat thread outside a Project.
+                          // Null for a Canvas owned by a text thread outside a Project.
                           projectId: card.scope.workspace.projectId,
                         })
                       }
@@ -1361,7 +1369,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onThreadHandedOff={(
                         threadId: string,
                         outcome: ThreadHandOffOutcome,
-                        mode: OctantMode = "chat",
+                        mode: ThreadRoute = THREAD_ROUTE.text,
                       ) => {
                         if (outcome.kind === "handed-off") {
                           noteHandedOffDocument(mode, threadId, outcome.canvasId);
@@ -1376,9 +1384,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         })
                       }
                       draftProviderGroups={draftProviderGroups}
-                      chatProviderGroups={chatProviderGroups}
-                      codeProviderGroups={codeProviderGroups}
-                      workProviderGroups={workProviderGroups}
+                      folderlessProviderGroups={folderlessProviderGroups}
+                      checkoutProviderGroups={checkoutProviderGroups}
+                      folderProviderGroups={folderProviderGroups}
                       liveThreadTitles={liveThreadTitles}
                       providerByThreadId={providerByThreadId}
                       runningThreadIds={runningThreadIds}
@@ -1416,14 +1424,17 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       {...(effectiveDraftModelId === undefined
                         ? {}
                         : { draftSelectedModelId: effectiveDraftModelId })}
-                      {...(activeMode === "code"
-                        ? { draftCodeSettings: codeController.bootstrap?.settings ?? null }
+                      {...(activeMode === THREAD_ROUTE.checkout
+                        ? {
+                            draftCheckoutSettings:
+                              checkoutThreadController.bootstrap?.settings ?? null,
+                          }
                         : {})}
                       onDraftSelectProvider={(selection) => {
                         setDraftProviderInstanceId(selection.providerInstanceId);
                         setDraftModelId(selection.modelId);
-                        if (activeMode === "work") {
-                          setWorkComposerSelection({
+                        if (activeMode === THREAD_ROUTE.folder) {
+                          setFolderComposerSelection({
                             providerInstanceId: selection.providerInstanceId,
                             modelId: selection.modelId,
                           });
@@ -1443,15 +1454,15 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       linearPluginEnabled={
                         firstPartyPluginsEffective.get("linear-integration") === true
                       }
-                      onDraftCreateCodeThread={handleDraftCreateCodeThread}
-                      onChangeCodeNewThreadWorkspace={setCodeNewThreadWorkspace}
-                      draftCodeExecute={codeController.execute}
+                      onDraftCreateCheckoutThread={handleDraftCreateCheckoutThread}
+                      onChangeNewThreadWorkspace={setNewThreadWorkspace}
+                      draftCodeExecute={checkoutThreadController.execute}
                       onCreateProject={(mode, name, receiptId, initializeGit) => {
                         const destinationHostId = refuseUnlessCreatableDestination({
                           action: "create-project",
                           requiredCapability: mode,
                           onlyThisHost: true,
-                          onRefuse: (reason) => setDraftError(reason),
+                          onRefuse: (reason) => setDraftError(reason, mode),
                         });
                         if (destinationHostId === undefined) {
                           return Promise.resolve(undefined);
@@ -1473,18 +1484,18 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       codeScratchFolders={
                         hostPlatform !== "win32" &&
                         String(createHostId) === String(LOCAL_HOST_ID) &&
-                        codeController.bootstrap !== undefined &&
-                        !codeController.bootstrap.settings.requireGitRepository
+                        checkoutThreadController.bootstrap !== undefined &&
+                        !checkoutThreadController.bootstrap.settings.requireGitRepository
                       }
-                      codeDefaultFolderThreads={
-                        codeController.bootstrap?.settings.requireGitRepository !== true
+                      checkoutDefaultFolderThreads={
+                        checkoutThreadController.bootstrap?.settings.requireGitRepository !== true
                       }
                       onEnsureDefaultProject={(mode) => {
                         const destinationHostId = refuseUnlessCreatableDestination({
                           action: "create-project",
                           requiredCapability: mode,
                           onlyThisHost: true,
-                          onRefuse: (reason) => setDraftError(reason),
+                          onRefuse: (reason) => setDraftError(reason, mode),
                         });
                         if (destinationHostId === undefined) {
                           return Promise.resolve(undefined);
@@ -1497,15 +1508,15 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         ? {}
                         : { onDraftPendingMessage: draftPendingMessage })}
                       onAttachFolder={() => openProjectCreate()}
-                      onOpenCodeSettings={() =>
+                      onOpenCheckoutSettings={() =>
                         void openSettings({
-                          section: "code",
-                          setting: "code-require-git",
+                          section: "threads",
+                          setting: "checkout-require-git",
                         })
                       }
                       onOpenProviderSettings={() => void openSettings({ section: "providers" })}
                       onOpenReviewerSettings={() =>
-                        void openSettings({ section: "code", setting: "code-auto-reviewer" })
+                        void openSettings({ section: "threads", setting: "checkout-auto-reviewer" })
                       }
                       onOpenSandboxRestrictionsSettings={(sandboxScope) =>
                         void openSettings({
@@ -1546,7 +1557,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         const visuals = new Set<string>();
         // The host lists a thread-scoped read's hits oldest turn first, as Find steps.
         for (const hit of read.find.hits) {
-          const turn = hit.mode === "code" ? hit.operationId : hit.turnId;
+          const turn = hit.mode === THREAD_ROUTE.checkout ? hit.operationId : hit.turnId;
           if (turn === undefined) continue;
           turns.add(turn);
           if (hit.canvasId !== undefined) visuals.add(hit.canvasId);
@@ -1554,27 +1565,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         return { turns: [...turns], visuals };
       },
       reveal: (mode, threadId, turnId, query) => {
-        if (mode === "chat") {
-          onRevealThreadTurn({
-            mode,
-            threadId: decodeChatThreadId(threadId),
-            turnId: decodeChatTurnId(turnId),
-            findText: query,
-          });
-        } else if (mode === "work") {
-          onRevealThreadTurn({
-            mode,
-            threadId: decodeWorkThreadId(threadId),
-            turnId: decodeWorkTurnId(turnId),
-            findText: query,
-          });
+        const target = { threadId: decodeThreadId(threadId), findText: query };
+        if (mode === THREAD_ROUTE.text) {
+          onRevealThreadTurn({ ...target, mode, turnId: decodeFolderlessTurnId(turnId) });
+        } else if (mode === THREAD_ROUTE.folder) {
+          onRevealThreadTurn({ ...target, mode, turnId: decodeFolderTurnId(turnId) });
         } else {
-          onRevealThreadTurn({
-            mode,
-            threadId: decodeCodeThreadId(threadId),
-            operationId: decodeCodeOperationId(turnId),
-            findText: query,
-          });
+          onRevealThreadTurn({ ...target, mode, operationId: decodeCodeOperationId(turnId) });
         }
       },
     };

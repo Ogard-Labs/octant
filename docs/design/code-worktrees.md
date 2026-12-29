@@ -131,9 +131,11 @@ logs and names of new files left behind. The review discloses the history
 limit. The original remains readable under
 [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
 
-**Move and pause** is the default. With a ready direct pairing and a
-destination that supports continuation and needs no setup, the person can
-choose **Move and continue**, type one message and confirm the destination
+**Move and pause** is the default unless the person
+[asked to continue](hub-and-spokes.md#moving-a-personal-conversation).
+With a ready direct pairing and a destination that supports continuation
+and needs no setup, the person can
+choose **Move and continue**, review one message and confirm the destination
 Project, provider, model and possible charge. The private move carries no
 prompt or permission to run a provider. After a fresh activation receipt,
 the confirming window submits the message through the ordinary authenticated
@@ -415,7 +417,7 @@ Retry (a new thread, so a different folder) is the way out.
 
 _Recovering one thread's creation._ A creation that crashed or failed partway
 can also be recovered by its thread id alone, through the host's own
-`CodeService.recoverUnboundCreation`. It is host-only, never a command, and a
+`CheckoutThreadService.recoverUnboundCreation`. It is host-only, never a command, and a
 workflow uses it before it creates a step's thread again under the same id.
 It reads only that thread's records:
 
@@ -641,9 +643,9 @@ still has) and deletes the branch it made while that branch still points at
 its start and no worktree holds it, so a retry under the same name is not
 refused as a collision. Only after the
 worktree holds the changes does it journal, in one unit, the new checkout's
-`code.checkout-observed@1` and, on the thread's aggregate,
-`code.thread-moved-to-worktree@1` (the checkout it left, the new one, the
-branch, the captured head and trees) followed by `code.thread-updated@1` with
+`checkout.observed@1` and, on the thread's aggregate,
+`thread.moved-to-worktree@1` (the checkout it left, the new one, the
+branch, the captured head and trees) followed by `thread.updated@1` with
 the new checkout and branch. Any earlier failure removes the new worktree and
 leaves the thread as it was. Grants are revoked, and the thread's shells under
 the checkout it left are ended, as for a rebind; so are they when an imported
@@ -879,7 +881,7 @@ after that finds it not `ready` and is refused. The checkout root resolves only 
 reader of a managed receipt's folder (turns, tools, terminals, child runs,
 mentions, Files) checks that state, so a thread takes no turn while its cleanup
 is under way, once it is cleaned up, and while a restore is under way. The
-thread says so: `CodeThreadView.worktreeCleanup` (sent only to a client that
+thread says so: `CheckoutThreadView.worktreeCleanup` (sent only to a client that
 reads the thread with `?reads=worktree-cleanup`, because an earlier client's
 strict view decoder refuses a key it does not know; it sees the unavailable
 checkout it always saw; an earlier host answers 400 to any query, so a client
@@ -926,7 +928,7 @@ warning from a restore that handed the folder back with files missing stays on
 screen after its row or card is gone, until it is dismissed or the next restore. No new journal event is involved: the choices ride on the Code
 settings event and the record lives in the receipt.
 
-_Version skew._ `worktrees` is an optional field of `CodeSettings` and
+_Version skew._ `worktrees` is an optional field of `CheckoutSettings` and
 `worktreeCleanup` an optional field of the thread view. A client reads a host's
 answer through `decodeHostAnswer`, which drops a field its build does not know,
 so an earlier client reads the settings without the worktree choices and keeps
@@ -942,7 +944,9 @@ and the thread takes no turn rather than running in a folder that is gone.
 _Branch naming (maintainer decision, 2026-11-25)._ A new managed worktree's
 delivery branch is a configurable prefix (`octant/` unless changed in Settings ›
 Worktrees) and either a short id, the default, or words from the person's
-own prompt (`deriveDeliveryBranch` in the domain, derived on this computer). The
+own prompt (`deriveDeliveryBranch` in the domain, derived on this computer).
+**Semantic prefix (model)** has a model choose the words, and a prefix such as
+`feat/` in place of that one. The
 words are conservative, because a branch name is pushed: after a word that says
 a secret follows (password, passwd, pass, secret, token, key, credential,
 bearer, auth, pin, login code, compounds such as `DB_PASS` and `API_KEY`, and the
@@ -964,7 +968,8 @@ prefix's slashes then become dashes (`feature/` with a `feature` branch gives
 `feature-abc123`). The phone's start, which shows the
 name in its branch picker when the person asks to check the branch
 first, and the starts that show none (a paired browser, a worker) read the
-taken names too when the person chose a prefix; a
+taken names too when the person chose a prefix, as a paired browser does for a
+name with words from the prompt; a
 host that cannot say leaves the name to its own check.
 
 A name is numbered (`-2`, `-3`) when a branch of that name, or one above or below
@@ -986,7 +991,8 @@ Project and base branch it was made for, and is forgotten when either changes.
 A typed name that is refused is not shown as if it would be used: the field
 returns to the name Send will create and says why.
 
-A model is asked for words only when the person presses **Suggest name**:
+A model is asked for words only when the person presses **Suggest name**, or sends
+a new thread while **Branch name** is **Semantic prefix (model)**:
 `suggest-code-worktree-branch` carries the draft and the model the composer has
 selected, and nothing else about the Project or checkout. The client sends the
 draft after redaction and after the reduction above, so no dropped clause is
@@ -1011,8 +1017,9 @@ the host's start screen, a paired browser's thread start, the phone's thread
 start, and a worker approved from a paired browser or the phone or started by a
 coordinator on the host. Follow-up suggestion, checkpoint, automation,
 delegation and other host-made threads keep their own names
-(`octant/<short id>` and the like). The words of a prompt are used only on the
-host's start screen, where the taken names are known; the other starts use the
+(`octant/<short id>` and the like). The words of a prompt are used on the host's
+start screen, once the taken names are known, and in a paired browser's thread
+start, which leaves a name it could not check to the host; the other starts use the
 prefix and an id. The `settings.worktrees` field is read by older clients as a
 host answer, which ignores a field it does not know, so they keep working
 without showing the choices.

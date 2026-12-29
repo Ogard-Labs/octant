@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import type {
   DiscoveryCandidate,
   DiscoverySnapshot,
@@ -377,16 +379,16 @@ function ProviderCatalogDetail(
       >
         <dl className="provider-catalog__facts">
           <div className="provider-catalog__fact">
-            <dt>Chat</dt>
-            <dd>{modeSupportLabel(modes.chat)}</dd>
+            <dt>{THREAD_SCOPE_LABELS[THREAD_ROUTE.text]}</dt>
+            <dd>{modeSupportLabel(modes[THREAD_ROUTE.text])}</dd>
           </div>
           <div className="provider-catalog__fact">
-            <dt>Work</dt>
-            <dd>{modeSupportLabel(modes.work)}</dd>
+            <dt>{THREAD_SCOPE_LABELS[THREAD_ROUTE.folder]}</dt>
+            <dd>{modeSupportLabel(modes[THREAD_ROUTE.folder])}</dd>
           </div>
           <div className="provider-catalog__fact">
-            <dt>Code</dt>
-            <dd>{modeSupportLabel(modes.code)}</dd>
+            <dt>{THREAD_SCOPE_LABELS[THREAD_ROUTE.checkout]}</dt>
+            <dd>{modeSupportLabel(modes[THREAD_ROUTE.checkout])}</dd>
           </div>
           <div className="provider-catalog__fact">
             <dt>Agent loop</dt>

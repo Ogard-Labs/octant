@@ -4,7 +4,7 @@
  *
  * A model offers one through the app-managed `octant_offer_side_task` tool,
  * on any provider that runs app-managed tools, in any mode. The offer is a
- * card the person reads; it carries no authority. A Code Project's designated
+ * card the person reads; it carries no authority. A checkout Project's designated
  * planner may also offer one to the Project board (target `board`), which
  * records a pending planner proposal the person confirms in the planner
  * instead of a card (see `codePlanner.ts`). Starting it is the person's
@@ -29,7 +29,7 @@ import {
 import { FollowUpSuggestedBy } from "./followUpSuggestions";
 import { UtcTimestamp } from "./events";
 import { personDecides } from "./hostAnswer";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 
 export const SIDE_TASK_TOOL_NAME = "octant_offer_side_task";
@@ -94,7 +94,7 @@ export const SideTaskHereDelivery = Schema.Literals(["sent", "queued", "unconfir
 export const SideTaskOffer = Schema.Struct({
   id: SideTaskId,
   threadId: GuidString,
-  mode: OctantMode,
+  mode: ThreadRoute,
   projectId: Schema.optional(ProjectId),
   suggestedBy: FollowUpSuggestedBy,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_SIDE_TASK_TITLE_LENGTH)),
@@ -113,8 +113,8 @@ export const SideTaskOffer = Schema.Struct({
   /** Absent on offers made before a context could be chosen; those start fresh. */
   context: Schema.optional(SideTaskContext),
   /**
-   * The turn that made the offer, in the mode's own identity (a Chat turn,
-   * a Work turn, or a Code operation): where the card sits in the
+   * The turn that made the offer, in the mode's own identity (a folderless turn,
+   * a folder turn, or a Code operation): where the card sits in the
    * transcript, and the reply the conversation excerpt waits for. Absent on
    * offers made before cards were placed inline.
    */
@@ -381,7 +381,7 @@ export type SideTaskReportOutcome = typeof SideTaskReportOutcome.Type;
 export const SideTaskReportOwed = Schema.Struct({
   reportId: GuidString,
   parentThreadId: GuidString,
-  parentMode: OctantMode,
+  parentMode: ThreadRoute,
   /**
    * The thread whose turn ended. A title can be shared by several side tasks,
    * so only this says which one reported. Absent on reports journaled before

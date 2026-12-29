@@ -2,7 +2,11 @@ import type {
   ConnectLibraryHostCommand,
   ConnectLibraryHostStatus,
 } from "@octant/contracts/connect-library-host";
-import type { ConnectHostCommand, ConnectHostStatus } from "@octant/contracts/octant-connect";
+import type {
+  ConnectHostCommand,
+  ConnectHostStatus,
+  ConnectTerms,
+} from "@octant/contracts/octant-connect";
 import { createHostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import {
   createClientHostRegistry,
@@ -76,6 +80,8 @@ export const phoneAsks = (askedAt: string): ConnectHostStatus["asking"][number] 
     askedAt,
   }) as never;
 
+type LibraryAnswer = Readonly<Record<string, unknown>> | undefined;
+
 /**
  * This computer's host as the window's channel reaches it. `answer` decides
  * what a command leaves behind; the host's own rules have their own tests.
@@ -86,13 +92,17 @@ export function connectHub(options: {
   readonly about?: Readonly<Record<string, unknown>>;
   /** Signing in with a passkey can work at every address. */
   readonly passkeys?: true;
+  /** What signing in accepts at every address. */
+  readonly terms?: ConnectTerms;
   readonly account?: () => unknown;
   readonly library?: ReturnType<typeof libraryStatus>;
-  /** What the library answers a command, besides how it stands after. */
+  /** The library says how it stands only after this. */
+  readonly whenLibrary?: Promise<void>;
+  /** What the library answers a command, now or later, besides how it stands after. */
   readonly libraryAnswer?: (
     command: ConnectLibraryHostCommand,
     library: ConnectLibraryHostStatus,
-  ) => Readonly<Record<string, unknown>> | undefined;
+  ) => LibraryAnswer | Promise<LibraryAnswer>;
 }) {
   let status = options.status;
   let library = options.library;
@@ -117,6 +127,7 @@ export function connectHub(options: {
               ...options.about,
             },
             ...(options.passkeys === undefined ? {} : { passkeys: options.passkeys }),
+            ...(options.terms === undefined ? {} : { terms: options.terms }),
           });
         case "connect-account":
           return reply(options.account?.() ?? { status: "refused", kind: "unreachable" });
@@ -128,12 +139,14 @@ export function connectHub(options: {
           return reply(answer);
         }
         case "connect-library":
+          await options.whenLibrary;
           return library === undefined ? { status: 404, body: undefined } : reply(library);
         case "connect-library-command": {
           if (library === undefined) return { status: 404, body: undefined };
           const command = body as ConnectLibraryHostCommand;
           libraryCommands.push(command);
-          const answer = { status: "ok", library, ...options.libraryAnswer?.(command, library) };
+          const given = await options.libraryAnswer?.(command, library);
+          const answer = { status: "ok", library, ...given };
           library = answer.library;
           return reply(answer);
         }

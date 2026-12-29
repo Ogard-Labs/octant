@@ -79,7 +79,7 @@ describe("a provider key from a device the host's own person paired", () => {
   it("says a linked secret must be unlinked first, and passes the pool's own refusal on", async () => {
     const linked = host(() => Response.json({ category: "linked-secret" }, { status: 409 }));
     await expect(linked.client.setProviderCredential(instance, secret)).rejects.toThrow(
-      /linked secret store/,
+      /linked password manager/,
     );
     const pool = host(() =>
       Response.json(

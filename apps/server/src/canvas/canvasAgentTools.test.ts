@@ -227,14 +227,14 @@ describe("createCanvasAgentTools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("offers the Canvas tool to a Chat thread outside a Chat Project and binds its Canvas to the thread alone", async () => {
+  it("offers the Canvas tool to a text thread outside a memory Project and binds its Canvas to the thread alone", async () => {
     const { projectId: _projectId, ...projectless } = thread as unknown as Record<string, unknown>;
     const create = vi.fn((..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
       card: { canvasId: "canvas-1", versionId: "version-1" },
     }));
     const threadReferenceCards = vi.fn(() => []);
-    // The window's Chat Project, if it has one, is not where this Canvas goes.
+    // The window's memory Project, if it has one, is not where this Canvas goes.
     const activeContext = vi.fn(() => {
       throw new Error("A thread outside a Project never reads the window's Project.");
     });
@@ -252,7 +252,7 @@ describe("createCanvasAgentTools", () => {
     });
 
     expect(set.definitions.map((definition) => definition.name)).toEqual([CANVAS_TOOL_NAME]);
-    expect(set.definitions[0]?.description).toContain("bound to this Chat thread");
+    expect(set.definitions[0]?.description).toContain("bound to this thread");
 
     const created = await set.execute({
       name: CANVAS_TOOL_NAME,
@@ -289,7 +289,7 @@ describe("createCanvasAgentTools", () => {
     expect(activeContext).not.toHaveBeenCalled();
   });
 
-  it("binds a host-run Chat turn's Canvas to the thread's own Chat Project, never a window's, and refuses one no longer active", async () => {
+  it("binds a host-run folderless turn's Canvas to the thread's own memory Project, never a window's, and refuses one no longer active", async () => {
     const create = vi.fn((..._args: ReadonlyArray<unknown>) => ({
       kind: "accepted" as const,
       card: { canvasId: "canvas-1", versionId: "version-1" },
@@ -1925,7 +1925,7 @@ describe("createCanvasAgentTools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("refuses to author into a window with no Chat Project to hold the Canvas", async () => {
+  it("refuses to author into a window with no memory Project to hold the Canvas", async () => {
     const { create, set } = tools({
       activeContext: vi.fn(() => ({ mode: "chat", projectId: null })),
     });
@@ -2634,7 +2634,7 @@ describe("createCanvasAgentTools", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  describe("in a Work or Code thread", () => {
+  describe("in a folder or checkout thread", () => {
     const workspaces = {
       work: { kind: "work-root", projectId, rootId: "77777777-7777-4777-8777-777777777777" },
       code: {
@@ -2779,7 +2779,7 @@ describe("createCanvasAgentTools", () => {
       });
     }
 
-    it("refuses a Code thread whose checkout the host cannot resolve", async () => {
+    it("refuses a thread whose checkout the host cannot resolve", async () => {
       const { create, set } = boundTools("code", { resolveWorkspace: vi.fn(() => undefined) });
       const outcome = await set.execute({
         name: CANVAS_TOOL_NAME,
@@ -2788,7 +2788,7 @@ describe("createCanvasAgentTools", () => {
 
       expect(outcome.isError).toBe(true);
       expect(outcome.result).toEqual({
-        error: "This Code thread's workspace is unavailable, so no artifact can be bound to it.",
+        error: "This thread's workspace is unavailable, so no artifact can be bound to it.",
       });
       expect(create).not.toHaveBeenCalled();
     });
@@ -2893,7 +2893,7 @@ describe("createCanvasAgentTools", () => {
       expect(description).toContain(
         "revise the thread's existing artifact instead of creating another",
       );
-      expect(description).toContain("this Code thread's checkout");
+      expect(description).toContain("this thread's checkout");
       expect(description).toContain("grants no file, shell, Git, or network access");
     });
 
@@ -3144,7 +3144,7 @@ describe("an inline Canvas's revision", () => {
   });
 });
 
-describe("a Chat thread's Canvas reads", () => {
+describe("a text thread's Canvas reads", () => {
   const canvasId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const get = () => ({
     kind: "ready" as const,

@@ -138,7 +138,7 @@ describe("Markdown", () => {
       </ThreadReferencesContext.Provider>,
     );
     expect(
-      await screen.findByRole("button", { name: "Thread: the release, Code, Studio" }),
+      await screen.findByRole("button", { name: "Thread: the release, Studio" }),
     ).toBeInTheDocument();
     paired.unmount();
     const { container } = render(<Markdown body={body} />);

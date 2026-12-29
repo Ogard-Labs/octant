@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { isThreadRoute, type ThreadRoute } from "@octant/contracts/thread-route";
 import { Fragment, type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Schema } from "effect";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
@@ -34,13 +36,13 @@ import {
   useHostPrivacyExport,
 } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
-import { THREAD_TYPE_LABELS, THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_LABELS, THREAD_SCOPE_OPTIONS } from "../shell/threadScopeLabels";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { type ConfirmQuestion, OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantFieldError } from "../ui/base/OctantField";
+import { OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { formatBytes } from "../ui/formatBytes";
@@ -122,7 +124,7 @@ type BackupState =
 
 const OWNER_MODE_LABELS: Readonly<Record<HostControlStatus["identity"]["serviceMode"], string>> = {
   desktop: "Desktop app",
-  foreground: "Foreground run",
+  foreground: "octant server run",
   web: "Web session",
   service: "Managed service",
 };
@@ -635,10 +637,10 @@ export function HostDataSettingsSection({
                   </OctantFieldError>
                 )
               }
+              label={<OctantFieldLabel htmlFor={backupLabelId}>Name (optional)</OctantFieldLabel>}
               onAdd={() => void runBackup()}
             >
               <OctantInput
-                aria-label="Backup label"
                 {...(backupLabelValid
                   ? {}
                   : { "aria-describedby": `${backupLabelId}-error`, "aria-invalid": true })}
@@ -647,7 +649,7 @@ export function HostDataSettingsSection({
                 id={backupLabelId}
                 maxLength={32}
                 onChange={(event) => setBackupLabel(event.target.value)}
-                // The placeholder shows the form a label takes; a word that is
+                // The placeholder shows the form a name takes; a word that is
                 // not one is no misspelling to underline.
                 placeholder="before-upgrade"
                 spellCheck={false}
@@ -765,7 +767,7 @@ function sameRetentionScope(left: RetentionScope, right: RetentionScope): boolea
 export interface PrivacyTarget {
   readonly id: string;
   readonly title: string;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
 }
 
 function privacyProjects(state: DataMapState): ReadonlyArray<PrivacyTarget> {
@@ -809,7 +811,7 @@ function PrivacyTargetSearch({
         {matches.map((target) => (
           <li key={target.id}>
             <OctantButton onClick={() => onSelect(target.id)} type="button" variant="secondary">
-              {target.title} ({THREAD_TYPE_LABELS[target.mode]})
+              {target.title} ({THREAD_SCOPE_LABELS[target.mode]})
             </OctantButton>
           </li>
         ))}
@@ -821,10 +823,6 @@ function PrivacyTargetSearch({
 
 function isRetentionScopeKind(value: string): value is RetentionScope["kind"] {
   return value === "host" || value === "project" || value === "thread";
-}
-
-function isThreadMode(value: string): value is "chat" | "work" | "code" {
-  return value === "chat" || value === "work" || value === "code";
 }
 
 /**
@@ -849,7 +847,7 @@ function ThreadRetention({
   }>();
   const [state, setState] = useState<ThreadRetentionState | undefined>();
   const [scopeKind, setScopeKind] = useState<RetentionScope["kind"]>("host");
-  const [mode, setMode] = useState<"chat" | "work" | "code">("chat");
+  const [mode, setMode] = useState<ThreadRoute>(THREAD_ROUTE.text);
   const [threadQuery, setThreadQuery] = useState("");
   const [threadId, setThreadId] = useState("");
   const [projectQuery, setProjectQuery] = useState("");
@@ -880,7 +878,7 @@ function ThreadRetention({
       .then(({ removePurgedComposerDrafts }) => removePurgedComposerDrafts(LOCAL_HOST_ID, purged))
       .catch(() => undefined);
     const failedIds = purged
-      .filter((thread) => thread.mode === "code")
+      .filter((thread) => thread.mode === THREAD_ROUTE.checkout)
       .map((thread) => String(thread.threadId))
       .filter((id) => !breakpointStore.purgeThread(id));
     setBreakpointCleanup({ store: breakpointStore, threadIds: failedIds });
@@ -1053,7 +1051,7 @@ function ThreadRetention({
                 <SettingRow
                   description="Choose which threads to search."
                   htmlFor="thread-retention-mode"
-                  label="Thread type"
+                  label="Thread scope"
                   scope="host"
                   settingId="thread-retention-mode"
                 >
@@ -1061,7 +1059,7 @@ function ThreadRetention({
                     className="settings-view__select"
                     id="thread-retention-mode"
                     onValueChange={(value) => {
-                      if (isThreadMode(value)) {
+                      if (isThreadRoute(value)) {
                         setMode(value);
                         const selected = threads.find((thread) => thread.id === threadId);
                         if (selected !== undefined && selected.mode !== value) {
@@ -1070,7 +1068,7 @@ function ThreadRetention({
                         }
                       }
                     }}
-                    options={THREAD_TYPE_OPTIONS}
+                    options={THREAD_SCOPE_OPTIONS}
                     value={mode}
                   />
                 </SettingRow>

@@ -1,5 +1,6 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { USAGE_ERASED_THREADS_KEY } from "@octant/contracts";
-import { THREAD_LABEL } from "../shell/threadTypeLabels";
+import { THREAD_SCOPE_LABEL } from "../shell/threadScopeLabels";
 import { createContext, useContext, type ReactNode } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 
@@ -21,9 +22,9 @@ export function UsageNamesProvider(props: {
 
 const KIND_LABELS: Readonly<Record<string, string>> = {
   provider: "Provider",
-  "chat-thread": THREAD_LABEL.chat,
-  "work-thread": THREAD_LABEL.work,
-  "code-thread": THREAD_LABEL.code,
+  "thread.text": THREAD_SCOPE_LABEL[THREAD_ROUTE.text],
+  "thread.folder": THREAD_SCOPE_LABEL[THREAD_ROUTE.folder],
+  "thread.checkout": THREAD_SCOPE_LABEL[THREAD_ROUTE.checkout],
   "image-job": "Image job",
   project: "Project",
   "code-project": "Project",
@@ -50,7 +51,7 @@ export function UsageName(props: { readonly kind: string; readonly id: string | 
   if (props.id === null || (props.kind === "thread" && props.id === USAGE_ERASED_THREADS_KEY)) {
     return <span title={ERASED_THREADS_TITLE}>Erased threads</span>;
   }
-  // Spend a Code Project made without a thread is named by the Project.
+  // Spend a checkout Project made without a thread is named by the Project.
   const key = props.kind === "thread" ? props.id : `${props.kind}/${props.id}`;
   const known = names.get(key.replace(/^code-project\//, "project/"));
   const id = display.label(props.id);

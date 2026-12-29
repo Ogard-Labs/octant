@@ -1,3 +1,8 @@
+// The app itself first, only for the order of its sheets: the ones it starts
+// with stand before every sheet a page brings, as they do in the app. With the
+// scenes first a page's rule lost here to an older one of the same weight, and
+// the pictures showed what nobody sees.
+import "../App";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import { GEIST_UI_FAMILY } from "@octant/theme";
 import { StrictMode, useEffect } from "react";
@@ -15,7 +20,7 @@ import "../styles/canvas-forms.css";
 import "../styles/canvas-design-player.css";
 import "../styles/canvas-inline.css";
 import "../styles/files-viewer.css";
-import "../styles/code-thread.css";
+import "../styles/checkout-workspace.css";
 import "../styles/thread-goal.css";
 import "../styles/thread-plan.css";
 import "../styles/ship-panel.css";
@@ -34,10 +39,10 @@ import "../styles/canvas-dashboard.css";
 import "../styles/remote-pairing.css";
 import "../styles/remote-shell.css";
 import "../styles/artifacts.css";
-import "../styles/code-overview.css";
-import "../styles/chat-project-overview.css";
+import "../styles/checkout-overview.css";
+import "../styles/memory-project-overview.css";
 import "../styles/project-memory.css";
-import "../styles/work-overview.css";
+import "../styles/folder-overview.css";
 import "../styles/project-overview.css";
 import "../styles/board.css";
 import "../styles/provider-settings.css";

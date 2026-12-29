@@ -55,15 +55,15 @@ describe("one thread's usage in three places", () => {
         <ComposerContextMeterProvider
           fallback={{ inputTokens: 90_000, outputTokens: 5_100, contextTokens: 41_000, limits: [] }}
           status="not-planned"
-          subjectKey="code-thread:thread-1"
+          subjectKey="thread.checkout:thread-1"
         >
           <ComposerContextMeterGate enabled>
             <ComposerContextMeter />
           </ComposerContextMeterGate>
         </ComposerContextMeterProvider>
-        <ThreadUsagePanel client={client} subjectId="thread-1" subjectType="code-thread" />
+        <ThreadUsagePanel client={client} subjectId="thread-1" subjectType="thread.checkout" />
         <dl aria-label="Agent facts">
-          <ThreadUsedFact subjectId="thread-1" subjectType="code-thread" />
+          <ThreadUsedFact subjectId="thread-1" subjectType="thread.checkout" />
         </dl>
       </ThreadUsageClientProvider>,
     );
@@ -102,7 +102,7 @@ describe("one thread's usage in three places", () => {
     ).toBe("DD");
     for (const call of load.mock.calls) {
       expect(call[0]).toMatchObject({
-        filter: { subjectAggregateType: "code-thread", subjectAggregateId: "thread-1" },
+        filter: { subjectAggregateType: "thread.checkout", subjectAggregateId: "thread-1" },
       });
     }
   });

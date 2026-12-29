@@ -146,6 +146,26 @@ describe("Your instructions in Settings", () => {
     expect(screen.getByRole("textbox", { name: "Orchestration" })).toHaveAttribute("readonly");
   });
 
+  it("shows an example in an empty field, never as text to count or save", async () => {
+    const { client } = fakeClient(view({ instructions: "" }));
+    const { unmount } = render(<OctantInstructionsSettings client={client} />);
+    for (const name of ["Your instructions", "Orchestration"]) {
+      const field = await screen.findByRole("textbox", { name });
+      expect(field).toHaveAttribute("placeholder", expect.stringMatching(/^For example:\n/));
+      expect(field).toHaveValue("");
+    }
+    expect(screen.getByText("0 / 8,000 characters")).toBeVisible();
+    for (const save of screen.getAllByRole("button", { name: "Save" })) expect(save).toBeDisabled();
+    unmount();
+
+    // Where nobody can write, an example would read as the field's own text.
+    const closed = fakeClient(view({ instructions: "", canChange: false }));
+    render(<OctantInstructionsSettings client={closed.client} />);
+    expect(await screen.findByRole("textbox", { name: "Your instructions" })).not.toHaveAttribute(
+      "placeholder",
+    );
+  });
+
   it("keeps the unsaved draft after a stale refusal and saves it against the version reread", async () => {
     const user = userEvent.setup();
     const { client, change } = fakeClient(view(), () => ({
@@ -239,6 +259,17 @@ describe("Project instructions in a Project's settings", () => {
       expectedVersion: 1,
       instructions: "Ship from main only. Always.",
     });
+  });
+
+  it("shows an example in an empty Project's field, and none once the Project is archived", async () => {
+    const { client } = projectClient("");
+    const { rerender } = render(
+      <ProjectInstructionsSettings client={client} projectId={projectId} />,
+    );
+    const field = await screen.findByRole("textbox", { name: "Project instructions" });
+    expect(field).toHaveAttribute("placeholder", expect.stringMatching(/^For example:\n/));
+    rerender(<ProjectInstructionsSettings client={client} projectId={projectId} readOnly />);
+    expect(field).not.toHaveAttribute("placeholder");
   });
 
   it("keeps the refusal and the draft after a stale save of a Project's text", async () => {

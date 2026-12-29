@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { mobileId } from "../runtime/mobileId";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -22,11 +23,13 @@ import {
   type GithubRepositoryRow,
 } from "@octant/contracts";
 import { radii, space, typography, useTheme } from "../../design-system";
-import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileHostHealthLabel } from "../copy";
+import { useMobileThreadActions } from "../inbox/MobileThreadsContext";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { Icon } from "../ui/Icon";
 import { ListRow, ListSection } from "../ui/NativeChrome";
+import { ToolButton } from "../ui/ToolButton";
 import {
   detectMobileFolderCollisions,
   formatMobileCloneStatus,
@@ -44,14 +47,18 @@ import {
   type MobileDestinationFolder,
 } from "./cloneRepositoriesPresentation";
 import { FOLDER_BROWSER_COPY } from "../projects/addProjectCopy";
-import { HostFolderBrowserSheet } from "./HostFolderBrowser";
+import { HostFolderBrowserSheet, type ChosenHostFolder } from "./HostFolderBrowser";
 import { FOOT_EDGES } from "../navigation/pageEdges";
 import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
-import { t, tShared } from "../language/translate";
+import { t } from "../language/translate";
 
 export interface CloneRepositoriesScreenProps {
   readonly initialHostId?: string | undefined;
+  readonly onOpenProject?: (project: {
+    readonly hostId: string;
+    readonly projectId: string;
+  }) => void;
   readonly onDone: () => void;
 }
 
@@ -88,14 +95,10 @@ const REFUSAL_MESSAGES: Readonly<Record<GithubCloneRefusalReason, string>> = {
 };
 
 export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
-  const { colors } = useTheme();
-  const { environment, hosts, health, placementHostId, transportForHost } = useMobileSession();
+  const { hosts, health, placementHostId } = useMobileSession();
 
   const defaultHostId = useMemo(() => {
-    if (
-      props.initialHostId !== undefined &&
-      hosts.some((host) => host.hostId === props.initialHostId)
-    ) {
+    if (props.initialHostId !== undefined && props.initialHostId !== "all") {
       return props.initialHostId;
     }
     if (placementHostId !== undefined && hosts.some((host) => host.hostId === placementHostId)) {
@@ -114,8 +117,46 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     }
   }, [defaultHostId, selectedHostId]);
 
+  // A new pairing may reuse an ID. Never carry a queue, receipt, or completed
+  // Project from an old pairing into a different computer's session.
+  const selected = hosts.find((host) => host.hostId === selectedHostId);
+  const refused = health.some(
+    (entry) => entry.hostId === selectedHostId && entry.kind === "unauthorized",
+  );
+  return (
+    <ComputerClones
+      {...props}
+      key={JSON.stringify([
+        selectedHostId,
+        selected?.keyId,
+        selected?.credentialGeneration,
+        selected?.hostKeyFingerprint,
+        refused,
+      ])}
+      selectedHostId={selectedHostId}
+      selectHost={setSelectedHostId}
+    />
+  );
+}
+
+function ComputerClones(
+  props: CloneRepositoriesScreenProps & {
+    readonly selectedHostId: string | undefined;
+    readonly selectHost: (hostId: string) => void;
+  },
+) {
+  const { colors } = useTheme();
+  const { environment, hosts, health, transportForHost } = useMobileSession();
+  const { refresh, lastStanding } = useMobileThreadActions();
+  const { selectedHostId, selectHost, onOpenProject } = props;
   const selectedHost = hosts.find((host) => host.hostId === selectedHostId);
-  const transport = selectedHostId === undefined ? undefined : transportForHost(selectedHostId);
+  const transport =
+    selectedHost &&
+    health.some((item) => item.hostId === selectedHost.hostId && item.kind === "ready")
+      ? transportForHost(selectedHost.hostId)
+      : undefined;
+  const standing = transport && lastStanding(transport.hostId);
+  const canStart = standing?.actsAsHostPerson === true && standing.accessLevel !== "read-only";
 
   // Profiles + repositories state
   const [profilesLoading, setProfilesLoading] = useState(false);
@@ -193,44 +234,6 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       }
     };
   }, []);
-
-  // Reset host-bound state whenever the user switches target computer.
-  const selectHost = (hostId: string) => {
-    if (hostId === selectedHostId) return;
-    const pending = awaitingConfirmationRef.current;
-    awaitingConfirmationRef.current = undefined;
-    if (pending !== undefined) {
-      for (const requestId of pending.requestIds) {
-        void executeMobileGithubClone(pending.transport, {
-          kind: "cancel-clone",
-          requestId,
-        });
-      }
-    }
-    profileGenRef.current += 1;
-    repoGenRef.current += 1;
-    linkGenRef.current += 1;
-    pendingRefreshRef.current = false;
-    setSelectedHostId(hostId);
-    setProfiles([]);
-    setProfilesError(undefined);
-    setActiveProfileFilter("__all__");
-    setSearchText("");
-    setOwnerFilter("__all__");
-    setRepos([]);
-    setReposError(undefined);
-    setNextCursor(undefined);
-    setProfileCursors([]);
-    setLoadingMore(false);
-    setLinkBusy(false);
-    setLinkError(undefined);
-    setFolderPickerTarget(undefined);
-    setQueue([]);
-    setDestinations([]);
-    setDefaultDestinationId(undefined);
-    setNotice(undefined);
-    setStep({ kind: "pick" });
-  };
 
   // Load connected gh profiles for the selected computer.
   const loadProfiles = useCallback(async (activeTransport: MobileRemoteTransport) => {
@@ -690,10 +693,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     setNextCursor(result.value.page.hasNextPage ? result.value.page.endCursor : undefined);
   };
 
-  const onFolderSelected = (choice: {
-    readonly receiptId: string;
-    readonly displayName: string;
-  }) => {
+  const onFolderSelected = (choice: ChosenHostFolder) => {
     const target = folderPickerTarget;
     setFolderPickerTarget(undefined);
     if (target === undefined) return;
@@ -701,7 +701,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     const folder: MobileDestinationFolder = {
       id,
       receiptId: choice.receiptId,
-      displayName: choice.displayName,
+      displayName: choice.trail ?? choice.displayName,
     };
     const referencedIds = new Set<string>();
     if (target !== "default" && defaultDestinationId !== undefined) {
@@ -1145,7 +1145,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     );
   }
 
-  const hostLabel = selectedHost?.label ?? "computer";
+  const hostLabel = selectedHost?.label ?? t("Computer");
   const hasMoreRepos = isAllProfiles ? profileCursors.length > 0 : nextCursor !== undefined;
   const defaultFolder =
     defaultDestinationId === undefined ? undefined : destinationsById.get(defaultDestinationId);
@@ -1161,7 +1161,15 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     return folder === undefined || folder.spent === true;
   });
   const canReview =
-    queue.length > 0 && collisions.size === 0 && !hasInvalidSubfolder && !hasSpentFolder;
+    transport !== undefined &&
+    queue.length > 0 &&
+    collisions.size === 0 &&
+    !hasInvalidSubfolder &&
+    !hasSpentFolder;
+  const canConfirm =
+    transport !== undefined &&
+    step.kind === "confirm" &&
+    step.entries.some((entry) => entry.kind === "ready");
 
   return (
     <ScreenBody style={styles.fill} testID="mobile-clone-repos-screen">
@@ -1182,6 +1190,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             }
           : {})}
         title={MOBILE_SCREEN_TITLES.cloneRepos}
+        subtitle={selectedHost?.label}
       />
 
       <PageScroll contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
@@ -1191,20 +1200,21 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           </View>
         )}
 
+        {!selectedHost
+          ? noticeLine(t("The selected computer is no longer paired. Choose another computer."))
+          : !transport
+            ? noticeLine(t`Reconnect ${hostLabel} to continue.`)
+            : null}
         {step.kind === "pick" ? (
           <>
-            {hosts.length > 1 ? (
+            {hosts.length > 1 || !selectedHost ? (
               <ListSection title={MOBILE_COPY.cloneReposTargetHost}>
                 {hosts.map((host, index) => {
                   const status = health.find((entry) => entry.hostId === host.hostId);
                   return (
                     <ListRow
                       accessory={host.hostId === selectedHostId ? "check" : "none"}
-                      detail={
-                        status?.kind === "ready"
-                          ? t("Ready")
-                          : (tShared(status?.detail) ?? t("Offline"))
-                      }
+                      detail={mobileHostHealthLabel(status?.kind ?? "idle")}
                       icon="desktop-outline"
                       key={host.hostId}
                       label={host.label}
@@ -1477,12 +1487,12 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               ) : null}
             </ListSection>
 
-            <ListSection title={t("Code Projects")}>
+            <ListSection title={t("Projects")}>
               <View style={styles.switchRow}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.cardTitle}>{t("Add as Code Projects")}</Text>
+                  <Text style={styles.cardTitle}>{t("Add as Projects")}</Text>
                   <Text style={styles.cardDetail}>
-                    {t("Turn off to clone to disk only without creating Code Projects.")}
+                    {t("Turn off to clone to disk without adding Projects.")}
                   </Text>
                 </View>
                 <ThemeSwitch
@@ -1666,8 +1676,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               <Text style={styles.cardTitle}>{t`Clone plan on ${hostLabel}`}</Text>
               <Text style={styles.cardDetail}>
                 {addAsCodeProjects
-                  ? t("Verified checkouts will also be added as Code Projects.")
-                  : t("Repositories will clone to disk only (no Code Projects).")}
+                  ? t("Verified checkouts will also be added as Projects.")
+                  : t("Repositories will clone to disk only.")}
               </Text>
             </View>
             {step.entries.map((entry) => (
@@ -1707,6 +1717,24 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   <Text style={styles.cardDetail}>{formatMobileCloneStatus(entry.status)}</Text>
                 </View>
                 <Text style={styles.monoPath}>{entry.operation.destination.destinationPath}</Text>
+                {entry.status.kind === "completed" &&
+                entry.operation.state === "completed" &&
+                entry.operation.projectId &&
+                onOpenProject &&
+                canStart &&
+                selectedHost ? (
+                  <ToolButton
+                    label={t("Start thread")}
+                    onPress={() => {
+                      const projectId = entry.operation.projectId;
+                      if (!projectId) return;
+                      void refresh();
+                      onOpenProject({ hostId: selectedHost.hostId, projectId });
+                    }}
+                    testID={`mobile-clone-start-${entry.operation.requestId}`}
+                    tonal
+                  />
+                ) : null}
                 {(entry.status.kind === "queued" || entry.status.kind === "running") &&
                 transport !== undefined ? (
                   <Pressable
@@ -1765,14 +1793,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         <SafeAreaView edges={[...FOOT_EDGES]} style={styles.primaryBar}>
           <Pressable
             accessibilityRole="button"
-            disabled={!step.entries.some((entry) => entry.kind === "ready")}
+            disabled={!canConfirm}
             onPress={() => void runBatchClones(step.entries)}
-            style={[
-              styles.primaryButton,
-              !step.entries.some((entry) => entry.kind === "ready")
-                ? styles.primaryButtonDisabled
-                : null,
-            ]}
+            style={[styles.primaryButton, !canConfirm ? styles.primaryButtonDisabled : null]}
             testID="mobile-clone-confirm-button"
           >
             <Text style={styles.primaryButtonLabel}>
@@ -1839,7 +1862,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         <HostFolderBrowserSheet
           hint={FOLDER_BROWSER_COPY.cloneHint}
           hostLabel={hostLabel}
-          mode="code"
+          mode={THREAD_ROUTE.checkout}
           onClose={() => setFolderPickerTarget(undefined)}
           onSelected={onFolderSelected}
           testID="mobile-clone-folder-sheet"

@@ -1,3 +1,4 @@
+import { THREAD_SCOPE_LABELS } from "@octant/domain/thread-scope-labels";
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -8,16 +9,17 @@ import { TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { memberView, type CollectionMember, type ThreadCollection } from "./threadCollections";
 import type { useThreadViews } from "./useThreadViews";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 import type { SavedThreadFilter } from "./useThreadViews";
 
-const FILTER_MODES: Readonly<Record<SavedThreadFilter["mode"], string>> = {
-  all: t("All modes"),
-  chat: t("Chat"),
-  work: t("Work"),
-  code: t("Code"),
-  coordinators: t("Coordinators"),
-};
+/** Older saved views can still limit the threads included in a collection. */
+function filterScope(filter: SavedThreadFilter): string {
+  const projects = filterProjects(filter);
+  if (filter.mode === "all") return projects;
+  const scope =
+    filter.mode === "coordinators" ? t("Coordinators") : tShared(THREAD_SCOPE_LABELS[filter.mode]);
+  return `${projects} · ${scope}`;
+}
 
 /** How many projects a saved filter covers. */
 export function filterProjects(filter: SavedThreadFilter): string {
@@ -142,11 +144,7 @@ export function ThreadCollectionEditor(props: {
                     }
                     disabled={pending || !filter.id}
                     accessory={selected ? "check" : "none"}
-                    detail={
-                      filter.id
-                        ? `${filterProjects(filter)} · ${FILTER_MODES[filter.mode]}`
-                        : t("Edit and save this filter first.")
-                    }
+                    detail={filter.id ? filterScope(filter) : t("Edit and save this filter first.")}
                     onPress={() => (selected ? remove(member) : setMembers([...members, member]))}
                     last={i === filters.length - 1}
                     testID={`mobile-collection-member-${member.hostId}-${member.filterId}`}
@@ -164,6 +162,7 @@ export function ThreadCollectionEditor(props: {
 }
 
 export function CollectionSection(props: {
+  readonly activeId?: string | undefined;
   readonly shared: Views;
   readonly pending: boolean;
   readonly onApply: (id: string) => void;
@@ -195,41 +194,43 @@ export function CollectionSection(props: {
               )
       }
     >
-      {shared.collections.map((c) => {
-        const title = formatScreenshotSafeLabel(c.name);
-        const computers = new Set(c.members.map((m) => m.hostId)).size;
-        const missing = c.members.filter((m) => !memberView(m, shared.byHost)).length;
-        return (
-          <ListRow
-            key={c.id}
-            label={title}
-            accessory="chevron"
-            disabled={pending}
-            icon="layers-outline"
-            detail={[
-              computers === 1 ? t`${computers} computer` : t`${computers} computers`,
-              c.members.length === 1 ? t`${c.members.length} view` : t`${c.members.length} views`,
-              ...(missing ? [t`${missing} unavailable`] : []),
-            ].join(" · ")}
-            testID={`mobile-collection-${c.id}`}
-            onPress={() => props.onApply(c.id)}
-            longPressLabel={t("Edit or remove collection")}
-            onLongPress={() =>
-              Alert.alert(
-                title,
-                t(
-                  "Removing this collection leaves its filters and notification profiles unchanged.",
-                ),
-                [
-                  { text: t("Cancel"), style: "cancel" },
-                  { text: t("Edit"), onPress: () => props.onEdit(c) },
-                  { text: t("Remove"), style: "destructive", onPress: () => props.onRemove(c) },
-                ],
-              )
-            }
-          />
-        );
-      })}
+      {[...shared.collections]
+        .sort((a, b) => Number(b.id === props.activeId) - Number(a.id === props.activeId))
+        .map((c) => {
+          const title = formatScreenshotSafeLabel(c.name);
+          const computers = new Set(c.members.map((m) => m.hostId)).size;
+          const missing = c.members.filter((m) => !memberView(m, shared.byHost)).length;
+          return (
+            <ListRow
+              key={c.id}
+              label={title}
+              accessory={c.id === props.activeId ? "check" : "chevron"}
+              disabled={pending}
+              icon="layers-outline"
+              detail={[
+                computers === 1 ? t`${computers} computer` : t`${computers} computers`,
+                c.members.length === 1 ? t`${c.members.length} view` : t`${c.members.length} views`,
+                ...(missing ? [t`${missing} unavailable`] : []),
+              ].join(" · ")}
+              testID={`mobile-collection-${c.id}`}
+              onPress={() => props.onApply(c.id)}
+              longPressLabel={t("Edit or remove collection")}
+              onLongPress={() =>
+                Alert.alert(
+                  title,
+                  t(
+                    "Removing this collection leaves its filters and notification profiles unchanged.",
+                  ),
+                  [
+                    { text: t("Cancel"), style: "cancel" },
+                    { text: t("Edit"), onPress: () => props.onEdit(c) },
+                    { text: t("Remove"), style: "destructive", onPress: () => props.onRemove(c) },
+                  ],
+                )
+              }
+            />
+          );
+        })}
       <ListRow
         label={t("New collection")}
         icon="add-circle-outline"

@@ -1,3 +1,4 @@
+import { type ThreadStream } from "@octant/contracts/thread-route";
 import {
   decodeContextSubjectRef,
   type ContextCompactionReceipt,
@@ -60,7 +61,7 @@ const compactionSubjectCache = new Map<string, ContextSubjectRef>();
 
 /** The compaction subject of one thread, for a transcript to show its own dividers. */
 export function threadCompactionSubject(
-  aggregateType: "chat-thread" | "work-thread" | "code-thread",
+  aggregateType: ThreadStream,
   threadId: string,
 ): ContextSubjectRef {
   const key = `${aggregateType}:${threadId}`;

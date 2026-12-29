@@ -282,6 +282,28 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   padding: var(--oct-space-1);
 }
 
+/* The chevron's column, kept by a layer that holds none so every icon on one
+   level starts on one edge. */
+.design-studio__row-fold {
+  flex: none;
+  width: 16px;
+  min-width: 16px;
+  margin-inline-end: calc(-1 * var(--oct-space-1));
+  padding: 0;
+}
+
+.design-studio__row-fold > svg {
+  color: var(--oct-meta);
+}
+
+.design-studio__row-fold:hover > svg {
+  color: var(--oct-fg);
+}
+
+.design-studio__row-fold[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
 .design-studio__row-label {
   flex: 1 1 auto;
   min-width: 0;
@@ -290,12 +312,19 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   white-space: nowrap;
 }
 
+/* The kind shortens only once the words after it have given all their room, on
+   a deep row whose actions are out. */
 .design-studio__row-role {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A layer's own words stand after what it is, as a hint. */
 .design-studio__row-hint {
+  flex-basis: 0;
   margin-inline-start: var(--oct-space-1);
   color: var(--oct-meta);
 }
@@ -308,9 +337,10 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   color: var(--oct-muted);
 }
 
-/* Until the row is pointed at, chosen, or focused, its actions take no width,
-   so the label has the whole row; they stay in the tab order, and focus on
-   one shows them. */
+/* Until the row is pointed at or focused, its actions take no width, so the
+   label has the whole row; they stay in the tab order, and focus on one shows
+   them. A chosen frame shows them too; a layer chosen on the board keeps its
+   words, which five actions would cover on a deep row. */
 .design-studio__row-actions {
   display: inline-flex;
   align-items: center;
@@ -324,11 +354,37 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
 .design-studio__row:hover .design-studio__row-actions,
 .design-studio__row:focus-within .design-studio__row-actions,
-.design-studio__row--selected .design-studio__row-actions,
+.design-studio__frame-list .design-studio__row--selected .design-studio__row-actions,
 .design-studio__section-header .design-studio__row-actions {
   width: auto;
   overflow: visible;
   opacity: 1;
+}
+
+/* Five actions leave no room for a layer's words beside its kind, so while
+   they are out the row keeps the kind and gives it what room there is. In a
+   design nobody can change a row has no actions, and keeps its words. */
+.design-studio__layer-list .design-studio__row-main {
+  padding-inline-end: 0;
+}
+
+.design-studio__layer-list .design-studio__row-actions {
+  gap: 0;
+}
+
+.design-studio__layer-list
+  .design-studio__row:is(:hover, :focus-within):has(.design-studio__row-actions)
+  .design-studio__row-hint {
+  display: none;
+}
+
+/* A screen with nothing to point with has only the choice to go by. */
+@media (hover: none) {
+  .design-studio__row--selected .design-studio__row-actions {
+    width: auto;
+    overflow: visible;
+    opacity: 1;
+  }
 }
 
 .design-studio__tag {
@@ -912,10 +968,12 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   font-size: var(--oct-text-xs);
 }
 
+/* A long name wraps: what tells it from one that reads the same stands last. */
 .design-studio__ask-chip > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  padding-block: 1px;
+  line-height: var(--oct-leading-snug);
+  overflow-wrap: anywhere;
 }
 
 .design-studio__ask-hint {
@@ -1145,7 +1203,6 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 
   body:has(.design-studio-dialog) .design-studio-dialog {
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }
 

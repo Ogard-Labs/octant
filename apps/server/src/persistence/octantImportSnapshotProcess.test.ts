@@ -26,7 +26,7 @@ const { randomUUID } = require("node:crypto");
 const database = new Database(process.argv[3]);
 database.pragma("journal_mode = WAL");
 database.pragma("busy_timeout = 5000");
-const insert = database.prepare(\`INSERT INTO event_journal (event_id, aggregate_type, aggregate_id,
+const insert = database.prepare(\`INSERT INTO event_journal (event_id, stream, aggregate_id,
   aggregate_version, event_name, event_version, host_id, correlation_id, actor_kind, actor_id,
   occurred_at, payload_json) VALUES (?, 'fixture', ?, 1, 'fixture.recorded', 1, 'local', ?,
   'system', '0c7a0000-0000-4000-8000-0000000000a1', '${now}', '{"value":"written"}')\`);
@@ -86,7 +86,7 @@ describe("snapshot of a store another process is writing", () => {
       // Rows the writer added after the copy wait for the next import.
       const reader = openSqlite(join(nightly, "octant.sqlite3"));
       const nightlyRows = reader
-        .prepare("SELECT count(*) AS value FROM event_journal WHERE aggregate_type = 'fixture'")
+        .prepare("SELECT count(*) AS value FROM event_journal WHERE stream = 'fixture'")
         .get() as { readonly value: number };
       reader.close();
       expect(nightlyRows.value).toBe(outcome.counts.events);

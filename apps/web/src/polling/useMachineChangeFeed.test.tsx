@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MachineChangeRefused,
   type MachineChangeClient,
@@ -35,11 +36,11 @@ describe("useMachineChangeFeed", () => {
       }),
     );
 
-    await waitFor(() => expect(result.current.workNavigation).toBe(1));
-    expect(result.current.codeNavigation).toBe(1);
-    expect(result.current.chatNavigation).toBe(0);
+    await waitFor(() => expect(result.current.navigation[THREAD_ROUTE.folder]).toBe(1));
+    expect(result.current.navigation[THREAD_ROUTE.checkout]).toBe(1);
+    expect(result.current.navigation[THREAD_ROUTE.text]).toBe(0);
     // This host predates the distinction between defaults and activity.
-    expect(result.current.workSettings).toBe(1);
+    expect(result.current.folderSettings).toBe(1);
   });
 
   it("skips unrelated Work activity but keeps a save inside a navigation burst", async () => {
@@ -53,10 +54,10 @@ describe("useMachineChangeFeed", () => {
       },
     };
     const { result } = renderHook(() => useMachineChangeFeed(client));
-    await waitFor(() => expect(result.current.workNavigation).toBe(1));
-    expect(result.current.workSettings).toBe(0);
-    await waitFor(() => expect(result.current.workNavigation).toBe(2));
-    expect(result.current.workSettings).toBe(1);
+    await waitFor(() => expect(result.current.navigation[THREAD_ROUTE.folder]).toBe(1));
+    expect(result.current.folderSettings).toBe(0);
+    await waitFor(() => expect(result.current.navigation[THREAD_ROUTE.folder]).toBe(2));
+    expect(result.current.folderSettings).toBe(1);
   });
 
   it("lets the first notice of a burst through at once and merges the rest into one revision", async () => {
@@ -75,12 +76,12 @@ describe("useMachineChangeFeed", () => {
     };
     const { result } = renderHook(() => useMachineChangeFeed(client));
 
-    await waitFor(() => expect(result.current.chatNavigation).toBe(1));
+    await waitFor(() => expect(result.current.navigation[THREAD_ROUTE.text]).toBe(1));
     await new Promise((settle) => setTimeout(settle, MACHINE_CHANGE_COALESCE_MS / 2));
-    expect(result.current.chatNavigation).toBe(1);
-    await waitFor(() => expect(result.current.chatNavigation).toBe(2));
+    expect(result.current.navigation[THREAD_ROUTE.text]).toBe(1);
+    await waitFor(() => expect(result.current.navigation[THREAD_ROUTE.text]).toBe(2));
     await new Promise((settle) => setTimeout(settle, MACHINE_CHANGE_COALESCE_MS * 1.5));
-    expect(result.current.chatNavigation).toBe(2);
+    expect(result.current.navigation[THREAD_ROUTE.text]).toBe(2);
   });
 
   it("counts an image job change on its own revision", async () => {
@@ -95,7 +96,7 @@ describe("useMachineChangeFeed", () => {
     const { result } = renderHook(() => useMachineChangeFeed(client));
 
     await waitFor(() => expect(result.current.imageJobs).toBe(1));
-    expect(result.current.chatNavigation).toBe(0);
+    expect(result.current.navigation[THREAD_ROUTE.text]).toBe(0);
   });
 
   it("counts each auxiliary thread topic on its own revision", async () => {
@@ -126,7 +127,7 @@ describe("useMachineChangeFeed", () => {
     expect(result.current.threadMessageQueue).toBe(1);
     expect(result.current.todos).toBe(1);
     expect(result.current.canvasChoiceAnswers).toBe(1);
-    expect(result.current.chatNavigation).toBe(0);
+    expect(result.current.navigation[THREAD_ROUTE.text]).toBe(0);
   });
 
   it("reconnects with the epoch and sequence of the last frame it read", async () => {
@@ -170,8 +171,8 @@ describe("useMachineChangeFeed", () => {
     expect(result.current.toolApprovals).toBe(1);
     expect(result.current.threadFollowUps).toBe(1);
     expect(result.current.threadMessageQueue).toBe(1);
-    expect(result.current.workSettings).toBe(1);
-    expect(result.current.chatNavigation).toBe(1);
+    expect(result.current.folderSettings).toBe(1);
+    expect(result.current.navigation[THREAD_ROUTE.text]).toBe(1);
     expect(result.current.imageJobs).toBe(1);
     expect(result.current.canvasChoiceAnswers).toBe(1);
   });
@@ -179,7 +180,7 @@ describe("useMachineChangeFeed", () => {
   it("opens no stream without a client", async () => {
     const { result } = renderHook(() => useMachineChangeFeed(undefined));
     await new Promise((settle) => setTimeout(settle, 20));
-    expect(result.current.codeNavigation).toBe(0);
+    expect(result.current.navigation[THREAD_ROUTE.checkout]).toBe(0);
   });
 
   it("stops retrying once the host refuses the feed", async () => {
@@ -208,10 +209,10 @@ describe("useMachineChangeFeed", () => {
     };
     const { result } = renderHook(() => useMachineChangeFeed(client, { coalesceMs: 120 }));
 
-    await waitFor(() => expect(result.current.codeNavigation).toBe(1));
+    await waitFor(() => expect(result.current.navigation[THREAD_ROUTE.checkout]).toBe(1));
     await new Promise((settle) => setTimeout(settle, 60));
-    expect(result.current.codeNavigation).toBe(1);
-    await waitFor(() => expect(result.current.codeNavigation).toBe(2));
+    expect(result.current.navigation[THREAD_ROUTE.checkout]).toBe(1);
+    await waitFor(() => expect(result.current.navigation[THREAD_ROUTE.checkout]).toBe(2));
   });
 });
 

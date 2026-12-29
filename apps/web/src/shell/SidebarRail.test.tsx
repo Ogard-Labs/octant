@@ -92,7 +92,9 @@ describe("SidebarRail", () => {
     await act(() => vi.dynamicImportSettled());
     expect(asking.querySelector('[data-bot-avatar="scout"] path')).toBeInTheDocument();
     expect(asking.querySelector("svg")?.style.color).toContain("--octant-palette-teal");
-    expect(asking).toHaveTextContent("2");
+    // A dot says that it asks; how many is in the name and the tooltip alone.
+    expect(asking).toHaveTextContent("");
+    expect(asking.querySelector(".bot-status-mark")).toHaveAttribute("data-tone", "accent");
     expect(asking).toHaveAttribute("aria-expanded", "true");
     expect(asking).not.toHaveAttribute("aria-current");
     expect(screen.getAllByRole("button", { current: "page" })).toEqual([home]);

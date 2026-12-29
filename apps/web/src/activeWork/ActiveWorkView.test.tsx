@@ -1,10 +1,13 @@
 import type { ActiveWorkAnswer, ActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
+import { CoordinatorProgressPrivacyContext } from "../projects/useWorkingRowLine";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { threadBoardStatusReasonLabel } from "../threadBoard/threadBoardGrouping";
 import { ActiveWorkView, type ActiveWorkViewProps } from "./ActiveWorkView";
 import type { ActiveWorkHost } from "./useActiveWork";
@@ -164,6 +167,18 @@ describe("the active-work overview", () => {
         .getAllByRole("region", { name: /\(\d+\)$/ })
         .map((region) => region.getAttribute("aria-label")),
     ).toEqual(["Needs you (1)", "Finished (2)", "Paused (1)"]);
+    // Each heading has its state's mark, as the Board's lanes do.
+    expect(
+      screen
+        .getAllByRole("region", { name: /\(\d+\)$/ })
+        .map((region) =>
+          region.querySelector(".page-section__head > .status-mark")?.getAttribute("data-tone"),
+        ),
+    ).toEqual(
+      (["needs-you", "finished", "paused"] as const).map(
+        (group) => WORK_GROUP_PRESENTATION[group].tone,
+      ),
+    );
     expect(within(finished).getByRole("button", { name: /Came to an end/ })).toBeVisible();
     expect(within(finished).getByRole("button", { name: /Ended elsewhere/ })).toBeVisible();
   });
@@ -400,8 +415,124 @@ describe("the active-work overview", () => {
   it("says when there is no active work and offers to start a thread", async () => {
     const onStartThread = vi.fn();
     render(view([host({ hostId: "studio", client: client(answered([])) })], { onStartThread }));
-    expect(await screen.findByText("No active work")).toBeVisible();
+    const title = await screen.findByText("No active work");
+    // Every page's empty line stands in one box, so it lands at one height.
+    expect(title.closest(".surface-page-empty")).not.toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Start a thread" }));
     expect(onStartThread).toHaveBeenCalled();
+  });
+
+  it("shows a host-derived progress line on coordinator rows", async () => {
+    render(
+      view([
+        host({
+          hostId: String(LOCAL_HOST_ID),
+          client: client(
+            answered([
+              row({
+                kind: "coordinator",
+                threadId: id("77"),
+                title: "Release coordinator",
+                coordinatorProgress: {
+                  text: "Installer review is waiting on checks",
+                  updatedAt: "2026-11-18T11:55:00.000Z",
+                  kind: "waiting",
+                },
+              }),
+            ]),
+          ),
+        }),
+      ]),
+    );
+    expect(await screen.findByText(/Installer review is waiting on checks/)).toBeVisible();
+  });
+
+  it("falls back to viewer-safe genericText on coordinator progress lines when display masking is enabled", async () => {
+    render(
+      <SettingsDisplayMaskContext.Provider value={{ enabled: true }}>
+        {view([
+          host({
+            hostId: String(LOCAL_HOST_ID),
+            client: client(
+              answered([
+                row({
+                  kind: "coordinator",
+                  threadId: id("78"),
+                  title: "Release coordinator",
+                  coordinatorProgress: {
+                    text: "Payroll worker: shell cat secret.env",
+                    genericText: "1 worker running",
+                    updatedAt: "2026-11-18T11:55:00.000Z",
+                    kind: "working",
+                  },
+                }),
+              ]),
+            ),
+          }),
+        ])}
+      </SettingsDisplayMaskContext.Provider>,
+    );
+    expect(await screen.findByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll worker/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
+  });
+
+  it("defaults fail-closed to genericText and respects per-Project sidebar privacy overrides", async () => {
+    const projectHidden = id("a1");
+    const projectVisible = id("a2");
+    const hostWithBoth = host({
+      hostId: String(LOCAL_HOST_ID),
+      client: client(
+        answered([
+          row({
+            kind: "coordinator",
+            threadId: id("79"),
+            projectId: projectHidden,
+            title: "Hidden-workers coordinator",
+            coordinatorProgress: {
+              text: "Secret payroll worker: shell cat secret.env",
+              genericText: "1 worker running",
+              updatedAt: "2026-11-18T11:55:00.000Z",
+              kind: "working",
+            },
+          }),
+          row({
+            kind: "coordinator",
+            threadId: id("80"),
+            projectId: projectVisible,
+            title: "Visible-workers coordinator",
+            coordinatorProgress: {
+              text: "Public docs worker is running",
+              genericText: "1 worker running",
+              updatedAt: "2026-11-18T11:54:00.000Z",
+              kind: "working",
+            },
+          }),
+        ]),
+      ),
+    });
+
+    // Without an explicit privacy context, ActiveWork fails closed to genericText (no worker title leak).
+    const { unmount } = render(view([hostWithBoth]));
+    expect(await screen.findAllByText(/1 worker running/)).toHaveLength(2);
+    expect(screen.queryByText(/Secret payroll worker/)).toBeNull();
+    expect(screen.queryByText(/Public docs worker/)).toBeNull();
+    unmount();
+
+    // Global sidebar: true + per-Project override { sidebar: false, board: true } hides only the overridden Project.
+    render(
+      <CoordinatorProgressPrivacyContext.Provider
+        value={{
+          allowWorkerTitles: true,
+          allowWorkerTitlesForProject: (projectId) => projectId !== String(projectHidden),
+        }}
+      >
+        {view([hostWithBoth])}
+      </CoordinatorProgressPrivacyContext.Provider>,
+    );
+    expect(await screen.findByText(/Public docs worker is running/)).toBeVisible();
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Secret payroll worker/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
   });
 });

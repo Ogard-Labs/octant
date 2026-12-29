@@ -8,6 +8,8 @@ import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeUserProfile } from "@octant/contracts/user-profile";
+import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
+import { SettledThreadSettings } from "../settings/ThreadsSettings";
 import { SHELL_SETTINGS_WRITTEN } from "../shell/shellSettingsNotifications";
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -41,6 +43,10 @@ const octant = vi.hoisted(() => ({ address: undefined as string | undefined }));
 vi.mock("@octant/domain/public-octant-connect", () => ({
   get PUBLIC_OCTANT_CONNECT() {
     return octant.address;
+  },
+  PUBLIC_OCTANT_CONNECT_PAGES: {
+    terms: "https://octant.example.com/terms",
+    privacy: "https://octant.example.com/privacy",
   },
 }));
 
@@ -90,6 +96,12 @@ function show(
   );
   return { onSettingsChange };
 }
+
+/** What stands under Account, from the top. */
+const accountRows = () =>
+  within(screen.getByRole("group", { name: "Account" }))
+    .getAllByRole("group", { name: / setting$/ })
+    .map((row) => row.getAttribute("aria-label"));
 
 const waiting = (
   via: NonNullable<ConnectHostStatus["signIn"]>["via"],
@@ -234,7 +246,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(within(waits).getByText("1234 5607")).toBeVisible();
     // Until then it reads nobody's names, and offers no choice that depends on being in.
     expect(operations).not.toContain("connect-account");
-    expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
+    expect(accountRows()).toEqual(["Delete account setting"]);
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
@@ -458,10 +470,10 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     });
     expect(within(asks).getByText(/only if you typed the code 1234 5607 on one of/)).toBeVisible();
     expect(screen.queryByText("Ada's phone")).toBeNull();
-    expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
+    expect(accountRows()).toEqual(["Delete account setting"]);
     await userEvent.click(within(asks).getByRole("button", { name: "Yes" }));
     expect(await screen.findByText("Ada's phone")).toBeVisible();
-    expect(screen.getByRole("group", { name: "Account" })).toBeVisible();
+    expect(accountRows()).toContain("Profile copy setting");
     expect(commands).toEqual([{ kind: "confirm", code: "1234 5607", matches: true }]);
   });
 
@@ -1075,7 +1087,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     await userEvent.click(await screen.findByRole("switch", { name: "Sync thread settings" }));
     expect(await screen.findByText("Archive settled threads")).toBeVisible();
     expect(screen.getByText(/Octant Connect · Never/)).toBeVisible();
-    expect(screen.queryByText("Settle automatically")).toBeNull();
+    expect(screen.queryByText("Settle threads automatically")).toBeNull();
     expect(screen.queryByText("Stalled-turn limit")).toBeNull();
     const refresh = vi.fn();
     window.addEventListener(SHELL_SETTINGS_WRITTEN, refresh, { once: true });
@@ -1118,16 +1130,79 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       account: () => account,
     });
     show({ hub });
-    expect(await screen.findByText("Settle automatically")).toBeVisible();
+    expect(await screen.findByText("Settle threads automatically")).toBeVisible();
     expect(screen.getByText("Stalled-turn limit")).toBeVisible();
-    expect(screen.getByText("Octant compaction")).toBeVisible();
+    expect(screen.getByText("Compact threads on Octant's agent")).toBeVisible();
     expect(screen.queryByText("Archive settled threads")).toBeNull();
     expect(screen.queryByText("Marked Done")).toBeNull();
-    expect(screen.queryByText("Idle compaction")).toBeNull();
+    expect(screen.queryByText("Compact quiet threads")).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Use this computer" }));
     expect(commands).toEqual([
       { kind: "choose-thread-settings", keep: "this-computer", mine, revision: 9 },
     ]);
+  });
+
+  it("calls each differing rule what its row in Settings is called", async () => {
+    const here = defaultShellSettings();
+    const there = {
+      ...here,
+      putAwayThreadsWhenDone: !here.putAwayThreadsWhenDone,
+      threadSettleRules: {
+        whenPullRequestMerges: false,
+        whenPullRequestClosesUnmerged: false,
+        keepWithOpenPullRequest: true,
+      },
+      completedThreadArchiveAfterDays: null,
+      stalledTurnLimitMinutes: null,
+      fullAccessStalledTurnLimitMinutes: 5,
+      providerToolCallPauseLimitMinutes: null,
+      backgroundSessionIdleLimitMinutes: null,
+      autoCompactOctantWindowPercent: null,
+      autoCompactRuntimeWindowPercent: 70,
+      autoCompactIdleMinutes: 30,
+      autoCompactLimitPercent: 90,
+      claudeQuietCompaction: "before-cache-expiry" as const,
+      claudeScheduleCompaction: true,
+      backgroundCompaction: true,
+    };
+    const groups = ["settle", "archive", "limits", "compaction"] as const;
+    const { hub } = connectHub({
+      status: connectStatus({
+        signedIn: signedInAs(),
+        threadSettings: {
+          kind: "choose",
+          groups,
+          mine: groups.map((group) => connectThreadSettingsPart(here, group)),
+          theirs: groups.map((group) => connectThreadSettingsPart(there, group)),
+          revision: 9,
+        },
+      }),
+      account: () => account,
+    });
+    show({ hub });
+    expect(await screen.findByText("Settle threads automatically")).toBeVisible();
+
+    const named = [...document.querySelectorAll(".settings-fact-list dt")].map(
+      (term) => term.textContent,
+    );
+    expect(named).toHaveLength(17);
+    // The settle rules share one entry in search, so their names come from the page.
+    const { container: page } = render(
+      <SettledThreadSettings
+        focusedSetting={undefined}
+        onSettingsChange={() => undefined}
+        settings={here}
+      />,
+    );
+    const rows = [
+      ...octantSettingsRegistry.sections.flatMap((section) =>
+        section.settings.map((setting) => setting.label),
+      ),
+      ...[...page.querySelectorAll("[aria-label]")].map((row) => row.getAttribute("aria-label")),
+    ];
+    expect(named.filter((label) => !rows.includes(label ?? ""))).toEqual([]);
+    const quiet = screen.getByText("Compact quiet threads").parentElement;
+    expect(quiet).toHaveTextContent("This computer · Never / Octant Connect · 30 min");
   });
 
   it("asks which profile to keep, and offers the account's name to one without", async () => {
@@ -1173,16 +1248,37 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     show({ hub, addComputerThroughConnect }, stack);
     // Named as it named itself, not as the list does.
     const studio = await screen.findByRole("group", { name: "Studio setting" });
-    expect(within(studio).getByText("Paired · Linux · In this app")).toBeVisible();
+    expect(within(studio).getByText("Paired · Linux")).toBeVisible();
     // Its state stands as a word at the row's end, as every other computer's does.
     expect(within(studio).getByText("Online")).toBeVisible();
     expect(screen.queryByText("Anything it says")).toBeNull();
     expect(await stack.registry.get(STUDIO_HOST)).toMatchObject({ displayName: "Studio" });
-    await userEvent.click(screen.getByRole("switch", { name: "Show Studio in this app" }));
-    expect(
-      await screen.findByText("Listed on Octant Connect · Linux · Not in this app"),
-    ).toBeVisible();
+    // The switch says in visible words what it does, and a press on them works too.
+    const shown = screen.getByRole("switch", { name: "Show in this app: Studio" });
+    expect(shown).toBeChecked();
+    await userEvent.click(within(studio).getByText("Show in this app"));
+    expect(await screen.findByText("Listed on Octant Connect · Linux")).toBeVisible();
+    expect(shown).not.toBeChecked();
     expect(await stack.registry.get(STUDIO_HOST)).toBeUndefined();
+  });
+
+  it("says what a computer waits for while its switch is on and it is not added yet", async () => {
+    const entries = account.entries.map((entry) =>
+      entry.computer === undefined
+        ? entry
+        : { ...entry, computer: { ...entry.computer, online: false } },
+    );
+    const { hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({ ...account, entries }),
+    });
+    const addComputerThroughConnect = vi.fn(
+      connectAdds({ name: "Studio", identityFingerprint: "ab".repeat(32) }),
+    );
+    show({ hub, addComputerThroughConnect }, connectStack());
+    expect(await screen.findByText(/ · Added when it is next online$/)).toBeVisible();
+    expect(screen.getByRole("switch", { name: /^Show in this app: / })).toBeChecked();
+    expect(addComputerThroughConnect).not.toHaveBeenCalled();
   });
 
   it("signs one device out, and lets one back in that was removed here", async () => {
@@ -1491,7 +1587,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       "This computer is not the one you paired with. Replace it only if you reinstalled Octant there.",
     );
     await userEvent.click(within(question).getByRole("button", { name: "Replace" }));
-    expect(await screen.findByText(/In this app$/)).toBeVisible();
+    expect(await screen.findByText(/^Paired · Linux/)).toBeVisible();
     expect(await stack.registry.get(STUDIO_HOST)).toMatchObject({
       credential: { hostKeyFingerprint: "ab".repeat(32) },
     });
@@ -1522,18 +1618,21 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     await waitFor(() => expect(commands).toEqual([{ kind: "take-off", member: MEMBER }]));
   });
 
-  it("signs everything out from the account's last row, and asks first", async () => {
+  it("signs everything out from a row of the account, and asks first", async () => {
     const { commands, hub } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),
       account: () => account,
     });
     show({ hub });
     const group = await screen.findByRole("group", { name: "Account" });
-    const rows = within(group).getAllByRole("group", { name: / setting$/ });
+    expect(accountRows().slice(-3)).toEqual([
+      "Lost a computer or a phone? setting",
+      "Your data setting",
+      "Delete account setting",
+    ]);
     const everywhere = within(group).getByRole("group", {
       name: "Lost a computer or a phone? setting",
     });
-    expect(rows.at(-1)).toBe(everywhere);
     const button = within(everywhere).getByRole("button", { name: "Sign out everywhere…" });
     expect(button).toHaveAttribute("data-variant", "destructive");
     await userEvent.click(button);
@@ -1603,7 +1702,10 @@ describe("Octant Connect on Settings › Computers & devices", () => {
   it("offers its share service without turning public links on or replacing one unasked", async () => {
     const { hub } = connectHub({
       status: connectStatus({
-        signedIn: signedInAs({ shareAddress: "https://share.octant.example.com" as never }),
+        signedIn: signedInAs({
+          shareAddress: "https://share.octant.example.com" as never,
+          links: { most: 5, mostDays: 30 } as never,
+        }),
       }),
       account: () => account,
     });
@@ -1632,6 +1734,11 @@ describe("Octant Connect on Settings › Computers & devices", () => {
       }),
     );
     expect(await screen.findByText("In use")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Links you publish go to share.octant.example.com. Your account may have 5 at once, each for 30 days at most.",
+      ),
+    ).toBeVisible();
   });
 
   it("keeps the choices in reach when a sign-in ended, from the same address", async () => {

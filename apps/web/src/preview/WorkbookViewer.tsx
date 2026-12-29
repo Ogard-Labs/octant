@@ -1,6 +1,7 @@
 import { OfficeEditButton } from "./OfficeEditor";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
+  type ClipboardEvent,
   Fragment,
   type KeyboardEvent,
   useCallback,
@@ -12,17 +13,21 @@ import {
 import { indexToColumnLetters } from "@octant/domain";
 import { indexWorkbookMerges } from "@octant/domain/preview-policy";
 import type { PreviewChunk, PreviewManifest, WorkbookCellDetail } from "@octant/contracts/previews";
+import { isApplePlatform } from "../platform";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
+import { scrollFadeInlineRef } from "../ui/scrollFade";
 import { usePreviewGridCell } from "./usePreviewGridCell";
 import { revealWorkbookCell, useWorkbookPane } from "./useWorkbookPane";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
+import { SheetCellField, SheetFormulaBar, type SheetStep } from "./SheetCellFields";
 import { DOCUMENT_QUOTE_LIMIT, DocumentQuote, useDocumentQuoteAvailable } from "./DocumentQuote";
 import {
   cellQuote,
   formatCell,
   workbookRangeQuote,
   workbookRectangle,
+  type WorkbookArea,
   type WorkbookExtension,
 } from "./workbookSelection";
 import { buildWorkbookViewModel, type WorkbookViewModel } from "./previewChunkModel";
@@ -30,6 +35,8 @@ import { displayGrid } from "./structuredDisplay";
 
 const WORKBOOK_VIRTUALIZE_THRESHOLD = 50;
 const WORKBOOK_ROW_ESTIMATE_PX = 32;
+/** The width an open cell's field wants before it turns to grow the other way. */
+const SHEET_FIELD_ROOM_PX = 240;
 
 function frozenMarker(index: number, count: number, end = index + 1) {
   if (index >= count) return undefined;
@@ -229,20 +236,82 @@ export function WorkbookViewer(props: {
   );
 }
 
+interface Cell {
+  readonly row: number;
+  readonly col: number;
+}
+
+/**
+ * What a range that can be edited adds to its grid. The owner keeps the cells,
+ * the steps to undo and the reason a change was refused; the grid keeps the
+ * selection and the open cell.
+ */
+export interface SheetRangeEditing {
+  /** The cells to mark changes against, or undefined when there are none to compare with. */
+  readonly original: ReadonlyArray<ReadonlyArray<string>> | undefined;
+  /** What the original is to these cells: what they were, or what they are now elsewhere. */
+  readonly word: "Was" | "Now";
+  /** Keeps the table and its bar as they stand, and takes no change. */
+  readonly held: boolean;
+  readonly copy: (area: WorkbookArea) => string;
+  /** Answers whether the text was taken. */
+  readonly write: (area: WorkbookArea, value: string) => boolean;
+  /** Answers with the cells written, or undefined when nothing was. */
+  readonly paste: (area: WorkbookArea, clipboard: string) => WorkbookArea | undefined;
+  /** Answer with the cell to go to, or undefined when there was no step to take. */
+  readonly undo: () => Cell | undefined;
+  readonly redo: () => Cell | undefined;
+}
+
+function cellArea({ row, col }: Cell): WorkbookArea {
+  return { startRow: row + 1, endRow: row + 1, startColumn: col + 1, endColumn: col + 1 };
+}
+
+/** The one character a key press types, with Option on a Mac and AltGr elsewhere. */
+function typedCharacter(event: KeyboardEvent) {
+  if (event.key.length !== 1 || event.metaKey) return undefined;
+  const plain = isApplePlatform()
+    ? !event.ctrlKey
+    : (!event.ctrlKey && !event.altKey) || event.getModifierState("AltGraph");
+  return plain ? event.key : undefined;
+}
+
 interface SheetRange {
   readonly name: string;
+  /** Names the table where the page has more than one of the same range. */
+  readonly label?: string | undefined;
   readonly firstRow: number;
   readonly firstColumn: number;
   readonly rows: ReadonlyArray<ReadonlyArray<string>>;
+  /** Without it the grid only reads, as every file preview does. */
+  readonly editing?: SheetRangeEditing | undefined;
 }
 
 /** A bounded rectangle with no file manifest, workbook actions or calculated results. */
 export function SheetRangeGrid(props: SheetRange) {
   const { panelProps, grid, formulaBar } = useSheetGrid(props);
+  const { ref: panel } = panelProps;
+  const fadingPanel = useCallback(
+    (element: HTMLDivElement | null) => {
+      panel.current = element;
+      const unmark = scrollFadeInlineRef(element);
+      return () => {
+        panel.current = null;
+        unmark?.();
+      };
+    },
+    [panel],
+  );
   return (
     <div className="preview-workbook min-w-0">
       {formulaBar}
-      <div {...panelProps}>{grid}</div>
+      <div
+        {...panelProps}
+        className={`${panelProps.className} scroll-fade scroll-fade--inline`}
+        ref={fadingPanel}
+      >
+        {grid}
+      </div>
     </div>
   );
 }
@@ -282,7 +351,9 @@ function useSheetGrid(
     pendingFocusRef,
     range: activeMerge,
   } = usePreviewGridCell(rows.length, columnCount, name, merges?.cells);
-  const canExtend = manifest?.target.kind === "file" && manifest.capabilities.canSelect;
+  const editing = origin?.editing;
+  const canExtend =
+    (manifest?.target.kind === "file" && manifest.capabilities.canSelect) || editing !== undefined;
   const [extension, setExtension] = useState<WorkbookExtension>();
   useLayoutEffect(() => {
     setExtension(undefined);
@@ -402,8 +473,129 @@ function useSheetGrid(
     setActiveCell(target);
   };
 
+  // The open cell of a range that can be edited. Its draft lives in the field.
+  const [open, setOpen] = useState<Cell & { readonly start: string; readonly replace: boolean }>();
+  const draft = useRef("");
+  const dragging = useRef(false);
+  const held = editing?.held ?? true;
+  const openCell = (cell: Cell, typed?: string, replace = false) => {
+    const start = typed ?? String(rows[cell.row]?.[cell.col] ?? "");
+    if (held) return;
+    draft.current = start;
+    setExtension(undefined);
+    setActiveCell(cell);
+    setOpen({ ...cell, start, replace });
+  };
+  const stepFrom = (cell: Cell, step: SheetStep) => {
+    moveFocus(
+      cell.row + (step === "down" ? 1 : 0),
+      cell.col + (step === "right" ? 1 : step === "left" ? -1 : 0),
+    );
+  };
+  const writeOpen = (value: string, step?: SheetStep) => {
+    if (!open || !editing) return;
+    // A text that was refused stays in its field, unless the person has left it.
+    if (!editing.write(cellArea(open), value) && step) return;
+    setOpen(undefined);
+    if (step) stepFrom(open, step);
+  };
+  useLayoutEffect(() => {
+    if (!open) return;
+    if (held) {
+      // A save, or names being hidden, holds the table under a person who is typing.
+      editing?.write(cellArea(open), draft.current);
+      setOpen(undefined);
+      pendingFocusRef.current = open;
+      setActiveCell({ row: open.row, col: open.col });
+      return;
+    }
+    const panel = panelRef.current;
+    const cell = panel?.querySelector<HTMLElement>("td[data-editing]");
+    const field = cell?.querySelector("input");
+    if (!panel || !cell || !field) return;
+    if (pane.rowHeight) revealWorkbookCell(panel, cell, pane);
+    // The field grows with its text as far as the panel's edge. Past it the
+    // panel would scroll to the caret and move every column. Near that edge it
+    // grows the other way, over the cells before it.
+    const { left, right } = cell.getBoundingClientRect();
+    const start = panel.getBoundingClientRect().left;
+    const after = start + panel.clientWidth - left;
+    const before = right - start - pane.paddingLeft;
+    const back = after < SHEET_FIELD_ROOM_PX && before > after;
+    if (back) field.style.insetInline = "auto 0";
+    field.style.setProperty("--sheet-cell-room", `${String(Math.floor(back ? before : after))}px`);
+  }, [open, held]);
+  const selectArea = (area: WorkbookArea) => {
+    const first = { row: area.startRow - 1, col: area.startColumn - 1 };
+    const last = { row: area.endRow - 1, col: area.endColumn - 1 };
+    // The first cell is the active one, so the view stays where the cells begin.
+    setExtension(
+      first.row === last.row && first.col === last.col ? undefined : { anchor: last, end: first },
+    );
+    pendingFocusRef.current = first;
+    setActiveCell(first);
+  };
+  const selectedArea = rectangle ?? cellArea(activeCell);
+  /** Whether an editable range took the key. */
+  const takeEditKey = (event: KeyboardEvent<HTMLTableElement>) => {
+    if (!editing) return false;
+    const command = (event.metaKey || event.ctrlKey) && !event.altKey;
+    const key = event.key.toLowerCase();
+    if (command) {
+      if (key === "a") {
+        selectArea({ startRow: 1, endRow: rows.length, startColumn: 1, endColumn: columnCount });
+        return true;
+      }
+      const redo = key === "z" ? event.shiftKey : key === "y" && event.ctrlKey;
+      if (held || (key !== "z" && !redo)) return false;
+      const cell = redo ? editing.redo() : editing.undo();
+      if (cell) moveFocus(cell.row, cell.col);
+      return cell !== undefined;
+    }
+    if (held) return false;
+    if (event.key === "Dead" || event.key === "Process" || event.keyCode === 229) {
+      // An accent key or an input method has begun a text that isn't known yet.
+      // It goes on in the field and replaces what stands there, if any comes.
+      openCell(activeCell, undefined, true);
+      return false;
+    }
+    if (event.key === "Enter" || event.key === "F2") openCell(activeCell);
+    else if (event.key === "Delete" || event.key === "Backspace") editing.write(selectedArea, "");
+    else {
+      const typed = typedCharacter(event);
+      if (typed === undefined) return false;
+      openCell(activeCell, typed);
+    }
+    return true;
+  };
+  const clipboardHandlers = editing && {
+    onCopy: (event: ClipboardEvent<HTMLTableElement>) => {
+      if (event.target instanceof HTMLInputElement || display.enabled) return;
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", editing.copy(selectedArea));
+    },
+    onCut: (event: ClipboardEvent<HTMLTableElement>) => {
+      if (event.target instanceof HTMLInputElement || held) return;
+      event.preventDefault();
+      event.clipboardData.setData("text/plain", editing.copy(selectedArea));
+      editing.write(selectedArea, "");
+    },
+    onPaste: (event: ClipboardEvent<HTMLTableElement>) => {
+      if (event.target instanceof HTMLInputElement || held) return;
+      event.preventDefault();
+      const written = editing.paste(selectedArea, event.clipboardData.getData("text/plain"));
+      if (written) selectArea(written);
+    },
+  };
+
   const handleTableKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {
     if (columnCount === 0) return;
+    // The open cell's field has its own keys.
+    if (editing && event.target instanceof HTMLInputElement) return;
+    if (takeEditKey(event)) {
+      event.preventDefault();
+      return;
+    }
     const extend = canExtend && event.shiftKey;
     const end = extend && extension ? extension.end : activeCell;
     switch (event.key) {
@@ -452,10 +644,15 @@ function useSheetGrid(
   const row = firstRow + activeCell.row;
   const column = firstColumn + activeCell.col;
   const address = range
-    ? cellAddress(range.startRow, range.startColumn) +
+    ? cellAddress(firstRow + range.startRow - 1, firstColumn + range.startColumn - 1) +
       ":" +
-      cellAddress(range.endRow, range.endColumn)
+      cellAddress(firstRow + range.endRow - 1, firstColumn + range.endColumn - 1)
     : cellAddress(row, column);
+  /** What a changed cell was, or is in the current version. Undefined when it is the same. */
+  const earlier = (r: number, c: number) => {
+    const before = editing?.original?.[r]?.[c];
+    return before === undefined || before === rows[r]?.[c] ? undefined : before || "empty";
+  };
   const renderBodyRow = (r: number) => {
     const numericColumns = sheet?.numericColumns.get(r + 1);
     const top = r < pane.rows ? (r + 1) * pane.rowHeight : undefined;
@@ -492,12 +689,25 @@ function useSheetGrid(
               c < rectangle.endColumn
             : active;
           const left = pane.left[c];
+          const was = editing && earlier(r, c);
+          const editingHere = open?.row === r && open.col === c && !held;
           return (
             <td
               role="gridcell"
               aria-label={
-                origin ? letter + (firstRow + r) + " " + (contents || "Empty cell") : undefined
+                origin
+                  ? letter +
+                    (firstRow + r) +
+                    " " +
+                    (contents || "Empty cell") +
+                    // The mark stays while names are hidden, and the old value is left out.
+                    (was === undefined || display.enabled
+                      ? ""
+                      : `, ${(editing?.word ?? "Was").toLowerCase()} ${was}`)
+                  : undefined
               }
+              data-changed={was === undefined ? undefined : ""}
+              data-editing={editingHere ? "" : undefined}
               ref={active ? trackSelection : undefined}
               rowSpan={rowSpan}
               colSpan={colSpan}
@@ -524,16 +734,52 @@ function useSheetGrid(
                 setActiveCell({ row: r, col: c });
               }}
               onMouseDown={(event) => {
+                if (editingHere) return;
                 // Native mouse focus would replace the anchor before the Shift-click.
                 if (canExtend && event.shiftKey && event.button === 0) event.preventDefault();
+                else if (editing && event.button === 0) {
+                  setExtension(undefined);
+                  dragging.current = true;
+                  window.addEventListener("mouseup", () => (dragging.current = false), {
+                    once: true,
+                  });
+                }
               }}
+              onMouseEnter={
+                editing &&
+                ((event) => {
+                  if (dragging.current && event.buttons === 1 && !open) moveFocus(r, c, true);
+                })
+              }
+              onDoubleClick={editing && (() => !editingHere && openCell({ row: r, col: c }))}
               onClick={(event) => {
+                if (editingHere) return;
                 if (canExtend && event.shiftKey) moveFocus(r, c, true);
                 else setExtension(undefined);
               }}
               tabIndex={active ? 0 : -1}
             >
-              {detail?.result === "missing" ? "No cached result" : contents}
+              {detail?.result === "missing" ? (
+                "No cached result"
+              ) : editingHere ? (
+                <>
+                  {/* The cell's own text keeps the width of its column. */}
+                  <span className="preview-table__held">{contents}</span>
+                  <SheetCellField
+                    address={letter + String(firstRow + r)}
+                    draft={draft}
+                    onCancel={() => {
+                      setOpen(undefined);
+                      moveFocus(r, c);
+                    }}
+                    onWrite={writeOpen}
+                    replace={open.replace}
+                    start={open.start}
+                  />
+                </>
+              ) : (
+                contents
+              )}
             </td>
           );
         })}
@@ -548,8 +794,21 @@ function useSheetGrid(
       </tr>
     ) : null;
 
+  const activeWas = editing && earlier(activeCell.row, activeCell.col);
   const formulaBar =
-    columnCount > 0 ? (
+    editing && columnCount > 0 ? (
+      <SheetFormulaBar
+        address={address}
+        activeAddress={cellAddress(row, column)}
+        held={held}
+        onLeave={(step) => stepFrom(activeCell, step)}
+        onWrite={(value) => editing.write(cellArea(activeCell), value)}
+        value={shown?.[activeCell.row]?.[activeCell.col] ?? selectedValue}
+        was={
+          activeWas === undefined || display.enabled ? undefined : `${editing.word} ${activeWas}`
+        }
+      />
+    ) : columnCount > 0 ? (
       <FormulaBar
         address={address}
         activeAddress={rectangle ? cellAddress(row, column) : address}
@@ -573,19 +832,25 @@ function useSheetGrid(
     ) : (
       <table
         role="grid"
-        aria-readonly="true"
+        aria-readonly={held ? "true" : undefined}
         aria-multiselectable={canExtend || undefined}
         aria-description={
-          canExtend
-            ? "Hold Shift and use the arrow keys or click another cell to select a range."
-            : undefined
+          !held
+            ? "Type or press Enter to edit a cell. Hold Shift and use the arrow keys or click another cell to select a range."
+            : canExtend
+              ? "Hold Shift and use the arrow keys or click another cell to select a range."
+              : undefined
         }
         aria-rowcount={rows.length + 1}
         aria-colcount={columnCount + 1}
         aria-label={
-          sheet ? sheetLabel(sheet.name, sheet.number, display) : display.text(name ?? "Worksheet")
+          sheet
+            ? sheetLabel(sheet.name, sheet.number, display)
+            : display.text(origin?.label ?? name ?? "Worksheet")
         }
         className="preview-table datatable"
+        data-editable={editing ? "" : undefined}
+        {...clipboardHandlers}
         onKeyDown={handleTableKeyDown}
       >
         <thead>

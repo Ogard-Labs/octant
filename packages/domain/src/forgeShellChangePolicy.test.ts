@@ -814,7 +814,7 @@ describe("who changed what, for the record", () => {
         changes: merge,
         outcome: "ran",
         fullAccess: true,
-        codeThread: true,
+        checkoutThread: true,
       }),
     ).toEqual({ allowedBy: "agents-may-merge" });
     expect(
@@ -822,7 +822,7 @@ describe("who changed what, for the record", () => {
         changes: merge,
         outcome: "ran",
         fullAccess: true,
-        codeThread: false,
+        checkoutThread: false,
       }),
     ).toEqual({ allowedBy: "full-access" });
     expect(
@@ -830,7 +830,7 @@ describe("who changed what, for the record", () => {
         changes: push,
         outcome: "ran",
         fullAccess: true,
-        codeThread: true,
+        checkoutThread: true,
       }),
     ).toEqual({ allowedBy: "full-access" });
     expect(
@@ -849,7 +849,7 @@ describe("who changed what, for the record", () => {
         changes: merge,
         outcome: "refused",
         fullAccess: true,
-        codeThread: true,
+        checkoutThread: true,
       }),
     ).toEqual({});
     expect(
@@ -857,7 +857,7 @@ describe("who changed what, for the record", () => {
         changes: merge,
         outcome: "seen-after-start",
         fullAccess: true,
-        codeThread: true,
+        checkoutThread: true,
         hardLine: "merge-not-asked",
       }),
     ).toEqual({});

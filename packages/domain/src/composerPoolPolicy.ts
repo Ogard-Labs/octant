@@ -1,4 +1,4 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeMultiModelPoolCandidate,
   decodeMultiModelRoutingVendorId,
@@ -50,7 +50,7 @@ export type ComposerPoolModel =
 export interface BuildComposerPoolModelInput {
   readonly snapshot: ProviderRegistrySnapshot | undefined;
   readonly hostId: HostId;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly current?:
     | {
         readonly providerInstanceId: ProviderInstanceId;
@@ -78,14 +78,13 @@ export function buildComposerPoolModel(input: BuildComposerPoolModelInput): Comp
     return {
       kind: "unavailable",
       reason:
-        "No agent-eligible models are defined in Provider Settings. Define a default pool there first.",
+        "No agent-eligible models to pick from. Choose them in Settings › Providers & Models.",
     };
   }
   if (visibleDefaults.length < 2) {
     return {
       kind: "unavailable",
-      reason:
-        "Define at least two agent-eligible models in Provider Settings to route across a pool.",
+      reason: "Choose at least two agent-eligible models in Settings › Providers & Models.",
     };
   }
 
@@ -112,7 +111,7 @@ export function buildComposerPoolModel(input: BuildComposerPoolModelInput): Comp
     return {
       kind: "unavailable",
       reason:
-        "No agent-eligible models are defined in Provider Settings. Define a default pool there first.",
+        "No agent-eligible models to pick from. Choose them in Settings › Providers & Models.",
     };
   }
   const matchedCurrent =
@@ -213,7 +212,7 @@ export function poolRejectionLabel(reason: MultiModelCandidateRejectionReason): 
 function candidateFacts(
   candidate: MultiModelPoolCandidate,
   snapshot: ProviderRegistrySnapshot,
-  mode: OctantMode,
+  mode: ThreadRoute,
 ): MultiModelCandidateRuntimeFacts {
   const instance = snapshot.instances.find(
     (entry) => String(entry.id) === String(candidate.providerInstanceId),

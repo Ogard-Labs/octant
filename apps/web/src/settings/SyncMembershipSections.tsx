@@ -24,6 +24,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { formatBytes } from "../ui/formatBytes";
 import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./primitives";
 
 /** Said where a status line has no data yet, rather than a zero or a guess. */
@@ -1041,6 +1042,14 @@ function ConnectSyncStatus(props: {
         facts={[
           { label: "Through", value: "Octant Connect" },
           { label: "This computer", value: state },
+          ...(status.space === undefined
+            ? []
+            : [
+                {
+                  label: "Space used",
+                  value: `${formatBytes(status.space.bytes)} of ${formatBytes(status.space.mostBytes)}`,
+                },
+              ]),
           ...(status.lookedAt === undefined
             ? []
             : [{ label: "Last checked", value: formatTime(status.lookedAt, timestampFormat) }]),

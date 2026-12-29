@@ -908,7 +908,7 @@ export function canvasShareImagesFor(
 // its thread has none, so sharing it is refused rather than given a Project
 // it does not belong to.
 const THREAD_OWNED_SHARE_REFUSAL =
-  "An artifact that belongs to a Chat thread outside a Project cannot be shared.";
+  "An artifact in a text conversation needs a Project before you can share it.";
 
 /**
  * The blocks a share carries: every block but those of a discarded

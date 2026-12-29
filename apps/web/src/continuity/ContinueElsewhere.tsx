@@ -1,4 +1,5 @@
-import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { lazy, Suspense, useContext, useEffect, useId, useRef, useState } from "react";
 import type { ConversationInputPolicy } from "@octant/contracts/conversation-inputs";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { providerModelLabel } from "../providers/providerModelLabel";
@@ -8,7 +9,7 @@ import { PhoneContinuationContext } from "./PhoneContinuation";
 const ContinueElsewhereDialog = lazy(() => import("./ContinueElsewhereDialog"));
 
 export interface ContinueElsewhereProps {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly selected: Pick<ModelPickerSelection, "providerInstanceId" | "modelId">;
@@ -23,6 +24,7 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
   const [open, setOpen] = useState(false);
   const [source, setSource] = useState<string>();
   const opener = useRef<HTMLButtonElement>(null);
+  const id = useId();
   useEffect(() => {
     setOpen(false);
     setSource(undefined);
@@ -31,6 +33,8 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
     <>
       <OctantButton
         ref={opener}
+        aria-describedby={`${id}-help`}
+        aria-labelledby={`${id}-name ${id}-value`}
         variant="ghost"
         size="sm"
         disabled={props.disabled}
@@ -39,9 +43,16 @@ export function ContinueElsewhere(props: ContinueElsewhereProps) {
           setOpen(true);
         }}
       >
-        <span>Continue elsewhere</span>
+        <span className="thread-info__words">
+          <span id={`${id}-name`}>Continue elsewhere</span>
+          <span className="oct-menu-detail" id={`${id}-help`}>
+            Use another provider or another screen.
+          </span>
+        </span>
         {props.policy === "text-only" ? (
-          <span className="thread-info__value">Text only</span>
+          <span className="thread-info__value" id={`${id}-value`}>
+            Text only
+          </span>
         ) : null}
       </OctantButton>
       {continueOnPhone && (

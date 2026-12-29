@@ -7,6 +7,7 @@ import {
   type AutomationSourceSnapshot,
 } from "@octant/contracts";
 import {
+  automationFileSourceAtPause,
   automationSourceSnapshotDigest,
   initialAutomationFileCheckpoint,
   reconcileAutomationFileObservation,
@@ -178,6 +179,99 @@ describe("durable file source decisions", () => {
       reason: "automatic-start-limit",
       held: { files: ["ninth.txt"] },
     });
+  });
+  const run = "11111111-1111-4111-8111-111111111111";
+  const waiting = [file("waiting.txt")];
+  const held = {
+    files: ["waiting.txt"],
+    snapshot: waiting,
+    digest: automationSourceSnapshotDigest(waiting),
+    observedAt: at,
+  };
+  // Every state a source can stand in when it is paused, by the person or by
+  // Octant itself. The choice for missed runs is the one that would start a run
+  // after a gap.
+  it.each<
+    [string, Partial<AutomationFileSourceCheckpoint>, AutomationFileSourceCheckpoint["phase"]]
+  >([
+    [
+      "held files",
+      { phase: "held", reason: "input-changed-while-running", busyChangeObserved: true, held },
+      "held",
+    ],
+    ["a held edit", { phase: "held", reason: "definition-changed", held }, "held"],
+    [
+      "held files and no runs left",
+      { phase: "held", reason: "automatic-start-limit", automaticStarts: 8, held },
+      "held",
+    ],
+    [
+      "no runs left",
+      { phase: "needs-rearm", reason: "automatic-start-limit", automaticStarts: 8 },
+      "held",
+    ],
+    [
+      "no runs left and a cleared history",
+      { phase: "arming", reason: "activity-unknown", automaticStarts: 8 },
+      "held",
+    ],
+    [
+      "a run at work",
+      { phase: "needs-rearm", reason: "known-activity", activityWindow: [run] },
+      "held",
+    ],
+    [
+      "a run at work that had changed the folder",
+      { phase: "needs-rearm", reason: "known-activity", busyChangeObserved: true, held },
+      "held",
+    ],
+    ["unknown activity", { phase: "needs-rearm", reason: "activity-unknown" }, "held"],
+    ["an edit", { phase: "needs-rearm", reason: "definition-changed" }, "held"],
+    ["an edit and a cleared history", { phase: "arming", reason: "definition-changed" }, "held"],
+    ["a cleared history", { phase: "arming", reason: "activity-unknown" }, "held"],
+    ["a quiet folder", { phase: "arming" }, "watching"],
+    ["a quiet folder and a run of its own", { phase: "arming", activityWindow: [run] }, "held"],
+    ["a pause of the host's own", { phase: "watching", activityWindow: [run] }, "held"],
+    ["a pause of the host's own without a run", { phase: "watching" }, "watching"],
+    [
+      "a folder it could not read",
+      { phase: "unavailable", reason: "source-unavailable" },
+      "watching",
+    ],
+    ["too many files", { phase: "unavailable", reason: "source-limit" }, "watching"],
+    [
+      "a folder it could not read at the last Resume",
+      { phase: "arming", reason: "source-unavailable" },
+      "watching",
+    ],
+    [
+      "held files it could not read again",
+      { phase: "unavailable", reason: "source-unavailable", busyChangeObserved: true, held },
+      "held",
+    ],
+    [
+      "an edit it could not read again",
+      { phase: "unavailable", reason: "definition-changed" },
+      "held",
+    ],
+    [
+      "no runs left and a folder it could not read",
+      { phase: "unavailable", reason: "source-unavailable", automaticStarts: 8 },
+      "held",
+    ],
+    ["another folder", { phase: "needs-rearm", reason: "source-changed" }, "needs-rearm"],
+    ["another access", { phase: "needs-rearm", reason: "authority-changed" }, "needs-rearm"],
+    ["a full history", { phase: "needs-rearm", reason: "activity-history-limit" }, "needs-rearm"],
+  ])("starts no run when it is resumed with %s", (_name, paused, phase) => {
+    const previous = automationFileSourceAtPause({ ...watching(), ...paused });
+    const arrived = [...baseline, ...waiting, file("in-the-pause.txt")];
+    const extra = { coverageGap: true, missedRunPolicy: "run-once" } as const;
+    const first = observe(previous, arrived, extra);
+    expect(first.kind).not.toBe("claim");
+    const next = first.kind === "unchanged" ? previous : saved(first);
+    expect(next.phase).toBe(phase);
+    if (phase === "held") expect(next.held?.files).toEqual(["waiting.txt", "in-the-pause.txt"]);
+    expect(observe(next, arrived, { missedRunPolicy: "run-once" })).toEqual({ kind: "unchanged" });
   });
   it("never adopts a changed source or definition from a later observation", () => {
     for (const reason of ["source-changed", "authority-changed", "activity-history-limit"] as const)

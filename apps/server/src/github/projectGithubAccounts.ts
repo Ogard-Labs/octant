@@ -5,8 +5,8 @@ import type {
   ProjectGithubLogins,
 } from "@octant/contracts";
 import { classifyGithubAuthentication } from "@octant/domain";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
-import { mapConcurrentOrdered } from "../code/boundedReads";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
+import { mapConcurrentOrdered } from "../checkout/boundedReads";
 import { sanitizedEnvironment } from "./ghAuthenticationPort";
 import {
   isValidGithubLogin,
@@ -29,7 +29,7 @@ const DISCONNECTED = { status: "unavailable", reason: "disconnected" } as const;
 const SIGNED_OUT = { status: "unavailable", reason: "signed-out" } as const;
 
 export const GITHUB_LOGIN_UNAVAILABLE =
-  "This Project’s GitHub login is signed out or unavailable. Sign in again with gh or choose another login in More settings.";
+  "This Project’s GitHub login is signed out or unavailable. Sign in again with gh, or choose another login on the Project’s page.";
 
 export function sameGithubProfile(
   left: GithubProfileRef | undefined,

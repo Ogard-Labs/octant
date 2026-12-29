@@ -1,15 +1,16 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
-  ChatArchivedThreads,
-  CodeArchivedThreads,
+  FolderlessArchivedThreads,
+  CheckoutArchivedThreads,
   ThreadQuietUpdate,
-  WorkArchivedThreads,
+  FolderArchivedThreads,
 } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 export interface ArchivedThreadEntry {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly projectId?: string;
   readonly threadId: string;
   readonly title: string;
@@ -115,7 +116,11 @@ function useArchivePages<T>(
 }
 
 // Match the phone's host order. Within a mode the host already breaks ties by id.
-const MODE_ORDER: Readonly<Record<OctantMode, number>> = { chat: 0, work: 1, code: 2 };
+const MODE_ORDER: Readonly<Record<ThreadRoute, number>> = {
+  [THREAD_ROUTE.text]: 0,
+  [THREAD_ROUTE.folder]: 1,
+  [THREAD_ROUTE.checkout]: 2,
+};
 
 function compareArchiveRows(left: ArchiveRow, right: ArchiveRow): number {
   const a = threadActivityTime(left);
@@ -145,9 +150,9 @@ function loadedHorizon(sources: ReadonlyArray<ArchivePages>): ArchiveRow | undef
 
 /** The host's archive pages, a kind of thread at a time; navigation lists none of them. */
 export interface ArchiveReaders {
-  readonly chatClient?: ArchiveReader<ChatArchivedThreads["threads"][number]>;
-  readonly codeClient?: ArchiveReader<CodeArchivedThreads["threads"][number]>;
-  readonly workClient?: ArchiveReader<WorkArchivedThreads["threads"][number]>;
+  readonly folderlessThreadClient?: ArchiveReader<FolderlessArchivedThreads["threads"][number]>;
+  readonly checkoutThreadClient?: ArchiveReader<CheckoutArchivedThreads["threads"][number]>;
+  readonly folderArchiveClient?: ArchiveReader<FolderArchivedThreads["threads"][number]>;
 }
 
 /**
@@ -168,24 +173,24 @@ export function useArchivedThreads(
   readonly loadingMore: boolean;
   readonly loadOlder: () => void;
 } {
-  const chat = useArchivePages(readers.chatClient, revision, (thread) => ({
-    mode: "chat",
+  const textPages = useArchivePages(readers.folderlessThreadClient, revision, (thread) => ({
+    mode: THREAD_ROUTE.text,
     threadId: String(thread.id),
     title: thread.title,
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     updatedAt: thread.updatedAt,
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
-  const code = useArchivePages(readers.codeClient, revision, (thread) => ({
-    mode: "code",
+  const checkoutPages = useArchivePages(readers.checkoutThreadClient, revision, (thread) => ({
+    mode: THREAD_ROUTE.checkout,
     threadId: String(thread.id),
     title: thread.title,
     projectId: String(thread.projectId),
     updatedAt: thread.updatedAt,
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
   }));
-  const work = useArchivePages(readers.workClient, revision, (thread) => ({
-    mode: "work",
+  const folderPages = useArchivePages(readers.folderArchiveClient, revision, (thread) => ({
+    mode: THREAD_ROUTE.folder,
     threadId: String(thread.id),
     title: thread.title,
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
@@ -193,14 +198,14 @@ export function useArchivedThreads(
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
     ...(thread.completionConfirmed === true ? { workDone: true } : {}),
   }));
-  const sources = [code, work, chat];
+  const sources = [checkoutPages, folderPages, textPages];
   const horizon = loadedHorizon(sources.map(({ pages }) => pages));
   const rows = useMemo(
     () =>
-      [...code.pages.entries, ...work.pages.entries, ...chat.pages.entries]
+      [...checkoutPages.pages.entries, ...folderPages.pages.entries, ...textPages.pages.entries]
         .filter((row) => horizon === undefined || compareArchiveRows(row, horizon) <= 0)
         .sort(compareArchiveRows),
-    [chat.pages.entries, code.pages.entries, horizon, work.pages.entries],
+    [textPages.pages.entries, checkoutPages.pages.entries, horizon, folderPages.pages.entries],
   );
   return {
     rows,

@@ -117,7 +117,7 @@ describe("work that keeps a thread from being settled", () => {
 
       expect(work).toEqual({ kind: "child-run", title: "Fix stale install docs" });
       expect(work === undefined ? undefined : unfinishedWorkRefusal(work)).toBe(
-        "The child run “Fix stale install docs” is still running. Settle this thread once it is done.",
+        "The agent “Fix stale install docs” is still running. Settle this thread once it is done.",
       );
     });
 

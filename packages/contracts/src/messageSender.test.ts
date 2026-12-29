@@ -1,6 +1,7 @@
+import { THREAD_COMMAND } from "./threadProtocol";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { decodeChatCommand } from "./chat";
+import { decodeFolderlessThreadCommand } from "./folderlessThreads";
 import { decodeCodeOperationCommand } from "./codeOperations";
 import { decodeHostAnswer } from "./hostAnswer";
 import {
@@ -9,10 +10,11 @@ import {
   MAX_THREAD_SENT_MESSAGES_PER_STEP,
   MessageSender,
   MessageSenderKind,
+  WorkerWakeChange,
 } from "./messageSender";
 import { decodeThreadMessageQueueCommand } from "./threadMessageQueue";
 import { ThreadMessageSteeredIntoTurn } from "./threadMessageSteering";
-import { decodeStartWorkThreadTurnCommand } from "./workTurns";
+import { decodeStartFolderThreadTurnCommand } from "./folderTurns";
 
 const threadId = "81000000-0000-4000-8000-000000000001";
 const steered = {
@@ -37,8 +39,23 @@ describe("who sent a message", () => {
     ).toMatchObject({ computer: "MacBook", textAt: { start: 3, end: 9 } });
   });
 
+  it("records the worker a wake is for, what it did, and how many more changed", () => {
+    for (const change of WorkerWakeChange.literals) {
+      const wake = { kind: "wake", worker: { threadId, change } } as const;
+      expect(decodeMessageSender(wake)).toEqual(wake);
+    }
+    const linked = {
+      kind: "wake",
+      worker: { threadId, change: "needs-person", computer: "MacBook", others: 2 },
+    } as const;
+    expect(decodeMessageSender(linked)).toEqual(linked);
+  });
+
   it("refuses what is not a name: an unknown kind, an empty range, and any field that could grant", () => {
     for (const invalid of [
+      { kind: "wake", worker: { threadId, change: "wrote" } },
+      { kind: "wake", worker: { threadId, change: "finished", others: 0 } },
+      { kind: "wake", worker: { threadId, change: "finished", text: "Done." } },
       { kind: "person" },
       { kind: "thread", threadId: "not-an-id" },
       { kind: "thread", confirmedByPerson: false },
@@ -53,14 +70,14 @@ describe("who sent a message", () => {
   it.each([
     [
       "a Chat send",
-      decodeChatCommand,
-      { kind: "send-chat-turn", threadId, expectedVersion: 1, prompt: "Hello" },
+      decodeFolderlessThreadCommand,
+      { kind: THREAD_COMMAND.text.sendTurn, threadId, expectedVersion: 1, prompt: "Hello" },
     ],
     [
       "a Work turn",
-      decodeStartWorkThreadTurnCommand,
+      decodeStartFolderThreadTurnCommand,
       {
-        kind: "start-work-thread-turn",
+        kind: THREAD_COMMAND.folder.startTurn,
         requestId: threadId,
         threadId,
         turnId: threadId,

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   cpSync,
@@ -378,7 +379,11 @@ export class BrowserExtensionService {
     }
     if (profile.kind === "project") {
       const project = this.#options.readProject(profile.projectId);
-      if (project === undefined || project.type === "chat" || project.lifecycle !== "active") {
+      if (
+        project === undefined ||
+        project.type === THREAD_ROUTE.text ||
+        project.lifecycle !== "active"
+      ) {
         return refused("not-found", "That Project is not available.");
       }
     }

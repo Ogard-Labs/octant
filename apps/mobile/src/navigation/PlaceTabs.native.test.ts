@@ -149,10 +149,10 @@ it("leaves a repeated tap to the bar when the bar already returned the place to 
   expect(onSelect).not.toHaveBeenCalled();
 });
 
-it("captions the New tab New rather than the system's Search caption", async () => {
+it("keeps the phone compose glyph level with its neighbours and names it for VoiceOver", async () => {
   await render(vi.fn());
   const newTab = native.screens.find((screen) => screen["screenKey"] === "new");
-  expect(newTab?.["title"]).toBe("New");
+  expect(newTab?.["title"]).toBe("");
   expect(newTab?.["tabBarItemAccessibilityLabel"]).toBe("New thread");
 });
 
@@ -167,6 +167,16 @@ it("names every place on an iPad's floating bar, which speaks a tab's title and 
     ["settings", "Settings"],
     ["new", "New"],
   ]);
+});
+
+it("expands the bar on return to a short root list", async () => {
+  await render(vi.fn(), { active: "inbox", atRoot: true });
+  expect(native.host).toMatchObject({ ios: { tabBarMinimizeBehavior: "never" } });
+});
+
+it("lets a long list minimize while scrolling away from the top", async () => {
+  await render(vi.fn(), { active: "threads", atRoot: true, rootScrolled: true });
+  expect(native.host).toMatchObject({ ios: { tabBarMinimizeBehavior: "onScrollDown" } });
 });
 
 it("keeps a phone's bar to icons, each place named only to VoiceOver", async () => {

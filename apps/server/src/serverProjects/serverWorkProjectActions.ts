@@ -1,27 +1,27 @@
 import { posix } from "node:path";
-import type { ProjectId, WindowId, WorkThreadId } from "@octant/contracts";
+import type { ProjectId, WindowId, ThreadId } from "@octant/contracts";
 import type { WindowReach } from "@octant/domain/shell-policy";
-import type { WorkThread } from "@octant/contracts/work-threads";
-import { workThreadAccessOf } from "@octant/domain";
-import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
-import { serverWorkProjectOf } from "./serverWorkThreads";
+import type { ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
+import { folderAccessOf } from "@octant/domain";
+import { windowCanAccessFolderProject } from "../windowCodeProjectAccess";
+import { serverWorkProjectOf } from "./serverFolderThreads";
 import type { ServerProjectStore } from "./serverProjectStore";
 import type { ServerWorkActionTask } from "./serverProjectActions";
 
 /** A person's saved action uses the Work task's real server binding, never a local Project stand-in. */
 export function createServerWorkActionTask(options: {
   readonly store: Pick<ServerProjectStore, "workProject">;
-  readonly readThread: (id: WorkThreadId) => WorkThread | undefined;
+  readonly readThread: (id: ThreadId) => ThreadWithFolderGrant | undefined;
   readonly workspace: (id: WindowId) => WindowReach | undefined;
   readonly isWindowLive: (id: WindowId) => boolean;
   readonly isPersonPairedDevice?: (id: WindowId) => boolean;
-  readonly workEnabled: () => boolean;
+  readonly folderThreadsEnabled: () => boolean;
 }): (
   windowId: WindowId,
   projectId: ProjectId,
-  threadId: WorkThreadId,
+  threadId: ThreadId,
 ) => Promise<ServerWorkActionTask | undefined> {
-  const authorityOf = (thread: WorkThread) =>
+  const authorityOf = (thread: ThreadWithFolderGrant) =>
     JSON.stringify({
       projectId: thread.projectId,
       binding: thread.bindingRevisionId,
@@ -50,7 +50,7 @@ export function createServerWorkActionTask(options: {
         options.isPersonPairedDevice?.(windowId) === true
           ? true
           : options.isWindowLive(windowId) &&
-            windowCanAccessWorkProject({ workspace: options.workspace(windowId), projectId });
+            windowCanAccessFolderProject({ workspace: options.workspace(windowId), projectId });
       return (
         fresh !== undefined &&
         fresh.lifecycle === "active" &&
@@ -58,15 +58,15 @@ export function createServerWorkActionTask(options: {
         fresh.completionConfirmed !== true &&
         serverWorkProjectOf(options.store, fresh)?.folder === project.folder &&
         authorityOf(fresh) === authorityRevision &&
-        options.workEnabled() &&
+        options.folderThreadsEnabled() &&
         callerReachesProject
       );
     };
     if (!current()) return undefined;
     return {
-      workThreadId: thread.id,
+      folderThreadId: thread.id,
       root: posix.resolve(project.folder, thread.workingDirectory ?? "."),
-      executionPolicy: workThreadAccessOf(thread.access).executionPolicy,
+      executionPolicy: folderAccessOf(thread.access).executionPolicy,
       authorityRevision,
       current,
     };

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostIdentity, HostPlatform } from "@octant/contracts/host";
 import { LOCAL_HOST_DISPLAY_NAME, LOCAL_HOST_ID } from "@octant/contracts/host";
 
@@ -20,7 +21,7 @@ const LOCAL_HOST: HostIdentity = {
   hostId: LOCAL_HOST_ID,
   displayName: LOCAL_HOST_DISPLAY_NAME,
   health: "healthy",
-  capabilities: ["chat", "work", "code"],
+  capabilities: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
 };
 
 const KNOWN_HOSTS: ReadonlyMap<string, HostIdentity> = new Map([[LOCAL_HOST_ID, LOCAL_HOST]]);

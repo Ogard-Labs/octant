@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   acquireGithubLaunch,
   githubLaunchFailure,
@@ -258,24 +259,44 @@ function dependencyResultBlocks(
   return blocks;
 }
 
+/**
+ * How a child's approval was answered. A plain `true`, a person's or an
+ * automatic reviewer's, covers the one action asked about. `for-session` is
+ * the person's own choice to have the child's runtime keep it.
+ * `only-for-session` means nobody was asked: the runtime offers no one-call
+ * allow, and answers here cover one action at a time.
+ */
+export type AgentRunApprovalAnswer = boolean | "for-session" | "only-for-session";
+
+/** On the call in the child's thread, when its ask was denied without a card, with the way out. */
+const ONLY_FOR_SESSION_DENIED =
+  "Denied: this agent can only be allowed for its whole session. To be asked, have Strict off and How long approvals last at Up to the whole session.";
+
 export interface AgentRunSessionInteractions {
   /**
    * The host checks current child authority and asks the person; this port
-   * never grants it. `approved-by-reviewer` is an automatic reviewer's allow,
-   * which holds for that one call whatever the person's persistence setting.
+   * never grants it.
    */
   readonly approve?: (input: {
     readonly run: AgentRun;
     readonly event: Extract<ProviderRuntimeEvent, { readonly kind: "approval-request" }>;
     /** The pending call, from the child's connection, for an automatic reviewer. */
     readonly call?: ProviderApprovalCall | undefined;
+    /** Whether the child's own session runs under Strict, where no answer is kept. */
+    readonly strict: boolean;
     readonly signal: AbortSignal;
-  }) => Promise<boolean | "approved-by-reviewer">;
+  }) => Promise<AgentRunApprovalAnswer>;
   readonly askUser?: (input: {
     readonly run: AgentRun;
     readonly event: Extract<ProviderRuntimeEvent, { readonly kind: "user-input-request" }>;
     readonly signal: AbortSignal;
   }) => Promise<string | undefined>;
+  /**
+   * Whether the person lets a child outside Strict keep an answer for its
+   * session, read when its session starts or resumes. Absent, the driver
+   * follows the host's setting.
+   */
+  readonly keepsAnswers?: (run: AgentRun) => boolean;
 }
 
 export interface AgentRunSessionRuntimeOptions {
@@ -541,13 +562,13 @@ export function createAgentRunSessionRuntime(
     ) {
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "The child's selected reasoning is no longer supported by its current model.",
+        "This agent's selected reasoning is no longer supported by its current model.",
       );
     }
     if (hasStored && values === undefined) {
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "The child's selected model options are no longer supported by its current model.",
+        "This agent's selected model options are no longer supported by its current model.",
       );
     }
     return values;
@@ -566,7 +587,7 @@ export function createAgentRunSessionRuntime(
     )
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "The Project's provider policy does not allow this child's provider or model. Delegate a new child on an allowed provider.",
+        "The Project's provider policy does not allow this agent's provider or model. Start a new agent on an allowed provider.",
       );
     const refusal = options.helperRunRefusal?.(target.providerInstanceId);
     if (refusal !== undefined) throw new AgentRunSessionError("provider-unavailable", refusal);
@@ -581,10 +602,10 @@ export function createAgentRunSessionRuntime(
       throw new AgentRunSessionError(
         "resume-unavailable",
         run.lifecycleStatus === "waiting"
-          ? "This child has no saved session to resume; its existing wait remains unchanged."
+          ? "This agent has no saved session to resume, so it keeps waiting."
           : run.lifecycleStatus === "completed"
-            ? "The child has no compatible saved provider conversation. Start a new delegation from the parent."
-            : "The child has no compatible saved provider conversation. Use Retry to start a fresh session.",
+            ? "This agent has no saved conversation it can continue. Start a new agent from its thread."
+            : "This agent has no saved conversation it can continue. Use Retry to start a fresh session.",
       );
     }
     const target = effectiveAgentRunExecutionTarget(run.routingReceipt);
@@ -598,7 +619,8 @@ export function createAgentRunSessionRuntime(
       driver === undefined ||
       options.supportsResume?.(target.providerInstanceId) !== true ||
       previous.binding !== childSessionBinding(run, driver, projectRoot) ||
-      (run.workspaceReceipt.kind === "code-worktree" && previous.workspaceIdentity === undefined) ||
+      (run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout &&
+        previous.workspaceIdentity === undefined) ||
       !validResumeCursor(previous.resumeCursor, {
         driver,
         run,
@@ -613,8 +635,8 @@ export function createAgentRunSessionRuntime(
       throw new AgentRunSessionError(
         "resume-unavailable",
         run.lifecycleStatus === "completed"
-          ? "The child has no compatible saved provider conversation. Start a new delegation from the parent."
-          : "The child has no compatible saved provider conversation. Use Retry to start a fresh session.",
+          ? "This agent has no saved conversation it can continue. Start a new agent from its thread."
+          : "This agent has no saved conversation it can continue. Use Retry to start a fresh session.",
       );
     }
     modelOptionsFor(run);
@@ -625,7 +647,7 @@ export function createAgentRunSessionRuntime(
     )
       throw new AgentRunSessionError(
         "resume-unavailable",
-        "The saved follow-up may already have reached the provider. Review the child conversation before starting a new delegation; it will not be silently resent.",
+        "The saved follow-up may already have reached the provider. Review this agent's conversation before starting a new one; it will not be silently resent.",
       );
     return previous;
   };
@@ -638,7 +660,7 @@ export function createAgentRunSessionRuntime(
     if (sessions.has(run.id))
       throw new AgentRunSessionError(
         "provider-unavailable",
-        "This child already owns a live session.",
+        "This agent already has a live session.",
       );
     // Authority is re-derived from the persisted run, never inherited from
     // the parent thread at execution time: the parent's live grant may have
@@ -670,7 +692,9 @@ export function createAgentRunSessionRuntime(
         ? undefined
         : options.personMemoryBlock?.(run, ownerWindowId);
     const source =
-      run.workspaceReceipt.kind === "code-worktree" ? run.workspaceReceipt.source : undefined;
+      run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
+        ? run.workspaceReceipt.source
+        : undefined;
     const context: ReadonlyArray<ProviderContextBlock> = [
       ...(personMemoryText === undefined
         ? []
@@ -732,7 +756,7 @@ export function createAgentRunSessionRuntime(
     if (prompt.trim().length === 0 || (continuation !== undefined && prompt.length > 4096)) {
       throw new AgentRunSessionError(
         "resume-unavailable",
-        "A child follow-up must contain between 1 and 4096 characters.",
+        "A follow-up to an agent must contain between 1 and 4096 characters.",
       );
     }
 
@@ -750,11 +774,11 @@ export function createAgentRunSessionRuntime(
         : decodeSpendCeilingReservationId(options.uuid());
     if (options.spendCeiling !== undefined && spendReservationId !== undefined) {
       const threadType =
-        run.workspaceReceipt.kind === "work-root"
-          ? ("work-thread" as const)
-          : run.workspaceReceipt.kind === "code-worktree"
-            ? ("code-thread" as const)
-            : ("chat-thread" as const);
+        run.workspaceReceipt.kind === THREAD_WORKSPACE.folder
+          ? ("thread.folder" as const)
+          : run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
+            ? ("thread.checkout" as const)
+            : ("thread.text" as const);
       // A Chat child's workspace names no Project, but its route records the
       // parent thread's: without it a Project ceiling never gated a Chat child.
       const projectId =
@@ -798,7 +822,9 @@ export function createAgentRunSessionRuntime(
 
     const providerSessionId = previous?.sessionId ?? decodeProviderSessionId(options.uuid());
     const retainedReview =
-      run.workspaceReceipt.kind === "code-worktree" ? options.sessionStore?.read(run) : undefined;
+      run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout
+        ? options.sessionStore?.read(run)
+        : undefined;
     const record: AgentRunSessionRecord = {
       ...(previous ?? { sessionId: providerSessionId, binding }),
       ...(retainedReview?.reviewBaseline === undefined
@@ -825,13 +851,13 @@ export function createAgentRunSessionRuntime(
     };
     try {
       if (
-        (run.workspaceReceipt.kind !== "code-worktree" || continuation !== undefined) &&
+        (run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout || continuation !== undefined) &&
         options.sessionStore !== undefined &&
         !options.sessionStore.write(run, record)
       ) {
         throw new AgentRunSessionError(
           "resume-unavailable",
-          "The child session cannot be persisted under its parent thread.",
+          "This agent's session could not be saved with its thread.",
         );
       }
     } catch {
@@ -840,7 +866,7 @@ export function createAgentRunSessionRuntime(
         options.spendCeiling?.abandon({ reservationId: spendReservationId });
       throw new AgentRunSessionError(
         "resume-unavailable",
-        "The child session cannot be persisted under its parent thread.",
+        "This agent's session could not be saved with its thread.",
       );
     }
     let owned = false;
@@ -862,7 +888,7 @@ export function createAgentRunSessionRuntime(
         if (owned)
           throw new AgentRunSessionError(
             "resume-unavailable",
-            "This child continuation preparation is no longer available.",
+            "This agent can no longer continue this way. Resume it again.",
           );
         owned = true;
       },
@@ -903,7 +929,7 @@ export function createAgentRunSessionRuntime(
       if (sessions.has(run.id))
         throw new AgentRunSessionError(
           "provider-unavailable",
-          "This child already owns a live session.",
+          "This agent already has a live session.",
         );
       appManagedTools = options.appManagedTools?.({
         run,
@@ -919,9 +945,9 @@ export function createAgentRunSessionRuntime(
       throw error;
     }
     const verifyWorkspace = async (signal: AbortSignal): Promise<string | undefined> => {
-      if (run.workspaceReceipt.kind !== "code-worktree") return undefined;
+      if (run.workspaceReceipt.kind !== THREAD_WORKSPACE.checkout) return undefined;
       const refusal =
-        "workspace-unavailable: The child's original managed workspace could not be verified. Restore it or delegate a new child.";
+        "workspace-unavailable: This agent's original workspace could not be verified. Restore it or start a new agent.";
       try {
         const observed = await options.verifyCodeWorkspace?.({ run, signal });
         signal.throwIfAborted();
@@ -1065,11 +1091,11 @@ export function createAgentRunSessionRuntime(
               .then(() => appManagedTools?.close?.())
               .then(
                 () => undefined,
-                () => "Child-owned tool cleanup failed.",
+                () => "Closing this agent's tools failed.",
               ),
             new Promise<string>((resolve) => {
               timer = setTimeout(
-                () => resolve("Child-owned tool cleanup did not finish within three seconds."),
+                () => resolve("Closing this agent's tools did not finish within three seconds."),
                 3_000,
               );
             }),
@@ -1324,7 +1350,7 @@ export function createAgentRunSessionRuntime(
             shutdown.unconfirmed === undefined
               ? await reviewCapture?.finish(AbortSignal.timeout(10_000))
               : undefined;
-          if (run.workspaceReceipt.kind === "code-worktree")
+          if (run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout)
             outcome = {
               ...outcome,
               evidence: {
@@ -1360,7 +1386,7 @@ export function createAgentRunSessionRuntime(
     checkResume: async (run) => {
       try {
         const previous = savedConversation(run);
-        if (run.workspaceReceipt.kind === "code-worktree") {
+        if (run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout) {
           const controller = new AbortController();
           let timer: ReturnType<typeof setTimeout> | undefined;
           try {
@@ -1377,7 +1403,7 @@ export function createAgentRunSessionRuntime(
               return {
                 status: "refused",
                 message:
-                  "The child's original managed workspace could not be verified. Restore it or delegate a new child.",
+                  "This agent's original workspace could not be verified. Restore it or start a new agent.",
               };
           } finally {
             if (timer !== undefined) clearTimeout(timer);
@@ -1391,7 +1417,7 @@ export function createAgentRunSessionRuntime(
           message:
             error instanceof AgentRunSessionError
               ? error.message
-              : "The saved child conversation could not be verified.",
+              : "This agent's saved conversation could not be verified.",
         };
       }
     },
@@ -1518,16 +1544,16 @@ function resolveProjectRoot(
   scratchRoot: ((run: AgentRun) => string | undefined) | undefined,
 ): string {
   const workspace = run.workspaceReceipt;
-  if (workspace.kind === "code-worktree") {
+  if (workspace.kind === THREAD_WORKSPACE.checkout) {
     if (!workspace.verified) {
       throw new AgentRunSessionError(
         "workspace-unavailable",
-        "Code AgentRun execution requires a verified isolated worktree.",
+        "The agent needs a verified isolated worktree.",
       );
     }
     return workspace.worktreeRoot;
   }
-  if (workspace.kind === "work-root") return workspace.canonicalRoot;
+  if (workspace.kind === THREAD_WORKSPACE.folder) return workspace.canonicalRoot;
   // Chat children are research-only and own no workspace, but a driver still
   // needs a root to run in. Without a scratch root there is nowhere isolated
   // to put one, and the parent checkout is never an acceptable substitute.
@@ -1535,7 +1561,7 @@ function resolveProjectRoot(
   if (scratch === undefined || scratch.length === 0) {
     throw new AgentRunSessionError(
       "workspace-unavailable",
-      "Chat AgentRun execution requires a scratch root on this host.",
+      "An agent without a folder needs a scratch directory on this host.",
     );
   }
   return scratch;
@@ -1968,16 +1994,16 @@ function runSessionTurn(
         : undefined);
     const sandboxMode = input.run.routingReceipt.mode;
     if (
-      (sandboxMode === "chat" || sandboxProjectId === undefined) &&
+      (sandboxMode === THREAD_ROUTE.text || sandboxProjectId === undefined) &&
       activeSandboxPolicy(String(input.run.parentThreadId)) !== undefined
     )
       return yield* Effect.fail({
         category: "unsupported",
         message:
-          "This helper cannot inherit the parent's sandbox boundary. Delegate to a Work or Code helper in the same Project.",
+          "This agent cannot inherit its thread's sandbox. Start an agent with folder access in the same Project.",
       } satisfies ProviderFailure);
     const sandboxAdmission =
-      sandboxProjectId === undefined || sandboxMode === "chat"
+      sandboxProjectId === undefined || sandboxMode === THREAD_ROUTE.text
         ? undefined
         : beginSandboxTurn({
             threadId: String(input.run.id),
@@ -2004,8 +2030,8 @@ function runSessionTurn(
     // Child runs have their own process scope, including on a continuation.
     // Native commands select at shell launch instead of widening the model's environment.
     const github =
-      sandboxMode === "code" &&
-      input.run.workspaceReceipt.kind === "code-worktree" &&
+      sandboxMode === THREAD_ROUTE.checkout &&
+      input.run.workspaceReceipt.kind === THREAD_WORKSPACE.checkout &&
       !input.strict &&
       !sandboxPolicy &&
       input.driver.conversationOwnership === "provider" &&
@@ -2020,6 +2046,15 @@ function runSessionTurn(
         projectRoot: input.projectRoot,
         ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
         mode: input.run.routingReceipt.mode,
+        // A child that keeps no answer never takes up a process that may still
+        // hold one. A Strict session has its own process and keeps none.
+        ...(input.strict || input.interactions?.keepsAnswers === undefined
+          ? {}
+          : {
+              permissionPersistence: input.interactions.keepsAnswers(input.run)
+                ? ("current-session" as const)
+                : ("project-default" as const),
+            }),
       })
       .pipe(
         Effect.timeoutOrElse({
@@ -2028,7 +2063,7 @@ function runSessionTurn(
             Effect.fail({
               category: "provider-failed",
               message:
-                "The child provider did not become ready within 2 minutes. Retry after checking the provider.",
+                "The agent's provider did not become ready within 2 minutes. Retry after checking the provider.",
             } satisfies ProviderFailure),
         }),
       );
@@ -2069,10 +2104,6 @@ function runSessionTurn(
             executionPolicy: input.authority.executionPolicy,
             strict: input.strict,
             ...ownChannels,
-            // Under Strict every approval a helper gets holds for that one
-            // call. Outside it the person's answer is kept as their
-            // persistence setting says, as on the parent thread.
-            ...(input.strict ? { answersOncePerCall: true } : {}),
             ...(sandboxPolicy === undefined ? {} : { fullAccessSandbox: true }),
             ...(input.asksSecretQuestions ? { asksSecretQuestions: true } : {}),
             tools: input.appManagedTools?.definitions ?? [],
@@ -2087,7 +2118,6 @@ function runSessionTurn(
             executionPolicy: input.authority.executionPolicy,
             strict: input.strict,
             ...ownChannels,
-            ...(input.strict ? { answersOncePerCall: true } : {}),
             ...(sandboxPolicy === undefined ? {} : { fullAccessSandbox: true }),
             ...(input.asksSecretQuestions ? { asksSecretQuestions: true } : {}),
             tools: input.appManagedTools?.definitions ?? [],
@@ -2099,7 +2129,7 @@ function runSessionTurn(
           Effect.fail({
             category: "provider-failed",
             message:
-              "The child provider did not start within 2 minutes. Retry after checking the provider.",
+              "The agent's provider did not start within 2 minutes. Retry after checking the provider.",
           } satisfies ProviderFailure),
       }),
     );
@@ -2112,8 +2142,7 @@ function runSessionTurn(
     ) {
       return yield* Effect.fail({
         category: "stale-resume",
-        message:
-          "The provider did not preserve a compatible child session identity and resume cursor.",
+        message: "The provider did not keep a session this agent can resume.",
       } satisfies ProviderFailure);
     }
 
@@ -2266,6 +2295,46 @@ function collectSessionEvents(
         );
       // A step's finish names only its call, so the name its start gave is kept.
       const toolNames = new Map<string, string>();
+      const reportToolStep = (
+        event: Extract<
+          ProviderRuntimeEvent,
+          { kind: "tool-start" | "tool-success" | "tool-failure" }
+        >,
+      ): void => {
+        const tool = conversationTool(event, toolNames);
+        if (tool === undefined) return;
+        try {
+          input.onToolActivity?.({ run: input.run, tool, occurredAt: event.occurredAt });
+        } catch {
+          // A transient observer must never interrupt provider collection.
+        }
+      };
+      // The person was not asked, so the call says why it stopped. Its name is
+      // spent here, so the runtime's own failure for the same call adds no
+      // second end. An ask for a call nobody saw start, as one a runtime's own
+      // subagent makes, is a step of its own, named by what it asked.
+      const reportDeniedUnasked = (
+        event: Extract<ProviderRuntimeEvent, { kind: "approval-request" }>,
+      ): void => {
+        const { instanceId, sessionId, sequence, correlationId, occurredAt } = event;
+        const facts = { instanceId, sessionId, sequence, correlationId, occurredAt };
+        const seen = event.toolCallId?.slice(0, 255).trim();
+        const known = seen !== undefined && toolNames.has(seen);
+        const toolCallId = known ? seen : event.requestId;
+        if (!known)
+          reportToolStep({
+            ...facts,
+            kind: "tool-start",
+            toolCallId,
+            toolName: event.description,
+          });
+        reportToolStep({
+          ...facts,
+          kind: "tool-failure",
+          toolCallId,
+          message: ONLY_FOR_SESSION_DENIED,
+        });
+      };
       const collection = events.pipe(
         Stream.filter((event) => event.sessionId === input.sessionId),
         Stream.takeUntil(
@@ -2277,7 +2346,7 @@ function collectSessionEvents(
         ),
         Stream.runForEach((event) =>
           Effect.gen(function* () {
-            // For a Chat or Work thread's tool-call record; a helper keeps none.
+            // For a text or folder thread's tool-call record; a helper keeps none.
             if (event.kind === "tool-call-content") return;
             input.toolEffects?.observe(event, input.appManagedTools);
             if (event.kind === "outside-content-result") {
@@ -2335,14 +2404,7 @@ function collectSessionEvents(
               event.kind === "tool-success" ||
               event.kind === "tool-failure"
             ) {
-              const tool = conversationTool(event, toolNames);
-              if (tool !== undefined) {
-                try {
-                  input.onToolActivity?.({ run: input.run, tool, occurredAt: event.occurredAt });
-                } catch {
-                  // A transient observer must never interrupt provider collection.
-                }
-              }
+              reportToolStep(event);
             }
             if (
               event.kind === "child-agent-activity" &&
@@ -2383,7 +2445,7 @@ function collectSessionEvents(
                   sessionId: input.sessionId,
                   requestId: event.requestId,
                   approved: false,
-                  ...(input.strict ? { scope: "once" as const } : {}),
+                  scope: "once",
                 });
                 return;
               }
@@ -2404,6 +2466,7 @@ function collectSessionEvents(
                               sessionId: input.sessionId,
                               requestId: event.requestId,
                             }),
+                            strict: input.strict,
                             signal: interactionSignal,
                           })) ?? false
                         );
@@ -2413,22 +2476,22 @@ function collectSessionEvents(
                     },
                     catch: (): ProviderFailure => ({
                       category: "unavailable",
-                      message: "The child permission request could not be answered.",
+                      message: "The agent's permission request could not be answered.",
                     }),
                   });
                   if (interactionSignal?.aborted) return;
+                  if (answer === "only-for-session") reportDeniedUnasked(event);
+                  const keeps = answer === "for-session" && !input.strict;
                   yield* connection.answerApproval({
                     sessionId: input.sessionId,
                     requestId: event.requestId,
-                    approved: answer !== false,
-                    // Under Strict a child's request is answered for that one
-                    // call and nothing is remembered. Outside it the person's
-                    // own answer is kept as their persistence setting says;
-                    // an automatic reviewer's answer never is, since no one
-                    // reviewed the next call.
-                    ...(input.strict || answer === "approved-by-reviewer"
-                      ? { scope: "once" as const }
-                      : {}),
+                    approved: answer === true || keeps,
+                    // Every allow covers this one call, a person's as a
+                    // reviewer's, unless the person chose to keep it for this
+                    // child's session, which Strict never does.
+                    ...(keeps
+                      ? { persistence: "current-session" as const }
+                      : { scope: "once" as const }),
                   });
                 }),
               );
@@ -2456,7 +2519,7 @@ function collectSessionEvents(
                     },
                     catch: (): ProviderFailure => ({
                       category: "unavailable",
-                      message: "The child question could not be answered.",
+                      message: "The agent's question could not be answered.",
                     }),
                   });
                   if (interactionSignal?.aborted) return;
@@ -2464,7 +2527,7 @@ function collectSessionEvents(
                     yield* Effect.fail({
                       category: "unsupported",
                       message:
-                        "The child question was not answered. Resume after providing input or retry explicitly.",
+                        "The agent's question was not answered. Resume after providing input or retry explicitly.",
                     } satisfies ProviderFailure);
                     return;
                   }
@@ -2585,7 +2648,7 @@ function collectSessionEvents(
               if (!input.recordCursor(event.resumeCursor)) {
                 return yield* Effect.fail({
                   category: "stale-resume",
-                  message: "The provider returned incompatible child continuation state.",
+                  message: "The provider returned a session this agent cannot continue.",
                 } satisfies ProviderFailure);
               }
               // A provider that completes without a visible reply produced no

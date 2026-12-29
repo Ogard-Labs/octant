@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_SCHEMA_VERSION,
@@ -6,7 +7,11 @@ import {
   type CanvasDesignBlock,
   type CanvasFrameTheme,
 } from "@octant/contracts/canvas";
-import { designFrameEntrances, redrawDesignComponentInstances } from "@octant/domain";
+import {
+  designFrameEntrances,
+  readDesignFrameLayers,
+  redrawDesignComponentInstances,
+} from "@octant/domain";
 import { useCallback, useState, type ReactNode } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
 import { designDocument } from "../canvas/blocks/designDocument";
@@ -14,7 +19,7 @@ import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import type { TabCapturePort } from "../canvas/tabRecording";
 import { TabCaptureContext } from "../canvas/TabRecordControls";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import { DesignArtboard, type StudioPrototypeConnect } from "../canvas/studio/DesignArtboard";
 import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
@@ -152,7 +157,7 @@ const EXPORT_FRAMES = studioExportFrames(
   decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Trip planner",
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     blocks: [block()],
   }),
@@ -245,6 +250,9 @@ const DARK_DESIGN = block({
 
 const LANDING_SIZE = { width: 1200, height: 760 } as const;
 const ASK_DESIGN = block();
+const ASK_LAYERS = new Map(
+  ASK_DESIGN.frames.map((frame) => [String(frame.frameId), readDesignFrameLayers(frame.html)]),
+);
 const NO_ASSET_URLS: ReadonlyMap<string, string> = new Map();
 
 /** The headline picked as a layer and the feature row drawn round as a region. */
@@ -309,6 +317,9 @@ function AskScene() {
             />
             <StudioAskBar
               frameTitle={(frameId) => (frameId === "landing" ? "Landing" : "Pricing")}
+              layerOf={(frameId, layerId) =>
+                ASK_LAYERS.get(frameId)?.find((layer) => layer.id === layerId)
+              }
               markKind="arrow"
               marks={ASK_MARKS}
               onClearMarks={noop}
@@ -604,7 +615,7 @@ const sceneRun: DesignRunRuntime = {
 const teaser = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Launch teaser",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -643,7 +654,7 @@ const desktopRun: DesignRunRuntime = {
 const linkFlow = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Trip app",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -815,7 +826,7 @@ export const DESIGN_STUDIO_RENDERERS = [
     render: () => (
       <ChoosePhone
         location={{
-          mode: "work",
+          mode: THREAD_ROUTE.folder,
           threadId: "00000000-0000-4000-8000-000000000901",
           canvas: { canvasId: "00000000-0000-4000-8000-000000000911", blockId: "trip-site" },
         }}

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -8,6 +8,7 @@ import type {
   ProviderObservedState,
 } from "@octant/contracts";
 import { buildModelPickerGroups } from "@octant/domain";
+import { useAgentsModelSettingsReading } from "../providers/agentsModelSettings";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { ProjectModelRolesSection } from "./ProjectModelRolesSection";
 
@@ -228,11 +229,15 @@ describe("ProjectModelRolesSection", () => {
       setProjectRouting,
       updateRouting,
     });
+    // What else in the window reads the roles, as a model picker does.
+    const elsewhere = { routing: vi.fn(async () => hostSettings(host)) };
+    renderHook(() => useAgentsModelSettingsReading(elsewhere));
 
     await user.click(await screen.findByRole("button", { name: "Add a fallback for Builder" }));
     await user.click(screen.getByRole("button", { name: "Builder, new fallback" }));
     await user.click(await screen.findByRole("option", { name: "Scribe 3" }));
     expect(client.setProjectRouting).not.toHaveBeenCalled();
+    expect(elsewhere.routing).toHaveBeenCalledOnce();
     expect(screen.getByText(/scribe-3 is not in Settings for Builder/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add in Settings too" }));
 
@@ -241,6 +246,8 @@ describe("ProjectModelRolesSection", () => {
       configuration: configuration({ default: ["scribe-1", "scribe-3"] }),
       expectedVersion: 1,
     });
+    // Read again after each: the save in Settings, and the Project's own.
+    await waitFor(() => expect(elsewhere.routing).toHaveBeenCalledTimes(3));
     expect(setProjectRouting).toHaveBeenCalledWith(projectId, {
       configuration: configuration({ default: ["scribe-1", "scribe-3"] }),
       expectedVersion: 1,

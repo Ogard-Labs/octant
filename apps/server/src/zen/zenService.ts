@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   ZenError,
   type ZenCommand,
@@ -38,9 +40,13 @@ import {
   type ZenFocusZoneResult,
   normalizeZenReferenceUrl,
 } from "@octant/contracts/zen";
-import type { ChatThread, ChatThreadId, ChatThreadView } from "@octant/contracts/chat";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type {
+  ThreadWithoutFolder,
+  FolderlessThreadView,
+} from "@octant/contracts/folderless-threads";
 import type { CanvasId } from "@octant/contracts/canvas";
-import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { WindowId, HostId } from "@octant/contracts/shell";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
@@ -55,6 +61,7 @@ import {
   timerRemainingMs,
   type ZenTimerClockSample,
   recoverSpace,
+  renumberElements,
   ZenPolicyRejected,
   applyZenFocusZoneCommand,
   createZenFocusZone,
@@ -62,7 +69,7 @@ import {
   type ZenFocusZoneRejectionCode,
 } from "@octant/domain";
 
-import { assistantTranscript } from "../chat/assistantTranscript";
+import { assistantTranscript } from "../folderless/assistantTranscript";
 import type { ZenEventStore } from "./zenEventStore";
 import type { ZenThreadCatalog } from "./zenThreadCatalog";
 
@@ -91,7 +98,7 @@ export interface ZenCodeTerminalPort {
   readonly read: (
     windowId: WindowId,
     request: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly terminalId: CodeTerminalId;
     },
@@ -99,7 +106,7 @@ export interface ZenCodeTerminalPort {
 }
 
 /**
- * Whether a terminal is one this window opened for a Code Project, and what
+ * Whether a terminal is one this window opened for a checkout Project, and what
  * to call its card. Zen pins a shell it can name; whether the caller may reach
  * it stays the Project terminal owner's decision.
  */
@@ -115,14 +122,14 @@ export interface ZenProjectTerminalPort {
 
 /**
  * Which mode a Project's own browser would open in for this window, or
- * undefined when the window does not hold that Work or Code Project. Zen docks
+ * undefined when the window does not hold that folder or checkout Project. Zen docks
  * a Project browser only where the Project browser owner would open one.
  */
 export interface ZenProjectBrowserPort {
   readonly resolve: (
     windowId: WindowId,
     projectId: ProjectId,
-  ) => { readonly mode: "work" | "code" } | undefined;
+  ) => { readonly mode: FolderBoundRoute } | undefined;
 }
 
 function focusZoneReason(code: ZenFocusZoneRejectionCode): ZenFailureReason {
@@ -158,11 +165,11 @@ export interface ZenServiceDependencies {
   readonly localHostId: HostId;
   readonly threadCatalog?: Pick<ZenThreadCatalog, "resolve" | "search">;
   /**
-   * Whether a terminal is one this window's Code thread owns. Zen pins a shell
+   * Whether a terminal is one this window's checkout thread owns. Zen pins a shell
    * it can name; whether the caller may reach it stays Code's decision.
    */
   readonly codeTerminals?: ZenCodeTerminalPort;
-  /** Whether a terminal is one this window opened for a Code Project. */
+  /** Whether a terminal is one this window opened for a checkout Project. */
   readonly projectTerminals?: ZenProjectTerminalPort;
   /** Whether this window may show a Project's own browser. */
   readonly projectBrowsers?: ZenProjectBrowserPort;
@@ -172,13 +179,13 @@ export interface ZenServiceDependencies {
    */
   readonly canvases?: ZenCanvasPort;
   readonly uuid?: () => string;
-  readonly assistantChat?: ZenAssistantChatPort;
-  readonly assistantProviderState?: (thread: ChatThread) => ZenAssistantProviderState;
+  readonly assistantThread?: ZenAssistantThreadPort;
+  readonly assistantProviderState?: (thread: ThreadWithoutFolder) => ZenAssistantProviderState;
   readonly timerClock?: () => ZenTimerClockSample;
   readonly scheduleTimer?: (delayMs: number, callback: () => void) => () => void;
 }
 
-export interface ZenAssistantChatPort {
+export interface ZenAssistantThreadPort {
   /**
    * The one conversation Zen's assistant is a front on, created on first use.
    *
@@ -189,8 +196,8 @@ export interface ZenAssistantChatPort {
    * assistant can be asked for a widget on one thread while the tools that
    * would propose it are pinned to another.
    */
-  readonly create: (windowId: WindowId) => Promise<ChatThread>;
-  readonly read: (threadId: ChatThreadId) => ChatThreadView | undefined;
+  readonly create: (windowId: WindowId) => Promise<ThreadWithoutFolder>;
+  readonly read: (threadId: ThreadId) => FolderlessThreadView | undefined;
 }
 
 export class ZenService {
@@ -423,7 +430,7 @@ export class ZenService {
   }
 
   /**
-   * Pin a terminal one of this window's Code threads owns.
+   * Pin a terminal one of this window's checkout threads owns.
    *
    * The card is written by the server from a terminal the caller merely names.
    * Two questions are asked before it exists, and both are asked of whoever
@@ -452,9 +459,9 @@ export class ZenService {
     if (signal?.aborted) throw new ZenError({ reason: "interrupted", spaceId: space.spaceId });
     const entry = await this.deps.threadCatalog.resolve(
       windowId,
-      decodeZenThreadCatalogRef(`code:${String(request.threadId)}`),
+      decodeZenThreadCatalogRef(`${THREAD_ROUTE.checkout}:${String(request.threadId)}`),
     );
-    if (entry === undefined || entry.sourceContext.threadKind !== "code") {
+    if (entry === undefined || entry.sourceContext.threadKind !== THREAD_ROUTE.checkout) {
       throw new ZenError({ reason: "unavailable-source", spaceId: space.spaceId });
     }
     try {
@@ -516,7 +523,7 @@ export class ZenService {
   }
 
   /**
-   * Pin a terminal this window opened for a Code Project.
+   * Pin a terminal this window opened for a checkout Project.
    *
    * The card is written from the owner's answer, never from the request: the
    * caller names a Project and a shell, the Project terminal owner says whether
@@ -589,7 +596,7 @@ export class ZenService {
   }
 
   /**
-   * Dock a research browser onto a Work or Code thread this window may see.
+   * Dock a research browser onto a folder or checkout thread this window may see.
    *
    * Resolved through the same thread catalog that pins a card, so the dock
    * carries the thread's own source context and nothing the caller wrote. The
@@ -802,14 +809,14 @@ export class ZenService {
   }
 
   async #bindAssistantConversation(windowId: WindowId): Promise<ZenAssistantSnapshot> {
-    if (this.deps.assistantChat === undefined) {
+    if (this.deps.assistantThread === undefined) {
       throw new ZenError({ reason: "missing-capability" });
     }
     // A window with no Zen space has no assistant surface to open, and asking
     // first keeps opening the host's conversation behind that check rather than
     // as a side effect of a request that cannot succeed.
     this.spaceForWindow(windowId);
-    const thread = await this.deps.assistantChat.create(windowId);
+    const thread = await this.deps.assistantThread.create(windowId);
     const space = this.spaceForWindow(windowId);
     if (thread.lifecycle !== "active") {
       throw new ZenError({ reason: "unavailable-source", spaceId: space.spaceId });
@@ -861,7 +868,7 @@ export class ZenService {
         manualControls: ["threads", "widgets", "add", "placement", "appearance"],
       });
     }
-    const view = this.deps.assistantChat?.read(space.assistant.threadId);
+    const view = this.deps.assistantThread?.read(space.assistant.threadId);
     if (view === undefined || view.thread.lifecycle !== "active") {
       return decodeZenAssistantSnapshot({
         status: "unavailable",
@@ -899,7 +906,7 @@ export class ZenService {
    * window, or one no Zen assistant was ever opened on, is not this window's
    * assistant surface and gets nothing.
    */
-  isAssistantThread(windowId: WindowId, threadId: ChatThreadId): boolean {
+  isAssistantThread(windowId: WindowId, threadId: ThreadId): boolean {
     const space = this.#activeSpace(windowId);
     return (
       space !== null &&
@@ -947,13 +954,9 @@ export class ZenService {
       if (space.version !== input.expectedVersion) {
         throw new ZenError({ reason: "stale-version", spaceId: space.spaceId });
       }
-      const reordered = [
-        ...space.elements.filter((candidate) => candidate.elementId !== input.elementId),
-        element,
-      ].map((candidate, index) => ({ ...candidate, zIndex: index + 1 }));
       try {
         const committed = this.deps.eventStore.append(
-          { ...space, elements: reordered },
+          { ...space, elements: renumberElements(space.elements, input.elementId) },
           input.expectedVersion,
         );
         return { result: "mutation", space: committed };
@@ -1545,12 +1548,9 @@ function allocateZenElementZOrder(space: ZenSpace): {
   if (nextZIndex <= MAX_ZEN_ELEMENT_Z_INDEX) {
     return { space, zIndex: nextZIndex };
   }
-  const elements = [...space.elements]
-    .sort((left, right) => left.zIndex - right.zIndex)
-    .map((element, index) => ({ ...element, zIndex: index + 1 }));
   return {
-    space: { ...space, elements },
-    zIndex: elements.length + 1,
+    space: { ...space, elements: renumberElements(space.elements) },
+    zIndex: space.elements.length + 1,
   };
 }
 

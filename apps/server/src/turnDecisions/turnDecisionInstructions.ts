@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   MAX_TURN_DECISION_ASK_LENGTH,
   MAX_TURN_DECISION_OPTION_DETAIL_LENGTH,
@@ -5,12 +6,12 @@ import {
   MAX_TURN_DECISION_OPTIONS,
   MAX_TURN_DECISION_WHY_LENGTH,
   TURN_DECISION_BLOCK_LANGUAGE,
-  type OctantMode,
+  type ThreadRoute,
   type ProviderContextBlock,
 } from "@octant/contracts";
 
 /**
- * How any model hands the person a decision when a Work or Code turn cannot
+ * How any model hands the person a decision when a folder or checkout turn cannot
  * go on without one. One fixed block with no thread, time, or provider in it,
  * so it never breaks a provider's prefix cache. The host reads the block from
  * the normalized reply; it is the only way a decision is raised, and an option
@@ -27,7 +28,7 @@ export const TURN_DECISION_INSTRUCTIONS: ProviderContextBlock = {
   ].join("\n"),
 };
 
-/** Chat has no decisions: only Work and Code turns are asked for the block. */
-export function turnDecisionInstructions(mode: OctantMode): ReadonlyArray<ProviderContextBlock> {
-  return mode === "chat" ? [] : [TURN_DECISION_INSTRUCTIONS];
+/** Chat has no decisions: only folder and checkout turns are asked for the block. */
+export function turnDecisionInstructions(mode: ThreadRoute): ReadonlyArray<ProviderContextBlock> {
+  return mode === THREAD_ROUTE.text ? [] : [TURN_DECISION_INSTRUCTIONS];
 }

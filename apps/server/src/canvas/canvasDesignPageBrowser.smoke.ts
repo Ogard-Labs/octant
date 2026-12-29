@@ -18,6 +18,7 @@
 // Run: bun apps/server/src/canvas/canvasDesignPageBrowser.smoke.ts
 // Exits 2 with an explanation if no Chromium executable is found.
 
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 import { chromium, type Page } from "playwright-core";
@@ -111,7 +112,7 @@ ${extra}`;
 }
 
 const provenance = {
-  mode: "chat",
+  mode: THREAD_ROUTE.text,
   projectId: "77777777-7777-4777-8777-777777777777",
   threadId: "88888888-8888-4888-8888-888888888888",
 } as unknown as CanvasProvenance;

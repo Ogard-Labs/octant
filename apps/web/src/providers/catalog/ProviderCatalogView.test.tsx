@@ -395,30 +395,31 @@ describe("ProviderCatalogView", () => {
     render(<ProviderCatalogView {...props()} />);
     openSetup(/^Oh My Pi, /);
     const section = screen.getByRole("heading", { name: "What it can do" }).closest("section")!;
-    expect(within(section).getByText("Chat").nextSibling?.textContent).toBe("Yes");
+    expect(within(section).getByText("Text conversations").nextSibling?.textContent).toBe("Yes");
     expect(within(section).getByText(/Runs its own agent loop/)).toBeDefined();
   });
 
   it.each([
     [
       /^Codex, /,
-      "Runs its own agent loop. Octant's sandbox confines it and approvals gate it, except on Full access",
+      "Runs its own agent loop. Approvals gate it below Full access. On macOS and Linux, Octant's sandbox also confines it with Strict on, with Plan access and in text conversations",
     ],
     [
       /^Claude Code, /,
-      "Runs its own agent loop. Octant's sandbox confines it with Plan access only; elsewhere its own sandbox applies, which Full access turns off",
+      "Runs its own agent loop. Approvals gate it below Full access. On macOS and Linux, Octant's sandbox also confines it with Plan access and in text conversations, and its own sandbox does with Strict on",
     ],
     [
       /^Gemini CLI, /,
-      "Runs its own agent loop. Octant's sandbox confines it and approvals gate it, except on Full access",
+      "Runs its own agent loop. Approvals gate it below Full access. On macOS and Linux, Octant's sandbox also confines it with Strict on, with Plan access and in text conversations",
     ],
   ])("says who sandboxes %s as the confinement matrix does", (name, sentence) => {
     render(<ProviderCatalogView {...props()} />);
     openSetup(name);
     const section = screen.getByRole("heading", { name: "What it can do" }).closest("section")!;
     expect(within(section).getByText("Agent loop").nextSibling?.textContent).toBe(sentence);
-    // Full access runs no sandbox at all, so no runtime's line may promise one there.
-    expect(sentence).toContain("Full access");
+    // With Strict off a thread below Full access rests on approvals, so a line that
+    // promises a sandbox names when there is one.
+    expect(sentence).toMatch(/sandbox also confines it with .*Strict on/);
   });
 
   it("returns to the row it opened from on Back and on Escape", () => {

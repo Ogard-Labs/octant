@@ -1,9 +1,10 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { CloudDocumentsView } from "../cloudDocuments/CloudDocumentsView";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { useFileDisplay } from "../privacy/displayMask";
 import { unavailable } from "./moduleState";
 import { DockDocumentTool } from "../shell/DockDocumentTool";
-import { decodeCodeThreadId } from "@octant/contracts";
+import { decodeThreadId } from "@octant/contracts";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PreviewManifest } from "@octant/contracts/previews";
 import { DocumentComposerContext } from "../preview/documentComposer";
@@ -12,13 +13,13 @@ import { DocumentQuoteScope } from "../preview/DocumentQuote";
 import { PreviewShell } from "../preview/PreviewShell";
 import { usePreviewController } from "../preview/usePreviewController";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { noticeTouches, useCodeFileChangeWatch } from "../code/useCodeFileChangeWatch";
+import { noticeTouches, useCodeFileChangeWatch } from "../checkout/useCodeFileChangeWatch";
 import type { LocalDocument } from "../shell/writtenDocuments";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
   | "cloudDocuments"
-  | "codeClient"
+  | "checkoutThreadClient"
   | "onOpenFile"
   | "serverUrl"
   | "subject"
@@ -51,14 +52,14 @@ export default function DocumentModule(props: Props) {
     composer?.mode === subject.mode &&
     composer.canEditOffice &&
     target?.kind === "file" &&
-    (subject.mode === "code"
-      ? target.boundCodeThreadId === subject.threadId &&
+    (subject.mode === THREAD_ROUTE.checkout
+      ? target.checkoutThreadId === subject.threadId &&
         subject.checkoutId !== undefined &&
         composer.checkoutId === subject.checkoutId &&
         checkoutPath !== undefined &&
         !checkoutPath.startsWith("/") &&
         !checkoutPath.split("/").some((part) => part.toLowerCase() === ".git")
-      : subject.mode === "work" && target.boundCodeThreadId === undefined) &&
+      : subject.mode === THREAD_ROUTE.folder && target.checkoutThreadId === undefined) &&
     target.projectId === subject.projectId &&
     composer.projectId === target.projectId &&
     composer.threadId === subject.threadId &&
@@ -78,8 +79,7 @@ export default function DocumentModule(props: Props) {
     <OfficeEditorScope
       text={
         preview?.denied ||
-        (preview?.manifest &&
-          preview.manifest.target.boundCodeThreadId !== target?.boundCodeThreadId)
+        (preview?.manifest && preview.manifest.target.checkoutThreadId !== target?.checkoutThreadId)
           ? undefined
           : editor
       }
@@ -110,11 +110,13 @@ function DocumentViews(props: ViewProps) {
     cloudDocuments?.roots.length &&
     subject.projectId &&
     subject.threadId &&
-    (subject.mode === "work" || (subject.mode === "code" && subject.checkoutId))
+    (subject.mode === THREAD_ROUTE.folder ||
+      (subject.mode === THREAD_ROUTE.checkout && subject.checkoutId))
   ) {
     const local = props.localDocuments?.[0]?.target;
     const localKey =
-      local?.targetId ?? (subject.mode === "code" ? props.writtenDocumentPath : undefined);
+      local?.targetId ??
+      (subject.mode === THREAD_ROUTE.checkout ? props.writtenDocumentPath : undefined);
     return (
       <CloudDocumentsView
         key={JSON.stringify([
@@ -143,9 +145,9 @@ function LocalDocumentView(props: ViewProps) {
       !props.previewClient ||
       target.projectId !== props.subject.projectId ||
       target.kind !== "file" ||
-      (props.subject.mode === "code"
-        ? target.boundCodeThreadId !== props.subject.threadId || !props.subject.checkoutId
-        : props.subject.mode !== "work" || target.boundCodeThreadId !== undefined)
+      (props.subject.mode === THREAD_ROUTE.checkout
+        ? target.checkoutThreadId !== props.subject.threadId || !props.subject.checkoutId
+        : props.subject.mode !== THREAD_ROUTE.folder || target.checkoutThreadId !== undefined)
     ) {
       return unavailable("document", "This thread can't show the document.");
     }
@@ -163,7 +165,7 @@ function LocalDocumentView(props: ViewProps) {
       />
     );
   }
-  if (props.subject.mode !== "code" || props.codeClient === undefined) {
+  if (props.subject.mode !== THREAD_ROUTE.checkout || props.checkoutThreadClient === undefined) {
     return unavailable("document", "This thread can't show the document.");
   }
   if (props.writtenDocumentPath === undefined) {
@@ -181,11 +183,11 @@ function LocalDocumentView(props: ViewProps) {
         props.writtenDocumentPath,
       ])}
       {...(props.subject.checkoutId === undefined ? {} : { checkoutId: props.subject.checkoutId })}
-      client={props.codeClient}
+      client={props.checkoutThreadClient}
       onOpenFile={props.onOpenFile}
       path={props.writtenDocumentPath}
       {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
-      threadId={decodeCodeThreadId(props.subject.threadId)}
+      threadId={decodeThreadId(props.subject.threadId)}
       {...(props.windowCapability === undefined
         ? {}
         : { windowCapability: props.windowCapability })}
@@ -207,7 +209,7 @@ function LocalFileDocument(props: ViewProps & { readonly selected: LocalDocument
   useEffect(() => () => clearTimeout(timer.current), [watching]);
   useCodeFileChangeWatch({
     enabled: checkoutPath !== undefined && !checkoutPath.startsWith("/") && watching,
-    threadId: target.boundCodeThreadId,
+    threadId: target.checkoutThreadId,
     checkoutId: props.subject.checkoutId,
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,

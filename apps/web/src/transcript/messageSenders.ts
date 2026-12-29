@@ -1,5 +1,7 @@
 import {
+  messageSenderThread,
   messageSenderTitle,
+  type MessageThread,
   type SenderPlace,
   type SenderThread,
 } from "@octant/client-runtime/message-sender-words";
@@ -13,9 +15,6 @@ import { useTranscriptDisplayMask } from "./displayMask";
 
 /** The thread a transcript shows, so a sender from the same Project does not repeat its name. */
 export const ReadingThreadContext = createContext<string | undefined>(undefined);
-
-/** The thread at the other end of a message: its id, and whose word that id is. */
-export type MessageThread = Pick<MessageSender, "kind" | "threadId">;
 
 export interface ListedMessageThread {
   readonly thread: SenderThread;
@@ -81,7 +80,8 @@ export function useMessageSenderTitle(): (sender: MessageSender) => string {
   const reading = useContext(ReadingThreadContext);
   const mask = useTranscriptDisplayMask();
   return (sender) => {
-    const title = messageSenderTitle(sender, senderPlace(references, sender, reading));
+    const place = senderPlace(references, messageSenderThread(sender), reading);
+    const title = messageSenderTitle(sender, place);
     return mask?.(title) ?? title;
   };
 }

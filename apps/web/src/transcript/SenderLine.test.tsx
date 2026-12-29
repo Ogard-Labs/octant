@@ -102,7 +102,7 @@ describe("a message somebody else wrote", () => {
   it("is one button that says who, that an agent wrote it, and how it begins", () => {
     draw(<SenderLine at={undefined} prompt={framed} sender={fromThread} />);
     const line = screen.getByRole("button", {
-      name: "Message from Budget numbers, written by an agent. Outside content. Use the **rounded** totals. - the docs say so",
+      name: "Message from Budget numbers, written by an agent. Outside content. Use the rounded totals. the docs say so",
     });
     expect(line).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByTitle("Outside content: written by an agent, not by you")).toBeVisible();
@@ -148,7 +148,7 @@ describe("a message somebody else wrote", () => {
       "Write the page about limits in the API guide. Ask the thread that went through the endpoints which numbers to use.";
     draw(<SenderLine prompt={framed} sender={fromThread} />, { title });
     const line = screen.getByRole("button", { name: new RegExp(`^Message from ${title},`) });
-    expect(within(line).getByTitle(title)).toHaveTextContent("Use the **rounded** totals.");
+    expect(within(line).getByTitle(title)).toHaveTextContent("Use the rounded totals.");
   });
 
   it("goes by the thread's title now", () => {
@@ -240,6 +240,44 @@ describe("a message somebody else wrote", () => {
         name: /^Octant woke this thread · Budget numbers left a message/,
       }),
     ).toBeVisible();
+  });
+
+  it("says which worker woke its coordinator and what it did, and opens it", async () => {
+    const prompt = "Octant started this turn because one of your workers changed state.";
+    const { onOpen } = draw(
+      <SenderLine
+        prompt={prompt}
+        sender={{ kind: "wake", worker: { threadId: sending, change: "finished", others: 1 } }}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Octant woke this thread · Budget numbers finished its turn · 1 more, not written by you.",
+      }),
+    );
+    expect(screen.getByText(prompt)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Open thread" }));
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("names a worker by its thread on the computer it runs on, and opens it there", async () => {
+    const { onOpenElsewhere } = draw(
+      <SenderLine
+        prompt="Octant started this turn because one of your workers changed state."
+        sender={{
+          kind: "wake",
+          worker: { threadId: sending, change: "needs-person", computer: "Studio" },
+        }}
+      />,
+      { elsewhere: true },
+    );
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Octant woke this thread · Release branch on Studio needs you, not written by you.",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Open on Studio" }));
+    expect(onOpenElsewhere).toHaveBeenCalledExactlyOnceWith("studio", sending);
   });
 
   it("says that a mailbox message was received and is no longer kept", async () => {

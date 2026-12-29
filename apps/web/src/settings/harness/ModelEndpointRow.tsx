@@ -1,7 +1,7 @@
 import { subscriptionDescriptorIdOf } from "@octant/domain";
 import { ChevronRight } from "../../ui/icons";
 import { useId, type ReactNode } from "react";
-import { ChatOnlyVerify } from "../../providers/ChatOnlyVerify";
+import { VerifyModelTools } from "../../providers/VerifyModelTools";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
 import { PROVIDER_LOGOS } from "../../providers/providerLogoPaths";
 import { signInConsent } from "../../providers/ProviderOAuthSignIn";
@@ -142,7 +142,7 @@ export function ModelEndpointRow(props: ModelEndpointRowProps) {
         {fixArea}
         {fixArea !== null || props.onVerifyTools === undefined ? null : (
           <div className="endpoint-row__tools">
-            <ChatOnlyVerify
+            <VerifyModelTools
               disabled={props.disabled}
               onVerify={props.onVerifyTools}
               subject={name}

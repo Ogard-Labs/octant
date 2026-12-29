@@ -40,6 +40,8 @@ it("shows this host's load and draws no Battery reading when it has no battery",
   expect(container.querySelector(".vitals__chart")).toBeNull();
   expect(readings(container)).toEqual(["CPU", "GPU", "Memory", "Network", "Disk activity"]);
   expect(screen.getAllByText("—")).toHaveLength(4);
+  // The empty plots say why they are empty.
+  expect(screen.getAllByText("Collecting readings…")).toHaveLength(4);
   expect(screen.getByRole("meter", { name: "Memory in use" })).toBeVisible();
   expect(screen.queryByText("No battery")).toBeNull();
   expect(screen.getByText("Updated just now")).toBeVisible();
@@ -75,6 +77,26 @@ it("draws the last minutes on a named scale from the second sample on", () => {
   expect(screen.getAllByText("4 min ago")).toHaveLength(2);
   // Without a reading there is no line, and nothing is drawn as zero.
   expect(container.querySelectorAll(".vitals__chart")).toHaveLength(2);
+  // Three samples in, the disk this machine never reported is not still on its way.
+  expect(screen.queryByText("Collecting readings…")).toBeNull();
+  expect(screen.getAllByText("Not reported")).toHaveLength(1);
+});
+
+it("keeps collecting for a reading that came late, since its figure is there", () => {
+  render(
+    <VitalsView
+      history={[snapshot(), snapshot(), snapshot({ gpu: { percent: 42 } })].map(
+        (sample) => sample as unknown as HostResourceSnapshot,
+      )}
+      labelled
+      machine="This server"
+      waitingTitle="Reading this server"
+    />,
+  );
+  expect(screen.getByText("42%")).toBeVisible();
+  expect(screen.getAllByText("Collecting readings…")).toHaveLength(1);
+  // Network and Disk activity.
+  expect(screen.getAllByText("Not reported")).toHaveLength(2);
 });
 
 it("shows the battery level and charging state when the host has a battery", async () => {
@@ -118,7 +140,7 @@ it("reads a thread's server over its Project's route and tells a refused window 
       value={{
         catalog: "ready",
         projects: [{ projectId: "p1" as never, name: "Box", location: "box:/srv" }],
-        workProjects: [],
+        folderProjects: [],
         refresh: () => undefined,
       }}
     >
@@ -144,7 +166,7 @@ it("says a server that is not Linux does not report load and stops asking", asyn
       value={{
         catalog: "ready",
         projects: [{ projectId: "p1" as never, name: "Box", location: "box:/srv" }],
-        workProjects: [],
+        folderProjects: [],
         refresh: () => undefined,
       }}
     >
@@ -166,7 +188,7 @@ it("reads no host while the server Project catalog has not answered, instead of 
   vi.stubGlobal("fetch", fetchMock);
   render(
     <ServerCodeProjectsContext.Provider
-      value={{ catalog: "failed", projects: [], workProjects: [], refresh: () => undefined }}
+      value={{ catalog: "failed", projects: [], folderProjects: [], refresh: () => undefined }}
     >
       <VitalsModule
         serverUrl="http://127.0.0.1:4000"

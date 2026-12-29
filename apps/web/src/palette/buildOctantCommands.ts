@@ -1,10 +1,10 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ReplyDetailLevel } from "@octant/contracts/shell";
 import type { DockBarItem } from "../shell/dockBarControls";
 import type { ThreadRestRowActions } from "../app/threadRestRowActions";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { SnoozeRequest } from "../projects/ThreadSnooze";
 import { threadSnoozeChoices } from "@octant/domain";
 import { interfaceLocale } from "../theme/interfaceLocale";
@@ -79,24 +79,24 @@ export interface OctantCommandSources {
   readonly onOpenProject: (project: CommandProject) => void;
   /** Opens bulk GitHub repository cloning; absent when GitHub onboarding is unavailable. */
   readonly onCloneRepositories?: () => void;
-  /** Opens adding several folders as Code Projects; absent while Code is off. */
+  /** Opens adding several folders as checkout Projects; absent while Code is off. */
   readonly onAddFolders?: () => void;
   readonly skills: ReadonlyArray<CommandSkill>;
   readonly pluginServers: ReadonlyArray<CommandPluginServer>;
   /**
-   * Apple projects the host listed in the active Code thread's checkout. A
+   * Apple projects the host listed in the active checkout thread's checkout. A
    * thread with none contributes no workbench command, because there would be
    * nothing for the workbench to open.
    */
   readonly appleProjects: ReadonlyArray<CommandAppleProject>;
   readonly onOpenAppleProject: (project: CommandAppleProject) => void;
   /**
-   * Opens Find in repository or Go to file for the Code thread in view, the
-   * dialog its chords open. Absent when no Code thread is in view.
+   * Opens Find in repository or Go to file for the checkout thread in view, the
+   * dialog its chords open. Absent when no checkout thread is in view.
    */
   readonly onOpenCodeSearch?: (scope: "content" | "path") => void;
   /**
-   * The saved actions of the Code Project in view. A window with no such
+   * The saved actions of the checkout Project in view. A window with no such
    * Project contributes none, so the palette never offers a button the header
    * would not show.
    */
@@ -137,7 +137,7 @@ export interface CommandDockTool {
 
 export interface CommandFrontThread {
   readonly thread: Pick<
-    ChatThreadNavigationItem,
+    ThreadNavigationItem,
     | "threadId"
     | "navigationId"
     | "codeVersion"
@@ -166,7 +166,7 @@ export interface CommandProjectAction {
 export interface CommandThread {
   readonly threadId: string;
   readonly title: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /**
    * The thread's own Project. The open callback must pass this through, or a
    * cross-Project open dispatches a plain open-tab that the
@@ -178,7 +178,7 @@ export interface CommandThread {
 export interface CommandProject {
   readonly projectId: string;
   readonly name: string;
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
 }
 
 export interface CommandAppleProject {

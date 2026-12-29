@@ -8,9 +8,9 @@ import {
   EventId,
   UtcTimestamp,
   decodeAgentRunId,
-  decodeCodeThreadId,
-  type CodeThread,
-  type CodeThreadId,
+  decodeThreadId,
+  type ThreadId,
+  type ThreadWithCheckout,
   type EventActor,
   type ProjectId,
   type PullRequestReviewRoute,
@@ -54,7 +54,7 @@ import { Schema } from "effect";
 import {
   decodePullRequestLinkEnvelopeEvent,
   type PullRequestLinkReader,
-} from "../code/pullRequestLinkService";
+} from "../checkout/pullRequestLinkService";
 import type { EventRegistry } from "../persistence/eventRegistry";
 import type { Journal } from "../persistence/journal";
 import { replayAggregateTypesInOrder } from "../persistence/journalHydration";
@@ -254,12 +254,9 @@ export interface PullRequestGuideServiceOptions {
       | { readonly status: "not-authorized" }
       | { readonly status: "disconnected" }
     >;
-    threadPullRequest(
-      windowId: WindowId,
-      threadId: CodeThreadId,
-    ): Promise<ThreadPullRequestResolution>;
+    threadPullRequest(windowId: WindowId, threadId: ThreadId): Promise<ThreadPullRequestResolution>;
   };
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /**
    * Whether a Project's pull requests live on GitLab, read without waiting on
    * glab; the Guide refuses there before anything is read or journaled.
@@ -394,7 +391,7 @@ export class PullRequestGuideService {
   /** The guide of the thread's own pull request, judged stale against the forge's current head. */
   async readForThread(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     signal: AbortSignal,
   ): Promise<
     | {
@@ -441,7 +438,7 @@ export class PullRequestGuideService {
       return { status: "refused", reason: "no-model" };
     }
     const thread = authority.linkedThreadIds
-      .map((id) => this.#options.readThread(decodeCodeThreadId(id)))
+      .map((id) => this.#options.readThread(decodeThreadId(id)))
       .find((candidate) => candidate !== undefined && candidate.lifecycle === "active");
     if (thread === undefined) return { status: "refused", reason: "no-thread" };
     return this.#start(resolved, thread, { kind: "person" });
@@ -454,7 +451,7 @@ export class PullRequestGuideService {
    */
   async writeForThread(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     confirm: ((target: PullRequestReviewTarget) => Promise<boolean>) | undefined,
     signal?: AbortSignal,
   ): Promise<
@@ -489,7 +486,7 @@ export class PullRequestGuideService {
    */
   async writeForTarget(
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     target: PullRequestReviewTarget,
     confirm: ((target: PullRequestReviewTarget) => Promise<boolean>) | undefined,
     signal?: AbortSignal,
@@ -552,7 +549,7 @@ export class PullRequestGuideService {
 
   async #start(
     identity: ResolvedPullRequestReviewIdentity,
-    thread: CodeThread,
+    thread: ThreadWithCheckout,
     requestedBy: PullRequestGuideRequester,
     signal?: AbortSignal,
   ): Promise<PullRequestGuideStartResult> {
@@ -646,7 +643,7 @@ export class PullRequestGuideService {
     readonly target: PullRequestReviewTarget;
     readonly bucketKey: string;
     readonly writeKey: string;
-    readonly thread: CodeThread;
+    readonly thread: ThreadWithCheckout;
     readonly route: PullRequestReviewRoute;
     readonly writerId: string;
     readonly headSha: string;
@@ -662,7 +659,7 @@ export class PullRequestGuideService {
       spend?.admit({
         reservationId,
         threadId: String(thread.id),
-        threadType: "code-thread",
+        threadType: "thread.checkout",
         projectId: String(thread.projectId),
         countsAsTurn: true,
       }).status === "refused"

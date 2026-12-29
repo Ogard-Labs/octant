@@ -1,3 +1,4 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import type { WindowWorkspace } from "@octant/contracts";
 import { admissionSet } from "@octant/domain/shell-policy";
 
@@ -46,11 +47,7 @@ export function resolveWindowProjectScope(
 ): UsageProjectScope {
   if (workspace === undefined) return { kind: "unfiled" };
   const projectIds = [
-    ...new Set(
-      (["chat", "work", "code"] as const).flatMap((mode) =>
-        admissionSet(workspace, mode).map(String),
-      ),
-    ),
+    ...new Set(THREAD_ROUTES.flatMap((mode) => admissionSet(workspace, mode).map(String))),
   ];
   return projectIds.length === 0 ? { kind: "unfiled" } : { kind: "projects", projectIds };
 }

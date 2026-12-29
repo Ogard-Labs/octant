@@ -1,5 +1,5 @@
 import { createContext, type KeyboardEvent } from "react";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { sidebarThreadKey } from "./projectThreadGrouping";
 import type { ThreadRowGrouping } from "./threadGroupStore";
@@ -7,7 +7,7 @@ import { threadRowRestState } from "./threadRowRest";
 
 /** What the selection needs from a drawn row: its thread, commands and position. */
 export interface SidebarSelectionRow {
-  readonly thread: ChatThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly actions: ThreadRowActions;
   readonly element: () => HTMLElement | null;
 }

@@ -3,9 +3,10 @@ import {
   CodeDebugClientFailure,
   type CodeDebugClient,
 } from "@octant/client-runtime/code-debug-client";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { CodeCheckoutId, CodeRelativePath, CodeThreadId } from "@octant/contracts/code";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import type { CodeCheckoutId, CodeRelativePath } from "@octant/contracts/checkout-threads";
 import type {
   CodeDebugAdapterAttachMode,
   CodeDebugAdapterSummary,
@@ -20,10 +21,10 @@ import { InfoTip } from "../shell/PaneBar";
 import { ToolPart } from "../surface/ToolParts";
 import { useDockBarControls } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
-import { CheckoutUnreadable } from "../code/CheckoutUnreadable";
+import { CheckoutUnreadable } from "../checkout/CheckoutUnreadable";
 import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { codeEditorRevealKey, requestCodeEditorReveal } from "../code/codeEditorReveal";
+import { codeEditorRevealKey, requestCodeEditorReveal } from "../checkout/codeEditorReveal";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -31,9 +32,9 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
-  codeDebugThreadKey,
+  checkoutDebugThreadKey,
   fileBreakpoints,
-  useCodeDebugThreadState,
+  useCheckoutDebugThreadState,
   type CodeDebugWindowState,
 } from "./codeDebugWindowState";
 import { useCodeDebugWindowStore } from "./CodeDebugWindowProvider";
@@ -80,10 +81,10 @@ type Editing =
     };
 
 export interface RunDebugPanelProps {
-  readonly fileClient?: Pick<CodeClient, "openFile" | "content">;
+  readonly fileClient?: Pick<CheckoutThreadClient, "openFile" | "content">;
   readonly projectId?: ProjectId;
   readonly client: CodeDebugClient;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
   /** Opens a checkout file as a Code file tab: the ordinary file-open path. */
   readonly onOpenFile?: (path: CodeRelativePath) => void;
@@ -94,7 +95,7 @@ export interface RunDebugPanelProps {
 }
 
 /**
- * The Run and debug panel for one Code thread. A person picks a confirmed
+ * The Run and debug panel for one checkout thread. A person picks a confirmed
  * configuration, confirms one the repository's launch file proposes or one
  * they write, and starts it; a running session shows its toolbar, call
  * stack, variables, and console. The host decides every step and every
@@ -105,8 +106,8 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
   const { client, threadId, checkoutId, onOpenFile } = props;
   const windowStore = useCodeDebugWindowStore();
   const store = props.store ?? windowStore;
-  const key = codeDebugThreadKey(String(threadId), String(checkoutId));
-  const thread = useCodeDebugThreadState(key, store);
+  const key = checkoutDebugThreadKey(String(threadId), String(checkoutId));
+  const thread = useCheckoutDebugThreadState(key, store);
   const admission = useMemo(
     () => ({ client, store, key, fileClient: props.fileClient, projectId: props.projectId }),
     [client, store, key, props.fileClient, props.projectId],
@@ -631,7 +632,7 @@ function Configurations(props: {
   const { adapters, approved, launchFile } = listing.result;
   const canStartUnconfirmed = listing.result.canStartUnconfirmed === true;
   const attachAdapters = adapters.filter((adapter) => (adapter.attachModes?.length ?? 0) > 0);
-  const canAttach = listing.result.canAttach === true && attachAdapters.length > 0;
+  const canAttach = listing.result.canAttach === true;
   if (adapters.length === 0) {
     // One line and one button, the place it names: an empty state holds one
     // action. Check again is the sentence's own link, so the second step is
@@ -739,34 +740,32 @@ function Configurations(props: {
           </ul>
         )}
       </ToolPart>
-      <ToolPart
-        actions={
-          <OctantButton
-            disabled={!canAttach || props.pending !== undefined}
-            focusableWhenDisabled
-            onClick={() => props.onAttach(attachAdapters)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <Plug aria-hidden="true" size={16} />
-            Attach
-          </OctantButton>
-        }
-        label="Attach to running process"
-      >
-        {canAttach ? (
+      {/* A part nobody can use is not drawn: Editor & terminal in Settings is
+          where an adapter that can attach is added and switched on. */}
+      {attachAdapters.length === 0 ? null : (
+        <ToolPart
+          actions={
+            <OctantButton
+              disabled={!canAttach || props.pending !== undefined}
+              focusableWhenDisabled
+              onClick={() => props.onAttach(attachAdapters)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <Plug aria-hidden="true" size={16} />
+              Attach
+            </OctantButton>
+          }
+          label="Attach to running process"
+        >
           <p className="tool-part__empty">
-            Attach to your own running process in this checkout by PID or loopback port.
-          </p>
-        ) : (
-          <p className="tool-part__empty">
-            {attachAdapters.length === 0
-              ? "No installed debug adapter supports attaching to a running process."
+            {canAttach
+              ? "Attach to your own running process in this checkout by PID or loopback port."
               : "Switch this thread to Full access to attach to a running process."}
           </p>
-        )}
-      </ToolPart>
+        </ToolPart>
+      )}
       {launchFile.status === "absent" ? null : (
         <ToolPart label="From .vscode/launch.json">
           {launchFile.status === "unreadable" ? (

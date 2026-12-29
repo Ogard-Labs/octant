@@ -96,6 +96,8 @@ interface LiveTurn {
   answering?: true;
   /** Messages from a paired device this turn took, or is being asked to take. */
   deviceMessages: number;
+  /** Messages the person wrote to the thread since this turn began. */
+  personMessages: number;
 }
 
 function progress(turn: LiveTurn): ThreadTurnProgress | undefined {
@@ -248,6 +250,7 @@ export class LiveTurnRegistry {
             state: startLiveTurn(decoded),
             completedSteps: 0,
             deviceMessages: 0,
+            personMessages: 0,
           });
         } catch {
           this.#turns.delete(threadId);
@@ -341,6 +344,21 @@ export class LiveTurnRegistry {
   /** Whether the running turn carries a paired device's message sent into it. */
   heldToDevice(threadId: string): boolean {
     return (this.#turns.get(threadId)?.deviceMessages ?? 0) > 0;
+  }
+
+  /** The person wrote to the thread, for the turn it is running or its next one. */
+  personWrote(threadId: string): void {
+    const turn = this.#turns.get(threadId);
+    if (turn !== undefined) turn.personMessages++;
+  }
+
+  /**
+   * How many messages the person wrote since the thread's running turn began,
+   * so a tool that keeps the turn waiting can stop for them. A runtime shows
+   * its agent a message only once the tool call it is in returns.
+   */
+  personMessages(threadId: string): number {
+    return this.#turns.get(threadId)?.personMessages ?? 0;
   }
 
   /** The thread's live-turn facts, or nothing when no turn is running. */

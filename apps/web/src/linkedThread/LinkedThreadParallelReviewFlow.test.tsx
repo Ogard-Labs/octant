@@ -1,7 +1,7 @@
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import type { LinkedThreadClient } from "@octant/client-runtime/linked-thread-client";
 import type {
   LinkedThreadAggregate,
@@ -254,7 +254,7 @@ describe("useParallelRunOutcomes", () => {
         "no-outcome",
       ]);
       expect(result.current.message).toBe(
-        state === "no-outcome" ? "This computer's Code threads could not be read." : undefined,
+        state === "no-outcome" ? "This computer's threads could not be read." : undefined,
       );
       expect(result.current.busy).toBe(false);
       expect(executeOperation).toHaveBeenCalledTimes(state === "uncommitted" ? 2 : 1);
@@ -317,7 +317,7 @@ describe("useParallelRunOutcomes", () => {
       }
       if (reply === "result")
         executeOperation.mockResolvedValueOnce({ kind: "operation-failed", failure: stale });
-      else executeOperation.mockRejectedValueOnce(new CodeClientFailure(stale));
+      else executeOperation.mockRejectedValueOnce(new CheckoutThreadClientFailure(stale));
       const client = { bootstrap, executeOperation };
       const { result } = renderHook(() => useParallelRunOutcomes({ aggregate, client }));
       await waitFor(() => expect(result.current.outcomes.size).toBe(2));

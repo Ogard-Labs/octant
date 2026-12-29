@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   GithubAuthenticationState,
   GithubCapability,
@@ -22,7 +24,7 @@ export type GithubAgentReadOperation = Extract<
 
 export interface GithubAgentReadInput {
   readonly operation: GithubAgentReadOperation;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadLifecycle: string;
   /** Server-computed comparison of the executing turn against the stored thread. */
   readonly threadAuthority: "current" | "stale";
@@ -71,11 +73,11 @@ export type GithubCatalogueReadDecision =
 
 /**
  * Authorize one app-managed agent read. The repository is always the current
- * Code Project binding; agents can never widen discovery, switch repositories,
+ * checkout Project binding; agents can never widen discovery, switch repositories,
  * or act on stale capability facts.
  */
 export function decideGithubAgentRead(input: GithubAgentReadInput): GithubAgentReadDecision {
-  if (input.mode !== "code") return { decision: "deny", code: "mode" };
+  if (input.mode !== THREAD_ROUTE.checkout) return { decision: "deny", code: "mode" };
   if (input.threadLifecycle !== "active") return { decision: "deny", code: "thread-inactive" };
   if (input.threadAuthority !== "current") return { decision: "deny", code: "thread-stale" };
   if (input.providerToolPolicy !== "allowed") {
@@ -132,7 +134,7 @@ export function decideGithubCatalogueRead(input: {
 }
 
 /**
- * Stale catalogue data stays viewable but never authorizes clone, Code Project
+ * Stale catalogue data stays viewable but never authorizes clone, checkout Project
  * binding, or agent access.
  */
 export function mayServeStaleCatalogue(

@@ -76,7 +76,7 @@ describe("Code external editor desktop route", () => {
     expect(response?.status).toBe(503);
     await expect(response?.json()).resolves.toEqual({
       category: "unavailable",
-      message: "Code external editor target is unavailable.",
+      message: "External editor target is unavailable.",
     });
   });
 

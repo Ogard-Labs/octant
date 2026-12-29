@@ -1,3 +1,4 @@
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   LINKED_THREAD_MAX_ACTIVE_GLOBAL,
   LINKED_THREAD_MAX_ACTIVE_PER_HOST,
@@ -71,17 +72,17 @@ function sameWorkspace(
 ): boolean {
   if (left.kind !== right.kind) return false;
   switch (left.kind) {
-    case "chat-virtual":
-      return right.kind === "chat-virtual" && left.projectId === right.projectId;
-    case "work-root":
+    case THREAD_WORKSPACE.text:
+      return right.kind === THREAD_WORKSPACE.text && left.projectId === right.projectId;
+    case THREAD_WORKSPACE.folder:
       return (
-        right.kind === "work-root" &&
+        right.kind === THREAD_WORKSPACE.folder &&
         left.projectId === right.projectId &&
         left.rootId === right.rootId
       );
-    case "code-worktree":
+    case THREAD_WORKSPACE.checkout:
       return (
-        right.kind === "code-worktree" &&
+        right.kind === THREAD_WORKSPACE.checkout &&
         left.projectId === right.projectId &&
         left.repositoryId === right.repositoryId &&
         left.bindingRevisionId === right.bindingRevisionId &&
@@ -104,16 +105,16 @@ export function linkedThreadScopesEqual(
 
 function scopeProjectId(scope: LinkedThreadScope): string | null | undefined {
   const workspace = scope.workspace;
-  if (workspace.kind === "chat-virtual") return workspace.projectId;
-  if (workspace.kind === "work-root" || workspace.kind === "code-worktree") {
+  if (workspace.kind === THREAD_WORKSPACE.text) return workspace.projectId;
+  if (workspace.kind === THREAD_WORKSPACE.folder || workspace.kind === THREAD_WORKSPACE.checkout) {
     return workspace.projectId;
   }
   return undefined;
 }
 
 function assertScopeIsExecutable(scope: LinkedThreadScope): void {
-  if (scope.workspace.kind === "code-worktree" && !scope.workspace.verified) {
-    reject("invalid-scope", "A linked Code worktree must be verified before admission.");
+  if (scope.workspace.kind === THREAD_WORKSPACE.checkout && !scope.workspace.verified) {
+    reject("invalid-scope", "A linked worktree must be verified before admission.");
   }
 }
 
@@ -252,23 +253,26 @@ const executionRank: Record<AgentRunAuthority["executionPolicy"], number> = {
 
 function assertModeAuthorityCeiling(authority: AgentRunAuthority, scope: LinkedThreadScope): void {
   const workspace = scope.workspace;
-  if (scope.mode === "chat" && (authority.filesystem || authority.shell || authority.git)) {
+  if (
+    scope.mode === THREAD_ROUTE.text &&
+    (authority.filesystem || authority.shell || authority.git)
+  ) {
     reject(
       "authority-widening",
-      "Chat linked threads cannot receive filesystem, shell, or Git authority.",
+      "A linked text conversation cannot receive filesystem, shell or Git access.",
     );
   }
-  if (scope.mode === "work" && (authority.shell || authority.git)) {
-    reject("authority-widening", "Work linked threads cannot receive shell or Git authority.");
+  if (scope.mode === THREAD_ROUTE.folder && (authority.shell || authority.git)) {
+    reject("authority-widening", "Linked folder threads cannot receive shell or Git access.");
   }
   if (
-    workspace.kind === "chat-virtual" &&
+    workspace.kind === THREAD_WORKSPACE.text &&
     workspace.projectId === null &&
     authority.permissionPersistence === "project-default"
   ) {
     reject(
       "authority-widening",
-      "Unprojected Chat linked threads cannot persist permissions at Project scope.",
+      "A thread outside a Project cannot save permissions for a Project.",
     );
   }
 }

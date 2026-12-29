@@ -1,10 +1,11 @@
+import { FolderBoundRoute } from "./threadRoute";
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentProfileId } from "./agentProfile";
-import { CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
 import { UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
-import { WorkThreadId } from "./workThreads";
 
 const positiveInteger = PositiveInt;
 const digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
@@ -96,7 +97,7 @@ export const HubGrant = Schema.Struct({
 export type HubGrant = typeof HubGrant.Type;
 
 /** The modes delegated work can run in. Chat has no folder and takes none. */
-export const PeerDelegationMode = Schema.Literals(["work", "code"]);
+export const PeerDelegationMode = FolderBoundRoute;
 export type PeerDelegationMode = typeof PeerDelegationMode.Type;
 
 /**
@@ -151,13 +152,13 @@ export const PeerDelegationGrant = Schema.Struct({
 });
 export type PeerDelegationGrant = typeof PeerDelegationGrant.Type;
 
-/** How much of a Project's open Work and Code threads another member may read. */
+/** How much of a Project's open folder and checkout threads another member may read. */
 export const PEER_READ_THREADS_DEPTHS = ["status", "status-and-text"] as const;
 export const PeerReadThreadsDepth = Schema.Literals(PEER_READ_THREADS_DEPTHS);
 export type PeerReadThreadsDepth = typeof PeerReadThreadsDepth.Type;
 
 /**
- * What a spoke lets one other member read of its open Work and Code threads:
+ * What a spoke lets one other member read of its open folder and checkout threads:
  * every Project or named ones (none is off), at the chosen depth, bound to the
  * member's identity key fingerprint when granted. The full-member grant reads
  * every Project with text; a swapped key drops it.
@@ -358,14 +359,14 @@ export type NewMemberConfirmation = typeof NewMemberConfirmation.Type;
 
 export const DelegatingThreadReference = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("code"),
+    kind: Schema.Literal(THREAD_ROUTE.checkout),
     memberId: HubMemberId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   }),
   Schema.Struct({
-    kind: Schema.Literal("work"),
+    kind: Schema.Literal(THREAD_ROUTE.folder),
     memberId: HubMemberId,
-    threadId: WorkThreadId,
+    threadId: ThreadId,
   }),
 ]);
 export type DelegatingThreadReference = typeof DelegatingThreadReference.Type;

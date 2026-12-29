@@ -2,5 +2,8 @@
   <color name="octant_widget_surface">#1C1C1E</color>
   <color name="octant_widget_ink">#F4F4F5</color>
   <color name="octant_widget_secondary">#B9BAC0</color>
-  <style name="OctantWidgetPicker" parent="@android:style/Theme.DeviceDefault.Dialog" />
+  <color name="octant_widget_working">#8BBEFF</color>
+  <color name="octant_widget_attention">#FFC16C</color>
+  <color name="octant_widget_failed">#FF9387</color>
+  <color name="octant_widget_done">#64D99D</color>
 </resources>

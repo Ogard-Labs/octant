@@ -118,7 +118,11 @@
   Work request list or command, is sent what an approval can be answered with
   (`answers`), and on the operation stream what a turn's tool call sent to
   other threads (`sentMessages`); an agent's grant never is, and every other
-  reader gets both as before. A query word and not a header, because a paired
+  reader gets both as before. A helper's ask gains no field: which longer answer
+  it can take stands beside the asks, as `approvalAnswers` on the native harness
+  session view, so an older client drops it. The restricted view of a child's
+  requests carries it only for an ask the device can deny but not allow
+  (`host-only`). A query word and not a header, because a paired
   device's forwarding refuses a header it does not list. A client that sends
   the word to an older host, which refuses it, reads again without it. The
   pending-request list also takes `reads=workflow-questions`, which lists the
@@ -137,6 +141,13 @@
   refuses, or whose kind the client does not know, shows no card and takes no
   answer, and the thread's other offers are still asked. Versions are not
   negotiated per field.
+- **A window newer than its host still saves.** Nightly can work on the data of
+  an older Octant. When that host refuses the theme or the shell settings as
+  invalid, and they carry a field added since (what a background was left with,
+  `remembered`; how a hidden thread row fact is drawn, `hiddenDisplays`), the
+  window sends them once more without it. Once that is saved it leaves the field
+  out until it is loaded again. A theme refused both times goes back to the
+  saved one, so a refused choice never stops the next (2026-12-28).
 
 ## Question and questionnaire contracts
 

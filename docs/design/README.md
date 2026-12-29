@@ -50,7 +50,7 @@ delivery progress.
 
 | Area                    | Owner                                                      | Read when changing                                                                                                                                             |
 | ----------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Thread lifecycle        | [Thread lifecycle and mode authority](thread-lifecycle.md) | Chat, Work, and Code authority, Project binding, promotion, rewind, finish receipts, and Done                                                                  |
+| Thread lifecycle        | [Thread lifecycle and binding checks](thread-lifecycle.md) | Shared thread model, Project and folder permissions, checkout authority, promotion, rewind, finish receipts, and Done                                          |
 | Checkouts and worktrees | [Code checkouts and worktrees](code-worktrees.md)          | Checkout binding, managed worktree lifecycle, Git checkpoints, file hunks, and Project commands and hooks                                                      |
 | Git and pull requests   | [Pull requests and forge actions](pull-requests.md)        | Git changes, forge actions, watch, merge, review, and review guides                                                                                            |
 | Language services       | [Language services](language-services.md)                  | Code editor diagnostics, definitions, references, language-server processes, their confinement, or their activation                                            |
@@ -66,21 +66,22 @@ delivery progress.
 
 ### Data, memory, Canvas, and sync
 
-| Area                     | Owner                                                     | Read when changing                                                                                                          |
-| ------------------------ | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Journal and replay       | [Journal, projections, and replay](journal-and-replay.md) | Storage, migrations, projections, diagnostics, replay, and restart recovery                                                 |
-| Thread data              | [Thread data lifecycle](thread-data.md)                   | Taint, tool records, data retention, exports, drafts, and accepted messages                                                 |
-| Memory                   | [Project and person memory](memory.md)                    | Provider-owned, Project, and person memory, provenance, controls, and sync                                                  |
-| Canvas                   | [Canvas](canvas.md)                                       | Canvas tool, recipes, preview, block catalogue, boards, comments, the `design` block, or the artifact library and its tags  |
-| Canvas visuals           | [Canvas visuals](canvas-visuals.md)                       | Canvas charts, tables, metric blocks, mockups, designs, or the design frame kit                                             |
-| Artifact enhancements    | [Artifact enhancements](artifact-enhancements.md)         | Accepted direction, looks and generator built: documents, sheets, decks, Design Studio, whiteboards, library kit            |
-| Design systems           | [Project design systems](design-systems.md)               | How a Project's `DESIGN.md` is read, listed, edited, created, given to turns, or lent to Canvas                             |
-| Canvas public links      | [Canvas public links](canvas-public-links.md)             | Public share links, their approval card, payload, terms, host records, or the share service                                 |
-| Artifact replica sync    | [Artifact replica sync](artifact-replica-sync.md)         | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                         |
-| Artifact format          | [Artifact format](artifact-format.md)                     | The bytes of a bundle or a replica entry, canonical text, store keys and requests, the member listing, or the vectors       |
-| Connect artifact library | [Connect artifact library](connect-artifact-library.md)   | The locked library on Octant Connect: its keys, rows of files, recovery, or deletion                                        |
-| Connect shared artifacts | [Connect shared artifacts](connect-shared-artifacts.md)   | Sharing an artifact with another person on the same Octant Connect: invitations, rights, the access list, or Shared with me |
-| Connect allowances       | [Connect allowances](connect-allowances.md)               | How much room, how many people and links an account has, what happens when it is full, or deleting an account               |
+| Area                     | Owner                                                        | Read when changing                                                                                                                |
+| ------------------------ | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Journal and replay       | [Journal, projections, and replay](journal-and-replay.md)    | Storage, migrations, projections, diagnostics, replay, and restart recovery                                                       |
+| Thread data              | [Thread data lifecycle](thread-data.md)                      | Taint, tool records, data retention, exports, drafts, and accepted messages                                                       |
+| Memory                   | [Project and person memory](memory.md)                       | Provider-owned, Project, and person memory, provenance, controls, and sync                                                        |
+| Canvas                   | [Canvas](canvas.md)                                          | Canvas tool, recipes, preview, block catalogue, boards, comments, the `design` block, or the artifact library and its tags        |
+| Canvas visuals           | [Canvas visuals](canvas-visuals.md)                          | Canvas charts, tables, metric blocks, mockups, designs, or the design frame kit                                                   |
+| Artifact enhancements    | [Artifact enhancements](artifact-enhancements.md)            | Accepted direction, looks and generator built: documents, sheets, decks, Design Studio, whiteboards, library kit                  |
+| Design systems           | [Project design systems](design-systems.md)                  | How a Project's `DESIGN.md` is read, listed, edited, created, given to turns, or lent to Canvas                                   |
+| Canvas public links      | [Canvas public links](canvas-public-links.md)                | Public share links, their approval card, payload, terms, host records, or the share service                                       |
+| Artifact replica sync    | [Artifact replica sync](artifact-replica-sync.md)            | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                               |
+| Artifact format          | [Artifact format](artifact-format.md)                        | The bytes of a bundle or a replica entry, canonical text, store keys and requests, the member listing, or the vectors             |
+| Connect artifact library | [Connect artifact library](connect-artifact-library.md)      | The locked library on Octant Connect: its keys, rows of files, the pictures and videos in artifacts, recovery, or deletion        |
+| Connect shared artifacts | [Connect shared artifacts](connect-shared-artifacts.md)      | Sharing an artifact with another person on the same Octant Connect: invitations, rights, the book of a share, or Shared with me   |
+| Connect allowances       | [Connect allowances](connect-allowances.md)                  | How much room, how many people and links an account has, what happens when it is full, or what takes room                         |
+| Connect terms and data   | [Connect terms and personal data](connect-terms-and-data.md) | The terms a service asks people to accept, the copy of what it keeps about somebody, deleting an account, or accounts nobody uses |
 
 ### Providers, harness, and models
 

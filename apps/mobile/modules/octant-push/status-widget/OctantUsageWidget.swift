@@ -1,7 +1,7 @@
-// Usage widget (Home Screen small, medium, and large): each provider account's
+// Usage widget (Home Screen and Lock Screen): each provider account's
 // plan windows on the paired computers, read from the usage snapshot the phone
 // writes in App Group `Library/Caches/` (backup-excluded) while "Show usage in
-// the Home Screen widget" is on.
+// widgets" is on.
 //
 // Awareness only: no buttons and no mutating actions. Tapping opens Octant's
 // Usage page behind the ordinary unlock and session gate. The share used is
@@ -35,10 +35,11 @@ private struct UsageTimelineProvider: TimelineProvider {
       .flatMap { $0.windows }
       .compactMap { $0.resetsAt.flatMap(WidgetSnapshotStore.parseISO) }
       .filter { $0 > now }
-    for reset in Set(resets).sorted().prefix(12) {
+    let upcoming = Set(resets).sorted()
+    for reset in upcoming.prefix(12) {
       entries.append(UsageEntry(date: reset, snapshot: snapshot))
     }
-    completion(Timeline(entries: entries, policy: .never))
+    completion(Timeline(entries: entries, policy: upcoming.count > 12 ? .atEnd : .never))
   }
 }
 
@@ -87,9 +88,12 @@ private extension View {
 
 private struct UsageWidgetView: View {
   @Environment(\.widgetFamily) private var family
+  @Environment(\.dynamicTypeSize) private var textSize
   let entry: UsageEntry
 
   private var lineLimit: Int {
+    if textSize.isAccessibilitySize { return family == .systemLarge ? 3 : 1 }
+    if textSize >= .xxLarge { return family == .systemLarge ? 5 : 1 }
     switch family {
     case .systemSmall: return 2
     case .systemLarge: return 7
@@ -98,6 +102,64 @@ private struct UsageWidgetView: View {
   }
 
   var body: some View {
+    Group {
+      switch family {
+      case .accessoryInline, .accessoryCircular, .accessoryRectangular:
+        accessory.privacySensitive()
+      default:
+        home
+      }
+    }
+    .widgetURL(URL(string: "octant://usage"))
+    .octantUsageContainerBackground()
+  }
+
+  @ViewBuilder
+  private var accessory: some View {
+    if let snapshot = entry.snapshot,
+      let line = UsageWidgetSnapshotStore.lockScreenUsage(snapshot, now: entry.date)
+    {
+      let window = line.window
+      let label = "\(line.provider) · \(window.name) · \(window.share)"
+      switch family {
+      case .accessoryInline:
+        Text("\(line.provider) · \(window.share)").accessibilityLabel(label)
+      case .accessoryCircular:
+        Gauge(value: min(1, max(0, window.fraction))) {
+          Image(systemName: "chart.bar.fill")
+        } currentValueLabel: {
+          Text(window.fraction, format: .percent.precision(.fractionLength(0)))
+            .monospacedDigit()
+            .minimumScaleFactor(0.7)
+        }
+        .gaugeStyle(.accessoryCircular)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+      default:
+        VStack(alignment: .leading, spacing: 3) {
+          Text("\(line.provider) · \(window.name)").font(.caption2)
+          Text(window.share).font(.headline.monospacedDigit())
+          ProgressView(value: min(1, max(0, window.fraction))).accessibilityHidden(true)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+      }
+    } else if family == .accessoryCircular {
+      Image(systemName: "chart.bar.fill").accessibilityLabel(OutsideWords.text("Usage"))
+    } else if family == .accessoryInline {
+      Text(OutsideWords.text("Usage"))
+    } else {
+      VStack(alignment: .leading) {
+        Text(OutsideWords.text("Usage")).font(.caption.weight(.semibold))
+        Text(entry.snapshot == nil
+          ? OutsideWords.text("Open Octant to refresh")
+          : OutsideWords.text("No plan usage to show right now."))
+          .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+      }
+    }
+  }
+
+  private var home: some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
         Text(OutsideWords.text("Usage"))
@@ -135,14 +197,12 @@ private struct UsageWidgetView: View {
         Spacer()
         Text(
           OutsideWords.text(
-            "Turn on “Show usage in the Home Screen widget” in Octant’s Usage page."))
+            "Turn on “Show usage in widgets” in Octant’s Usage page."))
           .font(.caption)
           .foregroundStyle(.secondary)
         Spacer()
       }
     }
-    .widgetURL(URL(string: "octant://usage"))
-    .octantUsageContainerBackground()
   }
 
   @ViewBuilder
@@ -167,7 +227,7 @@ private struct UsageWidgetView: View {
           Capsule().fill(Color.secondary.opacity(0.25))
           Capsule()
             .fill(reached ? Color.orange : Color.primary.opacity(0.7))
-            .frame(width: max(2, proxy.size.width * min(1, max(0, line.window.fraction))))
+            .frame(width: proxy.size.width * min(1, max(0, line.window.fraction)))
         }
       }
       .frame(height: 4)
@@ -187,6 +247,9 @@ struct UsageWidget: Widget {
     .configurationDisplayName(OutsideWords.text("Usage"))
     .description(
       OutsideWords.text("See how much of each plan's limits your provider accounts have used."))
-    .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    .supportedFamilies([
+      .systemSmall, .systemMedium, .systemLarge,
+      .accessoryInline, .accessoryCircular, .accessoryRectangular,
+    ])
   }
 }

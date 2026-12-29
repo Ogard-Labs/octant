@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { createZenClient } from "@octant/client-runtime/zen-client";
 import type {
@@ -21,10 +22,10 @@ import { MAX_ZEN_BACKGROUND_BYTES } from "@octant/contracts/zen";
 import { cycleZenSpace } from "@octant/domain";
 import type { WindowId } from "@octant/contracts/shell";
 import type { CanvasId } from "@octant/contracts/canvas";
-import type { CodeCheckoutId, CodeTerminalId, CodeThreadId } from "@octant/contracts/code";
+import type { CodeCheckoutId, CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
-import type { WorkThreadId } from "@octant/contracts/work-threads";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ThreadId } from "@octant/contracts/thread-id";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { NavigatorAssistantState } from "../navigator/useNavigatorAssistant";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 
@@ -226,6 +227,9 @@ export function useZenController(options: UseZenControllerOptions) {
   const showsDesk = useRef(false);
   // False while the host may still count the desk as in front of this window.
   const deskClosedOnHost = useRef(false);
+  // Closing the desk and removing a card are drawn before the host has them.
+  // This moves when it does, for what is asked of the host about the desk.
+  const [takenByHost, hostTookDesk] = useReducer((count: number) => count + 1, 0);
 
   useEffect(() => {
     presentationSpace.current = space;
@@ -322,6 +326,7 @@ export function useZenController(options: UseZenControllerOptions) {
         });
         if ("result" in result && result.result === "mutation" && mounted.current) {
           deskClosedOnHost.current = !result.space.active;
+          hostTookDesk();
           // Reordered or late responses must not overwrite a newer optimistic/server state.
           if (result.space.version >= optimistic.version) {
             const accepted = exitGate ? keepExit(result.space) : result.space;
@@ -711,54 +716,66 @@ export function useZenController(options: UseZenControllerOptions) {
       // The space as last loaded, which can be newer than this callback's
       // render: a restarted terminal pins its replacement and then removes the
       // ended card from the same closure, and the pin moved the version.
-      const current = presentationSpace.current ?? space;
-      if (client === undefined || current === null) return;
-      const previous = current;
-      const optimistic = {
-        ...current,
-        elements: current.elements.filter((element) => element.elementId !== elementId),
-      };
-      setSpace(optimistic);
-      presentationSpace.current = optimistic;
-      try {
-        const result = await client.command({
-          command: "remove-element",
-          spaceId: current.spaceId,
-          elementId,
-          expectedVersion: current.version,
-        });
-        if ("result" in result && result.result === "mutation" && mounted.current) {
-          setSpace(result.space);
-          presentationSpace.current = result.space;
-        }
-      } catch (error) {
-        if (!mounted.current) return;
-        if (isZenStaleConflict(error)) {
-          try {
-            const refreshed = await client.bootstrap();
-            if (mounted.current) setFocusZone(refreshed.focusZone);
-            if (refreshed.space !== null) {
-              setSpace(refreshed.space);
-              presentationSpace.current = refreshed.space;
-            }
-            setMessage("Zen changed elsewhere; refreshed the current space.");
-          } catch {
-            setSpace(previous);
-            presentationSpace.current = previous;
-            setMessage("Zen changed elsewhere and could not be refreshed.");
+      const pressed = presentationSpace.current ?? space;
+      if (client === undefined || pressed === null) return;
+      const without = (from: ZenSpace): ZenSpace => ({
+        ...from,
+        elements: from.elements.filter((element) => element.elementId !== elementId),
+      });
+      // The card goes at once. The host hears of it in turn, because the press
+      // that removes a card behind another raised it first, and the answer to
+      // that moves the version.
+      setSpace(without(pressed));
+      presentationSpace.current = without(pressed);
+      await enqueueSpaceMutation(async () => {
+        const current = presentationSpace.current ?? pressed;
+        const previous = current.elements.some((element) => element.elementId === elementId)
+          ? current
+          : pressed;
+        const optimistic = without(current);
+        setSpace(optimistic);
+        presentationSpace.current = optimistic;
+        try {
+          const result = await client.command({
+            command: "remove-element",
+            spaceId: current.spaceId,
+            elementId,
+            expectedVersion: current.version,
+          });
+          if ("result" in result && result.result === "mutation" && mounted.current) {
+            setSpace(result.space);
+            presentationSpace.current = result.space;
+            hostTookDesk();
           }
-          return;
+        } catch (error) {
+          if (!mounted.current) return;
+          if (isZenStaleConflict(error)) {
+            try {
+              const refreshed = await client.bootstrap();
+              if (mounted.current) setFocusZone(refreshed.focusZone);
+              if (refreshed.space !== null) {
+                setSpace(refreshed.space);
+                presentationSpace.current = refreshed.space;
+              }
+              setMessage("Zen changed elsewhere; refreshed the current space.");
+            } catch {
+              setSpace(previous);
+              presentationSpace.current = previous;
+              setMessage("Zen changed elsewhere and could not be refreshed.");
+            }
+            return;
+          }
+          setSpace(previous);
+          presentationSpace.current = previous;
+          setMessage(
+            typeof error === "object" && error !== null && "message" in error
+              ? String(error.message)
+              : "Zen removal was rejected.",
+          );
         }
-        setSpace(previous);
-        presentationSpace.current = previous;
-        setMessage(
-          typeof error === "object" && error !== null && "message" in error
-            ? String(error.message)
-            : "Zen removal was rejected.",
-        );
-      }
+      });
     },
-    [client, space],
+    [client, enqueueSpaceMutation, space],
   );
 
   const updateViewport = useCallback(
@@ -1082,14 +1099,14 @@ export function useZenController(options: UseZenControllerOptions) {
   );
 
   /**
-   * Pin a terminal one of this window's Code threads owns.
+   * Pin a terminal one of this window's checkout threads owns.
    *
    * The request names the shell; the card is written by the server, so nothing
    * here decides what a terminal card is allowed to be.
    */
   const pinTerminal = useCallback(
     async (request: {
-      readonly threadId: CodeThreadId;
+      readonly threadId: ThreadId;
       readonly checkoutId: CodeCheckoutId;
       readonly terminalId: CodeTerminalId;
       readonly title?: string;
@@ -1121,7 +1138,7 @@ export function useZenController(options: UseZenControllerOptions) {
   );
 
   /**
-   * Pin a terminal this window opened for a Code Project. The card names the
+   * Pin a terminal this window opened for a checkout Project. The card names the
    * Project and the shell; the server writes it once the owner confirms this
    * window holds that shell. Resolves whether the card was written, because a
    * Project shell has no thread to find it by: a caller whose card was not
@@ -1228,8 +1245,8 @@ export function useZenController(options: UseZenControllerOptions) {
   const dockResearch = useCallback(
     async (request: {
       readonly thread: {
-        readonly threadId: WorkThreadId | CodeThreadId;
-        readonly mode: "work" | "code";
+        readonly threadId: ThreadId;
+        readonly mode: FolderBoundRoute;
       } | null;
       /** A Project's own browser instead of a thread's; the thread is then null. */
       readonly project?: { readonly projectId: ProjectId };
@@ -1804,6 +1821,7 @@ export function useZenController(options: UseZenControllerOptions) {
             return;
           }
           deskClosedOnHost.current = true;
+          hostTookDesk();
           if (space !== null && presentationSpace.current !== null) {
             setSpace(space);
             presentationSpace.current = space;
@@ -1823,6 +1841,7 @@ export function useZenController(options: UseZenControllerOptions) {
     enabled,
     active: active && enabled,
     space,
+    takenByHost,
     pinTerminal,
     pinProjectTerminal,
     dockResearch,

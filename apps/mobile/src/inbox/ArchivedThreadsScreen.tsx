@@ -12,6 +12,8 @@ import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { t } from "../language/translate";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { ListRow } from "../ui/NativeChrome";
 import { SkeletonRows } from "../ui/SkeletonRows";
@@ -33,7 +35,20 @@ type ArchiveReach =
 export function ArchivedThreadsScreen(props: {
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
-  const { transports } = useMobileSession();
+  const { transports, hosts, inboxHostFilter } = useMobileSession();
+  const [computer, setComputer] = useState(inboxHostFilter);
+  const [query, setQuery] = useState("");
+  const scope =
+    computer === "all"
+      ? MOBILE_COPY.allHosts
+      : formatScreenshotSafeLabel(
+          hosts.find((host) => host.hostId === computer)?.label ?? t("Computer unavailable"),
+        );
+  const search = query.toLocaleLowerCase().trim();
+  const clear = () => {
+    setComputer("all");
+    setQuery("");
+  };
   const { lastStanding, noteStanding, knownToolsOff } = useMobileThreadActions();
   // Only a computer whose session acts as the person lists its archive; a
   // ref so a standing noted later does not read the screen again.
@@ -44,11 +59,18 @@ export function ArchivedThreadsScreen(props: {
   const [loadedRows, setRows] = useState<ReadonlyArray<MobileInboxRow>>([]);
   // A narrower session must stop showing a private title even if the same
   // archive stays on screen with no further request to the computer.
-  const rows = visibleThreadRows(
+  const visible = visibleThreadRows(
     loadedRows,
     knownToolsOff,
     (hostId) => lastStanding(hostId)?.actsAsHostPerson === true,
   );
+  const rows = visible.filter(
+    (row) =>
+      (computer === "all" || row.hostId === computer) &&
+      (search === "" || formatScreenshotSafeLabel(row.title).toLocaleLowerCase().includes(search)),
+  );
+  const filtering = computer !== "all" || search !== "";
+  const offline = !transports.some((host) => computer === "all" || host.hostId === computer);
   // The next page's cursor for each computer that still has one.
   const [cursors, setCursors] = useState<ReadonlyMap<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
@@ -163,23 +185,56 @@ export function ArchivedThreadsScreen(props: {
   );
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-archived-threads">
-      <ScreenHeader title={MOBILE_COPY.archivedThreads} />
+      <ScreenHeader
+        title={MOBILE_COPY.archivedThreads}
+        search={{ placeholder: t("Search loaded threads"), onChangeText: setQuery, text: query }}
+      />
       <PageScroll contentContainerStyle={styles.content}>
-        {loading && rows.length === 0 ? <SkeletonRows /> : null}
-        {!loading && rows.length === 0 && !unread ? (
-          <EmptyPlace icon="folder-outline" text={MOBILE_COPY.archivedNone} />
+        {filtering && rows.length > 0 ? (
+          <ListRow
+            label={scope}
+            detail={t("Show all")}
+            icon="close-circle-outline"
+            accessory="none"
+            last
+            testID="mobile-archived-show-all"
+            onPress={clear}
+          />
         ) : null}
-        {!loading && rows.length === 0 && unread ? (
-          <>
-            <EmptyPlace icon="alert-circle-outline" text={MOBILE_COPY.archivedUnread} />
-            <ListRow
-              icon="refresh-outline"
-              label={MOBILE_COPY.archivedTryAgain}
-              last
-              onPress={() => setAttempt((count) => count + 1)}
-              testID="mobile-archived-try-again"
-            />
-          </>
+        {loading && rows.length === 0 ? <SkeletonRows /> : null}
+        {!loading && rows.length === 0 && (!unread || offline) ? (
+          <EmptyPlace
+            icon={offline ? "desktop-outline" : "archive-outline"}
+            text={[
+              offline
+                ? t("Connect to read archived threads.")
+                : filtering || cursors.size > 0
+                  ? t("No matches in the loaded archive.")
+                  : MOBILE_COPY.archivedNone,
+              scope,
+              search ? formatScreenshotSafeLabel(query.trim()) : undefined,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+            actions={
+              filtering
+                ? [{ label: t("Show all"), onPress: clear, testID: "mobile-archived-show-all" }]
+                : undefined
+            }
+          />
+        ) : null}
+        {!loading && rows.length === 0 && unread && !offline ? (
+          <EmptyPlace
+            icon="alert-circle-outline"
+            text={[MOBILE_COPY.archivedUnread, scope].join("\n")}
+            actions={[
+              {
+                label: MOBILE_COPY.archivedTryAgain,
+                onPress: () => setAttempt((count) => count + 1),
+                testID: "mobile-archived-try-again",
+              },
+            ]}
+          />
         ) : null}
         {rows.length > 0 ? (
           <ThreadGroup
@@ -192,6 +247,7 @@ export function ArchivedThreadsScreen(props: {
         ) : null}
         {cursors.size > 0 ? (
           <ListRow
+            icon="chevron-down"
             disabled={loading}
             label={MOBILE_COPY.archivedMore}
             last

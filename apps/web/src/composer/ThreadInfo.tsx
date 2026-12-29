@@ -77,6 +77,7 @@ export function ThreadInfo(props: {
   const trigger = useRef<HTMLButtonElement>(null);
   const slot = useContext(ThreadInfoTriggerSlotContext);
   const panelId = useId();
+  const titleId = useId();
   const flag = useCallback((key: string, needsPerson: boolean) => {
     setFlags((current) => {
       if (current.has(key) === needsPerson) return current;
@@ -93,6 +94,8 @@ export function ThreadInfo(props: {
     about: "thread",
     label: "Thread info",
     icon: <Info aria-hidden="true" size={16} />,
+    // The plus opened the panel, so the plus looks pressed while it is open.
+    showing: open,
     onSelect: () => setOpen((value) => !value),
   });
   const panel = useMemo<ThreadInfoPanel>(() => ({ open: () => setOpen(true), flag }), [flag]);
@@ -167,11 +170,14 @@ export function ThreadInfo(props: {
             ? triggerButton
             : createPortal(triggerButton, slot)}
         <section
-          aria-label="Thread info"
+          aria-labelledby={titleId}
           className="thread-info__panel"
           hidden={!open}
           id={panelId}
         >
+          <h2 className="oct-nav-group thread-info__title" id={titleId}>
+            Thread info
+          </h2>
           <ThreadStatsBlock />
           {props.children}
           <ThreadInfoSubagents />

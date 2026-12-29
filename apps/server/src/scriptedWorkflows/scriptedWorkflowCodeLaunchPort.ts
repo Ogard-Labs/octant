@@ -1,10 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProviderSessionId,
   decodeUtcTimestamp,
-  type CodeFailure,
+  type CheckoutThreadFailure,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { MAX_SCRIPTED_WORKFLOW_AGENT_OUTPUT_BYTES } from "@octant/contracts/scripted-workflows";
@@ -13,12 +14,15 @@ import type {
   ScriptedWorkflowReceiverAnswer,
   ScriptedWorkflowReceiverTurnEnd,
 } from "@octant/domain/scripted-workflow-policy";
-import { permissionModeOfWorkAccess, threadAccessOf } from "@octant/domain/guardrail-policy";
+import {
+  permissionModeOfFolderThreadAccess,
+  threadAccessOf,
+} from "@octant/domain/guardrail-policy";
 import type {
   CodeOperationObservation,
   CodeOperationObservedRecord,
-} from "../code/codeOperationObservation";
-import { CodeServiceError } from "../code/codeService";
+} from "../checkout/codeOperationObservation";
+import { CheckoutThreadServiceError } from "../checkout/checkoutThreadService";
 import type {
   OwnedOutputAdmission,
   StructuredOutputOwner,
@@ -87,7 +91,9 @@ const ENDED_TURN_POLL_MS = 20;
 const HARNESS_PAUSED = "Resume the harness session to continue.";
 
 /** How a refusal Code recorded or threw reads as a receiver answer. */
-function codeFailureAnswer(failure: CodeFailure): ScriptedWorkflowReceiverAnswer {
+function checkoutThreadFailureAnswer(
+  failure: CheckoutThreadFailure,
+): ScriptedWorkflowReceiverAnswer {
   if (failure.cause === "spend-ceiling") return "spend-refused";
   switch (failure.category) {
     case "unauthorized":
@@ -167,13 +173,13 @@ export function scriptedWorkflowCodePredecessorHolds(
     // The attempt's own withdrawn continuations sent nothing; they are not "another turn".
     const withdrawnTurns = new Set(
       claims.flatMap((candidate) =>
-        candidate.identity.mode === "code" && withdrawn(candidate)
+        candidate.identity.mode === THREAD_ROUTE.checkout && withdrawn(candidate)
           ? [candidate.identity.operationId]
           : [],
       ),
     );
     const stopped = stoppedClaim(run, claim);
-    if (stopped?.identity.mode !== "code") return false;
+    if (stopped?.identity.mode !== THREAD_ROUTE.checkout) return false;
     const read = code.observeOperation(stopped.identity.operationId);
     if (read.status !== "read") return false;
     const threadId = read.records.find((record) => record.kind !== "stop-requested");
@@ -204,7 +210,9 @@ export function scriptedWorkflowCodePredecessorHolds(
     if (index < 0) return false;
     const after = turns.slice(index + 1).filter((operationId) => !withdrawnTurns.has(operationId));
     const onlyOwn =
-      own?.identity.mode === "code" && after.length === 1 && after[0] === own.identity.operationId;
+      own?.identity.mode === THREAD_ROUTE.checkout &&
+      after.length === 1 &&
+      after[0] === own.identity.operationId;
     // Code opens the continuation's own turn before its last acceptance
     // check, so that turn may already follow A then; any other turn may not.
     if (phase === "before-acceptance") return after.length === 0 || onlyOwn;
@@ -234,7 +242,7 @@ export function createScriptedWorkflowCodeLaunchPort(
     scriptedWorkflowAttemptThreadId(store.projection, claim.runId, claim.seq, claim.attempt);
 
   const owner = (claim: ScriptedWorkflowLaunchClaim): StructuredOutputOwner | undefined =>
-    claim.identity.mode !== "code"
+    claim.identity.mode !== THREAD_ROUTE.checkout
       ? undefined
       : {
           key: claimKey(claim),
@@ -269,7 +277,7 @@ export function createScriptedWorkflowCodeLaunchPort(
     let resends = false;
     const text = promptFor(run, claim, request, (previous) => {
       resends = true;
-      if (previous.identity.mode !== "code") return undefined;
+      if (previous.identity.mode !== THREAD_ROUTE.checkout) return undefined;
       const read = code.observeOperation(previous.identity.operationId);
       if (read.status !== "read") return undefined;
       const started = read.records.find((record) => record.kind === "started");
@@ -294,7 +302,10 @@ export function createScriptedWorkflowCodeLaunchPort(
         const done = run.ended !== undefined || attempt.settled !== undefined || attempt !== latest;
         if (!done) continue;
         for (const claim of attempt.claims) {
-          if (claim.identity.mode !== "code" || claim.ended?.payload.outcome !== "cut-off")
+          if (
+            claim.identity.mode !== THREAD_ROUTE.checkout ||
+            claim.ended?.payload.outcome !== "cut-off"
+          )
             continue;
           const ref = {
             runId,
@@ -434,7 +445,10 @@ export function createScriptedWorkflowCodeLaunchPort(
       if (refused?.failure !== undefined) {
         return {
           status: "absent",
-          refusal: { answer: codeFailureAnswer(refused.failure), message: refused.failure.message },
+          refusal: {
+            answer: checkoutThreadFailureAnswer(refused.failure),
+            message: refused.failure.message,
+          },
         };
       }
       return { status: "absent", refusal: { answer: "nothing-journaled" } };
@@ -500,7 +514,7 @@ export function createScriptedWorkflowCodeLaunchPort(
     const ended = run.steps.flatMap((step) =>
       step.attempts.flatMap((attempt) =>
         attempt.claims.flatMap((candidate) =>
-          candidate.identity.mode === "code" && candidate.ended !== undefined
+          candidate.identity.mode === THREAD_ROUTE.checkout && candidate.ended !== undefined
             ? [candidate.identity.operationId]
             : [],
         ),
@@ -523,7 +537,7 @@ export function createScriptedWorkflowCodeLaunchPort(
 
   return {
     prepareThread: async (input): Promise<ScriptedWorkflowPrepareThreadAnswer> => {
-      if (input.claim.identity.mode !== "code") {
+      if (input.claim.identity.mode !== THREAD_ROUTE.checkout) {
         return { status: "refused", answer: "other-refusal", message: "Not a Code step." };
       }
       const existing = readThread(input.threadId);
@@ -553,7 +567,7 @@ export function createScriptedWorkflowCodeLaunchPort(
           message: "The workflow's approved model is unavailable.",
         };
       }
-      const access = threadAccessOf(permissionModeOfWorkAccess(input.run.started.runLevel));
+      const access = threadAccessOf(permissionModeOfFolderThreadAccess(input.run.started.runLevel));
       let kept: ScriptedWorkflowFenceAnswer | undefined;
       try {
         await code.createThread(
@@ -589,13 +603,14 @@ export function createScriptedWorkflowCodeLaunchPort(
           return { status: "fenced", recorded: after.status === "refused" };
         }
         const branch =
-          error instanceof CodeServiceError && error.creationRefusal?.reason === "branch-collision"
+          error instanceof CheckoutThreadServiceError &&
+          error.creationRefusal?.reason === "branch-collision"
             ? error.creationRefusal.branch
             : undefined;
         return {
           status: "refused",
           answer:
-            error instanceof CodeServiceError && error.failure.category === "unauthorized"
+            error instanceof CheckoutThreadServiceError && error.failure.category === "unauthorized"
               ? "unauthorized"
               : "other-refusal",
           message:
@@ -639,7 +654,7 @@ export function createScriptedWorkflowCodeLaunchPort(
 
     send: async (input): Promise<ScriptedWorkflowSendAnswer> => {
       const { claim } = input;
-      if (claim.identity.mode !== "code") {
+      if (claim.identity.mode !== THREAD_ROUTE.checkout) {
         return { status: "refused", answer: "other-refusal", message: "Not a Code step." };
       }
       const identity = claim.identity;
@@ -675,7 +690,7 @@ export function createScriptedWorkflowCodeLaunchPort(
       const continuation = claim.slot.startsWith("continuation-");
       const stopped = continuation ? stoppedClaim(input.run, claim) : undefined;
       const stoppedOperation =
-        stopped?.identity.mode === "code" ? stopped.identity.operationId : undefined;
+        stopped?.identity.mode === THREAD_ROUTE.checkout ? stopped.identity.operationId : undefined;
       const afterCutOff = stopped?.ended?.payload.outcome === "cut-off";
       if (continuation) {
         // Fenced first, so a stale or revoked continuation lifts nothing.
@@ -695,7 +710,7 @@ export function createScriptedWorkflowCodeLaunchPort(
         }
       }
       const text = promptFor(input.run, claim, input.request, (previous) =>
-        previous.identity.mode === "code"
+        previous.identity.mode === THREAD_ROUTE.checkout
           ? code.stoppedPrompt(previous.identity.operationId)
           : undefined,
       );
@@ -707,14 +722,14 @@ export function createScriptedWorkflowCodeLaunchPort(
         // send to, such as one whose Project was archived after its creation.
         // That refusal has no answer of its own to read later, so the fence
         // names the change that caused it, as it would at admission.
-        if (!(error instanceof CodeServiceError)) throw error;
+        if (!(error instanceof CheckoutThreadServiceError)) throw error;
         const answer = input.fence("admission");
         if (answer.status !== "current") {
           return { status: "fenced", recorded: answer.status === "refused" };
         }
         return {
           status: "refused",
-          answer: codeFailureAnswer(error.failure),
+          answer: checkoutThreadFailureAnswer(error.failure),
           message: error.failure.message,
         };
       }
@@ -739,7 +754,7 @@ export function createScriptedWorkflowCodeLaunchPort(
           {
             kind: "start-provider-turn",
             operationId: decodeCodeOperationId(identity.operationId),
-            threadId: decodeCodeThreadId(input.threadId),
+            threadId: decodeThreadId(input.threadId),
             checkoutId: thread.checkoutId,
             // The claim's requested session; Code may take up another, which the receipt never records.
             sessionId: decodeProviderSessionId(identity.sessionId),
@@ -762,10 +777,10 @@ export function createScriptedWorkflowCodeLaunchPort(
           return { status: "fenced", recorded: receiver.status === "refused" };
         if (fenced !== undefined)
           return { status: "fenced", recorded: fenced.status === "refused" };
-        if (error instanceof CodeServiceError) {
+        if (error instanceof CheckoutThreadServiceError) {
           return {
             status: "refused",
-            answer: codeFailureAnswer(error.failure),
+            answer: checkoutThreadFailureAnswer(error.failure),
             message: error.failure.message,
           };
         }
@@ -801,17 +816,22 @@ export function createScriptedWorkflowCodeLaunchPort(
         result.kind === "operation-failed" || result.kind === "provider-turn-state"
           ? result.failure
           : undefined;
-      if (failure === undefined) throw new Error("Code answered the start with no outcome.");
-      return { status: "refused", answer: codeFailureAnswer(failure), message: failure.message };
+      if (failure === undefined)
+        throw new Error("The host returned no outcome when starting the checkout step.");
+      return {
+        status: "refused",
+        answer: checkoutThreadFailureAnswer(failure),
+        message: failure.message,
+      };
     },
 
     lookup: async (claim): Promise<ScriptedWorkflowLookupAnswer> => {
-      if (claim.identity.mode !== "code") return { status: "read-failed" };
+      if (claim.identity.mode !== THREAD_ROUTE.checkout) return { status: "read-failed" };
       return lookupRead(claim, claim.identity.operationId, true);
     },
 
     interrupt: async (claim) => {
-      if (claim.identity.mode !== "code") return;
+      if (claim.identity.mode !== THREAD_ROUTE.checkout) return;
       const read = code.observeOperation(claim.identity.operationId);
       const recorded =
         read.status === "read"

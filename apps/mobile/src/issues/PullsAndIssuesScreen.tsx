@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import { PullRequestsScreen } from "../pulls/PullRequestsScreen";
 import type { MobileIssueRouteParams } from "./issuePresentation";
+import { ReviewSides } from "./ReviewSides";
 import { IssuesScreen } from "./IssuesScreen";
 import { issuesPlace, useIssuesPlace } from "./issuesPlace";
 import { ISSUES_COPY } from "./issuesCopy";
@@ -18,12 +19,14 @@ const LISTS = [
 export function PullsAndIssuesScreen(
   props: Omit<ComponentProps<typeof PullRequestsScreen>, "titleMenu"> & {
     readonly onOpenIssue: (issue: MobileIssueRouteParams) => void;
+    readonly onSwitchList?: () => void;
     readonly selectedIssueKey?: string | undefined;
   },
 ) {
-  const { onOpenIssue, selectedIssueKey, ...pulls } = props;
+  const { onOpenIssue, selectedIssueKey, onSwitchList, ...pulls } = props;
   const { list } = useIssuesPlace();
   const titleMenu = {
+    showAlternative: true,
     spoken: ISSUES_COPY.switchLabel,
     testID: "mobile-place-list",
     sections: [
@@ -33,21 +36,29 @@ export function PullsAndIssuesScreen(
           id,
           label,
           checked: list === id,
-          onPress: () => issuesPlace.show(id),
+          onPress: () => {
+            if (list === id) return;
+            onSwitchList?.();
+            issuesPlace.show(id);
+          },
         })),
       },
     ],
   };
-  return list === "issues" ? (
-    <IssuesScreen
-      embeddedInSidebar={props.embeddedInSidebar}
-      externalQuery={props.externalQuery}
-      onExternalQueryChange={props.onExternalQueryChange}
-      onOpen={onOpenIssue}
-      selectedKey={selectedIssueKey}
-      titleMenu={titleMenu}
+  return (
+    <ReviewSides
+      list={list}
+      issues={
+        <IssuesScreen
+          embeddedInSidebar={props.embeddedInSidebar}
+          externalQuery={props.externalQuery}
+          onExternalQueryChange={props.onExternalQueryChange}
+          onOpen={onOpenIssue}
+          selectedKey={selectedIssueKey}
+          titleMenu={titleMenu}
+        />
+      }
+      pulls={<PullRequestsScreen {...pulls} titleMenu={titleMenu} />}
     />
-  ) : (
-    <PullRequestsScreen {...pulls} titleMenu={titleMenu} />
   );
 }

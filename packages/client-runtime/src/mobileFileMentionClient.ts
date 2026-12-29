@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   CodeFileListingResult,
   CodeSearchResult,
@@ -9,12 +10,12 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 export type MobileMentionFileScope =
   | {
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly threadId: string;
       readonly checkoutId: string;
     }
   | {
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly threadId: string;
       readonly projectId: string;
     };
@@ -23,6 +24,7 @@ export interface MobileMentionFileCandidate {
   readonly path: string;
   readonly kind: "file" | "directory";
   readonly byteLength?: number | undefined;
+  readonly unavailable?: boolean;
   readonly preview?:
     | {
         readonly hostId: string;
@@ -56,7 +58,7 @@ function sortByKindAndPath(
 }
 
 /**
- * Lists or searches files in a Work or Code thread for `@` composer mentions
+ * Lists or searches files in a folder or checkout thread for `@` composer mentions
  * using only the host routes already forwarded to paired devices
  * (`/api/code/files/search`, `/api/code/files/listing`, and
  * `/api/work/files/listing`). Never adds host reach or reveals absolute roots.
@@ -69,7 +71,7 @@ export async function listMobileThreadMentionFiles(input: {
 }): Promise<MobileMentionFilesResult> {
   const trimmed = input.query.trim();
   try {
-    if (input.scope.mode === "code") {
+    if (input.scope.mode === THREAD_ROUTE.checkout) {
       return trimmed.length > 0
         ? await searchCodeMentionFiles(input.transport, input.scope, trimmed, input.signal)
         : await listCodeDirectory(input.transport, input.scope, undefined, input.signal, true);
@@ -81,7 +83,7 @@ export async function listMobileThreadMentionFiles(input: {
 }
 
 /**
- * Lists one directory of a Work or Code thread for the read-only Files pane,
+ * Lists one directory of a folder or checkout thread for the read-only Files pane,
  * keeping directories first and files after them.
  */
 export async function listMobileThreadDirectory(input: {
@@ -91,7 +93,7 @@ export async function listMobileThreadDirectory(input: {
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileMentionFilesResult> {
   try {
-    if (input.scope.mode === "code") {
+    if (input.scope.mode === THREAD_ROUTE.checkout) {
       return await listCodeDirectory(
         input.transport,
         input.scope,
@@ -169,7 +171,7 @@ function sortDirectoriesFirst(
 
 async function searchCodeMentionFiles(
   transport: MobileRemoteTransport,
-  scope: Extract<MobileMentionFileScope, { readonly mode: "code" }>,
+  scope: Extract<MobileMentionFileScope, { readonly mode: typeof THREAD_ROUTE.checkout }>,
   query: string,
   signal: AbortSignal | undefined,
 ): Promise<MobileMentionFilesResult> {
@@ -217,7 +219,7 @@ async function searchCodeMentionFiles(
 
 async function listCodeDirectory(
   transport: MobileRemoteTransport,
-  scope: Extract<MobileMentionFileScope, { readonly mode: "code" }>,
+  scope: Extract<MobileMentionFileScope, { readonly mode: typeof THREAD_ROUTE.checkout }>,
   directory: string | undefined,
   signal: AbortSignal | undefined,
   filesOnlyForMentions: boolean,
@@ -246,7 +248,12 @@ async function listCodeDirectory(
   const entries: MobileMentionFileCandidate[] = decoded.listing.entries.map((entry) =>
     entry.kind === "directory"
       ? { kind: "directory", path: String(entry.path) }
-      : { kind: "file", path: String(entry.path), byteLength: entry.byteLength },
+      : {
+          kind: "file",
+          path: String(entry.path),
+          byteLength: entry.byteLength,
+          ...(entry.availability.status === "available" ? {} : { unavailable: true }),
+        },
   );
   if (filesOnlyForMentions) {
     const sorted = sortByKindAndPath(entries.filter((entry) => entry.kind === "file"));
@@ -265,7 +272,7 @@ async function listCodeDirectory(
 
 async function listWorkMentionFiles(
   transport: MobileRemoteTransport,
-  scope: Extract<MobileMentionFileScope, { readonly mode: "work" }>,
+  scope: Extract<MobileMentionFileScope, { readonly mode: typeof THREAD_ROUTE.folder }>,
   query: string,
   signal: AbortSignal | undefined,
 ): Promise<MobileMentionFilesResult> {

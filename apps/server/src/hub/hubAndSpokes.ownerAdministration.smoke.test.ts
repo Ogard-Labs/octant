@@ -14,28 +14,28 @@ import { join } from "node:path";
 import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
 import { ProjectService } from "../projectService";
 import { BindingReceiptStore } from "../bindingReceiptStore";
-import { CodeService } from "../code/codeService";
-import { CodeContentStore } from "../code/codeContentStore";
-import { WorkThreadService } from "../work/workThreadService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
+import { CodeContentStore } from "../checkout/codeContentStore";
+import { FolderThreadService } from "../folder/folderThreadService";
 import {
-  WorkThreadProjection,
-  hydrateWorkThreadProjectionFromJournal,
-} from "../work/workThreadProjection";
+  FolderThreadProjection,
+  hydrateFolderThreadProjectionFromJournal,
+} from "../folder/folderThreadProjection";
 import { createOwnerPostureHost } from "./ownerPostureHost";
 import { createOwnerThreadWakeHost } from "./ownerThreadWakeHost";
 import {
   AppendEventsRequest,
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeProject,
   decodeCodeCheckoutIdentity,
   decodeOwnerPosture,
   decodeOwnerThreadWake,
-  decodeWorkThread,
+  decodeThreadWithFolderGrant,
   ReplayCursor,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  CodeThreadId,
+  decodeThreadId,
   HubMemberId,
   OWNER_SESSION_HEADER,
   decodeHubOfferBody,
@@ -61,7 +61,6 @@ afterEach(async () => {
 
 const window = { kind: "local-window" } as const;
 const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
-const decodeThreadId = Schema.decodeUnknownSync(CodeThreadId);
 
 const THREAD = "77777777-7777-4777-8777-777777777777";
 const TICKET = "66666666-6666-4666-8666-666666666666";
@@ -428,7 +427,7 @@ describe("one unlock covering five minutes of administration", () => {
       [
         HUB_OWNER_ROUTES.postureChange,
         {
-          subject: { kind: "code-thread", threadId: THREAD },
+          subject: { kind: "thread.checkout", threadId: THREAD },
           posture: "full-access",
           persistence: "current-session",
         },
@@ -567,10 +566,10 @@ describe("one unlock covering five minutes of administration", () => {
 });
 
 describe("owner routes for a Project's or thread's posture", () => {
-  const subject = { kind: "code-thread", threadId: THREAD } as const;
+  const subject = { kind: "thread.checkout", threadId: THREAD } as const;
   const seed = (host: HubTestHost) =>
     host.postures.seed({
-      subject: { kind: "code-thread", threadId: decodeThreadId(THREAD) },
+      subject: { kind: "thread.checkout", threadId: decodeThreadId(THREAD) },
       posture: "approval-gated",
       version: "a".repeat(64),
       persistence: "current-session",
@@ -1004,7 +1003,7 @@ describe("owner posture routes with the production Code and Project services", (
               head: { kind: "branch", name: "main", oid: "a".repeat(40) },
               observedAt: timestamp,
             });
-            const thread = decodeCodeThread({
+            const thread = decodeThreadWithCheckout({
               id: THREAD,
               projectId: id,
               bindingRevisionId: revision,
@@ -1054,11 +1053,11 @@ describe("owner posture routes with the production Code and Project services", (
                 }),
               );
             seed("project", id, "project.created@1", { project });
-            seed("code-checkout", checkoutId, "code.checkout-observed@1", {
+            seed("code-checkout", checkoutId, "checkout.observed@1", {
               kind: "checkout-observed",
               checkout,
             });
-            seed("code-thread", THREAD, "code.thread-created@1", {
+            seed("thread.checkout", THREAD, "thread.created@1", {
               kind: "thread-created",
               thread,
             });
@@ -1075,7 +1074,7 @@ describe("owner posture routes with the production Code and Project services", (
               binding: project.binding,
               bindingHistory: project.bindingHistory,
             });
-            const workThread = decodeWorkThread({
+            const folderThread = decodeThreadWithFolderGrant({
               id: "50000000-0000-4000-8000-000000000005",
               projectId: workProject.id,
               bindingRevisionId: revision,
@@ -1089,16 +1088,16 @@ describe("owner posture routes with the production Code and Project services", (
               updatedAt: timestamp,
             });
             seed("project", String(workProject.id), "project.created@1", { project: workProject });
-            seed("work-thread", String(workThread.id), "work.thread-created@1", {
+            seed("thread.folder", String(folderThread.id), "thread.created@1", {
               kind: "thread-created",
-              thread: workThread,
+              thread: folderThread,
             });
-            const workProjection = new WorkThreadProjection();
-            workProjection.apply({ kind: "thread-created", thread: workThread });
+            const workProjection = new FolderThreadProjection();
+            workProjection.apply({ kind: "thread-created", thread: folderThread });
             const unavailable = async (): Promise<never> => {
               throw new Error("A posture change must not use a window or a file port.");
             };
-            const code = new CodeService({
+            const code = new CheckoutThreadService({
               persistence,
               access: { canBrowseProject: () => false, canAccessProject: () => false },
               checkouts: { observe: unavailable },
@@ -1118,7 +1117,7 @@ describe("owner posture routes with the production Code and Project services", (
               uuid: randomUUID,
               clock: () => new Date().toISOString(),
             });
-            const work = new WorkThreadService({
+            const work = new FolderThreadService({
               persistence,
               projects: { bootstrap: unavailable },
               projection: workProjection,
@@ -1129,8 +1128,8 @@ describe("owner posture routes with the production Code and Project services", (
               onWorkingDirectoryChanged: unavailable,
             });
             const host = createOwnerPostureHost({
-              readCodeThread: persistence.readCodeThread,
-              readCodeThreads: persistence.readCodeThreads,
+              readThreadWithCheckout: persistence.readThreadWithCheckout,
+              readThreadsWithCheckout: persistence.readThreadsWithCheckout,
               readProject: persistence.readProject,
               readProjects: persistence.readProjects,
               readCheckout: persistence.readCodeCheckout,
@@ -1156,7 +1155,7 @@ describe("owner posture routes with the production Code and Project services", (
               ]),
             });
             vi.spyOn(a.postures, "change").mockImplementation(host.change);
-            const subject = { kind: "code-thread", threadId: thread.id } as const;
+            const subject = { kind: "thread.checkout", threadId: thread.id } as const;
             const reading = await host.read(subject);
             if (reading.status !== "read") throw new Error("Missing Code reading");
             const request = {
@@ -1177,7 +1176,9 @@ describe("owner posture routes with the production Code and Project services", (
               ).status,
             ).not.toBe(200);
             a.clock.offset = 0;
-            expect(persistence.readCodeThread(thread.id)?.executionPolicy).toBe("approval-gated");
+            expect(persistence.readThreadWithCheckout(thread.id)?.executionPolicy).toBe(
+              "approval-gated",
+            );
             expect(
               (
                 await asPhone(a, HUB_OWNER_ROUTES.postureChange, request, {
@@ -1193,7 +1194,9 @@ describe("owner posture routes with the production Code and Project services", (
             ).not.toBe(200);
             const changed = await asPhone(a, HUB_OWNER_ROUTES.postureChange, request, { unlock });
             expect(changed.status).toBe(200);
-            expect(persistence.readCodeThread(thread.id)?.executionPolicy).toBe("full-access");
+            expect(persistence.readThreadWithCheckout(thread.id)?.executionPolicy).toBe(
+              "full-access",
+            );
             if (changed.proofHeader === undefined) throw new Error("Missing proof header");
             const replay = await asPhone(a, HUB_OWNER_ROUTES.postureChange, request, {
               unlock: { ...unlock, reuse: changed.proofHeader },
@@ -1239,7 +1242,7 @@ describe("owner posture routes with the production Code and Project services", (
             seed(
               "code-checkout",
               checkoutId,
-              "code.checkout-observed@1",
+              "checkout.observed@1",
               {
                 kind: "checkout-observed",
                 checkout: {
@@ -1261,7 +1264,10 @@ describe("owner posture routes with the production Code and Project services", (
             ).toEqual({ status: "refused", kind: "posture-stale" });
             const beforeVersion = decodeOwnerPosture(reading.posture).version;
             expect(after.posture.version).not.toBe(beforeVersion);
-            const workReading = await host.read({ kind: "work-thread", threadId: workThread.id });
+            const workReading = await host.read({
+              kind: "thread.folder",
+              threadId: folderThread.id,
+            });
             if (workReading.status !== "read") throw new Error("Missing Work reading");
             const workRequest = {
               subject: workReading.posture.subject,
@@ -1275,7 +1281,7 @@ describe("owner posture routes with the production Code and Project services", (
               unlock,
             });
             expect(workChanged.status).toBe(200);
-            expect(workProjection.read(workThread.id)?.access).toBe("full-access");
+            expect(workProjection.read(folderThread.id)?.access).toBe("full-access");
             expect(
               (await asPhone(a, HUB_OWNER_ROUTES.postureChange, workRequest, { unlock })).json,
             ).toEqual({ status: "refused", kind: "posture-stale" });
@@ -1287,21 +1293,21 @@ describe("owner posture routes with the production Code and Project services", (
                 })
               ).status,
             ).not.toBe(200);
-            const restoredWork = new WorkThreadProjection();
-            hydrateWorkThreadProjectionFromJournal({
+            const restoredWork = new FolderThreadProjection();
+            hydrateFolderThreadProjectionFromJournal({
               replay: ({ afterSequence, limit }) =>
                 persistence.journal.replay(
                   Schema.decodeUnknownSync(ReplayCursor)({ afterSequence, limit }),
                 ),
               projection: restoredWork,
             });
-            expect(restoredWork.read(workThread.id)).toMatchObject({
+            expect(restoredWork.read(folderThread.id)).toMatchObject({
               access: "full-access",
               version: 2,
             });
             const beforeWorkProjectChange = await host.read({
-              kind: "work-thread",
-              threadId: workThread.id,
+              kind: "thread.folder",
+              threadId: folderThread.id,
             });
             if (beforeWorkProjectChange.status !== "read") throw new Error("Missing Work target");
             seed(
@@ -1359,7 +1365,7 @@ describe("owner posture routes with the production Code and Project services", (
   });
 });
 
-describe("owner routes for a Code thread's wake switches", () => {
+describe("owner routes for a checkout thread's wake switches", () => {
   it("sets a wake switch only under a fresh unlock against the current thread, journaled as the owner device", async () => {
     const { network, a, b, asPhone, openSession, unlock, phone } = await startWorld();
     await Effect.runPromise(
@@ -1395,7 +1401,7 @@ describe("owner routes for a Code thread's wake switches", () => {
               ],
             });
             const thread = (id: string, title: string, extra: object) =>
-              decodeCodeThread({
+              decodeThreadWithCheckout({
                 id,
                 projectId,
                 bindingRevisionId: revision,
@@ -1449,14 +1455,14 @@ describe("owner routes for a Code thread's wake switches", () => {
               thread(coordinatorId, "Coordinator", { coordinator: true, messageWake: true }),
               thread(workerId, "Worker", { coordinatorThreadId: coordinatorId }),
             ])
-              seed("code-thread", String(created.id), "code.thread-created@1", {
+              seed("thread.checkout", String(created.id), "thread.created@1", {
                 kind: "thread-created",
                 thread: created,
               });
             const unavailable = async (): Promise<never> => {
               throw new Error("A wake change must not use a window or a file port.");
             };
-            const code = new CodeService({
+            const code = new CheckoutThreadService({
               persistence,
               access: { canBrowseProject: () => false, canAccessProject: () => false },
               checkouts: { observe: unavailable },
@@ -1470,9 +1476,9 @@ describe("owner routes for a Code thread's wake switches", () => {
               onWorkingDirectoryChanged: unavailable,
             });
             const host = createOwnerThreadWakeHost({
-              readCodeThread: persistence.readCodeThread,
+              readThreadWithCheckout: persistence.readThreadWithCheckout,
               readProject: persistence.readProject,
-              code,
+              checkoutThreads: code,
             });
             vi.spyOn(a.threadWakes, "read").mockImplementation(host.read);
             vi.spyOn(a.threadWakes, "change").mockImplementation(host.change);
@@ -1487,7 +1493,7 @@ describe("owner routes for a Code thread's wake switches", () => {
               return decodeOwnerThreadWake((answered.json as { wake: unknown }).wake);
             };
             const stored = (threadId: string) =>
-              persistence.readCodeThread(decodeThreadId(threadId));
+              persistence.readThreadWithCheckout(decodeThreadId(threadId));
             const worker = await read(workerId);
             expect(worker).toMatchObject({ messageWake: false, coordinatorWake: true });
             expect((await read(coordinatorId)).coordinatorWake).toBeUndefined();

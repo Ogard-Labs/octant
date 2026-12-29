@@ -94,7 +94,7 @@ export function ThreadNativeSetupControl(props: {
         ref={popupSide.trigger}
         aria-label="Provider’s own setup"
         aria-description={selected.detail}
-        className="code-composer-choice__trigger"
+        className="checkout-composer-choice__trigger"
         disabled={props.disabled === true}
         render={<OctantButton size="sm" variant="ghost" />}
         title={selected.detail}

@@ -47,6 +47,7 @@ const setup = (
   return { user, send, view };
 };
 const input = (label = "Deploy token") => screen.getByLabelText(label, { selector: "input" });
+const READS = "Commands in this thread can read it for 24 hours.";
 const save = () => screen.getByRole("button", { name: "Save securely" });
 
 describe("the secret card", () => {
@@ -198,7 +199,9 @@ describe("the secret card", () => {
   it("says who can read it and for how long, in Octant's words, and keeps up with the choice", async () => {
     const { user, send } = setup();
     expect(
-      screen.getByText("Token kept out of chat. Commands in this thread can read it for 24 hours."),
+      screen.getByText(
+        "Token kept out of messages. Commands in this thread can read it for 24 hours.",
+      ),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("combobox", { name: "Keep for" }));
     const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
@@ -213,7 +216,7 @@ describe("the secret card", () => {
     await user.click(await screen.findByRole("option", { name: "This turn" }));
     expect(
       screen.getByText(
-        "Token kept out of chat. Commands in this thread can read it until this turn ends.",
+        "Token kept out of messages. Commands in this thread can read it until this turn ends.",
       ),
     ).toBeInTheDocument();
     await user.type(input(), "dummy-token{Enter}");
@@ -223,7 +226,7 @@ describe("the secret card", () => {
   it("says no command reads a handle", () => {
     setup({ delivery: "handle" });
     expect(
-      screen.getByText("Token kept out of chat. Only an Octant tool can use it, for 24 hours."),
+      screen.getByText("Token kept out of messages. Only an Octant tool can use it, for 24 hours."),
     ).toBeInTheDocument();
   });
 
@@ -255,15 +258,83 @@ describe("the secret card", () => {
       screen.getByText(/unlocks this whole computer, not only what the agent asked for/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/type it into a system dialog yourself/i)).toBeInTheDocument();
-    expect(screen.getByText(/^Account password kept out of chat/)).toBeInTheDocument();
+    expect(screen.getByText(/^Account password kept out of messages/)).toBeInTheDocument();
   });
 
-  it("says when a value is too plain to hide if a command prints it", async () => {
+  it("names only what is hidden, and never calls a password a token", () => {
+    const asked = (...labels: ReadonlyArray<readonly [label: string, secret: boolean]>) => ({
+      fields: labels.map(([label, secret], index) => ({ name: `FIELD_${index}`, label, secret })),
+    });
+    for (const [card, words] of [
+      [asked(["Deploy token", true]), `Token kept out of messages. ${READS}`],
+      [asked(["Database password", true]), `Password kept out of messages. ${READS}`],
+      [asked(["API key", true]), `Key kept out of messages. ${READS}`],
+      [asked(["Client secret", true]), `Secret kept out of messages. ${READS}`],
+      // What is typed into a field that shows it can come up in the thread.
+      [asked(["Email", false], ["Password", true]), `Password kept out of messages. ${READS}`],
+      [
+        asked(["Client ID", false], ["Client secret", true]),
+        `Secret kept out of messages. ${READS}`,
+      ],
+      [
+        asked(["Region", false], ["Access key", true], ["Session token", true]),
+        "Secrets kept out of messages. Commands in this thread can read them for 24 hours.",
+      ],
+      [asked(["Region", false]), READS],
+      [asked(["Username", true], ["Password", true]), `Sign-in kept out of messages. ${READS}`],
+      [
+        asked(["Client ID", true], ["Client secret", true]),
+        `What you enter is kept out of messages. ${READS}`,
+      ],
+      // A one-time code is too short to hide, and no word may seem to speak for it.
+      [asked(["One-time code", true]), READS],
+      [
+        asked(["Password", true], ["One-time code", true]),
+        `Password kept out of messages. ${READS}`,
+      ],
+      [asked(["Client secret", true], ["One-time code", true]), READS],
+    ] as const) {
+      const { view } = setup(card);
+      expect(screen.getByText(words)).toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
+  it("promises nothing while a value is too short to hide, and says so in the promise's place", async () => {
     const { user } = setup();
-    await user.type(input(), "hunter");
-    expect(screen.getByText(/too short to hide/i)).toBeInTheDocument();
-    await user.type(input(), "2-and-much-longer");
-    expect(screen.queryByText(/too short to hide/i)).not.toBeInTheDocument();
+    const promised = `Token kept out of messages. ${READS}`;
+    const warned = `Token too short to hide. ${READS}`;
+    expect(input()).toHaveAccessibleDescription(promised);
+    for (const [typed, words] of [
+      ["hunter", warned],
+      ["482913", warned],
+      ["hunter-2", promised],
+    ] as const) {
+      await user.clear(input());
+      await user.type(input(), typed);
+      expect(input(), typed).toHaveAccessibleDescription(words);
+      expect(screen.queryAllByText(/too short to hide/i)).toHaveLength(words === warned ? 1 : 0);
+    }
+  });
+
+  it("names the one that is too short to hide, unless the word could be another's", async () => {
+    for (const [labels, typed, words] of [
+      [["One-time code"], ["482913"], "Code too short to hide."],
+      [["Client secret"], ["hunter"], "Secret too short to hide."],
+      [["Password", "One-time code"], ["hunter-2", "482913"], "Code too short to hide."],
+      [["Password", "One-time code"], ["hunter", "482913"], "Too short to hide."],
+      [["Password", "One-time password"], ["hunter-2", "482913"], "Too short to hide."],
+      [["Client ID", "Client secret"], ["client-7", "hunter"], "Too short to hide."],
+    ] as const) {
+      const { user, view } = setup({
+        fields: labels.map((label, index) => ({ name: `FIELD_${index}`, label, secret: true })),
+      });
+      for (const [index, label] of labels.entries()) {
+        await user.type(input(label), typed[index] ?? "");
+      }
+      expect(screen.getByText(`${words} ${READS}`), labels.join(", ")).toBeInTheDocument();
+      view.unmount();
+    }
   });
 
   it("opens the setup page the card carries, and shows where it goes", () => {
@@ -272,6 +343,31 @@ describe("the secret card", () => {
     expect(link).toHaveAttribute("href", "https://xn--pple-43d.com/settings/tokens");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
     expect(screen.getByText("https://xn--pple-43d.com/settings/tokens")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Deploy token", "token", "Paste token"],
+    ["Password", "token", "Enter password"],
+    ["Login for this Mac", "account-password", "Enter password"],
+    ["Search API key", "token", "Paste key"],
+    ["Verification code", "token", "Enter code"],
+    ["Client secret", "token", "Enter value"],
+  ] as const)("says in an empty %s field what goes there", (label, kind, hint) => {
+    setup({ kind, label, fields: [{ name: "DEPLOY_TOKEN", label, secret: true }] });
+    // The hint is no label: the field keeps its own name.
+    expect(input(label)).toHaveAttribute("placeholder", hint);
+  });
+
+  it("asks for a value in a field that shows what is typed, and lets the agent's hint go first", () => {
+    setup({
+      ...fields,
+      fields: [
+        { name: "WORKSPACE", label: "Workspace key name", secret: false },
+        { name: "PASSWORD", label: "Password", placeholder: "At least 12 letters", secret: true },
+      ],
+    });
+    expect(input("Workspace key name")).toHaveAttribute("placeholder", "Enter value");
+    expect(input("Password")).toHaveAttribute("placeholder", "At least 12 letters");
   });
 
   it("keeps password managers and autofill off the field", () => {
@@ -314,7 +410,7 @@ describe("a secret card with several fields", () => {
   it("takes each field from its own source", async () => {
     const { user, send } = setup({ ...fields, sources: ["pasted", "onepassword"] });
     await user.type(input("Email"), "person@example.com");
-    await user.click(screen.getByRole("combobox", { name: "Source for Password" }));
+    await user.click(screen.getByRole("combobox", { name: "Where Password comes from" }));
     await user.click(await screen.findByRole("option", { name: "1Password" }));
     await user.type(input("Password"), "op://Private/Service/password{Enter}");
     expect(send).toHaveBeenCalledWith(
@@ -338,13 +434,13 @@ describe("another source", () => {
   const sources = ["pasted", "onepassword", "remembered"] as const;
   const remembered = [{ id: REMEMBERED, name: "DEPLOY_TOKEN", source: "pasted" as const }];
   const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
-    await user.click(screen.getByRole("combobox", { name: "Source for Deploy token" }));
+    await user.click(screen.getByRole("combobox", { name: "Where Deploy token comes from" }));
     await user.click(await screen.findByRole("option", { name }));
   };
 
   it("is not shown when typing is the only one", () => {
     setup();
-    expect(screen.queryByRole("combobox", { name: /Source for/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: /comes from$/ })).not.toBeInTheDocument();
   });
 
   it("puts a picked 1Password item's address in the field, and leaves focus in the picker while it is open", async () => {
@@ -401,6 +497,19 @@ describe("another source", () => {
     expect(JSON.stringify(send.mock.calls)).not.toContain("discarded-token");
   });
 
+  it("is promised nothing, since the card cannot see its value", async () => {
+    const { user } = setup({ sources, remembered });
+    await choose(user, "1Password");
+    expect(input()).toHaveAccessibleDescription(READS);
+    // Its address is not its value.
+    await user.type(input(), "op://a/b/c");
+    expect(input()).toHaveAccessibleDescription(READS);
+    await choose(user, "Remembered");
+    expect(screen.getByText(READS)).toBeInTheDocument();
+    await choose(user, "Enter here");
+    expect(input()).toHaveAccessibleDescription(`Token kept out of messages. ${READS}`);
+  });
+
   it("refuses text that is not a reference, before anything is sent", async () => {
     const { user, send } = setup({ sources });
     await choose(user, "1Password");
@@ -444,6 +553,16 @@ describe("how a secret card ends", () => {
     expect(await screen.findByRole("alert")).not.toHaveTextContent("private-token");
     expect(input()).toHaveValue("");
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("says of an answer it sent what it said before, until its emptied field is typed in again", async () => {
+    const { user } = setup();
+    await user.type(input(), "hunter{Enter}");
+    await waitFor(() => expect(input()).toBeEnabled());
+    expect(input()).toHaveValue("");
+    expect(input()).toHaveAccessibleDescription(/^Token too short to hide/);
+    await user.type(input(), "hunter-2");
+    expect(input()).toHaveAccessibleDescription(/^Token kept out of messages/);
   });
 
   it("shows why the host left it open", () => {
@@ -510,7 +629,7 @@ describe("how a secret card ends", () => {
     setup({ delivery: "environment", defaultLifetime: "this-turn" });
     expect(
       screen.getByText(
-        "Token kept out of chat. Octant passes it only as a variable to commands in this thread until this turn ends, with no file on disk.",
+        "Token kept out of messages. Octant passes it only as a variable to commands in this thread until this turn ends, with no file on disk.",
       ),
     ).toBeInTheDocument();
   });

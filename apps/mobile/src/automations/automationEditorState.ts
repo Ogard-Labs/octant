@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   MobileAutomationCatalog,
   MobileAutomationModel,
@@ -31,6 +32,11 @@ import {
   routineTriggerToSave,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
+import {
+  webhookConditionIssues,
+  withoutUnfinishedWebhookConditions,
+} from "@octant/domain/webhook-condition-form";
+import { spokenLabels } from "../language/translate";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
 
 /**
@@ -76,7 +82,7 @@ export function newAutomationEditorState(input: {
   return {
     displayName: "",
     taskPrompt: "",
-    mode: "work",
+    mode: THREAD_ROUTE.folder,
     projectId: "",
     executionProfileId: undefined,
     authorityProfileId: undefined,
@@ -146,10 +152,12 @@ export function withAutomationMode(
     authorityProfileId: undefined,
     model: undefined,
     targetThreadId: "",
-    ...(mode === "chat"
-      ? { targetPolicy: initial?.mode === "chat" ? initial.targetPolicy : "new-thread" }
+    ...(mode === THREAD_ROUTE.text
+      ? { targetPolicy: initial?.mode === THREAD_ROUTE.text ? initial.targetPolicy : "new-thread" }
       : {}),
-    ...(mode === "chat" && watches ? { trigger: { ...state.trigger, kind: "once" } } : {}),
+    ...(mode === THREAD_ROUTE.text && watches
+      ? { trigger: { ...state.trigger, kind: "once" } }
+      : {}),
   };
 }
 
@@ -321,7 +329,10 @@ export function automationEditorResult(
     project: offer.project,
     executionProfile: execution,
     authorityProfile: offer.authority?.receipt,
-    trigger: routineTriggerToSave(initial?.trigger, state.trigger),
+    trigger: routineTriggerToSave(
+      initial?.trigger,
+      withoutUnfinishedWebhookConditions(state.trigger),
+    ),
     missedRunPolicy: state.missedRunPolicy,
     runConfirmed: state.runConfirmed,
     runLevel: offer.runLevels.shown,
@@ -337,7 +348,14 @@ export function automationEditorResult(
     now: person.now,
     generateId: person.generateId,
   });
-  if (built.kind === "invalid") return built;
+  // The conditions it stopped at stand with the rest, each named by its place in the list.
+  const unfinished = webhookConditionIssues(state.trigger, spokenLabels().say);
+  if (built.kind === "invalid" || unfinished.length > 0) {
+    return {
+      kind: "invalid",
+      issues: [...(built.kind === "invalid" ? built.issues : []), ...unfinished],
+    };
+  }
   const moved =
     inThread &&
     (initial?.targetPolicy !== "same-thread" || state.targetThreadId !== offer.currentThreadId);

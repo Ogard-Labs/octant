@@ -24,7 +24,7 @@ export type {
 };
 
 /**
- * Lists the Code and Work Projects bound to folders on registered servers
+ * Lists the checkout and folder Projects bound to folders on registered servers
  * (`GET /api/server-projects`). Returns an empty list on older hosts or
  * sessions that do not expose server Projects so local Projects keep loading.
  */

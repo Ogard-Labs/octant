@@ -1,7 +1,7 @@
 import type { CoordinatorFilter } from "../shell/coordinatorFilter";
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
 import type { ProjectViewSwitcherPresentation } from "@octant/contracts/shell";
-import type { ProjectViewEnvironment, ProjectViewFilters } from "../code/codeProjectViewModel";
+import type { ProjectViewEnvironment, ProjectViewFilters } from "../checkout/codeProjectViewModel";
 import type { SidebarThreadArrangement } from "../shell/activityViewModel";
 import {
   OctantMenuCheckboxItem,
@@ -245,7 +245,13 @@ export function ProjectViewFilterMenuItems(props: {
               <OctantMenuSeparator />
               <OctantMenuActionItem
                 onClick={() => {
-                  props.coordinatorFilter?.onChange(false);
+                  if (props.coordinatorFilter?.onReset !== undefined) {
+                    props.coordinatorFilter.onReset();
+                  } else {
+                    props.coordinatorFilter?.onChange(false);
+                    props.coordinatorFilter?.onShowProjectConversationsChange?.(true);
+                    props.coordinatorFilter?.onShowNamedCoordinatorsChange?.(true);
+                  }
                   props.onChange(props.kit.normalizeFilters(undefined));
                 }}
               >

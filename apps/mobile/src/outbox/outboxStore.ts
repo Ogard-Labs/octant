@@ -81,6 +81,12 @@ export interface FileToWait {
   readonly onComputer?: boolean;
 }
 
+export interface ReplacementFile {
+  readonly displayName: string;
+  readonly mediaType: string;
+  readonly copy: FileToKeep;
+}
+
 export interface TakenBack {
   readonly message: WaitingMessage;
   readonly files: ReadonlyArray<FileToWait>;
@@ -98,6 +104,8 @@ export interface OutboxProgress {
 
 export interface OutboxSnapshot {
   readonly outbox: Outbox;
+  /** Still occupying their turn in memory, already excluded from disk. */
+  readonly deleting?: ReadonlySet<string>;
   readonly progress?: OutboxProgress | undefined;
   /** The last change could not be kept, so it is lost if the app closes. */
   readonly unsaved: boolean;
@@ -126,6 +134,7 @@ export class OutboxStore {
   #pumping: number | undefined;
   #again = false;
   // Messages being taken back, which do not leave the phone meanwhile.
+  readonly #deletions = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #editing = new Set<string>();
   // Files being sealed for a message the list does not name yet.
   readonly #sealing = new Set<string>();
@@ -157,6 +166,7 @@ export class OutboxStore {
       this.#attached = false;
       this.#targets = [];
       clearTimeout(this.#timer);
+      for (const id of this.#deletions.keys()) this.#finishDelete(id);
     };
   }
 
@@ -240,7 +250,7 @@ export class OutboxStore {
   async takeBack(id: string): Promise<TakenBack | undefined> {
     const held = () => {
       const message = this.#snapshot.outbox.messages.find((entry) => entry.id === id);
-      return message?.attempted === true ? undefined : message;
+      return message?.attempted === true || this.#deletions.has(id) ? undefined : message;
     };
     const message = held();
     if (message === undefined || this.#editing.has(id)) return undefined;
@@ -272,11 +282,118 @@ export class OutboxStore {
     }
   }
 
+  /**
+   * Repairs a blocked message in place. Only a refused message that cannot
+   * already be on its computer may change. A picker can outlive that message,
+   * the session, or the person choosing it. A separate Send again resumes it.
+   */
+  async repairFile(
+    message: WaitingMessage,
+    file: WaitingFile,
+    replacement: ReplacementFile | undefined,
+    stillAllowed: () => boolean,
+  ): Promise<string | undefined> {
+    const { id, files } = message;
+    const generation = this.#generation;
+    const current = () =>
+      this.#attached &&
+      generation === this.#generation &&
+      !this.#deletions.has(id) &&
+      this.#snapshot.outbox.messages.includes(message) &&
+      stillAllowed();
+    if (
+      message.attempted ||
+      message.refused === undefined ||
+      !files?.includes(file) ||
+      this.#editing.has(id) ||
+      !current()
+    )
+      return WAITING_FILES_COPY.noLongerHeld;
+    this.#editing.add(id);
+    try {
+      let fresh: WaitingFile | undefined;
+      if (replacement !== undefined) {
+        const sealed = this.#ports.files?.sealed;
+        if (sealed === undefined) return WAITING_FILES_COPY.noCopy(replacement.displayName);
+        const { displayName, mediaType, copy } = replacement;
+        const fileId = globalThis.crypto.randomUUID();
+        const kept = await sealed.keep(fileId, copy, MOBILE_ATTACHMENT_MAX_BYTES);
+        if (kept.status !== "kept") return whyNotKept(kept.status, displayName);
+        if (!current()) {
+          sealed.remove(fileId);
+          return WAITING_FILES_COPY.noLongerHeld;
+        }
+        const released = file.key === undefined ? 0 : file.byteLength;
+        if (
+          waitingFileBytes(this.#snapshot.outbox) - released + kept.byteLength >
+          MAX_WAITING_FILE_BYTES
+        ) {
+          sealed.remove(fileId);
+          return WAITING_FILES_COPY.phoneFull(displayName);
+        }
+        this.#kept.add(fileId);
+        fresh = { id: fileId, displayName, mediaType, key: kept.key, byteLength: kept.byteLength };
+      }
+      const remaining = files.flatMap((entry) => (entry !== file ? [entry] : fresh ? [fresh] : []));
+      const { files: _old, ...words } = message;
+      const repaired: WaitingMessage = {
+        ...words,
+        refused: WAITING_FILES_COPY.changed,
+        ...(remaining.length === 0 ? {} : { files: remaining }),
+      };
+      const saved = await this.#change((outbox) => ({
+        messages: outbox.messages.map((entry) => (entry === message ? repaired : entry)),
+      }));
+      return saved ? undefined : MOBILE_COPY.outboxUnsaved;
+    } finally {
+      this.#editing.delete(id);
+      void this.#pump();
+    }
+  }
+
+  // Omit the message from the next write immediately, so restarting the app
+  // cannot send a deletion. Its sealed copies and position in the thread stay
+  // in memory until the Undo offer expires. A stale row can never silently
+  // delete a message that started sending while it was on screen.
+  discard(message: WaitingMessage): void {
+    const { id } = message;
+    if (
+      !this.#attached ||
+      !this.#snapshot.outbox.messages.includes(message) ||
+      this.#editing.has(id) ||
+      this.#deletions.has(id)
+    )
+      return;
+    if (message.attempted) return this.remove(id);
+    this.#deletions.set(
+      id,
+      setTimeout(() => this.#finishDelete(id), 6_000),
+    );
+    this.#publish({ ...this.#snapshot, deleting: new Set(this.#deletions.keys()) });
+    void this.#change((outbox) => outbox);
+  }
+
+  undoDiscard(id: string): void {
+    if (!this.#deletions.has(id)) return;
+    clearTimeout(this.#deletions.get(id));
+    this.#deletions.delete(id);
+    this.#publish({ ...this.#snapshot, deleting: new Set(this.#deletions.keys()) });
+    void this.#change((outbox) => outbox).then(() => this.#pump());
+  }
+
+  #finishDelete(id: string): void {
+    clearTimeout(this.#deletions.get(id));
+    this.#deletions.delete(id);
+    this.remove(id);
+    this.#publish({ ...this.#snapshot, deleting: new Set(this.#deletions.keys()) });
+  }
+
   remove(id: string): void {
     void this.#change((outbox) => removeWaiting(outbox, id)).then(() => this.#pump());
   }
 
   tryAgain(id: string, pairing: Pairing | undefined): void {
+    if (this.#editing.has(id) || this.#deletions.has(id)) return;
     void this.#change((outbox) => tryAgain(outbox, id, this.#ports.now(), pairing)).then(() =>
       this.#pump(),
     );
@@ -306,9 +423,16 @@ export class OutboxStore {
       return false;
     }
     try {
-      await this.#ports.keep(outbox.messages.length === 0 ? undefined : JSON.stringify(outbox));
+      const persisted =
+        this.#deletions.size === 0
+          ? outbox
+          : { messages: outbox.messages.filter((message) => !this.#deletions.has(message.id)) };
+      await this.#ports.keep(
+        persisted.messages.length === 0 ? undefined : JSON.stringify(persisted),
+      );
       if (this.#snapshot.unsaved) this.#publish({ ...this.#snapshot, unsaved: false });
-      this.#letGoOfFiles();
+      // A later edit can have published before this earlier write finished.
+      if (this.#snapshot.outbox === outbox) this.#letGoOfFiles();
       return true;
     } catch {
       if (!this.#snapshot.unsaved) this.#publish({ ...this.#snapshot, unsaved: true });
@@ -400,6 +524,7 @@ export class OutboxStore {
         this.#generation === generation &&
         message !== undefined &&
         !this.#editing.has(id) &&
+        !this.#deletions.has(id) &&
         !next.target.toolsOff?.(message)
       );
     };
@@ -515,7 +640,10 @@ export class OutboxStore {
         void this.#change((outbox) => markRefused(outbox, message.id, this.#ports.reasons[why]));
       const message = send.find(
         (entry) =>
-          !tried.has(entry.id) && !this.#editing.has(entry.id) && !target.toolsOff?.(entry),
+          !tried.has(entry.id) &&
+          !this.#deletions.has(entry.id) &&
+          !this.#editing.has(entry.id) &&
+          !target.toolsOff?.(entry),
       );
       if (message !== undefined) return { target, message };
     }

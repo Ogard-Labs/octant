@@ -22,7 +22,35 @@
   the scope already holds is kept, not stopped, so one used last turn is not
   restarted. _Rationale:_ starting every enabled server in the scope made each
   new thread launch every command connector's program once one was marked,
-  and a server thread's turn launch programs it could never use. Below Full access the first
+  and a server thread's turn launch programs it could never use.
+
+  **Deferred startup for local stdio servers.** After one cold discovery of an
+  eligible local `stdio` MCP server succeeds, `AgentPluginMcpSessionManager`
+  keeps a bounded in-memory cache of its complete, validated tool definitions
+  (bounded by entry count and TTL, never storing raw secrets, approvals, call
+  results, live processes, or thread-qualified tool names). Cache keys bind
+  the host, mode, Project, checkout context, server identity (extension,
+  package, component, version, digest, configuration entry, server name),
+  authentication generation and connector account source, confinement and
+  network policy (`strict`, `allowNetwork`, egress hosts, ask-every-call,
+  exclusive), and a keyed digest of the resolved launch inputs (`command`,
+  `args`, effective `cwd`, and resolved `env`). When equivalence is unknown
+  (such as an unreadable checkout context or account lookup), the host runs
+  normal discovery. Subsequent eligible threads reuse the cached catalog during
+  reconciliation without spawning a process, rebuilding scope-qualified tool
+  names, schema validators, and `model`/`app` visibility for the requesting
+  scope while the connection view never claims a cached-only server is
+  connected. A thread's first actual tool call rechecks eligibility, policy,
+  and input equivalence before starting a supervised session (coalescing
+  concurrent first calls within that single session and aborting startup if
+  every waiting caller cancels), then verifies that the live server's tool
+  visibility, schema, and definition digest still match before asking approval
+  or dispatching; any mismatch retires the stale cache and closes the session
+  without issuing the stale call. Hosted HTTP servers, provider-managed
+  servers, explicit reconnect/sign-in flows, Strict confinement, Plan
+  approvals, server Projects, and unselected servers stay unchanged, and
+  lifecycle loss of trust, authentication invalidation, reconnect, or
+  unexpected transport close immediately evict affected cached listings. Below Full access the first
   call to any tool of a server waits for an approval, shown in the open
   thread; that one answer covers all of that server's tools, bound to the
   server's signing key, and a Plan turn is still asked for every call
@@ -1053,7 +1081,7 @@ An entry that needs an app the person registers also carries numbered
 `setupSteps`, shown beside Client setup before sign-in: the vendor's part,
 worded only from what the entry and its linked guide already say, then
 Octant's part (the callback address, the client ID, an optional client secret
-linked from a secret store, Save, Sign in). The steps never name a vendor
+linked from a password manager, Save, Sign in). The steps never name a vendor
 screen the catalog cannot vouch for; the guide link stays the authority for
 those.
 

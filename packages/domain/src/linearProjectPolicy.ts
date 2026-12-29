@@ -1,9 +1,11 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { IntegrationAuthenticationSnapshot } from "@octant/contracts/integration";
 import { linearIssueBrowseAvailable } from "@octant/contracts/linear-issues";
 import type { ProjectLinearTarget } from "@octant/contracts/projects";
 
 export interface LinearAgentReadInput {
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadLifecycle: string;
   /** Server-computed comparison of the executing turn against the stored thread. */
   readonly threadAuthority: "current" | "stale";
@@ -36,11 +38,11 @@ export type LinearAgentReadDecision =
 
 /**
  * Authorize one project-pinned `octant_linear` agent read. The Linear team and
- * optional Linear project always come from the current Code Project's binding;
+ * optional Linear project always come from the current checkout Project's binding;
  * agents can never widen scope, switch teams, or act on stale capability facts.
  */
 export function decideLinearAgentRead(input: LinearAgentReadInput): LinearAgentReadDecision {
-  if (input.mode !== "code") return { decision: "deny", code: "mode" };
+  if (input.mode !== THREAD_ROUTE.checkout) return { decision: "deny", code: "mode" };
   if (input.threadLifecycle !== "active") return { decision: "deny", code: "thread-inactive" };
   if (input.threadAuthority !== "current") return { decision: "deny", code: "thread-stale" };
   if (input.providerToolPolicy !== "allowed") {

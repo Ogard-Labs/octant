@@ -6,8 +6,9 @@ import type {
   UtcTimestamp,
   AutomationCommand,
 } from "@octant/contracts";
-import type { WorkFilesystemPort } from "../work/workFilesystemPort";
-import type { WorkFileWatchPort, WorkFileWatchSubscription } from "../work/workFileWatchPort";
+import { routineFileSourceAwaitsReview } from "@octant/domain/routine-file-source-presentation";
+import type { WorkFilesystemPort } from "../folder/workFilesystemPort";
+import type { WorkFileWatchPort, WorkFileWatchSubscription } from "../folder/workFileWatchPort";
 import type { AutomationProjection } from "./automationProjection";
 import type { AutomationSchedulerService } from "./automationSchedulerService";
 import {
@@ -16,7 +17,11 @@ import {
   prepareAutomationFileSource,
   scanAutomationFileSource,
 } from "./automationFileSourceScan";
-import { reconcileAutomationFileObservation } from "./automationFileSourceState";
+import {
+  automationFileSourceAfterLook,
+  automationFileSourceSetupReview,
+  reconcileAutomationFileObservation,
+} from "./automationFileSourceState";
 import type { AutomationFileSourceRearmPreparation } from "./automationFileSourceAuthority";
 
 export interface AutomationFileSourceAuthority {
@@ -64,6 +69,11 @@ export class AutomationFileSources {
   readonly #options: AutomationFileSourcesOptions;
   readonly #sources = new Map<AutomationId, SourceObservation>();
   readonly #reviews = new Set<AutomationId>();
+  /**
+   * The arming each review was granted, until the automation is looked at again.
+   * The review read the whole folder, so nothing before it was missed.
+   */
+  readonly #reviewed = new Map<AutomationId, number>();
   #scanning = 0;
   #closed = false;
   #nextSource = 0;
@@ -82,7 +92,7 @@ export class AutomationFileSources {
     const { principal } = command;
     if (principal.kind === "remote-device" && principal.admittedBy !== "host-person")
       throw new AutomationFileSourceReviewError(
-        "File re-arm requires a window on this host or a device its person paired.",
+        "Only you can turn this automation on again, from a window on this computer or a device you paired at Full access.",
       );
     const definition = this.#options.projection.getDefinition(command.automationId);
     const checkpoint = this.#options.projection.getFileSource(command.automationId);
@@ -104,8 +114,7 @@ export class AutomationFileSources {
       this.#reviews.has(command.automationId) ||
       this.#scanning >= 2 ||
       !checkpoint.baselineReady ||
-      (checkpoint.phase !== "held" &&
-        !(checkpoint.phase === "needs-rearm" && checkpoint.reason === "automatic-start-limit"))
+      !routineFileSourceAwaitsReview(checkpoint)
     )
       throw new AutomationFileSourceReviewError(
         "The input is still settling or the review changed. Refresh and try again.",
@@ -147,7 +156,7 @@ export class AutomationFileSources {
       });
       if (!current() || root.sourceIdentity !== command.sourceIdentity)
         throw new AutomationFileSourceReviewError(
-          "The input folder changed. Edit the automation before re-arming it.",
+          "The input folder changed. Edit and save this automation, then turn it on again.",
         );
       const before = await this.#options.activity({
         definition,
@@ -156,7 +165,7 @@ export class AutomationFileSources {
       });
       if (!current() || before !== "quiet")
         throw new AutomationFileSourceReviewError(
-          "Known Project activity or uncertain cleanup still holds this input. Finish it before re-arming.",
+          "Work in this Project may still be changing these files. Let it finish, then turn the automation on again.",
         );
       const observation = await scanAutomationFileSource({
         filesystem: this.#options.filesystem,
@@ -176,12 +185,12 @@ export class AutomationFileSources {
       });
       if (!current() || after !== "quiet")
         throw new AutomationFileSourceReviewError(
-          "Known Project activity or uncertain cleanup still holds this input. Finish it before re-arming.",
+          "Work in this Project may still be changing these files. Let it finish, then turn the automation on again.",
         );
       const files = checkpoint.held?.files ?? [];
       if (command.disposition === "run-once" && files.length === 0)
         throw new AutomationFileSourceReviewError(
-          "No changed surviving input remains. Choose Skip these changes and re-arm.",
+          "No changed files remain. Choose Skip these changes and turn on.",
         );
       const review = {
         expectedDefinitionVersion: command.expectedVersion,
@@ -225,8 +234,9 @@ export class AutomationFileSources {
         current() && automationFileSourceCurrent(this.#options.filesystem, root) && current();
       if (!retained())
         throw new AutomationFileSourceReviewError(
-          "The input folder changed. Edit it before re-arming.",
+          "The input folder changed. Edit and save this automation, then turn it on again.",
         );
+      this.#reviewed.set(command.automationId, next.armGeneration);
       return {
         kind: "rearm",
         automationId: command.automationId,
@@ -301,6 +311,10 @@ export class AutomationFileSources {
           coverageGap: checkpoint.baselineReady,
         };
         this.#sources.set(definition.id, source);
+      }
+      if (this.#reviewed.get(definition.id) === checkpoint.armGeneration) {
+        this.#reviewed.delete(definition.id);
+        source.coverageGap = false;
       }
       if (source.scanning || this.#scanning >= 2) continue;
       source.scanning = true;
@@ -390,6 +404,7 @@ export class AutomationFileSources {
             const wasWatching = source.watch !== undefined;
             const firstGap = !source.coverageGap;
             source.coverageGap = true;
+            this.#reviewed.delete(definition.id);
             if (wasWatching) {
               source.hints += 1;
               source.candidateDigest = undefined;
@@ -482,12 +497,7 @@ export class AutomationFileSources {
     source.quietSince = undefined;
     // Availability does not discharge a previously required person decision.
     // Keep the existing durable review reason beside the unavailable phase.
-    const reviewReason =
-      previous.reason === "definition-changed" ||
-      previous.reason === "source-changed" ||
-      previous.reason === "authority-changed"
-        ? previous.reason
-        : undefined;
+    const reviewReason = automationFileSourceSetupReview(previous);
     const retainedReason =
       previous.reason === "activity-history-limit"
         ? previous.reason
@@ -496,24 +506,22 @@ export class AutomationFileSources {
           : reason;
     const phase =
       reason === "source-changed" || reason === "authority-changed" ? "needs-rearm" : "unavailable";
-    if (previous.reason === retainedReason && previous.phase === phase && previous.coverageGap)
+    const next = automationFileSourceAfterLook(previous, {
+      ...previous,
+      observationRevision: previous.observationRevision + 1,
+      phase,
+      reason: retainedReason,
+      coverageGap: true,
+      observedAt: this.#options.now(),
+    });
+    if (previous.reason === retainedReason && previous.phase === next.phase && previous.coverageGap)
       return;
     this.#options.scheduler.commitFileObservation({
       automationId: definition.id,
       expectedVersion: definition.version,
       previousObservationRevision: previous.observationRevision,
       current,
-      decision: {
-        kind: "checkpoint",
-        checkpoint: {
-          ...previous,
-          observationRevision: previous.observationRevision + 1,
-          phase,
-          reason: retainedReason,
-          coverageGap: true,
-          observedAt: this.#options.now(),
-        },
-      },
+      decision: { kind: "checkpoint", checkpoint: next },
     });
   }
 }

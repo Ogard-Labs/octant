@@ -30,10 +30,10 @@ person confirms it.
 - **Host PATH presets and custom adapters.** Extension packages for debug
   adapters (`octant-debug-adapter.json`) are retired; historical journal
   records remain decodable and resolve as `host-prohibited`. Instead,
-  `apps/server/src/code/codeToolchainRegistry.ts` detects built-in host PATH
+  `apps/server/src/checkout/codeToolchainRegistry.ts` detects built-in host PATH
   presets (`debugpy-adapter`, `js-debug-adapter`/`vscode-js-debug`, `dlv dap`,
   `lldb-dap`/`lldb-vscode`/`codelldb`) without auto-installing anything, and
-  loads host-owner custom debug adapters from `CodeSettings.codeToolchains`,
+  loads host-owner custom debug adapters from `CheckoutSettings.codeToolchains`,
   configured in **Settings › Editor & terminal** from a local window only
   (paired devices, hub-introduced devices, and agent sessions receive 403).
 - **Declaration.** Each preset or custom adapter carries an
@@ -59,18 +59,22 @@ person confirms it.
     program's child processes, and how it announces one
     ([Child processes](#child-processes)).
 - **Verified at every start.** Every resolved binary is canonicalized with
-  `realpath` and hashed with SHA-256. The digest and `CodeSettings.version`
+  `realpath` and hashed with SHA-256. The digest and `CheckoutSettings.version`
   form the `packageState` a debug-configuration confirmation covers, so any
   binary change or toolchain setting edit invalidates prior confirmations and
   forces re-confirmation. Right before launch, `executable()` re-hashes the
   file and aborts launch if the digest changed on disk. Disabling or changing
-  an adapter in `CodeSettings` immediately sweeps and stops active sessions.
+  an adapter in `CheckoutSettings` immediately sweeps and stops active sessions.
 
 **Supersedes Decision DB1 (no extension-package wrapper required):** Built-in
 presets are still never bundled or auto-installed by Octant; they detect
 standard adapters already installed on host `PATH`, and users may configure
 custom absolute binary paths directly in **Settings › Editor & terminal**
-without authoring an extension package.
+without authoring an extension package. The known adapters that were not found
+on the host's `PATH` are named together in one **Not found** row there, with
+**Check again**, which looks there once more and starts nothing. One installed
+outside that `PATH` is not found, so the row points to the custom entry, which
+takes its full path.
 
 ## Debug configurations
 
@@ -135,7 +139,7 @@ format nobody has).
   the adapter, the program, its
   arguments, its working folder, each environment entry, and, for an imported
   one, the ignored fields. Confirming appends
-  `code.debug-configuration-approved@1` on the Project's
+  `checkout.debug-configuration-approved@1` on the Project's
   `code-debug-configuration` aggregate, in the `shell-commands` approval class,
   scoped to one checkout or to the Project. It covers one configuration digest
   and one adapter package state (extension, component, package digest,
@@ -204,7 +208,7 @@ trains people to click through).
   active, the thread moves to Plan, its posture changes the session's network
   level, the checkout becomes unavailable, no approval covers the
   configuration and package state any more, the Project is erased, or the host
-  shuts down. Committed `code-thread`, `code-checkout`, extension, and approval
+  shuts down. Committed `thread.checkout`, `code-checkout`, extension, and approval
   events run that check at once.
 - **No restart on its own.** A crashed adapter is not restarted. Restarting
   would run the program again, which only the person may cause.
@@ -427,8 +431,8 @@ process is built
 - **Journaled:** the configuration approval (its configuration, because it is
   the record of what the person allowed to run, so the confirmation card says
   the arguments and environment values are kept in this Project's record), and
-  session lifecycle as `code.debug-session-started@1` and
-  `code.debug-session-ended@1` on a `code-debug-session` aggregate, naming the
+  session lifecycle as `checkout.debug-session-started@1` and
+  `checkout.debug-session-ended@1` on a `code-debug-session` aggregate, naming the
   Project, thread, configuration digest, and end reason. A start or a Stop
   the thread's agent caused through its tool names that agent as its actor,
   not the person. A thread purge removes
@@ -551,7 +555,7 @@ the addendum left a choice open.
   refused as `unsupported-platform` on macOS. The declaration has no other
   field that says so; an adapter that needs the task port without declaring
   it is refused by Seatbelt itself, which grants no task-port rights.
-- **Confirming.** `code.debug-configuration-approved@1` holds the approval id,
+- **Confirming.** `checkout.debug-configuration-approved@1` holds the approval id,
   Project, `shell-commands` class, digest, the configuration, the adapter's
   package state, and the scope. Every check a start makes runs first with the
   confirmation taken as given, so Plan refuses and nothing is recorded for a
@@ -602,7 +606,7 @@ the addendum left a choice open.
   the panel offers **Restart** beside the confirmed configuration of the same
   name: an ordinary Start, checked against the confirmation and the thread as
   they stand then, so nothing the ended session held carries over. Every request re-checks
-  these before it runs, and committed `code-thread`, `code-checkout`,
+  these before it runs, and committed `thread.checkout`, `code-checkout`,
   extension, and confirmation events run the check once the call that
   committed them has finished, because a window leaving its own session grant
   of Full access commits the thread's event before it drops the grant. A
@@ -791,7 +795,7 @@ under the rules below.
   every matching listener belongs to a single eligible process owned by the
   current user, and never when it is a port Octant itself listens on.
 - **Everything else is a session's.** One session per thread and four per
-  host, the journaled start (`code.debug-session-started@1` naming
+  host, the journaled start (`checkout.debug-session-started@1` naming
   `attach: { pid, program, port? }` with the person or agent as actor) and
   end, the bounds, redaction, the outside-content mark, the local-window
   `/api/code/debug/attach` route, the Run and debug panel's Attach control and
@@ -826,8 +830,8 @@ the addendum left a choice open.
 - **What it draws.** The panel is a tool that is read
   ([DESIGN.md](../../DESIGN.md)). With nothing running its parts are the
   configurations, each with **Start**, the running processes a person can
-  attach to, what a launch file proposes, and the breakpoints. A session's head
-  is the configuration's name over what the program does now, "Paused at
+  attach to (only while an adapter that is switched on can attach, 2026-12-29),
+  what a launch file proposes, and the breakpoints. A session's head is the configuration's name over what the program does now, "Paused at
   total.ts, line 14" in the warning ink while it waits on the person. The
   controls stand in one bar under it, continue, pause and the three steps
   first and **Stop** apart at the end in the danger ink, each with its name in
@@ -999,7 +1003,7 @@ The rule:
   is not answered further: an adapter whose child waits for its debugger
   (debugpy's does) leaves that child waiting until the session ends. Every end of the parent ends its
   children first; a child's end never ends the parent. The parent's
-  `code.debug-session-ended@1` record adds how many children were attached,
+  `checkout.debug-session-ended@1` record adds how many children were attached,
   as a count only.
 - **Authority and data.** As the parent: a local window or a device the host's own person paired (DB7), and no agent (DB8 is not built yet), and nothing from a child
   journaled or exported. The panel
@@ -1081,7 +1085,7 @@ Automated suites verify the seam and start policy
 `extensions.test.ts`, `codeDebug.test.ts`, `extensionLifecycleService.test.ts`),
 the confined DAP session host and child-process relay under Bubblewrap and
 macOS Seatbelt CI (`codeDebugServiceProcess.test.ts`,
-`debugAdapterConnection.test.ts`, `codeRoutes.test.ts`,
+`debugAdapterConnection.test.ts`, `checkoutThreadRoutes.test.ts`,
 `diagnosticsExportService.test.ts`), and the Run and debug panel and editor
 gutter breakpoints (`RunDebugPanel.test.tsx`, `MonacoEditorPane.test.tsx`,
 `codeDebugClient.test.ts`). Real `debugpy` 1.8.22 verified breakpoints, stack,

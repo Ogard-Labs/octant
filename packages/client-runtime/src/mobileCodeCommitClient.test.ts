@@ -1,4 +1,4 @@
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { loadMobileBranchChoices, switchMobileCodeBranch } from "./mobileCodeBranchesClient";
 import {
@@ -12,7 +12,11 @@ import {
   planMobileCommit,
   type MobileCommitChanges,
 } from "./mobileCodeCommitClient";
-import { createMobilePullRequest, pushMobileCodeBranch } from "./mobileCodeOperationsClient";
+import {
+  createMobilePullRequest,
+  pushMobileCodeBranch,
+  readMobilePushTarget,
+} from "./mobileCodeOperationsClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 const threadId = "84000000-0000-4000-8000-000000000001";
@@ -20,7 +24,7 @@ const checkoutId = "85000000-0000-4000-8000-000000000001";
 const projectId = "86000000-0000-4000-8000-000000000001";
 const oid = "a".repeat(40);
 
-function thread(executionPolicy = "full-access"): CodeThread {
+function thread(executionPolicy = "full-access"): ThreadWithCheckout {
   return {
     id: threadId,
     checkoutId,
@@ -514,6 +518,130 @@ describe("pushing from the phone", () => {
       }),
     ).toEqual({ status: "refused", reason: "branch-moved" });
     expect(checkout.kinds()).toEqual([]);
+  });
+
+  it("binds a push and a pull request to the revision and destination on screen", async () => {
+    const checkout = new Checkout([]);
+    const input = { transport: checkout.transport, thread: thread() };
+    const shown = await readMobilePushTarget(input.transport, input.thread);
+    if (shown.status !== "ready") throw new Error("Missing target");
+    expect(shown.value).toMatchObject({
+      branch: checkout.branch,
+      headOid: oid,
+      repository: "github.com/example/app",
+    });
+    for (const change of [
+      { headOid: "b".repeat(40) },
+      { remote: "fork" },
+      { repository: "github.com/other/app" },
+      { branch: "other" },
+    ]) {
+      const shownTarget = { ...shown.value, ...change };
+      expect(await pushMobileCodeBranch({ ...input, shownTarget })).toMatchObject({
+        status: "refused",
+        reason: "changed",
+      });
+      for (const pushBeforeOpen of [false, true]) {
+        expect(
+          await createMobilePullRequest({
+            ...input,
+            shownTarget,
+            pushBeforeOpen,
+            title: "Draft",
+            body: "",
+          }),
+        ).toMatchObject({ status: "refused", targetChanged: true, pushed: false });
+      }
+    }
+    expect(checkout.kinds()).toEqual([]);
+  });
+
+  it("does not open a pull request on a replacement branch after pushing or waiting for approval", async () => {
+    for (const pushBeforeOpen of [false, true]) {
+      const checkout = new Checkout([]);
+      const input = { transport: checkout.transport, thread: thread("approval-gated") };
+      const shown = await readMobilePushTarget(input.transport, input.thread);
+      if (shown.status !== "ready") throw new Error("Missing target");
+      if (pushBeforeOpen)
+        checkout.after.set("push-git", () => {
+          checkout.branch = "feature/second";
+        });
+      const outcome = await createMobilePullRequest({
+        ...input,
+        shownTarget: shown.value,
+        pushBeforeOpen,
+        title: "Draft",
+        body: "",
+        confirmOperation: async (command) => {
+          if (!pushBeforeOpen && command.kind === "create-pull-request")
+            checkout.branch = "feature/second";
+          return "88000000-0000-4000-8000-000000000001";
+        },
+      });
+      expect(outcome).toMatchObject({
+        status: "refused",
+        targetChanged: true,
+        pushed: pushBeforeOpen,
+      });
+      expect(checkout.kinds()).toEqual(pushBeforeOpen ? ["push-git"] : []);
+    }
+  });
+
+  it.each(["cancel", "read", "create"])(
+    "keeps the confirmed push when the next step fails at %s",
+    async (step) => {
+      const checkout = new Checkout([]);
+      const input = { transport: checkout.transport, thread: thread("approval-gated") };
+      const shown = await readMobilePushTarget(input.transport, input.thread);
+      if (shown.status !== "ready") throw new Error("Missing target");
+      if (step === "read")
+        checkout.after.set("push-git", () => {
+          checkout.answers.set("observe-git", new Response("", { status: 502 }));
+        });
+      if (step === "create")
+        checkout.answers.set("create-pull-request", new Response("", { status: 502 }));
+      const outcome = await createMobilePullRequest({
+        ...input,
+        shownTarget: shown.value,
+        pushBeforeOpen: true,
+        title: "Keep the draft",
+        body: "",
+        confirmOperation: async (command) =>
+          command.kind === "create-pull-request" && step === "cancel"
+            ? undefined
+            : "88000000-0000-4000-8000-000000000001",
+      });
+      expect(outcome).toEqual({
+        status: "refused",
+        pushed: true,
+        message:
+          step === "cancel"
+            ? "Pull request creation was cancelled."
+            : step === "read"
+              ? "Operation failed over the remote session."
+              : "The host did not confirm pull request creation.",
+      });
+      expect(checkout.kinds()).toEqual(
+        step === "create" ? ["push-git", "create-pull-request"] : ["push-git"],
+      );
+    },
+  );
+
+  it("allows an explicit remote-only delivery branch without silently choosing the local checkout", async () => {
+    const checkout = new Checkout([]);
+    checkout.branch = "feature/second";
+    expect(
+      await createMobilePullRequest({
+        transport: checkout.transport,
+        thread: thread(),
+        shownTarget: "delivery",
+        title: "Draft",
+        body: "",
+        pushBeforeOpen: false,
+      }),
+    ).toMatchObject({ status: "created" });
+    expect(checkout.kinds()).toEqual(["create-pull-request"]);
+    expect(checkout.last("create-pull-request")?.headBranch).toBeUndefined();
   });
 
   it("carries the approval given on the phone, and does not push without it", async () => {

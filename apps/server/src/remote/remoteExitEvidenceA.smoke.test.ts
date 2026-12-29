@@ -132,11 +132,11 @@ interface EvidenceDriverHandle {
   connect(): Promise<RedactedDriverState>;
   resume(): Promise<RedactedDriverState>;
   state(): Promise<RedactedDriverState>;
-  runChatSurface(): Promise<DriverOperationResult>;
-  runChatMutation(): Promise<DriverOperationResult>;
-  runWorkSurface(): Promise<DriverOperationResult>;
+  runFolderlessThreadSurface(): Promise<DriverOperationResult>;
+  runFolderlessMutation(): Promise<DriverOperationResult>;
+  runFolderSurface(): Promise<DriverOperationResult>;
   runWorkMutation(): Promise<DriverOperationResult>;
-  runCodeSurface(): Promise<DriverOperationResult>;
+  runCheckoutSurface(): Promise<DriverOperationResult>;
   runCodeMutation(): Promise<DriverOperationResult>;
   runProviderSurface(): Promise<DriverOperationResult>;
   runSettingsSurface(): Promise<DriverOperationResult>;
@@ -549,7 +549,7 @@ function createEvidenceFixture(options: {
   }): void => {
     const head = options.connection
       .prepare(
-        "SELECT aggregate_version AS v FROM aggregate_heads WHERE aggregate_type = 'remote-host' AND aggregate_id = ?",
+        "SELECT aggregate_version AS v FROM aggregate_heads WHERE stream = 'remote-host' AND aggregate_id = ?",
       )
       .get(options.hostId) as { v: number } | undefined;
     const occurredAt = nowIso();
@@ -1047,9 +1047,11 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
 
       // ── E4-E6: mode-valid surfaces ────────────────────────────────────
       await recordRow("E4", "chat: mode-valid surface read + one strict mutation", async () => {
-        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runChatSurface());
+        const surface = await pageA.evaluate(() =>
+          globalThis.__evidenceA.runFolderlessThreadSurface(),
+        );
         expect(surface.ok).toBe(true);
-        const mutation = await pageA.evaluate(() => globalThis.__evidenceA.runChatMutation());
+        const mutation = await pageA.evaluate(() => globalThis.__evidenceA.runFolderlessMutation());
         expect(mutation.ok).toBe(true);
         const receipts = connection
           .prepare(
@@ -1060,7 +1062,7 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
       });
 
       await recordRow("E5", "work: mode-valid surface read + one strict mutation", async () => {
-        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runWorkSurface());
+        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runFolderSurface());
         expect(surface.ok).toBe(true);
         const mutation = await pageA.evaluate(() => globalThis.__evidenceA.runWorkMutation());
         expect(mutation.ok).toBe(true);
@@ -1073,7 +1075,7 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
       });
 
       await recordRow("E6", "code: mode-valid surface read + one strict mutation", async () => {
-        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runCodeSurface());
+        const surface = await pageA.evaluate(() => globalThis.__evidenceA.runCheckoutSurface());
         expect(surface.ok).toBe(true);
         const mutation = await pageA.evaluate(() => globalThis.__evidenceA.runCodeMutation());
         expect(mutation.ok).toBe(true);
@@ -1095,7 +1097,9 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
           // either way mutations must fail closed immediately.
           const state = await pageA.evaluate(() => globalThis.__evidenceA.disconnect());
           expect(state.kind).toBe("idle");
-          const mutation = await pageA.evaluate(() => globalThis.__evidenceA.runChatMutation());
+          const mutation = await pageA.evaluate(() =>
+            globalThis.__evidenceA.runFolderlessMutation(),
+          );
           expect(mutation).toEqual({ ok: false, category: "offline" });
           const provider = await pageA.evaluate(() => globalThis.__evidenceA.runProviderSurface());
           expect(provider).toEqual({ ok: false, category: "offline" });
@@ -1118,7 +1122,9 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
           // connection object.
           const state = await pageA.evaluate(() => globalThis.__evidenceA.connect());
           expect(state.kind).toBe("ready");
-          const snapshot = await pageA.evaluate(() => globalThis.__evidenceA.runChatSurface());
+          const snapshot = await pageA.evaluate(() =>
+            globalThis.__evidenceA.runFolderlessThreadSurface(),
+          );
           expect(snapshot.ok).toBe(true);
 
           const receiptCountAfter = (
@@ -1207,7 +1213,7 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
 
           const reconnected = await pageA.evaluate(() => globalThis.__evidenceA.reconnect());
           expect(reconnected.kind).toBe("ready");
-          const surface = await pageA.evaluate(() => globalThis.__evidenceA.runCodeSurface());
+          const surface = await pageA.evaluate(() => globalThis.__evidenceA.runCheckoutSurface());
           expect(surface.ok).toBe(true);
 
           const revokedSessions = connection
@@ -1413,7 +1419,9 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
 
           const state = await pageA.evaluate(() => globalThis.__evidenceA.reconnect());
           expect(state.kind).toBe("ready");
-          const surface = await pageA.evaluate(() => globalThis.__evidenceA.runChatSurface());
+          const surface = await pageA.evaluate(() =>
+            globalThis.__evidenceA.runFolderlessThreadSurface(),
+          );
           expect(surface.ok).toBe(true);
         },
       );
@@ -1540,7 +1548,7 @@ describe("Remote exit evidence A — disposable-host two-browser matrix", () => 
           // Authenticated reads succeed on the rehydrated session and identify
           // the same paired device.
           const surfaceAfterReload = await pageA.evaluate(() =>
-            globalThis.__evidenceA.runChatSurface(),
+            globalThis.__evidenceA.runFolderlessThreadSurface(),
           );
           expect(surfaceAfterReload).toEqual({ ok: true });
           const ownAfterReload = await pageA.evaluate(() => globalThis.__evidenceA.ownDevice());

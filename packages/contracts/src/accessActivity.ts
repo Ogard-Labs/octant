@@ -8,6 +8,7 @@
  * key, a prompt, or a path.
  */
 
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { PermissionMode } from "./providers";
@@ -107,7 +108,7 @@ export const ChangeNotice = Schema.Union([
     noticeId: GuidString,
     at: Schema.String,
     actor: ChangeNoticeActor,
-    surface: Schema.Literals(["code", "work"]),
+    surface: Schema.Literals([THREAD_ROUTE.checkout, THREAD_ROUTE.folder]),
     threadId: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(128)),
     threadTitle: Schema.optional(label),
     from: PermissionMode,

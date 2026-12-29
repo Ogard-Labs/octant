@@ -16,27 +16,14 @@ import type {
 import type { PendingRequestRowEntry } from "../pendingRequests/usePendingRequestRows";
 import { pendingRequestKey, waitingAskKey } from "../pendingRequests/pendingRequests";
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
-import { visibleModeOf, type VisibleMode } from "../shell/workKind";
 
 export { inboxThreadKey };
 
-/**
- * One thread that needs the person, ready to render: the raw signal plus the
- * Project name the sidebar already knows, so a row can say where the thread
- * lives without the view re-deriving it. `modeName` is set only when the
- * thread lives in the other mode: the Inbox lists every mode's threads, and a
- * row from elsewhere has to say where it is.
- */
+/** Each row names the Project, if known. The host identity stays with the signal for opening. */
 export interface InboxAttentionItem {
   readonly signal: AskingThreadSignal;
   readonly projectName?: string;
-  readonly modeName?: string;
 }
-
-const VISIBLE_MODE_NAMES: Readonly<Record<VisibleMode, string>> = {
-  work: "Work",
-  code: "Code",
-};
 
 /** An approval or question stops an agent cold, so it outranks a due follow-up. */
 const REASON_PRIORITY: Readonly<Record<AskingThreadSignal["reason"], number>> = {
@@ -59,7 +46,7 @@ export function inboxAttentionState(item: InboxAttentionItem): StatusPresentatio
 
 /** The meta line under a row: why it is here, then where the thread lives. */
 export function inboxAttentionMeta(item: InboxAttentionItem): string {
-  return [inboxAttentionState(item).label, item.projectName, item.modeName]
+  return [inboxAttentionState(item).label, item.projectName]
     .filter((part) => part !== undefined)
     .join(" · ");
 }
@@ -67,7 +54,6 @@ export function inboxAttentionMeta(item: InboxAttentionItem): string {
 export function buildInboxAttentionItems(
   signals: ReadonlyArray<ThreadAttentionSignal>,
   projectNames: ReadonlyMap<string, string>,
-  currentMode: VisibleMode,
 ): ReadonlyArray<InboxAttentionItem> {
   const seen = new Set<string>();
   const items: InboxAttentionItem[] = [];
@@ -80,11 +66,9 @@ export function buildInboxAttentionItems(
     seen.add(key);
     const projectName =
       signal.projectId === undefined ? undefined : projectNames.get(signal.projectId);
-    const threadMode = visibleModeOf(signal.source);
     items.push({
       signal,
       ...(projectName === undefined ? {} : { projectName }),
-      ...(threadMode === currentMode ? {} : { modeName: VISIBLE_MODE_NAMES[threadMode] }),
     });
   }
   return items.toSorted(

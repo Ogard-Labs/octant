@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,10 +16,10 @@ import {
   type ProviderExecutionPolicy,
   type RoutineProposal,
   type WindowId,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import { AgentProfile } from "@octant/contracts/agent-profile";
-import { workAccessOfPosture } from "@octant/domain";
+import { folderThreadAccessOfPosture } from "@octant/domain";
 import { EventActor } from "@octant/contracts/events";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
@@ -93,7 +94,7 @@ const profile = Schema.decodeUnknownSync(AgentProfile)({
   updatedAt: NOW,
 });
 
-function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
+function harness(options: { readonly mode?: ThreadRoute } = {}) {
   const mode = options.mode ?? "work";
   const directory = mkdtempSync(join(tmpdir(), "octant-routine-proposal-"));
   directories.push(directory);
@@ -204,7 +205,7 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
       : { status: "not-created", message: "The routine was not created." };
   });
   /** The level each thread runs at, as the host reads it; Ask first unless set. */
-  const threadLevels = new Map<string, WorkAccess | "unreadable">();
+  const threadLevels = new Map<string, FolderThreadAccess | "unreadable">();
   const handler = createAutomationRouteHandler({
     readThreadLevel: ({ threadId }) => {
       const level = threadLevels.get(threadId) ?? "ask-first";
@@ -286,7 +287,7 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
       readonly readOutsideContent?: boolean;
       readonly inThreadWaitsForCard?: boolean;
       /** The turn's level in full, where the posture cannot tell Auto from Ask first. */
-      readonly level?: WorkAccess;
+      readonly level?: FolderThreadAccess;
     } = {
       strict: false,
       readOutsideContent: false,
@@ -349,7 +350,7 @@ function harness(options: { readonly mode?: "chat" | "work" | "code" } = {}) {
         management,
         // Every thread here runs at the calling turn's level.
         readThreadLevel: () =>
-          turn.posture === undefined ? undefined : workAccessOfPosture(turn.posture),
+          turn.posture === undefined ? undefined : folderThreadAccessOfPosture(turn.posture),
       },
       recordExternalContentIngestion: ingestion.record,
       uuid,
@@ -436,7 +437,7 @@ async function propose(h: ReturnType<typeof harness>, input = weeklyInput) {
 }
 
 describe("routine proposals from a thread", () => {
-  it("waits for a named Project pull request and resumes only the calling Work thread, asking below Full access only under Strict", async () => {
+  it("waits for a named Project pull request and resumes only the calling folder thread, asking below Full access only under Strict", async () => {
     const h = harness();
     const scheduleMerge = vi.fn(async () => ({
       status: "scheduled" as const,
@@ -775,7 +776,7 @@ describe("routine proposals from a thread", () => {
     ).toEqual([]);
   });
 
-  it("lets a Code turn in Plan propose, and the routine the person confirms asks first", async () => {
+  it("lets a checkout turn in Plan propose, and the routine the person confirms asks first", async () => {
     // The tool and the confirm read no posture, so a thread in Plan proposes
     // and confirms exactly as any other; Plan reaches none of the routine.
     const h = harness({ mode: "code" });
@@ -1045,7 +1046,7 @@ describe("one-time follow-ups in the same thread", () => {
     });
   });
 
-  it("sets up a follow-up for a Chat thread that keeps Chat's authority", async () => {
+  it("sets up a follow-up for a text thread that keeps Chat's authority", async () => {
     const h = harness({ mode: "chat" });
     const created = await followUps(h.handler, {
       kind: "schedule-follow-up",
@@ -1326,7 +1327,7 @@ describe("routines a person runs in a thread", () => {
         quietWhenNothingToDo: true,
         missedRunPolicy: "skip",
         deliveryTarget: {
-          summary: "A new turn in the Work thread it was set up in, in Reports, for each run.",
+          summary: "Each run continues in the original thread in Reports.",
         },
       },
     });
@@ -2064,6 +2065,10 @@ describe("routines a thread's agent can see and ask about", () => {
     const outcome = await routinesCall(h.routines(), { operation: "help" });
     expect(outcome.isError).toBe(false);
     expect(JSON.stringify(outcome.result)).toMatch(/report-result/);
+    // Changing what starts a paused routine turns nothing on.
+    expect(JSON.stringify(outcome.result)).toMatch(
+      /its source starts over .* A paused routine stays paused until it is resumed\./,
+    );
     expect(await listed(h.handler)).toEqual([]);
   });
 
@@ -2663,7 +2668,7 @@ describe("routines an agent repeats in its own thread", () => {
     expect(firstRoutine(fresh)?.sessionPolicy).toBe("fresh-each-run");
   });
 
-  it("accepts and runs a recurring routine in a Chat thread", async () => {
+  it("accepts and runs a recurring routine in a text thread", async () => {
     const h = harness({ mode: "chat" });
     const response = await threadRoutines(h.handler, {
       ...manualRoutine,
@@ -2991,9 +2996,24 @@ describe("webhook routines an agent proposes", () => {
         trigger: "webhook",
         webhookEndpointId: "AAAAAAAAAAAAAAAAAAAAAA",
         webhookSecretHandle: "handle-1",
+        webhookConditions: [
+          "body.type is charge.succeeded,charge.failed",
+          "body.livemode is-not false",
+          "body.account starts-with acct_",
+          "body.data.object.refunded exists",
+          "body.note is not closed",
+        ],
       }),
     });
     expect(answer).toMatchObject({ result: { status: "created", secret: "set" } });
+    // In the form's words, with each value marked off so it cannot pass for a comparison.
+    expect(shown[0]?.split("\n").filter((line) => line.startsWith("Only when"))).toEqual([
+      'Only when: body.type is "charge.succeeded", "charge.failed"',
+      'Only when: body.livemode is not "false"',
+      'Only when: body.account starts with "acct_"',
+      "Only when: body.data.object.refunded is present",
+      'Only when: body.note is "not closed"',
+    ]);
     expect(shown[0]).toContain(
       "Replaces the signing secret of webhook endpoint AAAAAAAAAAAAAAAAAAAAAA, which 3 automations use.",
     );

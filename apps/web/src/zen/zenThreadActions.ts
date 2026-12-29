@@ -1,29 +1,31 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeTerminalId,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type CodeTerminalId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { WindowWorkspace } from "@octant/contracts";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 
 export interface ZenTerminalPinTarget {
-  readonly checkoutId: CodeThread["checkoutId"];
+  readonly checkoutId: ThreadWithCheckout["checkoutId"];
   readonly terminalId: CodeTerminalId;
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly title: string;
 }
 
 /**
- * Resolve the default terminal a Code thread owns. Zen can pin that existing
+ * Resolve the default terminal a checkout thread owns. Zen can pin that existing
  * process, but it must not start or restart one from the focus-zone surface.
  */
 export function resolveZenTerminalPinTarget(
   sourceContext: ZenSourceContext,
-  threads: ReadonlyArray<CodeThread>,
+  threads: ReadonlyArray<ThreadWithCheckout>,
 ): ZenTerminalPinTarget | undefined {
-  if (sourceContext.threadKind !== "code") return undefined;
+  if (sourceContext.threadKind !== THREAD_ROUTE.checkout) return undefined;
   const thread = threads.find(
     (candidate) => String(candidate.id) === String(sourceContext.threadId),
   );
@@ -42,15 +44,17 @@ export function resolveZenTerminalPinTarget(
 /**
  * The Project whose terminal Zen's "This Project" opens: the window's Project
  * in the mode it is showing first, then its Project in the other mode. A local
- * Work Project's terminal is offered whatever its Developer tools switch says:
+ * folder Project's terminal is offered whatever its Developer tools switch says:
  * a terminal is the person's own surface, not authority the switch grants.
  */
 export function resolveZenProjectTerminalTarget(
   workspace: Pick<WindowWorkspace, "activeMode" | "contextByMode">,
   projects: ReadonlyArray<ProjectSummary>,
 ): { readonly projectId: ProjectId; readonly name: string } | undefined {
-  const modes: ReadonlyArray<"work" | "code"> =
-    workspace.activeMode === "work" ? ["work", "code"] : ["code", "work"];
+  const modes: ReadonlyArray<FolderBoundRoute> =
+    workspace.activeMode === THREAD_ROUTE.folder
+      ? [THREAD_ROUTE.folder, THREAD_ROUTE.checkout]
+      : [THREAD_ROUTE.checkout, THREAD_ROUTE.folder];
   for (const mode of modes) {
     const projectId = workspace.contextByMode[mode].projectId ?? undefined;
     if (projectId === undefined) continue;

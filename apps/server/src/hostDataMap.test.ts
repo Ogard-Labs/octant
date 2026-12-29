@@ -59,6 +59,13 @@ describe("composeHostDataMap", () => {
       path: `${dataDirectory}/octant.sqlite3`,
     });
     expect(decoded.host.projections).toEqual(decoded.host.journal);
+    // Kept for artifacts that Octant Connect holds, and erased with their thread.
+    expect(decoded.host.artifacts.slice(1).map(({ location }) => location)).toEqual(
+      ["artifact-enclosures", "remote/connect-library"].map((relative) => ({
+        kind: "known",
+        path: `${dataDirectory}/${relative}`,
+      })),
+    );
     expect(decoded.host.caches).toContainEqual({
       name: "Local provider usage history",
       location: { kind: "known", path: `${dataDirectory}/local-usage-cache.sqlite3` },
@@ -84,7 +91,7 @@ describe("composeHostDataMap", () => {
     // The host roots its chat stores at <dataDirectory>/chat, so a map that
     // names <dataDirectory>/scratch points at a directory nothing writes.
     expect(decoded.host.caches).toContainEqual({
-      name: "Chat scratch",
+      name: "Scratch space for text conversations",
       location: { kind: "known", path: `${dataDirectory}/chat/scratch` },
     });
     expect(decoded.host.caches).toContainEqual({
@@ -98,7 +105,7 @@ describe("composeHostDataMap", () => {
     // Every directory the confirmed purge sweep reaches outside the journal
     // must be visible in the map, so the map cannot under-state erasure.
     expect(decoded.host.caches).toContainEqual({
-      name: "Chat attachments",
+      name: "Attachments in text conversations",
       location: { kind: "known", path: `${dataDirectory}/chat/threads` },
     });
     for (const relative of [
@@ -170,7 +177,8 @@ describe("composeHostDataMap", () => {
       kind: "known",
       category: "speech-model-downloads",
       leavesMachine: true,
-      purpose: expect.stringContaining("No audio"),
+      purpose:
+        "When you press Download model in Settings › Voice, images & video, macOS fetches Apple's speech model for your language from Apple. No audio and no text is sent.",
     });
   });
 

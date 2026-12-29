@@ -46,6 +46,7 @@ vi.mock("react-native", () => ({
   useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 }));
 vi.mock("../ui/Icon", () => ({ Icon: () => null }));
+vi.mock("../ui/OctantMark", () => ({ OctantMark: () => null }));
 vi.mock("../../design-system", async () => ({
   useTheme: () => ({ colors: {} }),
   GlassSurface: (props: ElementProps) => createElement("div", null, props.children),
@@ -284,6 +285,8 @@ describe("public offline entry", () => {
   it("never mounts a live session while browsing or leaving the demo", async () => {
     const readHosts = vi.fn(async () => ({ kind: "ok" as const, hosts: [] }));
     const { container, mounted } = await mount(readHosts);
+    expect(container.textContent).toContain("Connect your workspace");
+    expect(container.textContent).toContain("Connect one computer");
     expect(container.textContent).toContain("Explore offline demo");
     expect(mounted).not.toHaveBeenCalled();
     await click("mobile-entry-demo");

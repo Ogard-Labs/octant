@@ -92,6 +92,137 @@ const only = (store: OutboxStore) => store.read().outbox.messages[0];
 afterEach(() => vi.useRealTimers());
 
 describe("files that wait with their message", () => {
+  it("retains the sealed file for Undo and releases it only after the deletion expires", async () => {
+    const at = world();
+    const { store, close } = at.open();
+    await settle();
+    await store.keepWithFiles(message("1"), [file("a")]);
+    const entry = only(store);
+    if (!entry) throw new Error("Expected the queued message");
+    vi.useFakeTimers();
+    store.discard(entry);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(at.shelf.names()).toEqual(["a.sealed"]);
+    store.undoDiscard(entry.id);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(only(store)).toEqual(entry);
+    expect(at.shelf.names()).toEqual(["a.sealed"]);
+    store.discard(entry);
+    await vi.advanceTimersByTimeAsync(6100);
+    expect(only(store)).toBeUndefined();
+    expect(at.shelf.names()).toEqual([]);
+    expect(at.log).toEqual([]);
+    close();
+  });
+
+  it("replaces only the refused file, keeps the message and order across restart, and waits for Send again", async () => {
+    const at = world();
+    const { store, close } = at.open();
+    await settle();
+    await store.keepWithFiles(message("1"), [file("bad"), file("good")]);
+    store.keep(message("2", { threadId: "thread-1" }));
+    at.computer.upload = [{ status: "refused", message: "Unreadable." }];
+    store.setTargets([target], () => undefined);
+    await settle();
+    const current = only(store);
+    const bad = current?.files?.[0];
+    if (!current || !bad) throw new Error("Missing blocked message");
+    const replacement = {
+      displayName: "new.txt",
+      mediaType: "text/plain",
+      copy: { bytes: Uint8Array.of(3) },
+    };
+    expect(await store.repairFile(current, bad, replacement, () => true)).toBeUndefined();
+    expect(await store.repairFile(current, bad, undefined, () => true)).toBe(
+      WAITING_FILES_COPY.noLongerHeld,
+    );
+    expect(at.shelf.names()).not.toContain("bad.sealed");
+    const fresh = only(store)?.files?.[0]?.id;
+    expect(fresh).toBeTruthy();
+    expect(fresh).not.toBe("bad");
+    close();
+    const second = at.open();
+    await settle();
+    second.store.setTargets([target], () => undefined);
+    await settle();
+    expect(at.log).toEqual(["upload bad 8"]);
+    expect(only(second.store)).toMatchObject({
+      id: "1",
+      threadId: "thread-1",
+      text: "Message 1",
+      pairing,
+      files: [{ id: fresh, displayName: "new.txt" }, { id: "good" }],
+      refused: WAITING_FILES_COPY.changed,
+    });
+    second.store.tryAgain("1", pairing);
+    await settle();
+    expect(at.log).toEqual([
+      "upload bad 8",
+      `upload ${fresh} 1`,
+      "upload good 8",
+      `send 1 code [${fresh},good]`,
+      "send 2 code []",
+    ]);
+    expect(at.shelf.names()).toEqual([]);
+    second.close();
+  });
+
+  it("retains a message after removing the last attachment, including a missing copy", async () => {
+    const at = world();
+    const { store } = at.open();
+    await settle();
+    await store.keepWithFiles(message("1"), [file("a")]);
+    at.shelf.remove("a.sealed");
+    store.setTargets([target], () => undefined);
+    await settle();
+    const current = only(store);
+    const missing = current?.files?.[0];
+    if (!current || !missing) throw new Error("Missing blocked message");
+    expect(await store.repairFile(current, missing, undefined, () => true)).toBeUndefined();
+    expect(only(store)?.files).toBeUndefined();
+    expect(at.log).toEqual([]);
+    store.tryAgain("1", pairing);
+    await settle();
+    expect(at.log).toEqual(["send 1 code []"]);
+  });
+
+  it("leaves the original intact on a failed choice, possible delivery or app lock while picking", async () => {
+    const at = world();
+    const { store, close } = at.open();
+    await settle();
+    await store.keepWithFiles(message("1", { refused: "blocked" }), [file("a")]);
+    await store.keepWithFiles(message("2", { attempted: true, refused: "blocked" }), [file("b")]);
+    const current = only(store);
+    const original = current?.files?.[0];
+    const uncertain = store.read().outbox.messages[1];
+    const sent = uncertain?.files?.[0];
+    if (!current || !original || !uncertain || !sent) throw new Error("Missing test message");
+    expect(await store.repairFile(uncertain, sent, undefined, () => true)).toBe(
+      WAITING_FILES_COPY.noLongerHeld,
+    );
+    expect(await store.repairFile(current, original, undefined, () => false)).toBe(
+      WAITING_FILES_COPY.noLongerHeld,
+    );
+    const replacement = {
+      displayName: "file",
+      mediaType: "text/plain",
+      copy: { bytes: new Uint8Array() },
+    };
+    expect(await store.repairFile(current, original, replacement, () => true)).toBe(
+      WAITING_FILES_COPY.empty("file"),
+    );
+    const pending = store.repairFile(
+      current,
+      original,
+      { ...replacement, copy: { bytes: Uint8Array.of(5) } },
+      () => true,
+    );
+    close();
+    expect(await pending).toBe(WAITING_FILES_COPY.noLongerHeld);
+    expect(only(store)).toBe(current);
+    expect([...at.shelf.names()].sort()).toEqual(["a.sealed", "b.sealed"]);
+  });
+
   it("go up under the ids they were given, then the message, and leave the phone", async () => {
     const at = world();
     const { store } = at.open();

@@ -67,7 +67,7 @@ export class ProjectBrowserClientFailure extends Error {
 }
 
 /**
- * Client for the browser a Work or Code Project owns without a thread.
+ * Client for the browser a folder or checkout Project owns without a thread.
  *
  * It carries the window capability and the command and returns the host's
  * typed answer. The host decides whether this window holds the Project and

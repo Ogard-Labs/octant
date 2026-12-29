@@ -17,6 +17,7 @@ import {
   type SpendCeilingRefusal,
   type SpendCeilingReservationId,
   type UtcTimestamp,
+  type ThreadStream,
 } from "@octant/contracts";
 import {
   MAX_QUEUED_VIDEO_JOBS,
@@ -34,7 +35,6 @@ import {
   type VideoJob,
   type VideoJobId,
   type VideoJobStatusChanged,
-  type VideoJobThreadKind,
   type VideoModelCapabilities,
   type VideoProviderCopy,
 } from "@octant/contracts/video-generation";
@@ -133,7 +133,7 @@ export interface VideoJobInputs {
 }
 
 export interface EnqueueVideoJobInput extends VideoJobInputs {
-  readonly threadKind: VideoJobThreadKind;
+  readonly threadKind: ThreadStream;
   readonly scopeId: ImageGenerationScopeId;
   readonly profileInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
@@ -171,7 +171,7 @@ export interface VideoJobServiceOptions {
   readonly admittedDriverKinds?: ReadonlySet<string>;
   readonly spendCeiling?: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   readonly resolveThreadProjectId?: (input: {
-    readonly threadType: VideoJobThreadKind;
+    readonly threadType: ThreadStream;
     readonly threadId: string;
   }) => string | undefined;
   /** Waits `ms`, or less when `signal` aborts. Injected so tests run without real time. */
@@ -238,6 +238,7 @@ export class VideoJobService {
   readonly #sends: VideoSendRecord = { reached: new WeakSet(), sent: new WeakSet() };
   readonly #waiting = new Map<VideoJobId, (admitted: boolean) => void>();
   readonly #terminalWaiters = new Map<string, Array<(job: VideoJob) => void>>();
+  readonly #completed = new Set<() => void>();
   readonly #inputs = new Map<string, { readonly prompt: string } & VideoJobInputs>();
   readonly #closing = new AbortController();
   /**
@@ -388,6 +389,20 @@ export class VideoJobService {
   ): Promise<{ readonly body: ReadableStream<Uint8Array>; readonly size: number } | undefined> {
     if (job.status !== "completed" || job.clip === undefined) return undefined;
     return this.#options.clips.stream(job.scopeId, job.clip.clipId);
+  }
+
+  /** Where a finished clip lies and which bytes it is, for an artifact that keeps it. */
+  clipFile(
+    job: VideoJob,
+  ): { readonly path: string; readonly sha256: string; readonly bytes: number } | undefined {
+    if (job.status !== "completed" || job.clip === undefined) return undefined;
+    const { clipId, hash, size } = job.clip;
+    return { path: this.#options.clips.pathOf(job.scopeId, clipId), sha256: hash, bytes: size };
+  }
+
+  /** Told each time a clip is finished. */
+  onCompleted(told: () => void): void {
+    this.#completed.add(told);
   }
 
   /**
@@ -1399,6 +1414,7 @@ export class VideoJobService {
     }
     const next = this.#current(current);
     this.#notify(next);
+    if (next.status === "completed") for (const told of this.#completed) told();
     const waiters = this.#terminalWaiters.get(String(current.id)) ?? [];
     this.#terminalWaiters.delete(String(current.id));
     for (const waiter of waiters) waiter(next);
@@ -1451,7 +1467,7 @@ export class VideoJobService {
    * resumed job counts against the ceiling for as long as it is unfinished.
    */
   #reserve(
-    threadKind: VideoJobThreadKind,
+    threadKind: ThreadStream,
     scopeId: VideoJob["scopeId"],
     estimatedCostUsdMicros: VideoJob["estimatedCostUsdMicros"],
   ):

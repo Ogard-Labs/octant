@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { OctantMode, SideTask, SideTaskContext, SideTaskResult } from "@octant/contracts";
+import type { ThreadRoute, SideTask, SideTaskContext, SideTaskResult } from "@octant/contracts";
 import {
   SideTaskClientFailure,
   type SideTaskClient,
@@ -33,7 +33,7 @@ const LazySideTaskCard = lazy(() =>
  * receipt's Open. A start today begins an agent and opens nothing.
  */
 export interface SideTaskStartedThread {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly title: SideTask["offer"]["title"];
   readonly projectId?: SideTask["offer"]["projectId"];

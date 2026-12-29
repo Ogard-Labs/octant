@@ -15,6 +15,8 @@ const find = (topic: (typeof SETTINGS_TOPICS)[keyof typeof SETTINGS_TOPICS], tex
 describe("a search of Settings", () => {
   it("names the settings that answer it", () => {
     expect(find(threads, "density")).toEqual(["Row density"]);
+    expect(find(threads, "activity")).toEqual(["Overview shows"]);
+    expect(find(threads, "overview")).toEqual(["Overview shows"]);
     expect(find(appearance, "  Horizon ")).toEqual(["Theme"]);
     expect(find(privacy, "face id")).toContain("App lock");
   });
@@ -38,10 +40,17 @@ it("says a shortcut in words, in the way each system writes it", () => {
 
 it("tells a computer that is away from one whose voice is not set up, and gives the reason it gave", () => {
   const settingsTarget = { section: "voice", setting: "synthesis" } as const;
-  expect(voiceStateWords(undefined)).toEqual({ value: "Not connected" });
-  expect(voiceStateWords({ status: "ready", engine: "apple-speech" })).toEqual({ value: "Ready" });
+  expect(voiceStateWords(undefined)).toEqual({
+    value: "Not connected",
+    detail: "Check the connection and voice access.",
+  });
+  expect(voiceStateWords({ status: "ready", engine: "apple-speech" })).toEqual({
+    value: "Ready",
+    detail: "Apple Speech",
+  });
   expect(voiceStateWords({ status: "unconfigured", settingsTarget })).toEqual({
     value: "Not set up",
+    detail: "Set up Voice on this computer.",
   });
   expect(voiceStateWords({ status: "unavailable", reason: "Needs Full.", settingsTarget })).toEqual(
     {

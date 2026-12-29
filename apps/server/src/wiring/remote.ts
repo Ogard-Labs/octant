@@ -1,4 +1,8 @@
-import { readToolEnabledChatView } from "../chat/chatToolAuthority";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { hasThreadCheckout, hasThreadFolder } from "@octant/domain/thread-policy";
+import { readAgentThread } from "../threadReadAuthority";
+import { readToolEnabledTextView } from "../folderless/folderlessToolAuthority";
 import { directSetup } from "../hub/directSetup";
 import { directSignIn } from "../hub/directSignIn";
 import type { NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
@@ -8,7 +12,7 @@ import { createOwnerApprovalHost } from "../hub/ownerApprovalHost";
 import { createOwnerApprovalJournal } from "../hub/ownerApprovalJournal";
 import type { WorkRequestStateWiring } from "./workRequestState";
 import type { ScriptedWorkflowAttachment } from "../scriptedWorkflows/scriptedWorkflowHost";
-import { CodeService } from "../code/codeService";
+import { CheckoutThreadService } from "../checkout/checkoutThreadService";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { homedir, hostname, networkInterfaces } from "node:os";
@@ -27,15 +31,14 @@ import {
 import {
   type AgentRunId,
   AgentRunParentThreadId,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeAgentAccessCommand,
-  decodeCodeThreadId,
   decodeImageGenerationScopeId,
   type ImageGenerationScopeId,
   decodeProjectId,
+  decodeWindowId,
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
-  decodeWorkThreadId,
   HubMemberId,
   LOCAL_HOST_ID,
   personalSignInRefusals,
@@ -45,11 +48,11 @@ import {
 import { Schema } from "effect";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { REMOTE_ACCESS_PROTOCOL_VERSION } from "@octant/contracts/remote-access";
-import { recognizedManagedWorktreeRoots } from "../code/managedWorktreeService";
+import { recognizedManagedWorktreeRoots } from "../checkout/managedWorktreeService";
 import {
   recognizedManagedWorktreeSetRoots,
   type ManagedWorktreeSetReceiptStore,
-} from "../code/managedWorktreeSetReceiptStore";
+} from "../checkout/managedWorktreeSetReceiptStore";
 import {
   purgeThreadArtifacts,
   removeMirrorFiles,
@@ -75,9 +78,9 @@ import {
 import { createAccessActivityRouteHandler } from "../remote/accessActivityRoutes";
 import {
   permissionModeOf,
-  permissionModeOfWorkAccess,
+  permissionModeOfFolderThreadAccess,
   threadAccessOf,
-  workThreadAccessOfMode,
+  folderAccessOfMode,
 } from "@octant/domain/guardrail-policy";
 import {
   makeConnectKeyBrokerClient,
@@ -143,7 +146,7 @@ import { createLiveHostExportService } from "../hostExportService";
 import { plainComputerName } from "../siblingThreads/threadLifecycleService";
 import { LinkedWorkers } from "../coordinator/linkedWorkers";
 import { MemberLoad } from "../hub/memberLoad";
-import type { CodeRouteService } from "../codeRoutes";
+import type { CheckoutThreadRouteService } from "../checkoutThreadRoutes";
 import { connectListener } from "../connect/connectListener";
 import { createConnectHostRouteHandler } from "../connect/connectHostRoutes";
 import { avatarIsItsDeclaredImage, ConnectHostService } from "../connect/connectHostService";
@@ -152,6 +155,7 @@ import { createHubAdministrationRouteHandler } from "../hub/hubAdministrationRou
 import { holdMemberThreadsToGrant as holdThreadsToPeerGrant } from "../hub/peerGrantHold";
 import { createHubLinkRouteHandler } from "../hub/hubLinkRoutes";
 import { AgentAccessService } from "../agentAccess/agentAccessService";
+import { AgentMutationReceiptService } from "../agentAccess/agentMutationReceiptService";
 import { createAgentAccessAdministrationRouteHandler } from "../agentAccess/agentAccessAdministrationRoutes";
 import {
   createAgentGrantRouteHandler,
@@ -164,7 +168,7 @@ import { AgentEventRoutes } from "../agentAccess/agentEventRoutes";
 import { AgentEventWebhooks, webhookOrigins } from "../agentAccess/agentEventWebhooks";
 import { AgentMilestoneEvents, milestoneCursorKey } from "../agentAccess/agentMilestoneEvents";
 import {
-  chatTurnProviders,
+  folderlessTurnProviders,
   createAgentSession,
   type AgentSessionDependencies,
 } from "../agentAccess/agentAccessSession";
@@ -178,13 +182,13 @@ import { createProviderCredentialCopyBroker } from "../hub/ownerCredentialBroker
 import { createOwnerPostureHost } from "../hub/ownerPostureHost";
 import { createOwnerThreadWakeHost } from "../hub/ownerThreadWakeHost";
 import { createPeerCredentialRouteHandler } from "../hub/peerCredentialRoutes";
-import type { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
+import type { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import { createComputerLinkJournal } from "../environment/computerLinkJournal";
 import { MoveCheckpoints, MOVE_CHECKPOINT_INTERVAL } from "../environment/moveCheckpoints";
-import { windowCanAccessWorkProject } from "../windowCodeProjectAccess";
-import { personalWorkMoves } from "../environment/personalWorkMoves";
-import { personalCodeMoves } from "../environment/personalCodeMoves";
+import { windowCanAccessFolderProject } from "../windowCodeProjectAccess";
+import { personalFolderMoves } from "../environment/personalFolderMoves";
+import { personalCheckoutMoves } from "../environment/personalCheckoutMoves";
 import { MovePhoneApprovals } from "../environment/movePhoneApprovals";
 import { readFullDirectDevices } from "../persistence/remoteAccessProjection";
 import { personalMoveTransport } from "../hub/personalMoveTransport";
@@ -205,7 +209,7 @@ import { createDirectComputerLinks } from "../hub/directComputerLinks";
 import { createSharedPullRequests } from "../hub/sharedPullRequests";
 import { createPersonMemorySyncTransport } from "../personMemory/personMemorySyncTransport";
 import { createPeerThreadActionsHost } from "../hub/peerThreadActionsHost";
-import type { WorkThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
+import type { FolderThreadActionsSlot } from "../siblingThreads/crossProjectLaunch";
 import { createPeerThreadActionsJournal } from "../hub/peerThreadActionsJournal";
 import { createHistoricalLimitedArrivalReader } from "../hub/historicalMovedThreads";
 import { createPeerThreadsJournal } from "../hub/peerThreadsJournal";
@@ -216,7 +220,7 @@ import {
   createPeerThreadsHostPort,
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
-import type { ChatService } from "../chat/chatService";
+import type { FolderlessThreadService } from "../folderless/folderlessThreadService";
 import { OwnerUnlockService } from "../hub/ownerUnlock";
 import { PairedMergeUnlockService } from "../hub/pairedMergeUnlock";
 import { hubActScopeFromHost, type HubActScopeSlot } from "../hub/hubActScope";
@@ -307,12 +311,12 @@ import type { HarnessWiring } from "./harness";
 import type { HarnessStateWiring } from "./harnessState";
 import type { IntegrationsWiring } from "./integrations";
 import type { ComputerUseWiring } from "./computerUse";
-import type { CodeWiring } from "./code";
-import type { CodeRuntimeWiring } from "./codeRuntime";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
+import type { CheckoutRuntimeWiring } from "./checkoutRuntime";
 import type { ProvidersWiring } from "./providers";
 import type { WorkspaceWiring } from "./workspace";
-import type { CodeToolingWiring } from "./codeTooling";
-import type { WorkWiring } from "./work";
+import type { CheckoutToolingWiring } from "./checkoutTooling";
+import type { FolderThreadWiring } from "./folderThreads";
 import type { CanvasWiring } from "./canvas";
 import type { AutomationWiring } from "./automation";
 import type { ReplicaWiring } from "./replica";
@@ -393,16 +397,16 @@ export type RemoteDependencies = {
   Pick<IntegrationsWiring, "agentMessageService" | "githubAdmittedHosts" | "toolEgressRules"> &
   Pick<ComputerUseWiring, "webAssets"> &
   Pick<
-    CodeWiring,
-    | "codeAttachments"
+    CheckoutThreadWiring,
+    | "checkoutAttachments"
     | "codeProjectAccess"
-    | "workAttachments"
+    | "folderAttachments"
     | "ghPullRequestActions"
     | "projectPullRequestService"
   > &
   Pick<
     ProvidersWiring,
-    | "chatAttachmentStore"
+    | "folderlessAttachmentStore"
     | "credentialBroker"
     | "credentialResolver"
     | "generatedImageStore"
@@ -424,7 +428,7 @@ export type RemoteDependencies = {
     | "browserProfileService"
   > &
   Pick<
-    CodeToolingWiring,
+    CheckoutToolingWiring,
     | "debugConfigurationApprovals"
     | "debugService"
     | "languageServerApprovals"
@@ -437,16 +441,16 @@ export type RemoteDependencies = {
     /** Where Navigator's confirmed Stop finds the Stop built here. */
     readonly navigatorStopSlot?: NavigatorStopSlot;
   } & Pick<
-    WorkWiring,
-    | "workThreadWakeupPort"
+    FolderThreadWiring,
+    | "folderThreadWakeupPort"
     | "threadExportService"
     | "threadHandOffProvider"
     | "threadMessageQueue"
-    | "onWorkTurnCancelled"
-    | "workThreadServiceWithWorkflows"
-    | "workThreadService"
-    | "workTurnService"
-    | "observeWorkThreadRuntime"
+    | "onFolderTurnCancelled"
+    | "folderThreadServiceWithWorkflows"
+    | "folderThreadService"
+    | "folderTurnService"
+    | "observeFolderThreadRuntime"
   > &
   Pick<
     CanvasWiring,
@@ -456,6 +460,7 @@ export type RemoteDependencies = {
     | "canvasSharePasses"
     | "canvasPublicShareService"
     | "canvasService"
+    | "canvasEnclosures"
     | "canvasVersionImages"
     | "forgetPurgedCanvasImages"
   > &
@@ -475,29 +480,29 @@ export type RemoteDependencies = {
   Pick<
     FoundationsWiring,
     | "readWindowReach"
-    | "workThreadProjection"
-    | "workTurnProjection"
+    | "folderThreadProjection"
+    | "folderTurnProjection"
     | "resolveThreadStrict"
     | "resolveProjectStrict"
     | "codeBoardEventStore"
   > &
   Pick<FoundationsWiring, "hostMemoryGuard" | "personDevices" | "providerRuntimeRegistry"> &
   Pick<
-    CodeRuntimeWiring,
+    CheckoutRuntimeWiring,
     | "codeOperationRuntime"
-    | "codeService"
-    | "onCodeTurnCancelled"
-    | "codeThreadActionsFor"
-    | "codeThreadWakeupPort"
+    | "checkoutThreadService"
+    | "onCheckoutTurnCancelled"
+    | "checkoutThreadActionsFor"
+    | "checkoutThreadWakeupPort"
   > &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "workRequestService"> & {
-    readonly chatService: ChatService;
+    readonly folderlessThreadService: FolderlessThreadService;
     readonly navigatorThreadId: () => string | undefined;
     /** Work's thread actions and launch host, which another member's agent acts through here. */
-    readonly workThreadActionsSlot?: WorkThreadActionsSlot;
-    /** The Code route service a delegated Code thread is created and started through. */
-    readonly routeCodeService: Pick<
-      CodeRouteService,
+    readonly folderThreadActionsSlot?: FolderThreadActionsSlot;
+    /** The Code route service a delegated checkout thread is created and started through. */
+    readonly routeCheckoutThreadService: Pick<
+      CheckoutThreadRouteService,
       "execute" | "read" | "stageEvidence" | "executeOperation" | "conversationWindow"
     >;
     readonly liveTurns: LiveTurnRegistry;
@@ -606,8 +611,8 @@ export function wireRemote(deps: RemoteDependencies) {
     canvasSharePasses,
     canvasVersionImages,
     forgetPurgedCanvasImages,
-    chatAttachmentStore,
-    codeAttachments,
+    folderlessAttachmentStore,
+    checkoutAttachments,
     codeProjectAccess,
     credentialBroker,
     credentialResolver,
@@ -622,7 +627,7 @@ export function wireRemote(deps: RemoteDependencies) {
     hostMemoryGuard,
     languageServerApprovals,
     languageService,
-    onWorkTurnCancelled,
+    onFolderTurnCancelled,
     options,
     persistence,
     providerDataDirectory,
@@ -641,11 +646,11 @@ export function wireRemote(deps: RemoteDependencies) {
     version,
     webAssets,
     windowAuthorityStore,
-    workAttachments,
-    workThreadProjection,
-    workThreadServiceWithWorkflows,
-    workThreadService,
-    workTurnService,
+    folderAttachments,
+    folderThreadProjection,
+    folderThreadServiceWithWorkflows,
+    folderThreadService,
+    folderTurnService,
   } = deps;
 
   // Peers and outside agents name a provider by its id as text, so the
@@ -776,7 +781,7 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
     hubActScope: hubActScopeSlot.current,
     threadProjectId: (threadId) => {
-      const projectId = persistence.readCodeThread(threadId)?.projectId;
+      const projectId = persistence.readThreadWithCheckout(threadId)?.projectId;
       return projectId === undefined ? undefined : String(projectId);
     },
   });
@@ -960,7 +965,7 @@ export function wireRemote(deps: RemoteDependencies) {
             hubOwnerRoutes(request)),
         pushAudience: pushSenderService.audience,
         pushStatus: phonePushStatus,
-        pushThreadMode: (id) => deps.threadNotifications.threadMode(id),
+        pushThreadRoute: (id) => deps.threadNotifications.threadMode(id),
         sendPushTest:
           services.sendPushTest ??
           (({ hostId, deviceId }) =>
@@ -1441,7 +1446,8 @@ export function wireRemote(deps: RemoteDependencies) {
           const project = persistence
             .readProjects()
             .find((candidate) => String(candidate.id) === projectId);
-          if (project?.type !== "work" || project.lifecycle !== "active") return undefined;
+          if (project?.type !== THREAD_ROUTE.folder || project.lifecycle !== "active")
+            return undefined;
           const bindingRevisionId = project.bindingHistory.at(-1)?.revisionId;
           if (bindingRevisionId === undefined) return undefined;
           return {
@@ -1453,7 +1459,7 @@ export function wireRemote(deps: RemoteDependencies) {
         },
         profiles: () => agentProfileService.list(),
         workModel: () => {
-          const settings = workThreadProjection.settings();
+          const settings = folderThreadProjection.settings();
           return settings?.defaultProviderInstanceId === undefined ||
             settings.defaultModelId === undefined
             ? undefined
@@ -1645,6 +1651,7 @@ export function wireRemote(deps: RemoteDependencies) {
     deliveryLog: (endpointId) => spokeWebhooks.deliveryLog(endpointId),
     deliveryDetail: (endpointId, deliveryId) =>
       spokeWebhooks.deliveryDetail(endpointId, deliveryId),
+    leftOutReasons: (input) => spokeWebhooks.leftOutReasons(input),
     publicOrigin: () =>
       hubService.status().enabled || publicAccess.local()
         ? hubPublicOrigin(
@@ -1680,12 +1687,14 @@ export function wireRemote(deps: RemoteDependencies) {
     source: visitorThreadSource(
       () => persistence.connection,
       (threadId) =>
-        deps.codeService instanceof CodeService ? deps.codeService.threadActivity(threadId) : {},
+        deps.checkoutThreadService instanceof CheckoutThreadService
+          ? deps.checkoutThreadService.threadActivity(threadId)
+          : {},
       {
-        thread: (threadId) => deps.workThreadProjection.read(threadId),
-        turns: (threadId) => deps.workTurnProjection.listForThread(threadId),
-        liveReplyText: (requestId) => workTurnService.liveReplyText(requestId),
-        activity: (threadId) => deps.observeWorkThreadRuntime(threadId),
+        thread: (threadId) => deps.folderThreadProjection.read(threadId),
+        turns: (threadId) => deps.folderTurnProjection.listForThread(threadId),
+        liveReplyText: (requestId) => folderTurnService.liveReplyText(requestId),
+        activity: (threadId) => deps.observeFolderThreadRuntime(threadId),
       },
     ),
     record: recordHubMembership,
@@ -1884,8 +1893,11 @@ export function wireRemote(deps: RemoteDependencies) {
     },
   });
   connectSlot.current = connect;
-  canvasSharePasses.current = (link) =>
-    connect.sharePassFor({ serviceUrl: link.serviceUrl, shareId: String(link.shareId) });
+  canvasSharePasses.current = {
+    passFor: (link) =>
+      connect.sharePassFor({ serviceUrl: link.serviceUrl, shareId: String(link.shareId) }),
+    mostDays: (serviceUrl) => connect.mostLinkDays(serviceUrl),
+  };
   shellService.onSettingsReplaced(({ previous, settings }) =>
     sameConnectProfile(previous.userProfile, settings.userProfile)
       ? undefined
@@ -1896,6 +1908,7 @@ export function wireRemote(deps: RemoteDependencies) {
   scheduleBackgroundInterval(() => void connect.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   backgroundStops.push(() => connect.stop());
   backgroundStops.push(() => deps.connectLibrary.stop());
+  backgroundStops.push(() => deps.canvasEnclosures.close());
   const connectHostRoutes = createConnectHostRouteHandler({
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
@@ -2120,16 +2133,16 @@ export function wireRemote(deps: RemoteDependencies) {
       .filter((run) => isAgentRunActiveStatus(run.lifecycleStatus))
       .map((run) => run.runId);
   const childWorkGoing = (threadId: string): boolean => childRunsGoing(threadId).length > 0;
-  const chatAttemptGoing = (attempt: { readonly outcome: string }): boolean =>
+  const folderlessAttemptGoing = (attempt: { readonly outcome: string }): boolean =>
     attempt.outcome === "queued" ||
     attempt.outcome === "streaming" ||
     attempt.outcome === "waiting";
-  // The host turn a Work or Code thread takes for a computer-link card's answer.
+  // The host turn a folder or checkout thread takes for a computer-link card's answer.
   const threadWakeupPortOf = (thread: MovedThreadReference) =>
-    thread.mode === "work"
-      ? deps.workThreadWakeupPort
-      : thread.mode === "code"
-        ? deps.codeThreadWakeupPort
+    thread.mode === THREAD_ROUTE.folder
+      ? deps.folderThreadWakeupPort
+      : thread.mode === THREAD_ROUTE.checkout
+        ? deps.checkoutThreadWakeupPort
         : undefined;
   const computerLinkJournal = createComputerLinkJournal({
     journal: persistence.journal,
@@ -2256,10 +2269,10 @@ export function wireRemote(deps: RemoteDependencies) {
     authenticate: hubMemberSenders.authenticate,
     host: {
       workerProjects: () => {
-        const launch = deps.workThreadActionsSlot?.current?.launchHost;
-        const workEnabled = enabledModes(
+        const launch = deps.folderThreadActionsSlot?.current?.launchHost;
+        const folderThreadsEnabled = enabledModes(
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-        ).includes("work");
+        ).includes(THREAD_ROUTE.folder);
         return {
           platform:
             process.platform === "darwin" ||
@@ -2274,7 +2287,8 @@ export function wireRemote(deps: RemoteDependencies) {
               (project) =>
                 launch !== undefined &&
                 project.lifecycle === "active" &&
-                (project.type === "code" || (project.type === "work" && workEnabled)) &&
+                (project.type === THREAD_ROUTE.checkout ||
+                  (project.type === THREAD_ROUTE.folder && folderThreadsEnabled)) &&
                 !deps.resolveProjectStrict(String(project.id)) &&
                 launch.newThreadLevel(ROUTINE_HOST_SCOPE_ID, String(project.id)) !== undefined &&
                 launch.admitEntry(ROUTINE_HOST_SCOPE_ID, String(project.id), {
@@ -2328,13 +2342,15 @@ export function wireRemote(deps: RemoteDependencies) {
       },
     },
     // Another member's agent starts and steers threads here through the same
-    // thread actions a Work turn uses on a thread in another Project.
+    // thread actions a folder turn uses on a thread in another Project.
     actions: createPeerThreadActionsHost({
-      readCodeThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
-      readWorkThread: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
+      readThreadWithCheckout: (threadId) =>
+        persistence.readThreadWithCheckout(decodeThreadId(threadId)),
+      readThreadWithFolderGrant: (threadId) =>
+        folderThreadProjection.read(decodeThreadId(threadId)),
       journal: peerThreadActionsJournal,
-      code: () => deps.codeThreadActionsFor,
-      work: () => deps.workThreadActionsSlot?.current,
+      [THREAD_ROUTE.checkout]: () => deps.checkoutThreadActionsFor,
+      [THREAD_ROUTE.folder]: () => deps.folderThreadActionsSlot?.current,
       // A launch reads the target Project's own Strict, as a launch from a
       // turn here does; an action on a thread reads that thread's.
       strict: (target) =>
@@ -2379,44 +2395,44 @@ export function wireRemote(deps: RemoteDependencies) {
     personDevice: isPersonDevice,
     ...movesTransport,
     admitsCheckpoint: (windowId, move) => {
-      if (move.code)
+      if (move.checkout)
         return codeProjectAccess.canAccessProject(
           windowId,
-          decodeProjectId(move.code.project.projectId),
+          decodeProjectId(move.checkout.project.projectId),
         );
       return (
-        !!move.work &&
-        windowCanAccessWorkProject({
+        !!move.folder &&
+        windowCanAccessFolderProject({
           workspace: readWindowReach(windowId),
-          projectId: decodeProjectId(move.work.project.projectId),
+          projectId: decodeProjectId(move.folder.project.projectId),
         })
       );
     },
     activity: deps.personalMoveActivity,
     permissionVersion: directLinks.permissionVersion,
-    work: personalWorkMoves({
+    folderMoves: personalFolderMoves({
       persistence,
-      service: workThreadService,
-      projection: workThreadProjection,
-      turnProjection: deps.workTurnProjection,
+      service: folderThreadService,
+      projection: folderThreadProjection,
+      turnProjection: deps.folderTurnProjection,
       readAttachment: (windowId, threadId, file) =>
-        workTurnService.readAttachment(windowId, threadId, file),
+        folderTurnService.readAttachment(windowId, threadId, file),
       exporter: threadExportService,
       busy: (id) =>
         deps.liveTurns.read(id) !== undefined ||
-        workTurnService.busyForMove(id) ||
+        folderTurnService.busyForMove(id) ||
         peerThreadActionsJournal.startedBy(id) !== undefined,
     }),
     persistence,
-    chat: deps.chatService,
-    ...(deps.codeService instanceof CodeService
+    textThreads: deps.folderlessThreadService,
+    ...(deps.checkoutThreadService instanceof CheckoutThreadService
       ? {
-          code: personalCodeMoves({
+          checkoutMoves: personalCheckoutMoves({
             ...(deps.codeOperationRuntime
               ? { readRepositoryTestStatus: deps.codeOperationRuntime.readRepositoryTestStatus }
               : {}),
             persistence,
-            service: deps.codeService,
+            service: deps.checkoutThreadService,
             exporter: threadExportService,
             busy: (id) =>
               deps.liveTurns.read(id) !== undefined ||
@@ -2464,24 +2480,25 @@ export function wireRemote(deps: RemoteDependencies) {
     thread: MovedThreadReference,
   ): Promise<{ readonly status: "stopped" | "refused" }> => {
     try {
-      if (thread.mode === "chat") {
-        const threadId = decodeChatThreadId(thread.threadId);
-        const going = (readToolEnabledChatView(persistence, threadId)?.turns ?? []).flatMap(
-          (turn) => turn.attempts.filter(chatAttemptGoing).map((attempt) => ({ turn, attempt })),
+      if (thread.mode === THREAD_ROUTE.text) {
+        const threadId = decodeThreadId(thread.threadId);
+        const going = (readToolEnabledTextView(persistence, threadId)?.turns ?? []).flatMap(
+          (turn) =>
+            turn.attempts.filter(folderlessAttemptGoing).map((attempt) => ({ turn, attempt })),
         );
         for (const { turn, attempt } of going) {
-          const version = persistence.readChatThreadView(threadId)?.thread.version;
+          const version = persistence.readFolderlessThreadView(threadId)?.thread.version;
           if (version === undefined) break;
-          await deps.chatService.execute({
-            kind: "interrupt-chat-turn",
+          await deps.folderlessThreadService.execute({
+            kind: THREAD_COMMAND.text.interruptTurn,
             threadId,
             expectedVersion: version,
             turnId: turn.id,
             attemptId: attempt.id,
           });
         }
-      } else if (thread.mode === "code") {
-        const code = persistence.readCodeThread(decodeCodeThreadId(thread.threadId));
+      } else if (thread.mode === THREAD_ROUTE.checkout) {
+        const code = persistence.readThreadWithCheckout(decodeThreadId(thread.threadId));
         if (code !== undefined && deps.liveTurns.read(thread.threadId) !== undefined) {
           const stopped = await deps.codeOperationRuntime?.execute(ROUTINE_HOST_SCOPE_ID, {
             kind: "cancel-provider-turn",
@@ -2494,8 +2511,8 @@ export function wireRemote(deps: RemoteDependencies) {
           }
         }
       } else {
-        const threadId = decodeWorkThreadId(thread.threadId);
-        const turns = await workTurnService.turns(ROUTINE_HOST_SCOPE_ID, threadId);
+        const threadId = decodeThreadId(thread.threadId);
+        const turns = await folderTurnService.turns(ROUTINE_HOST_SCOPE_ID, threadId);
         for (const turn of turns) {
           if (
             turn.status === "completed" ||
@@ -2503,8 +2520,8 @@ export function wireRemote(deps: RemoteDependencies) {
             turn.status === "failed"
           )
             continue;
-          await workTurnService.cancelFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-            kind: "cancel-work-turn",
+          await folderTurnService.cancelFirstTurn(ROUTINE_HOST_SCOPE_ID, {
+            kind: THREAD_COMMAND.folder.cancelTurn,
             requestId: turn.requestId,
             threadId: turn.threadId,
             turnId: turn.turnId,
@@ -2526,45 +2543,50 @@ export function wireRemote(deps: RemoteDependencies) {
       {
         startedThreads: () => peerThreadActionsJournal.startedThreads(memberId),
         thread: (threadId) => {
-          const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          const code = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (code !== undefined) {
             return {
               threadId,
-              mode: "code",
+              mode: THREAD_ROUTE.checkout,
               projectId: code.projectId,
-              level: workThreadAccessOfMode(permissionModeOf(code)),
+              level: folderAccessOfMode(permissionModeOf(code)),
             };
           }
-          const work = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const work = folderThreadProjection.read(decodeThreadId(threadId));
           return work === undefined
             ? undefined
-            : { threadId, mode: "work", projectId: work.projectId, level: work.access };
+            : {
+                threadId,
+                mode: THREAD_ROUTE.folder,
+                projectId: work.projectId,
+                level: work.access,
+              };
         },
         grantLevel: hubMemberSenders.threadActionsLevel,
         setLevel: async (thread, level) => {
-          if (thread.mode === "code") {
-            const code = persistence.readCodeThread(decodeCodeThreadId(thread.threadId));
+          if (thread.mode === THREAD_ROUTE.checkout) {
+            const code = persistence.readThreadWithCheckout(decodeThreadId(thread.threadId));
             if (code === undefined) return;
-            await deps.codeService.execute(
+            await deps.checkoutThreadService.execute(
               ROUTINE_HOST_SCOPE_ID,
               {
-                kind: "change-code-thread-access",
+                kind: THREAD_COMMAND.checkout.changeAccess,
                 threadId: code.id,
                 expectedVersion: code.version,
                 permissionPersistence: code.permissionPersistence,
-                ...threadAccessOf(permissionModeOfWorkAccess(level)),
+                ...threadAccessOf(permissionModeOfFolderThreadAccess(level)),
               },
               undefined,
               { actor },
             );
             return;
           }
-          const work = workThreadProjection.read(decodeWorkThreadId(thread.threadId));
+          const work = folderThreadProjection.read(decodeThreadId(thread.threadId));
           if (work === undefined) return;
-          await workThreadService.execute(
+          await folderThreadService.execute(
             ROUTINE_HOST_SCOPE_ID,
             {
-              kind: "change-work-thread-access",
+              kind: THREAD_COMMAND.folder.changeAccess,
               threadId: work.id,
               expectedVersion: work.version,
               access: level,
@@ -2695,11 +2717,10 @@ export function wireRemote(deps: RemoteDependencies) {
       isPersonDevice(id) &&
       devicePartOfAgentRunParent({
         persistence,
-        workThreadProjection,
         parentThreadId: thread.threadId,
       })?.mode === thread.mode &&
-      (thread.mode === "chat"
-        ? deps.chatService.listsActiveThread(thread.threadId)
+      (thread.mode === THREAD_ROUTE.text
+        ? deps.folderlessThreadService.listsActiveThread(thread.threadId)
         : peerThreadActionsJournal.startedBy(thread.threadId) === undefined) &&
       personalMoves.propose({
         thread,
@@ -2710,11 +2731,10 @@ export function wireRemote(deps: RemoteDependencies) {
     received: (windowId) =>
       receivedMoves({
         persistence,
-        work: workThreadProjection,
         workspace: readWindowReach(windowId),
         self: movesTransport.self(),
         sourceName: directLinks.moveSourceName,
-        listsChat: (id) => deps.chatService.listsActiveThread(id),
+        listsFolderless: (id) => deps.folderlessThreadService.listsActiveThread(id),
       }),
     windowAuthorityStore,
     links: computerLinks,
@@ -2722,7 +2742,6 @@ export function wireRemote(deps: RemoteDependencies) {
       authorizeAgentRunParentThread({
         persistence,
         readWindowReach,
-        workThreadProjection,
         parentThreadId: decodeAgentRunParentThreadId(thread.threadId),
         windowId,
       }),
@@ -2742,7 +2761,7 @@ export function wireRemote(deps: RemoteDependencies) {
         ...deps.workRequestRuntime.ownerApprovals(
           persistence
             .readProjects()
-            .filter((project) => project.type === "work")
+            .filter((project) => project.type === THREAD_ROUTE.folder)
             .flatMap((project) => deps.workRequestService.listPending(project.id)),
           async (request, approved, current) =>
             (
@@ -2771,9 +2790,9 @@ export function wireRemote(deps: RemoteDependencies) {
           : ownerApprovalContext(request.action, request.root);
       if (file === undefined) return undefined;
       const thread =
-        request.mode === "code"
-          ? persistence.readCodeThread(decodeCodeThreadId(request.threadId))
-          : workThreadProjection.read(decodeWorkThreadId(request.threadId));
+        request.mode === THREAD_ROUTE.checkout
+          ? persistence.readThreadWithCheckout(decodeThreadId(request.threadId))
+          : folderThreadProjection.read(decodeThreadId(request.threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const project = persistence.readProject(thread.projectId);
       if (
@@ -2801,7 +2820,7 @@ export function wireRemote(deps: RemoteDependencies) {
       const checkout =
         "checkoutId" in thread ? persistence.readCodeCheckout(thread.checkoutId) : undefined;
       if (
-        request.mode === "code" &&
+        request.mode === THREAD_ROUTE.checkout &&
         (checkout?.availability !== "available" ||
           !("repositoryId" in thread) ||
           String(checkout.repositoryId) !== String(thread.repositoryId))
@@ -2829,23 +2848,29 @@ export function wireRemote(deps: RemoteDependencies) {
     spoke: spokeLinkService,
     unlock: ownerUnlock,
     postures: createOwnerPostureHost({
-      readCodeThreads: () => persistence.readCodeThreads(),
+      readThreadsWithCheckout: () => persistence.readThreadsWithCheckout(),
       readProjects: () => persistence.readProjects(),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-      code: deps.codeService instanceof CodeService ? deps.codeService : undefined,
+      [THREAD_ROUTE.checkout]:
+        deps.checkoutThreadService instanceof CheckoutThreadService
+          ? deps.checkoutThreadService
+          : undefined,
       projects: deps.projectService,
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
-      work: {
-        readThreads: () => workThreadProjection.list(),
-        readThread: (threadId) => workThreadProjection.read(threadId),
-        changeAccess: (input) => workThreadService.changeOwnerAccess(input),
+      [THREAD_ROUTE.folder]: {
+        readThreads: () => folderThreadProjection.list(),
+        readThread: (threadId) => folderThreadProjection.read(threadId),
+        changeAccess: (input) => folderThreadService.changeOwnerAccess(input),
       },
     }),
     threadWakes: createOwnerThreadWakeHost({
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
       readProject: (projectId) => persistence.readProject(projectId),
-      code: deps.codeService instanceof CodeService ? deps.codeService : undefined,
+      checkoutThreads:
+        deps.checkoutThreadService instanceof CheckoutThreadService
+          ? deps.checkoutThreadService
+          : undefined,
     }),
     credentials: ownerCredentialCopy,
     provision: spokeProvisionService,
@@ -2879,32 +2904,36 @@ export function wireRemote(deps: RemoteDependencies) {
   });
   agentAccessService.reconcileExpired();
   scheduleBackgroundInterval(() => agentAccessService.reconcileExpired(), 60 * 60 * 1_000);
+  const agentMutationReceiptService = new AgentMutationReceiptService({
+    connection: persistence.connection,
+    journal: persistence.journal,
+    access: agentAccessService,
+    uuid: randomUUID,
+    isLocalWindowAlive: (windowId) => {
+      try {
+        return windowAuthorityStore.currentAuthority(decodeWindowId(windowId)) !== undefined;
+      } catch {
+        return false;
+      }
+    },
+  });
+  agentMutationReceiptService.recoverPendingOnStartup();
   const agentSessionDependencies: AgentSessionDependencies = {
     service: agentAccessService,
     dispatch: authenticatedProductDispatch,
     hostId: () => String(resolveRemoteGatewayServices().hostId),
+    outsideAgentProviderRefusal: (providerInstanceId) =>
+      personalSignInRefusals(providerInstanceNamed(providerInstanceId))?.refusesOutsideAgents,
     threadProject: (threadId) => {
-      try {
-        const chat = persistence.readChatThread(decodeChatThreadId(threadId));
-        if (chat !== undefined) {
-          if (chat.toolsOff === true) return undefined;
-          return chat.projectId === undefined ? {} : { projectId: String(chat.projectId) };
-        }
-      } catch {
-        // Not a Chat thread id; try the other modes.
-      }
-      try {
-        const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        if (code !== undefined) return { projectId: String(code.projectId) };
-      } catch {
-        // Not a Code thread id either.
-      }
-      const work = workThreadProjection.list().find((thread) => String(thread.id) === threadId);
-      return work === undefined ? undefined : { projectId: String(work.projectId) };
+      const thread = readAgentThread(persistence, threadId);
+      if (!thread) return undefined;
+      return thread.projectId === undefined ? {} : { projectId: thread.projectId };
     },
     threadAccess: (threadId) => {
+      const thread = readAgentThread(persistence, threadId);
+      if (!thread) return undefined;
       // The running turn's provider is read as well as the thread's own: a
-      // Chat turn a pool or fallback moved takes an answer on that provider.
+      // Folderless turn a pool or fallback moved takes an answer on that provider.
       const live = deps.liveTurns.connection(threadId)?.providerInstanceId;
       const refusalOf = (...providerInstanceIds: ReadonlyArray<string | undefined>) => {
         for (const providerInstanceId of providerInstanceIds) {
@@ -2916,72 +2945,52 @@ export function wireRemote(deps: RemoteDependencies) {
         }
         return {};
       };
-      try {
-        const chat = persistence.readChatThread(decodeChatThreadId(threadId));
-        if (chat !== undefined) {
-          if (chat.toolsOff === true) return undefined;
-          const fallback =
-            persistence.readChatSettings()?.settings.providerFallback?.providerInstanceId;
-          return {
-            kind: "chat",
-            modelId: String(chat.modelId),
-            ...refusalOf(
-              ...chatTurnProviders({
-                selected: String(chat.providerInstanceId),
-                ...(live === undefined ? {} : { live: String(live) }),
-                ...(chat.multiModelPool === undefined
-                  ? {}
-                  : {
-                      pool: chat.multiModelPool.candidates.map((candidate) => ({
-                        hostId: String(candidate.hostId),
-                        providerInstanceId: String(candidate.providerInstanceId),
-                      })),
-                    }),
-                ...(fallback === undefined ? {} : { fallback: String(fallback) }),
-                isEnabled: (providerInstanceId) =>
-                  persistence
-                    .readProviderInstances()
-                    .some(
-                      (instance) => String(instance.id) === providerInstanceId && instance.enabled,
-                    ),
-              }),
-            ),
-          };
-        }
-      } catch {
-        // Not a Chat thread id; try the other modes.
+      if (!hasThreadFolder(thread)) {
+        const fallback =
+          persistence.readFolderlessSettings()?.settings.providerFallback?.providerInstanceId;
+        return {
+          kind: THREAD_ROUTE.text,
+          modelId: String(thread.modelId),
+          lifecycle: thread.lifecycle,
+          ...(thread.completedAt === undefined ? {} : { completedAt: String(thread.completedAt) }),
+          ...refusalOf(
+            ...folderlessTurnProviders({
+              selected: String(thread.providerInstanceId),
+              ...(live === undefined ? {} : { live: String(live) }),
+              ...(thread.multiModelPool === undefined
+                ? {}
+                : {
+                    pool: thread.multiModelPool.candidates.map((candidate) => ({
+                      hostId: String(candidate.hostId),
+                      providerInstanceId: String(candidate.providerInstanceId),
+                    })),
+                  }),
+              ...(fallback === undefined ? {} : { fallback: String(fallback) }),
+              isEnabled: (providerInstanceId) =>
+                persistence
+                  .readProviderInstances()
+                  .some(
+                    (instance) => String(instance.id) === providerInstanceId && instance.enabled,
+                  ),
+            }),
+          ),
+        };
       }
-      try {
-        const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
-        if (code !== undefined) {
-          return {
-            kind: "code",
-            modelId: String(code.modelId),
-            executionPolicy: code.executionPolicy,
-            autoApprove: code.autoApprove === true,
-            fullAccessSandbox: code.fullAccessSandbox === true,
-            ...refusalOf(
-              String(code.providerInstanceId),
-              live === undefined ? undefined : String(live),
-            ),
-          };
-        }
-      } catch {
-        // Not a Code thread id either.
-      }
-      const work = workThreadProjection.list().find((thread) => String(thread.id) === threadId);
-      return work === undefined
-        ? undefined
-        : {
-            kind: "work",
-            modelId: String(work.modelId),
-            access: work.access,
-            fullAccessSandbox: work.fullAccessSandbox === true,
-            ...refusalOf(
-              String(work.providerInstanceId),
-              live === undefined ? undefined : String(live),
-            ),
-          };
+      const common = {
+        modelId: String(thread.modelId),
+        fullAccessSandbox: thread.fullAccessSandbox === true,
+        lifecycle: thread.lifecycle,
+        ...(thread.completedAt === undefined ? {} : { completedAt: String(thread.completedAt) }),
+        ...refusalOf(thread.providerInstanceId, live),
+      };
+      return hasThreadCheckout(thread)
+        ? {
+            ...common,
+            kind: THREAD_ROUTE.checkout,
+            executionPolicy: thread.executionPolicy,
+            autoApprove: thread.autoApprove === true,
+          }
+        : { ...common, kind: THREAD_ROUTE.folder, access: thread.access };
     },
     markOutsideContent: (threadId, grant) => {
       externalContentIngestionStore.record({
@@ -3009,6 +3018,7 @@ export function wireRemote(deps: RemoteDependencies) {
     ),
     service: agentAccessService,
     session: agentSessionDependencies,
+    mutationReceipts: agentMutationReceiptService,
     version,
     remoteAccessPaused: () => readRemoteAccessPaused(persistence.connection),
   });
@@ -3054,6 +3064,7 @@ export function wireRemote(deps: RemoteDependencies) {
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
     service: agentAccessService,
+    mutationReceipts: agentMutationReceiptService,
     stopRunningTurns: stopAgentGrantTurns,
   });
   deps.agentGrantRouteSlot.bind(
@@ -3153,11 +3164,11 @@ export function wireRemote(deps: RemoteDependencies) {
     status: "refused" as const,
     message: error instanceof Error && error.message !== "" ? error.message : "That did not work.",
   });
-  const readThread = (surface: "code" | "work", threadId: string) => {
+  const readThread = (surface: FolderBoundRoute, threadId: string) => {
     try {
-      return surface === "code"
-        ? persistence.readCodeThread(decodeCodeThreadId(threadId))
-        : workThreadProjection.read(decodeWorkThreadId(threadId));
+      return surface === THREAD_ROUTE.checkout
+        ? persistence.readThreadWithCheckout(decodeThreadId(threadId))
+        : folderThreadProjection.read(decodeThreadId(threadId));
     } catch {
       return undefined;
     }
@@ -3175,25 +3186,25 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     threadLevel: (surface, threadId) => {
       try {
-        if (surface === "code") {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        if (surface === THREAD_ROUTE.checkout) {
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           return thread === undefined ? undefined : permissionModeOf(thread);
         }
-        const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-        return thread === undefined ? undefined : permissionModeOfWorkAccess(thread.access);
+        const thread = folderThreadProjection.read(decodeThreadId(threadId));
+        return thread === undefined ? undefined : permissionModeOfFolderThreadAccess(thread.access);
       } catch {
         return undefined;
       }
     },
     setThreadLevel: async ({ surface, threadId, level, scopeId, actor }) => {
       try {
-        if (surface === "code") {
-          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        if (surface === THREAD_ROUTE.checkout) {
+          const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
           if (thread === undefined) return failed(undefined);
-          await deps.codeService.execute(
+          await deps.checkoutThreadService.execute(
             scopeId,
             {
-              kind: "change-code-thread-access",
+              kind: THREAD_COMMAND.checkout.changeAccess,
               threadId: thread.id,
               expectedVersion: thread.version,
               permissionPersistence: thread.permissionPersistence,
@@ -3203,15 +3214,15 @@ export function wireRemote(deps: RemoteDependencies) {
             { actor },
           );
         } else {
-          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          const thread = folderThreadProjection.read(decodeThreadId(threadId));
           if (thread === undefined) return failed(undefined);
-          await workThreadService.execute(
+          await folderThreadService.execute(
             scopeId,
             {
-              kind: "change-work-thread-access",
+              kind: THREAD_COMMAND.folder.changeAccess,
               threadId: thread.id,
               expectedVersion: thread.version,
-              access: workThreadAccessOfMode(level),
+              access: folderAccessOfMode(level),
             },
             { actor },
           );
@@ -3349,14 +3360,8 @@ export function wireRemote(deps: RemoteDependencies) {
     navigatorThreadId: deps.navigatorThreadId,
     clock: () => new Date().toISOString(),
     uuid: randomUUID,
-    listWorkThreads: () =>
-      workThreadProjection.list().map((thread) => ({
-        id: String(thread.id),
-        projectId: thread.projectId,
-        updatedAt: thread.updatedAt,
-      })),
-    forgetWorkThread: (threadId) => {
-      workThreadProjection.forget(threadId as never);
+    forgetFolderThread: (threadId) => {
+      folderThreadProjection.forget(threadId as never);
     },
     ...(deps.scriptedWorkflows?.quiesce === undefined
       ? {}
@@ -3387,6 +3392,7 @@ export function wireRemote(deps: RemoteDependencies) {
       persistence.canvasProjection.evict(canvasIds);
       persistence.replicaArtifactProjection.evict(canvasIds);
       deps.connectLibrary.forgetArtifacts(canvasIds);
+      deps.canvasEnclosures.forget(canvasIds.map(String));
       // The erase took its comments and the agent's suggestions from the
       // journal; what the services hold of them goes too.
       deps.canvasCommentService.forget(canvasIds);
@@ -3435,8 +3441,8 @@ export function wireRemote(deps: RemoteDependencies) {
     },
     purgeThreadArtifacts: async ({ mode, threadId, beforeRemoval: quietWorkflows }) => {
       const purgedCheckoutId =
-        mode === "code"
-          ? persistence.readCodeThread(decodeCodeThreadId(String(threadId)))?.checkoutId
+        mode === THREAD_ROUTE.checkout
+          ? persistence.readThreadWithCheckout(decodeThreadId(String(threadId)))?.checkoutId
           : undefined;
       // Nothing is deleted or stopped until the thread's worktree receipts are
       // held (see `whileReceiptIdle`), so a wait that gives up leaves the thread
@@ -3447,7 +3453,8 @@ export function wireRemote(deps: RemoteDependencies) {
           await quietWorkflows();
           // A running debug session ends before the purge takes its records and
           // its checkout, so nothing it writes as it ends outlives the purge.
-          if (mode === "code") await debugService.endThread(decodeCodeThreadId(String(threadId)));
+          if (mode === THREAD_ROUTE.checkout)
+            await debugService.endThread(decodeThreadId(String(threadId)));
           const released = await threadMessageQueue.purgeThread(
             decodeThreadMessageQueueScope({ mode, threadId }),
           );
@@ -3473,9 +3480,10 @@ export function wireRemote(deps: RemoteDependencies) {
             throw new Error("A worktree cleanup or restore is still running; try the purge again.");
           }
         },
-        purgeChatAttachments: (id) => chatAttachmentStore.purgeThread(decodeChatThreadId(id)),
-        purgeWorkAttachments: (id) => workAttachments.purgeThread(decodeWorkThreadId(id)),
-        purgeCodeAttachments: (id) => codeAttachments.purgeThread(decodeCodeThreadId(id)),
+        purgeFolderlessAttachments: (id) =>
+          folderlessAttachmentStore.purgeThread(decodeThreadId(id)),
+        purgeFolderAttachments: (id) => folderAttachments.purgeThread(decodeThreadId(id)),
+        purgeCheckoutAttachments: (id) => checkoutAttachments.purgeThread(decodeThreadId(id)),
         purgeServerAttachments: async (scope) => {
           await serverAttachmentCleanup.removeForThreadScope(scope);
         },
@@ -3573,9 +3581,9 @@ export function wireRemote(deps: RemoteDependencies) {
         ? {}
         : { readHostLog: options.hostControl.readServiceLog }),
       readCrashRecords: () => readHostCrashRecords(persistence.dataDirectory),
-      codeSettings: () => persistence.readCodeSettings()?.settings,
-      codeThreadPolicies: () =>
-        persistence.readCodeThreads().map((thread) => thread.executionPolicy),
+      checkoutSettings: () => persistence.readCheckoutSettings()?.settings,
+      checkoutThreadPolicies: () =>
+        persistence.readThreadsWithCheckout().map((thread) => thread.executionPolicy),
       platformCapabilities: options.platformCapabilities ?? [],
       hostDiagnostics: async () =>
         composeHostDiagnostics({ status: await persistence.inspectStatus() }),
@@ -3625,7 +3633,7 @@ export function wireRemote(deps: RemoteDependencies) {
         (deps.codeOperationRuntime?.ownerApprovals?.().length ?? 0) +
         persistence
           .readProjects()
-          .filter((project) => project.type === "work")
+          .filter((project) => project.type === THREAD_ROUTE.folder)
           .reduce(
             (sum, project) => sum + deps.workRequestService.listPending(project.id).length,
             0,
@@ -3747,7 +3755,9 @@ export function wireRemote(deps: RemoteDependencies) {
                 id: String(project.id),
                 name: project.name,
                 type: project.type,
-                ...(project.type === "chat" ? {} : { boundRoot: project.binding.canonicalRoot }),
+                ...(project.type === THREAD_ROUTE.text
+                  ? {}
+                  : { boundRoot: project.binding.canonicalRoot }),
               })),
           },
         }),
@@ -3765,14 +3775,15 @@ export function wireRemote(deps: RemoteDependencies) {
       clock: () => new Date().toISOString(),
       threads: threadExportService,
       connection: persistence.connection,
-      listWorkThreadIds: () => workThreadProjection.list().map((thread) => String(thread.id)),
       listProjects: () =>
         persistence.readProjects().map((project) => ({
           projectId: project.id,
           name: project.name,
           type: project.type,
           lifecycle: project.lifecycle,
-          ...(project.type === "chat" ? {} : { canonicalRoot: project.binding.canonicalRoot }),
+          ...(project.type === THREAD_ROUTE.text
+            ? {}
+            : { canonicalRoot: project.binding.canonicalRoot }),
         })),
       listProjectIds: () => persistence.readProjects().map((project) => String(project.id)),
       readProjectMemory: (projectId) => persistence.readProjectMemory(decodeProjectId(projectId)),
@@ -3801,8 +3812,8 @@ export function wireRemote(deps: RemoteDependencies) {
         const shell = persistence.readShellSettings()?.settings ?? defaultShellSettings();
         const themeMode = persistence.readThemeSettings()?.settings.mode;
         return {
-          chatEnabled: shell.chatEnabled,
-          workEnabled: shell.workEnabled,
+          textThreadsEnabled: shell.textThreadsEnabled,
+          folderThreadsEnabled: shell.folderThreadsEnabled,
           themeMode: themeMode ?? "unknown",
           ...(shell.streamReplies === undefined ? {} : { streamReplies: shell.streamReplies }),
         };

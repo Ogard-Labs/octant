@@ -37,7 +37,7 @@ import type { CanvasCommentAgentSendResult } from "../canvasCommentAgentTurn";
 import { BoardZoomControls, useBoardFitScale } from "./BoardZoomControls";
 import { useCanvasStill } from "./canvasStill";
 import type { DesignAssetRuntime } from "./designDocument";
-import { imageBlockPictureFrom, type ImageBlockPicture } from "./ImageBlock";
+import { askForImageBlockPicture, IMAGE_BLOCK_WORDS, type ImageBlockPicture } from "./ImageBlock";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 
 /** What a section can be turned into by the Canvas's thread. */
@@ -167,18 +167,13 @@ function useBoardPictures(
       return;
     }
     setDrawn(new Map(wanted.map((id) => [id, { kind: "loading" }] as const)));
-    let current = true;
-    for (const id of wanted) {
-      void runtime
-        .resolve(id)
-        .then((assets) => imageBlockPictureFrom(assets))
-        .catch((): ImageBlockPicture => ({ kind: "unavailable" }))
-        .then((picture) => {
-          if (current) setDrawn((shown) => new Map(shown).set(id, picture));
-        });
-    }
+    const stops = wanted.map((id) =>
+      askForImageBlockPicture(runtime, id, (picture) =>
+        setDrawn((shown) => new Map(shown).set(id, picture)),
+      ),
+    );
     return () => {
-      current = false;
+      for (const stop of stops) stop();
     };
   }, [ids, runtime]);
   return { blocks, drawn };
@@ -222,7 +217,7 @@ function ItemPicture(props: {
           x={box.x + box.width / 2}
           y={box.y + box.height / 2 + 4}
         >
-          {picture.kind === "loading" ? "Loading image" : "Image unavailable"}
+          {IMAGE_BLOCK_WORDS[picture.kind]}
         </text>
       )}
     </>

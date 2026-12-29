@@ -1,5 +1,6 @@
+import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { threadReadsUnread } from "@octant/domain/thread-read-policy";
+import { readableActivitySequence, threadReadsUnread } from "@octant/domain/thread-read-policy";
 
 /**
  * How far this phone has read each thread, as the journal position its computer
@@ -67,8 +68,14 @@ export function isUnread(
   // computer shares read state: it is this phone's own, as on the desktop.
   const marked = mode.markedUnread?.[row.threadId];
   const markedHere = marked !== undefined && row.lastSequence >= marked;
-  return threadReadsUnread({
+  const hostMarked = row.hostMarkedUnread === true && !readSinceHostMark;
+  const effectiveSequence = readableActivitySequence({
     lastSequence: row.lastSequence,
+    routineBackgroundOnly: row.routineBackgroundOnly,
+    notableLastSequence: row.notableLastSequence,
+  });
+  return threadReadsUnread({
+    lastSequence: effectiveSequence,
     local: {
       readThrough: Math.max(mode.baseline, mode.read[row.threadId] ?? 0),
       markedUnread: markedHere,
@@ -78,7 +85,7 @@ export function isUnread(
         ? undefined
         : {
             readThrough: row.hostReadThrough,
-            markedUnread: row.hostMarkedUnread === true && !readSinceHostMark,
+            markedUnread: hostMarked,
           },
     pendingMarkedUnread: markedHere,
   });
@@ -168,8 +175,7 @@ export function listedThreadsByHostMode(
 ): ReadonlyMap<string, ReadonlySet<string>> {
   const listed = new Map<string, Set<string>>();
   for (const hostId of hostIds)
-    for (const mode of ["chat", "work", "code"] as const)
-      listed.set(`${hostId}:${mode}`, new Set());
+    for (const mode of THREAD_ROUTES) listed.set(`${hostId}:${mode}`, new Set());
   for (const row of rows) listed.get(modeKey(row))?.add(row.threadId);
   return listed;
 }

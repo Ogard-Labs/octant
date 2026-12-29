@@ -1,3 +1,4 @@
+import { THREAD_ROUTE, THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import {
   CANVAS_BRAND_SCHEMES,
   CANVAS_LOOK_IDS,
@@ -45,7 +46,7 @@ import {
   CanvasSelectionAskContext,
   type CanvasSelectionAsk,
 } from "../canvas/selectionAsk/canvasSelectionAsk";
-import { canvasFixture, chatProvenance } from "../canvas/test-fixtures";
+import { canvasFixture, folderlessProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID,
   CANVAS_SUGGESTION_REVIEW_TITLE_ID,
@@ -57,7 +58,9 @@ import {
   type CanvasSuggestionView,
 } from "@octant/contracts/canvas-suggestion";
 import {
+  CANVAS_COMMENT_LONG_PARTS_SCENE,
   CANVAS_COMMENT_PARTS_SCENE,
+  CANVAS_COMMENT_SAME_NAMES_SCENE,
   CANVAS_TAB_SCENE,
   CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
@@ -118,7 +121,7 @@ function lookDocument(
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: `${designSystem?.name ?? look}, ${scheme}`,
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
     ...(document === undefined ? {} : { document }),
@@ -665,11 +668,11 @@ const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
   },
 ];
 
-/** Where the create scenes stand: a Chat thread with no Project. */
+/** Where the create scenes stand: a text thread with no Project. */
 const CREATE_CONTEXT: CanvasCreationContext = {
   hostId: "local" as HostId,
-  mode: "chat",
-  workspace: { kind: "chat-virtual", projectId: null },
+  mode: THREAD_ROUTE.text,
+  workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
   originThreadId: "11111111-1111-4111-8111-111111111111" as CanvasOriginThreadId,
   requestedAuthority: {
     filesystem: false,
@@ -692,13 +695,13 @@ const CREATE_CONTEXT: CanvasCreationContext = {
 function NewCanvasDialog(props: { readonly children: ReactNode }) {
   return (
     <OctantDialog
-      className="chat-workspace__canvas-dialog"
+      className="conversation-workspace__canvas-dialog"
       label="New"
       labelledBy="visual-new-canvas-title"
       onClose={() => undefined}
       open
     >
-      <section aria-label="Artifact tools" className="chat-workspace__canvas">
+      <section aria-label="Artifact tools" className="conversation-workspace__canvas">
         <OctantDialogHeader title="New" titleId="visual-new-canvas-title" />
         <section aria-label="Create artifact" className="canvas-create-panel">
           {props.children}
@@ -762,7 +765,7 @@ function suggestionDefinition(
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title,
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     blocks: [
       { ...base, blockId: "intro", kind: "rich-text", text: intro },
@@ -1013,7 +1016,7 @@ const PICTURE_FILLS = ["steelblue", "darkseagreen", "sienna"] as const;
 const PICTURE_JOBS: ReadonlyArray<ImageJob> = PICTURE_FILLS.map((_fill, index): ImageJob => ({
   id: `a3000000-0000-4000-8000-00000000010${String(index)}` as never,
   status: "completed",
-  threadKind: "chat-thread",
+  threadKind: "thread.text",
   scopeId: "a3000000-0000-4000-8000-000000000002" as never,
   profileInstanceId: "a3000000-0000-4000-8000-000000000005" as never,
   modelId: "image-model" as never,
@@ -1060,7 +1063,7 @@ function ImagePickerScene() {
         onPick={() => undefined}
         results={PICTURE_RESULTS}
         scopeId={"a3000000-0000-4000-8000-000000000002" as ImageGenerationScopeId}
-        threadKind="chat-thread"
+        threadKind="thread.text"
       />
     </OctantDialog>
   );
@@ -1176,12 +1179,50 @@ async function facesLoaded() {
   await document.fonts.ready;
 }
 
+/** The board's nodes under names that part ways only at the last word. */
+const LONG_PART_NAMES: CanvasDefinition = {
+  ...canvasFixture,
+  blocks: canvasFixture.blocks.map((block) =>
+    block.kind === "diagram"
+      ? {
+          ...block,
+          nodes: block.nodes.map((node) => ({
+            ...node,
+            label: `Payment service authorizes the ${String(node.nodeId) === "a" ? "card" : "refund"}`,
+          })),
+        }
+      : block,
+  ),
+};
+
+/** Three nodes named by one identifier, which has no space to wrap at. */
+const SAME_PART_NAMES: CanvasDefinition = {
+  ...canvasFixture,
+  blocks: canvasFixture.blocks.map((block) =>
+    block.kind === "diagram"
+      ? {
+          ...block,
+          nodes: ["a", "b", "c"].map((nodeId) => ({
+            nodeId: nodeId as never,
+            label: "OCTANT_EXPERIMENTAL_LANGUAGE_SERVER_EGRESS_DECISION_TIMEOUT_MS",
+          })),
+        }
+      : block,
+  ),
+};
+
 /**
  * The comments drawer at its width beside a wide Canvas: a comment on a
- * heading and a board node together, and a new comment on the node that has
- * gained the heading as a further part.
+ * heading and a board node together, one on another node the drawer holds
+ * back, and a new comment on the node that has gained the heading as a further
+ * part.
  */
-function CommentPartsScene() {
+function CommentPartsScene(props: {
+  readonly definition: CanvasDefinition;
+  /** The board's node the drawer was opened on; every comment is listed when null. */
+  readonly on?: string | null;
+}) {
+  const on = props.on === undefined ? "b" : props.on;
   const author = {
     kind: "local-user" as const,
     actorId: "88888888-8888-4888-8888-888888888888" as never,
@@ -1191,9 +1232,11 @@ function CommentPartsScene() {
       <CanvasCommentsPanel
         author={author}
         canvasId={"11111111-1111-4111-8111-111111111111" as never}
-        definition={canvasFixture}
-        focusedBlockId="diagram-1"
-        focusedPart={{ kind: "node", id: "b" }}
+        definition={props.definition}
+        {...(on === null
+          ? {}
+          : { focusedBlockId: "diagram-1", focusedPart: { kind: "node" as const, id: on } })}
+        onShowAllBlocks={() => undefined}
         load={async () => ({
           kind: "ready",
           canvasId: "11111111-1111-4111-8111-111111111111" as never,
@@ -1227,6 +1270,16 @@ function CommentPartsScene() {
                 },
               ],
             },
+            {
+              comment: {
+                commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" as never,
+                anchor: { kind: "node", blockId: "diagram-1" as never, nodeId: "a" as never },
+                author,
+                body: "Is Ingest batched?",
+                createdAt: "2026-12-01T09:30:00.000Z" as never,
+              },
+              replies: [],
+            },
           ],
         })}
         send={async () => ({
@@ -1237,6 +1290,27 @@ function CommentPartsScene() {
       />
     </div>
   );
+}
+
+/** Adds a further part to the new comment, as from the picker. */
+async function addCommentPart(label: string) {
+  await actOnce(document.querySelector('[aria-label="Comment threads"]'), async () => {
+    document.querySelector<HTMLElement>('[aria-label="Add a part"]')?.click();
+    await drawn('[role="option"]')();
+    const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+      (candidate) => candidate.textContent?.trim() === label,
+    );
+    option?.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        buttons: 1,
+        pointerType: "mouse",
+      }),
+    );
+    option?.click();
+    await drawn('[aria-label="Also on"] li')();
+  });
 }
 
 const TAB_CANVAS_ID = "11111111-1111-4111-8111-111111111111" as never;
@@ -1252,7 +1326,7 @@ const TAB_HEAD = "33333333-3333-4333-8333-333333333333" as never;
 const TAB_DEFINITION = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Autumn launch plan",
-  provenance: chatProvenance,
+  provenance: folderlessProvenance,
   sourceManifest: [],
   blocks: [
     {
@@ -1276,7 +1350,7 @@ const TAB_DEFINITION = decodeCanvasDefinition({
 const TAB_ROUTES: Pick<CanvasClient, "get" | "history" | "comments" | "comment"> = {
   get: async () => ({
     kind: "ready",
-    workspace: { kind: "chat-virtual", projectId: null },
+    workspace: { kind: THREAD_WORKSPACE.text, projectId: null },
     version: {
       schemaVersion: CANVAS_SCHEMA_VERSION,
       canvasId: TAB_CANVAS_ID,
@@ -1358,7 +1432,7 @@ function CanvasTabScene() {
         tab={{
           kind: "canvas",
           id: "55555555-5555-4555-8555-555555555555" as never,
-          mode: "chat",
+          mode: THREAD_ROUTE.text,
           title: TAB_DEFINITION.title,
           canvasId: TAB_CANVAS_ID,
           projectId: "22222222-2222-4222-8222-222222222222" as never,
@@ -1656,28 +1730,30 @@ export const CANVAS_LOOK_RENDERERS = [
   },
   {
     id: CANVAS_COMMENT_PARTS_SCENE,
-    render: () => <CommentPartsScene />,
+    render: () => <CommentPartsScene definition={canvasFixture} />,
     settled: async () => {
       await drawn('[aria-label="Comment threads"]')();
       // A person adds the heading as a further part, as from the picker.
-      await actOnce(document.querySelector('[aria-label="Comment threads"]'), async () => {
-        document.querySelector<HTMLElement>('[aria-label="Also on another part"]')?.click();
-        await drawn('[role="option"]')();
-        const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-          (candidate) => candidate.textContent?.trim() === "Q3 Overview",
-        );
-        option?.dispatchEvent(
-          new PointerEvent("pointerdown", {
-            bubbles: true,
-            button: 0,
-            buttons: 1,
-            pointerType: "mouse",
-          }),
-        );
-        option?.click();
-        await drawn('[aria-label="Also on"] li')();
-      });
+      await addCommentPart("Q3 Overview");
     },
+  },
+  {
+    id: CANVAS_COMMENT_LONG_PARTS_SCENE,
+    render: () => <CommentPartsScene definition={LONG_PART_NAMES} />,
+    settled: async () => {
+      await drawn('[aria-label="Comment threads"]')();
+      await addCommentPart("Board · Payment service authorizes the card");
+    },
+  },
+  {
+    id: CANVAS_COMMENT_SAME_NAMES_SCENE,
+    render: () => (
+      <div className="flex h-full">
+        <CommentPartsScene definition={SAME_PART_NAMES} on="c" />
+        <CommentPartsScene definition={SAME_PART_NAMES} on={null} />
+      </div>
+    ),
+    settled: drawn('[aria-label="Comment threads"]'),
   },
   {
     id: CANVAS_FILE_REFERENCES_SCENE,

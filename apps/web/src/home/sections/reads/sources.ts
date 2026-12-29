@@ -7,7 +7,10 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
-import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CheckoutThreadClientFailure,
+  type CheckoutThreadClient,
+} from "@octant/client-runtime/checkout-thread-client";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
 import {
   decodeUtcTimestamp,
@@ -18,7 +21,7 @@ import {
   type CodeBranchesToPushView,
   type CodeProjectPullRequestForge,
   type CodeProjectPullRequestView,
-  type CodeThread,
+  type ThreadWithCheckout,
   type GithubRepositoryRow,
   type LocalServerOpenTarget,
   type ProjectId,
@@ -27,7 +30,7 @@ import {
 } from "@octant/contracts";
 import type { HomeActivityCustomization } from "@octant/contracts/code-home-activity";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   PersonalMoveCommand,
   PersonalMoveResult,
@@ -72,10 +75,10 @@ export type HomeReadAvailability =
 export interface PullRequestsReadSource {
   readonly availability: HomeReadAvailability;
   readonly viewerLogin: string;
-  /** The GitHub login each Code Project was given of its own, which wins there. */
+  /** The GitHub login each checkout Project was given of its own, which wins there. */
   readonly projectLogins?: ReadonlyMap<string, string>;
   /** The one cached read the Pull requests page already uses; Home calls it once per Refresh. */
-  readonly load: CodeClient["queryProjectPullRequests"];
+  readonly load: CheckoutThreadClient["queryProjectPullRequests"];
   readonly onOpenRow: (row: PullRequestCardRow) => void;
   /** Opens the Pull requests page, which lists every row a section leaves out. */
   readonly onOpenAll: () => void;
@@ -98,8 +101,8 @@ export interface RecentWorkReadSource {
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (thread: WorkingNowThread) => void;
   /**
-   * Whether the sidebar is up and lists threads. The person's recent work is
-   * in view there, so Home leaves it out.
+   * Whether the sidebar is up. Whatever recent work the person has is in view
+   * there, so Home leaves it out. An open sidebar can still be empty.
    */
   readonly listedInSidebar: boolean;
 }
@@ -109,7 +112,7 @@ export interface FinishedThreadsReadSource {
   readonly threads: ReadonlyArray<WorkingNowThread>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (thread: WorkingNowThread) => void;
-  /** Opens a Code thread on its changes. */
+  /** Opens a checkout thread on its changes. */
   readonly onReview: (entry: BoardEntry) => void;
   /** The Inbox, which lists every finished thread that is not settled, opened or not. */
   readonly onOpenAll: () => void;
@@ -147,7 +150,7 @@ export interface RepositoriesReadSource {
   readonly client: GithubClient | undefined;
   /** Best-effort check for completed local clones so already-cloned repos are not offered again. */
   readonly cloneClient?: GithubCloneClient | undefined;
-  /** Normalized `host/owner/name` keys of active Code Projects already on this computer. */
+  /** Normalized `host/owner/name` keys of active checkout Projects already on this computer. */
   readonly localRepositoryKeys: ReadonlySet<string>;
   /** Opens Octant's existing GitHub clone dialog with this repository pre-selected. */
   readonly onClone: (repository: GithubRepositoryRow) => void;
@@ -164,21 +167,21 @@ type RepositoriesReadResult = Exclude<YourRepositoriesReadResult, { readonly sta
 export interface BranchesToPushReadSource {
   readonly availability: HomeReadAvailability;
   /** Local-only bounded host Git read; absent on remote windows or older hosts. */
-  readonly read: CodeClient["readBranchesToPush"] | undefined;
+  readonly read: CheckoutThreadClient["readBranchesToPush"] | undefined;
   /** Closes Home and opens the thread's Git commit/push pane or the Project. */
   readonly onPush: (branch: CodeBranchToPush) => void;
 }
 
 /** One active thread already in window memory, for Pinned threads. */
 export interface PinnedThreadEntry {
-  /** The mode the thread opens in; a Code thread when absent. */
-  readonly mode?: OctantMode;
+  /** The mode the thread opens in; a checkout thread when absent. */
+  readonly mode?: ThreadRoute;
   readonly threadId: string;
   readonly title: string;
-  /** Absent on a Chat thread filed under no Project. */
+  /** Absent on a text thread filed under no Project. */
   readonly projectId?: string;
   readonly pinned?: boolean;
-  readonly lifecycle: CodeThread["lifecycle"];
+  readonly lifecycle: ThreadWithCheckout["lifecycle"];
   readonly projectConversation?: true;
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
@@ -193,7 +196,7 @@ export interface PinnedThreadsReadSource {
   /** Active threads of every mode held in window memory, whichever mode is in front. */
   readonly threads: ReadonlyArray<PinnedThreadEntry>;
   readonly projectNames: ReadonlyMap<string, string>;
-  readonly onOpenThread: (threadId: string, mode: OctantMode) => void;
+  readonly onOpenThread: (threadId: string, mode: ThreadRoute) => void;
 }
 
 /**
@@ -210,7 +213,7 @@ export interface WaitingRequestsReadSource extends PendingRequestRowsSource {
   readonly onOpenThread: (request: ThreadPendingRequest) => void;
   /** Opens the thread of an ask its own card answers; absent, an ask row has nowhere to go. */
   readonly onOpenAsk?:
-    | ((ask: { readonly mode: OctantMode; readonly threadId: string }) => void)
+    | ((ask: { readonly mode: ThreadRoute; readonly threadId: string }) => void)
     | undefined;
   /** Opens the Inbox, which holds every row a section leaves out. */
   readonly onOpenInbox: () => void;
@@ -341,7 +344,7 @@ export interface TurnsReadSource {
 }
 
 export interface ActivityReadSource {
-  readonly read: NonNullable<CodeClient["readHomeActivity"]>;
+  readonly read: NonNullable<CheckoutThreadClient["readHomeActivity"]>;
   /**
    * Home's timeframe and which history the counts come from. A count pinned
    * to a timeframe of its own long ago is kept here and not read: Home has
@@ -361,7 +364,7 @@ export interface CanvasBlockReadSource {
   /** Closes Home and opens the source Canvas in the workspace. */
   readonly onOpenCanvas?: (request: {
     readonly canvasId: CanvasId;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly projectId: ProjectId | null;
     readonly title: string;
   }) => void;
@@ -373,7 +376,7 @@ export interface CanvasBlockReadSource {
  * from here, so a new widget adds no request.
  */
 export interface HomeReadSources {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   /** The clock ages read, advanced once a minute by the shell. */
   readonly now: number;
   /** Absent where this window cannot ask its host what waits on the person. */
@@ -397,7 +400,7 @@ export interface HomeReadSources {
     readonly open: (
       threadId: string,
       checkpoint?: {
-        readonly mode: "work" | "code";
+        readonly mode: FolderBoundRoute;
         readonly title: string;
         readonly projectId: string;
       },
@@ -464,12 +467,12 @@ function once<T>(load: () => Promise<T>): () => Promise<T> {
 }
 
 async function readBranchesToPushResult(
-  read: NonNullable<CodeClient["readBranchesToPush"]>,
+  read: NonNullable<CheckoutThreadClient["readBranchesToPush"]>,
 ): Promise<BranchesToPushReadResult> {
   try {
     return { status: "ready", view: await read() };
   } catch (error) {
-    if (error instanceof CodeClientFailure) {
+    if (error instanceof CheckoutThreadClientFailure) {
       if (error.status === 403 || error.category === "unauthorized") {
         return {
           status: "unavailable",

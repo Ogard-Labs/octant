@@ -13,6 +13,7 @@ import {
   OctantMenuSubTrigger,
   OctantMenuTrigger,
 } from "../../ui/base/OctantMenu";
+import { ChevronDown } from "../../ui/icons";
 
 const FORMATS: ReadonlyArray<{
   readonly format: Exclude<SpreadsheetCellFormatChoice["format"], "currency">;
@@ -54,6 +55,7 @@ export function SpreadsheetFormatMenu(props: {
         render={<OctantButton size="sm" type="button" variant="ghost" />}
       >
         Format
+        <ChevronDown aria-hidden="true" size={12} />
       </OctantMenuTrigger>
       <OctantMenuPortal>
         <OctantMenuPositioner align="start">

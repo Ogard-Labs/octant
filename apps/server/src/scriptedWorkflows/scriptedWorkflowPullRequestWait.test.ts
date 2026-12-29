@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decodeCodeThreadId, decodeProjectId, decodeUtcTimestamp } from "@octant/contracts";
-import type { PullRequestObservationDemand } from "../code/codeProjectPullRequestSwitchService";
-import { PullRequestLinkService } from "../code/pullRequestLinkService";
+import { decodeThreadId, decodeProjectId, decodeUtcTimestamp } from "@octant/contracts";
+import type { PullRequestObservationDemand } from "../checkout/codeProjectPullRequestSwitchService";
+import { PullRequestLinkService } from "../checkout/pullRequestLinkService";
 import {
   createWorkflowPullRequestObservation,
   type ScriptedWorkflowPullRequestPort,
-} from "../code/workflowPullRequestObservation";
+} from "../checkout/workflowPullRequestObservation";
 import { scriptedWorkflowThreadLinkId } from "./scriptedWorkflowEventStore";
 import { PROJECT_ID, ScriptedTestHarness } from "./scriptedTestScript.test-support";
 import {
@@ -17,7 +17,7 @@ import type {
   ForgePullRequestActivity,
   ForgePullRequestObservationEvidence,
   ForgePullRequestSwitchObservation,
-} from "../code/forgePullRequestPorts";
+} from "../checkout/forgePullRequestPorts";
 import {
   evaluateScriptedWorkflowPullRequestObservation,
   settleScriptedWorkflowPullRequestWait,
@@ -460,7 +460,7 @@ describe("a workflow waiting on a pull request", () => {
   });
 
   async function publishedStep(h: ScriptedTestHarness) {
-    h.receiver.codeProjects.add(PROJECT_ID);
+    h.receiver.checkoutProjects.add(PROJECT_ID);
     const run = await h.start(h.enable("published"), "published");
     const agent = h.script(run);
     const brief = { brief: "Open a draft pull request." };
@@ -488,7 +488,7 @@ describe("a workflow waiting on a pull request", () => {
       replay.wait("merge", options, form);
       await h.settle(run);
       const [demand] = demands.values();
-      if (demand === undefined) throw new Error("The wait was not armed.");
+      if (demand === undefined) throw new Error("The wait was not set up.");
       expect(await demand.authorize("deliver")).toBe(true);
       h.store.projection.forget({ linkIds: [scriptedWorkflowThreadLinkId(run, 1, 1)] });
       await demand.onObservation(observed(undefined, { state: "merged" }), h.clock.now());
@@ -518,7 +518,7 @@ describe("a workflow waiting on a pull request", () => {
     },
   );
 
-  it("offers Retry after a Code thread is archived during a pull request read", async () => {
+  it("offers Retry after a checkout thread is archived during a pull request read", async () => {
     let archived = false;
     const { h, demands, observe } = host({ threadInProject: () => !archived });
     const { run, replay, options } = await publishedStep(h);
@@ -691,7 +691,7 @@ describe("a workflow waiting on a pull request", () => {
     const { h } = host();
     const projectId = decodeProjectId(PROJECT_ID);
     const otherProject = decodeProjectId(randomUUID());
-    const thread = decodeCodeThreadId(randomUUID());
+    const thread = decodeThreadId(randomUUID());
     const repository = { host: "git.example.org", owner: "octant", name: "octant" };
     const links = new PullRequestLinkService({ journal: h.host.journal, uuid: randomUUID });
     let archived = false;

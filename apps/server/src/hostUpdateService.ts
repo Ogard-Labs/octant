@@ -73,7 +73,7 @@ import {
   type UnpackVerifiedBuildInput,
   type UnpackVerifiedBuildResult,
 } from "./hostUpdateRunner";
-import { readAggregateVersion } from "./persistence/chatProjection";
+import { readAggregateVersion } from "./persistence/folderlessThreadProjection";
 import type { Journal } from "./persistence/journal";
 import type { SqliteConnection } from "./persistence/sqlitePort";
 import {
@@ -174,6 +174,9 @@ interface ActiveDesktopRequest {
 }
 
 type RollbackInput = Omit<Extract<HostUpdateRequest, { action: "rollback" }>, "action">;
+
+/** Said when no build fits this kind of computer, or there is no feed to ask; it is not "up to date". */
+const NO_UPDATE_SOURCE = "Octant has no signed update source for this computer.";
 
 function headlessTargetFor(
   platform: NodeJS.Platform,
@@ -403,7 +406,7 @@ export class HostUpdateService {
     const rollbackDecision = evaluateInstallationAction(installation, "rollback");
     const autoDecision = evaluateInstallationAction(installation, "auto-update");
     const skipReason = !hasFeed
-      ? "This headless host has no signed update feed configured."
+      ? NO_UPDATE_SOURCE
       : updateDecision.allowed
         ? undefined
         : updateDecision.message;
@@ -1201,7 +1204,7 @@ export class HostUpdateService {
         ring: requestedRing,
         step: "prepare",
         failureReason: "unsupported-install",
-        message: "This headless host has no signed update feed configured.",
+        message: NO_UPDATE_SOURCE,
       };
       this.#statuses.set(key, status);
       this.#latestRequestId = key;
@@ -1616,7 +1619,7 @@ export class HostUpdateService {
         ring,
         step: "verify",
         failureReason: "unsupported-install",
-        message: "This headless host has no signed update feed configured.",
+        message: NO_UPDATE_SOURCE,
       };
     }
 
@@ -2457,7 +2460,7 @@ export class HostUpdateService {
       const rows = this.#options.connection
         .prepare(
           `SELECT payload_json FROM event_journal
-           WHERE aggregate_type = ? AND event_name = ?
+           WHERE stream = ? AND event_name = ?
            ORDER BY global_sequence DESC
            LIMIT ?`,
         )

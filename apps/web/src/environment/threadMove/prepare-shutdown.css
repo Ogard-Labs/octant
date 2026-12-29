@@ -5,6 +5,7 @@
 }
 
 .prepare-shutdown .move-thread__list {
+  gap: 0;
   font-size: var(--oct-text-sm);
   overflow-wrap: anywhere;
 }
@@ -13,22 +14,10 @@
   display: flex;
 }
 
-/* Each mode's threads stand under the mode's name, so no row repeats it. The
-   name is a part of the dialog, the dialog's h3 (16/600, dock.css): a size
-   of its own here, it matched no other dialog's heading. */
-.prepare-shutdown .prepare-shutdown__group {
-  margin: var(--oct-space-4) 0 0;
-}
-
-.prepare-shutdown .prepare-shutdown__group + .move-thread__list {
-  margin-top: var(--oct-space-1);
-  gap: 0;
-}
-
 /* A thread is one checkbox row at the menu row's height, as the rows of the
    grant dialog stand: with the move dialog's 8px inset and 4px gap they
    stood 40px apart. A row that holds a chooser or a review grows to it. Its
-   checkbox stands on the content's edge under the mode's name, not 8px in. */
+   checkbox aligns with the dialog text. */
 .prepare-shutdown .move-thread__choice {
   min-height: var(--oct-menu-row-h);
   padding-block: var(--oct-space-1);

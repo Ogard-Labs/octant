@@ -87,7 +87,7 @@ export const DESKTOP_IPC_CHANNELS = {
   nightlyDataImport: "octant:nightly-data:import",
   approvalSurfacePalette: "octant:window:approval-surface-palette",
   clearProviderCredential: "octant:provider-credential:clear",
-  codeDeepLink: "octant:code:deep-link",
+  desktopDeepLink: "octant:code:deep-link",
   close: "octant:window:close",
   projectWindowCapability: "octant:window:project-capability",
   windowStartup: "octant:window:startup",
@@ -417,14 +417,14 @@ export function sshHostSessionBrowserRequest(
 
 function requireBridgeUuid(value: unknown): string {
   if (typeof value !== "string" || !PROVIDER_INSTANCE_ID_PATTERN.test(value)) {
-    throw new TypeError("Invalid Code external editor request.");
+    throw new TypeError("Invalid external editor request.");
   }
   return value;
 }
 
 function requireBridgePositiveInteger(value: unknown): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
-    throw new TypeError("Invalid Code external editor request.");
+    throw new TypeError("Invalid external editor request.");
   }
   return value;
 }
@@ -436,7 +436,7 @@ function requireBridgePositiveInteger(value: unknown): number {
  */
 export function decodeCodeExternalEditorRequest(value: unknown): CodeExternalEditorRequest {
   if (!isRecord(value)) {
-    throw new TypeError("Invalid Code external editor request.");
+    throw new TypeError("Invalid external editor request.");
   }
   const keys = Object.keys(value).sort().join("\0");
   const baseKeys = ["threadId", "checkoutId", "fileId", "line", "column"].sort().join("\0");
@@ -451,12 +451,12 @@ export function decodeCodeExternalEditorRequest(value: unknown): CodeExternalEdi
     .sort()
     .join("\0");
   if (keys !== baseKeys && keys !== defaultAppKeys) {
-    throw new TypeError("Invalid Code external editor request.");
+    throw new TypeError("Invalid external editor request.");
   }
   let defaultApplication: boolean | undefined;
   if ("defaultApplication" in value) {
     if (typeof value.defaultApplication !== "boolean") {
-      throw new TypeError("Invalid Code external editor request.");
+      throw new TypeError("Invalid external editor request.");
     }
     defaultApplication = value.defaultApplication;
   }
@@ -478,7 +478,7 @@ export function decodeCodeCheckoutOpenRequest(value: unknown): CodeCheckoutOpenR
     typeof value.applicationId !== "string" ||
     !OPEN_IN_APPLICATION_IDS.has(value.applicationId)
   ) {
-    throw new TypeError("Invalid Code checkout Open in request.");
+    throw new TypeError("Invalid Open in request for this checkout.");
   }
   return {
     threadId: requireBridgeUuid(value.threadId),
@@ -521,8 +521,8 @@ export function decodeTerminalPathOpenRequest(value: unknown): TerminalPathOpenR
   }
   const place = value.place;
   const decodedPlace =
-    place.kind === "code-thread" && hasExactKeys(place, ["kind", "threadId"])
-      ? ({ kind: "code-thread", threadId: requireBridgeUuid(place.threadId) } as const)
+    place.kind === "thread.checkout" && hasExactKeys(place, ["kind", "threadId"])
+      ? ({ kind: "thread.checkout", threadId: requireBridgeUuid(place.threadId) } as const)
       : place.kind === "project" && hasExactKeys(place, ["kind", "projectId"])
         ? ({ kind: "project", projectId: requireBridgeUuid(place.projectId) } as const)
         : place.kind === "project" && hasExactKeys(place, ["kind", "projectId", "terminalId"])

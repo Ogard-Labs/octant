@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   decodeProviderInstanceId,
   decodeProviderSessionId,
@@ -17,7 +18,7 @@ import { Cause, Effect, Exit, Fiber, Option, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeAnthropicCompatibleDriver } from "./anthropicCompatibleDriver";
-import { chatStream } from "./foundryDirectory.test-support";
+import { folderlessStream } from "./foundryDirectory.test-support";
 import {
   GATEWAY_CLIENT,
   GATEWAY_ISSUER,
@@ -76,7 +77,7 @@ const gateways: ReadonlyArray<{
     name: "OpenAI-compatible",
     baseUrl: "https://llm.example.test/v1/",
     otherBaseUrl: "https://llm-staging.example.test/v1/",
-    stream: chatStream,
+    stream: folderlessStream,
     make: (input) =>
       makeOpenAiCompatibleDriver({
         instanceId,
@@ -239,7 +240,7 @@ describe.each(gateways)("$name gateway organization sign-in", (gateway) => {
     ).resolves.toMatchObject({ cancelledRequestInterrupted: true, releasedSessionRefused: true });
   });
 
-  it("runs a Chat, Work, and Code turn with a bearer resolved for each request and no key", async () => {
+  it("runs a folderless, folder, and checkout turn with a bearer resolved for each request and no key", async () => {
     for (const mode of ["chat", "work", "code"] as const) {
       const broker = new GatewayGrantBroker();
       const fetch = gatewayEndpoint(broker, { reply: `Answered in ${mode}.` });
@@ -366,7 +367,7 @@ describe("Anthropic-compatible key instance", () => {
 
 async function runTurn(
   driver: ReturnType<typeof runOnNativeHarness>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
 ): Promise<ProviderRuntimeEvent[]> {
   const session = decodeProviderSessionId("80000000-0000-4000-8000-000000000664");
   const events: ProviderRuntimeEvent[] = [];

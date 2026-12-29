@@ -16,6 +16,7 @@ import type {
   RemoteAccessAdministrationBridge,
   RemotePendingPairingRequest,
 } from "../shell/hostBridge";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -56,7 +57,7 @@ export interface HubSettingsSectionProps {
    */
   readonly ownerUnlock?: Pick<OwnerUnlockBridge, "ownerUnlockMakeKey" | "ownerUnlockForgetKey">;
   /**
-   * This computer's Code and Work Projects by id, for the Projects the Act
+   * This computer's checkout and folder Projects by id, for the Projects the Act
    * item names. A saved id missing here stays listed so it can be unticked.
    */
   readonly projectNames?: ReadonlyMap<string, string>;
@@ -80,7 +81,7 @@ const GRANT_ITEM_COPY: Readonly<Record<HubGrantItem, { label: string; line: stri
   wake: { label: "Wake", line: "Hold this computer's automation wake times and wake it." },
   owners: {
     label: "Owners",
-    line: "Let your owner devices act here with a window's powers after a fresh unlock.",
+    line: "Let the owner devices you confirm act here as you, with no unlock unless you require one. Changing the owners or the hub always needs one.",
   },
   standby: {
     label: "Standby",
@@ -434,6 +435,18 @@ type StatusState =
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready"; readonly status: HubStatus };
 
+/**
+ * What an action answered. It worked unless `outcome` says otherwise: the words
+ * are for the person, and nothing is read out of them.
+ */
+interface Answer {
+  readonly text: string;
+  /** What it says while names are hidden, where the words hold one. */
+  readonly masked?: string;
+  /** `waiting` is neither done nor failed, as a sign-in that is not finished yet. */
+  readonly outcome?: "failed" | "waiting";
+}
+
 /** How often the hub re-reads its pairing requests while a code is live. */
 const PENDING_POLL_MS = 3_000;
 
@@ -451,11 +464,9 @@ export function HubSettingsSection({
   const [state, setState] = useState<StatusState>({ kind: "loading" });
   const display = useSettingsDisplay();
   // Reapply masking at render time, including replies received after the display changed.
-  const [feedback, setMessage] = useState<
-    string | { readonly text: string; readonly masked: string }
-  >();
-  const message =
-    typeof feedback === "object" ? (display.enabled ? feedback.masked : feedback.text) : feedback;
+  const [feedback, setMessage] = useState<string | Answer>();
+  const shown: Answer | undefined = typeof feedback === "string" ? { text: feedback } : feedback;
+  const message = display.enabled ? (shown?.masked ?? shown?.text) : shown?.text;
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<ReadonlyArray<RemotePendingPairingRequest>>([]);
   const [removing, setRemoving] = useState<Member>();
@@ -576,11 +587,12 @@ export function HubSettingsSection({
         typeof kind === "string" && refusals[kind] !== undefined
           ? refusals[kind]
           : refusalText(reply, failure);
-      setMessage({ text, masked: "That action could not be completed." });
+      setMessage({ text, masked: "That action could not be completed.", outcome: "failed" });
     } catch (error) {
       setMessage({
         text: failureMessage(error, failure),
         masked: "That action could not be completed.",
+        outcome: "failed",
       });
     } finally {
       setBusy(false);
@@ -752,7 +764,10 @@ export function HubSettingsSection({
         computerId
           ? field(reply.body, "delivered") === 1
             ? "Offer received."
-            : "Offer could not be delivered. Check the connection and setup permissions."
+            : {
+                text: "Offer could not be delivered. Check the connection and setup permissions.",
+                outcome: "failed",
+              }
           : `Offered the ${channel} update channel. Each computer's person applies it.`,
       );
     }
@@ -814,15 +829,27 @@ export function HubSettingsSection({
         setMessage(
           field(reply.body, "outcome") === "signed-in"
             ? "Signed in. The hub is told the result."
-            : "Octant could not read that sign-in. The hub is told it failed.",
+            : {
+                text: "Octant could not read that sign-in. The hub is told it failed.",
+                outcome: "failed",
+              },
         );
       } else if (reply.status === 200 && answer === "pending") {
-        setMessage("Not signed in yet. Finish the sign-in in the terminal, then check again.");
+        setMessage({
+          text: "Not signed in yet. Finish the sign-in in the terminal, then check again.",
+          outcome: "waiting",
+        });
       } else {
-        setMessage(refusalText(reply, "Octant could not check that sign-in."));
+        setMessage({
+          text: refusalText(reply, "Octant could not check that sign-in."),
+          outcome: "failed",
+        });
       }
     } catch (error) {
-      setMessage(failureMessage(error, "Octant could not check that sign-in."));
+      setMessage({
+        text: failureMessage(error, "Octant could not check that sign-in."),
+        outcome: "failed",
+      });
     } finally {
       setBusy(false);
     }
@@ -942,7 +969,7 @@ export function HubSettingsSection({
     if (reply !== undefined) {
       setMessage(
         enabled
-          ? "Each approval answer from an owner device now needs its own unlock."
+          ? "An owner device you require an unlock of now unlocks for each approval answer."
           : "One owner unlock now covers approval answers for five minutes.",
       );
     }
@@ -958,9 +985,7 @@ export function HubSettingsSection({
     );
     if (reply !== undefined) {
       setMessage(
-        enabled
-          ? "A phone or browser now needs an owner unlock to merge here."
-          : "A phone or browser merges here without an owner unlock.",
+        `Owner unlock before a phone or browser merges is ${enabled ? "on" : "off"}. It changes nothing for now: a device that only the hub introduced can't merge here yet, and one paired here at Full access merges without an unlock.`,
       );
     }
     await refresh();
@@ -1019,7 +1044,10 @@ export function HubSettingsSection({
         setMessage(`Denied ${item.deviceLabel}.`);
       }
     } catch (error) {
-      setMessage(failureMessage(error, "The decision was not applied."));
+      setMessage({
+        text: failureMessage(error, "The decision was not applied."),
+        outcome: "failed",
+      });
     }
     setPending(await pairing.listRemotePairingRequests().catch(() => []));
     await refresh();
@@ -1428,16 +1456,10 @@ export function HubSettingsSection({
               </SettingRow>
             </div>
           ) : null}
-          {message === undefined ? null : (
-            <SettingsState
-              kind={
-                /^(Approved|Denied|Removed|Left|Added|Confirm|Dismissed|The hub grant is saved|Standby order cleared|Wake service is|Accept moved threads is|Push sender is|Direct sending is|Apple key (stored|removed)|Apple notifications go|Google service account (stored|removed)|Offers are|Offered|Offer withdrawn|Offer applied|Hardware address|Saved\. A member|A member.s window can see this hub)/.test(
-                  message,
-                )
-                  ? "success"
-                  : "error"
-              }
-            >
+          {message === undefined ? null : shown?.outcome === "waiting" ? (
+            <OctantAlert layout="row">{message}</OctantAlert>
+          ) : (
+            <SettingsState kind={shown?.outcome === "failed" ? "error" : "success"}>
               {message}
             </SettingsState>
           )}
@@ -1606,8 +1628,8 @@ export function HubSettingsSection({
         <SettingsSection title="Wake service">
           <div className="setgroup">
             <SettingRow
-              description="Just before one of its automations is due, if its owner allowed Wake."
-              more="The hub learns only a time and an id for each automation, never what it does. Off by default."
+              description="Wakes a computer that allows it just before one of its automations is due."
+              more="The hub learns only a time and an id for each automation, never what it does."
               label="Wake service"
               scope="host"
               settingId="hub-wake-service"
@@ -1688,8 +1710,8 @@ export function HubSettingsSection({
         <SettingsSection title="Offers">
           <div className="setgroup">
             <SettingRow
-              description="Each computer's own person applies or dismisses what you offer."
-              more="Offer an update channel, an agent profile, a model endpoint, or an automation to computers that allow Provision. Each computer decides which offers to apply. Offers never carry keys. Off by default."
+              description="Lets you offer settings to your other computers, to apply or dismiss on each."
+              more="Offer an update channel, an agent profile, a model endpoint, or an automation to computers that allow Provision. Each computer decides which offers to apply. Offers never carry keys."
               label="Offers"
               scope="host"
               settingId="hub-offers"
@@ -1730,10 +1752,10 @@ export function HubSettingsSection({
       {!hubOn || status === undefined ? null : (
         <SettingsSection title="Owner devices">
           <p className="settings-section-line">
-            An owner device acts as you on this hub, with no unlock. A device that joins with an
-            owner code is listed here. Turn on Require an unlock for a device that should ask for
-            Face ID, Touch ID or a passkey before each action. Remove one from this window, and add
-            it back later if you wish.
+            An owner device acts as you on this hub, with no unlock. Changing the owners or the hub
+            always needs one. A device that joins with an owner code is listed here. Turn on Require
+            an unlock for a device that should ask for Face ID, Touch ID or a passkey before each
+            action. Remove one from this window, and add it back later if you wish.
           </p>
           <OwnerDevices
             busy={busy}
@@ -1766,7 +1788,7 @@ export function HubSettingsSection({
                   The hub lists the unlock key of a device that joined with an owner code. An owner
                   here is confirmed by you, in this window, by name and fingerprint: the hub cannot
                   add one. It then acts as you on this computer, with no unlock, unless you turn on
-                  Require an unlock for it.
+                  Require an unlock for it. Changing the owners or the hub always needs one.
                 </p>
                 <OwnerDevices
                   busy={busy}

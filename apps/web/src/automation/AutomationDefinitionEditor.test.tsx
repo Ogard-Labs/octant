@@ -5,7 +5,7 @@ import {
   type AutomationThreadDefinitionDraft,
 } from "@octant/contracts";
 import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts/projects";
-import type { ServerWorkProject } from "../projects/serverProjectEntries";
+import type { ServerFolderProject } from "../projects/serverProjectEntries";
 import { buildAutomationEditorCatalog } from "@octant/domain/automation-editor-catalog";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -16,51 +16,51 @@ import type { AutomationEditorCatalog } from "@octant/domain/automation-center-m
 import {
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
-  automationChatDraftFixture,
-  automationCodeDraftFixture,
-  automationWorkDraftFixture,
+  automationFolderlessDraftFixture,
+  automationCheckoutDraftFixture,
+  automationFolderDraftFixture,
   automationDefinitionFixture,
 } from "@octant/domain/automation-fixtures";
 
-const workDraft = automationWorkDraftFixture();
-const codeDraft = automationCodeDraftFixture();
-const chatDraft = automationChatDraftFixture();
+const folderDraft = automationFolderDraftFixture();
+const checkoutDraft = automationCheckoutDraftFixture();
+const folderlessDraft = automationFolderlessDraftFixture();
 
 function catalog(overrides: Partial<AutomationEditorCatalog> = {}): AutomationEditorCatalog {
   return {
     hosts: [{ hostId: "local", label: "This Mac" }],
     projects: [
       {
-        projectId: workDraft.projectId,
+        projectId: folderDraft.projectId,
         name: "Docs Project",
         mode: "work",
-        projectVersion: workDraft.projectVersion,
-        binding: workDraft.binding,
+        projectVersion: folderDraft.projectVersion,
+        binding: folderDraft.binding,
       },
       {
-        projectId: codeDraft.projectId,
+        projectId: checkoutDraft.projectId,
         name: "Repo Project",
         mode: "code",
-        projectVersion: codeDraft.projectVersion,
-        binding: codeDraft.binding,
+        projectVersion: checkoutDraft.projectVersion,
+        binding: checkoutDraft.binding,
       },
       {
-        projectId: chatDraft.projectId,
+        projectId: folderlessDraft.projectId,
         name: "Briefings",
         mode: "chat",
-        projectVersion: chatDraft.projectVersion,
-        binding: chatDraft.binding,
+        projectVersion: folderlessDraft.projectVersion,
+        binding: folderlessDraft.binding,
       },
     ],
     executionProfiles: [
-      { label: "Work default", receipt: workDraft.executionProfile },
-      { label: "Code default", receipt: codeDraft.executionProfile },
-      { label: "Chat default", receipt: chatDraft.executionProfile },
+      { label: "Work default", receipt: folderDraft.executionProfile },
+      { label: "Code default", receipt: checkoutDraft.executionProfile },
+      { label: "Chat default", receipt: folderlessDraft.executionProfile },
     ],
     authorityProfiles: [
-      { label: "Ask first Work", receipt: workDraft.authorityProfile },
-      { label: "Ask first Code", receipt: codeDraft.authorityProfile },
-      { label: "Ask first Chat", receipt: chatDraft.authorityProfile },
+      { label: "Ask first Work", receipt: folderDraft.authorityProfile },
+      { label: "Ask first Code", receipt: checkoutDraft.authorityProfile },
+      { label: "Ask first Chat", receipt: folderlessDraft.authorityProfile },
     ],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
     ...overrides,
@@ -74,7 +74,7 @@ function ordinaryWorkCatalog(): AutomationEditorCatalog {
     actorId: AUTOMATION_UI_TEST_IDS.actor,
     projects: [
       decodeProjectSummary({
-        id: workDraft.projectId,
+        id: folderDraft.projectId,
         name: "Docs Project",
         type: "work",
         lifecycle: "active",
@@ -111,7 +111,7 @@ function ordinaryWorkCatalog(): AutomationEditorCatalog {
   });
 }
 
-const SERVER_WORK_PROJECT: ServerWorkProject = {
+const SERVER_WORK_PROJECT: ServerFolderProject = {
   projectId: decodeProjectId("5e7e0000-0000-4000-8000-0000000000a1"),
   name: "Build box",
   location: "devbox:/srv/app",
@@ -125,7 +125,7 @@ const SERVER_WORK_PROJECT: ServerWorkProject = {
  * read is refused, so it passes empty lists.
  */
 function catalogWithServerProjects(
-  work: ReadonlyArray<ServerWorkProject>,
+  work: ReadonlyArray<ServerFolderProject>,
 ): AutomationEditorCatalog {
   const ordinary = ordinaryWorkCatalog();
   const built = buildAutomationEditorCatalog({
@@ -212,9 +212,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Execution profile", "Work default");
     await chooseLabeledOption("Authority profile", "Ask first Work");
     // The effective authority is summarized as named text, never a token dump.
-    expect(
-      screen.getByText("Ask first · filesystem, shell, git, tools · this session only"),
-    ).toBeVisible();
+    expect(screen.getByText("Ask first · filesystem, shell, git, tools")).toBeVisible();
 
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
@@ -229,10 +227,10 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(draft.displayName).toBe("Weekly summary");
     expect(draft.hostId).toBe("local");
     expect(draft.mode).toBe("work");
-    expect(draft.projectId).toBe(workDraft.projectId);
-    expect(draft.binding).toEqual(workDraft.binding);
-    expect(draft.executionProfile).toEqual(workDraft.executionProfile);
-    expect(draft.authorityProfile).toEqual(workDraft.authorityProfile);
+    expect(draft.projectId).toBe(folderDraft.projectId);
+    expect(draft.binding).toEqual(folderDraft.binding);
+    expect(draft.executionProfile).toEqual(folderDraft.executionProfile);
+    expect(draft.authorityProfile).toEqual(folderDraft.authorityProfile);
     expect(draft.trigger).toEqual({
       kind: "once",
       scheduledAt: utcInstantFromLocalInput("2026-09-01T09:00"),
@@ -298,14 +296,19 @@ describe("AutomationDefinitionEditor creation", () => {
     });
     expect(screen.getByLabelText("Stop after this many runs")).toHaveValue(8);
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "first scan only sets a baseline",
+      "The first check only notes what is there and starts nothing.",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "Stops after 8 runs until you review and re-arm it",
+      "It stops after 8 runs until you review it and turn it on again",
     );
     expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
-      "cannot tell which program wrote a file",
+      "wait for your review, because Octant cannot tell which program wrote them",
     );
+    expect(screen.getByRole("region", { name: "File arrival preview" })).toHaveTextContent(
+      "Nothing starts while the folder is too large or cannot be read, and a replaced folder waits for you.",
+    );
+    // Copies in a checkout belong to a Project that has one.
+    expect(screen.queryByText(/its own copies of the files in its checkout/)).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
     await waitFor(() => expect(submit).toHaveBeenCalledOnce());
     expect(submit.mock.calls[0]?.[0]).toMatchObject({
@@ -417,41 +420,44 @@ describe("AutomationDefinitionEditor creation", () => {
     });
   });
 
-  it("shows a webhook routine's next condition only once the one before it is filled, and saves them", async () => {
-    const props = editorProps({
-      catalog: catalog({
-        eventSources: [
-          {
-            integrationId: "octant.webhooks",
-            sourceId: "endpoint",
-            label: "Webhook",
-            fields: [
-              { id: "endpoint", label: "Endpoint", required: true },
-              ...Array.from({ length: 16 }, (_, index) => ({
-                id: `when-${index + 1}`,
-                label: `Condition ${index + 1}`,
-                required: false,
-              })),
-            ],
-          },
-        ],
-      }),
+  const webhookCatalog = () =>
+    catalog({
+      eventSources: [
+        {
+          integrationId: "octant.webhooks",
+          sourceId: "endpoint",
+          label: "Webhook",
+          fields: [
+            { id: "endpoint", label: "Endpoint", required: true },
+            ...Array.from({ length: 16 }, (_, index) => ({
+              id: `when-${index + 1}`,
+              label: `Condition ${index + 1}`,
+              required: false,
+            })),
+          ],
+        },
+      ],
     });
+
+  it("saves a webhook routine's conditions, filled in as rows, as the text the host reads", async () => {
+    const props = editorProps({ catalog: webhookCatalog() });
     render(<AutomationDefinitionEditor {...props} />);
     await fillWorkRoutine();
     await chooseLabeledOption("Schedule", "When an integration event arrives");
     await chooseLabeledOption("Event source", "Webhook");
+    // The source reads what the computer took in, so it never has a gap to decide about.
+    expect(screen.queryByLabelText("Missed runs")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
-    expect(screen.getByLabelText("Condition 1")).toBeVisible();
-    expect(screen.queryByLabelText("Condition 2")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Condition 1"), {
-      target: { value: "body.action is opened" },
-    });
-    fireEvent.change(screen.getByLabelText("Condition 2"), {
-      target: { value: "headers.x-github-event is pull_request" },
-    });
-    expect(screen.getByLabelText("Condition 3")).toBeVisible();
-    expect(screen.queryByLabelText("Condition 4")).not.toBeInTheDocument();
+    const conditions = [
+      ["body.action", "opened"],
+      ["headers.x-github-event", "pull_request"],
+    ] as const;
+    for (const [index, [field, value]] of conditions.entries()) {
+      await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+      const name = `Condition ${index + 1}`;
+      fireEvent.change(screen.getByLabelText(`${name} field`), { target: { value: field } });
+      fireEvent.change(screen.getByLabelText(`${name} value`), { target: { value } });
+    }
     const draft = await savedDraft(props);
     expect(draft.trigger).toMatchObject({
       filters: {
@@ -460,6 +466,55 @@ describe("AutomationDefinitionEditor creation", () => {
         "when-2": "headers.x-github-event is pull_request",
       },
     });
+  });
+
+  it("stops Save at a condition that is not finished, and says so there alone", async () => {
+    const props = editorProps({ catalog: webhookCatalog() });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "Webhook");
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.type(screen.getByLabelText("Condition 1 field"), "body.action");
+    await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
+    expect(screen.getByLabelText("Condition 1 value")).toHaveFocus();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^Enter a value, or choose “is present”\.$/,
+    );
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Condition 1 value"), "opened");
+    expect((await savedDraft(props)).trigger).toMatchObject({
+      filters: { "when-1": "body.action is opened" },
+    });
+  });
+
+  it("leaves a condition that is too long to its own line, beside what else is missing", async () => {
+    const props = editorProps({ catalog: webhookCatalog() });
+    render(<AutomationDefinitionEditor {...props} />);
+    await fillWorkRoutine();
+    await chooseLabeledOption("Schedule", "When an integration event arrives");
+    await chooseLabeledOption("Event source", "Webhook");
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    fireEvent.change(screen.getByLabelText("Condition 1 field"), {
+      target: { value: "body.repository.full_name" },
+    });
+    fireEvent.change(screen.getByLabelText("Condition 1 value"), {
+      target: { value: "acme/some-repository, ".repeat(11) },
+    });
+    const save = screen.getByRole("button", { name: "Save automation" });
+    await userEvent.click(save);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /^This condition is too long\. Keep it to 256 characters\.$/,
+    );
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    // The rest of the source is still judged.
+    const source = /Choose a connected event source/;
+    expect(screen.queryByText(source)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Check every (minutes)"), { target: { value: "90" } });
+    await userEvent.click(save);
+    expect(screen.getByText(source)).toBeInTheDocument();
   });
 
   it("shows every numbered field of a source other than the Webhook source at once", async () => {
@@ -482,19 +537,22 @@ describe("AutomationDefinitionEditor creation", () => {
     await fillWorkRoutine();
     await chooseLabeledOption("Schedule", "When an integration event arrives");
     await chooseLabeledOption("Event source", "Labelled issues");
+    expect(screen.getByLabelText("Missed runs")).toHaveAccessibleDescription(
+      "Decides what happens to events that came while Octant was closed.",
+    );
     expect(screen.getByLabelText("First label")).toBeVisible();
     expect(screen.getByLabelText("Second label")).toBeVisible();
   });
 
   it("offers file arrivals for Code and refuses them for Chat", async () => {
     render(<AutomationDefinitionEditor {...editorProps()} />);
-    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
     await userEvent.click(screen.getByLabelText("Schedule"));
     expect(
       await screen.findByRole("option", { name: "When files arrive or change" }),
     ).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(screen.getByRole("button", { name: "Chat" }));
+    await userEvent.click(screen.getByRole("button", { name: "Text conversations" }));
     await userEvent.click(screen.getByLabelText("Schedule"));
     expect(
       screen.queryByRole("option", { name: "When files arrive or change" }),
@@ -600,11 +658,11 @@ describe("AutomationDefinitionEditor creation", () => {
     const props = editorProps();
     render(<AutomationDefinitionEditor {...props} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Chat" }));
+    await userEvent.click(screen.getByRole("button", { name: "Text conversations" }));
     expect(screen.queryByLabelText("Access for each run")).toBeNull();
     expect(screen.queryByLabelText(/Stay quiet/)).toBeNull();
-    expect(screen.getByText(/no files, commands, or Git/)).toBeVisible();
-    // A Chat routine may also continue in a Chat thread of its Project.
+    expect(screen.getByText(/without access to files, commands or Git/)).toBeVisible();
+    // A Chat routine may also continue in a text thread of its Project.
     expect(screen.getByLabelText("Each run")).toHaveTextContent("Starts a new thread");
     await userEvent.type(screen.getByLabelText("Name"), "Morning briefing");
     await userEvent.type(screen.getByLabelText("Task for each run"), "Brief me on the day.");
@@ -639,7 +697,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Project", "Docs Project");
     expect(screen.queryByLabelText("Merge the pull requests it opens")).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
     await chooseLabeledOption("Project", "Repo Project");
     await chooseLabeledOption("Execution profile", "Code default");
     await chooseLabeledOption("Authority profile", "Ask first Code");
@@ -737,7 +795,7 @@ describe("AutomationDefinitionEditor creation", () => {
 
   it("offers Full access profiles, since a routine runs at the level it was given", async () => {
     const fullAccessExecution = {
-      ...workDraft.executionProfile,
+      ...folderDraft.executionProfile,
       profileId: AUTOMATION_UI_TEST_IDS.otherAutomation,
       executionPolicy: "full-access",
     };
@@ -746,7 +804,7 @@ describe("AutomationDefinitionEditor creation", () => {
         {...editorProps({
           catalog: catalog({
             executionProfiles: [
-              { label: "Work default", receipt: workDraft.executionProfile },
+              { label: "Work default", receipt: folderDraft.executionProfile },
               { label: "Full access", receipt: fullAccessExecution as never },
             ],
           }),
@@ -768,7 +826,7 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(screen.queryByRole("option", { name: "Repo Project" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("option", { name: "Docs Project" }));
 
-    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
     expect(screen.getByLabelText("Project")).toHaveTextContent("Choose a Project");
     await userEvent.click(screen.getByLabelText("Project"));
     expect(await screen.findByRole("option", { name: "Repo Project" })).toBeInTheDocument();
@@ -783,7 +841,7 @@ describe("AutomationDefinitionEditor creation", () => {
         })}
       />,
     );
-    expect(screen.getByText("No Work Projects are available on this computer.")).toBeVisible();
+    expect(screen.getByText("No matching Projects are available on this computer.")).toBeVisible();
     expect(screen.getByText("No profiles fit this choice.")).toBeVisible();
     expect(screen.getByText("No access profiles fit this choice.")).toBeVisible();
   });
@@ -824,6 +882,96 @@ describe("AutomationDefinitionEditor editing", () => {
     expect(draft.deliveryTarget.confirmedAt).toBe(AUTOMATION_UI_TEST_NOW);
   });
 
+  const webhookRoutine = automationDefinitionFixture({
+    trigger: {
+      kind: "integration-event",
+      integrationId: "octant.webhooks",
+      sourceId: "endpoint",
+      sourceLabel: "Webhook: Deploys",
+      sourceIdentity: "c".repeat(64),
+      filters: {
+        endpoint: "endpoint-id",
+        "when-1": "  body.action   is opened,reopened ",
+        "when-2": "body.labels[0].name contains bug",
+      },
+      pollMinutes: 5,
+    },
+  } as never);
+  const webhookSource = {
+    integrationId: "octant.webhooks",
+    sourceId: "endpoint",
+    label: "Webhook",
+    fields: [
+      { id: "endpoint", label: "Endpoint", required: true },
+      { id: "when-1", label: "Condition 1", required: false },
+      { id: "when-2", label: "Condition 2", required: false },
+    ],
+  };
+
+  it.each([
+    ["while its source is offered", [webhookSource]],
+    ["while no source is", []],
+  ])("saves stored conditions nobody touched as they were, %s", async (_when, eventSources) => {
+    const props = editorProps({ initial: webhookRoutine, catalog: catalog({ eventSources }) });
+    render(<AutomationDefinitionEditor {...props} />);
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
+    const draft = (props.onSubmit as ReturnType<typeof vi.fn>).mock
+      .calls[0]![0] as AutomationThreadDefinitionDraft;
+    expect(draft.trigger).toEqual(webhookRoutine.trigger);
+  });
+
+  it("suggests the fields the routine's last deliveries held while its endpoint stays", async () => {
+    const webhookDeliveries = vi.fn(async (automationId: unknown, deliveryId?: string) =>
+      deliveryId === undefined
+        ? {
+            kind: "automation-webhook-deliveries",
+            automationId,
+            deliveries: [
+              { at: 5, outcome: "accepted", deliveryId: "gone" },
+              { at: 4, outcome: "bad-signature" },
+              { at: 3, outcome: "accepted", deliveryId: "d-3" },
+              { at: 2, outcome: "accepted", deliveryId: "d-2" },
+              { at: 1, outcome: "accepted", deliveryId: "d-1" },
+            ],
+          }
+        : deliveryId === "gone"
+          ? Promise.reject(new Error("This delivery is no longer kept."))
+          : {
+              kind: "automation-webhook-delivery",
+              automationId,
+              deliveryId,
+              request: {
+                headers: {},
+                query: {},
+                body: JSON.stringify({ [`seen_${deliveryId}`]: "main" }),
+                bodyCut: false,
+              },
+            },
+    );
+    const props = editorProps({
+      initial: webhookRoutine,
+      catalog: catalog({ eventSources: [webhookSource] }),
+      webhookDeliveries,
+    });
+    render(<AutomationDefinitionEditor {...props} />);
+    const suggested = () => {
+      const id = screen.getByLabelText("Condition 1 field").getAttribute("list") ?? "";
+      return [...(document.getElementById(id)?.querySelectorAll("option") ?? [])].map(
+        (option) => option.value,
+      );
+    };
+    await waitFor(() => expect(suggested()).toContain("body.seen_d-3"));
+    expect(suggested().slice(0, 3)).toEqual([
+      "body.seen_d-3",
+      "body.seen_d-2",
+      "headers.x-github-event",
+    ]);
+    fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "another" } });
+    await waitFor(() => expect(suggested()[0]).toBe("headers.x-github-event"));
+  });
+
   it("shows an armed wait on another thread without fields and saves it unchanged", async () => {
     const definition = automationDefinitionFixture({
       trigger: {
@@ -855,12 +1003,12 @@ describe("AutomationDefinitionEditor editing", () => {
   });
 
   it("repairs a Work routine's missing shell and Git only when the person saves it", async () => {
-    const authority = { ...workDraft.authorityProfile.effective, shell: false, git: false };
+    const authority = { ...folderDraft.authorityProfile.effective, shell: false, git: false };
     const blocked = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
       authorityProfile: {
-        ...workDraft.authorityProfile,
-        profileId: String(workDraft.executionProfile.profileId),
+        ...folderDraft.authorityProfile,
+        profileId: String(folderDraft.executionProfile.profileId),
         requested: authority,
         effective: authority,
       },
@@ -905,19 +1053,19 @@ describe("choosing where a routine runs", () => {
   const threads = [
     {
       threadId: thisThread,
-      projectId: String(workDraft.projectId),
+      projectId: String(folderDraft.projectId),
       mode: "work" as const,
       title: "Inbox triage",
     },
     {
       threadId: otherThread,
-      projectId: String(workDraft.projectId),
+      projectId: String(folderDraft.projectId),
       mode: "work" as const,
       title: "Release notes",
     },
     {
       threadId: "bb000000-0000-4000-8000-000000000003",
-      projectId: String(codeDraft.projectId),
+      projectId: String(checkoutDraft.projectId),
       mode: "code" as const,
       title: "Repo thread",
     },
@@ -981,7 +1129,7 @@ describe("choosing where a routine runs", () => {
   it("keeps the playbook a coordinator's routine starts when the person edits it", async () => {
     const withPlaybook = decodeAutomationThreadDefinition({
       ...automationDefinitionFixture(),
-      ...codeDraft,
+      ...checkoutDraft,
       targetPolicy: "same-thread",
       originThreadId: "bb000000-0000-4000-8000-000000000003",
       playbookName: "Triage",
@@ -1031,7 +1179,7 @@ describe("choosing where a routine runs", () => {
     const props = editorProps({ initial: inThread, catalog: catalog() });
     render(<AutomationDefinitionEditor {...props} />);
     expect(screen.getByLabelText("Thread")).toHaveTextContent("Current thread");
-    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
     expect(screen.getByLabelText("Thread")).toHaveTextContent("Choose a thread");
     await userEvent.click(screen.getByLabelText("Thread"));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([

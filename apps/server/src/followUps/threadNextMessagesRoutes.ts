@@ -1,6 +1,6 @@
 import {
   type NextMessageSuggestionsSetting,
-  OctantMode,
+  ThreadRoute,
   ThreadFollowUpSuggestions,
 } from "@octant/contracts";
 import { nextMessageSuggestionsOn } from "@octant/domain/shell-policy";
@@ -10,7 +10,7 @@ import { readPrincipalRouteContext } from "../principalRouteContext";
 import type { ThreadReadAuthority } from "../threadReadAuthority";
 import type { ThreadFollowUpSuggestionStore } from "./threadFollowUpSuggestionStore";
 
-const isMode = Schema.is(OctantMode);
+const isMode = Schema.is(ThreadRoute);
 const isThreadId = Schema.is(ThreadFollowUpSuggestions.fields.threadId);
 
 /** A paired device has no open host window. Apply the transcript's Open check to this read alone. */

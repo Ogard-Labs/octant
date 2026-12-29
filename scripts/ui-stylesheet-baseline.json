@@ -8,7 +8,7 @@
     "apps/web/src/styles/octant.css": 2
   },
   "important": {
-    "apps/web/src/styles/code-overview.css": 1,
+    "apps/web/src/styles/checkout-overview.css": 1,
     "apps/web/src/styles/octant.css": 1,
     "apps/web/src/styles/project-threads.css": 3
   },

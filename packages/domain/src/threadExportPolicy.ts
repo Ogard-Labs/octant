@@ -6,6 +6,7 @@
  * so a secret, a path, or a raw provider payload cannot appear.
  */
 
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { CanvasBlock } from "@octant/contracts/canvas";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type { HostId } from "@octant/contracts/host";
@@ -109,7 +110,7 @@ export interface ThreadExportArtifactSource {
 
 export interface ThreadExportSource {
   readonly threadId: ThreadExportId;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly title: string;
   readonly hostId: HostId;
   readonly projectId?: ProjectId;

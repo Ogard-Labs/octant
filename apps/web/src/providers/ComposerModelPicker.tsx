@@ -40,7 +40,7 @@ import {
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { ChatOnlyVerify } from "./ChatOnlyVerify";
+import { VerifyModelTools } from "./VerifyModelTools";
 import { modelName, resolvedModelName } from "./providerModelLabel";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -217,6 +217,7 @@ interface ModelRow {
 export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
   const pickerElement = useRef<HTMLDivElement>(null);
+  const menuElement = useRef<HTMLDivElement>(null);
   const composerOffset = useComposerPopupOffset(open, pickerElement);
   const groups = useProjectModels(
     input.groups,
@@ -911,7 +912,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       .filter((part): part is string => part !== undefined)
       .join(" · ");
     const shortcutIndex = shortcutRows.findIndex((entry) => rowKeyOf(entry) === rowKeyOf(row));
-    // A Chat-only model on an endpoint Octant drives can be proven otherwise.
+    // A model on an endpoint Octant drives can verify that it supports tools.
     // Work and Code list it disabled, so the action is always there; Chat lists
     // every model, so only the one in use carries it.
     const verifyKey = `${String(group.instance.id)}:${String(modelId)}`;
@@ -989,12 +990,12 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           {selected && !unavailable ? (
             <Check aria-hidden="true" className="composer-model-picker__model-check" size={16} />
           ) : null}
-          {/* A Chat-only model that can be verified says so once, in the
-              "Chat only · Verify tools" line under it. */}
+          {/* A model with unverified tools says so once in the
+              "No tools · Verify tools" line under it. */}
           {unavailable &&
           !(
             offersToolVerification &&
-            compactUnavailableLabel(picker.unavailableReason) === "Chat only"
+            compactUnavailableLabel(picker.unavailableReason) === "No tools"
           ) ? (
             <OctantBadge className="composer-model-picker__model-badge" variant="secondary">
               {compactUnavailableLabel(picker.unavailableReason)}
@@ -1011,7 +1012,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               <span>{verifyNote}</span>
             ) : (
               <>
-                <ChatOnlyVerify
+                <VerifyModelTools
                   disabled={verifyingTools !== undefined}
                   onVerify={() => {
                     setVerifyingTools(verifyKey);
@@ -1116,7 +1117,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             )}
           </>
         }
-        side="right"
+        outsideOf={menuElement}
+        side="left"
       >
         <OctantListboxOption
           aria-describedby={describedBy === "" ? undefined : describedBy}
@@ -1178,7 +1180,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       <OctantTooltip
         key={OCTANT_RAIL_ID}
         label={worst === undefined ? "Octant — native harness" : `${name} — native harness`}
-        side="right"
+        outsideOf={menuElement}
+        side="left"
       >
         <OctantListboxOption
           aria-label={name}
@@ -1479,6 +1482,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           setOpen(next);
         }}
         open={open}
+        popupRef={menuElement}
         returnFocus={fromLevel ? levelButton : undefined}
         side={props.menuSide ?? "top"}
         // Above a thread's composer it stands 8px clear of the composer's top
@@ -1570,7 +1574,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           navigation="roving"
           orientation="vertical"
         >
-          <OctantTooltip label="Favorites" side="right">
+          <OctantTooltip label="Favorites" outsideOf={menuElement} side="left">
             <OctantListboxOption
               aria-label="Favorites"
               className={`composer-model-picker__rail-item composer-model-picker__rail-item--favorites${favoritesActive ? " composer-model-picker__rail-item--active" : ""}`}
@@ -1584,7 +1588,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               <Star aria-hidden="true" weight={favoritesActive ? "fill" : "regular"} size={16} />
             </OctantListboxOption>
           </OctantTooltip>
-          <OctantTooltip label="Recent" side="right">
+          <OctantTooltip label="Recent" outsideOf={menuElement} side="left">
             <OctantListboxOption
               aria-label="Recent"
               className={`composer-model-picker__rail-item composer-model-picker__rail-item--recent${recentActive ? " composer-model-picker__rail-item--active" : ""}`}
@@ -1613,7 +1617,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             ? renderOctantRailItem()
             : null}
           {props.onOpenSettings === undefined ? null : (
-            <OctantTooltip label="Provider settings" side="right">
+            <OctantTooltip label="Provider settings" outsideOf={menuElement} side="left">
               <OctantButton
                 aria-label="Provider settings"
                 className="composer-model-picker__rail-item composer-model-picker__rail-item--settings"
@@ -2101,7 +2105,7 @@ function showChosenRow(list: HTMLElement): void {
 
 function compactUnavailableLabel(reason: string | undefined): string {
   if (reason === undefined) return "Unavailable";
-  if (/tool calling/i.test(reason)) return "Chat only";
+  if (/tool calling/i.test(reason)) return "No tools";
   if (/no longer listed/i.test(reason)) return "Unavailable";
   if (/not available/i.test(reason)) return "Unavailable";
   // A Project on a server refuses such a model outright, so none is partly usable.

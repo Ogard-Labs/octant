@@ -62,7 +62,7 @@ describe("HubVisitorLinksSection", () => {
   it("lists a member's shared threads by kind, and says when the hub has not taken them yet", () => {
     renderSection({ hubOn: false, member: true });
     expect(screen.queryByRole("switch", { name: "Visitor links" })).not.toBeInTheDocument();
-    expect(screen.getByText("Chat thread abcdef12")).toBeInTheDocument();
+    expect(screen.getByText("Thread abcdef12")).toBeInTheDocument();
     expect(
       screen.getByText(
         "The hub has not taken the latest links yet; this computer tries again shortly.",

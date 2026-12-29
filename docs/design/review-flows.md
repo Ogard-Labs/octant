@@ -534,7 +534,7 @@ open Model roles in Settings:
   its workers read the coordinator's choice for a role first, then the
   Project's, then Settings'. Project policy still applies on top.
 - **Journal and authority.** The choices are fields on the coordinator's own
-  thread record, journaled as `code.thread-updated@1` under the thread's
+  thread record, journaled as `thread.updated@1` under the thread's
   expected version, and changed only by a person at a local window or a device
   the host's own person paired, as the coordinator's bounds are. **Stop
   coordinating** drops them with the role. A new thread's creation command may
@@ -683,7 +683,7 @@ decision, 2026-12-23):
   Neither is orchestration, and neither configures the harness: Navigator
   chats on the model the person picks for it, and each automatic job runs on
   the model the person picks for it, on any provider. Left alone, Octant
-  Shield's Judge and memory use the smallest model of the thread's own
+  Shield's reviewer and memory use the smallest model of the thread's own
   provider, thread titles use the first message and call no model, and the
   second opinion is off.
 - **The Advisor** joins

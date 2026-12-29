@@ -1,9 +1,9 @@
+import { decodeThreadId } from "@octant/contracts/thread-id";
 import {
   decodeCodeCheckoutId,
   decodeCodeRelativePath,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts/projects";
 import { describe, expect, it } from "vitest";
 import {
@@ -24,7 +24,7 @@ const acceptanceCriteria = "Parse ranges and round-trip the examples.";
 
 function source(branch: string, id: number) {
   return {
-    threadId: decodeCodeThreadId(`33333333-3333-4333-8333-33333333333${id}`),
+    threadId: decodeThreadId(`33333333-3333-4333-8333-33333333333${id}`),
     checkoutId: decodeCodeCheckoutId(`44444444-4444-4444-8444-44444444444${id}`),
     branch,
     commit: String(id).repeat(40),

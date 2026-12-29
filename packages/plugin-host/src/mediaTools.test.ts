@@ -346,7 +346,7 @@ describe("octant_create_video", () => {
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({ prompt }));
   });
 
-  it("explains that a Chat thread has no folder to save a clip into", async () => {
+  it("explains that a text thread has no folder to save a clip into", async () => {
     const tools = CREATE_VIDEO_MEDIA_TOOL_PLUGIN.createTools(videoPort(false).port);
     const result = await tools?.execute({
       name: CREATE_VIDEO_TOOL_NAME,

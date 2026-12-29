@@ -6,7 +6,7 @@ import {
 import type { BrowserCaptureService } from "../browser/browserCaptureService";
 import { prepareCanvasDesignAssetFile } from "../canvas/canvasDesignAssets";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import type { ImageSource, ThreadImageSources } from "./threadImageSources";
 
 export function attachedImageSources<

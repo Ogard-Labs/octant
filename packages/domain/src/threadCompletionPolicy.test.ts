@@ -127,7 +127,7 @@ describe("decideCompleteThread", () => {
       "The side task “Fix the docs” has a report on its way here. Settle this thread once it arrives.",
     );
     expect(sentence("child-run")).toBe(
-      "The child run “Fix the docs” is still running. Settle this thread once it is done.",
+      "The agent “Fix the docs” is still running. Settle this thread once it is done.",
     );
     // A run's task can be a whole prompt; the sentence keeps one short line of it.
     expect(sentence("child-run", `First line\n${"x".repeat(200)}`).length).toBeLessThan(200);
@@ -531,7 +531,7 @@ describe("threadActivityTime", () => {
     expect(threadActivityTime(renamed)).toBe(earlier);
   });
 
-  it("follows a Code thread's last turn, which its record stands still through", () => {
+  it("follows a checkout thread's last turn, which its record stands still through", () => {
     // Three turns after the thread was made: the record still says when.
     expect(threadActivityTime({ updatedAt: earlier, lastTurnAt: later })).toBe(later);
     // A pin after the last turn leaves the row at that turn.

@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   EventActor,
   EventEnvelope,
@@ -45,20 +46,20 @@ const READ_ONLY_ACTOR = decodeActor({
 
 export const REPLAYABLE_RUN_CASE_AGGREGATE_TYPES = [
   "project",
-  "work-thread",
-  "work-turn",
-  "code-thread",
-  "code-operation",
+  "thread.folder",
+  THREAD_PROTOCOL.folderTurn,
+  "thread.checkout",
+  THREAD_PROTOCOL.checkoutOperation,
   PERSON_MEMORY_UNTRACED_AGGREGATE_TYPE,
   THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
 ] as const;
 
 const RECEIPT_STALENESS_AGGREGATE_TYPES = [
   THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
-  "code-operation",
+  THREAD_PROTOCOL.checkoutOperation,
   "code-file",
-  "work-thread",
-  "work-turn",
+  "thread.folder",
+  THREAD_PROTOCOL.folderTurn,
   "work-artifact",
   TOOL_EFFECT_AGGREGATE_TYPE,
   "project",
@@ -81,7 +82,7 @@ export interface ReplayableRunCaseStoreOptions {
   readonly maxCases?: number | undefined;
 }
 
-interface WorkTurnFact {
+interface FolderTurnFact {
   readonly sequence: number;
   readonly requestId: string;
   readonly turnId: string;
@@ -90,7 +91,7 @@ interface WorkTurnFact {
   readonly model?: ReplayableRunCaseModel | undefined;
 }
 
-interface CodeTurnFact {
+interface CheckoutTurnFact {
   readonly sequence: number;
   readonly operationId: string;
   readonly promptRef?: CodePromptEvidenceReference | undefined;
@@ -121,17 +122,17 @@ interface MinimalEnvelope {
 }
 
 /**
- * Accumulates journal events across Projects, Work/Code threads, Leave no trace
+ * Accumulates journal events across Projects, threads, Leave no trace
  * marks, and finished receipts, then projects replayable run cases through the
  * pure domain policy. Shared by the live journal store and the read-only SQLite
  * database reader so both produce identical results.
  */
 class ReplayableRunCaseAccumulator {
   readonly #projects = new Map<string, string>();
-  readonly #workThreadModels = new Map<string, ReplayableRunCaseModel>();
-  readonly #codeThreadModels = new Map<string, ReplayableRunCaseModel>();
-  readonly #workTurns = new Map<string, WorkTurnFact[]>();
-  readonly #codeTurns = new Map<string, CodeTurnFact[]>();
+  readonly #folderThreadModels = new Map<string, ReplayableRunCaseModel>();
+  readonly #checkoutThreadModels = new Map<string, ReplayableRunCaseModel>();
+  readonly #folderTurns = new Map<string, FolderTurnFact[]>();
+  readonly #checkoutTurns = new Map<string, CheckoutTurnFact[]>();
   readonly #untraced = new Map<string, ReplayableRunCaseThreadRef>();
   readonly #purged = new Map<string, ReplayableRunCaseThreadRef>();
   readonly #receipts: RecordedReceiptFact[] = [];
@@ -151,21 +152,20 @@ class ReplayableRunCaseAccumulator {
     }
 
     if (
-      envelope.aggregateType === "work-thread" &&
-      (envelope.eventName === "work.thread-created@1" ||
-        envelope.eventName === "work.thread-updated@1")
+      envelope.aggregateType === "thread.folder" &&
+      (envelope.eventName === "thread.created@1" || envelope.eventName === "thread.updated@1")
     ) {
       const thread = asRecord(asRecord(envelope.payload)?.thread);
       const threadId = readStringField(thread, "id") ?? envelope.aggregateId;
       const model = extractModel(thread);
       if (threadId.length > 0 && model !== undefined) {
-        this.#workThreadModels.set(threadId, model);
+        this.#folderThreadModels.set(threadId, model);
       }
       return;
     }
 
-    if (envelope.aggregateType === "work-turn") {
-      if (envelope.eventName === "work.turn-accepted@1") {
+    if (envelope.aggregateType === THREAD_PROTOCOL.folderTurn) {
+      if (envelope.eventName === "thread.folder.turn-accepted@1") {
         const payload = asRecord(envelope.payload);
         const threadId = readStringField(payload, "threadId");
         const turnId = readStringField(payload, "turnId");
@@ -175,7 +175,7 @@ class ReplayableRunCaseAccumulator {
           const authority = asRecord(payload?.authority);
           const model = extractModel(authority) ?? extractModel(payload);
           const isDelivery = payload?.delivery !== undefined;
-          const list = this.#workTurns.get(threadId) ?? [];
+          const list = this.#folderTurns.get(threadId) ?? [];
           list.push({
             sequence: envelope.globalSequence,
             requestId,
@@ -184,11 +184,11 @@ class ReplayableRunCaseAccumulator {
             isDelivery,
             ...(model === undefined ? {} : { model }),
           });
-          this.#workTurns.set(threadId, list);
+          this.#folderTurns.set(threadId, list);
         }
         return;
       }
-      if (envelope.eventName === "work.thread-rewound@1") {
+      if (envelope.eventName === "thread.folder-rewound@1") {
         const payload = asRecord(envelope.payload);
         const threadId = readStringField(payload, "threadId");
         const removed = Array.isArray(payload?.removedRequestIds)
@@ -197,9 +197,9 @@ class ReplayableRunCaseAccumulator {
             )
           : undefined;
         if (threadId !== undefined && removed !== undefined && removed.size > 0) {
-          const existing = this.#workTurns.get(threadId);
+          const existing = this.#folderTurns.get(threadId);
           if (existing !== undefined) {
-            this.#workTurns.set(
+            this.#folderTurns.set(
               threadId,
               existing.filter((turn) => !removed.has(turn.requestId)),
             );
@@ -211,22 +211,21 @@ class ReplayableRunCaseAccumulator {
     }
 
     if (
-      envelope.aggregateType === "code-thread" &&
-      (envelope.eventName === "code.thread-created@1" ||
-        envelope.eventName === "code.thread-updated@1")
+      envelope.aggregateType === "thread.checkout" &&
+      (envelope.eventName === "thread.created@1" || envelope.eventName === "thread.updated@1")
     ) {
       const thread = asRecord(asRecord(envelope.payload)?.thread);
       const threadId = readStringField(thread, "id") ?? envelope.aggregateId;
       const model = extractModel(thread);
       if (threadId.length > 0 && model !== undefined) {
-        this.#codeThreadModels.set(threadId, model);
+        this.#checkoutThreadModels.set(threadId, model);
       }
       return;
     }
 
     if (
-      envelope.aggregateType === "code-operation" &&
-      envelope.eventName === "code.operation-event-recorded@1"
+      envelope.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
+      envelope.eventName === "thread.checkout.operation-event-recorded@1"
     ) {
       const frame = asRecord(envelope.payload);
       const threadId = readStringField(frame, "threadId");
@@ -237,7 +236,7 @@ class ReplayableRunCaseAccumulator {
         const model = extractModel(event);
         const promptRef = extractCodeEvidenceReference(event.prompt);
         const inlinePrompt = typeof event.prompt === "string" ? event.prompt : undefined;
-        const list = this.#codeTurns.get(threadId) ?? [];
+        const list = this.#checkoutTurns.get(threadId) ?? [];
         list.push({
           sequence: envelope.globalSequence,
           operationId,
@@ -246,14 +245,14 @@ class ReplayableRunCaseAccumulator {
           ...(model === undefined ? {} : { model }),
           rewound: false,
         });
-        this.#codeTurns.set(threadId, list);
+        this.#checkoutTurns.set(threadId, list);
         return;
       }
       if (event.kind === "operation-result") {
         const result = asRecord(event.result);
         if (result?.kind === "thread-rewound" && result.scope !== "files") {
           const fromOperationId = readStringField(result, "fromOperationId");
-          const list = this.#codeTurns.get(threadId);
+          const list = this.#checkoutTurns.get(threadId);
           if (fromOperationId !== undefined && list !== undefined) {
             const anchor = list.find((turn) => turn.operationId === fromOperationId);
             if (anchor !== undefined) {
@@ -279,7 +278,7 @@ class ReplayableRunCaseAccumulator {
       } catch {
         return;
       }
-      if (mark.mode !== "work" && mark.mode !== "code") return;
+      if (mark.mode !== THREAD_ROUTE.folder && mark.mode !== THREAD_ROUTE.checkout) return;
       const key = `${mark.mode}:${String(mark.threadId)}`;
       if (mark.leavesNoTrace) {
         this.#untraced.set(key, { mode: mark.mode, threadId: String(mark.threadId) });
@@ -292,7 +291,7 @@ class ReplayableRunCaseAccumulator {
     if (envelope.eventName === THREAD_RETENTION_EVENT_NAMES.threadPurged) {
       try {
         const purged = decodeThreadRetentionThreadPurged(envelope.payload);
-        if (purged.mode === "work" || purged.mode === "code") {
+        if (purged.mode === THREAD_ROUTE.folder || purged.mode === THREAD_ROUTE.checkout) {
           const ref: ReplayableRunCaseThreadRef = {
             mode: purged.mode,
             threadId: String(purged.threadId),
@@ -336,7 +335,7 @@ class ReplayableRunCaseAccumulator {
 
   referencedCodeEvidenceIds(): ReadonlyArray<string> {
     const ids = new Set<string>();
-    for (const turns of this.#codeTurns.values()) {
+    for (const turns of this.#checkoutTurns.values()) {
       for (const turn of turns) {
         if (turn.promptRef !== undefined) {
           ids.add(turn.promptRef.contentId);
@@ -382,14 +381,14 @@ class ReplayableRunCaseAccumulator {
   }
 
   #snapshotInitialRequest(receipt: FinishedReceiptRecorded): InitialRequestSnapshot | undefined {
-    if (receipt.mode === "work") {
-      const turns = this.#workTurns.get(receipt.threadId);
+    if (receipt.mode === THREAD_ROUTE.folder) {
+      const turns = this.#folderTurns.get(receipt.threadId);
       if (turns === undefined || turns.length === 0) return undefined;
       const firstUserTurn = turns.find((turn) => !turn.isDelivery) ?? turns[0];
       return firstUserTurn === undefined ? undefined : { kind: "text", text: firstUserTurn.prompt };
     }
 
-    const turns = this.#codeTurns.get(receipt.threadId);
+    const turns = this.#checkoutTurns.get(receipt.threadId);
     if (turns === undefined || turns.length === 0) return undefined;
     const firstSurviving = turns.find((turn) => !turn.rewound);
     if (firstSurviving === undefined) return undefined;
@@ -406,8 +405,8 @@ class ReplayableRunCaseAccumulator {
     receipt: FinishedReceiptRecorded,
     receiptSequence: number,
   ): ReplayableRunCaseModel | undefined {
-    if (receipt.mode === "work") {
-      const turns = this.#workTurns.get(receipt.threadId) ?? [];
+    if (receipt.mode === THREAD_ROUTE.folder) {
+      const turns = this.#folderTurns.get(receipt.threadId) ?? [];
       if (receipt.turnId !== undefined) {
         const matched = turns.find(
           (turn) => turn.turnId === receipt.turnId && turn.model !== undefined,
@@ -420,10 +419,10 @@ class ReplayableRunCaseAccumulator {
           return turn.model;
         }
       }
-      return this.#workThreadModels.get(receipt.threadId);
+      return this.#folderThreadModels.get(receipt.threadId);
     }
 
-    const turns = this.#codeTurns.get(receipt.threadId) ?? [];
+    const turns = this.#checkoutTurns.get(receipt.threadId) ?? [];
     if (receipt.turnId !== undefined) {
       const matched = turns.find(
         (turn) => turn.operationId === receipt.turnId && turn.model !== undefined,
@@ -436,7 +435,7 @@ class ReplayableRunCaseAccumulator {
         return turn.model;
       }
     }
-    return this.#codeThreadModels.get(receipt.threadId);
+    return this.#checkoutThreadModels.get(receipt.threadId);
   }
 }
 
@@ -501,7 +500,7 @@ export class ReplayableRunCaseStore {
 
 interface RawJournalRow {
   readonly global_sequence: number;
-  readonly aggregate_type: string;
+  readonly stream: string;
   readonly aggregate_id: string;
   readonly event_name: string;
   readonly event_version: number;
@@ -550,9 +549,9 @@ function readReplayableRunCasesFromReadOnlySqlite(
 ): ReadonlyArray<ReplayableRunCase> {
   const aggregateList = REPLAYABLE_RUN_CASE_AGGREGATE_TYPES.map((type) => `'${type}'`).join(", ");
   const rows = connection.all(
-    `SELECT global_sequence, aggregate_type, aggregate_id, event_name, event_version, payload_json
+    `SELECT global_sequence, stream, aggregate_id, event_name, event_version, payload_json
      FROM event_journal
-     WHERE aggregate_type IN (${aggregateList})
+     WHERE stream IN (${aggregateList})
      ORDER BY global_sequence ASC`,
   ) as ReadonlyArray<RawJournalRow>;
 
@@ -566,7 +565,7 @@ function readReplayableRunCasesFromReadOnlySqlite(
     }
     accumulator.apply({
       globalSequence: row.global_sequence,
-      aggregateType: row.aggregate_type,
+      aggregateType: row.stream,
       aggregateId: row.aggregate_id,
       eventName: row.event_name,
       eventVersion: row.event_version,
@@ -604,11 +603,11 @@ export function readLatestFinishedReceiptFromDatabase(
   try {
     const aggregateList = RECEIPT_STALENESS_AGGREGATE_TYPES.map((type) => `'${type}'`).join(", ");
     const rows = connection.all(
-      `SELECT global_sequence, event_id, aggregate_type, aggregate_id, aggregate_version,
+      `SELECT global_sequence, event_id, stream, aggregate_id, aggregate_version,
               event_name, event_version, host_id, correlation_id, causation_id,
               actor_kind, actor_id, actor_json, occurred_at, payload_json
        FROM event_journal
-       WHERE aggregate_type IN (${aggregateList})
+       WHERE stream IN (${aggregateList})
        ORDER BY global_sequence ASC`,
     ) as ReadonlyArray<RawFullJournalRow>;
 
@@ -624,9 +623,9 @@ export function readLatestFinishedReceiptFromDatabase(
 
       const envelope = decodeReadOnlyEnvelope(row, payload);
       if (envelope === undefined) continue;
-      const list = envelopesByType.get(row.aggregate_type) ?? [];
+      const list = envelopesByType.get(row.stream) ?? [];
       list.push(envelope);
-      envelopesByType.set(row.aggregate_type, list);
+      envelopesByType.set(row.stream, list);
     }
 
     const readOnlyJournal: Pick<Journal, "append" | "replayAggregateType"> = {
@@ -678,7 +677,7 @@ function decodeReadOnlyEnvelope(
     return decodeEventEnvelope({
       globalSequence: row.global_sequence,
       eventId: row.event_id,
-      aggregateType: row.aggregate_type,
+      aggregateType: row.stream,
       aggregateId: row.aggregate_id,
       aggregateVersion: row.aggregate_version,
       eventName: row.event_name,
@@ -701,7 +700,7 @@ function createSqliteCodeEvidenceReader(connection: SqliteConnection): CodeEvide
     try {
       statement ??= connection.prepare(
         `SELECT body_text, digest, byte_length
-         FROM code_evidence_content_store
+         FROM checkout_evidence_content_store
          WHERE content_id = ?`,
       );
       const row = statement.get(reference.contentId) as
@@ -734,7 +733,7 @@ function loadReadOnlyCodeEvidenceMap(
       const inClause = batch.map((id) => `'${id}'`).join(", ");
       const rows = connection.all(
         `SELECT content_id, body_text, digest, byte_length
-         FROM code_evidence_content_store
+         FROM checkout_evidence_content_store
          WHERE content_id IN (${inClause})`,
       ) as ReadonlyArray<RawCodeEvidenceRow>;
       for (const row of rows) {
@@ -742,7 +741,7 @@ function loadReadOnlyCodeEvidenceMap(
       }
     }
   } catch {
-    // Older or minimal test databases may not have code_evidence_content_store.
+    // Older or minimal test databases may not have checkout_evidence_content_store.
   }
   return map;
 }

@@ -1,14 +1,15 @@
+import { THREAD_ROUTE, THREAD_WORKSPACE, THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import type { AutomationClient } from "@octant/client-runtime";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import type { UsageDashboardClient } from "@octant/client-runtime";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { PullRequestReviewClient } from "@octant/client-runtime";
-import type { CodeAttachmentReader } from "../code/CodeAttachmentGallery";
+import type { CheckoutAttachmentReader } from "../checkout/CheckoutAttachmentGallery";
 import {
   decodeAgentRunCenterSummary,
-  decodeCodeAttachmentReference,
-  decodeCodeThreadId,
+  decodeCheckoutAttachmentReference,
+  decodeThreadId,
   decodeLocalUsageHistoryResponse,
   decodeProjectId,
   decodeProjectMemoryView,
@@ -21,9 +22,11 @@ import {
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
   type AgentRunCenterSummary,
+  type AutomationDetailResponse,
+  type AutomationWebhookDeliveryResult,
   type ClaudeAccountAccent,
-  type CodeAttachmentReference,
-  type CodeEnvironmentObservation,
+  type CheckoutAttachmentReference,
+  type CheckoutEnvironmentObservation,
   type DiscoverySnapshot,
   type LocalUsageHistoryResponse,
   type ProjectSummary,
@@ -47,7 +50,7 @@ import {
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
-  automationWorkDraftFixture,
+  automationFolderDraftFixture,
 } from "@octant/domain/automation-fixtures";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
 import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
@@ -91,7 +94,7 @@ function agentRun(
     requestId: `${hex}-2222-4222-8222-222222222222`,
     parentThreadId: `${hex}-3333-4333-8333-333333333333`,
     parentThreadTitle: fields.parent,
-    mode: "chat",
+    mode: THREAD_ROUTE.text,
     role: "research",
     task: fields.task,
     lifecycleStatus: fields.lifecycleStatus,
@@ -106,7 +109,7 @@ function agentRun(
       executionPolicy: "plan",
       permissionPersistence: "current-session",
     },
-    workspaceKind: "chat-virtual",
+    workspaceKind: THREAD_WORKSPACE.text,
     usageQuality: "provider-reported",
     route: {
       requestedProviderInstanceId: "44444444-4444-4444-8444-444444444444",
@@ -202,7 +205,15 @@ function weeklyRuns(
   }));
 }
 
-export function automationClient(): AutomationClient {
+/** Answers the Automations page; it opens the webhook automation unless a scene names another. */
+export function automationClient(
+  detail: Omit<AutomationDetailResponse, "kind"> = {
+    automation: webhookRoutine(),
+    eventSource: WEBHOOK_ROUTINE_SOURCE,
+    eventSourceNotRun: 3,
+    runs: [automationRunFixture(webhookRoutine(), { lifecycle: "completed" })],
+  },
+): AutomationClient {
   const items = [
     automationSummaryFixture({
       id: AUTOMATION_IDS[0],
@@ -221,7 +232,7 @@ export function automationClient(): AutomationClient {
     automationSummaryFixture({
       id: AUTOMATION_IDS[1],
       displayName: "Nightly build check",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       lifecycle: "paused",
       nextDueAt: null,
@@ -238,7 +249,7 @@ export function automationClient(): AutomationClient {
     automationSummaryFixture({
       id: AUTOMATION_IDS[3],
       displayName: "Dependency audit",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       projectId: AUTOMATION_UI_TEST_IDS.otherProject,
       trigger: { kind: "weekly-local", weekdays: [2], localTime: "07:00", timeZone: "UTC" },
       nextDueAt: "2026-08-25T07:00:00.000Z",
@@ -256,20 +267,14 @@ export function automationClient(): AutomationClient {
   ];
   return {
     list: async () => ({ kind: "automation-list" as const, items }),
-    get: async () => ({
-      kind: "automation-detail" as const,
-      automation: webhookRoutine(),
-      eventSource: WEBHOOK_ROUTINE_SOURCE,
-      eventSourceNotRun: 3,
-      runs: [automationRunFixture(webhookRoutine(), { lifecycle: "completed" })],
-    }),
+    get: async () => ({ kind: "automation-detail" as const, ...detail }),
     webhookDeliveries: loadWebhookRoutineDeliveries,
     history: never,
     execute: never,
   } as unknown as AutomationClient;
 }
 
-/** A webhook routine with two conditions, as its detail shows it. */
+/** A webhook routine with two conditions, a fold and a replay key, as its detail shows it. */
 export function webhookRoutine(): AutomationThreadDefinition {
   return {
     ...automationDefinitionFixture(),
@@ -285,11 +290,50 @@ export function webhookRoutine(): AutomationThreadDefinition {
         endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
         "when-1": "headers.x-github-event is pull_request",
         "when-2": "body.action is opened, reopened",
+        "fold-seconds": "120",
+        "replay-key": "{{body.id}}",
       },
       pollMinutes: 5,
       automaticStartLimit: 8,
     },
   } as AutomationThreadDefinition;
+}
+
+/** A file automation that holds two files until the person has looked at them. */
+export function heldFileRoutine(): Omit<AutomationDetailResponse, "kind"> {
+  const automation = automationDefinitionFixture({
+    displayName: "Read new invoices",
+    nextDueAt: null,
+    trigger: {
+      kind: "file-arrival",
+      directory: "Inbox",
+      includeExtensions: ["pdf"],
+      excludeDirectories: [],
+      settleSeconds: 5,
+      automaticStartLimit: 8,
+    },
+  });
+  return {
+    automation,
+    fileSource: {
+      phase: "held",
+      reason: "input-changed-while-running",
+      observationRevision: 4,
+      remainingStarts: 7,
+      coverageGap: false,
+      heldFiles: ["invoice-0817.pdf", "invoice-0818.pdf"],
+      heldDigest: "b".repeat(64),
+      sourceIdentity: "a".repeat(64),
+      reviewDigest: "b".repeat(64),
+      activityWindowRuns: 0,
+      activityWindowLimit: 64,
+    },
+    runs: [automationRunFixture(automation, { lifecycle: "completed" })],
+  };
+}
+
+function accepted(at: string, deliveryId: string, result: AutomationWebhookDeliveryResult) {
+  return { at: Date.parse(at), outcome: "accepted", deliveryId, result };
 }
 
 /** The spoke's log for {@link webhookRoutine}, and the one delivery a person opens. */
@@ -302,8 +346,11 @@ export const loadWebhookRoutineDeliveries: LoadWebhookDeliveries = async (
         kind: "automation-webhook-deliveries",
         automationId,
         deliveries: [
-          { at: Date.parse("2026-08-17T09:04:00.000Z"), outcome: "accepted", deliveryId: "d-71" },
+          accepted("2026-08-17T09:04:00.000Z", "d-71", "started"),
+          accepted("2026-08-17T09:03:00.000Z", "d-70", "folded"),
+          accepted("2026-08-17T08:59:00.000Z", "d-69", "conditions"),
           { at: Date.parse("2026-08-17T08:58:00.000Z"), outcome: "duplicate" },
+          accepted("2026-08-17T08:51:00.000Z", "d-67", "repeated"),
           { at: Date.parse("2026-08-17T08:40:00.000Z"), outcome: "bad-signature" },
         ],
       }
@@ -327,9 +374,14 @@ export const loadWebhookRoutineDeliveries: LoadWebhookDeliveries = async (
           ),
           bodyCut: false,
         },
-        prompt:
-          'Review the pull request and leave a summary.\n\n<external-content source="routine-integration-event">\n{"source":"Webhook: Repository events","event":{"label":"GitHub pull_request delivery"}}\n</external-content>',
-        promptCut: false,
+        // Only the delivery that started a run has the prompt it received.
+        ...(deliveryId === "d-71"
+          ? {
+              prompt:
+                'Review the pull request and leave a summary.\n\n<external-content source="routine-integration-event">\n{"source":"Webhook: Repository events","event":{"label":"GitHub pull_request delivery"}}\n</external-content>',
+              promptCut: false,
+            }
+          : {}),
       };
 
 export const WEBHOOK_ROUTINE_SOURCE: AutomationEventSourceCheckpoint = {
@@ -345,14 +397,14 @@ export const WEBHOOK_ROUTINE_SOURCE: AutomationEventSourceCheckpoint = {
 };
 
 export function automationCatalog(): AutomationEditorCatalog {
-  const draft = automationWorkDraftFixture();
+  const draft = automationFolderDraftFixture();
   return {
     hosts: [{ hostId: "local", label: "This Mac" }],
     projects: [
       {
         projectId: draft.projectId,
         name: "Docs Project",
-        mode: "work",
+        mode: THREAD_ROUTE.folder,
         projectVersion: draft.projectVersion,
         binding: draft.binding,
       },
@@ -372,7 +424,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000a",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "chart",
       title: "Launch plan",
       versionCount: 3,
@@ -386,7 +438,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000b",
       projectId: CODE_PROJECT_ID,
       projectName: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       kind: "diagram",
       title: "Schema map",
       versionCount: 1,
@@ -399,7 +451,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000c",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "document",
       title: "Q3 report",
       versionCount: 5,
@@ -413,7 +465,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000d",
       projectId: CODE_PROJECT_ID,
       projectName: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       kind: "chart",
       title: "Build times by week",
       versionCount: 2,
@@ -426,7 +478,7 @@ export const ARTIFACT_LISTING = {
       canvasId: "10000000-0000-4000-8000-00000000000e",
       projectId: STOREFRONT_ID,
       projectName: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       kind: "diagram",
       title: "Checkout flow",
       versionCount: 1,
@@ -440,13 +492,13 @@ export const ARTIFACT_LISTING = {
     {
       projectId: CODE_PROJECT_ID,
       name: "Octant",
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       artifactCount: 2,
     },
     {
       projectId: STOREFRONT_ID,
       name: "Storefront",
-      mode: "work",
+      mode: THREAD_ROUTE.folder,
       artifactCount: 3,
     },
   ],
@@ -461,20 +513,25 @@ export const ARTIFACT_LISTING = {
 
 // --- Code side panel -------------------------------------------------------
 
-const CODE_THREAD_ID = decodeCodeThreadId("00000000-0000-4000-8000-000000000701");
+const CHECKOUT_THREAD_ID = decodeThreadId("00000000-0000-4000-8000-000000000701");
 
-export const CODE_TAB: Extract<WorkspaceTab, { readonly kind: "code-overview" }> =
-  decodeWorkspaceTab({
-    kind: "code-overview",
-    id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
-    threadId: CODE_THREAD_ID,
-    mode: "code",
-    title: "Issue 204",
-  }) as Extract<WorkspaceTab, { readonly kind: "code-overview" }>;
+export const CODE_TAB: Extract<
+  WorkspaceTab,
+  { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.checkout }
+> = decodeWorkspaceTab({
+  kind: "thread",
+  id: decodeWorkspaceTabId("30000000-0000-4000-8000-00000000000a"),
+  threadId: CHECKOUT_THREAD_ID,
+  mode: THREAD_ROUTE.checkout,
+  title: "Issue 204",
+}) as Extract<
+  WorkspaceTab,
+  { readonly kind: "thread"; readonly mode: typeof THREAD_ROUTE.checkout }
+>;
 
 export const CODE_PROJECT = {
   id: CODE_PROJECT_ID,
-  type: "code",
+  type: THREAD_ROUTE.checkout,
   name: "Octant",
   lifecycle: "active",
   pinned: true,
@@ -490,7 +547,7 @@ function otherProject(
   id: ProjectSummary["id"],
   name: string,
   canonicalRoot: string,
-  type: "code" | "work" = "code",
+  type: typeof THREAD_ROUTE.checkout | typeof THREAD_ROUTE.folder = THREAD_ROUTE.checkout,
 ): ProjectSummary {
   return {
     ...CODE_PROJECT,
@@ -517,19 +574,19 @@ export const NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000904"),
   "Notes",
   "/Users/example/Documents/Notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 export const FIELD_NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000905"),
   "Field notes",
   "/Users/example/Documents/field-notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 export const RELEASE_NOTES = otherProject(
   decodeProjectId("00000000-0000-4000-8000-000000000906"),
   "Release notes",
   "/Users/example/Documents/Release notes",
-  "work",
+  THREAD_ROUTE.folder,
 );
 
 /**
@@ -562,7 +619,7 @@ const CODE_OBSERVATION = {
   workingDirectory: ".",
   threadVersion: 1,
   observedAt: "2026-08-18T08:55:00.000Z",
-} as unknown as CodeEnvironmentObservation;
+} as unknown as CheckoutEnvironmentObservation;
 
 function threadPullRequest(
   number: number,
@@ -587,7 +644,7 @@ function threadPullRequest(
 }
 
 /** One pull request in each state a thread's list tells apart, for Environment. */
-export const CODE_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
+export const CHECKOUT_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
   decodeThreadNavigationPullRequestSummaries({
     items: [
       threadPullRequest(42, "Group Environment in work order and open pull requests beside it", {
@@ -687,7 +744,7 @@ export const CODE_TRACKER_PORTS: TrackerReferenceResolvePorts = {
   },
 };
 
-/** What the Code Project remembers: one decision the person wrote. */
+/** What the checkout Project remembers: one decision the person wrote. */
 const CODE_PROJECT_MEMORY = decodeProjectMemoryView({
   projectId: CODE_PROJECT_ID,
   active: [
@@ -725,8 +782,8 @@ export function codeProjectClient(): ProjectClient {
 }
 
 /** One picture a thread was given, for the Environment panel's Sources row. */
-export const CODE_SOURCES: ReadonlyArray<CodeAttachmentReference> = [
-  decodeCodeAttachmentReference({
+export const CODE_SOURCES: ReadonlyArray<CheckoutAttachmentReference> = [
+  decodeCheckoutAttachmentReference({
     attachmentId: "00000000-0000-4000-8000-000000000a01",
     displayName: "settings-wireframe.png",
     mediaType: "image/png",
@@ -738,7 +795,7 @@ export const CODE_SOURCES: ReadonlyArray<CodeAttachmentReference> = [
 const ONE_PIXEL_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
-export function codeSourceClient(): CodeAttachmentReader {
+export function codeSourceClient(): CheckoutAttachmentReader {
   return {
     attachment: async () => ({
       bytes: Uint8Array.from(atob(ONE_PIXEL_PNG), (character) => character.charCodeAt(0)),
@@ -1111,10 +1168,10 @@ export const USAGE_LEDGER = {
   records: [
     {
       reconciliationId: "rec-1",
-      subject: { aggregateType: "chat-thread", aggregateId: "thread-1" },
+      subject: { aggregateType: "thread.text", aggregateId: "thread-1" },
       providerInstanceId: "provider-1",
       modelId: "gpt-4o",
-      requestShape: "chat-turn",
+      requestShape: THREAD_PROTOCOL.textTurn,
       quality: "exact",
       inputTokens: 1200,
       outputTokens: 450,
@@ -1189,7 +1246,11 @@ export function unpricedUsageHistoryFixture(): LocalUsageHistoryResponse {
   });
 }
 
-/** Fixed local provider history: two providers over five days, so the chart draws lines. */
+/**
+ * Fixed local provider history: two providers over six days, so the chart
+ * stacks bars. Claude Code's last day was counted and has no price, so that
+ * day's cost is only partly known.
+ */
 export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
   const totalsFor = (tokens: number, sessions: number) => ({
     inputTokens: Math.round(tokens * 0.8),
@@ -1206,31 +1267,43 @@ export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
       reasoning: { measured: 0, total: sessions * 4 },
     },
   });
-  const costFor = (usd: number) => ({
+  const costFor = (usd: number, unpricedTokens = 0) => ({
     apiEstimateUsd: usd,
     pricedRecordCount: 4,
-    unpricedRecordCount: 0,
+    unpricedRecordCount: unpricedTokens === 0 ? 0 : 8,
   });
-  const days = ["2026-08-12", "2026-08-13", "2026-08-14", "2026-08-15", "2026-08-16"];
-  const codex = [120_000, 340_000, 90_000, 410_000, 220_000];
+  const lastDay = "2026-08-17";
+  const days = ["2026-08-12", "2026-08-13", "2026-08-14", "2026-08-15", "2026-08-16", lastDay];
+  const codex = [120_000, 340_000, 90_000, 410_000, 100_000, 120_000];
   const claude = [80_000, 150_000, 260_000, 120_000, 300_000];
+  const claudeUnpriced = 140_000;
   const dayRows = (providerKey: string, tokens: ReadonlyArray<number>) =>
-    days.map((day, index) => ({
-      day,
+    tokens.map((value, index) => ({
+      day: days[index],
       providerKey,
-      totals: totalsFor(tokens[index] ?? 0, 2),
-      cost: costFor((tokens[index] ?? 0) / 100_000),
+      totals: totalsFor(value, 2),
+      cost: costFor(value / 100_000),
     }));
   const sum = (tokens: ReadonlyArray<number>) => tokens.reduce((total, value) => total + value, 0);
-  const provider = (key: string, label: string, tokens: ReadonlyArray<number>) => ({
+  const provider = (
+    key: string,
+    label: string,
+    tokens: ReadonlyArray<number>,
+    unpricedTokens = 0,
+  ) => ({
     key,
     label,
     providerKey: key,
-    totals: totalsFor(sum(tokens), 10),
-    cost: costFor(sum(tokens) / 100_000),
+    totals: totalsFor(sum(tokens) + unpricedTokens, 10),
+    cost: costFor(sum(tokens) / 100_000, unpricedTokens),
   });
-  const model = (providerKey: string, label: string, tokens: ReadonlyArray<number>) => ({
-    ...provider(providerKey, label, tokens),
+  const model = (
+    providerKey: string,
+    label: string,
+    tokens: ReadonlyArray<number>,
+    unpricedTokens = 0,
+  ) => ({
+    ...provider(providerKey, label, tokens, unpricedTokens),
     key: `${providerKey}/${label}`,
   });
   return decodeLocalUsageHistoryResponse({
@@ -1239,21 +1312,37 @@ export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
     to: VISUAL_NOW,
     timeZone: "UTC",
     queryAt: VISUAL_NOW,
-    totals: totalsFor(sum(codex) + sum(claude), 20),
-    cost: costFor((sum(codex) + sum(claude)) / 100_000),
-    providers: [provider("codex", "Codex", codex), provider("claude-code", "Claude Code", claude)],
+    totals: totalsFor(sum(codex) + sum(claude) + claudeUnpriced, 20),
+    cost: costFor((sum(codex) + sum(claude)) / 100_000, claudeUnpriced),
+    providers: [
+      provider("codex", "Codex", codex),
+      provider("claude-code", "Claude Code", claude, claudeUnpriced),
+    ],
     models: [
       model("codex", "gpt-5.6-sol", codex.slice(0, 3)),
-      model("claude-code", "claude-opus-5-5", claude),
+      model("claude-code", "claude-opus-5-5", claude, claudeUnpriced),
       model("codex", "gpt-5.6-luna", codex.slice(3)),
     ],
-    days: [...dayRows("codex", codex), ...dayRows("claude-code", claude)],
-    dailyTotals: days.map((day, index) => ({
-      day,
-      providerKey: "all",
-      totals: totalsFor((codex[index] ?? 0) + (claude[index] ?? 0), 4),
-      cost: costFor(((codex[index] ?? 0) + (claude[index] ?? 0)) / 100_000),
-    })),
+    days: [
+      ...dayRows("codex", codex),
+      ...dayRows("claude-code", claude),
+      {
+        day: lastDay,
+        providerKey: "claude-code",
+        totals: totalsFor(claudeUnpriced, 2),
+        cost: { pricedRecordCount: 0, unpricedRecordCount: 8 },
+      },
+    ],
+    dailyTotals: days.map((day, index) => {
+      const unpricedTokens = day === lastDay ? claudeUnpriced : 0;
+      const pricedTokens = (codex[index] ?? 0) + (claude[index] ?? 0);
+      return {
+        day,
+        providerKey: "all",
+        totals: totalsFor(pricedTokens + unpricedTokens, 4),
+        cost: costFor(pricedTokens / 100_000, unpricedTokens),
+      };
+    }),
     coverage: [
       {
         sourceKind: "codex",
@@ -1279,7 +1368,7 @@ export function subagentEntry(
   fields: {
     readonly role: string;
     readonly task: string;
-    readonly lifecycleStatus: "running" | "completed";
+    readonly lifecycleStatus: "running" | "waiting" | "completed";
     readonly createdAt: string;
     readonly updatedAt: string;
     readonly latestStep?: NonNullable<AgentHierarchyInputEntry["latestStep"]>;
@@ -1358,6 +1447,13 @@ export const SUBAGENT_TRAY_ENTRIES: ReadonlyArray<AgentHierarchyInputEntry> = [
     task: "Review the diff",
     lifecycleStatus: "running",
     createdAt: "2026-08-18T08:57:00.000Z",
+    updatedAt: "2026-08-18T08:59:00.000Z",
+  }),
+  subagentEntry(7, {
+    role: "review",
+    task: "Check the release notes",
+    lifecycleStatus: "waiting",
+    createdAt: "2026-08-18T08:58:00.000Z",
     updatedAt: "2026-08-18T08:59:00.000Z",
   }),
 ];
@@ -1440,21 +1536,37 @@ export const FIRST_RUN_SETUP = {
   onUpdateProviderCli: async () => false,
 };
 
+const FIRST_RUN_DISCOVERY = {
+  scanning: false,
+  snapshot: {
+    status: "completed",
+    candidates: FIRST_RUN_PROVIDERS.filter((provider) => provider.installed),
+    searchedDirectories: FIRST_RUN_PROVIDERS.map((provider) => ({
+      driverKind: provider.driverKind,
+      directories: ["/opt/octant-example/bin"],
+    })),
+  } as unknown as DiscoverySnapshot,
+};
+
 export const FIRST_RUN_READINESS = summarizeFirstRunReadiness({
   providerStatus: "ready",
   instances: FIRST_RUN_SETUP.instances,
   observedByInstance: FIRST_RUN_SETUP.observedByInstance,
-  discovery: {
-    scanning: false,
-    snapshot: {
-      status: "completed",
-      candidates: FIRST_RUN_PROVIDERS.filter((provider) => provider.installed),
-      searchedDirectories: FIRST_RUN_PROVIDERS.map((provider) => ({
-        driverKind: provider.driverKind,
-        directories: ["/opt/octant-example/bin"],
-      })),
-    } as unknown as DiscoverySnapshot,
-  },
+  discovery: FIRST_RUN_DISCOVERY,
+});
+
+/** The same computer with every provider off: nothing can answer yet. */
+export const FIRST_RUN_SETUP_WITHOUT_PROVIDER = {
+  ...FIRST_RUN_SETUP,
+  instances: FIRST_RUN_SETUP.instances.map((instance) => ({ ...instance, enabled: false })),
+  observedByInstance: new Map<ProviderInstanceId, ProviderObservedState>(),
+};
+
+export const FIRST_RUN_READINESS_WITHOUT_PROVIDER = summarizeFirstRunReadiness({
+  providerStatus: "ready",
+  instances: FIRST_RUN_SETUP_WITHOUT_PROVIDER.instances,
+  observedByInstance: FIRST_RUN_SETUP_WITHOUT_PROVIDER.observedByInstance,
+  discovery: FIRST_RUN_DISCOVERY,
 });
 
 // --- Model picker ----------------------------------------------------------
@@ -1543,7 +1655,7 @@ export function modelPickerCatalog(
       ...claudes.map((claude) => observed(claude, claudeModels)),
       ...(codex === undefined ? [] : [observed(codex, codexModels)]),
     ]),
-    mode: "code",
+    mode: THREAD_ROUTE.checkout,
   });
 }
 
@@ -1582,5 +1694,5 @@ export function providersWithModels() {
 /** Those providers as the composer's model picker lists them. */
 export function modelPickerGroups() {
   const { instances, observedByInstance } = providersWithModels();
-  return buildModelPickerGroups({ instances, observedByInstance, mode: "code" });
+  return buildModelPickerGroups({ instances, observedByInstance, mode: THREAD_ROUTE.checkout });
 }

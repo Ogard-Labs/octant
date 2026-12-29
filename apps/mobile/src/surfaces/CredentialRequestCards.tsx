@@ -46,7 +46,9 @@ const FAILURE_TEXT: Readonly<Record<CredentialRequestFailure, string>> = {
   "not-linked": t(
     "Link 1Password in Settings › Secret stores on the computer, then request a new card.",
   ),
-  changed: t("The linked store changed during lookup. Review it, then request a new card."),
+  changed: t(
+    "The linked password manager changed during lookup. Review it, then request a new card.",
+  ),
   unavailable: t(
     "1Password could not be reached on the computer. Request a new card to try again.",
   ),
@@ -64,7 +66,7 @@ export interface CredentialRequestCardsProps {
 }
 
 /**
- * One-use credential cards waiting in a Code thread on a host this phone acts
+ * One-use credential cards waiting in a checkout thread on a host this phone acts
  * as the person on. Submitted values are cleared immediately on send or error
  * and never retained in state, logs, or rendered results.
  */
@@ -224,7 +226,7 @@ function PendingOneUseCredentialCard(
         )}
       </View>
       <Text style={caption}>
-        {t`Sent only to ${card.consumer} for this request, then discarded. Not saved or added to chat.`}
+        {t`Sent only to ${card.consumer} for this request, then discarded. Not saved or added to messages.`}
       </Text>
       <ApprovalDecisionButtons
         allowDisabled={!hasValue}
@@ -272,7 +274,7 @@ function isSupersededByPolled(
 }
 
 /**
- * Saved-command credential run requests waiting in a Code thread on a host this
+ * Saved-command credential run requests waiting in a checkout thread on a host this
  * phone acts as the person on. Approving requires biometric confirmation on the
  * phone; secret values never leave the host.
  */

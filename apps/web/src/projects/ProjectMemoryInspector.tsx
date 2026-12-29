@@ -369,21 +369,16 @@ function formatTimestamp(value: string): string {
   return memoryTimestampFormatter.format(new Date(value));
 }
 
-const MODE_LABEL = { chat: "Chat", work: "Work", code: "Code" } as const;
-
-/**
- * Where an agent-written entry came from. A purged thread leaves only its
- * mode, so the label never names a thread that no longer exists.
- */
+/** A purged thread leaves no id to name. */
 function agentProvenanceLabel(provenance: AgentAuthoredMemoryProvenance): string {
-  const where = `Written by an agent in a ${MODE_LABEL[provenance.mode]} thread`;
+  const where = "Written by an agent";
   return provenance.threadId === undefined ? where : `${where} · ${provenance.threadId}`;
 }
 
 /** Where an entry came from, as the row says it before its date. */
 function sourceWords(entry: MemoryEntry): string {
   if (entry.provenance.kind !== "agent-authored") return `added by ${actorWords(entry.author)}`;
-  const written = `written by an agent in a ${MODE_LABEL[entry.provenance.mode]} thread`;
+  const written = "written by an agent";
   return entry.provenance.unconfirmed === true
     ? `${written} without asking`
     : `${written}, approved by ${actorWords(entry.author)}`;
@@ -420,7 +415,7 @@ function actorWords(actor: MemoryActor): string {
 
 /** Who retracted an entry an agent took out, with the same thread rule as its writes. */
 function agentRetractionLabel(origin: AgentAuthoredMemoryProvenance): string {
-  const where = `Retracted by an agent in a ${MODE_LABEL[origin.mode]} thread`;
+  const where = "Retracted by an agent";
   return origin.threadId === undefined ? where : `${where} · ${origin.threadId}`;
 }
 

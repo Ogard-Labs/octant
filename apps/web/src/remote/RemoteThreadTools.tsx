@@ -1,3 +1,6 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { terminalHeldElsewhere } from "@octant/contracts/thread-responses";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { ServerProjectsClient } from "@octant/client-runtime/server-projects-client";
@@ -24,13 +27,13 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import type { CodeController } from "../code/useCodeController";
-import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
-import { CodeRepositoryPicker } from "../code/CodeRepositoryPicker";
+import type { CheckoutThreadController } from "../checkout/useCheckoutThreadController";
+import type { CodeReviewFileRequest } from "../checkout/codeReviewNavigation";
+import { CodeRepositoryPicker } from "../checkout/CodeRepositoryPicker";
 import {
   defaultGitCheckoutId,
   reachableGitRepositoriesForThread,
-} from "../code/threadRepositories";
+} from "../checkout/threadRepositories";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import type { AppleProjectEntry } from "../apple/useAppleProjects";
 import { BrowserDownloadsPanel } from "../browser/BrowserDownloadsPanel";
@@ -49,10 +52,12 @@ import type { DeviceApprovals } from "./deviceApprovals";
 import type { RemoteShellSettingsPort } from "./useRemoteShellSettings";
 
 const AppleWorkbenchSurface = lazy(() =>
-  import("../code/CodeWorkspace").then((module) => ({ default: module.AppleWorkbenchSurface })),
+  import("../checkout/CodeWorkspace").then((module) => ({ default: module.AppleWorkbenchSurface })),
 );
 const CodePullRequestPane = lazy(() =>
-  import("../code/CodePullRequestPane").then((module) => ({ default: module.CodePullRequestPane })),
+  import("../checkout/CodePullRequestPane").then((module) => ({
+    default: module.CodePullRequestPane,
+  })),
 );
 const DockReviewTool = lazy(() =>
   import("../shell/DockReviewTool").then((module) => ({ default: module.DockReviewTool })),
@@ -64,7 +69,7 @@ const VitalsPanel = lazy(() =>
   import("../dockModules/VitalsModule").then((module) => ({ default: module.VitalsPanel })),
 );
 const CodeTerminalPane = lazy(() =>
-  import("../code/CodeTerminalPane").then((module) => ({ default: module.CodeTerminalPane })),
+  import("../checkout/CodeTerminalPane").then((module) => ({ default: module.CodeTerminalPane })),
 );
 
 type TerminalResult = Extract<CodeOperationResult, { readonly kind: "terminal-state" }>;
@@ -118,14 +123,14 @@ export function RemoteThreadToolPanel(props: {
 }
 
 /**
- * A Code thread's iOS Simulator over the device session: the destinations,
+ * A checkout thread's iOS Simulator over the device session: the destinations,
  * the live screen and the input, the same workbench a window draws. The live
  * view needs the Octant desktop app on the Mac, which the host says when it
  * is missing. In a Full-access thread input just runs; below it, the device
  * confirms on this page what a window would confirm natively.
  */
 export function RemoteCodeSimulator(props: {
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly client: AppleToolchainClient;
   readonly project: AppleProjectEntry;
   readonly requestApproval?: DeviceApprovals["apple"];
@@ -136,7 +141,7 @@ export function RemoteCodeSimulator(props: {
     const decoded = decodeWorkspaceTab({
       kind: "apple-workbench",
       id: dockTabIds["ios-simulator"],
-      mode: "code",
+      mode: THREAD_ROUTE.checkout,
       threadId: view.thread.id,
       title: "iOS Simulator",
       projectPath: props.project.projectPath,
@@ -163,13 +168,13 @@ export function RemoteCodeSimulator(props: {
 }
 
 /**
- * A Code thread's changes over the device session: the same Review a window
+ * A checkout thread's changes over the device session: the same Review a window
  * draws, file by file, with the turn a card named. Staging and reversing
  * hunks just run in a Full-access thread; below it, the device confirms each
  * on this page, where a window would confirm natively.
  */
 export function RemoteCodeReview(props: {
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly listingClient?: CodeFileListingClient;
   readonly requestedFile?: CodeReviewFileRequest;
   readonly onFullReview: () => void;
@@ -202,13 +207,13 @@ export function RemoteCodeReview(props: {
 type GitObservation = Extract<CodeOperationResult, { readonly kind: "git-observed" }>;
 
 /**
- * A Code thread's Pull request form and review over the device session. A
+ * A checkout thread's Pull request form and review over the device session. A
  * device the host's own person paired at Full also reads and attaches the
  * thread's Browser proof; every other device is offered no proof option and
  * is refused proof reads by the host.
  */
 export function RemoteCodePullRequest(props: {
-  readonly controller: CodeController;
+  readonly controller: CheckoutThreadController;
   readonly browserAutomationClient?: BrowserAutomationClient;
   readonly requestApproval?: DeviceApprovals["operation"];
 }) {
@@ -411,7 +416,7 @@ export function RemoteCodePullRequest(props: {
  */
 export function RemoteThreadBrowser(props: {
   readonly client: BrowserAutomationClient;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly threadId: string;
   readonly projectId?: ProjectId;
   readonly shellSettingsPort?: RemoteShellSettingsPort | undefined;
@@ -450,7 +455,7 @@ export function RemoteThreadBrowser(props: {
 }
 
 const rememberedRemoteTerminalIds = new WeakMap<
-  CodeController["client"],
+  CheckoutThreadController["client"],
   Map<string, CodeTerminalId>
 >();
 
@@ -459,7 +464,7 @@ function rememberedTerminalKey(threadId: unknown, checkoutId: unknown): string {
 }
 
 function getRememberedTerminalId(
-  client: CodeController["client"],
+  client: CheckoutThreadController["client"],
   threadId: unknown,
   checkoutId: unknown,
 ): CodeTerminalId | undefined {
@@ -467,7 +472,7 @@ function getRememberedTerminalId(
 }
 
 function setRememberedTerminalId(
-  client: CodeController["client"],
+  client: CheckoutThreadController["client"],
   threadId: unknown,
   checkoutId: unknown,
   terminalId: CodeTerminalId,
@@ -481,11 +486,11 @@ function setRememberedTerminalId(
 }
 
 /**
- * A Code thread's terminal over the device session for a Full person-paired
+ * A checkout thread's terminal over the device session for a Full person-paired
  * browser: reuses `CodeTerminalPane` with its Browser grant switch and host
  * state, attaching an existing shell or starting one for this session.
  */
-export function RemoteCodeTerminal(props: { readonly controller: CodeController }) {
+export function RemoteCodeTerminal(props: { readonly controller: CheckoutThreadController }) {
   const view = props.controller.activeView;
   const threadId = view?.thread.id;
   const checkoutId = view?.checkout.id;
@@ -586,7 +591,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
         if (
           attached.kind === "operation-failed" &&
           attached.failure.category === "unauthorized" &&
-          attached.failure.message === "Terminal belongs to another code thread."
+          terminalHeldElsewhere(attached.failure.message)
         ) {
           if (executionPolicy === "plan") {
             setLoading(false);
@@ -626,7 +631,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
   if (view.checkout.availability === "unavailable") {
     return (
       <OctantEmpty
-        message="Code checkout is unavailable."
+        message="The thread's checkout is unavailable."
         role="alert"
         state="warning"
         title="This checkout can't be read"

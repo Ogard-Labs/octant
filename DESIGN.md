@@ -95,20 +95,30 @@ in is, with the day, month and clock in the order the computer's own region uses
 (`interfaceLocale`): a Norwegian computer once read "Wakes lør. 27. des." An empty state's title has no closing period. Copy
 about the host says "this Mac" and "Keychain" only when the host reports macOS,
 "this computer" and "credential store" otherwise. Vocabulary: `this computer`,
-`Project`, `thread`, `artifact` (never Canvas, its [name in
-code](docs/design/canvas.md)), `Agents`, `Automations`, `checkout`, `worktree`, `base
-branch`, `Environment`, `access` (Plan / Ask first / Accept edits / Auto / Full
-access: what an agent may do without asking; `mode` is Chat, Work or Code and
-nothing else), and the state words in the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
+`Project`, `thread`, `artifact` (see [artifacts](docs/design/canvas.md)),
+`Agents`, `Automations`, `checkout`, `worktree`, `base
+branch`, `Environment`, `access` (what an agent may do without asking under
+Plan, Ask first, Accept edits, Auto or Full access), and the state words in
+the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
 `this computer` (or `this Mac` on macOS, or `that computer` / `paired computer`
 from a paired browser) rather than "host", "machine", or "server" (keeping
 network hosts and SSH host aliases, cloud machines and state machines, and
 remote, local dev, MCP, language, and model API servers distinct); Automations
 are never "routines", threads are never "tasks" (keeping `side tasks`, the
 agent's `Tasks` list, `To-dos`, background tasks, and run prompts distinct),
-and agents a thread starts are `Agents` rather than "subagents", "helpers", or
-"child agents" (keeping coordinator `workers` and `test workers` distinct). The
-word "target" does not appear in the interface.
+and agents a thread starts are `Agents` rather than "subagents", "helpers",
+"child agents" or "child runs" (2026-12-29; keeping coordinator `workers` and
+`test workers` distinct). The word "target" does not appear in the interface,
+and neither does "designate": a person chooses a thread and stops using it
+(2026-12-28).
+
+**One thread list.** Use **New thread**, the title and the Project wherever
+someone starts, finds, moves or resumes a thread. The host stores one type
+of thread. Older commands and saved links still use Chat, Work and Code.
+Show the folder, checkout or permission that matters to a decision.
+Use [the scoped labels](docs/design/thread-lifecycle.md#one-thread-and-its-bindings)
+when a setting or saved filter covers only some threads. Side Chat and
+provider names keep their spelling.
 
 **Plain words.** A sentence in the interface says what the person is waiting
 for, what happened, or what to do next, in the words they use for it. It never
@@ -304,6 +314,16 @@ Routine waiting and idle states are neutral. A state, empty or error message
 draws its mark in neutral ink whatever went wrong; warning colour is for an
 actionable warning only.
 
+**A search hit** (2026-12-28) is marked in light like a marker pen:
+`--oct-hit` `#ffe08a` behind the word and `--oct-hit-current` `#ffbf47` behind
+the one a find stands on, with a 3px corner, in the primary ink, which reads at
+4.5:1 or more on both in every light preset. The sidebar's search, the full
+search, Settings, Find in a thread, the editor and the terminal share the pair;
+the engines that draw their own marks take it from `LIGHT_SEARCH_HIT` in the
+theme package. It is one fixed yellow because the theme's warning hue is a dark
+ink in light, and mixed from it the mark was brown. In dark each surface keeps
+its own wash.
+
 **One colour per meaning.** A state's tone, glyph and word come from one table
 (`statusPresentation.ts` and `workPresentation.ts` in the theme package), so the
 same state reads the same everywhere it is shown. No surface keeps a word, a
@@ -390,10 +410,16 @@ style: under Colour it draws in its provider's own colour wherever it stands
 the theme package (`PROVIDER_GLYPH_COLOR_FALLBACKS`); a provider whose own mark
 is black or white has no entry and draws in the text ink, and under Mono every
 logo is an ink mark (maintainer request, 2026-11-16). A provider's usage marks
-(the rail's ring, a limit bar, a history series) take the same colour, and a
-provider whose logo is an ink mark keeps a hue for them from a second table
+(the rail's ring, a limit bar, a series in Settings › Usage) take the same hue, and a
+provider whose logo is an ink mark keeps one for them from a second table
 (`PROVIDER_USAGE_COLOR_FALLBACKS`), so its usage does not draw in the grey of
-every other such provider (maintainer request, 2026-12-09). Increased contrast always draws
+every other such provider (maintainer request, 2026-12-09). The ring and the bar
+take the mark's exact colour. In Settings › Usage any two providers can stand on
+each other, where the exact colours could not all be told apart, so a series takes
+the nearest shade of its hue that holds against every other one, with red-green
+colour blindness too, and 3:1 on every bundled theme's page and card
+(`PROVIDER_HISTORY_COLOR_FALLBACKS`, light and dark; a test measures every pair
+and every ground, 2026-12-28). Increased contrast always draws
 Mono. Bundled presets lean every role toward one hue and carry their accent; a
 custom theme overrides only validated roles, and an incomplete or low-contrast
 import falls back. Every derived surface and wash above is computed from the
@@ -431,7 +457,8 @@ system's Reduce transparency, high contrast and thermal pressure (the system's
 rich-animation hint, which reads false over screen sharing, is not a gate:
 transparency is a material, not an animation); a browser window never has it.
 While Transparency is chosen and the window is opaque, the row says why in one
-sentence that starts "Transparency is off because", naming the host's reason
+sentence that starts "Transparency is off because", in place of the sentence on
+what shows through and never as a line of its own (2026-12-28), naming the host's reason
 (Reduce transparency, Increase contrast, thermal pressure, an unsupported
 system) or, in a browser, that it has no translucent material. The desktop app
 logs the gate's inputs, and each change of them, to its log.
@@ -651,6 +678,9 @@ transparent desktop window can skip that blur.
   float; a card over the ground under Glass is its card colour at 94%. Increased
   contrast and Reduced transparency make every surface opaque. A browser keeps
   the frosted fills, where the blur is drawn over an opaque page.
+  A stylesheet writes `backdrop-filter` alone, as `ui:check` holds, and the build
+  adds the prefix: with both written by hand the build kept the prefixed name only,
+  so in Chrome and Firefox menus let the page's text through sharp (2026-12-28).
 - **Home** is flat (maintainer decision, 2026-12-23). Its sections are headings
   over rows that thin lines divide, with no card, frost or shadow of their own;
   only a request in Needs you is a card, on the theme's decision surface with an
@@ -1139,7 +1169,7 @@ fetched, never emoji.
 | `--oct-hairline-strong`  | ink 13% (oklab)                                                                                                                                                                 | A line that must be found on its surface (a waiting message's dashed bubble and a card that asks above the composer) |
 | `--oct-border-faint`     | ink 5% (srgb)                                                                                                                                                                   | A card's lit rows and a section's inner rule                                                                         |
 | `--octant-border-strong` | theme role                                                                                                                                                                      | A field's border, a hovered divider, the rule beside reasoning                                                       |
-| `--octant-float-line`    | float mixed with 10% strong ink (sRGB)                                                                                                                                          | A rule inside a floating surface                                                                                     |
+| `--octant-float-line`    | float mixed with 10% strong ink (sRGB)                                                                                                                                          | A rule inside a floating surface; the soft and ordinary border names take it there                                   |
 
 - Lines are 1px and drawn where they cost no layout: an `outline` with a
   negative offset on a card or the composer, a `border` on the shell's
@@ -1306,6 +1336,15 @@ or doubles it; `--octant-focus-ring` is never the indicator.
   translucent surface for its opaque colour.
 - Every app form is `noValidate`; Octant owns validation, association and
   focus. A refused server command is never a silent no-op.
+- A list, a sheet or lines of text cut by the box they scroll in fade over the
+  last 24px at the edge they continue past, and at no edge they have reached
+  (`scroll-fade`, `ui/scrollFade.ts`; 2026-12-28). The sidebar's threads and
+  the groups docked under them fade by a scroll timeline in the styles alone,
+  since their rows change too often to be watched (2026-12-29); there a
+  scrollbar that takes a strip fades with them, and elsewhere the fade ends
+  before it. A sheet fades at its right edge alone, since its row numbers stand
+  at the left. Increased contrast and forced colours draw no fade, and the
+  prompt keeps its line there ([Composer row](#composer-row)).
 - One scrollbar for every product scroller (`styles.css`): a thin thumb in
   `--octant-border-strong`, `--octant-divider-strong` under the pointer, no
   track, forced-colours fallback.
@@ -1365,14 +1404,40 @@ keeps the last valid palette and shows the failing pair in Settings.
 
 **Density.** The three settings change row heights and padding.
 
-| Value                 | Comfortable | Compact | Spacious |
-| --------------------- | ----------- | ------- | -------- |
-| `--oct-nav-row-h`     | 32px        | 28px    | 36px     |
-| Settings row minimum  | 52px        | 44px    | 60px     |
-| Settings row padding  | 12px        | 8px     | 16px     |
-| Settings fold, empty  | 44px        | 36px    | 52px     |
-| Environment row       | 32px        | 28px    | 36px     |
-| `--oct-thread-gutter` | 40px        | 32px    | 48px     |
+| Value                  | Comfortable | Compact | Spacious |
+| ---------------------- | ----------- | ------- | -------- |
+| `--oct-nav-row-h`      | 32px        | 28px    | 36px     |
+| Settings row minimum   | 52px        | 44px    | 60px     |
+| Settings row padding   | 12px        | 8px     | 16px     |
+| Settings fold, empty   | 44px        | 36px    | 52px     |
+| Settings row, one line | 36px        | 36px    | 44px     |
+| Page row, one line     | 48px        | 40px    | 56px     |
+| Page row padding       | 8px         | 4px     | 12px     |
+| Sidebar thread padding | 8px         | 4px     | 12px     |
+| Menu row, one line     | 32px        | 28px    | 32px     |
+| Environment row        | 32px        | 28px    | 36px     |
+| `--oct-thread-gutter`  | 40px        | 32px    | 48px     |
+
+Density reaches every list (maintainer decision, 2026-12-28). A page row is a row of
+Home, Inbox, To-dos, To review, Pull requests, Issues, Linear issues, Agents,
+Automations, Workflows, Artifacts, Archive or a Project's page, of Navigator's start,
+of Zen's thread picker and of a search's results; a tool in the side panel that shows
+one of these lists shows its rows. Each takes the same 8px step from its own height:
+44px for a checkout Project's threads, 46 or 60px on Home, 52px in a table. The step and the
+room over and under a row's words are two names (`--oct-list-row-step`,
+`--oct-list-row-pad`), set in `octant-bridge.css` alone, and no page row's height is a
+number in code, so a scroll lands where it should at every density. When Density
+changes, the first thread in view in the sidebar stays where it stood. Where a finger
+points, Compact leaves a page row at its Comfortable height, since a finger needs 44px.
+A one-line Settings row holds a 28px control, and a memory Project's thread is one, so
+neither has anything to give in Compact. The sidebar's threads and its search results
+take a page row's room over and under their words, and the threads closer lines in
+Compact. Menus get closer in Compact and keep their Comfortable height in Spacious.
+
+What is not a page's list of rows keeps its size: a card (Projects, the Board, the
+Artifacts gallery, an open question), a field, a heading, a figure and a table of
+figures, a list in a dialog other than Search, and the side panel's own tools (files,
+changes, tests, commits, pages).
 
 Controls stay 20 / 24 / 28 / 32px and every type role keeps its size; a larger
 or smaller interface is the interface size, not density.
@@ -1601,9 +1666,11 @@ and 8px clearance on either side. The first face begins at y 44. A 4px gap
 puts the centres 40px apart. A divider is a 16px rule centred in an 8px box, which keeps every face under
 it on the same grid. The current face takes the borderless
 `--oct-wash-selected`, and strong ink, on the same drawing, while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
-A control whose menu is open keeps the active face treatment. How many threads wait stands on the glyph's upper corner as a 16px pill in the
-accent with the number in it, ringed 2px in the rail's own ground (maintainer
-decision, 2026-12-26; a bare dot said that something waited and not how much). A
+A control whose menu is open keeps the active face treatment. How many threads wait stands on the Inbox glyph's upper corner as a 16px pill in the
+accent with the number in it, ringed 2px in the ground the rail stands on (maintainer
+decision, 2026-12-26; a bare dot said that something waited and not how much). The
+pill steps past the face, so it covers no more than a corner of the glyph, and "99+",
+as wide as the glyph, stands over it (2026-12-28: inside the face it hid a quarter of the tray). A
 pinned Project's mark carries an 8px dot at the same corner for what its threads come
 to, one at a time: amber where one asks, green where one finished unread, the accent
 while one works. Amber as a mark or a dot is `--oct-held-mark`, the warning ink with
@@ -1648,8 +1715,7 @@ carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add Project controls
 directly; in Groups the last is **New group**, after **Ask an agent to organize**. The heading and its controls share secondary ink at rest. The
 trailing glyphs of Search, New thread and Add Project line up. The Work and
-Code switch is 54px wide, on the tray and with the chosen segment of every
-segmented choice, so the current mode stays distinct even over glass. While the sidebar is hidden,
+Code switch from earlier versions is retired. While the sidebar is hidden,
 the window controls reserve the width of all their buttons before the first pane title. The other header icon buttons have 28px
 faces. All use 16px drawings. While the person is using the search (a press on
 it, the thread-search key, or typing in it) or it holds text, the field takes a
@@ -1729,8 +1795,9 @@ breaks.
   belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
   glyph, as is every glyph on the line, each with its words in a tooltip and the row's
   name, the worktree or branch chip in the mono face one step under the line
-  (12px), folded in the middle when long. In a narrow sidebar the issue key truncates first, and where even
-  its short form does not fit, the list keeps the ticket alone. Who started
+  (12px), folded in the middle when long. A narrow line keeps whole things: the computer's name
+  gives way to its mark, then the stack's size and the issue's "+N" leave, and only then does a long
+  key lose the start of its prefix, or all of it where no whole ellipsis fits. Who started
   the thread and a worker's coordinator are said on a line of their own, and a
   layout that carries the live step says on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts),
@@ -1756,7 +1823,7 @@ only; the row's other facts keep the ink roles. A Project has one mark
 ([Project mark](docs/design/workspace.md#project-mark)), the same wherever it is
 named and across launches. The list's default row gives the Project and machine
 13px type on 18px, keeps 2px between lines and uses 8px top and bottom
-insets (4px and tighter leading in Compact). Lines grow with the type.
+insets (4px and tighter leading in Compact, 12px in Spacious). Lines grow with the type.
 Keep a larger gap before the stack count than between a pull request and
 its related count. The **Working** group holds running and waiting threads,
 and each keeps its own state. Selected has one look across the sidebar, on a
@@ -1769,14 +1836,15 @@ on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
-The list stands under its states by default (Settings › Sidebar › Headings in the
-thread list; maintainer decision, 2026-12-23): **Pinned**, **Needs you**, **Finished** and **Earlier**. **Working**, **Snoozed**
+The list has no state headings by default (maintainer decision, 2026-12-26): **Pinned**
+stands over the pins, and the rest is one run. Settings › Sidebar › Headings in the
+thread list groups that run under **Needs you**, **Finished** and **Earlier**. **Working**, **Snoozed**
 and **Settled** are docked at the foot of the sidebar, in both arrangements and with
 Headings off as well, so what runs keeps one place while the list scrolls (maintainer
 decision, 2026-12-26). The foot has no line over it; an open group shows its rows
 there, and the three together take half the sidebar's height at most and scroll
 inside it. Under Snoozed, Settled and Archived a thread takes one line in every
-arrangement, 36px (26px in Compact): the Project's mark, the title, one short mark of
+arrangement, 36px (26px in Compact, 44px in Spacious): the Project's mark, the title, one short mark of
 its linked work, and the time it wakes or last moved
 (maintainer request, 2026-12-28). A heading and its count are in the muted ink, open or folded; Needs you and Finished
 lead with a dot in their state's tone, folded or open, and the words and
@@ -1917,7 +1985,9 @@ float follows [Translucency](#translucency).
 - **States.** Hover fills (ghost and outline take `--muted`), press darkens and
   moves nothing, `aria-expanded` and keyboard focus fill ghost and outline,
   `aria-invalid` danger border. Disabled is the shared 0.75 opacity
-  (`--oct-disabled-opacity`). A held-back button is one look whatever its
+  (`--oct-disabled-opacity`), also on a button that stays in the keyboard's
+  reach while it is held (`focusableWhenDisabled`, `aria-disabled`), which takes
+  no hover or press fill either (2026-12-28: it was drawn as ready). A held-back button is one look whatever its
   rank: the primary (`default`, `solid`), `outline` and `secondary` drop their
   fill and edge for `--oct-fill-2` with the secondary ink, quiet, its label
   still 3:1 or more and the button still a shape on its ground, in light and
@@ -2128,11 +2198,15 @@ is costly to render mounts only while open.
 - **Tokens.** At most 640px tall (`--octant-dialog-height`), each side capped at
   the viewport less 48px; 20px content
   inset (`--oct-dialog-inset`); `--oct-radius-xl`; the float with no border, the strong hairline and
-  `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 38% light);
+  `--octant-shadow-dialog`; the scrim (`--octant-scrim` at 62% dark, 18% light);
   viewport padding 24px; at `--oct-z-floating`.
 - **Backdrop.** Every dialog dims the page with its scrim, also when it opens
   over a sheet (which is a dialog itself; the library draws no backdrop for a
   nested dialog unless asked, so a dialog there once dimmed nothing). A dialog opened from another dialog adds no second scrim.
+  In a light theme it dims by 18%, not a third (2026-12-28): the page behind stays
+  readable and in place, and the shadow brings the dialog forward. The command
+  palette and the narrow window's drawer share it. Zen's dimmer is the person's own
+  setting and keeps its strength.
 - **States.** Leaving: backdrop and popup are `inert`. Glass: dense float.
 - **Accessibility.** Modal; Escape and an outside press call `onClose`; a
   visually hidden title from `label` when there is no visible heading; focus
@@ -2163,7 +2237,9 @@ is costly to render mounts only while open.
   children, `details` for the fields, `confirmLabel`, `cancelLabel` ("Close"
   once the work is done or under way), `pending`, `confirmDisabled`,
   `confirmReason` (why the answer is held, in one line at the footer's leading
-  edge), `restoreFocus`, `onCancel`, `onConfirm`; the shared header and footer.
+  edge), `destructive` (the answer cannot be taken back, so it is the one filled
+  red, as a [question's](#octantconfirmdialog) is), `restoreFocus`, `onCancel`,
+  `onConfirm`; the shared header and footer.
 - **Tokens.** 560px wide. The fields scroll between the title and the answers,
   12px apart, and both stay in view. While they scroll, a hairline stands over
   the answers and the rows still below fade into it; a form that fits has
@@ -2496,7 +2572,13 @@ is costly to render mounts only while open.
   stays the stronger state in both themes.
   Disabled switches dim once and keep their saved position. When checked,
   they use the theme's secondary text colour for the track and edge and
-  the workspace colour for the thumb. Keep the reason in the accessible
+  the workspace colour for the thumb. A switch for something the computer
+  is known to be unable to run is off as well as disabled, whatever choice
+  is saved, and its row says why. One whose choice still decides something
+  there, as Computer use decides disposable desktops, stays live and shows
+  the saved choice, and its row says what it decides. A window that cannot
+  tell, such as a browser that cannot ask the desktop app, shows the saved
+  choice and can change it (2026-12-28). Keep the reason in the accessible
   description. Show the prerequisite in the row for settings that depend
   on another selection. Where a switch has no room for a hint, its tooltip
   prefers the left and wraps to keep the next control visible.
@@ -2600,6 +2682,13 @@ is costly to render mounts only while open.
   a sheet or menu handed back to its trigger. Closes on pointer leave, on a
   press of its trigger (without fading over what opened) and on Escape.
 - **Rail.** A rail button's tooltip is a compact one-word chip (13px, 4px by 8px padding) that opens to the right of the rail, centred on the button; it lies over the sidebar and covers as little of it as it must.
+- **A rail beside a list.** In a picker, a rail button's tooltip opens on the rail's
+  outer side (`outsideOf`), so the names beside it stay readable. With less than 294px
+  between the rail and the window's edge it stands above the picker, in line with the
+  rail, or below it where there is no room above, and never flips across the list.
+  There it may be as wide as the picker, so large text wraps into fewer lines. Where
+  neither side has room for it, it moves in over the picker rather than out of the
+  window, and lets the pointer through to what it covers (2026-12-28).
 - **Icon buttons.** `OctantIconButton` keeps the native `title` for its label
   rather than this tooltip: the system draws a native title above a native
   Browser page, where this tooltip would open underneath it. Tooltips are not
@@ -2696,7 +2785,9 @@ is costly to render mounts only while open.
   this Project and Allow for this session always keep the quiet fill. A level
   change reads Keep working or Keep planning, then Switch to Plan or Approve
   plan. Decline with a reason opens an `OctantTextarea` under the call and
-  leaves Back and Deny in the foot. Enter adds a line in that field.
+  leaves Back and Deny in the foot. The step is headed **Decline this command** or
+  **Decline this request**, keeps the whole question on the line under it and says
+  that the reason is optional (2026-12-29). Enter adds a line in that field.
 - **States.** The card stays opaque under Glass and reduced transparency.
   Increased contrast adds a strong border. Receiving a request keeps focus
   where the person was typing.
@@ -3034,8 +3125,8 @@ Every composer (a start screen or a thread, in Chat, Work and Code, Navigator,
 Zen, Side Chat and a subagent's thread) is one box at the reading measure; in a
 split every composer takes the narrowest pane's width. The box is the prompt at its
 full width over one row: the plus, where the thread runs and how, then the
-microphone and Send, all on one fill with no line between them and 8px inside its
-edge, 84px at rest (maintainer decision, 2026-12-26; it
+microphone and Send, all on one fill with no line between them while the draft fits
+its box, and 8px inside its edge, 84px at rest (maintainer decision, 2026-12-26; it
 replaces the field and the ruled-off strip of 2026-12-23). A thread
 that is held, moving or read-only has no strip, and neither has a composer with
 nothing to say in it (a subagent's). A start screen's box holds only what the
@@ -3072,7 +3163,14 @@ meant to be blank opened on a row of settings).
   ([thread view](docs/design/thread-view.md#composer-behavior)). The prompt
   and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (22px at Medium).
   The empty prompt is one of those lines, two on a start screen, and grows as the
-  person writes, to 180px, then scrolls. When a follow-up
+  person writes, to 180px, then scrolls. While it scrolls, the text takes the
+  shared fade (`scroll-fade`) at each edge the draft goes on past, at most 24px deep
+  and never on the line being written (2026-12-28: a hard cut read as the end of the draft).
+  Only words out of sight count, not the prompt's own padding, which stays out of sight
+  under the last line while it is being written.
+  A hairline stands at the same edges, over the row and under the box's top edge, and
+  takes no room (2026-12-28: where the cut fell on the empty foot of a code block, the
+  fade showed nothing). When a follow-up
   suggestion is shown, its first line stands on the prompt's first line in the
   placeholder's ink, faded to 4.5:1 with its mark and its hint so it cannot be taken for
   a draft (maintainer request, 2026-12-27: in the secondary ink, 8.6:1, it
@@ -3277,15 +3375,22 @@ Surface (measure 960px and centred, or wide)
   beside their list inside the column, behind one plain line: a page that widened for
   its detail moved its title and its list under the pointer.
 - **One list.** A list page's parts are `PageSection`: the part's name in 14px/500 at the
-  start, its count at the end, and the strong hairline under both. Its rows are a
-  `page-list`: 48px, 60px with a second line, a faint hairline between them, the name at
+  start, its count at the end, and the strong hairline under both. On one page every part has
+  its state's mark before its name, as a Board lane has, or none has, so the names start on
+  one edge (2026-12-28). Each part of Active work is one state, so all have it. Inbox and
+  the agents' Runs have none: a part there can hold several states (Other computers,
+  Ended). A part's rows are a
+  `page-list`: 48px, 54px with a second line, both before Density's step, a faint
+  hairline between them, the name at
   14px in the reading ink on the page's left edge and what places it (Project, state, time) at the end, each in a
   column of its own (152px, 104px, 72px) so marks and times stand under each other. The wash
   under the pointer reaches 12px past both edges, so it never cuts into the words. What a
   row offers (**Settle**, **Restore**, **Review**, **Open**) shows in the time's place while
   the pointer or the focus is on the row, and always where there is no pointer to hover with:
   a button on every row at rest outweighed what the rows said (maintainer decision,
-  2026-12-27). An answer a row asks for (**Allow once**, **Deny**) is always shown. A
+  2026-12-27). An answer a row asks for (**Allow once**, **Deny**) is always shown. A notice
+  among the rows ("Couldn't load requests from Studio Mac") is a row like them: the same
+  edges, the same height (2026-12-28). A
   part that is history (Done, Finished) is folded to its heading, which is then the
   button that opens it. A page says where things stand with parts, never with a switch
   between states: a switch hid what it did not show.
@@ -3371,14 +3476,16 @@ The kit is `settings/primitives.tsx`; contents are in
   one that holds its row.
 - **On this page**: a page of four sections or more that is taller than its
   window lists them in the margin beside the column, 13px in the meta ink
-  with the section in view in the strong ink, drawn only where Settings is 1480px
+  with the section in view in the strong ink (near the foot, the last sections
+  take their turns and the bottom marks the last, and a followed link marks its
+  own section, 2026-12-28), drawn only where Settings is 1480px
   wide or more. It has no fill, no line and no slot in the column, so it never
   moves the page. A narrower Settings has none.
 - **Section**: a heading (15/600 primary, so it never reads as the 13px
-  secondary description under it), an optional one-line note, one hairline, then
-  rows on the page's own ground with their text on the heading's left edge and a
-  hairline between them. No fill, no outline and no inset: a grey box round every
-  group gave none of them meaning
+  secondary description under it), an optional note of at most two lines, one
+  hairline, then rows on the page's own ground with their text on the heading's
+  left edge and a hairline between them. No fill, no outline and no inset: a grey
+  box round every group gave none of them meaning
   ([Settings](docs/design/settings.md#settings-page-layout)). `boxed`
   (`--oct-radius-md`, `--oct-settings-card-fill`, one hairline, everything 16px
   in) is for what is not a list of plain rows: a live preview, the Thread rows
@@ -3429,8 +3536,9 @@ The kit is `settings/primitives.tsx`; contents are in
   section's title reads at the row label's size and regular weight, as every
   other fold's does, and its head takes the row hover wash over its whole
   rail, as a row a person presses does. A compact row is
-  36px, one line, and a name that opens its detail reads as the name, with no
-  fill until the pointer is on it. A row with no detail keeps no empty second
+  36px (44px in Spacious), one line, and a name that opens its detail reads as the name, with no
+  fill until the pointer is on it. A name that is the fact itself, such as a path
+  a person added, wraps, and the state beside it stays whole (2026-12-28). A row with no detail keeps no empty second
   line: its label stands on the middle of the control beside it. The detail is one sentence of about 70 characters, which fits one
   line beside the control, and only where the label and the control do not already say
   it. What the row has to say beyond it (a further fact with a consequence for the
@@ -3453,7 +3561,7 @@ The kit is `settings/primitives.tsx`; contents are in
   how many own choices it keeps at the row's end; opening one shows one row per
   rule that applies to its runtime, its sentence naming the default it follows
   ("Default: Never.") and its select led by "Use default" (named in the select,
-  "Use default (Runtime decides)" needed a 288px select beside the page's 180). A grid of every account by every rule is not used, and a
+  "Use default (Provider decides)" needed a 288px select beside the page's 180). A grid of every account by every rule is not used, and a
   filled pill per account read as a second fold look.
 - **Review flows**: a flow is one block of the section's group at the rows'
   own inset, 12px above and below, divided from the next by the group's hairline: its name at
@@ -3627,8 +3735,8 @@ it, a search field leads, a picture fills it):
   on the person, and Send applies it. When the compaction is refused or fails,
   the pill turns warning, "Not compacted", and says why and that the message
   went with the full history. Its rules and the Settings row that
-  turns it off (Compaction → **Claude threads after the cache
-  expires**, also per account) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
+  turns it off (Compaction → **Compact Claude threads after a
+  break**, also per account) are in [Automatic compaction](docs/design/automatic-compaction.md#claude-prompt-cache).
 - **Questions about the whole app**, such as the quit confirmation, are an
   `OctantConfirmDialog` centred in the window the person is using, never a
   native sheet (maintainer request, 2026-12-10). The native dialog is only the
@@ -3696,7 +3804,8 @@ stands in [its pill](#the-composers-pill), outside the stack, because it asks
 nothing either.
 
 **The look is locked** (maintainer decision, 2026-12-26: the whole family was drawn
-again with the rest of the window, and that drawing is what is locked). Every kind
+again with the rest of the window, and that drawing is what is locked, the question
+card's calmer whites included, 2026-12-29). Every kind
 uses this same surface.
 Changing the fill, edge, corners, kind, layout, answer treatment or distance
 above the composer requires a specific maintainer request. A general polish pass or redesign leaves these
@@ -3711,7 +3820,10 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
   resizes the card. The line casts none and has 16px under it. Long commands,
   options and fields scroll between the question
   and its answers. If the pane cannot hold even those fixed rows, the whole
-  decision scrolls together. An empty stack takes no room.
+  decision scrolls together. An empty stack takes no room. On Zen's desk, where a
+  thread's card can be lower than its request, the request has the whole card, and
+  one line that opens the thread where that is too low for its answers
+  ([Zen](docs/design/workspace-presentation.md#zen), 2026-12-28).
 - **Width.** The card is always narrower than the composer and centred over it:
   `--oct-foot-width`, `min(100% - 32px, 50% + 240px)` of the composer's own width
   (maintainer decisions, 2026-12-23, 2026-12-26 and 2026-12-27). That is 640px
@@ -3726,7 +3838,8 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
 - **Fold.** A chevron at the head's trailing edge, after the arrows, folds the
   request to one line (maintainer decision, 2026-12-23). The line is the pill
   in the card's place: the kind's glyph and name in the quiet ink, the question
-  in the strong ink cut at its end, **Waiting for you**, the place ("2 of
+  in the strong ink cut at its end (still the question while the person writes
+  why they decline, 2026-12-29), **Waiting for you**, the place ("2 of
   3") when more wait, and a chevron. The question's words have the room first:
   where they need it, **Waiting for you** leaves the line whole, never cut, and
   stays in the button's name. The whole line is one button that opens the
@@ -3918,15 +4031,19 @@ in the stack of cards, and nothing at a thread's foot is a second card.
 
 - **What the thread has in hand** (`.composer-pills`; maintainer decision,
   2026-12-26). Short pills stand side by side over the box, 8px apart, centred, no
-  wider together than `--oct-foot-width`, and wrap: the agents a running turn started
+  wider together than `--oct-foot-width`, and wrap: a coordinator's workers that work
+  or wait for the person, the agents a running turn started
   with how long the first has run, how far down its task list the thread is ("2 of 5"
   with a small track), what an idle thread waits on, and the queue. Each is one button
   that opens its list in a popover above it, under a head that names the list and
   counts it: an agent's row is the Agents tool's own (`AgentListRow`), with the
-  three that finished last under those at work, and opens that agent. **Open in
+  three that finished last under those at work, and opens that agent, and a worker's
+  row is drawn the same with its state's mark. **Open in
   side panel** and **Stop all** stand at the foot; Stop all asks once more in the
   foot itself, with Cancel focused, and never as a dialog over the popover. A pill whose
-  work is over leaves. Nothing here asks, so nothing here is amber or a card.
+  work is over leaves. Nothing is answered here, so nothing here is a card. A pill
+  takes the warning ink and the shield only while an agent or a worker in its list
+  waits for the person, whose answer stands elsewhere.
 - **The queue's pill.** Messages waiting for the thread's next turn are one of those
   pills. It has a clock and how many wait in the strong ink. A held queue says why instead, with a warning triangle and one
   **Resume**, which stays on the pill at every width; a queue the person
@@ -4240,9 +4357,11 @@ level was the accent ink and measured 3.21:1 on its wash on a dark float
 A start screen (New thread, in its pane) stands on the
 application ground; every other page covers it with the reading veil. Home
 does too while it lists what waits, works or has finished. With
-none of those the ground stands behind the lower part of the page, clear of its
-title, and pull requests or limits it still shows lie
-on a soft wash of the page's colour (maintainer decision, 2026-12-23).
+none of those the ground stands behind the page (maintainer decision, 2026-12-23) and
+keeps clear of its words in one shape that follows them: from the top edge, under the
+title and whatever pull requests or limits it still shows, and out softly below and
+beside the last of them ([Behind a quiet Home](docs/design/application-ground.md#the-ground),
+2026-12-28).
 
 - **Layout**: on Home the title greets the person
   ([Start screen](docs/design/start-screen.md#home)). On New thread the question
@@ -4272,7 +4391,7 @@ on a soft wash of the page's colour (maintainer decision, 2026-12-23).
   | Pixel ground (default) | Square cells through the 4×4 ordered dither in the ink with the accent as one glow. Scenes include Ridges, Burst, Drift, and a person's photo printed in the same two tones. Still, or Wave for a slow drift and a ring on a click                         | Behind start screens only, a fifth of its strength (a sixth on a light page) behind the full content column, a third behind the sidebar, back to full 140px past them; behind everything the veils alone quiet it. Ridges dims after printing to keep the brightest cells away from the prompt at every shade count.                                                                                                                 |
   | Dithered picture       | A first-party picture or the person's photo, `effect: dither` (or pixelate), cell 2 to 16px, 2 to 16 tones                                                                                                                                                 | The 560 by 240px ellipse behind the question and the foot fade (full to 55% of the height, nothing at the foot)                                                                                                                                                                                                                                                                                                                      |
   | Flowing colour         | Soft colour from four accent stops, half resolution, 30 fps, a static grain                                                                                                                                                                                | Ellipse and foot fade; light stops clear AA against primary text                                                                                                                                                                                                                                                                                                                                                                     |
-  | Picture                | A first-party picture (the three Gradient pictures carry a light and a dark print) or a photo, shown plain                                                                                                                                                 | Ellipse and foot fade                                                                                                                                                                                                                                                                                                                                                                                                                |
+  | Picture                | A first-party picture (the Gradient pictures and the photographs have a light one) or a photo, shown plain                                                                                                                                                 | Ellipse and foot fade                                                                                                                                                                                                                                                                                                                                                                                                                |
   | Plain page             | Nothing                                                                                                                                                                                                                                                    |                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 - **Rules for every ground.** It is drawn on a canvas behind the content, with no
@@ -4296,7 +4415,8 @@ on a soft wash of the page's colour (maintainer decision, 2026-12-23).
 ### Guided tour
 
 A card beside the real control with a 2px accent ring around that control;
-nothing else dims. The card is the floating recipe (`--oct-radius-lg`, the
+nothing else dims, and the card never covers a request that waits for an
+answer. The card is the floating recipe (`--oct-radius-lg`, the
 float with its one hairline outline, `--octant-shadow-pop`) on the dialog's
 ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
 picture of the feature on a flat ground tinted with the accent (14%), drawn as
@@ -4344,6 +4464,7 @@ but never repaint a shared control.
 | `theme/sharedControlPaintContract.test.ts`                                           | Composer-row controls quiet; the composer and a Settings group flat                                                                                                                                                                                                                                                                                       |
 | `theme/surfaceLanguageContract.test.ts`                                              | Faces; each type role defined once; one page shell; one page table                                                                                                                                                                                                                                                                                        |
 | `theme/alignmentContract.test.ts`                                                    | The window row and the stage's headers, rail faces, dock bar, Settings rhythm, the one hairline                                                                                                                                                                                                                                                           |
+| `theme/listDensityContract.test.ts`                                                  | Every page row takes Density's one step from one place, a one-line Settings row gets more room and never less, what is pressed fills its row, and Compact stays at the usual height under a finger                                                                                                                                                        |
 | `theme/composerColumnsContract.test.ts`, `theme/interfaceTypographyContract.test.ts` | Composer columns; interface typography reach                                                                                                                                                                                                                                                                                                              |
 | `ui/smallMarksContract.test.ts`                                                      | One spin keyframe and one rule that turns it; no `kbd` outside `OctantKbd` and no hint's ink, face or box in a feature stylesheet; the migrated state dots only placed, never redrawn                                                                                                                                                                     |
 | `ui/iconScaleContract.test.ts`, `ui/focusOwnershipContract.test.ts`                  | Icon sizes and drawings; focus ownership                                                                                                                                                                                                                                                                                                                  |
@@ -4447,7 +4568,8 @@ buttons, so their room is empty in a picture. The ground scenes
 screen or the Agents page: every background, every effect, each Glass level
 with and without a Tint, both Show behind scopes, and Reduce transparency and
 Increase contrast once each, a covering set rather than every combination;
-one draws a quiet Home over the field of characters, and three more draw Home's
+one draws a quiet Home over the field of characters, one an empty Home over the
+pixels, two a quiet Home over a photo, behind start screens and behind everything, and three more draw Home's
 sections under Glass: Strong over the field of characters, Subtle at the
 thinnest Tint over a photo, and Subtle with no ground. A
 Glass scene is drawn as the desktop app whose host confirmed its glass, over a

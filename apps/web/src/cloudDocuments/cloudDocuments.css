@@ -258,18 +258,13 @@
   user-select: text;
 }
 
-/* A range edited as text keeps its columns: the mono face and wide stops line
-   its tabs up as the grid above them does. */
+/* A range as text keeps its columns, edited or read: the mono face and wide
+   stops line its tabs up as a grid does, and its own lines scroll sideways.
+   Wrapped, a date broke in two and a row no longer read as one. */
 .cloud-document-cells {
   overflow-x: auto;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   tab-size: 18;
-  white-space: pre;
-}
-
-/* A range keeps its own lines and scrolls sideways: wrapped, a date broke in
-   two and a row no longer read as one. */
-pre.cloud-document-text {
   white-space: pre;
 }

@@ -110,7 +110,7 @@ import {
   ownReviewerLabel,
   reviewVerdictsLabel,
   sessionRollbackLabel,
-  windowsChatBoundaryLabel,
+  windowsFolderlessThreadBoundaryLabel,
   providerDetectionBlockedReason,
   providerProcessDiagnosticFacts,
   providerProcessFailureSummary,
@@ -920,7 +920,10 @@ function latestVersionProp(
 
 function ProviderRow(props: ProviderRowProps) {
   const hostPlatform = useHostPlatform();
-  const windowsChatNotice = windowsChatBoundaryLabel(props.instance.driverKind, hostPlatform);
+  const windowsFolderlessNotice = windowsFolderlessThreadBoundaryLabel(
+    props.instance.driverKind,
+    hostPlatform,
+  );
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(props.needsAttention);
   const [renameSaved, setRenameSaved] = useState(false);
@@ -1157,8 +1160,12 @@ function ProviderRow(props: ProviderRowProps) {
   // A command-line provider is named by its provider alone ("Codex", not
   // "Codex CLI"), and Claude by the product the person installed ("Claude
   // Code", not the library Octant drives it through), so its grey label is
-  // just that name, and it is hidden when the account already carries it.
-  const runtimeLabel = retired
+  // just that name, and it is hidden when the account already carries it. An
+  // image or video service and an added ACP agent have their kind in the name
+  // ("OpenAI Image", not "OpenAI Image Image").
+  const nameSaysKind =
+    retired || isCli || isCodex || isMediaProfile || props.instance.driverKind === "acp-agent";
+  const runtimeLabel = nameSaysKind
     ? ""
     : isClaude
       ? "Code"
@@ -1166,13 +1173,7 @@ function ProviderRow(props: ProviderRowProps) {
         ? "ACP"
         : isPi || isOhMyPi
           ? "RPC"
-          : isCli || isCodex
-            ? ""
-            : isImageProfile
-              ? "Image"
-              : isMediaProfile
-                ? "Video"
-                : "HTTP";
+          : "HTTP";
   const toggleEnabled = async () => {
     const nextEnabled = !props.instance.enabled;
     const updated = await props.onSetEnabled(props.instance.id, nextEnabled);
@@ -2266,12 +2267,12 @@ function ProviderRow(props: ProviderRowProps) {
               isPi ||
               isOhMyPi ? (
                 <p className="provider-card__authority-note">
-                  Provider approvals stay one-shot. Use “Current session only”; “Remember for this
-                  Project” does not extend provider authority.
+                  An approval covers only what its card asks about, unless you choose something
+                  longer there, such as Allow for this session.
                 </p>
               ) : null}
-              {props.observed === undefined && windowsChatNotice !== undefined ? (
-                <p className="provider-card__authority-note">{windowsChatNotice}</p>
+              {props.observed === undefined && windowsFolderlessNotice !== undefined ? (
+                <p className="provider-card__authority-note">{windowsFolderlessNotice}</p>
               ) : null}
             </div>
           </SettingsFold>
@@ -2306,10 +2307,10 @@ function ProviderRow(props: ProviderRowProps) {
                       <dd>{turnModesLabel(props.observed.capabilities)}</dd>
                     </div>
                   )}
-                  {windowsChatNotice === undefined ? null : (
+                  {windowsFolderlessNotice === undefined ? null : (
                     <div>
-                      <dt>Chat on Windows</dt>
-                      <dd>{windowsChatNotice}</dd>
+                      <dt>Text conversations on Windows</dt>
+                      <dd>{windowsFolderlessNotice}</dd>
                     </div>
                   )}
                   {ownReviewerLabel(props.instance.driverKind, props.observed.capabilities) ===

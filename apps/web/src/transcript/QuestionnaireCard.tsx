@@ -15,7 +15,7 @@ import {
   type Questionnaire,
   type QuestionnaireResponse,
 } from "@octant/contracts";
-import { collectPastedImages } from "../chat/composerImagePaste";
+import { collectPastedImages } from "../folderless/composerImagePaste";
 import {
   fileRefusal,
   prepareQuestionFiles,
@@ -703,7 +703,7 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
             </AskAnswer>
           )}
           {paged && step > 0 ? (
-            <AskAnswer disabled={busy} onClick={() => goTo(step - 1)} tone="quiet">
+            <AskAnswer disabled={busy} movesStep onClick={() => goTo(step - 1)} tone="quiet">
               Back
             </AskAnswer>
           ) : null}
@@ -722,7 +722,13 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
               {sending ? "Sending answers…" : (props.submitLabel ?? "Send answers")}
             </AskAnswer>
           ) : (
-            <AskAnswer disabled={busy} key="next" onClick={() => goTo(step + 1)} tone="proceed">
+            <AskAnswer
+              disabled={busy}
+              key="next"
+              movesStep
+              onClick={() => goTo(step + 1)}
+              tone="proceed"
+            >
               Next
             </AskAnswer>
           )}

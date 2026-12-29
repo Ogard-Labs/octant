@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import type { ConnectLibraryOver } from "@octant/contracts/connect-library-store";
 import type { LibraryRowFacts } from "@octant/domain/connect-library-rights";
+import { GB, readKept } from "./allowances.ts";
 import type { Clock } from "./limits.ts";
 import type { LibraryDisk } from "./libraryDisk.ts";
 
@@ -59,14 +60,13 @@ const LIBRARY_NAMES = [
   "library_orders",
 ] as const;
 
-export const GB = 1_000_000_000;
 export interface LibraryRules {
   /** Whether new versions are taken. */
   readonly takes: boolean;
-  readonly eachBytes: number;
+  /** What every account keeps together. What each may is in its allowance. */
   readonly allBytes: number;
 }
-const RULES: LibraryRules = { takes: false, eachBytes: GB, allBytes: 10 * GB };
+const RULES: LibraryRules = { takes: false, allBytes: 10 * GB };
 
 /** What a file is, as whoever sent it called it, and one that was dropped. */
 export type LibraryFileKind = "keys" | "change" | "note" | "dropped";
@@ -87,6 +87,9 @@ export interface StoredLibraryRow extends LibraryRowAt {
   /** The furthest place that has or had a file, and how many have or had one. */
   readonly newest: number;
   readonly places: number;
+  /** Those that are there, and what they take. */
+  readonly files: number;
+  readonly bytes: number;
 }
 
 export interface StoredLibraryFile {
@@ -127,6 +130,8 @@ interface RowRecord {
   readonly sent_at: number;
   readonly newest: number;
   readonly places: number;
+  readonly files: number;
+  readonly bytes: number;
 }
 const rowOf = (row: RowRecord): StoredLibraryRow => ({
   row: row.row_id,
@@ -138,6 +143,8 @@ const rowOf = (row: RowRecord): StoredLibraryRow => ({
   sentAt: row.sent_at,
   newest: row.newest,
   places: row.places,
+  files: row.files,
+  bytes: row.bytes,
 });
 
 interface FileRecord {
@@ -188,7 +195,9 @@ export class LibraryRecords {
     const row = this.#db
       .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'library'")
       .get();
-    return row === null ? RULES : { ...RULES, ...(JSON.parse(row.value) as Partial<LibraryRules>) };
+    if (row === null) return RULES;
+    const rules = { ...RULES, ...(JSON.parse(row.value) as Partial<LibraryRules>) };
+    return { ...rules, allBytes: readKept(rules.allBytes) };
   }
 
   setRules(change: Partial<LibraryRules>): void {
@@ -474,6 +483,16 @@ export class LibraryRecords {
       .query<{ text: string }, [string]>("SELECT text FROM library_said WHERE account_id = ?")
       .all(accountId)
       .map(({ text }) => JSON.parse(text) as ConnectLibraryOver);
+  }
+
+  /** Each row that is over, also one that nobody signed for. */
+  overRows(accountId: string): ReadonlyArray<{ readonly row: string; readonly entry?: string }> {
+    return this.#db
+      .query<{ row_id: string; entry: string | null }, [string]>(
+        "SELECT row_id, entry FROM library_over WHERE account_id = ? ORDER BY row_id",
+      )
+      .all(accountId)
+      .map(({ entry, row_id: row }) => (entry === null ? { row } : { row, entry }));
   }
 
   end(accountId: string, rows: ReadonlyArray<string>, said: ConnectLibraryOver | undefined): void {

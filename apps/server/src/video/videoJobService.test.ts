@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -284,7 +285,7 @@ function harness(script: Script, directory?: string) {
 
 const enqueue = (service: VideoJobService, overrides: Partial<typeof options> = {}) =>
   service.enqueue({
-    threadKind: "work-thread",
+    threadKind: "thread.folder",
     scopeId,
     profileInstanceId: profileId,
     modelId,
@@ -300,7 +301,7 @@ describe("video jobs", () => {
       job: {
         id: crypto.randomUUID(),
         status: "completed",
-        threadKind: "work-thread",
+        threadKind: "thread.folder",
         scopeId,
         profileInstanceId: profileId,
         driverKind: "outside-video",
@@ -338,6 +339,38 @@ describe("video jobs", () => {
     await vi.waitFor(() => expect(service.getById(queued.id)?.providerCopy).toBe("removed"));
     expect(calls.forget).toBe(1);
     expect(spend.settle).toHaveBeenCalledOnce();
+  });
+
+  it("tells of a clip once it is finished, and where it lies until its thread is deleted", async () => {
+    const { service, clips } = harness({ polls: [{ status: "running" }] });
+    const files: Array<ReturnType<VideoJobService["clipFile"]>> = [];
+    service.onCompleted(() => {
+      files.push(...service.listByScope(scopeId).map((job) => service.clipFile(job)));
+    });
+    const queued = await enqueue(service);
+    expect(service.clipFile(queued)).toBeUndefined();
+    const done = await service.whenTerminal(queued.id);
+    if (done?.clip === undefined) throw new Error("There is no clip.");
+    const { hash, size } = done.clip;
+    const path = clips.pathOf(scopeId, done.clip.clipId);
+    expect(files).toEqual([{ path, sha256: hash, bytes: size }]);
+    expect(createHash("sha256").update(readFileSync(path)).digest("hex")).toBe(hash);
+  });
+
+  it("tells nobody of a clip that failed", async () => {
+    const { service } = harness({
+      polls: [
+        {
+          status: "failed",
+          providerFailure: { category: "protocol", message: "No clip." },
+        },
+      ],
+    });
+    const told = vi.fn();
+    service.onCompleted(told);
+    const queued = await enqueue(service);
+    expect((await service.whenTerminal(queued.id))?.status).toBe("failed");
+    expect(told).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -662,7 +695,7 @@ describe("video jobs", () => {
       });
       const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(deadline.signal);
       const input = {
-        threadKind: "work-thread" as const,
+        threadKind: "thread.folder" as const,
         scopeId,
         profileInstanceId: profileId,
         modelId,
@@ -1981,7 +2014,7 @@ describe("video jobs", () => {
     });
     const image = { bytes: new Uint8Array([1]), mediaType: "image/png" as const };
     const queued = await service.enqueue({
-      threadKind: "work-thread",
+      threadKind: "thread.folder",
       scopeId,
       profileInstanceId: profileId,
       modelId,
@@ -2319,7 +2352,7 @@ describe("video jobs", () => {
     expect(second.spend.admit).toHaveBeenCalledTimes(1);
     expect(admitted).toMatchObject({
       threadId: String(scopeId),
-      threadType: "work-thread",
+      threadType: "thread.folder",
       projectId,
       estimatedCostUsdMicros: 695_040,
       countsAsTurn: false,

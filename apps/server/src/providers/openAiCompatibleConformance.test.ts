@@ -9,16 +9,16 @@ import {
   runProviderConformance,
   runSessionCompactionConformance,
 } from "@octant/provider-sdk/conformance";
-import { runProviderChatConformance } from "@octant/provider-sdk/chat-conformance";
+import { runProviderThreadConformance } from "@octant/provider-sdk/thread-conformance";
 import { runHarnessEndpointConformance } from "@octant/provider-sdk/harness-endpoint-conformance";
 import { describe, expect, it } from "vitest";
 import type { CompatibleFetch } from "./openAiCompatibleEndpoint";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
 import { makeOpenAiCompatibleDriver } from "./openAiCompatibleDriver";
 import {
-  recordProviderChatConformanceEvidence,
+  recordProviderThreadConformanceEvidence,
   recordProviderConformanceEvidence,
-} from "./chatProviderMatrixEvidence.test-support";
+} from "./folderlessProviderMatrixEvidence.test-support";
 import { ProviderRuntimeRegistry } from "./providerRuntimeRegistry";
 
 const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-000000000511");
@@ -125,7 +125,7 @@ describe("OpenAI-compatible provider conformance", () => {
       },
       isReleased: () => released,
     });
-    const chatEvidence = await runProviderChatConformance({
+    const chatEvidence = await runProviderThreadConformance({
       driver,
       probeInput: { instanceId },
       acquireInput: { instanceId, projectRoot: "/tmp/octant-compatible-conformance", mode: "chat" },
@@ -146,7 +146,7 @@ describe("OpenAI-compatible provider conformance", () => {
       isReleased: () => released,
     });
     recordProviderConformanceEvidence("openai-compatible", evidence);
-    recordProviderChatConformanceEvidence("openai-compatible", chatEvidence);
+    recordProviderThreadConformanceEvidence("openai-compatible", chatEvidence);
 
     expect(evidence).toMatchObject({
       capabilityHonest: true,
@@ -176,7 +176,7 @@ describe("OpenAI-compatible harness endpoint conformance", () => {
             ? Promise.reject(new DOMException("The request was aborted.", "AbortError"))
             : protocol === "responses"
               ? responsesTextStream("responses answer")
-              : chatStream("chat answer"),
+              : folderlessStream("chat answer"),
       }).harnessEndpoint;
 
       await expect(
@@ -227,7 +227,7 @@ describe("OpenAI-compatible session compaction conformance", () => {
             if (String(url).endsWith("/models")) return models();
             requests += 1;
             if (requests === 3) await hold.promise;
-            return chatStream("noted");
+            return folderlessStream("noted");
           },
           clock: () => "2026-07-15T12:00:00.000Z",
         }),
@@ -312,10 +312,10 @@ function chatStreamingFixture(): CompatibleFetch {
     if (String(url).endsWith("/models")) return models();
     const body = JSON.parse(String(init?.body)) as { messages?: { content: string }[] };
     const isProbe = body.messages?.some((m) => m.content === "echo ready") ?? false;
-    if (isProbe) return chatStream("probe ok");
+    if (isProbe) return folderlessStream("probe ok");
     completed += 1;
     if (completed === 2) return hangingResponse(init?.signal ?? undefined);
-    return chatStream("chat answer");
+    return folderlessStream("chat answer");
   };
 }
 
@@ -396,7 +396,7 @@ function hangingResponse(signal?: AbortSignal): Response {
   );
 }
 
-function chatStream(text: string): Response {
+function folderlessStream(text: string): Response {
   const chunks = [
     {
       id: "chatcmpl_fixture",

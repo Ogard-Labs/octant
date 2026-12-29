@@ -293,7 +293,7 @@ export function githubRoutineEventSources(
               },
               {
                 id: "hold-own-pull-requests",
-                label: "Hold this routine's own pull requests for review (yes to turn on)",
+                label: "Hold this automation's own pull requests for review (yes to turn on)",
                 required: false,
                 options: [{ value: "yes", label: "Hold them" }],
               },

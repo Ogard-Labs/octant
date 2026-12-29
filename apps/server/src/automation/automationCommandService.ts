@@ -339,7 +339,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose and verify a connected event source from a window on this host or a device you paired there.",
+        "Choose and verify a connected event source from a window on this computer or a device you paired at Full access.",
       );
 
     try {
@@ -415,7 +415,10 @@ export class AutomationCommandService {
     const gate = this.#gateDefinitionMutation(definition, command);
     if (gate !== undefined) return gate;
     if (definition === undefined || definition.trigger.kind !== "file-arrival")
-      return failure("unsupported", "Only local Work file automations can be re-armed here.");
+      return failure(
+        "unsupported",
+        "Only an automation that starts when files change can be turned on again this way.",
+      );
     const previous = this.#projection.getFileSource(command.automationId);
     if (
       (command.principal.kind === "remote-device" &&
@@ -436,12 +439,12 @@ export class AutomationCommandService {
     )
       return failure(
         "stale-version",
-        "The input review is no longer current. Refresh it before re-arming.",
+        "This review is out of date. Refresh, look at the files again, then turn the automation on.",
       );
     if (this.#projection.activeRun(command.automationId) !== undefined)
       return failure(
         "active-occurrence",
-        "Finish the current automation and its known activity before re-arming.",
+        "This automation is still running. Let the run finish or cancel it, then turn the automation on again.",
       );
     const now = this.#now();
     const {
@@ -561,15 +564,21 @@ export class AutomationCommandService {
         );
       const { reason: _reason, ...unreasoned } = base;
       checkpoint =
-        previous.phase === "held"
+        previous.phase === "held" ||
+        previous.reason === "source-changed" ||
+        previous.reason === "authority-changed"
           ? { ...base, activityWindow: [] }
           : {
               ...unreasoned,
               activityWindow: [],
               // Arming, as after a pause: the next quiet scan resumes watching,
-              // and a change seen meanwhile is held for review.
+              // and a change seen meanwhile is held for review. An edit asks for
+              // a review of its own, which emptying the history does not give.
               phase: "arming",
-              reason: "activity-unknown",
+              reason:
+                previous.reason === "definition-changed"
+                  ? "definition-changed"
+                  : "activity-unknown",
               observedAt: now,
             };
     }
@@ -620,7 +629,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose an available local Work input folder before saving this file automation.",
+        "Choose an available local folder before saving this file automation.",
       );
     if (command.definition.targetPolicy === "same-thread" && originThreadIdOf === undefined)
       return failure("invalid", "Pick the thread this automation runs in.", {
@@ -633,7 +642,7 @@ export class AutomationCommandService {
       if (!actsAsHostPerson(command.principal)) {
         return failure(
           "unauthorized",
-          "Arm a thread-finished trigger from a local window or a device you paired at Full access.",
+          "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
           { automationId: command.automationId },
         );
       }
@@ -768,7 +777,7 @@ export class AutomationCommandService {
     if (command.rearmEvents === true && this.#projection.activeRun(current.id) !== undefined)
       return failure(
         "active-occurrence",
-        "Finish or cancel the current run before reviewing and re-arming its event source.",
+        "Finish or cancel the current run first, then review the source and turn the automation on again.",
         { automationId: current.id },
       );
     if (
@@ -777,7 +786,7 @@ export class AutomationCommandService {
     )
       return failure(
         "blocked",
-        "Choose an available local Work input folder before saving this file automation.",
+        "Choose an available local folder before saving this file automation.",
       );
     if (String(command.definition.hostId) !== this.#hostId) {
       return failure("unauthorized", "Automation definitions cannot move between hosts.", {
@@ -846,7 +855,7 @@ export class AutomationCommandService {
       if (!actsAsHostPerson(command.principal)) {
         return failure(
           "unauthorized",
-          "A thread-finished automation can only be updated from a local window or a device you paired at Full access.",
+          "Only you can change a wait for another thread, from a window on this computer or a device you paired at Full access.",
           { automationId: command.automationId },
         );
       }
@@ -863,7 +872,7 @@ export class AutomationCommandService {
       if (!sameThreadFinishedTrigger(command.definition.trigger, current.trigger)) {
         return failure(
           "invalid",
-          "A thread-finished wait cannot be changed after arming; cancel and arm a new wait instead.",
+          "A wait for another thread cannot be changed. Cancel it and set up a new one.",
           { automationId: command.automationId },
         );
       }
@@ -920,10 +929,9 @@ export class AutomationCommandService {
             sourceIdentity: source.checkpoint.sourceIdentity,
             observationRevision: previousSource.observationRevision + 1,
             phase: "needs-rearm",
-            reason:
-              previousSource.reason === "activity-history-limit"
-                ? "activity-history-limit"
-                : "definition-changed",
+            ...(previousSource.reason === "activity-history-limit"
+              ? { reason: "activity-history-limit" as const, busyChangeObserved: true }
+              : { reason: "definition-changed" as const }),
             observedAt: now,
           }
         : {
@@ -954,7 +962,7 @@ export class AutomationCommandService {
     if (command.rearmEvents === true && this.#projection.activeRun(current.id) !== undefined)
       return failure(
         "active-occurrence",
-        "Finish or cancel the current run before reviewing and re-arming its event source.",
+        "Finish or cancel the current run first, then review the source and turn the automation on again.",
         { automationId: current.id },
       );
     // A generation change alone never resets a source. A person can separately
@@ -1010,18 +1018,18 @@ export class AutomationCommandService {
     const gate = this.#gateDefinitionMutation(existing, command, allowArchived);
     if (gate !== undefined) return gate;
     const current = existing as AutomationDefinition;
-    const source = this.#projection.getFileSource(current.id);
+    // Resume keeps what a file automation waits for: its held files, its count of
+    // runs and the review an edit asks for stand as they were, and none of them
+    // starts a run. Only a journal without the folder's identity leaves nothing
+    // to look at, and an edit records it.
     if (
       lifecycle === "enabled" &&
       current.trigger.kind === "file-arrival" &&
-      (source === undefined ||
-        source.phase === "held" ||
-        source.phase === "needs-rearm" ||
-        source.automaticStarts >= current.trigger.automaticStartLimit)
+      this.#projection.getFileSource(current.id) === undefined
     )
       return failure(
         "blocked",
-        "Review this file automation and explicitly re-arm its input before resuming.",
+        "Octant has no record of this automation's input folder. Choose Edit, then Save changes, then Resume.",
       );
     if (current.lifecycle === lifecycle) {
       return { kind: resultKind, automation: current };
@@ -1322,7 +1330,7 @@ export class AutomationCommandService {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
         "unauthorized",
-        "Arm a thread-finished wait from a local window or a device you paired at Full access.",
+        "Only you can set up a wait for another thread, from a window on this computer or a device you paired at Full access.",
         { automationId: command.automationId },
       );
     }
@@ -1336,13 +1344,13 @@ export class AutomationCommandService {
     ) {
       return failure(
         "unsupported",
-        "Attach a one-shot finish wait to an existing scheduled, file, or event automation.",
+        "Only an automation that starts on a schedule, from files or from events, and in a new thread each time, can also wait for another thread.",
         { automationId: current.id },
       );
     }
     const existingWait = this.#projection.getFinishWait(current.id);
     if (existingWait !== undefined && existingWait.state === "armed") {
-      return failure("active-occurrence", "This automation already has an armed finish wait.", {
+      return failure("active-occurrence", "This automation already waits for another thread.", {
         automationId: current.id,
       });
     }
@@ -1442,7 +1450,7 @@ export class AutomationCommandService {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
         "unauthorized",
-        "Cancel a thread-finished wait from a local window or a device you paired at Full access.",
+        "Only you can cancel a wait for another thread, from a window on this computer or a device you paired at Full access.",
         { automationId: command.automationId },
       );
     }
@@ -1452,12 +1460,12 @@ export class AutomationCommandService {
     const current = definition as AutomationDefinition;
     const wait = this.#projection.getFinishWait(current.id);
     if (wait === undefined || String(wait.waitId) !== String(command.waitId)) {
-      return failure("not-found", "That finish wait does not exist on this automation.", {
+      return failure("not-found", "This automation does not have that wait.", {
         automationId: current.id,
       });
     }
     if (wait.state !== "armed" && wait.state !== "missed") {
-      return failure("terminal", "That finish wait is no longer active.", {
+      return failure("terminal", "That wait is already over.", {
         automationId: current.id,
       });
     }
@@ -1488,7 +1496,7 @@ export class AutomationCommandService {
     if (!actsAsHostPerson(command.principal)) {
       return failure(
         "unauthorized",
-        "Run a missed finish wait from a local window or a device you paired at Full access.",
+        "Only you can run a missed wait now, from a window on this computer or a device you paired at Full access.",
         { automationId: command.automationId },
       );
     }
@@ -1504,7 +1512,7 @@ export class AutomationCommandService {
       wait.attestedTurnId === undefined ||
       wait.finishedAt === undefined
     ) {
-      return failure("invalid", "Only a missed finish wait can be run now.", {
+      return failure("invalid", "Only a missed wait can be run now.", {
         automationId: current.id,
       });
     }

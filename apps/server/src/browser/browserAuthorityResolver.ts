@@ -1,4 +1,5 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { createHash } from "node:crypto";
 import {
@@ -7,14 +8,12 @@ import {
   ToolWorktreeId,
   type BrowserThreadId,
   type HostId,
-  type ChatThreadId,
-  type CodeThreadId,
-  type WorkThreadId,
+  decodeThreadId,
   type ToolActionAuthority,
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import type { WorkThreadProjection } from "../work/workThreadProjection";
+import type { FolderThreadProjection } from "../folder/folderThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { WindowReachReader } from "../windowReach";
@@ -30,11 +29,11 @@ export interface BrowserAuthorityResolverOptions {
   readonly workspaceHostId: HostId;
   readonly persistence: Pick<
     PersistenceService,
-    "readProject" | "readCodeThread" | "readChatThread" | "readProviderInstance"
+    "readProject" | "readThreadWithCheckout" | "readThreadWithoutFolder" | "readProviderInstance"
   >;
   /** What a window shows; without it no window reaches a thread's browser. */
   readonly readWindowReach?: WindowReachReader;
-  readonly workThreads: Pick<WorkThreadProjection, "read">;
+  readonly folderThreads: Pick<FolderThreadProjection, "read">;
   /**
    * True when `scopeId` is a live device directly paired by the host's own
    * person (no desktop shell workspace is stored for it). Hub-introduced and
@@ -54,10 +53,10 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
     threadId: BrowserThreadId,
     mode: ToolActionAuthority["mode"],
   ): ToolActionAuthority | undefined {
-    if (mode === "chat") {
-      const thread = readToolEnabledChatThread(
+    if (mode === THREAD_ROUTE.text) {
+      const thread = readToolEnabledThreadWithoutFolder(
         this.#options.persistence,
-        threadId as unknown as ChatThreadId,
+        decodeThreadId(threadId),
       );
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
@@ -70,20 +69,20 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
         extension: { kind: "core" },
       };
     }
-    if (mode === "work") {
-      const thread = this.#options.workThreads.read(threadId as unknown as WorkThreadId);
+    if (mode === THREAD_ROUTE.folder) {
+      const thread = this.#options.folderThreads.read(decodeThreadId(threadId));
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const project = this.#options.persistence.readProject(thread.projectId);
       const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
       if (
-        project?.type !== "work" ||
+        project?.type !== THREAD_ROUTE.folder ||
         project.lifecycle !== "active" ||
         provider?.enabled !== true
       ) {
         return undefined;
       }
       const revision = project.bindingHistory.at(-1);
-      // Work threads carry the binding they were created against. A missing or
+      // Folder threads carry the binding they were created against. A missing or
       // stale revision cannot borrow the Project's current root.
       if (revision === undefined || revision.revisionId !== thread.bindingRevisionId) {
         return undefined;
@@ -98,11 +97,15 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
       };
     }
 
-    const thread = this.#options.persistence.readCodeThread(threadId as unknown as CodeThreadId);
+    const thread = this.#options.persistence.readThreadWithCheckout(decodeThreadId(threadId));
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
     const project = this.#options.persistence.readProject(thread.projectId);
     const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
-    if (project?.type !== "code" || project.lifecycle !== "active" || provider?.enabled !== true) {
+    if (
+      project?.type !== THREAD_ROUTE.checkout ||
+      project.lifecycle !== "active" ||
+      provider?.enabled !== true
+    ) {
       return undefined;
     }
     const revision = project.bindingHistory.at(-1);

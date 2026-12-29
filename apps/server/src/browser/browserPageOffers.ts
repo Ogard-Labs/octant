@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import {
   BrowserContextId,
   type BrowserPageClaimResult,
@@ -35,7 +36,7 @@ export interface BrowserPageOffersOptions {
   readonly canOpenBrowser: (
     windowId: WindowId,
     threadId: BrowserThreadId,
-    mode: "work" | "code",
+    mode: FolderBoundRoute,
   ) => boolean;
   /** Whether the thread already has a page of its own Browser pane open. */
   readonly hasOpenPage: (threadId: BrowserThreadId) => boolean;

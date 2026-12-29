@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, act } from "@testing-library/react";
+import { render, screen, act, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { OwnerSpoke, OwnerActionResult } from "@octant/client-runtime";
 import { OwnerApprovalSection } from "./OwnerApprovalSection";
@@ -77,7 +77,7 @@ describe("owner approval recovery consent", () => {
       await user.click(screen.getByLabelText("Waiting approval"));
       await user.click(
         await screen.findByRole("option", {
-          name: shell ? "Work: Fix notes — Bash" : "Work: Fix notes — Write",
+          name: shell ? "Fix notes · My Project · Bash" : "Fix notes · My Project · Write",
         }),
       );
       expect(
@@ -89,6 +89,9 @@ describe("owner approval recovery consent", () => {
       ).toBeVisible();
       if (shell) expect(screen.getByText(/Working folder: \/fixture/)).toBeVisible();
       expect(screen.getByText(/Runs on Home host/)).toBeVisible();
+      for (const name of ["Allow once", "Deny"])
+        fireEvent.click(screen.getByRole("button", { name }), { detail: 2 });
+      expect(f.answerApproval).not.toHaveBeenCalled();
       await user.click(screen.getByRole("button", { name: "Allow once" }));
       expect(f.answerApproval).toHaveBeenCalledWith({
         ownerMemberId: target.ownerMemberId,
@@ -147,7 +150,9 @@ describe("owner approval recovery consent", () => {
     render(<OwnerApprovalSection spokes={[f.spoke]} />);
 
     expect(
-      screen.getByText(/Recover one waiting Code or Work file or sandboxed shell action approval/i),
+      screen.getByText(
+        /Recover a pending approval for a file change or a sandboxed shell command/i,
+      ),
     ).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Unlock and read approvals" }));

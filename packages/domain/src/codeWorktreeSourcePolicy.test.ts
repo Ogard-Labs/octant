@@ -1,4 +1,4 @@
-import { decodeCodeWorktreeSourcePreview } from "@octant/contracts/code";
+import { decodeCodeWorktreeSourcePreview } from "@octant/contracts/checkout-threads";
 import { describe, expect, it } from "vitest";
 import {
   defaultDeliveryBranchIntent,

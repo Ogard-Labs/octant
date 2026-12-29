@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -19,7 +20,7 @@ import {
   decodeAndroidEmulatorId,
   decodeAndroidEmulatorRequest,
   LOCAL_TOOL_HOST_ID,
-  type CodeThread,
+  type ThreadWithCheckout,
   type DeviceAccessLevel,
 } from "@octant/contracts";
 import type {
@@ -40,17 +41,20 @@ import {
   jpegDataUrl,
   jpegSize,
   MAX_SIMULATOR_TEXT_LENGTH,
+  screenFacing,
   simulatorGestureFrom,
   simulatorInputAccess,
   type SimulatorGesture,
   type TouchSample,
 } from "./simulatorSurfacePresentation";
 import { t, tShared } from "../language/translate";
+import { useRemoteTarget, type ReportRemoteTarget } from "./useRemoteTarget";
 
 export interface AndroidEmulatorSurfacePanelProps {
+  readonly onTarget?: ReportRemoteTarget;
   readonly transport: MobileRemoteTransport;
   readonly thread: Pick<
-    CodeThread,
+    ThreadWithCheckout,
     "id" | "checkoutId" | "projectId" | "providerInstanceId" | "executionPolicy"
   >;
   readonly actsAsHostPerson: boolean;
@@ -126,7 +130,7 @@ export function androidActionPayloadFromGesture(gesture: SimulatorGesture):
 }
 
 /**
- * A Code thread's Android emulator on the phone: discovers booted emulators,
+ * A checkout thread's Android emulator on the phone: discovers booted emulators,
  * streams the live screen on `colors.instrumentWell`, and sends taps, swipes,
  * typing, Rotate, Home, and Back under the thread's access posture.
  */
@@ -138,7 +142,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
   const authority = useMemo(
     () => ({
       hostId: LOCAL_TOOL_HOST_ID,
-      mode: "code" as const,
+      mode: THREAD_ROUTE.checkout,
       projectId: thread.projectId,
       providerInstanceId: thread.providerInstanceId,
       extension: { kind: "core" as const },
@@ -389,6 +393,35 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     actsWithoutAsking: snapshot?.capabilities?.actsWithoutAsking === true,
   });
 
+  const screen = live.status === "live" ? screenFacing(live.screen, live.frame?.size) : undefined;
+  const currentTarget = useRemoteTarget({
+    surface: "android",
+    report: props.onTarget,
+    name: booted.find((device) => String(device.emulatorId) === shownId)?.name,
+    connected: !appHidden && live.status === "live" && access.kind !== "closed",
+    control: access.kind === "open",
+    scope: JSON.stringify([
+      thread.id,
+      thread.checkoutId,
+      shownId,
+      streamAttempt,
+      rotatedLandscape,
+      screen?.width,
+      screen?.height,
+      frameBox.width,
+      frameBox.height,
+    ]),
+  });
+  useEffect(() => {
+    touchStart.current = undefined;
+    lastTouch.current = undefined;
+    return () => onTouchingScreen?.(false);
+  }, [currentTarget, onTouchingScreen]);
+  useEffect(() => {
+    setTyped("");
+    setRotatedLandscape(false);
+  }, [shownId]);
+
   const buildRequest = (payload: Record<string, unknown>): AndroidEmulatorRequest =>
     decodeAndroidEmulatorRequest({
       actionId: globalThis.crypto.randomUUID(),
@@ -406,7 +439,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
   const runAction = async (
     payload: Record<string, unknown> & { readonly kind: AndroidEmulatorRequest["kind"] },
   ) => {
-    if (shownId === undefined || sending || access.kind === "closed") return;
+    if (shownId === undefined || sending || access.kind === "closed" || !currentTarget()) return;
     setSending(true);
     setNotice(undefined);
     try {
@@ -424,7 +457,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
           }
           const openReq = buildRequest({ kind: "open-input" });
           const approvalId = await requestApproval(openReq);
-          if (approvalId === undefined) return;
+          if (approvalId === undefined || !currentTarget()) return;
           const opened = await client.execute(withAndroidRequestApproval(openReq, approvalId));
           if (opened.outcome !== "succeeded") {
             setNotice(
@@ -435,6 +468,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
           // Read the authoritative input grant expiry from the host snapshot.
           await readSnapshot().catch(() => undefined);
         }
+        if (!currentTarget()) return;
         const evidence = await client.execute(buildRequest(payload));
         if (evidence.outcome !== "succeeded") {
           setNotice(
@@ -456,6 +490,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
         if (approvalId === undefined) return;
         actionReq = withAndroidRequestApproval(actionReq, approvalId);
       }
+      if (!currentTarget()) return;
       const evidence = await client.execute(actionReq);
       if (evidence.outcome !== "succeeded") {
         setNotice(
@@ -476,7 +511,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
   };
 
   const handleTouch = (event: GestureResponderEvent, phase: "start" | "move" | "end") => {
-    if (live.status !== "live" || access.kind === "closed") return;
+    if (screen === undefined || access.kind === "closed") return;
     const sample: TouchSample = {
       x: event.nativeEvent.locationX,
       y: event.nativeEvent.locationY,
@@ -498,7 +533,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     touchStart.current = undefined;
     lastTouch.current = undefined;
     if (start === undefined) return;
-    const gesture = simulatorGestureFrom(start, end, frameBox, live.screen);
+    const gesture = simulatorGestureFrom(start, end, frameBox, screen);
     if (gesture === undefined) return;
     void runAction(androidActionPayloadFromGesture(gesture));
   };
@@ -622,7 +657,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
           lastTouch.current = undefined;
           onTouchingScreen?.(false);
         }}
-        onStartShouldSetResponder={() => access.kind !== "closed"}
+        onStartShouldSetResponder={() => access.kind !== "closed" && live.status === "live"}
         style={styles.stage}
         testID="mobile-android-stage"
       >
@@ -642,7 +677,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
       </View>
       {access.kind === "closed" ? (
         <Text style={styles.note}>{tShared(access.reason)}</Text>
-      ) : (
+      ) : live.status !== "live" ? null : (
         <>
           <View style={styles.controls}>
             <Pressable

@@ -1,3 +1,4 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationThreadDefinition,
   AutomationThreadDefinitionDraft,
@@ -35,7 +36,13 @@ import {
   routineTriggerToSave,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
+import {
+  webhookConditionIssues,
+  withoutUnfinishedWebhookConditions,
+} from "@octant/domain/webhook-condition-form";
+import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
 import { RoutineScheduleFields } from "./RoutineScheduleFields";
+import { useWebhookFieldsSeen } from "./useWebhookFieldsSeen";
 
 /**
  * Create/edit form for one Automation definition. Every choice is an exact
@@ -51,6 +58,8 @@ export interface AutomationDefinitionEditorProps {
   readonly initial?: AutomationThreadDefinition;
   /** Parsed values carried forward from the routine composer. */
   readonly initialRequestDraft?: RoutineRequestDraft;
+  /** Reads a stored webhook routine's deliveries, whose fields its conditions then suggest. */
+  readonly webhookDeliveries?: LoadWebhookDeliveries;
   readonly onCancel: () => void;
   /**
    * Returns a bounded failure message to display, or undefined on success.
@@ -103,7 +112,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         : ""
       : String(initial.hostId),
   );
-  const [mode, setMode] = useState<AutomationMode>(initial?.mode ?? "work");
+  const [mode, setMode] = useState<AutomationMode>(initial?.mode ?? THREAD_ROUTE.folder);
   const [projectId, setProjectId] = useState(
     initial === undefined ? "" : String(initial.projectId),
   );
@@ -152,6 +161,12 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   const [issues, setIssues] = useState<readonly string[]>([]);
   const [serverMessage, setServerMessage] = useState<string | undefined>(undefined);
   const [submitting, setSubmitting] = useState(false);
+  const [saveAttempts, setSaveAttempts] = useState(0);
+  const webhookFieldsSeen = useWebhookFieldsSeen({
+    automation: initial,
+    form: trigger,
+    load: props.webhookDeliveries,
+  });
 
   const nameRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -184,7 +199,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     if (nextMode === mode) return;
     setMode(nextMode);
     if (
-      nextMode === "chat" &&
+      nextMode === THREAD_ROUTE.text &&
       (trigger.kind === "file-arrival" || trigger.kind === "integration-event")
     )
       setTrigger((previous) => ({ ...previous, kind: "once" }));
@@ -192,8 +207,8 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     setExecutionProfileId("");
     setAuthorityProfileId("");
     setTargetThreadId("");
-    if (nextMode === "chat")
-      setTargetPolicy(initial?.mode === "chat" ? initial.targetPolicy : "new-thread");
+    if (nextMode === THREAD_ROUTE.text)
+      setTargetPolicy(initial?.mode === THREAD_ROUTE.text ? initial.targetPolicy : "new-thread");
   }
 
   const inThread = targetPolicy === "same-thread";
@@ -207,6 +222,9 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
 
   async function submit() {
     setServerMessage(undefined);
+    // The condition itself says what it lacks, so the list above does not.
+    const unfinished = webhookConditionIssues(trigger).length > 0;
+    if (unfinished) setSaveAttempts((count) => count + 1);
     if (inThread && targetThreadId === "") {
       setIssues(["Pick the thread each run continues in."]);
       return;
@@ -219,7 +237,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       project: selectedProject,
       executionProfile: selectedExecution?.receipt,
       authorityProfile: selectedAuthority?.receipt,
-      trigger: routineTriggerToSave(initial?.trigger, trigger),
+      trigger: routineTriggerToSave(initial?.trigger, withoutUnfinishedWebhookConditions(trigger)),
       missedRunPolicy,
       runConfirmed,
       runLevel: runLevelShown,
@@ -240,6 +258,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       return;
     }
     setIssues([]);
+    if (unfinished) return;
     setSubmitting(true);
     try {
       // Only a move names a thread: the host checks it then, and an edit that
@@ -335,16 +354,16 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       </div>
 
       <div className="automation-editor__field automation-editor__mode">
-        <span>Mode</span>
+        <span>Runs in</span>
         <OctantToggleGroup<AutomationMode>
-          aria-label="Mode"
+          aria-label="Runs in"
           onValueChange={(value) => {
             const next = value[0];
             if (next !== undefined) changeMode(next);
           }}
           value={[mode]}
         >
-          {(["chat", "work", "code"] as const).map((option) => (
+          {THREAD_ROUTES.map((option) => (
             <OctantToggleGroupItem
               className="automation-editor__mode-option"
               key={option}
@@ -383,7 +402,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         />
         {projectOptions.length === 0 ? (
           <p className="automation-editor__note" role="status">
-            No {automationModeLabel(mode)} Projects are available on this computer.
+            No matching Projects are available on this computer.
           </p>
         ) : null}
       </div>
@@ -444,14 +463,18 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </p>
       ) : (
         <RoutineScheduleFields
-          fileMode={mode === "code" ? "code" : "work"}
-          allowIntegrationEvents={mode === "work" || mode === "code"}
+          fileMode={mode === THREAD_ROUTE.checkout ? THREAD_ROUTE.checkout : THREAD_ROUTE.folder}
+          allowIntegrationEvents={mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout}
           eventSources={catalog.eventSources ?? []}
-          allowFileArrivals={(mode === "work" || mode === "code") && !onServer}
+          allowFileArrivals={
+            (mode === THREAD_ROUTE.folder || mode === THREAD_ROUTE.checkout) && !onServer
+          }
           missedRunPolicy={missedRunPolicy}
           onMissedRunPolicyChange={setMissedRunPolicy}
           onTriggerChange={setTrigger}
+          saveAttempts={saveAttempts}
           trigger={trigger}
+          webhookFieldsSeen={webhookFieldsSeen}
         />
       )}
       {onServer ? <p className="automation-editor__note">{SERVER_FILE_TRIGGER_NOTE}</p> : null}
@@ -488,7 +511,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           />
           {threadOptions.length === 0 && currentThreadId === "" ? (
             <p className="automation-editor__note" role="status">
-              This Project has no open {automationModeLabel(mode)} threads.
+              This Project has no open threads.
             </p>
           ) : null}
         </div>
@@ -511,10 +534,10 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </>
       ) : null}
 
-      {mode === "chat" ? (
+      {mode === THREAD_ROUTE.text ? (
         <p className="automation-editor__note">
-          A Chat automation keeps Chat&apos;s limits: its thread has no files, commands, or Git, so
-          there is no access to pick.
+          This automation runs without access to files, commands or Git. There is no access level to
+          choose.
         </p>
       ) : (
         <div className="automation-editor__field">
@@ -536,11 +559,11 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         </div>
       )}
 
-      {mode !== "chat" ? (
+      {mode !== THREAD_ROUTE.text ? (
         <QuietRoutineSetting checked={quietWhenNothingToDo} onChange={setQuietWhenNothingToDo} />
       ) : null}
 
-      {mode === "code" ? (
+      {mode === THREAD_ROUTE.checkout ? (
         <>
           <div className="automation-editor__field automation-editor__confirmation">
             <OctantCheckbox

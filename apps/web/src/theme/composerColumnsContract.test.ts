@@ -48,6 +48,12 @@ describe("the composer's columns", () => {
     expect(place(".composer-field:has(~ .composer-row) > .composer-field__actions")).toBe("3");
   });
 
+  it("keeps the plus pressed while the panel its menu opened is open", () => {
+    // The plus stands in the prompt's line, not in the strip: a rule for the
+    // strip's buttons never reached it.
+    expect(rule(".composer-field__attach .composer-plus--showing")).toContain("background:");
+  });
+
   it("grows every target to 44px where the pointer is a finger", () => {
     expect(styles).toMatch(
       /@media \(pointer: coarse\) \{\s*\.composer \{\s*--oct-composer-cell: 44px;\s*--oct-composer-send: 44px;/,
@@ -150,11 +156,11 @@ describe("the composer's columns", () => {
   });
 
   it("keeps the access level's word at every width", () => {
-    const word = rule(".composer-row .code-composer-choice__trigger");
+    const word = rule(".composer-row .checkout-composer-choice__trigger");
     expect(word).toContain("flex: none");
     expect(word).toContain("max-width: none");
-    expect(rule(".code-composer-choice__word")).toContain("white-space: nowrap");
-    expect(styles).not.toMatch(/code-composer-choice__word[^{}]*\{[^}]*display:\s*none/);
+    expect(rule(".checkout-composer-choice__word")).toContain("white-space: nowrap");
+    expect(styles).not.toMatch(/checkout-composer-choice__word[^{}]*\{[^}]*display:\s*none/);
   });
 
   it("makes the box's one line a whole number of pixels, so its cells centre on whole pixels", () => {

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
 import {
   ComposerArtifactHostContext,
@@ -12,20 +13,23 @@ import {
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
+import { ComputerUseOnLinuxScene } from "./computerUseScene";
 import { ConnectionsMapScene } from "./connectionsMapScene";
-import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
+import { COORDINATOR_RENDERERS, VISUAL_PLAYBOOK_CLIENT } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
 import { THREAD_MESSAGE_RENDERERS } from "./threadMessageScenes";
 import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
+import { EMPTY_PAGE_RENDERERS } from "./emptyPageScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
 import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
 import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
 import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
 import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
 import { ZEN_RENDERERS } from "./zenScenes";
+import { HOST_SETTINGS_RENDERERS } from "./hostSettingsScenes";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
@@ -51,8 +55,8 @@ import {
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
-import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
-import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import { decodePaneId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ChildResultCards } from "../agents/ChildResultCards";
 import { EnvironmentSubagents } from "../environment/EnvironmentSubagents";
@@ -64,16 +68,23 @@ import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
-import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
-import { CodeWhereControl } from "../code/composer/CodeWhereControl";
-import { PermissionModePicker } from "../code/PermissionModePicker";
-import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
+import { RoutineFileArrivalFields } from "../automation/RoutineFileArrivalFields";
+import {
+  initialRoutineScheduleState,
+  type RoutineScheduleFormState,
+} from "@octant/domain/routine-schedule-form";
+import { CodeWhereControl } from "../checkout/composer/CodeWhereControl";
+import { PermissionModePicker } from "../checkout/PermissionModePicker";
+import {
+  PullRequestActionsContext,
+  type PullRequestActions,
+} from "../checkout/PullRequestActionsMenu";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
 import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
 import { ComposerPlace } from "../composer/ComposerPlace";
 import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
-import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
+import { CheckoutEnvironment } from "../environment/CheckoutEnvironment";
 import { LibraryView } from "../extensions/LibraryView";
 import { buildLibrary } from "../extensions/libraryModel";
 import { ComposerProjectSelector } from "../projects/ComposerProjectSelector";
@@ -98,6 +109,7 @@ import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { PAGE_RENDERERS } from "./pageScenes";
 import {
   CONNECT_CONTINUE,
+  CONNECT_DELETE,
   MEASURED_SCENES,
   SCENE_LIST,
   SETTINGS_PAGE_SCENE,
@@ -109,6 +121,7 @@ import {
   ARTIFACT_LISTING,
   automationCatalog,
   automationClient,
+  heldFileRoutine,
   loadWebhookRoutineDeliveries,
   webhookRoutine,
   WEBHOOK_ROUTINE_SOURCE,
@@ -116,12 +129,14 @@ import {
   CODE_SOURCES,
   CODE_TAB,
   CODE_LINKED_ISSUES,
-  CODE_THREAD_PULL_REQUESTS,
+  CHECKOUT_THREAD_PULL_REQUESTS,
   CODE_TOUCHED_ISSUES,
   CODE_TRACKER_PORTS,
   FIELD_NOTES,
   FIRST_RUN_READINESS,
+  FIRST_RUN_READINESS_WITHOUT_PROVIDER,
   FIRST_RUN_SETUP,
+  FIRST_RUN_SETUP_WITHOUT_PROVIDER,
   codeProjectClient,
   localUsageHistoryFixture,
   unpricedUsageHistoryFixture,
@@ -152,6 +167,7 @@ import {
   usageLimitsClient,
   VISUAL_NOW,
 } from "./fixtures";
+import { FolderProjectScene } from "./folderProjectScene";
 import { DIRECTORY_PROJECTS } from "./projectPageFixtures";
 import { ComposerInput } from "../composer/ComposerInput";
 import type { OctantCommand } from "../palette/commandModel";
@@ -168,7 +184,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
-import { BusyHome, drawn, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
+import { BusyHome, drawn, EmptyHome, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -206,8 +222,6 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
   onOpen: noop,
   onShowAll: noop,
 };
-
-const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 
 const PROJECT_ENTRIES = [
   {
@@ -282,14 +296,71 @@ const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
       required: true,
       options: [{ value: "Cb1xQ3vT9kLmN2pR4sUw8y", label: "Repository events" }],
     },
-    ...Array.from({ length: 16 }, (_, index) => ({
+    ...Array.from({ length: 32 }, (_, index) => ({
       id: `when-${index + 1}`,
       label: `Condition ${index + 1}`,
       required: false,
-      placeholder: "body.ref starts-with refs/heads/",
     })),
+    {
+      id: "fold-seconds",
+      label: "Fold a burst into one run (seconds, up to seven days)",
+      required: false,
+      placeholder: "60",
+    },
+    {
+      id: "fold-by",
+      label: "Fold only deliveries with the same",
+      required: false,
+      placeholder: "body.pull_request.number",
+    },
+    {
+      id: "max-age-minutes",
+      label: "Skip deliveries older than (minutes, up to seven days)",
+      required: false,
+      placeholder: "60",
+    },
+    {
+      id: "replay-key",
+      label: "Skip a delivery whose key was seen in the last seven days",
+      required: false,
+      placeholder: "{{body.id}}",
+    },
   ],
 };
+
+/** A webhook automation's event form, working; `asked` is a Save that stopped at its conditions. */
+function WebhookConditionsScene(props: {
+  readonly form: Partial<RoutineScheduleFormState>;
+  readonly asked?: boolean;
+}) {
+  const [trigger, setTrigger] = useState(() =>
+    initialRoutineScheduleState(undefined, {
+      kind: "integration-event",
+      integrationId: WEBHOOK_SOURCE.integrationId,
+      sourceId: WEBHOOK_SOURCE.sourceId,
+      sourceLabel: WEBHOOK_SOURCE.label,
+      pollMinutes: "5",
+      automaticStartLimit: "8",
+      ...props.form,
+    }),
+  );
+  const [saveAttempts, setSaveAttempts] = useState(0);
+  useEffect(() => {
+    if (props.asked === true) setSaveAttempts(1);
+  }, [props.asked]);
+  return (
+    <Pane padded>
+      <form className="automation-editor" aria-label="Webhook routine" noValidate>
+        <RoutineEventFields
+          onChange={setTrigger}
+          saveAttempts={saveAttempts}
+          sources={[WEBHOOK_SOURCE]}
+          trigger={trigger}
+        />
+      </form>
+    </Pane>
+  );
+}
 
 function Stage(props: { readonly children: ReactNode }) {
   return <div className="visual-check__stage">{props.children}</div>;
@@ -323,12 +394,17 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
 
 /** The computers a new thread may start on, so the page names the one it will. */
 const NEW_THREAD_HOSTS: ReadonlyArray<HostIdentity> = [
-  { hostId: LOCAL_HOST_ID, displayName: "Studio", health: "healthy", capabilities: ["code"] },
+  {
+    hostId: LOCAL_HOST_ID,
+    displayName: "Studio",
+    health: "healthy",
+    capabilities: [THREAD_ROUTE.checkout],
+  },
   {
     hostId: "00000000-0000-4000-8000-000000000631" as HostId,
     displayName: "Mac mini",
     health: "healthy",
-    capabilities: ["code"],
+    capabilities: [THREAD_ROUTE.checkout],
   },
 ];
 
@@ -352,10 +428,10 @@ function NewThreadScene(props: {
       <DraftThreadWorkspace
         branchName="feature/settings-setup-guides"
         hosts={NEW_THREAD_HOSTS}
-        mode="code"
+        mode={THREAD_ROUTE.checkout}
         onCancel={noop}
         onCoordinate={noop}
-        onCreateCodeThread={noop}
+        onCreateCheckoutThread={noop}
         onCreateThread={noop}
         onSelectHost={noop}
         onSelectProvider={noop}
@@ -388,25 +464,28 @@ function FolderlessDraftScene(props: { readonly toolsOff?: boolean }) {
     const store = createNewTaskDrafts();
     if (props.toolsOff === true) {
       const selection = firstSelectableProviderSelection(toolsOffGroups(groups));
-      store.writeToolsOff(newThreadDraftScope("code"), selection ? { selection } : {});
+      store.writeToolsOff(
+        newThreadDraftScope(THREAD_ROUTE.checkout),
+        selection ? { selection } : {},
+      );
     }
     return store;
   });
   return (
     <NewTaskDraftsContext.Provider value={drafts}>
-      <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
+      <NewTaskDraftScopeContext.Provider value={newThreadDraftScope(THREAD_ROUTE.checkout)}>
         <ToolsOffStartContext.Provider
           value={{ groups: toolsOffGroups(groups), onCreate: async () => false }}
         >
           <DraftThreadWorkspace
             codeScratchFolders
-            mode="code"
+            mode={THREAD_ROUTE.checkout}
             projects={[CODE_PROJECT]}
             providerGroups={groups}
             onCancel={noop}
             onSelectProvider={noop}
             onCreateThread={noop}
-            onCreateCodeThread={noop}
+            onCreateCheckoutThread={noop}
           />
         </ToolsOffStartContext.Provider>
       </NewTaskDraftScopeContext.Provider>
@@ -461,8 +540,8 @@ const DRAFT_LAYOUT = decodeWorkspaceLayoutNode({
   surface: {
     kind: "draft-thread",
     id: "00000000-0000-4000-8000-000000000623",
-    mode: "code",
-    title: "New Code thread",
+    mode: THREAD_ROUTE.checkout,
+    title: "New thread",
     projectId: String(CODE_PROJECT.id),
   },
 });
@@ -483,7 +562,7 @@ function NewThreadEnvironmentScene() {
           contextLabel={CODE_PROJECT.name}
           drag={drag}
           layout={DRAFT_LAYOUT}
-          mode="code"
+          mode={THREAD_ROUTE.checkout}
           onActivatePane={noop}
           onClearFocus={noop}
           onClosePane={noop}
@@ -626,12 +705,12 @@ function ThreadScene(props: {
 }) {
   const brief = props.brief === true;
   return (
-    <section aria-label="Code thread" className="code-thread-workspace">
-      <div className="code-thread-workspace__conversation transcript-scroll">
-        <div className="code-thread-workspace__transcript thread-column">
+    <section aria-label="Thread conversation" className="checkout-workspace">
+      <div className="checkout-workspace__conversation transcript-scroll">
+        <div className="checkout-workspace__transcript thread-column">
           {props.long === true
             ? Array.from({ length: 24 }, (_, turn) => (
-                <article className="code-thread-workspace__message turn-agent" key={turn}>
+                <article className="checkout-workspace__message turn-agent" key={turn}>
                   <p>
                     Step {turn + 1}: read the composer, the draft store and the send path, ran the
                     focused tests, and noted what each one covers before changing anything.
@@ -639,7 +718,7 @@ function ThreadScene(props: {
                 </article>
               ))
             : null}
-          <article aria-label="Your message" className="code-thread-workspace__message turn-user">
+          <article aria-label="Your message" className="checkout-workspace__message turn-user">
             <div className="bubble">
               <p>
                 {brief
@@ -649,7 +728,7 @@ function ThreadScene(props: {
               {props.sent}
             </div>
           </article>
-          <article className="code-thread-workspace__message turn-agent">
+          <article className="checkout-workspace__message turn-agent">
             {brief ? null : <TurnActivityRows activity={THREAD_TURN_ACTIVITY} running />}
             <p>
               {brief
@@ -674,7 +753,7 @@ function ThreadScene(props: {
         )}
       </PendingRequests>
       <ThreadComposer
-        className="thread-composer code-thread-workspace__composer thread-column"
+        className="thread-composer checkout-workspace__composer thread-column"
         {...(props.chips === undefined ? {} : { chips: props.chips })}
         {...(props.place === undefined
           ? {}
@@ -786,7 +865,7 @@ function AgentsModelPicker() {
   const picked = models[0];
   return (
     <AgentsModelSettingsContext
-      value={{ perThread: true, settings: "thread-model", rolesSetUp: true }}
+      value={{ perThread: true, settings: "thread-model", rolesSetUp: true, builderSetUp: true }}
     >
       <ComposerModelPicker
         agentsChoice={{
@@ -843,7 +922,7 @@ function UsageModelPicker() {
 /** The Environment section beside that thread, from the side panel's fixtures. */
 function ThreadEnvironmentScene() {
   return (
-    <CodeThreadEnvironment
+    <CheckoutEnvironment
       active
       automationClient={threadRoutinesClient()}
       environmentOpen
@@ -857,7 +936,7 @@ function ThreadEnvironmentScene() {
       usageDashboardClient={threadUsageClient()}
     >
       {null}
-    </CodeThreadEnvironment>
+    </CheckoutEnvironment>
   );
 }
 
@@ -959,7 +1038,7 @@ function RailUsageScene() {
  */
 function RailBesideScene() {
   const actions = {
-    "new-code-thread": noop,
+    "new-thread": noop,
     inbox: noop,
     "thread-board": noop,
     "pull-requests": noop,
@@ -976,15 +1055,15 @@ function RailBesideScene() {
         onPreviewSidebarWidth={noop}
         sidebar={
           <ShellSidebar
-            codeNavigation={{ actions }}
-            inboxCount={3}
+            navigation={{ actions }}
+            inboxCount={12}
             onAddFolder={noop}
             onOpenArchive={noop}
             onOpenNavigator={noop}
             onOpenSettings={noop}
             projectSection={
               <ProjectSidebarSection
-                activityMode="code"
+                activityMode={THREAD_ROUTE.checkout}
                 archivedProjects={[]}
                 availabilityByProject={new Map()}
                 now={new Date(VISUAL_NOW)}
@@ -996,7 +1075,7 @@ function RailBesideScene() {
                 onSelectThread={noop}
                 projects={[CODE_PROJECT]}
                 projectViewsEnabled
-                projectViewsMode="code"
+                projectViewsMode={THREAD_ROUTE.checkout}
                 threads={SIDEBAR_THREADS}
               />
             }
@@ -1011,7 +1090,6 @@ function RailBesideScene() {
             }}
             settingsShortcut="⌘,"
             threadSearch={IDLE_SEARCH}
-            workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
           />
         }
         sidebarRailBeside
@@ -1108,35 +1186,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     // A usable provider opens a draft with no required folder.
     id: "first-run",
-    render: () => (
-      <FirstRunOnboarding
-        allowNoProject
-        codeModelGroups={modelPickerGroups()}
-        controller={{
-          pending: true,
-          visible: true,
-          submitting: undefined,
-          blockedMessage: undefined,
-          refused: false,
-          complete: noop,
-          skip: noop,
-          defer: noop,
-        }}
-        onCreateProject={noop}
-        onOpenProviderSettings={noop}
-        onRescan={async () => undefined}
-        onSelectModel={async () => true}
-        onSetDefaultMode={async () => true}
-        onSetProviderEnabled={async () => true}
-        onStartThread={noop}
-        projects={[]}
-        providerSetup={FIRST_RUN_SETUP}
-        readiness={FIRST_RUN_READINESS}
-        scanning={false}
-        workEnabled
-        workModelGroups={[]}
-      />
-    ),
+    render: () => <FirstRunScene />,
+  },
+  {
+    // A new person whose computer has no provider that can answer yet.
+    id: "first-run-no-provider",
+    render: () => <FirstRunScene withProvider={false} />,
   },
   {
     // The side panel is the dock's Environment tool. The panel renders in place
@@ -1144,7 +1199,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "code-side-panel",
     render: () => {
       const pullRequestActions: PullRequestActions = {
-        activeMode: "code",
+        activeMode: THREAD_ROUTE.checkout,
         openInSidePanel: noop,
         openAsTab: noop,
         openInBrowser: noop,
@@ -1158,7 +1213,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
             <TrackerReferenceProvider ports={CODE_TRACKER_PORTS}>
               <PullRequestActionsContext.Provider value={pullRequestActions}>
                 <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-                  <CodeThreadEnvironment
+                  <CheckoutEnvironment
                     active
                     agentRunClient={SCENE_SUBAGENTS_CLIENT}
                     automationClient={threadRoutinesClient()}
@@ -1184,11 +1239,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
                     onOpenThreadPage={noop}
                     onUnlinkIssue={async () => undefined}
                     threadIssues={CODE_TOUCHED_ISSUES}
-                    threadPullRequests={CODE_THREAD_PULL_REQUESTS}
+                    threadPullRequests={CHECKOUT_THREAD_PULL_REQUESTS}
                     usageDashboardClient={threadUsageClient()}
                   >
                     {null}
-                  </CodeThreadEnvironment>
+                  </CheckoutEnvironment>
                 </ThreadSubagentsContext>
               </PullRequestActionsContext.Provider>
             </TrackerReferenceProvider>
@@ -1221,12 +1276,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       // the toolbar height, clipping the Settings heading in the rail.
       const options = { block: "center", container: "nearest" } as const;
       document
-        .querySelector('[data-setting-id="next-message-suggestions-work"]')
+        .querySelector('[data-setting-id="next-message-suggestions-folder"]')
         ?.scrollIntoView(options);
     },
     render: () => (
       <SettingsView
-        initialDeepLink={{ section: "code", setting: "next-message-suggestions-work" }}
+        initialDeepLink={{ section: "threads", setting: "next-message-suggestions-folder" }}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}
@@ -1235,10 +1290,40 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         search=""
         settings={{
           ...defaultShellSettings(),
-          nextMessageSuggestions: { enabled: false, modes: ["chat", "code"] },
+          nextMessageSuggestions: {
+            enabled: false,
+            modes: [THREAD_ROUTE.text, THREAD_ROUTE.checkout],
+          },
         }}
         sidebarVibrancySupported
         themeController={themeController()}
+      />
+    ),
+  },
+  {
+    // A dark picture behind the preview's question, and the neutral desktop its
+    // sidebar lets through.
+    id: "settings-background-picture",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "appearance", setting: "app-background" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController({
+          ...DEFAULT_THEME_SETTINGS,
+          appBackground: {
+            ...DEFAULT_THEME_SETTINGS.appBackground,
+            kind: "builtin",
+            presetId: "lofoten-night",
+            effect: "none",
+          },
+        })}
       />
     ),
   },
@@ -1309,6 +1394,35 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       />
     ),
   },
+  {
+    id: "settings-data",
+    render: () => (
+      <SettingsView
+        hostControlClient={
+          {
+            status: async () => ({
+              lastBackup: { at: "2026-08-17T21:30:00.000Z", byteLength: 48_234_496 },
+            }),
+            readDataMap: async () => {
+              throw new Error("This computer's data map is unreachable.");
+            },
+            readThreadRetention: async () => ({ windows: [], tombstones: [] }),
+          } as never
+        }
+        initialDeepLink={{ section: "data" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  },
+  ...HOST_SETTINGS_RENDERERS,
   { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
   { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
   {
@@ -1318,6 +1432,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "settings-phone-notifications-own-keys",
     render: () => <PhoneNotificationScene sender="own-keys" />,
+  },
+  { id: "settings-computer-use-linux", render: () => <ComputerUseOnLinuxScene enabled /> },
+  {
+    id: "settings-computer-use-linux-off",
+    render: () => <ComputerUseOnLinuxScene enabled={false} />,
   },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
   {
@@ -1346,6 +1465,30 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: drawn(CONNECT_CONTINUE),
   },
   {
+    id: "settings-octant-connect-signed-out",
+    render: () => <OctantConnectScene state="signed-out" />,
+    settled: drawn('[data-setting-id="connect-email"]'),
+  },
+  {
+    id: "settings-octant-connect-terms",
+    render: () => <OctantConnectScene state="leaving" />,
+    settled: drawn('[data-setting-id="connect-terms"]'),
+  },
+  {
+    id: "octant-connect-terms",
+    render: () => <OctantConnectQuestionScene state="leaving" />,
+  },
+  {
+    id: "settings-octant-connect-delete",
+    render: () => <OctantConnectScene state="leaving" />,
+    settled: drawn(CONNECT_DELETE),
+  },
+  {
+    id: "settings-sign-in-check",
+    render: () => <OctantConnectScene state="signing-in" />,
+    settled: drawn('[aria-label="Incoming sign-in requests"] button'),
+  },
+  {
     id: "settings-sync-connect",
     render: () => <OctantConnectScene state="syncing" />,
     settled: drawn('[data-setting-id="sync-connect-code"] button'),
@@ -1359,6 +1502,25 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "settings-sync-connect-turn-on",
     render: () => <OctantConnectScene state="not-syncing" />,
     settled: drawn('[data-setting-id="sync-connect"] [role="switch"]'),
+  },
+  {
+    id: "settings-sync-connect-room",
+    render: () => <OctantConnectScene state="nearly-full" />,
+    settled: drawn('[data-setting-id="sync-connect-space"] button'),
+  },
+  {
+    id: "settings-sync-connect-room-delete",
+    render: () => <OctantConnectScene state="nearly-full" />,
+    settled: async () => {
+      const opens = '[data-setting-id="sync-connect-space"] button';
+      await drawn(opens)();
+      document.querySelector<HTMLElement>(opens)?.click();
+      await drawn(".connect-room__list button")();
+    },
+  },
+  {
+    id: "octant-connect-room",
+    render: () => <OctantConnectQuestionScene state="nearly-full" />,
   },
   {
     id: "settings-usage",
@@ -1427,6 +1589,73 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           </div>
         </div>
       </div>
+    ),
+  },
+  {
+    id: "settings-instructions-empty",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "instructions" }}
+        nativeBoundsAvailable
+        octantInstructionsClient={
+          {
+            read: async () => ({
+              kind: "octant-instructions",
+              instructions: "",
+              orchestration: "",
+              version: 0,
+              orchestrationVersion: 0,
+              canChange: true,
+            }),
+          } as never
+        }
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
+    ),
+  },
+  {
+    id: "settings-web-search",
+    render: () => (
+      <SettingsView
+        hostControlClient={{ readWebSearch: async () => WEB_SEARCH } as never}
+        initialDeepLink={{ section: "integrations" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
+    ),
+  },
+  {
+    id: "settings-secret-stores-unavailable",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "secret-stores" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        secretStoresClient={
+          {
+            read: async () => ({ kind: "secret-stores-view", brokerAvailable: false, stores: [] }),
+            execute: async () => ({ kind: "secret-stores-aws-cli-key", reference: null }),
+          } as never
+        }
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+      />
     ),
   },
   {
@@ -1520,25 +1749,103 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    id: "automations-playbooks",
+    render: () => {
+      const baseCatalog = automationCatalog();
+      const firstProjectId = String(baseCatalog.projects[0]?.projectId ?? "project-1");
+      return (
+        <Pane>
+          <AutomationCenter
+            catalog={{
+              ...baseCatalog,
+              coordinators: [
+                {
+                  hostId: "local",
+                  projectId: firstProjectId,
+                  projectName: "Docs Project",
+                  threadId: "11111111-1111-4111-8111-111111111111",
+                  title: "Release lead",
+                },
+                {
+                  hostId: "local",
+                  projectId: "22222222-2222-4222-8222-222222222222",
+                  projectName: "Octant",
+                  threadId: "22222222-2222-4222-8222-222222222222",
+                  title: "Triage lead",
+                },
+              ],
+            }}
+            client={automationClient()}
+            displayTimeZone="UTC"
+            localHostId="local"
+            now={() => VISUAL_NOW}
+            playbooks={{
+              serverUrl: "http://127.0.0.1:1",
+              windowCapability: "visual-check",
+              client: VISUAL_PLAYBOOK_CLIENT,
+            }}
+          />
+        </Pane>
+      );
+    },
+  },
+  {
     id: "routine-webhook-conditions",
     render: () => (
+      <WebhookConditionsScene
+        form={{
+          eventFilters: {
+            endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+            "when-1": "headers.x-github-event is pull_request",
+            "when-2": "body.action is opened, reopened",
+            "when-3": "body.pull_request.base.ref exists",
+          },
+        }}
+      />
+    ),
+  },
+  {
+    // Save stopped at a condition without a value; the one under it was
+    // written by a version of Octant that knows more tests than this one.
+    id: "routine-webhook-condition-problems",
+    render: () => (
+      <WebhookConditionsScene
+        asked
+        form={{
+          eventFilters: {
+            endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+            "when-1": "headers.x-github-event is pull_request",
+            "when-3": "body.labels[0].name contains bug",
+          },
+          conditionEdits: {
+            "when-2": { kind: "parts", field: "body.action", comparison: "is", value: "" },
+            "when-4": {
+              kind: "parts",
+              field: "body.pull_request.title",
+              comparison: "starts-with",
+              value: "Fix, ",
+            },
+          },
+        }}
+      />
+    ),
+  },
+  {
+    // The file part of the form, for a Project whose runs get checkouts: the
+    // case with the most to say before it is turned on.
+    id: "routine-file-form",
+    render: () => (
       <Pane padded>
-        <form className="automation-editor" aria-label="Webhook routine" noValidate>
-          <RoutineEventFields
+        <form className="automation-editor" aria-label="File routine" noValidate>
+          <RoutineFileArrivalFields
+            mode={THREAD_ROUTE.checkout}
             trigger={initialRoutineScheduleState(undefined, {
-              kind: "integration-event",
-              integrationId: WEBHOOK_SOURCE.integrationId,
-              sourceId: WEBHOOK_SOURCE.sourceId,
-              sourceLabel: WEBHOOK_SOURCE.label,
-              eventFilters: {
-                endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
-                "when-1": "headers.x-github-event is pull_request",
-                "when-2": "body.action is opened, reopened",
-              },
-              pollMinutes: "5",
+              kind: "file-arrival",
+              fileDirectory: "Inbox",
+              fileExtensions: "pdf, txt",
+              fileExclusions: "processed",
               automaticStartLimit: "8",
             })}
-            sources={[WEBHOOK_SOURCE]}
             onChange={noop}
           />
         </form>
@@ -1565,6 +1872,27 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       if (document.querySelector(".automation-detail") === null)
         document.querySelector<HTMLElement>(".automation-row__open")?.click();
       await drawn(".automation-detail .page-list .page-row")();
+    },
+  },
+  {
+    // A file automation opened the same way while it holds files for review.
+    id: "routine-file-detail",
+    render: () => (
+      <Pane>
+        <AutomationCenter
+          catalog={automationCatalog()}
+          client={automationClient(heldFileRoutine())}
+          displayTimeZone="UTC"
+          localHostId="local"
+          now={() => VISUAL_NOW}
+        />
+      </Pane>
+    ),
+    settled: async () => {
+      await drawn(".automation-row__open")();
+      if (document.querySelector(".automation-detail") === null)
+        document.querySelector<HTMLElement>(".automation-row__open")?.click();
+      await drawn(".automation-detail .automation-file-source")();
     },
   },
   {
@@ -1666,6 +1994,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...groundRenderers({
     start: () => <NewThreadScene />,
     home: (options) => (options.quiet ? <QuietHome /> : <BusyHome />),
+    emptyHome: () => <EmptyHome />,
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),
@@ -1780,7 +2109,9 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: `${SETTINGS_PAGE_SCENE}${section}`,
     render: () => (
       <SettingsView
+        githubIssuesReadAvailable={false}
         initialDeepLink={{ section }}
+        linearIssuesRead={false}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}
@@ -1800,6 +2131,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
   ...REVIEW_FLOWS_RENDERERS,
+  { id: "project-page-folder", render: () => <FolderProjectScene /> },
+  { id: "project-page-folder-coordinator", render: () => <FolderProjectScene /> },
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
   ...MENU_RENDERERS,
@@ -1816,6 +2149,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...CANVAS_CHART_RENDERERS,
   ...WORKFLOW_QUESTION_RENDERERS,
   ...FINISHED_THREAD_RENDERERS,
+  ...EMPTY_PAGE_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
   ...CLOUD_DOCUMENT_RENDERERS,
   ...OFFICE_EDIT_RENDERERS,
@@ -1977,15 +2311,84 @@ function SubagentProgressScene() {
         <ChildResultCards text={SUBAGENT_RESULT_DELIVERY} />
       </ThreadSubagentsContext>
       <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-        <EnvironmentSubagents
-          client={SCENE_SUBAGENTS_CLIENT}
-          onOpenAgents={noop}
-          threadId={String(CODE_TAB.threadId)}
-        />
+        {/* The card's own lists, whose insets put every value on one edge. */}
+        <div className="thread-environment-dock">
+          <div className="environment-list">
+            <EnvironmentSubagents
+              client={SCENE_SUBAGENTS_CLIENT}
+              onOpenAgents={noop}
+              threadId={String(CODE_TAB.threadId)}
+            />
+          </div>
+        </div>
       </ThreadSubagentsContext>
     </Pane>
   );
 }
+
+function FirstRunScene({ withProvider = true }: { readonly withProvider?: boolean }) {
+  return (
+    <FirstRunOnboarding
+      allowNoProject
+      codeModelGroups={withProvider ? modelPickerGroups() : []}
+      controller={{
+        pending: true,
+        visible: true,
+        submitting: undefined,
+        blockedMessage: undefined,
+        refused: false,
+        complete: noop,
+        skip: noop,
+        defer: noop,
+      }}
+      onCreateProject={noop}
+      onOpenProviderSettings={noop}
+      onRescan={async () => undefined}
+      onSelectModel={async () => true}
+      onSetDefaultMode={async () => true}
+      onSetProviderEnabled={async () => true}
+      onStartThread={noop}
+      projects={[]}
+      providerSetup={withProvider ? FIRST_RUN_SETUP : FIRST_RUN_SETUP_WITHOUT_PROVIDER}
+      readiness={withProvider ? FIRST_RUN_READINESS : FIRST_RUN_READINESS_WITHOUT_PROVIDER}
+      scanning={false}
+      folderThreadsEnabled
+      workModelGroups={[]}
+    />
+  );
+}
+
+/** Two search services of a person who keeps to the EU: one ready, one held back. */
+const WEB_SEARCH = {
+  source: "saved",
+  settings: {
+    policy: "eu-only",
+    backends: [
+      {
+        id: "00000000-0000-4000-8000-0000000000b1",
+        kind: "searxng",
+        address: "https://search.example/",
+        enabled: true,
+        statesZdr: false,
+        statesEuProcessing: true,
+      },
+      {
+        id: "00000000-0000-4000-8000-0000000000b2",
+        kind: "mojeek",
+        enabled: true,
+        statesZdr: true,
+        statesEuProcessing: false,
+      },
+    ],
+  },
+  states: [
+    { id: "00000000-0000-4000-8000-0000000000b1", state: { kind: "ready" } },
+    {
+      id: "00000000-0000-4000-8000-0000000000b2",
+      state: { kind: "not-eligible", reason: "eu-processing-not-stated" },
+    },
+  ],
+};
 
 export const SCENES: ReadonlyArray<VisualScene> = [...SCENE_LIST, ...MEASURED_SCENES].map(
   (meta) => {

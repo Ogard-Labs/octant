@@ -1,5 +1,6 @@
 import {
   mobileSubagentIsActive,
+  type MobileInboxRow,
   type MobileProviderDirectoryEntry,
   type MobileSubagent,
 } from "@octant/client-runtime";
@@ -86,20 +87,38 @@ export function subagentTitle(subagent: MobileSubagent): string {
     .split("\n")
     .find((part) => part.trim().length > 0)
     ?.trim();
-  return line ?? t("Subagent");
+  return line ?? t("Agent");
 }
 
-/**
- * The subagents in the order a person reads them: those at work first, then
- * the rest, each part in the host's order.
- */
-export function orderedSubagents(
-  subagents: ReadonlyArray<MobileSubagent>,
-): ReadonlyArray<MobileSubagent> {
-  return [
-    ...subagents.filter((subagent) => mobileSubagentIsActive(subagent.status)),
-    ...subagents.filter((subagent) => !mobileSubagentIsActive(subagent.status)),
-  ];
+/** Keep the host's order within each group. Never fold an unknown state or a failure. */
+export function groupSubagents(subagents: ReadonlyArray<MobileSubagent>) {
+  const waiting: MobileSubagent[] = [];
+  const failed: MobileSubagent[] = [];
+  const working: MobileSubagent[] = [];
+  const finished: MobileSubagent[] = [];
+  for (const agent of subagents) {
+    if (agent.status === "waiting") waiting.push(agent);
+    else if (agent.status === "failed" || agent.status === "interrupted") failed.push(agent);
+    else if (agent.status === "completed" || agent.status === "cancelled") finished.push(agent);
+    else working.push(agent);
+  }
+  return { waiting, failed, working, finished };
+}
+
+/** A worker's ask belongs to its own thread, never to a similarly named subagent. */
+export function workerRequests(
+  selected: MobileInboxRow | undefined,
+  rows: ReadonlyArray<MobileInboxRow> | undefined,
+) {
+  if (!selected || !rows) return [];
+  return rows.filter(
+    (row) =>
+      row.hostId === selected.hostId &&
+      row.mode === selected.mode &&
+      row.coordinatorThreadId === selected.threadId &&
+      row.restored !== true &&
+      (row.waitingAsk !== undefined || row.live === "needs-input"),
+  );
 }
 
 /**

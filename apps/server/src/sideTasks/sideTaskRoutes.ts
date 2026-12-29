@@ -5,7 +5,7 @@ import {
   decodeSideTaskId,
   decodeStartSideTask,
   type AgentRunId,
-  type OctantMode,
+  type ThreadRoute,
   type SideTask,
   type SideTaskChildState,
   type SideTaskResult,
@@ -28,7 +28,7 @@ const HEADERS = "content-type, x-octant-window-capability";
 const PREFIX = "/api/side-tasks/";
 
 export type SideTaskChildStateReader = (child: {
-  readonly mode: OctantMode;
+  readonly mode: ThreadRoute;
   readonly threadId: string;
 }) => Promise<SideTaskChildState | undefined>;
 

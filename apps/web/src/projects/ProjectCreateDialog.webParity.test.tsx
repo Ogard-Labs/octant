@@ -100,7 +100,7 @@ describe("ProjectCreateDialog web folder parity", () => {
     expect(screen.queryByLabelText("Project name")).toBeNull();
   });
 
-  it("draws the Chat Project confirm in the accent and the cancel outlined", () => {
+  it("draws the memory Project confirm in the accent and the cancel outlined", () => {
     render(
       <ProjectCreateDialog mode="chat" onClose={vi.fn()} onCreate={vi.fn()} onCreated={vi.fn()} />,
     );

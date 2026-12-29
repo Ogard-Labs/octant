@@ -72,8 +72,8 @@ describe("Web search on Settings › Integrations", () => {
     expect(searx).toHaveTextContent("Ready");
     const brave = screen.getByRole("group", { name: "2. Brave Search setting" });
     expect(brave).toHaveTextContent("Held back until you state it processes in the EU or UK");
-    // EU only covers these backends alone; a provider's own search is not withheld.
-    expect(screen.getByText(/The policy covers only the backends below/)).toBeVisible();
+    // EU only covers these services alone; a provider's own search is not withheld.
+    expect(screen.getByText(/The data policy covers only the search services below/)).toBeVisible();
     expect(screen.queryByText(/No provider's own search runs/)).not.toBeInTheDocument();
   });
 
@@ -86,12 +86,12 @@ describe("Web search on Settings › Integrations", () => {
     // statement is not offered are read with the checkbox.
     expect(
       within(brave).getByRole("checkbox", {
-        name: "This vendor processes my queries only in the EU or UK (Not offered)",
+        name: "This service processes my queries only in the EU or UK (Not offered)",
       }),
     ).toBeDisabled();
     expect(
       within(brave).getByRole("checkbox", {
-        name: /^This vendor keeps no record of my queries \(.+\)$/,
+        name: /^This service keeps no record of my queries \(.+\)$/,
       }),
     ).toBeEnabled();
   });
@@ -102,10 +102,10 @@ describe("Web search on Settings › Integrations", () => {
     render(<WebSearchSettingsView client={host} newId={() => newId} />);
     await chooseSelectFieldOption(
       user,
-      await screen.findByRole("combobox", { name: "Backend kind" }),
+      await screen.findByRole("combobox", { name: "Search service" }),
       "Mojeek",
     );
-    expect(screen.queryByRole("textbox", { name: "Backend address" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Service address" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add" }));
 
@@ -171,29 +171,31 @@ describe("Web search on Settings › Integrations", () => {
     render(<WebSearchSettingsView client={client()} newId={() => newId} />);
     await chooseSelectFieldOption(
       user,
-      await screen.findByRole("combobox", { name: "Backend kind" }),
+      await screen.findByRole("combobox", { name: "Search service" }),
       "SearXNG",
     );
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
-    expect(screen.getByText("Its address: HTTPS, or HTTP on this computer.")).toBeVisible();
-    expect(screen.getByText(/A SearXNG instance passes each query/u)).toBeVisible();
-    await user.type(screen.getByRole("textbox", { name: "Backend address" }), "https://s.example/");
+    expect(
+      screen.getByText("The address of your SearXNG service: HTTPS, or HTTP on this computer."),
+    ).toBeVisible();
+    expect(screen.getByText(/SearXNG passes each query/u)).toBeVisible();
+    await user.type(screen.getByRole("textbox", { name: "Service address" }), "https://s.example/");
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
 
     await chooseSelectFieldOption(
       user,
-      screen.getByRole("combobox", { name: "Backend kind" }),
+      screen.getByRole("combobox", { name: "Search service" }),
       "Mojeek",
     );
     expect(screen.getByRole("button", { name: "Add" })).toBeEnabled();
-    expect(screen.queryByText(/A SearXNG instance passes each query/u)).not.toBeInTheDocument();
+    expect(screen.queryByText(/SearXNG passes each query/u)).not.toBeInTheDocument();
   });
 
   it("keeps a wrong backend address in its field and says what is wrong under it until it is valid", async () => {
     const user = userEvent.setup();
     const host = client();
     render(<WebSearchSettingsView client={host} newId={() => newId} />);
-    const address = await screen.findByRole("textbox", { name: "Backend address" });
+    const address = await screen.findByRole("textbox", { name: "Service address" });
     await user.type(address, "not a url");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
@@ -223,16 +225,16 @@ describe("Web search on Settings › Integrations", () => {
     host.setWebSearch.mockResolvedValueOnce({
       kind: "refused",
       code: "invalid-address",
-      message: "A backend address must use HTTPS, or HTTP on a loopback address.",
+      message: "A search service's address must use HTTPS, or HTTP on this computer.",
     } as never);
     render(<WebSearchSettingsView client={host} newId={() => newId} />);
-    const address = await screen.findByRole("textbox", { name: "Backend address" });
+    const address = await screen.findByRole("textbox", { name: "Service address" });
     await user.type(address, "https://s.example/");
     await user.click(screen.getByRole("button", { name: "Add" }));
 
     await waitFor(() => expect(host.setWebSearch).toHaveBeenCalledOnce());
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "A backend address must use HTTPS, or HTTP on a loopback address.",
+      "A search service's address must use HTTPS, or HTTP on this computer.",
     );
     expect(address).toHaveValue("https://s.example/");
     expect(address).toHaveAttribute("aria-invalid", "true");
@@ -249,7 +251,7 @@ describe("Web search on Settings › Integrations", () => {
       message: "Only this host's own person can change web search.",
     } as never);
     render(<WebSearchSettingsView client={host} newId={() => newId} />);
-    const address = await screen.findByRole("textbox", { name: "Backend address" });
+    const address = await screen.findByRole("textbox", { name: "Service address" });
     await user.type(address, "https://s.example/");
     await user.click(screen.getByRole("button", { name: "Add" }));
 
@@ -266,11 +268,11 @@ describe("Web search on Settings › Integrations", () => {
     render(<WebSearchSettingsView client={host} newId={() => newId} />);
     await chooseSelectFieldOption(
       user,
-      await screen.findByRole("combobox", { name: "Backend kind" }),
+      await screen.findByRole("combobox", { name: "Search service" }),
       "SearXNG",
     );
     await user.type(
-      screen.getByRole("textbox", { name: "Backend address" }),
+      screen.getByRole("textbox", { name: "Service address" }),
       "https://other.search.example/",
     );
     await user.click(screen.getByRole("button", { name: "Add" }));
@@ -303,7 +305,7 @@ describe("Web search on Settings › Integrations", () => {
     render(<WebSearchSettingsView client={host} newId={() => newId} />);
     await chooseSelectFieldOption(
       user,
-      await screen.findByRole("combobox", { name: "Backend kind" }),
+      await screen.findByRole("combobox", { name: "Search service" }),
       "Exa",
     );
     await user.click(screen.getByRole("button", { name: "Add" }));
@@ -311,6 +313,61 @@ describe("Web search on Settings › Integrations", () => {
     const exa = await screen.findByRole("group", { name: "3. Exa setting" });
     await user.click(exa.querySelector("button[aria-expanded]") as HTMLElement);
     await waitFor(() => expect(screen.getByLabelText("3. Exa API key")).toBeEnabled());
+  });
+
+  it("calls each place a query may go a search service, in every choice, and never a backend", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<WebSearchSettingsView client={client()} />);
+    const read = () => {
+      const spoken = [...container.querySelectorAll("[aria-label]")].map((named) =>
+        named.getAttribute("aria-label"),
+      );
+      expect([container.textContent, ...spoken].join("\n")).not.toMatch(/backend/i);
+    };
+    const sentenceOf = (id: string) =>
+      document.getElementById(`${id}-description`)?.querySelector("span")?.textContent?.trim() ??
+      "";
+    const expectOneSentence = (sentence: string) => {
+      expect(sentence).toMatch(/^[^.]+\.$/);
+      expect(sentence.length).toBeLessThanOrEqual(84);
+    };
+    await screen.findByRole("heading", { name: "Web search services" });
+    for (const policy of ["Any", "ZDR only", "EU and ZDR", "EU only"]) {
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Data policy" }),
+        policy,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("combobox", { name: "Data policy" })).toBeEnabled(),
+      );
+      expectOneSentence(sentenceOf("web-search-policy"));
+      read();
+    }
+    for (const service of ["Staan", "Mojeek", "Linkup", "Brave Search", "Exa", "SearXNG"]) {
+      await chooseSelectFieldOption(
+        user,
+        screen.getByRole("combobox", { name: "Search service" }),
+        service,
+      );
+      expectOneSentence(sentenceOf("web-search-add"));
+      read();
+    }
+  });
+
+  it("says whose index a service searches, and when Linkup needs an address", async () => {
+    const user = userEvent.setup();
+    render(<WebSearchSettingsView client={client()} />);
+    const service = await screen.findByRole("combobox", { name: "Search service" });
+    const row = () => screen.getByRole("group", { name: "Add a search service setting" });
+    await chooseSelectFieldOption(user, service, "Mojeek");
+    expect(row()).toHaveTextContent("Its own independent index, with a key you add afterwards.");
+    expect(row()).not.toHaveTextContent("ordinary one");
+    await chooseSelectFieldOption(user, service, "Linkup");
+    expect(row()).toHaveTextContent(
+      "Its own retrieval index; give an address only if your agreement names an EU one.",
+    );
+    expect(row()).toHaveTextContent("Without an address, queries go to Linkup's ordinary one.");
   });
 
   it("says where web search is set when this window has no host to ask", () => {

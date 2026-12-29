@@ -2,7 +2,7 @@ import {
   LINEAR_MISSING_WRITE_SCOPE,
   MAX_CODE_OPERATION_SUMMARY_BYTES,
   MAX_TRACKER_COMMENT_BYTES,
-  type CodeThread,
+  type ThreadWithCheckout,
   type LinkedIssueRef,
 } from "@octant/contracts";
 import { type ProjectForgeHost, signedOutRemediation } from "../github/projectForgeHost";
@@ -41,7 +41,7 @@ export interface AgentIssueUpdates {
    * every GitHub issue write. Absent means github.com.
    */
   readonly repositoryHost?: () => Promise<ProjectForgeHost>;
-  /** The Project's "Agents may update linked issues"; read again at every write. */
+  /** The Project's "Agents may create and update issues"; read again at every write. */
   readonly projectAllowsUpdates: () => boolean;
   /** Whether the thread has read outside content under Strict; absent reads as marked. */
   readonly readOutsideContent: () => boolean;
@@ -95,27 +95,27 @@ type ToolResult = { readonly result: unknown; readonly isError: boolean };
 export interface LinkedIssueUpdatePort {
   readonly linked: () => ReadonlyArray<LinkedIssueRef>;
   readonly update: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly action: AgentIssueAction;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
   readonly create?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: AgentIssueCreateInput;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
   readonly link?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
   readonly unlink?: (input: {
-    readonly turnThread: CodeThread;
-    readonly current: CodeThread | undefined;
+    readonly turnThread: ThreadWithCheckout;
+    readonly current: ThreadWithCheckout | undefined;
     readonly issue: LinkedIssueRef;
     readonly signal?: AbortSignal;
   }) => Promise<ToolResult>;
@@ -168,8 +168,8 @@ export function linkedIssueUpdatePort(updates: AgentIssueUpdates): LinkedIssueUp
 }
 
 async function runAgentIssueLink(input: {
-  readonly turnThread: CodeThread;
-  readonly current: CodeThread | undefined;
+  readonly turnThread: ThreadWithCheckout;
+  readonly current: ThreadWithCheckout | undefined;
   readonly issue: LinkedIssueRef;
   readonly links: AgentIssueLinkPort;
   readonly updates: AgentIssueUpdates;
@@ -218,8 +218,8 @@ async function runAgentIssueLink(input: {
 }
 
 async function runAgentIssueUnlink(input: {
-  readonly turnThread: CodeThread;
-  readonly current: CodeThread | undefined;
+  readonly turnThread: ThreadWithCheckout;
+  readonly current: ThreadWithCheckout | undefined;
   readonly issue: LinkedIssueRef;
   readonly links: AgentIssueLinkPort;
   readonly updates: AgentIssueUpdates;
@@ -271,8 +271,8 @@ async function runAgentIssueUnlink(input: {
 }
 
 async function runAgentIssueCreate(input: {
-  readonly turnThread: CodeThread;
-  readonly current: CodeThread | undefined;
+  readonly turnThread: ThreadWithCheckout;
+  readonly current: ThreadWithCheckout | undefined;
   readonly issue: AgentIssueCreateInput;
   readonly updates: AgentIssueUpdates;
   readonly signal?: AbortSignal;
@@ -297,7 +297,7 @@ async function runAgentIssueCreate(input: {
     return failure("invalid-issue", "An issue description must be at most 16 KB.");
   }
   // Full access creates. Outside Strict it is gated as a write to an issue
-  // is: the Project's "Agents may update linked issues" stands in for the ask.
+  // is: the Project's "Agents may create and update issues" stands in for the ask.
   // Under Strict a new issue asks below Full access, as it always has.
   const asks =
     posture !== "full-access" &&
@@ -403,8 +403,8 @@ async function runAgentIssueCreate(input: {
  * whole text that will be posted.
  */
 export async function runAgentIssueUpdate(input: {
-  readonly turnThread: CodeThread;
-  readonly current: CodeThread | undefined;
+  readonly turnThread: ThreadWithCheckout;
+  readonly current: ThreadWithCheckout | undefined;
   readonly issue: LinkedIssueRef;
   readonly action: AgentIssueAction;
   readonly updates: AgentIssueUpdates;

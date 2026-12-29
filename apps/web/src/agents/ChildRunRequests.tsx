@@ -5,8 +5,9 @@ import type {
 } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { useCallback, useContext, useEffect, useReducer, useRef, useState } from "react";
+import { useRequestChanges, useRequestRereadMs } from "../polling/ThreadActivityRevisions";
+import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { HarnessApprovalPanel } from "../harness/HarnessApprovalPanel";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
@@ -48,9 +49,17 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
   const submitting = useRef(false);
   const generation = useRef(0);
   const reading = useRef<string | undefined>(undefined);
+  // Asked for while a read was out, which may be from before what changed: one
+  // more follows it. An answer waits for its own read alone.
+  const overtaken = useRef(false);
+  const [followUps, readOnceMore] = useReducer((count: number) => count + 1, 0);
   const reload = useCallback(async () => {
-    if (reading.current === props.threadId) return;
+    if (reading.current === props.threadId) {
+      overtaken.current = true;
+      return;
+    }
     reading.current = props.threadId;
+    overtaken.current = false;
     const mine = ++generation.current;
     try {
       const view =
@@ -64,17 +73,20 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
     } catch {
       if (mine === generation.current) setStale(true);
     } finally {
-      if (reading.current === props.threadId) reading.current = undefined;
+      if (mine === generation.current) {
+        reading.current = undefined;
+        if (overtaken.current) readOnceMore();
+      }
     }
   }, [props.client, props.threadId]);
-  useEffect(() => {
-    void reload();
-    const stop = scheduleVisibleInterval(() => void reload(), 1_500);
-    return () => {
+  useVisibleRefresh(reload, (useRequestChanges() ?? 0) + followUps, useRequestRereadMs(1_500));
+  useEffect(
+    () => () => {
       generation.current += 1;
-      stop();
-    };
-  }, [reload]);
+      reading.current = undefined;
+    },
+    [reload],
+  );
   const view = read?.threadId === props.threadId ? read.view : undefined;
   const requests = [...(view?.approvals ?? []), ...(view?.questions ?? [])].filter(
     (item) =>
@@ -131,6 +143,7 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
       key={`${props.threadId}:${"toolName" in request ? "approval" : "question"}:${String(request.id)}`}
       {...props}
       request={request}
+      approvalAnswers={view?.approvalAnswers}
       disconnected={stale || props.disconnected}
       disabled={disabled}
       respond={respond}
@@ -141,6 +154,7 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
 function ChildRequest(
   props: ChildRunRequestsProps & {
     readonly request: NativeHarnessApproval | NativeHarnessQuestion;
+    readonly approvalAnswers: NativeHarnessSessionReadView["approvalAnswers"];
     readonly disabled: boolean;
     readonly respond: (
       send: SendAnswer,
@@ -167,7 +181,7 @@ function ChildRequest(
             variant="link"
             onClick={() => props.onOpenSubagent?.(String(source.runId))}
           >
-            Open child
+            Open agent
           </OctantButton>
         )}
       </p>
@@ -195,14 +209,14 @@ function ChildRequest(
     </span>
   );
   return (
-    <section aria-label="Child requests" className="child-requests">
+    <section aria-label="Requests from agents" className="child-requests">
       {"toolName" in request ? (
         <HarnessApprovalPanel
           approval={request}
+          approvalAnswers={props.approvalAnswers}
           busy={disabled}
           error={notice}
           onDecide={(decision, commandHosts) => {
-            if (decision === "approve-always") return;
             void respond(() =>
               props.client.decideApproval(props.threadId, {
                 approvalId: String(request.id),
@@ -235,7 +249,7 @@ function ChildRequest(
                     variant="link"
                     onClick={() => props.onOpenSubagent?.(String(source.runId))}
                   >
-                    Open child
+                    Open agent
                   </OctantButton>
                 )}
               </>

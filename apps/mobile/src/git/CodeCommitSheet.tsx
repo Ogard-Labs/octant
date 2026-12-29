@@ -21,7 +21,7 @@ import {
   type MobileRemoteTransport,
   type MobileWorkingTreeFileRead,
 } from "@octant/client-runtime";
-import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
+import type { CodeOperationCommand, ThreadWithCheckout } from "@octant/contracts";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
@@ -34,6 +34,7 @@ import { ListNote, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
 import { CODE_GIT_COPY as COPY } from "./codeGitCopy";
+import { confirmGit, gitTarget, pushTarget } from "./gitTarget";
 import {
   announceGitOutcome,
   GitNoticeCard,
@@ -42,7 +43,7 @@ import {
   TOUCH_TARGET,
   type GitNotice,
 } from "./GitSheetParts";
-import { tShared } from "../language/translate";
+import { t, tShared } from "../language/translate";
 
 /** Rows drawn at once; a checkout can hold thousands of changes. */
 const PAGE = 200;
@@ -70,7 +71,7 @@ interface Committed {
   readonly count: number;
   readonly left: number;
   readonly branch?: string;
-  readonly remote?: string;
+  readonly target?: MobileCommitChanges["push"];
   readonly pushed: boolean;
 }
 
@@ -78,7 +79,7 @@ export interface CodeCommitSheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   /** The host lets this person move the checkout, so a new branch is offered. */
   readonly canMakeBranch: boolean;
   /** The host can draft a message; it has no model session on a server's checkout. */
@@ -90,7 +91,7 @@ export interface CodeCommitSheetProps {
   readonly onChanged: () => void;
   /** Whether a pull request can still be opened for the branch the commit is on. */
   readonly offersPullRequest: (branch: string) => Promise<boolean>;
-  readonly onCreatePullRequest: () => void;
+  readonly onCreatePullRequest: (justPushed: MobileCommitChanges["push"]) => void;
 }
 
 /**
@@ -100,9 +101,15 @@ export interface CodeCommitSheetProps {
  * the message and ticks stay.
  */
 export function CodeCommitSheet(props: CodeCommitSheetProps) {
+  const scope = JSON.stringify([props.transport.hostId, props.thread.id, props.thread.checkoutId]);
+  return <CommitForCheckout key={scope} {...props} scope={scope} />;
+}
+
+function CommitForCheckout(props: CodeCommitSheetProps & { readonly scope: string }) {
   const { colors } = useTheme();
   const { confirmOperation, onChanged, thread, transport, visible } = props;
-  const key = `${transport.hostId}:${String(thread.id)}`;
+  const key = props.scope;
+  const generation = useRef(0);
   const [form, setFormState] = useState<CommitForm>(() => begun.get(key) ?? EMPTY_FORM);
   const formRef = useRef(form);
   const setForm = useCallback(
@@ -151,18 +158,29 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
   );
 
   const read = useCallback(async () => {
+    const id = ++generation.current;
     setReading(true);
     // Ticks nobody made are not carried: an untouched form starts afresh.
     if (!formRef.current.touched) setForm(EMPTY_FORM);
     const answer = await loadMobileCommitChanges(transport, thread);
+    if (generation.current !== id) return;
     setReading(false);
     if (answer.status !== "ready") {
       setUnread(answer.message);
       return;
     }
     setUnread(undefined);
+    const before = formRef.current.list?.changes;
     const appeared = adopt(answer.value);
-    if (appeared > 0) setNotice({ tone: "quiet", text: COPY.appeared(appeared) });
+    if (before && before.stateToken !== answer.value.stateToken) {
+      setNotice({
+        tone: "quiet",
+        text: [
+          t("Checkout updated. Review the branch, revision and selected files again."),
+          ...(appeared ? [COPY.appeared(appeared)] : []),
+        ].join(" "),
+      });
+    } else if (appeared > 0) setNotice({ tone: "quiet", text: COPY.appeared(appeared) });
   }, [adopt, setForm, thread, transport]);
 
   const readRef = useRef(read);
@@ -175,6 +193,9 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
     setOpen(undefined);
     setShownRows(PAGE);
     void readRef.current();
+    return () => {
+      generation.current++;
+    };
   }, [key, visible]);
 
   const list = form.list;
@@ -184,18 +205,27 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
   const branchName = form.branchName.trim();
   const canBranch = props.canMakeBranch && head?.kind !== "unborn";
   const newBranch = canBranch && form.onNewBranch;
+  const summary = gitTarget(
+    thread,
+    head?.kind === "detached" ? undefined : head?.name,
+    list?.changes.headOid,
+    newBranch ? branchName : undefined,
+  );
   const conflictOut = files.some((file) => file.kind === "conflict" && !chosen.has(file.path));
-  const missing = conflictOut
-    ? COPY.conflictLeftOut
-    : chosen.size === 0
-      ? COPY.needsFiles
-      : form.message.trim() === ""
-        ? COPY.needsMessage
-        : newBranch && branchName === ""
-          ? COPY.needsBranch
-          : newBranch && !isMobileBranchName(branchName)
-            ? COPY.newBranchInvalid
-            : undefined;
+  const missing = reading
+    ? COPY.reading
+    : (unread ??
+      (conflictOut
+        ? COPY.conflictLeftOut
+        : chosen.size === 0
+          ? COPY.needsFiles
+          : form.message.trim() === ""
+            ? COPY.needsMessage
+            : newBranch && branchName === ""
+              ? COPY.needsBranch
+              : newBranch && !isMobileBranchName(branchName)
+                ? COPY.newBranchInvalid
+                : undefined));
 
   const choose = (paths: ReadonlySet<string>) => {
     if (list === undefined) return;
@@ -221,7 +251,7 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
       chosen: list.chosen,
       message: form.message.trim(),
       ...(newBranch ? { newBranch: branchName } : {}),
-      ...(confirmOperation === undefined ? {} : { confirmOperation }),
+      ...confirmGit(confirmOperation, summary),
     });
     setBusy(undefined);
     if (outcome.status === "committed" || outcome.branchMade !== undefined) onChanged();
@@ -230,13 +260,13 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
       outcome.branchMade === undefined ? {} : { onNewBranch: false, branchName: "" };
     if (outcome.status === "committed") {
       const count = list.chosen.size;
-      const remote = outcome.changes?.push?.remote;
+      const target = outcome.changes?.push;
       setCommitted({
         count,
         left: outcome.changes?.files.length ?? 0,
         pushed: false,
         ...(outcome.branch === undefined ? {} : { branch: outcome.branch }),
-        ...(remote === undefined ? {} : { remote }),
+        ...(target && target.branch === outcome.branch ? { target } : {}),
       });
       setForm(EMPTY_FORM);
       say({ tone: "done", text: COPY.committed(count, outcome.branch) });
@@ -268,7 +298,7 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
   };
 
   const suggest = async () => {
-    if (busy !== undefined || list === undefined || chosen.size === 0) return;
+    if (busy !== undefined || list === undefined || chosen.size === 0 || reading || unread) return;
     setBusy("suggest");
     setNotice(undefined);
     const outcome = await draftMobileCommitMessage({
@@ -276,7 +306,10 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
       thread,
       changes: list.changes,
       chosen: list.chosen,
-      ...(confirmOperation === undefined ? {} : { confirmOperation }),
+      ...confirmGit(
+        confirmOperation,
+        gitTarget(thread, head?.kind === "detached" ? undefined : head?.name, list.changes.headOid),
+      ),
     });
     setBusy(undefined);
     if (outcome.status === "drafted") {
@@ -303,20 +336,30 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
   };
 
   const push = async () => {
-    if (busy !== undefined || committed?.branch === undefined) return;
+    if (busy !== undefined || !committed?.target) return;
     setBusy("push");
     setNotice(undefined);
     const outcome = await pushMobileCodeBranch({
       transport,
       thread,
-      shownBranch: committed.branch,
-      ...(confirmOperation === undefined ? {} : { confirmOperation }),
+      shownTarget: committed.target,
+      ...confirmGit(confirmOperation, pushTarget(thread, committed.target)),
     });
     setBusy(undefined);
     if (outcome.status === "pushed") {
       onChanged();
       setCommitted({ ...committed, pushed: true });
       say({ tone: "done", text: COPY.pushed(outcome.branch, outcome.remote) });
+      return;
+    }
+    if (outcome.reason === "changed" || outcome.reason === "branch-moved") {
+      setCommitted({ ...committed, target: undefined });
+      say({
+        tone: "failed",
+        text: t(
+          "The branch or revision changed. The commit is still saved. Return to Git to review the updated push target.",
+        ),
+      });
       return;
     }
     say({
@@ -425,27 +468,29 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
           </ScrollView>
           <SheetFooter
             note={
-              committed.pushed || committed.branch === undefined || committed.remote === undefined
+              committed.pushed || committed.target === undefined
                 ? undefined
-                : COPY.pushDestination(committed.branch, committed.remote)
+                : pushTarget(thread, committed.target)
             }
           >
             {committed.pushed ||
             committed.branch === undefined ||
-            committed.remote === undefined ? null : (
+            committed.target === undefined ? null : (
               <SheetButton
                 busy={busy === "push"}
-                label={busy === "push" ? COPY.pushing : COPY.push(committed.remote)}
+                label={busy === "push" ? COPY.pushing : COPY.push(committed.target.remote)}
                 onPress={() => void push()}
                 testID="mobile-commit-push"
               />
             )}
-            {pullRequest && committed.remote !== undefined ? (
+            {pullRequest && committed.target !== undefined ? (
               <SheetButton
                 disabled={busy !== undefined}
                 label={COPY.createPullRequest}
                 look={committed.pushed ? "proceed" : "quiet"}
-                onPress={props.onCreatePullRequest}
+                onPress={() =>
+                  props.onCreatePullRequest(committed.pushed ? committed.target : undefined)
+                }
                 testID="mobile-commit-create-pr"
               />
             ) : null}
@@ -490,7 +535,7 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
         />
       );
     }
-    if (files.length === 0) {
+    if (files.length === 0 && !form.touched) {
       return (
         <View style={styles.page}>
           {notice === undefined ? null : (
@@ -518,6 +563,14 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
           {notice === undefined ? null : (
             <GitNoticeCard notice={notice} testID="mobile-commit-notice" />
           )}
+          {unread ? (
+            <SheetButton
+              label={COPY.readAgain}
+              disabled={reading}
+              onPress={() => void read()}
+              testID="mobile-commit-reread"
+            />
+          ) : null}
           <ListSection
             footer={asks ? COPY.asksFirst : props.canSuggest ? COPY.suggestNote : undefined}
             title={COPY.messageLabel}
@@ -531,17 +584,20 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
               placeholderTextColor={colors.textTertiary}
               style={[styles.input, styles.message]}
               testID="mobile-commit-message"
-              value={tShared(form.message)}
+              value={form.message}
             />
             {props.canSuggest ? (
               <Pressable
                 accessibilityLabel={COPY.suggestLabel}
                 accessibilityRole="button"
                 accessibilityState={{
-                  disabled: busy !== undefined || chosen.size === 0,
+                  disabled:
+                    busy !== undefined || chosen.size === 0 || reading || unread !== undefined,
                   busy: busy === "suggest",
                 }}
-                disabled={busy !== undefined || chosen.size === 0}
+                disabled={
+                  busy !== undefined || chosen.size === 0 || reading || unread !== undefined
+                }
                 onPress={() => void suggest()}
                 style={[
                   styles.choice,
@@ -646,7 +702,7 @@ export function CodeCommitSheet(props: CodeCommitSheetProps) {
             ) : null}
           </ListSection>
         </ScrollView>
-        <SheetFooter note={busy === undefined ? missing : undefined}>
+        <SheetFooter note={busy === undefined && missing ? [summary, missing].join("\n") : summary}>
           <SheetButton
             busy={busy === "commit"}
             disabled={busy !== undefined || missing !== undefined}
@@ -767,7 +823,7 @@ function CommitFileDiff(props: {
   readonly file: MobileCommitFile;
   readonly files: ReadonlyArray<MobileCommitFile>;
   readonly stateToken: string;
-  readonly thread: CodeThread;
+  readonly thread: ThreadWithCheckout;
   readonly transport: MobileRemoteTransport;
   readonly onOpen: (path: string) => void;
   readonly onBack: () => void;

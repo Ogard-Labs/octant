@@ -50,6 +50,41 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
+  // A setting renamed to plain words is still found by the name people learnt.
+  it.each([
+    ["Permission persistence", "How long approvals last"],
+    ["Current session only", "How long approvals last"],
+    ["Remember for this Project", "How long approvals last"],
+    ["Octant Shield's Judge", "Octant Shield's reviewer"],
+    ["Memory distilling", "Writing memories"],
+    ["Default research backend", "Search used for research"],
+    ["Add a web search backend", "Add a web search service"],
+    ["Tool-call pause limit", "Time allowed for a running tool"],
+    ["Compact Octant threads", "Compact threads on Octant's agent"],
+    ["Compact runtime threads", "Compact threads on a provider's agent"],
+    ["Claude threads after the cache expires", "Compact Claude threads after a break"],
+    ["Property reads per picked element", "Properties to look through"],
+    ["Objects deep per picked element", "Levels to look through"],
+    ["Turns a runtime starts by itself", "Extra turns an agent may start by itself"],
+    ["Wake-ups waiting per thread", "Wake-ups an agent may set in one thread"],
+    ["Message wakes per hour", "Times messages may start a thread in an hour"],
+    ["Rounds of replies that wake", "Replies back and forth before threads pause"],
+    ["Thread messages per turn", "Questions to other threads per turn"],
+    ["Sibling thread reads per turn", "Reads of other threads per turn"],
+    ["Sibling thread waits per turn", "Waits for other threads per turn"],
+    ["Wakes per pull-request watch", "Turns per pull-request watch"],
+    ["Times a pull request may start its thread", "Turns per pull-request watch"],
+    ["Latest a follow-up still runs", "How late a follow-up may run"],
+    ["Time to run a shown provider command", "How long a provider command waits for you"],
+    ["Cloud machine provisioning", "Create cloud machines"],
+    ["Limit runtime network", "Network limits"],
+  ])("finds a renamed setting by its old name, %s", (query, label) => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, query)).toContainEqual(
+      expect.objectContaining({ kind: "setting", label }),
+    );
+  });
+
   it.each(["show Board", "hide To-dos"])("finds the placement setting for %s", (query) => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     expect(searchSettings(sections, capabilities, query)).toContainEqual(
@@ -77,6 +112,47 @@ describe("octantSettingsRegistry", () => {
       );
     }
   });
+
+  it.each([
+    ["Act as hub", "hub-role"],
+    ["Wake service", "hub-wake-service"],
+    ["Owner unlock before a phone or browser merges", "hub-paired-merge-unlock"],
+    ["Owner unlock for each approval answer", "hub-owner-approval-answer-unlock"],
+    ["Confirm new members", "hub-confirm-new-members"],
+    ["Push sender", "hub-push-sender"],
+    ["Offers and proposals", "hub-offers"],
+    ["Apply offers automatically", "hub-auto-apply"],
+  ])("leaves %s, a row of an existing group, to links and out of search", (label, setting) => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, label)).not.toContainEqual(
+      expect.objectContaining({ settingId: setting }),
+    );
+    expect(
+      resolveDeepLink(octantSettingsRegistry, capabilities, {
+        section: "remote-access",
+        setting,
+      })?.settingId,
+    ).toBe(setting);
+  });
+
+  it("finds Computers & devices, and no row of a group there, by the word hub", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(
+      searchSettings(sections, capabilities, "hub").filter(
+        (result) => result.sectionId === "remote-access",
+      ),
+    ).toEqual([expect.objectContaining({ kind: "section" })]);
+  });
+
+  it.each(["wake on lan", "ask to sign in"])(
+    "finds Computers & devices by “%s”, which linked computers offer without a group",
+    (query) => {
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({ sectionId: "remote-access" }),
+      );
+    },
+  );
 
   it("does not list retired switches in Settings search", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
@@ -201,8 +277,8 @@ describe("octantSettingsRegistry", () => {
       "navigator",
       "voice",
       "usage",
-      "code",
-      "chat-work",
+      "threads",
+      "instructions",
       "orchestration",
       "compaction",
       "worktrees",
@@ -251,7 +327,7 @@ describe("octantSettingsRegistry", () => {
   // held one to three each (counted 2026-11-25). A row drawn only as part of
   // another setting's form or fold is not a row a person passes on the page.
   it("keeps a page between four and thirty settings, but for the pages that are one tool", () => {
-    const ONE_TOOL = new Set(["keybindings", "usage", "chat-work"]);
+    const ONE_TOOL = new Set(["keybindings", "usage", "instructions"]);
     const outside = octantSettingsRegistry.sections
       .filter((section) => !ONE_TOOL.has(section.id))
       .map((section) => ({
@@ -293,11 +369,13 @@ describe("octantSettingsRegistry", () => {
 
   it("still finds and opens a row that is part of another", () => {
     const available = listAvailableSections(octantSettingsRegistry, capabilities);
-    expect(searchSettings(available, capabilities, "push sender")[0]).toMatchObject({
-      kind: "setting",
-      sectionId: "remote-access",
-      settingId: "hub-push-sender",
-    });
+    expect(searchSettings(available, capabilities, "Use a Tailscale certificate")[0]).toMatchObject(
+      {
+        kind: "setting",
+        sectionId: "remote-access",
+        settingId: "hub-tailscale-certificate",
+      },
+    );
     for (const page of octantSettingsRegistry.sections) {
       for (const setting of page.settings) {
         if (setting.partOf === undefined) continue;
@@ -563,7 +641,7 @@ describe("octantSettingsRegistry", () => {
   });
 
   it("keeps only what agents always follow under Instructions", () => {
-    const page = octantSettingsRegistry.sections.find((s) => s.id === "chat-work");
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "instructions");
     expect(page?.label).toBe("Instructions");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
       ["your-instructions", "host"],
@@ -572,38 +650,38 @@ describe("octantSettingsRegistry", () => {
   });
 
   it("holds how a thread starts, answers and ends on Threads, with both sets of earlier defaults last", () => {
-    const page = octantSettingsRegistry.sections.find((s) => s.id === "code");
+    const page = octantSettingsRegistry.sections.find((s) => s.id === "threads");
     expect(page?.label).toBe("Threads");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
       ["threads-computer", "app"],
-      ["code-default-access", "app"],
-      ["code-auto-reviewer", "app"],
-      ["code-strict", "app"],
-      ["code-default-model", "host"],
-      ["code-require-git", "mode"],
-      ["code-restart-continuation", "mode"],
+      ["checkout-default-access", "app"],
+      ["checkout-auto-reviewer", "app"],
+      ["checkout-strict", "app"],
+      ["checkout-default-model", "host"],
+      ["checkout-require-git", "mode"],
+      ["checkout-restart-continuation", "mode"],
       ["next-message-suggestions", "app"],
-      ["next-message-suggestions-code", "app"],
+      ["next-message-suggestions-checkout", "app"],
       ["while-turn-runs", "app"],
       ["stream-replies", "app"],
       ["reply-detail", "app"],
       ["put-away-when-done", "host"],
       ["completed-thread-archive", "host"],
-      ["enable-chat", "app"],
-      ["enable-work", "app"],
-      ["next-message-suggestions-chat", "app"],
-      ["next-message-suggestions-work", "app"],
-      ["chat-default-model", "app"],
-      ["chat-fallback-model", "app"],
-      ["chat-personality", "app"],
-      ["chat-research-enabled", "app"],
-      ["chat-research-backend", "app"],
-      ["chat-restart-continuation", "mode"],
-      ["work-default-model", "host"],
-      ["work-default-access", "host"],
-      ["work-auto-reviewer", "mode"],
-      ["work-strict", "host"],
-      ["work-restart-continuation", "mode"],
+      ["enable-text-threads", "app"],
+      ["enable-folder-threads", "app"],
+      ["next-message-suggestions-text", "app"],
+      ["next-message-suggestions-folder", "app"],
+      ["text-default-model", "app"],
+      ["text-fallback-model", "app"],
+      ["text-personality", "app"],
+      ["text-research-enabled", "app"],
+      ["text-research-backend", "app"],
+      ["text-restart-continuation", "mode"],
+      ["folder-default-model", "host"],
+      ["folder-default-access", "host"],
+      ["folder-auto-reviewer", "mode"],
+      ["folder-strict", "host"],
+      ["folder-restart-continuation", "mode"],
     ]);
   });
 
@@ -679,9 +757,9 @@ describe("octantSettingsRegistry", () => {
   });
 
   it.each([
-    ["Chat model", "chat-default-model", "Default model for text conversations"],
-    ["Work access", "work-default-access", "Access for folder threads"],
-    ["Code git", "code-require-git", "Require a Git repository"],
+    ["Chat model", "text-default-model", "Default model for text conversations"],
+    ["Work access", "folder-default-access", "Access for folder threads"],
+    ["Code git", "checkout-require-git", "Require a Git repository"],
   ])("finds the current preference by its earlier wording, %s", (query, settingId, label) => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     expect(searchSettings(sections, capabilities, query)).toContainEqual(
@@ -695,6 +773,13 @@ describe("octantSettingsRegistry", () => {
       const repeated = labels.filter((label, index) => labels.indexOf(label) !== index);
       expect(repeated, section.label).toEqual([]);
     }
+  });
+
+  it("finds the Computer use switch by the disposable desktops it decides too", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, "disposable desktop")).toContainEqual(
+      expect.objectContaining({ kind: "setting", settingId: "computer-use-enabled" }),
+    );
   });
 
   it("keeps Device tools' rows on Computer use, the emulator's own among them, found by the tools' own words", () => {
@@ -945,8 +1030,8 @@ describe("octantSettingsRegistry", () => {
       "automatic-model-memory",
       "automatic-model-decision-review",
     ]);
-    const code = octantSettingsRegistry.sections.find((s) => s.id === "code");
-    expect(code?.settings.map((setting) => String(setting.id))).not.toContain(
+    const threads = octantSettingsRegistry.sections.find((s) => s.id === "threads");
+    expect(threads?.settings.map((setting) => String(setting.id))).not.toContain(
       "code-coordinator-starting",
     );
     expect(
@@ -1266,8 +1351,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-push-development",
   "host-push-apple",
   "host-push-google",
-  // Notifications' way to the hub's Push sender switch: search lands on the switch itself.
-  "notifications-push-sender",
   // A bucket's addressing: search lands on the bucket's Save row, which closes its rows.
   "sync-bucket-addressing",
   // The rows GitHub's Manage opens: search lands on the GitHub connection row
@@ -1280,6 +1363,10 @@ const UNLISTED_SETTING_ROWS = new Set([
   // lands on the lists they choose between.
   "safe-networks-project",
   "shield-servers-project",
+  // The built-in language servers and debug adapters Octant did not find, found
+  // by name through their section's Custom row.
+  "code-toolchains-language-servers-missing",
+  "code-toolchains-debug-adapters-missing",
   // Permissions' way to the servers it governs, and Computers & devices' way
   // to the public entrance's switch: search lands on the list and the switch.
   "servers-set-up",
@@ -1357,6 +1444,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "endpoint-*-data-*": "model-endpoints",
   "harness-slot-*": "model-roles",
   "open-in-*": "open-in-applications",
+  "code-toolchains-language-servers-*": "code-toolchains-language-servers",
+  "code-toolchains-debug-adapters-*": "code-toolchains-debug-adapters",
   "managed-tool-*": "managed-tools-automatic-updates",
   "paired-computer-*": "computers-list",
   "paired-device-*": "computers-list",

@@ -7,7 +7,7 @@ import { snoozeWakeLabel } from "@octant/domain/thread-completion-policy";
 import type { ThreadUsageLimited } from "@octant/contracts";
 import {
   sidebarThreadStatusInput,
-  type ChatThreadNavigationItem,
+  type ThreadNavigationItem,
   type ThreadRowActivity,
 } from "../shell/navigationModel";
 import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
@@ -15,7 +15,7 @@ import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
 import { checkRequestReference, threadRowShortAge } from "./threadRowShortAge";
 
 /** Keep the usual marker for a timed snooze or an early wake for attention. */
-export function snoozeEndedLabel(wait: ChatThreadNavigationItem["checkWait"]): string {
+export function snoozeEndedLabel(wait: ThreadNavigationItem["checkWait"]): string {
   const ended = SIDEBAR_THREAD_STATUS_LABEL.woke;
   if (wait === undefined || wait.outcome === "waiting") return ended;
   const request = checkRequestReference(wait.target);
@@ -119,13 +119,13 @@ export function threadRowState(props: {
   readonly activity: ThreadRowActivity;
   readonly unread: boolean;
   readonly woke: boolean;
-  readonly checkWait?: ChatThreadNavigationItem["checkWait"];
+  readonly checkWait?: ThreadNavigationItem["checkWait"];
   readonly followUp?: boolean;
   /** The host says the latest turn failed; the row says so until a later turn replaces it. */
   readonly failed?: boolean | undefined;
   readonly startedAt?: string | undefined;
   readonly limited?: ThreadUsageLimited | undefined;
-  readonly shelf?: ChatThreadNavigationItem["shelf"] | undefined;
+  readonly shelf?: ThreadNavigationItem["shelf"] | undefined;
   /** The row's minute clock, which the elapsed and remaining times read. */
   readonly now?: number | undefined;
   /** When the thread began waiting between turns; absent when it is not. */

@@ -178,8 +178,8 @@ export const ShieldForgeChangeKindV2 = Schema.Literals([
 export type ShieldForgeChangeKindV2 = typeof ShieldForgeChangeKindV2.Type;
 /**
  * Who allowed a change that ran: the Project's Agents may merge switch, for
- * a merge or auto-merge at Full access in a Code thread; Full access, for any
- * other change there and a Work thread's merge; or the runtime's own ask
+ * a merge or auto-merge at Full access in a checkout thread; Full access, for any
+ * other change there and a folder thread's merge; or the runtime's own ask
  * below Full access, whose tool call's approval events say who answered it.
  */
 export const ShieldForgeChangeAllowedBy = Schema.Literals([

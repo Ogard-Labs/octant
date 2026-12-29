@@ -3,11 +3,15 @@ import { RefreshControl, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileUsageAccount, MobileUsageWindowRow } from "@octant/client-runtime";
-import { radii, useTheme } from "../../design-system";
+import { PROVIDER_GLYPH_COLOR_FALLBACKS, PROVIDER_USAGE_COLOR_FALLBACKS } from "@octant/theme";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { EmptyPlace } from "../ui/EmptyPlace";
+import { ProviderMark } from "../ui/ProviderMark";
+import { providerName } from "./usageWidgetSnapshot";
 import { ListSection } from "../ui/NativeChrome";
 import { statusInk } from "../ui/statusPresentation";
 import { usageResetLabel, usageShareLabel } from "./usagePresentation";
@@ -44,7 +48,7 @@ const VIEWS: ReadonlyArray<{ readonly id: UsageView; readonly label: string }> =
 export function UsageScreen() {
   const [view, setView] = useState<UsageView>("limits");
   const [historyRefreshes, setHistoryRefreshes] = useState(0);
-  const { colors } = useTheme();
+  const { colors, accentStyle } = useTheme();
   const { hosts, transportForHost } = useMobileSession();
   const [usage, setUsage] = useState<ReadonlyMap<string, ComputerUsage>>(new Map());
   const [hubSpokes, setHubSpokes] = useState<ReadonlyArray<HubSpokeUsageEntry>>([]);
@@ -108,6 +112,7 @@ export function UsageScreen() {
     void load(false);
     return () => {
       generation.current += 1;
+      lastReads.current = undefined;
     };
   }, [load]);
 
@@ -137,65 +142,58 @@ export function UsageScreen() {
     () =>
       StyleSheet.create({
         shell: { flex: 1 },
-        body: { paddingTop: mobileSpacing.sm, paddingBottom: mobileSpacing.xl },
+        body: { paddingTop: space.sm, paddingBottom: space.xl },
         note: {
           color: colors.textSecondary,
-          fontSize: mobileTypography.detail.fontSize,
-          paddingHorizontal: mobileSpacing.md,
+          fontSize: typography.detail.fontSize,
+          paddingHorizontal: space.md,
           paddingVertical: 12,
         },
         views: {
           width: "100%",
           maxWidth: 720,
           alignSelf: "center",
-          paddingHorizontal: mobileSpacing.md,
-          paddingBottom: mobileSpacing.md,
-        },
-        emptyNote: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.detail.fontSize,
-          paddingHorizontal: mobileSpacing.md + mobileSpacing.md,
-          paddingVertical: mobileSpacing.sm,
-          width: "100%",
-          maxWidth: 720,
-          alignSelf: "center",
+          paddingHorizontal: space.md,
+          paddingBottom: space.md,
         },
         account: {
-          paddingHorizontal: mobileSpacing.md,
-          paddingVertical: mobileSpacing.sm,
-          gap: mobileSpacing.sm,
+          paddingHorizontal: space.md,
+          paddingVertical: space.sm,
+          gap: space.sm,
         },
         accountRule: {
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: colors.hairline,
         },
+        accountHeading: { flexDirection: "row", alignItems: "center", gap: space.sm },
         accountName: {
+          flexShrink: 1,
           color: colors.textPrimary,
-          fontSize: mobileTypography.rowLabel.fontSize,
-          fontWeight: mobileTypography.rowLabel.fontWeight,
+          fontSize: typography.rowLabel.fontSize,
+          fontWeight: typography.rowLabel.fontWeight,
         },
-        secondary: { color: colors.textSecondary, fontSize: mobileTypography.detail.fontSize },
+        secondary: { color: colors.textSecondary, fontSize: typography.detail.fontSize },
         windowRow: { gap: 4 },
         windowHead: {
           flexDirection: "row",
           flexWrap: "wrap",
           justifyContent: "space-between",
-          columnGap: mobileSpacing.sm,
+          columnGap: space.sm,
         },
-        windowName: { color: colors.textPrimary, fontSize: mobileTypography.detail.fontSize },
+        windowName: { color: colors.textPrimary, fontSize: typography.detail.fontSize },
         widgetRow: {
           minHeight: 44,
           flexDirection: "row",
           alignItems: "center",
-          gap: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.md,
-          paddingVertical: mobileSpacing.xs,
+          gap: space.sm,
+          paddingHorizontal: space.md,
+          paddingVertical: space.xs,
         },
         widgetLabel: {
           flex: 1,
           color: colors.textPrimary,
-          fontSize: mobileTypography.rowLabel.fontSize,
-          fontWeight: mobileTypography.rowLabel.fontWeight,
+          fontSize: typography.rowLabel.fontSize,
+          fontWeight: typography.rowLabel.fontWeight,
         },
         track: {
           height: 6,
@@ -207,16 +205,19 @@ export function UsageScreen() {
     [colors],
   );
 
-  // As on the desktop's meters: a reached limit waits on the person and is the
-  // one amber; close to it is the strong ink, and what is left is never amber.
-  const barColor = (level: MobileUsageWindowRow["level"]) =>
-    level === "spent"
-      ? statusInk("held", colors)
-      : level === "near"
-        ? colors.textStrong
-        : colors.textSecondary;
-
-  const windowRow = (computerId: string, accountId: string, row: MobileUsageWindowRow) => {
+  const windowRow = (
+    computerId: string,
+    accountId: string,
+    row: MobileUsageWindowRow,
+    providerColor: string,
+  ) => {
+    // Only a reached limit asks for attention. A near limit keeps its provider's hue.
+    const labelColor =
+      row.level === "spent"
+        ? statusInk("held", colors)
+        : row.level === "near"
+          ? colors.textStrong
+          : colors.textSecondary;
     const resetLabel =
       row.resetsAt === undefined ? undefined : usageResetLabel(row.resetsAt, new Date());
     return (
@@ -229,14 +230,7 @@ export function UsageScreen() {
           <Text style={styles.windowName}>
             {row.old === true ? `${tParts(row.name)} (${MOBILE_COPY.usageOld})` : tParts(row.name)}
           </Text>
-          <Text
-            style={[
-              styles.windowName,
-              { color: row.level === "ok" ? colors.textSecondary : barColor(row.level) },
-            ]}
-          >
-            {usageShareLabel(row)}
-          </Text>
+          <Text style={[styles.windowName, { color: labelColor }]}>{usageShareLabel(row)}</Text>
         </View>
         <View
           accessibilityElementsHidden
@@ -244,11 +238,12 @@ export function UsageScreen() {
           style={styles.track}
         >
           <View
+            testID={`mobile-usage-bar-${computerId}-${accountId}-${row.window}`}
             style={{
               height: 6,
-              width: `${Math.max(2, row.usedPercent)}%`,
+              width: `${Math.min(100, Math.max(0, row.usedPercent))}%`,
               borderRadius: radii.pill,
-              backgroundColor: barColor(row.level),
+              backgroundColor: row.level === "spent" ? statusInk("held", colors) : providerColor,
               opacity: row.old === true ? 0.5 : 1,
             }}
           />
@@ -263,27 +258,50 @@ export function UsageScreen() {
     account: MobileUsageAccount,
     names: UsageAccountNames,
     last: boolean,
-  ) => (
-    <View
-      key={account.providerInstanceId}
-      style={[styles.account, last ? null : styles.accountRule]}
-      testID={`mobile-usage-account-${computerId}-${account.providerInstanceId}`}
-    >
-      <Text accessibilityRole="header" style={styles.accountName}>
-        {names.get(account.providerInstanceId)?.displayName ?? NEUTRAL_ACCOUNT_NAME}
-      </Text>
-      {account.state === "windows" ? (
-        account.rows.map((row) => windowRow(computerId, account.providerInstanceId, row))
-      ) : account.state === "unavailable" ? (
-        <Text style={styles.secondary}>{tShared(account.reason)}</Text>
-      ) : (
-        <>
-          <Text style={styles.secondary}>{tShared(account.message)}</Text>
-          {account.staleRows.map((row) => windowRow(computerId, account.providerInstanceId, row))}
-        </>
-      )}
-    </View>
-  );
+  ) => {
+    const named = names.get(account.providerInstanceId);
+    const driver = named?.driverKind;
+    const provider = providerName(driver);
+    const name = named?.displayName.trim();
+    const title =
+      !name || name === provider
+        ? provider
+        : provider === NEUTRAL_ACCOUNT_NAME
+          ? name
+          : `${provider} · ${name}`;
+    const hue =
+      driver === undefined || accentStyle === "mono"
+        ? colors.textSecondary
+        : (PROVIDER_USAGE_COLOR_FALLBACKS[driver] ??
+          PROVIDER_GLYPH_COLOR_FALLBACKS[driver] ??
+          colors.textSecondary);
+    const renderWindow = (row: MobileUsageWindowRow) =>
+      windowRow(computerId, account.providerInstanceId, row, hue);
+    return (
+      <View
+        key={account.providerInstanceId}
+        style={[styles.account, last ? null : styles.accountRule]}
+        testID={`mobile-usage-account-${computerId}-${account.providerInstanceId}`}
+      >
+        <View style={styles.accountHeading}>
+          {driver === undefined ? null : <ProviderMark driverKind={driver} size={18} />}
+          <Text accessibilityRole="header" style={styles.accountName}>
+            {formatScreenshotSafeLabel(title)}
+          </Text>
+        </View>
+        {account.state === "windows" ? (
+          account.rows.map(renderWindow)
+        ) : account.state === "unavailable" ? (
+          <Text style={styles.secondary}>{tShared(account.reason)}</Text>
+        ) : (
+          <>
+            <Text style={styles.secondary}>{tShared(account.message)}</Text>
+            {account.staleRows.map(renderWindow)}
+          </>
+        )}
+      </View>
+    );
+  };
 
   return (
     <ScreenBody style={styles.shell} testID="mobile-usage">
@@ -319,9 +337,9 @@ export function UsageScreen() {
         {view === "limits" ? (
           <>
             {hosts.length === 0 ? (
-              <Text style={styles.emptyNote} testID="mobile-usage-no-computer">
-                {MOBILE_COPY.usageNoComputer}
-              </Text>
+              <View testID="mobile-usage-no-computer">
+                <EmptyPlace icon="speedometer-outline" text={MOBILE_COPY.usageNoComputer} />
+              </View>
             ) : (
               hosts.map((host) => {
                 const computer = usage.get(host.hostId) ?? { status: "loading" as const };

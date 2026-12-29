@@ -184,6 +184,41 @@ describe("AppBackdrop", () => {
     );
   });
 
+  it("prints a built-in's light picture through its effect in a light window", async () => {
+    const fetched = vi.fn(async () => new Response(new Blob([new Uint8Array([1])])));
+    vi.stubGlobal("fetch", fetched);
+    document.documentElement.dataset.octantThemeMode = "light";
+    try {
+      render(
+        <AppBackdrop
+          fetcher={vi.fn()}
+          placement="shell"
+          resolved={{
+            ...dials,
+            kind: "builtin",
+            backgroundId: "lofoten-night",
+            backgroundUrl: "zen-backgrounds/lofoten-night.jpg",
+            backgroundStillUrl: "zen-backgrounds/lofoten-night.jpg",
+            backgroundLightUrl: "zen-backgrounds/lofoten-night-light.jpg",
+            backgroundAnimated: false,
+            effect: { kind: "dither", cell: 3, levels: 8 },
+          }}
+        />,
+      );
+      await waitFor(() =>
+        expect(fetched).toHaveBeenCalledWith("zen-backgrounds/lofoten-night-light.jpg"),
+      );
+      expect(fetched).toHaveBeenCalledTimes(1);
+      delete document.documentElement.dataset.octantThemeMode;
+      await waitFor(() =>
+        expect(fetched).toHaveBeenCalledWith("zen-backgrounds/lofoten-night.jpg"),
+      );
+    } finally {
+      delete document.documentElement.dataset.octantThemeMode;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("prints a built-in through its effect from the still frame, with no pattern over it", async () => {
     const fetched = vi.fn(async () => new Response(new Blob([new Uint8Array([1])])));
     vi.stubGlobal("fetch", fetched);
@@ -319,8 +354,8 @@ describe("the veil a ground is read under", () => {
 describe("which clicks send a ring", () => {
   it("answers a click on a start screen's empty space and ignores one in a thread when limited to start screens", () => {
     document.body.innerHTML =
-      '<div class="draft-thread"><p id="start">Greeting</p></div><div class="code-thread-workspace"><p id="reply">Reply</p></div>';
-    const within = ".draft-thread, .work-composer-adapter, .code-composer-adapter";
+      '<div class="draft-thread"><p id="start">Greeting</p></div><div class="checkout-workspace"><p id="reply">Reply</p></div>';
+    const within = ".draft-thread, .folder-composer-adapter, .checkout-composer-adapter";
     expect(acceptsRipple(document.getElementById("start"), within)).toBe(true);
     expect(acceptsRipple(document.getElementById("reply"), within)).toBe(false);
     expect(acceptsRipple(document.getElementById("reply"), undefined)).toBe(true);

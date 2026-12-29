@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { locationAfterUnlock, rememberLocation } from "./unlockLocation";
+import { locationAfterUnlock, rememberLocation, resumeAfterUnlock } from "./unlockLocation";
 
 const host = { hostId: "studio", keyId: "phone", hostKeyFingerprint: "computer" };
 
@@ -50,6 +50,39 @@ describe("the location kept through a lock", () => {
     });
     expect(locationAfterUnlock(saved, [])).toBeUndefined();
     expect(locationAfterUnlock(saved, [{ ...host, hostKeyFingerprint: "other" }])).toBeUndefined();
+  });
+
+  it("resumes the same private thread, or gives a neutral notice on revoked or replaced pairings", () => {
+    const row = {
+      hostId: host.hostId,
+      mode: "chat",
+      threadId: "private-id",
+      toolsOff: true,
+      title: "Secret",
+    };
+    const location = rememberLocation(
+      { place: "threads", pages: [{ name: "thread", params: { row } }] },
+      [host],
+    );
+    expect(resumeAfterUnlock(location, [host], false, false)?.stack).toEqual(location?.stack);
+    for (const hosts of [
+      [],
+      [{ ...host, keyId: "replacement" }],
+      [{ ...host, hostKeyFingerprint: "replacement" }],
+    ]) {
+      const result = resumeAfterUnlock(location, hosts, false, false);
+      expect(result?.stack).toBeUndefined();
+      expect(result?.notice).toBeTruthy();
+      expect(JSON.stringify(result)).not.toMatch(/Secret|private-id|studio/);
+    }
+    expect(resumeAfterUnlock(location, [host], false, true)?.notice).toBeTruthy();
+    expect(resumeAfterUnlock(location, [host], true, false)).toBeUndefined();
+  });
+
+  it("remembers an explicitly opened Overview without relying on an active pairing", () => {
+    const pages = [{ name: "overview" as const }];
+    const saved = rememberLocation({ place: "threads", pages }, []);
+    expect(resumeAfterUnlock(saved, [], false, false)?.stack?.pages).toEqual(pages);
   });
 
   it("keeps an open issue by what names it, for a computer that is still paired", () => {

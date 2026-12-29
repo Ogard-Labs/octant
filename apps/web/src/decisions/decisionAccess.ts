@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type {
   DecisionSuggestion,
@@ -98,7 +99,7 @@ export function waitingDecisions(
   };
 }
 
-function waitingReason(
+export function waitingReason(
   request: ThreadPendingRequest | WaitingAsk,
 ): "approval-required" | "question-asked" {
   return request.kind === "question" ||
@@ -211,18 +212,18 @@ export function inboxWaitingThreads(
     if (readOnly || !isDue) continue;
     threads.add(key);
     if (request.kind === "decision" && key === watchedKey) watchedDecision = true;
-    // Paired computers expose Code threads through the desktop's Code surface.
-    if (request.mode !== "code") continue;
+    // Paired computers expose checkout threads through the desktop's Code surface.
+    if (request.mode !== THREAD_ROUTE.checkout) continue;
     pairedTargets.push({
       hostId,
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       threadId: request.threadId,
       reason: recordRequest(key, request),
     });
   }
   const pairedWaiting: PairedWaitingRow[] = [];
   for (const row of waitsWithoutDetails) {
-    const key = waitingThreadKey({ ...row, source: "code" });
+    const key = waitingThreadKey({ ...row, source: THREAD_ROUTE.checkout });
     if (threads.has(key)) continue;
     // A cached deferred question cannot suppress a new live approval.
     if (row.awaitingKind !== "approval" && pairedDue?.get(key) === false) continue;
@@ -231,7 +232,7 @@ export function inboxWaitingThreads(
     pairedTargets.push({
       hostId: row.hostId,
       threadId: row.threadId,
-      source: "code",
+      source: THREAD_ROUTE.checkout,
       reason: row.awaitingKind === "approval" ? "approval-required" : "needs-input",
     });
   }
@@ -287,8 +288,8 @@ export function decisionWakeTimes(
 function sourceTurnId(row: ThreadPendingRequest | DecisionSuggestion) {
   if ("sourceTurnId" in row) return row.sourceTurnId;
   if (row.kind === "decision")
-    return row.mode === "code" ? row.answer.operationId : row.answer.turnId;
-  return row.kind === "question" && row.mode === "chat" ? row.answer.turnId : undefined;
+    return row.mode === THREAD_ROUTE.checkout ? row.answer.operationId : row.answer.turnId;
+  return row.kind === "question" && row.mode === THREAD_ROUTE.text ? row.answer.turnId : undefined;
 }
 
 export function createDecisionAccess(
@@ -326,7 +327,7 @@ export function createDecisionAccess(
   return {
     decisions: {
       ...source,
-      modes: ["chat", "work", "code"],
+      modes: [THREAD_ROUTE.text, THREAD_ROUTE.folder, THREAD_ROUTE.checkout],
       onOpenThread: open,
       onOpenAsk: open,
     },

@@ -1,13 +1,16 @@
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
 import { couldNot, LazyPartBoundary } from "../shell/windowNotice";
 import { computerGroupId } from "../shell/sidebarFolds";
 import type { ArchivedThreadEntry, ArchiveReaders } from "../shell/archivedThreads";
 import type { ContextHealth } from "@octant/contracts/context";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import { decodeChatThreadId, type ChatThreadId } from "@octant/contracts/chat";
-import { decodeCodeThreadId, type CodeThreadId } from "@octant/contracts/code";
-import { decodeWorkThreadId } from "@octant/contracts";
+import {
+  decodeThreadId,
+  type CoordinatorWorkerListingByProject,
+  type ThreadId,
+} from "@octant/contracts";
 import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import {
   isEnvironmentSelected,
@@ -27,18 +30,21 @@ import {
   type ReactNode,
 } from "react";
 import type {
-  ChatController,
-  ChatThreadRestOutcome,
-  createChatReadCursorStore,
-} from "../chat/useChatController";
-import { deliverComposerThreadDrop } from "../chat/composerThreadDrop";
-import { projectViewEnvironmentOptionsFromHosts } from "../code/codeProjectViewModel";
-import type { CodeControllerStatus, CodeReadCursorStore } from "../code/useCodeController";
+  FolderlessThreadController,
+  FolderlessThreadRestOutcome,
+  createFolderlessThreadReadCursorStore,
+} from "../folderless/useFolderlessThreadController";
+import { deliverComposerThreadDrop } from "../folderless/composerThreadDrop";
+import { projectViewEnvironmentOptionsFromHosts } from "../checkout/codeProjectViewModel";
+import type {
+  CheckoutThreadControllerStatus,
+  CheckoutThreadReadCursorStore,
+} from "../checkout/useCheckoutThreadController";
 import {
-  codeThreadCoordinatorActions,
+  checkoutThreadCoordinatorActions,
   RESTART_ACT,
   WAKE_ACT,
-} from "./codeThreadCoordinatorActions";
+} from "./checkoutThreadCoordinatorActions";
 import { AUTO_SETTLE_ACT, threadRestRowActions } from "./threadRestRowActions";
 import { sidebarThreadKey } from "../projects/projectThreadGrouping";
 import { sidebarProjects, sidebarSearchRows, sidebarThreads } from "./sidebarThreads";
@@ -88,20 +94,21 @@ import {
 } from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
+import { SHARE_AS_LINK_LEAD } from "../folderless/shareAsLink";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { threadHandOffMessage, type resolveThreadHandOffClient } from "../thread/threadHandOff";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import type { useFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
+import type { SidebarCoordinatorVisibility } from "../shell/coordinatorFilter";
 import type { RailPins } from "./useRailPins";
 
 const NO_TRACE_ACT = "leave the thread out of memory";
 
 // The steps and their stylesheet load with the question, not with the window.
 const ShareAsLinkSteps = lazy(() =>
-  import("../chat/ShareAsLinkSteps").then(({ ShareAsLinkSteps }) => ({
+  import("../folderless/ShareAsLinkSteps").then(({ ShareAsLinkSteps }) => ({
     default: ShareAsLinkSteps,
   })),
 );
@@ -132,23 +139,27 @@ export interface SidebarContainerProps {
   readonly zenEnabled: boolean;
   readonly actions: Pick<
     ShellActions,
-    | "archiveChatThread"
-    | "archiveCodeThread"
-    | "restoreChatThread"
-    | "restoreCodeThread"
+    | "archiveFolderlessThread"
+    | "archiveCheckoutThread"
+    | "restoreFolderlessThread"
+    | "restoreCheckoutThread"
     | "closeWorkspaceReaders"
-    | "completeChatThread"
+    | "completeFolderlessThread"
     | "completeCodeFollowUp"
-    | "completeCodeThread"
-    | "editCodeThreadCoordinatorBounds"
+    | "completeCheckoutThread"
+    | "editCheckoutThreadCoordinatorBounds"
     | "enterZen"
     | "setCoordinatorFilter"
-    | "markChatThreadRead"
+    | "setShowProjectConversations"
+    | "setShowNamedCoordinators"
+    | "setShowWorkersInSidebar"
+    | "resetCoordinatorFilters"
+    | "markFolderlessThreadRead"
     | "markCodeFollowUp"
-    | "restoreCodeThreadDoneMark"
-    | "markCodeThreadRead"
-    | "markWorkThreadRead"
-    | "markWorkThreadUnread"
+    | "restoreCheckoutThreadDoneMark"
+    | "markCheckoutThreadRead"
+    | "markFolderThreadRead"
+    | "markFolderThreadUnread"
     | "moveProject"
     | "openCanvas"
     | "noteHandedOffDocument"
@@ -176,51 +187,50 @@ export interface SidebarContainerProps {
     | "restoreArchivedThread"
     | "openThreadBoard"
     | "openTodos"
-    | "pinChatThreadInPane"
-    | "pinCodeThreadInPane"
-    | "pinWorkThreadInPane"
-    | "renameCodeThread"
-    | "reopenChatThread"
-    | "reopenCodeThread"
+    | "pinThreadInPane"
+    | "renameCheckoutThread"
+    | "reopenFolderlessThread"
+    | "reopenCheckoutThread"
     | "requestMoveToProject"
     | "requestPromoteScratchProject"
-    | "retryChat"
+    | "retryFolderlessTurn"
     | "retryCode"
     | "retryProjects"
     | "retryWork"
     | "runWorkRestCommand"
     | "searchEveryThread"
     | "searchThreads"
-    | "selectChatThread"
-    | "selectCodeThread"
+    | "selectThread"
     | "selectProjectPullRequestIdentity"
-    | "selectWorkThread"
-    | "setChatThreadAutoSettle"
-    | "setCodeThreadAutoSettle"
-    | "setChatThreadRestartContinuation"
-    | "setCodeThreadCoordinator"
-    | "setCodeThreadCoordinatorWake"
-    | "setCodeThreadMessageWake"
-    | "setCodeThreadRestartContinuation"
+    | "setFolderlessThreadAutoSettle"
+    | "setCheckoutThreadAutoSettle"
+    | "setFolderlessThreadRestartContinuation"
+    | "setCheckoutThreadCoordinator"
+    | "setCheckoutThreadCoordinatorWake"
+    | "setCheckoutThreadMessageWake"
+    | "setCheckoutThreadRestartContinuation"
     | "setProjectArchived"
     | "setProjectColor"
-    | "setCodeThreadPin"
-    | "setChatThreadPin"
+    | "setCheckoutThreadPin"
+    | "setFolderlessThreadPin"
     | "setWindowNotice"
-    | "snoozeChatThread"
+    | "snoozeFolderlessThread"
     | "loadPendingChecks"
-    | "snoozeCodeThread"
+    | "snoozeCheckoutThread"
     | "threadRestRow"
     | "threadInFront"
     | "tryWorkRestCommand"
     | "updateSettings"
-    | "wakeChatThread"
-    | "wakeCodeThread"
+    | "wakeFolderlessThread"
+    | "wakeCheckoutThread"
   >;
-  readonly activeChatThreadId?: ChatThreadId;
-  readonly activeCodeThreadId?: CodeThreadId;
-  readonly activeMode: OctantMode;
+  readonly activeFolderlessThreadId?: ThreadId;
+  readonly activeCheckoutThreadId?: ThreadId;
+  readonly activeMode: ThreadRoute;
   readonly coordinatorFilter: boolean;
+  readonly coordinatorVisibility?: SidebarCoordinatorVisibility;
+  readonly showWorkersInSidebar?: boolean;
+  readonly workerListingByProject?: CoordinatorWorkerListingByProject;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
@@ -229,23 +239,25 @@ export interface SidebarContainerProps {
   readonly pageOpen: boolean;
   /** Whether a page of the account menu (the Archive or Settings) is open. */
   readonly accountPageOpen?: boolean;
-  readonly activeWorkThreadId?: string;
+  readonly activeFolderThreadId?: string;
   readonly allProjects: ProjectController["allProjects"];
   readonly availabilityByProject: ProjectController["availabilityByProject"];
-  readonly chatErrorMessage?: string;
-  readonly chatProjectThreadListRequest?: {
+  readonly folderlessThreadErrorMessage?: string;
+  readonly memoryProjectThreadListRequest?: {
     readonly projectId: ProjectId;
     readonly sequence: number;
   };
-  readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
-  readonly chatStatus: ChatController["status"];
-  readonly codeReadCursorStore: CodeReadCursorStore;
-  readonly codeStatus: CodeControllerStatus;
+  readonly folderlessThreadReadCursorStore: ReturnType<
+    typeof createFolderlessThreadReadCursorStore
+  >;
+  readonly folderlessThreadStatus: FolderlessThreadController["status"];
+  readonly checkoutThreadReadCursorStore: CheckoutThreadReadCursorStore;
+  readonly codeStatus: CheckoutThreadControllerStatus;
   readonly codeErrorMessage?: string | undefined;
   readonly workErrorMessage?: string | undefined;
   readonly contextHealthByProject: ReadonlyMap<ProjectId, ContextHealth>;
   readonly environmentSelection: EnvironmentSelection;
-  /** Code threads on the person's other computers, each opened there. */
+  /** Threads with checkouts on the person's other computers, each opened there. */
   readonly pairedComputerThreads?: ReadonlyArray<FederatedReadItem<PairedComputerThreadPayload>>;
   readonly onOpenPairedComputerThread?: (hostId: string, threadId: string) => void;
   readonly federatedHostStates: NonNullable<ShellSidebarProps["environments"]>["hostStates"];
@@ -288,8 +300,7 @@ export interface SidebarContainerProps {
   readonly ownGroups?: ThreadGroupsSidebarBinding;
   /** The host's archive, for the archived threads the person can show in the list. */
   readonly archiveReaders?: ArchiveReaders;
-  readonly workStatus: ReturnType<typeof useWorkThreadNavigation>["status"];
-  readonly workspace: ShellSidebarProps["workspace"];
+  readonly workStatus: ReturnType<typeof useFolderThreadNavigation>["status"];
 }
 
 /**
@@ -304,31 +315,31 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   // A row's Share as link asks before it makes anything, as the thread's own
   // menu does: it made the private Canvas at once.
   const [sharing, setSharing] = useState<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }>();
   // Hand off asks first too, in the same dialog the thread's own menu opens.
   const [handingOff, setHandingOff] = useState<{
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
     readonly inProject: boolean;
   }>();
   const firstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const {
     actions,
-    activeChatThreadId,
-    activeCodeThreadId,
+    activeFolderlessThreadId,
+    activeCheckoutThreadId,
     activeMode,
     activeProjectId,
     activeSidebarDestination,
-    activeWorkThreadId,
+    activeFolderThreadId,
     allProjects,
     availabilityByProject,
-    chatErrorMessage,
-    chatProjectThreadListRequest,
-    chatReadCursorStore,
-    chatStatus,
-    codeReadCursorStore,
+    folderlessThreadErrorMessage,
+    memoryProjectThreadListRequest,
+    folderlessThreadReadCursorStore,
+    folderlessThreadStatus,
+    checkoutThreadReadCursorStore,
     codeStatus,
     contextHealthByProject,
     environmentSelection,
@@ -366,7 +377,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     threadHandOffClient,
     personMemoryClient,
     workStatus,
-    workspace,
   } = props;
   const {
     enterZen,
@@ -385,8 +395,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     openProjects,
     openSelectedProject,
     openSettings,
-    renameCodeThread,
-    retryChat,
+    renameCheckoutThread,
+    retryFolderlessTurn,
     retryProjects,
     searchEveryThread,
     updateSettings,
@@ -411,9 +421,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     const resolved: Record<string, () => void> = {};
     // Every contributed place, whichever kind of thread is in front, so the
-    // rail stays as it is when a Chat or Work thread opens.
+    // rail stays as it is when a thread without a checkout opens.
     for (const contribution of resolveSidebarDestinationContributions(
-      "code",
+      THREAD_ROUTE.checkout,
       firstPartyPluginsEffective,
     )) {
       if (contribution.entryPoint === undefined) continue;
@@ -428,9 +438,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   // The rail's places open the same pages whichever kind of thread is in front.
   const placeNavigation = {
     actions: {
-      "new-chat": actions.startNewThread,
-      "new-work-thread": actions.startNewThread,
-      "new-code-thread": actions.startNewThread,
+      "new-thread": actions.startNewThread,
       inbox: openInbox,
       todos: openTodos,
       agents: openAgentsCenter,
@@ -444,7 +452,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
 
   // What a thread row offers on right-click, per mode. Export and Hand off
   // appear only where this window resolved a client for them, the same test
-  // the chat thread-actions menu applies. A rest command runs from a row,
+  // the thread actions menu applies. A rest command runs from a row,
   // which has nowhere of its own to report a refusal, so the host's answer
   // reads where thread notices already appear.
   const allProjectsRef = useRef(allProjects);
@@ -466,7 +474,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
 
   const rowActions = useMemo(() => {
     const exportThreadFromRow = (
-      mode: OctantMode,
+      mode: ThreadRoute,
     ): ((threadId: string, title: string) => void) | undefined => {
       const client = threadExportClient;
       if (client === undefined) return undefined;
@@ -489,30 +497,34 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         });
       };
     };
-    const shareThreadFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onShareThread"> => {
+    const shareThreadFromRow = (mode: ThreadRoute): Pick<ThreadRowActions, "onShareThread"> => {
       const prepare = threadExportClient?.shareSnapshot;
       if (!prepare) return {};
       return { onShareThread: (threadId) => setSharing({ mode, threadId }) };
     };
     const handOffThreadFromRow = (
-      mode: OctantMode,
+      mode: ThreadRoute,
     ): ((threadId: string, title: string, projectId: string | undefined) => void) | undefined => {
       if (threadHandOffClient === undefined) return undefined;
-      // A Chat thread can stand outside a Project, and the dialog says so
+      // A text conversation can stand outside a Project, and the dialog says so
       // before anything is written, as the thread's own menu does. A Code or
       // Work row is taken as filed; a refusal from the host reads in the dialog.
       return (threadId, _title, projectId) =>
-        setHandingOff({ mode, threadId, inProject: mode !== "chat" || projectId !== undefined });
+        setHandingOff({
+          mode,
+          threadId,
+          inProject: mode !== THREAD_ROUTE.text || projectId !== undefined,
+        });
     };
     // Settle, reopen, snooze, wake, pin and Archive are shared with the
     // command palette and with rows dragged within the sidebar.
     const rest = threadRestRowActions(actions);
-    const noteChatThreadRest =
+    const noteFolderlessThreadRest =
       (act: string) =>
-      (outcome: ChatThreadRestOutcome): void => {
+      (outcome: FolderlessThreadRestOutcome): void => {
         if (outcome.status === "refused") actions.setWindowNotice(couldNot(act, outcome.message));
       };
-    const leaveNoTraceFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onLeaveNoTrace"> => {
+    const leaveNoTraceFromRow = (mode: ThreadRoute): Pick<ThreadRowActions, "onLeaveNoTrace"> => {
       const client = personMemoryClient;
       if (client === undefined) return {};
       return {
@@ -552,12 +564,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         },
       };
     };
-    const exportCodeThread = exportThreadFromRow("code");
-    const exportChatThread = exportThreadFromRow("chat");
-    const exportWorkThread = exportThreadFromRow("work");
-    const handOffCodeThread = handOffThreadFromRow("code");
-    const handOffChatThread = handOffThreadFromRow("chat");
-    const handOffWorkThread = handOffThreadFromRow("work");
+    const exportCheckoutThread = exportThreadFromRow(THREAD_ROUTE.checkout);
+    const exportFolderlessThread = exportThreadFromRow(THREAD_ROUTE.text);
+    const exportFolderThread = exportThreadFromRow(THREAD_ROUTE.folder);
+    const handOffCheckoutThread = handOffThreadFromRow(THREAD_ROUTE.checkout);
+    const handOffFolderlessThread = handOffThreadFromRow(THREAD_ROUTE.text);
+    const handOffFolderThread = handOffThreadFromRow(THREAD_ROUTE.folder);
     const promotion: ThreadRowActions = {
       onTurnIntoProject: (_threadId, title, projectId) => {
         if (projectId === undefined) return;
@@ -577,24 +589,24 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           (candidate) => String(candidate.id) === projectId && isScratchProject(candidate),
         ),
     };
-    const code: ThreadRowActions = {
+    const checkoutActions: ThreadRowActions = {
       ...promotion,
-      ...shareThreadFromRow("code"),
-      ...leaveNoTraceFromRow("code"),
-      ...(exportCodeThread === undefined ? {} : { onExportThread: exportCodeThread }),
-      ...(handOffCodeThread === undefined ? {} : { onHandOffThread: handOffCodeThread }),
+      ...shareThreadFromRow(THREAD_ROUTE.checkout),
+      ...leaveNoTraceFromRow(THREAD_ROUTE.checkout),
+      ...(exportCheckoutThread === undefined ? {} : { onExportThread: exportCheckoutThread }),
+      ...(handOffCheckoutThread === undefined ? {} : { onHandOffThread: handOffCheckoutThread }),
       // Archive is a row change with Undo, as are pin, settle and snooze.
-      ...rest.code,
-      onCompleteFollowUp: (threadId) =>
-        void actions.completeCodeFollowUp(decodeCodeThreadId(threadId)),
-      onMarkFollowUp: (threadId) => void actions.markCodeFollowUp(decodeCodeThreadId(threadId)),
-      onMarkThreadRead: (threadId) => actions.markCodeThreadRead(decodeCodeThreadId(threadId)),
-      onMarkThreadUnread: (threadId) => codeReadCursorStore.unmark(decodeCodeThreadId(threadId)),
-      onPinInPane: actions.pinCodeThreadInPane,
+      ...rest[THREAD_ROUTE.checkout],
+      onCompleteFollowUp: (threadId) => void actions.completeCodeFollowUp(decodeThreadId(threadId)),
+      onMarkFollowUp: (threadId) => void actions.markCodeFollowUp(decodeThreadId(threadId)),
+      onMarkThreadRead: (threadId) => actions.markCheckoutThreadRead(decodeThreadId(threadId)),
+      onMarkThreadUnread: (threadId) =>
+        checkoutThreadReadCursorStore.unmark(decodeThreadId(threadId)),
+      onPinInPane: (id) => actions.pinThreadInPane(THREAD_ROUTE.checkout, id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
-      ...codeThreadCoordinatorActions(actions),
+      ...checkoutThreadCoordinatorActions(actions),
       onOpenPullRequest: actions.selectProjectPullRequestIdentity,
       onOpenPullRequestOnGithub: (identity) => {
         const url = githubPullRequestUrl(
@@ -604,104 +616,119 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         if (url !== undefined) openExternalUrl(hostBridge, url);
       },
       onMoveToProject: (threadId, title, projectId) => {
-        if (projectId !== undefined) setMoveRequest({ mode: "code", threadId, title, projectId });
+        if (projectId !== undefined)
+          setMoveRequest({ mode: THREAD_ROUTE.checkout, threadId, title, projectId });
       },
     };
     // Chat and Work rows pin and archive as Code rows do, each through its
     // own mode's command. A row has nowhere of its own to report a refusal,
     // so one the host refuses reads where thread notices appear.
-    const chat: ThreadRowActions = {
-      ...shareThreadFromRow("chat"),
-      ...leaveNoTraceFromRow("chat"),
-      ...(exportChatThread === undefined ? {} : { onExportThread: exportChatThread }),
-      ...(handOffChatThread === undefined ? {} : { onHandOffThread: handOffChatThread }),
-      ...rest.chat,
+    const textActions: ThreadRowActions = {
+      ...shareThreadFromRow(THREAD_ROUTE.text),
+      ...leaveNoTraceFromRow(THREAD_ROUTE.text),
+      ...(exportFolderlessThread === undefined ? {} : { onExportThread: exportFolderlessThread }),
+      ...(handOffFolderlessThread === undefined
+        ? {}
+        : { onHandOffThread: handOffFolderlessThread }),
+      ...rest[THREAD_ROUTE.text],
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions
-          .setChatThreadAutoSettle(decodeChatThreadId(threadId), autoSettle)
-          .then(noteChatThreadRest(AUTO_SETTLE_ACT)),
+          .setFolderlessThreadAutoSettle(decodeThreadId(threadId), autoSettle)
+          .then(noteFolderlessThreadRest(AUTO_SETTLE_ACT)),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions
-          .setChatThreadRestartContinuation(decodeChatThreadId(threadId), continueAfterRestart)
-          .then(noteChatThreadRest(RESTART_ACT)),
-      onMarkThreadRead: (threadId) => actions.markChatThreadRead(decodeChatThreadId(threadId)),
-      onMarkThreadUnread: (threadId) => chatReadCursorStore.unmark(decodeChatThreadId(threadId)),
-      onPinInPane: actions.pinChatThreadInPane,
+          .setFolderlessThreadRestartContinuation(decodeThreadId(threadId), continueAfterRestart)
+          .then(noteFolderlessThreadRest(RESTART_ACT)),
+      onMarkThreadRead: (threadId) => actions.markFolderlessThreadRead(decodeThreadId(threadId)),
+      onMarkThreadUnread: (threadId) =>
+        folderlessThreadReadCursorStore.unmark(decodeThreadId(threadId)),
+      onPinInPane: (id) => actions.pinThreadInPane(THREAD_ROUTE.text, id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
     };
     // Work has no controller of its own for thread metadata: a rest command
     // goes straight to the client with the version the sidebar last saw.
-    const work: ThreadRowActions = {
+    const folderActions: ThreadRowActions = {
       ...promotion,
-      ...shareThreadFromRow("work"),
-      ...leaveNoTraceFromRow("work"),
-      ...(exportWorkThread === undefined ? {} : { onExportThread: exportWorkThread }),
-      ...(handOffWorkThread === undefined ? {} : { onHandOffThread: handOffWorkThread }),
-      ...rest.work,
+      ...shareThreadFromRow(THREAD_ROUTE.folder),
+      ...leaveNoTraceFromRow(THREAD_ROUTE.folder),
+      ...(exportFolderThread === undefined ? {} : { onExportThread: exportFolderThread }),
+      ...(handOffFolderThread === undefined ? {} : { onHandOffThread: handOffFolderThread }),
+      ...rest[THREAD_ROUTE.folder],
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions.runWorkRestCommand(threadId, AUTO_SETTLE_ACT, (expectedVersion) => ({
-          kind: "set-work-thread-auto-settle",
-          threadId: decodeWorkThreadId(threadId),
+          kind: THREAD_COMMAND.folder.setAutoSettle,
+          threadId: decodeThreadId(threadId),
           expectedVersion,
           autoSettle,
         })),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions.runWorkRestCommand(threadId, RESTART_ACT, (expectedVersion) => ({
-          kind: "set-work-thread-restart-continuation",
-          threadId: decodeWorkThreadId(threadId),
+          kind: THREAD_COMMAND.folder.setRestartContinuation,
+          threadId: decodeThreadId(threadId),
           expectedVersion,
           continueAfterRestart,
         })),
       onSetMessageWake: (threadId, wake) =>
         void actions.runWorkRestCommand(threadId, WAKE_ACT, (expectedVersion) => ({
-          kind: "set-work-thread-message-wake",
-          threadId: decodeWorkThreadId(threadId),
+          kind: THREAD_COMMAND.folder.setMessageWake,
+          threadId: decodeThreadId(threadId),
           expectedVersion,
           wake,
         })),
       onSetCoordinatorWake: (threadId, wake) =>
         void actions.runWorkRestCommand(threadId, WAKE_ACT, (expectedVersion) => ({
-          kind: "set-work-thread-coordinator-wake",
-          threadId: decodeWorkThreadId(threadId),
+          kind: THREAD_COMMAND.folder.setCoordinatorWake,
+          threadId: decodeThreadId(threadId),
           expectedVersion,
           wake,
         })),
-      onMarkThreadRead: (threadId) => actions.markWorkThreadRead(threadId),
-      onMarkThreadUnread: (threadId) => actions.markWorkThreadUnread(threadId),
-      onPinInPane: actions.pinWorkThreadInPane,
+      onMarkThreadRead: (threadId) => actions.markFolderThreadRead(threadId),
+      onMarkThreadUnread: (threadId) => actions.markFolderThreadUnread(threadId),
+      onPinInPane: (id) => actions.pinThreadInPane(THREAD_ROUTE.folder, id),
       onAttachAsContext: (threadId) => {
         void deliverComposerThreadDrop({ threadId });
       },
       onMoveToProject: (threadId, title, projectId) => {
-        if (projectId !== undefined) setMoveRequest({ mode: "work", threadId, title, projectId });
+        if (projectId !== undefined)
+          setMoveRequest({ mode: THREAD_ROUTE.folder, threadId, title, projectId });
       },
     };
-    return { byMode: { chat, code, work } };
+    return {
+      byMode: {
+        [THREAD_ROUTE.text]: textActions,
+        [THREAD_ROUTE.checkout]: checkoutActions,
+        [THREAD_ROUTE.folder]: folderActions,
+      },
+    };
   }, [
     actions,
-    chatReadCursorStore,
-    codeReadCursorStore,
+    folderlessThreadReadCursorStore,
+    checkoutThreadReadCursorStore,
     hostBridge,
     threadExportClient,
     threadHandOffClient,
     personMemoryClient,
   ]);
 
-  const { chatEnabled, workEnabled } = settings;
+  const { textThreadsEnabled, folderThreadsEnabled } = settings;
   const modes = useMemo(
-    () => enabledModes({ chatEnabled, workEnabled }),
-    [chatEnabled, workEnabled],
+    () => enabledModes({ textThreadsEnabled, folderThreadsEnabled }),
+    [textThreadsEnabled, folderThreadsEnabled],
   );
   const projects = useMemo(() => sidebarProjects(allProjects, modes), [allProjects, modes]);
   const showLocal =
     federatedHostStates.length < 2 ||
     isEnvironmentSelected(environmentSelection, String(LOCAL_HOST_ID));
   const readyModes = useMemo(() => {
-    const status = { chat: chatStatus, work: workStatus, code: codeStatus };
+    const status = {
+      [THREAD_ROUTE.text]: folderlessThreadStatus,
+      [THREAD_ROUTE.folder]: workStatus,
+      [THREAD_ROUTE.checkout]: codeStatus,
+    };
     return modes.filter((mode) => showLocal && status[mode] === "ready");
-  }, [chatStatus, codeStatus, modes, showLocal, workStatus]);
+  }, [folderlessThreadStatus, codeStatus, modes, showLocal, workStatus]);
   const pendingThreadSources: ProjectThreadSource[] = [];
   if (codeStatus !== "ready") {
     pendingThreadSources.push({
@@ -710,7 +737,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onRetry: actions.retryCode,
     });
   }
-  if (workEnabled && workStatus !== "ready") {
+  if (folderThreadsEnabled && workStatus !== "ready") {
     pendingThreadSources.push({
       status: workStatus,
       errorMessage: props.workErrorMessage,
@@ -726,15 +753,21 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         navigation,
         server,
         coordinators: props.coordinatorFilter,
+        coordinatorVisibility: props.coordinatorVisibility,
       }),
-    [allProjects, readyModes, navigation, server, props.coordinatorFilter],
+    [
+      allProjects,
+      readyModes,
+      navigation,
+      server,
+      props.coordinatorFilter,
+      props.coordinatorVisibility,
+    ],
   );
   const selectThread = useCallback(
-    (threadId: string, mode?: OctantMode) => {
+    (threadId: string, mode?: ThreadRoute) => {
       if (mode === undefined || !readyModes.includes(mode)) return;
-      if (mode === "chat") actions.selectChatThread(threadId);
-      else if (mode === "code") actions.selectCodeThread(threadId);
-      else actions.selectWorkThread(threadId);
+      actions.selectThread(mode, threadId);
     },
     [actions, readyModes],
   );
@@ -745,9 +778,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const activeThreadId =
     activeSidebarDestination !== undefined || threadsCovered || !readyModes.includes(activeMode)
       ? undefined
-      : { chat: activeChatThreadId, code: activeCodeThreadId, work: activeWorkThreadId }[
-          activeMode
-        ];
+      : {
+          [THREAD_ROUTE.text]: activeFolderlessThreadId,
+          [THREAD_ROUTE.checkout]: activeCheckoutThreadId,
+          [THREAD_ROUTE.folder]: activeFolderThreadId,
+        }[activeMode];
 
   // The host and the immediate title matches share the same authorized modes
   // and Project scope. Changing the focused pane never changes a search.
@@ -993,24 +1028,26 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 onSelectionChange: setEnvironmentSelection,
               },
             })}
-        {...(showLocal && chatEnabled
+        {...(showLocal && textThreadsEnabled
           ? {
-              ...(chatErrorMessage === undefined ? {} : { chatErrorMessage }),
-              ...(chatStatus === "ready" ? {} : { chatStatus }),
+              ...(folderlessThreadErrorMessage === undefined
+                ? {}
+                : { textThreadErrorMessage: folderlessThreadErrorMessage }),
+              ...(folderlessThreadStatus === "ready"
+                ? {}
+                : { textThreadStatus: folderlessThreadStatus }),
             }
           : {})}
-        chatNavigation={placeNavigation}
-        codeNavigation={placeNavigation}
-        workNavigation={placeNavigation}
+        navigation={placeNavigation}
         home={{ onOpen: openHome, active: homeActive }}
-        onAddFolder={() => openProjectCreate("code")}
+        onAddFolder={() => openProjectCreate(THREAD_ROUTE.checkout)}
         onOpenArchive={openArchive}
         navigatorAvailable={navigatorAvailable}
         navigatorRail={navigatorRail}
         onOpenNavigator={openNavigator}
         onOpenSettings={(deepLink) => void openSettings(deepLink)}
         {...(props.zenEnabled ? { onOpenZen: () => void enterZen() } : {})}
-        onRetryChat={retryChat}
+        onRetryTextThreads={retryFolderlessTurn}
         {...(githubIssuesReadAvailable ? { githubIssuesReadAvailable: true } : {})}
         inboxCount={inboxCount}
         todosCount={todosCount}
@@ -1058,7 +1095,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           : {})}
         threadSearch={threadSearch}
         settings={settings}
-        workspace={workspace}
         backgroundCoveredByWorkspace={shellBackdropCoversSidebar}
         resolvedSidebarBackground={resolvedSidebarBackground}
         backgroundFetcher={sidebarBackgroundFetcher}
@@ -1087,6 +1123,34 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     coordinatorFilter={{
                       active: props.coordinatorFilter,
                       onChange: actions.setCoordinatorFilter,
+                      ...(props.coordinatorVisibility === undefined
+                        ? {}
+                        : {
+                            showProjectConversations:
+                              props.coordinatorVisibility.projectConversations,
+                            showNamedCoordinators: props.coordinatorVisibility.namedCoordinators,
+                          }),
+                      ...(actions.setShowProjectConversations === undefined
+                        ? {}
+                        : {
+                            onShowProjectConversationsChange: actions.setShowProjectConversations,
+                          }),
+                      ...(actions.setShowNamedCoordinators === undefined
+                        ? {}
+                        : { onShowNamedCoordinatorsChange: actions.setShowNamedCoordinators }),
+                      ...(props.showWorkersInSidebar === undefined ||
+                      actions.setShowWorkersInSidebar === undefined
+                        ? {}
+                        : {
+                            showWorkersInSidebar: props.showWorkersInSidebar,
+                            onShowWorkersInSidebarChange: actions.setShowWorkersInSidebar,
+                          }),
+                      ...(props.workerListingByProject === undefined
+                        ? {}
+                        : { workerListingByProject: props.workerListingByProject }),
+                      ...(actions.resetCoordinatorFilters === undefined
+                        ? {}
+                        : { onReset: actions.resetCoordinatorFilters }),
                     }}
                     statusHeadings={settings.sidebarListHeadings === true}
                     groupsBelow={{
@@ -1114,7 +1178,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                                     : { openThreadIds: openThreadKeys })}
                                   onOpenProject={(projectId) => void openDraftInProject(projectId)}
                                   onSelectThread={selectThread}
-                                  onRenameThread={renameCodeThread}
+                                  onRenameThread={renameCheckoutThread}
                                   projects={serverProjects}
                                   threads={rows.remote}
                                 />
@@ -1159,26 +1223,30 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       });
                     }}
                     {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                    {...(activeMode === "chat" && chatProjectThreadListRequest !== undefined
-                      ? { expandProjectThreadsRequest: chatProjectThreadListRequest }
+                    {...(activeMode === THREAD_ROUTE.text &&
+                    memoryProjectThreadListRequest !== undefined
+                      ? { expandProjectThreadsRequest: memoryProjectThreadListRequest }
                       : {})}
                     {...(openThreadKey === undefined ? {} : { activeThreadId: openThreadKey })}
                     {...(openThreadKeys === undefined || openThreadKeys.length === 0
                       ? {}
                       : { openThreadIds: openThreadKeys })}
                     hiddenProjectWorkers={navigation.hiddenProjectWorkers}
+                    {...(navigation.projectCoordinatorProgress === undefined ||
+                    props.coordinatorVisibility?.projectConversations === false
+                      ? {}
+                      : { projectCoordinatorProgress: navigation.projectCoordinatorProgress })}
                     archivedProjects={projects.archived}
                     availabilityByProject={availabilityByProject}
                     contextHealthByProject={contextHealthByProject}
                     onOpenContextHealth={(projectId) => void openProjectContextHealth(projectId)}
-                    onAddProject={() => openProjectCreate("code")}
+                    onAddProject={() => openProjectCreate(THREAD_ROUTE.checkout)}
                     unfiledLabel="No Project"
                     onArchive={(projectId) => void actions.setProjectArchived(projectId, true)}
                     onColorChange={(projectId, color) => {
                       void actions.setProjectColor(projectId, color);
                     }}
                     onMove={(projectId, pinned) => void actions.moveProject(projectId, pinned)}
-                    newThreadVerb="thread"
                     onNewThreadInProject={(projectId) => void openDraftInProject(projectId)}
                     onNewCoordinatorInProject={(projectId) =>
                       void actions.openCoordinatorDraftInProject(projectId)
@@ -1190,7 +1258,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     onProjectOpen={openSelectedProject}
                     onSelectThread={selectThread}
                     threadActions={rowActions}
-                    onRenameThread={renameCodeThread}
+                    onRenameThread={renameCheckoutThread}
                     threads={rows.local}
                     projects={projects.active}
                     threadsPending={readyModes.length !== modes.length}

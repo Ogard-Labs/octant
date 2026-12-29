@@ -26,7 +26,7 @@ const draft = {
 } as const;
 
 describe("ValidatedThreadDraft", () => {
-  it("decodes a strict Code draft with resolved authority", () => {
+  it("decodes a strict checkout draft with resolved authority", () => {
     expect(decodeValidatedThreadDraft(draft)).toEqual(draft);
   });
 

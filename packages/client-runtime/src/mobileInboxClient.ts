@@ -1,27 +1,37 @@
-import { postWithTypedClaim } from "./typedClaim";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
-  type ChatEventFrame,
-  type ChatThread,
-  type ChatThreadId,
-  ChatThreadView,
-  ChatThreadWindow,
+  THREAD_COMMAND_PATH,
+  serializeThreadCommand,
+  THREAD_ROUTE,
+  THREAD_COMMAND,
+} from "@octant/contracts/thread-protocol";
+import { threadRoute } from "@octant/domain/thread-policy";
+import { NEW_THREAD_TITLE } from "@octant/domain/thread-scope-labels";
+import { postWithTypedClaim } from "./typedClaim";
+import { threadFailureWords } from "@octant/contracts/thread-responses";
+import {
+  type FolderlessThreadEventFrame,
+  type ThreadWithoutFolder,
+  type ThreadId,
+  FolderlessThreadView,
+  FolderlessThreadWindow,
   CodeBoardView,
-  type CodeThread,
-  type CodeThreadLinkedPullRequest,
-  type CodeThreadReviewState,
+  type ThreadLinkedPullRequest,
+  type ThreadReviewState,
   type ThreadBoardPullRequestSummaries,
   type ProviderModelOptionValues,
   type SideChatDraftReturnReference,
+  type Thread,
   type ThreadSettledBy,
+  type CoordinatorProgressLine,
   type ThreadTurnProgress,
   type ThreadBoardPullRequestSummary,
-  type WorkThread,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
-  ChatBootstrap,
-  ChatCommandResult,
-  ChatNavigation,
-  CodeNavigation,
-  WorkThreadBootstrap,
+  FolderlessThreadBootstrap,
+  FolderlessThreadCommandResult,
+  FolderlessThreadNavigation,
+  CheckoutThreadNavigation,
+  FolderThreadBootstrap,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -40,13 +50,16 @@ import {
   type ThreadListShelf,
 } from "@octant/contracts/thread-list";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
-import { ChatNdjsonFailure, iterateChatEventNdjsonBatches } from "./chatNdjsonStream";
-import { refreshChatTail } from "./chatWindowJoin";
+import {
+  FolderlessThreadNdjsonFailure,
+  iterateFolderlessThreadEventNdjsonBatches,
+} from "./folderlessThreadNdjsonStream";
+import { refreshFolderlessTail } from "./folderlessThreadWindowJoin";
 import { ListReader } from "./listReader";
 import { remoteRefusalCopy } from "./remoteConnection";
 
-export type MobileInboxMode = "chat" | "work" | "code";
-export type MobileCodeReviewState = CodeThreadReviewState["state"];
+export type MobileInboxMode = ThreadRoute;
+export type MobileCodeReviewState = ThreadReviewState["state"];
 
 /**
  * What the host's runtime sidecar says a thread is doing now: a turn running,
@@ -71,6 +84,10 @@ export interface MobileThreadRuntimeFacts {
   readonly waitingSince?: string | undefined;
   /** That wait is for its coordinator, which it asked something, so it has not finished. */
   readonly waitingForCoordinator?: true | undefined;
+  /** Host-derived concise coordinator progress line; absent for ordinary threads. */
+  readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
+  readonly routineBackgroundOnly?: true | undefined;
+  readonly notableLastSequence?: number | undefined;
 }
 
 export interface MobileThreadRuntimeReport extends MobileThreadRuntimeFacts {
@@ -79,12 +96,26 @@ export interface MobileThreadRuntimeReport extends MobileThreadRuntimeFacts {
   readonly awaitingInput?: boolean | undefined;
 }
 
+/** Typed host reason an ask stays protected / requires opening the originating worker or host. */
+export type MobileWaitingAskProtectedKind =
+  | "secret"
+  | "browser-sign-in"
+  | "browser-approval"
+  | "originating-worker-only"
+  | "unsupported";
+
 /**
  * A waiting ask as a row names it: what kind of ask, and the host's own line
  * about it when this build could read one. A row only finds the ask; its
  * thread's own card answers it.
  */
 export interface MobileWaitingAsk {
+  /** Stable host identity when this request has its own native answer card. */
+  readonly requestId?: string;
+  /** Retain the identity for ordered review even if this request has no native answer. */
+  readonly reviewId?: string;
+  /** Typed host ask/request kind so clients route without text heuristics. */
+  readonly askKind?: string;
   readonly label: string;
   readonly text?: string;
   /** A choice the person makes (a decision or a proposal); any other wait is absent here. */
@@ -93,10 +124,26 @@ export interface MobileWaitingAsk {
   readonly question?: true;
   /** The agent marked the decision urgent. */
   readonly urgent?: true;
+  /** True when the host marked this question as requesting a secret (`secret: true`). */
+  readonly secret?: true;
+  /** Set strictly from typed host facts when inline coordinator answering is disallowed. */
+  readonly protectedKind?: MobileWaitingAskProtectedKind;
+  /** True when this ask requires opening the originating worker or host surface. */
+  readonly requiresHostHandOff?: true;
+  /** Timestamp the host recorded when this ask began waiting. */
+  readonly requestedAt?: string;
 }
 
-/** How a row's detail line names its waiting ask. */
+/** How a row's detail line names its waiting ask. Protected/secret asks suppress preview text. */
 export function mobileWaitingAskLine(ask: MobileWaitingAsk): string {
+  if (
+    ask.secret === true ||
+    ask.protectedKind === "secret" ||
+    ask.protectedKind === "browser-sign-in" ||
+    ask.protectedKind === "unsupported"
+  ) {
+    return ask.label;
+  }
   return ask.text === undefined ? ask.label : `${ask.label}: ${ask.text}`;
 }
 
@@ -131,7 +178,7 @@ export interface MobileInboxRow {
   readonly freshness: string;
   readonly reviewState?: MobileCodeReviewState;
   readonly pullRequests?: MobileRowPullRequests;
-  /** The branch a Code thread's checkout is on, as the host's Code board reports it. */
+  /** The branch a checkout thread's checkout is on, as the host's Code board reports it. */
   readonly branch?: string;
   /** The thread's Project; a Chat with no folder has none. */
   readonly projectId?: string;
@@ -173,6 +220,8 @@ export interface MobileInboxRow {
   readonly restored?: true;
   /** The oldest approval, question or other ask the host says waits on the person here. */
   readonly waitingAsk?: MobileWaitingAsk;
+  /** Every pending request or waiting ask on this thread, ordered oldest-first. */
+  readonly waitingAsks?: ReadonlyArray<MobileWaitingAsk>;
   /** The thread's aggregate version, which a row action sends as its expected version. */
   readonly version?: number;
   /** Put away (completed) at this time; absent while the thread is on the active list. */
@@ -190,10 +239,14 @@ export interface MobileInboxRow {
   /** The person's choice that the host never settles this thread on its own. */
   readonly autoSettle?: "never";
   readonly snooze?: { readonly until: string; readonly at: string; readonly duringTurn?: boolean };
-  /** True when the host marks this Code or Work thread as a coordinator (or legacy planner). */
+  /** True when the host marks this checkout or folder thread as a coordinator (or legacy planner). */
   readonly coordinator?: true;
   /** The coordinator thread that started this worker thread, when it is a worker. */
   readonly coordinatorThreadId?: string;
+  /** Host-derived concise progress line for a coordinator row; absent for ordinary threads. */
+  readonly coordinatorProgress?: CoordinatorProgressLine;
+  readonly routineBackgroundOnly?: true;
+  readonly notableLastSequence?: number;
 }
 
 /** A receipt or a branch's review state alone never closes a thread. */
@@ -251,7 +304,7 @@ function restFields(thread: {
 
 /** The live state a runtime report gives, if any. */
 export function mobileThreadLiveState(
-  report: MobileThreadRuntimeReport | undefined,
+  report: MobileThreadRuntimeReport | ThreadListRow | undefined,
 ): MobileThreadLiveState | undefined {
   if (report === undefined) return undefined;
   if (report.awaitingInput === true) return "needs-input";
@@ -267,6 +320,9 @@ function runtimeFacts(
   | "limited"
   | "waitingSince"
   | "waitingForCoordinator"
+  | "coordinatorProgress"
+  | "routineBackgroundOnly"
+  | "notableLastSequence"
   | "awaitingKind"
   | "turnStartedAt"
   | "turnProgress"
@@ -282,6 +338,13 @@ function runtimeFacts(
         }),
     ...(report.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
     ...(report.waitingForCoordinator === true ? { waitingForCoordinator: true as const } : {}),
+    ...(report.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: report.coordinatorProgress }),
+    ...(report.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
+    ...(report.notableLastSequence === undefined
+      ? {}
+      : { notableLastSequence: report.notableLastSequence }),
     ...(report.awaitingKind === undefined ? {} : { awaitingKind: report.awaitingKind }),
     ...(report.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
     ...(report.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),
@@ -311,7 +374,7 @@ export class MobileInboxFailure extends Error {
     | "tools-changed";
 
   constructor(category: MobileInboxFailure["category"], message: string) {
-    super(message);
+    super(threadFailureWords(message));
     this.name = "MobileInboxFailure";
     this.category = category;
   }
@@ -367,121 +430,64 @@ function hostReadFields(readState: MobileHostReadState | undefined): {
   };
 }
 
-function chatRow(
-  hostId: string,
-  thread: ChatThread,
-  live?: MobileThreadLiveState,
-  lastSequence?: number,
-  readState?: MobileHostReadState,
-): MobileInboxRow {
-  return {
-    hostId,
-    mode: "chat",
-    threadId: thread.id,
-    title: thread.title,
-    status: thread.lifecycle,
-    freshness: threadActivityTime(thread),
-    providerInstanceId: String(thread.providerInstanceId),
-    ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
-    ...restFields(thread),
-    ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-    ...(live === undefined ? {} : { live }),
-    ...(lastSequence === undefined ? {} : { lastSequence }),
-    ...hostReadFields(readState),
-  };
+/** Older hosts send each thread and its activity in separate reads. */
+interface BootstrapThread {
+  readonly mode: MobileInboxMode;
+  readonly thread: Thread;
+  readonly runtime?: MobileThreadRuntimeReport | undefined;
+  readonly readState?: MobileHostReadState | undefined;
+  readonly lastSequence?: number | undefined;
+  readonly lastTurnAt?: string | undefined;
+  readonly coordinator?: boolean | undefined;
+  readonly reviewState?: MobileCodeReviewState | undefined;
 }
 
-function workRow(
-  hostId: string,
-  thread: WorkThread,
-  live?: MobileThreadLiveState,
-  coordinator?: boolean,
-  lastSequence?: number,
-  readState?: MobileHostReadState,
-  lastTurnAt?: string,
-): MobileInboxRow {
+function threadRow(hostId: string, source: ThreadListRow | BootstrapThread): MobileInboxRow {
+  const thread = "thread" in source ? source.thread : source;
+  const runtime = "thread" in source ? source.runtime : source;
+  const live = mobileThreadLiveState(runtime);
   return {
     hostId,
-    mode: "work",
-    threadId: thread.id,
+    mode: source.mode,
+    threadId: "thread" in source ? source.thread.id : source.threadId,
     title: thread.title,
     status: thread.lifecycle,
-    // A turn leaves the thread's record where it was, so its last turn is listed apart.
     freshness: threadActivityTime<string>({
       updatedAt: thread.updatedAt,
       quietUpdate: thread.quietUpdate,
-      lastTurnAt,
+      lastTurnAt: source.lastTurnAt,
     }),
-    providerInstanceId: String(thread.providerInstanceId),
-    projectId: String(thread.projectId),
     ...restFields(thread),
+    ...(thread.providerInstanceId === undefined
+      ? {}
+      : { providerInstanceId: thread.providerInstanceId }),
+    ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+    ...(source.mode === THREAD_ROUTE.text && thread.toolsOff === true ? { toolsOff: true } : {}),
     ...(live === undefined ? {} : { live }),
-    ...(lastSequence === undefined ? {} : { lastSequence }),
-    ...hostReadFields(readState),
-    ...(coordinator === true ? { coordinator: true as const } : {}),
+    ...(source.lastSequence === undefined ? {} : { lastSequence: source.lastSequence }),
+    ...hostReadFields("thread" in source ? source.readState : source),
+    ...(thread.coordinator === true || source.coordinator === true ? { coordinator: true } : {}),
     ...(thread.coordinatorThreadId === undefined
       ? {}
-      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
+      : { coordinatorThreadId: thread.coordinatorThreadId }),
+    ...(source.reviewState === undefined ? {} : { reviewState: source.reviewState }),
+    ...runtimeFacts(runtime),
   };
 }
 
-function codeRow(
-  hostId: string,
-  thread: CodeThread,
-  reviewState?: MobileCodeReviewState,
-  live?: MobileThreadLiveState,
-  lastSequence?: number,
-  planner?: boolean,
-  readState?: MobileHostReadState,
-  lastTurnAt?: string,
-): MobileInboxRow {
-  return {
-    hostId,
-    mode: "code",
-    threadId: thread.id,
-    title: thread.title,
-    status: thread.lifecycle,
-    // A turn is journaled beside the thread, so its last turn is listed apart.
-    freshness: threadActivityTime<string>({
-      updatedAt: thread.updatedAt,
-      quietUpdate: thread.quietUpdate,
-      lastTurnAt,
-    }),
-    providerInstanceId: String(thread.providerInstanceId),
-    projectId: String(thread.projectId),
-    ...restFields(thread),
-    ...(reviewState === undefined ? {} : { reviewState }),
-    ...(live === undefined ? {} : { live }),
-    ...(lastSequence === undefined ? {} : { lastSequence }),
-    ...hostReadFields(readState),
-    ...(thread.coordinator === true || planner === true ? { coordinator: true as const } : {}),
-    ...(thread.coordinatorThreadId === undefined
-      ? {}
-      : { coordinatorThreadId: String(thread.coordinatorThreadId) }),
-  };
+interface MobileInboxRouteRows {
+  readonly runtime?: ReadonlyArray<MobileThreadRuntimeReport>;
+  /** Journal positions by thread id. Missing entries have no reported activity. */
+  readonly activity?: ReadonlyMap<string, number>;
+  readonly readState?: ReadonlyMap<string, MobileHostReadState>;
+  readonly lastTurns?: ReadonlyMap<string, string>;
+  readonly coordinatorThreadIds?: ReadonlySet<string>;
 }
 
 interface MobileInboxBootstrapRows {
   readonly hostId: string;
-  readonly chatThreads: ReadonlyArray<ChatThread>;
-  readonly workThreads: ReadonlyArray<WorkThread>;
-  readonly codeThreads: ReadonlyArray<CodeThread>;
-  readonly workCoordinatorThreadIds?: ReadonlySet<string>;
-  readonly codePlannerThreadIds?: ReadonlySet<string>;
-  readonly workRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  readonly codeRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  readonly chatRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  /** Journal positions by thread id; a thread with none has reported no activity. */
-  readonly chatActivity?: ReadonlyMap<string, number>;
-  readonly codeActivity?: ReadonlyMap<string, number>;
-  readonly workActivity?: ReadonlyMap<string, number>;
-  /** When each Code or Work thread's last turn moved; its record does not follow a turn. */
-  readonly codeLastTurns?: ReadonlyMap<string, string>;
-  readonly workLastTurns?: ReadonlyMap<string, string>;
-  /** What the computer says its person has read, by thread id; empty from one that sends none. */
-  readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
-  readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
-  readonly workReadState?: ReadonlyMap<string, MobileHostReadState>;
+  readonly threads: ReadonlyArray<Thread>;
+  readonly byRoute?: Partial<Record<ThreadRoute, MobileInboxRouteRows>>;
   readonly failure?: MobileInboxFailure;
 }
 
@@ -496,91 +502,48 @@ export function sortMobileInboxRows(
   });
 }
 
-export function normalizeMobileInbox(input: {
-  readonly hostId: string;
-  readonly chatThreads: ReadonlyArray<ChatThread>;
-  readonly workThreads: ReadonlyArray<WorkThread>;
-  readonly codeThreads: ReadonlyArray<CodeThread>;
-  readonly workCoordinatorThreadIds?: ReadonlySet<string>;
-  readonly codePlannerThreadIds?: ReadonlySet<string>;
-  readonly codeReviewStates?: ReadonlyMap<string, MobileCodeReviewState>;
-  readonly workRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  readonly codeRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  readonly chatRuntime?: ReadonlyArray<MobileThreadRuntimeReport>;
-  readonly chatActivity?: ReadonlyMap<string, number>;
-  readonly codeActivity?: ReadonlyMap<string, number>;
-  readonly workActivity?: ReadonlyMap<string, number>;
-  readonly codeLastTurns?: ReadonlyMap<string, string>;
-  readonly workLastTurns?: ReadonlyMap<string, string>;
-  readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
-  readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
-  readonly workReadState?: ReadonlyMap<string, MobileHostReadState>;
-}): ReadonlyArray<MobileInboxRow> {
-  // One map per report list: finding each thread's report with a scan made
-  // 6,000 Code threads cost about 18 million comparisons on every refresh.
-  const reportsBy = (reports: ReadonlyArray<MobileThreadRuntimeReport> | undefined) =>
-    new Map((reports ?? []).map((report) => [String(report.threadId), report] as const));
-  const chatReports = reportsBy(input.chatRuntime);
-  const workReports = reportsBy(input.workRuntime);
-  const codeReports = reportsBy(input.codeRuntime);
-  // An archived thread is put away for good, and at hundreds of new threads a
-  // day the archived ones would otherwise be thousands of dead rows drawn. A
-  // Code thread that is waiting or interrupted is still in play, so only the
-  // ended lifecycles are left out. A thread with a waiting ask is listed again
-  // from its ask, so no ask is ever hidden.
-  const listed = <T extends { readonly lifecycle: string }>(threads: ReadonlyArray<T>) =>
-    threads.filter(
-      (thread) =>
-        thread.lifecycle !== "archived" &&
-        thread.lifecycle !== "deleting" &&
-        thread.lifecycle !== "deleted",
+export function normalizeMobileInbox(
+  input: MobileInboxBootstrapRows & {
+    readonly checkoutReviewStates?: ReadonlyMap<string, MobileCodeReviewState>;
+  },
+): ReadonlyArray<MobileInboxRow> {
+  const rows: MobileInboxRow[] = [];
+  // Older hosts can reuse an id in another route. Keep every index local
+  // to its route, and look up activity once per thread, even on large lists.
+  const byId = (route: ThreadRoute) =>
+    new Map((input.byRoute?.[route]?.runtime ?? []).map((report) => [report.threadId, report]));
+  const reports = {
+    [THREAD_ROUTE.text]: byId(THREAD_ROUTE.text),
+    [THREAD_ROUTE.folder]: byId(THREAD_ROUTE.folder),
+    [THREAD_ROUTE.checkout]: byId(THREAD_ROUTE.checkout),
+  };
+  for (const thread of input.threads) {
+    // A waiting or interrupted checkout can still have a pending approval.
+    if (
+      thread.lifecycle === "archived" ||
+      thread.lifecycle === "deleting" ||
+      thread.lifecycle === "deleted"
+    )
+      continue;
+    const { id } = thread;
+    const mode = threadRoute(thread);
+    const route = input.byRoute?.[mode];
+    const bound = mode === THREAD_ROUTE.text ? undefined : route;
+    const reviewStates = mode === THREAD_ROUTE.checkout ? input.checkoutReviewStates : undefined;
+    rows.push(
+      threadRow(input.hostId, {
+        mode,
+        thread,
+        runtime: reports[mode].get(id),
+        lastSequence: route?.activity?.get(id),
+        readState: route?.readState?.get(id),
+        lastTurnAt: bound?.lastTurns?.get(id),
+        coordinator: bound?.coordinatorThreadIds?.has(id),
+        reviewState: reviewStates?.get(id),
+      }),
     );
-  return sortMobileInboxRows([
-    ...listed(input.chatThreads).map((thread) => {
-      const report = chatReports.get(String(thread.id));
-      return {
-        ...chatRow(
-          input.hostId,
-          thread,
-          mobileThreadLiveState(report),
-          input.chatActivity?.get(String(thread.id)),
-          input.chatReadState?.get(String(thread.id)),
-        ),
-        ...runtimeFacts(report),
-      };
-    }),
-    ...listed(input.workThreads).map((thread) => {
-      const report = workReports.get(String(thread.id));
-      return {
-        ...workRow(
-          input.hostId,
-          thread,
-          mobileThreadLiveState(report),
-          input.workCoordinatorThreadIds?.has(String(thread.id)) === true,
-          input.workActivity?.get(String(thread.id)),
-          input.workReadState?.get(String(thread.id)),
-          input.workLastTurns?.get(String(thread.id)),
-        ),
-        ...runtimeFacts(report),
-      };
-    }),
-    ...listed(input.codeThreads).map((thread) => {
-      const report = codeReports.get(String(thread.id));
-      return {
-        ...codeRow(
-          input.hostId,
-          thread,
-          input.codeReviewStates?.get(String(thread.id)),
-          mobileThreadLiveState(report),
-          input.codeActivity?.get(String(thread.id)),
-          input.codePlannerThreadIds?.has(String(thread.id)) === true,
-          input.codeReadState?.get(String(thread.id)),
-          input.codeLastTurns?.get(String(thread.id)),
-        ),
-        ...runtimeFacts(report),
-      };
-    }),
-  ]);
+  }
+  return sortMobileInboxRows(rows);
 }
 
 export async function fetchMobileCodeBoard(
@@ -593,7 +556,7 @@ export async function fetchMobileCodeBoard(
       body: JSON.stringify({ version: 1 }),
     }),
     decodeHostAnswer(CodeBoardView),
-    "Code Board state could not be loaded from the host.",
+    "Could not load the Board from the host.",
   );
 }
 
@@ -626,65 +589,71 @@ async function fetchMobileInboxBootstrapRows(
       return undefined;
     }
   };
-  const chat = await decodeBootstrap(
+  const text = await decodeBootstrap(
     settled[0],
-    decodeHostAnswer(ChatBootstrap),
-    "Chat bootstrap failed over the remote session.",
+    decodeHostAnswer(FolderlessThreadBootstrap),
+    "Could not load text conversations from the host.",
   );
-  const work = await decodeBootstrap(
+  const folder = await decodeBootstrap(
     settled[1],
-    decodeHostAnswer(WorkThreadBootstrap),
-    "Work bootstrap failed over the remote session.",
+    decodeHostAnswer(FolderThreadBootstrap),
+    "Could not load folder threads from the host.",
   );
   // A host that predates the navigation read answers 404, and its bootstrap
   // carries the same fields.
-  const codeSettled =
+  const checkoutSettled =
     settled[2].status === "fulfilled" && settled[2].value.status === 404
       ? await Promise.allSettled([
           transport.authenticatedFetch({ method: "GET", path: "/api/code/bootstrap" }),
         ]).then(([result]) => result)
       : settled[2];
-  const code = await decodeBootstrap(
-    codeSettled,
-    decodeHostAnswer(CodeNavigation),
-    "Code threads failed over the remote session.",
+  const checkout = await decodeBootstrap(
+    checkoutSettled,
+    decodeHostAnswer(CheckoutThreadNavigation),
+    "Could not load general threads from the host.",
   );
 
-  // The run state and position of each Chat, which its bootstrap leaves out. A
-  // computer that answers without them still lists its Chats, quiet.
-  const chatNavigation = await chatNavigationThreads(settled[3]);
+  // Older hosts can list text conversations without returning navigation
+  // details. The missing rows leave their runtime and read state unknown.
+  const navigation = await folderlessNavigationRows(settled[3]);
 
   return {
     hostId: transport.hostId,
-    chatThreads: chat?.threads ?? [],
-    workThreads: work?.threads ?? [],
-    codeThreads: code?.threads ?? [],
-    workCoordinatorThreadIds: new Set((work?.coordinatorThreadIds ?? []).map(String)),
-    codePlannerThreadIds: new Set((code?.plannerThreadIds ?? []).map(String)),
-    workRuntime: work?.runtime ?? [],
-    codeRuntime: code?.runtime ?? [],
-    chatRuntime: chatNavigation.map((thread) => ({
-      threadId: thread.id,
-      executing: thread.executing,
-      ...runtimeFacts(thread),
-      ...(thread.awaitingInput === undefined ? {} : { awaitingInput: thread.awaitingInput }),
-    })),
-    chatActivity: new Map(chatNavigation.map((thread) => [String(thread.id), thread.lastSequence])),
-    codeActivity: new Map(
-      (code?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
-    ),
-    codeLastTurns: lastTurnTimes<string>(code?.activity ?? []),
-    workLastTurns: lastTurnTimes<string>(work?.runtime ?? []),
-    workActivity: new Map(
-      (work?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
-    ),
-    chatReadState: readStateByThread(chatNavigation.map((thread) => [String(thread.id), thread])),
-    codeReadState: readStateByThread(
-      (code?.activity ?? []).map((entry) => [String(entry.threadId), entry]),
-    ),
-    workReadState: readStateByThread(
-      (work?.activity ?? []).map((entry) => [String(entry.threadId), entry]),
-    ),
+    threads: [...(text?.threads ?? []), ...(folder?.threads ?? []), ...(checkout?.threads ?? [])],
+    byRoute: {
+      [THREAD_ROUTE.text]: {
+        runtime: navigation.map((thread) => ({
+          threadId: thread.id,
+          executing: thread.executing,
+          ...runtimeFacts(thread),
+          ...(thread.awaitingInput === undefined ? {} : { awaitingInput: thread.awaitingInput }),
+        })),
+        activity: new Map(navigation.map((thread) => [String(thread.id), thread.lastSequence])),
+        readState: readStateByThread(navigation.map((thread) => [String(thread.id), thread])),
+      },
+      [THREAD_ROUTE.folder]: {
+        coordinatorThreadIds: new Set((folder?.coordinatorThreadIds ?? []).map(String)),
+        runtime: folder?.runtime ?? [],
+        lastTurns: lastTurnTimes<string>(folder?.runtime ?? []),
+        activity: new Map(
+          (folder?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
+        ),
+        readState: readStateByThread(
+          (folder?.activity ?? []).map((entry) => [String(entry.threadId), entry]),
+        ),
+      },
+      [THREAD_ROUTE.checkout]: {
+        coordinatorThreadIds: new Set((checkout?.plannerThreadIds ?? []).map(String)),
+        runtime: checkout?.runtime ?? [],
+        lastTurns: lastTurnTimes<string>(checkout?.activity ?? []),
+        activity: new Map(
+          (checkout?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
+        ),
+        readState: readStateByThread(
+          (checkout?.activity ?? []).map((entry) => [String(entry.threadId), entry]),
+        ),
+      },
+    },
     ...(failures[0] === undefined ? {} : { failure: failures[0] }),
   };
 }
@@ -709,12 +678,12 @@ function readStateByThread(
   );
 }
 
-async function chatNavigationThreads(
+async function folderlessNavigationRows(
   result: PromiseSettledResult<Response> | undefined,
-): Promise<ChatNavigation["threads"]> {
+): Promise<FolderlessThreadNavigation["threads"]> {
   if (result === undefined || result.status === "rejected" || !result.value.ok) return [];
   try {
-    return decodeHostAnswer(ChatNavigation)(await result.value.json()).threads;
+    return decodeHostAnswer(FolderlessThreadNavigation)(await result.value.json()).threads;
   } catch {
     return [];
   }
@@ -729,7 +698,7 @@ function rowsFromMobileInboxBootstrap(
     ...(board === undefined
       ? {}
       : {
-          codeReviewStates: new Map(
+          checkoutReviewStates: new Map(
             board.cards.map((card) => [String(card.threadId), card.reviewState.state]),
           ),
         }),
@@ -737,7 +706,7 @@ function rowsFromMobileInboxBootstrap(
   if (board === undefined) return rows;
   const cards = new Map(board.cards.map((card) => [String(card.threadId), card] as const));
   return rows.map((row) => {
-    const card = row.mode === "code" ? cards.get(row.threadId) : undefined;
+    const card = row.mode === THREAD_ROUTE.checkout ? cards.get(row.threadId) : undefined;
     if (card === undefined) return row;
     const pullRequests = cardPullRequests(card);
     // A detached head or a checkout the host could not read names no branch.
@@ -763,10 +732,10 @@ function splitRepository(baseRepository: string):
   return { repositoryOwner: owner, repositoryName: name };
 }
 
-/** What names a Code thread's pull requests: a board card or a thread-list row. */
+/** What names a checkout thread's pull requests: a board card or a thread-list row. */
 interface PullRequestSource {
   readonly pullRequestSummaries: ThreadBoardPullRequestSummaries;
-  readonly linkedPullRequest?: CodeThreadLinkedPullRequest | undefined;
+  readonly linkedPullRequest?: ThreadLinkedPullRequest | undefined;
   readonly projectId?: string | undefined;
 }
 
@@ -875,7 +844,7 @@ export function mobileRowsFromThreadList(
 ): ReadonlyArray<MobileInboxRow> {
   return page.rows.map((row: ThreadListRow): MobileInboxRow => {
     const pullRequests =
-      row.mode === "code" &&
+      row.mode === THREAD_ROUTE.checkout &&
       (row.pullRequestSummaries !== undefined || row.linkedPullRequest !== undefined)
         ? cardPullRequests({
             pullRequestSummaries: row.pullRequestSummaries ?? { items: [], hiddenCount: 0 },
@@ -884,35 +853,10 @@ export function mobileRowsFromThreadList(
           })
         : undefined;
     return {
-      hostId,
-      mode: row.mode,
-      threadId: row.threadId,
-      title: row.title,
-      status: row.lifecycle,
-      freshness: threadActivityTime(row),
-      ...restFields(row),
+      ...threadRow(hostId, row),
       ...(row.legacyDone === true ? { legacyDone: true } : {}),
-      ...(row.providerInstanceId === undefined
-        ? {}
-        : { providerInstanceId: row.providerInstanceId }),
-      ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
-      ...(row.mode === "chat" && row.toolsOff === true ? { toolsOff: true as const } : {}),
-      ...(row.pinned === true ? { pinned: true } : {}),
-      ...(row.awaitingInput === true
-        ? { live: "needs-input" as const }
-        : row.executing === true
-          ? { live: "working" as const }
-          : {}),
-      ...(row.lastSequence === undefined ? {} : { lastSequence: row.lastSequence }),
-      ...hostReadFields(row),
-      ...(row.coordinator === true ? { coordinator: true as const } : {}),
-      ...(row.coordinatorThreadId === undefined
-        ? {}
-        : { coordinatorThreadId: row.coordinatorThreadId }),
-      ...(row.reviewState === undefined ? {} : { reviewState: row.reviewState }),
       ...(row.branch === undefined ? {} : { branch: row.branch }),
       ...(pullRequests === undefined ? {} : { pullRequests }),
-      ...runtimeFacts(row),
     };
   });
 }
@@ -972,8 +916,8 @@ const PENDING_REQUEST_LABELS: Readonly<Record<ThreadPendingRequest["kind"], stri
   approval: "Approval",
   question: "Question",
   decision: "Decision",
-  "child-approval": "Subagent approval",
-  "child-question": "Subagent question",
+  "child-approval": "Agent approval",
+  "child-question": "Agent question",
   "lead-approval": "Approval",
   "lead-question": "Question",
 };
@@ -1023,102 +967,243 @@ function unknownAsk(item: unknown): MobileListedAsk | undefined {
   const fields = item as Readonly<Record<string, unknown>>;
   const mode = fields["mode"];
   const threadId = fields["threadId"];
-  if (mode !== "chat" && mode !== "work" && mode !== "code") return undefined;
+  if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+    return undefined;
   if (typeof threadId !== "string" || threadId.trim().length === 0) return undefined;
-  const text = fields["text"];
   const title = fields["threadTitle"];
   const requestedAt = fields["requestedAt"];
   const projectId = fields["projectId"];
+  const requestedAtStr = typeof requestedAt === "string" ? requestedAt : "";
   return {
     mode,
     threadId,
     threadTitle: typeof title === "string" && title.trim().length > 0 ? title : "Thread",
-    requestedAt: typeof requestedAt === "string" ? requestedAt : "",
+    requestedAt: requestedAtStr,
     ...(typeof projectId === "string" ? { projectId } : {}),
     ask: {
+      askKind: "unknown",
       label: UNKNOWN_ASK_LABEL,
-      ...(typeof text === "string" && text.trim().length > 0
-        ? { text: text.trim().slice(0, MAX_WAITING_ASK_TEXT_LENGTH) }
-        : {}),
+      protectedKind: "unsupported",
+      requiresHostHandOff: true,
+      ...(requestedAtStr.length > 0 ? { requestedAt: requestedAtStr } : {}),
     },
   };
 }
 
-function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
+type ParsedMobileWaitingAsk =
+  | { readonly kind: "listed"; readonly entry: MobileListedAsk }
+  | { readonly kind: "excluded" }
+  | { readonly kind: "invalid" };
+
+function fallbackListedAsk(item: unknown): ParsedMobileWaitingAsk {
+  const fallback = unknownAsk(item);
+  return fallback === undefined ? { kind: "invalid" } : { kind: "listed", entry: fallback };
+}
+
+function pendingRequestAsk(item: unknown): ParsedMobileWaitingAsk {
   try {
     const request = decodePendingRequestItem(item);
     // A workflow question has no thread to open, and the phone shows no row
     // for it until it can answer one.
-    if (request.kind === "workflow-question") return undefined;
-    const label =
-      request.mode === "code" && request.kind === "approval" && request.browserOrigin !== undefined
-        ? WAITING_ASK_LABELS["browser-approval"]
-        : PENDING_REQUEST_LABELS[request.kind];
-    return listedAsk(request, {
-      label,
-      text: request.text,
-      ...(request.kind === "decision" ? { decision: true } : {}),
-      ...(request.kind === "decision" && request.urgent === true ? { urgent: true } : {}),
-      ...(request.kind === "question" ||
+    if (request.kind === "workflow-question") return { kind: "excluded" };
+    const isBrowserApproval =
+      request.mode === THREAD_ROUTE.checkout &&
+      request.kind === "approval" &&
+      request.browserOrigin !== undefined;
+    const isSecretQuestion = request.kind === "question" && request.secret === true;
+    const isOriginatingWorkerOnly =
+      request.kind === "child-approval" ||
       request.kind === "child-question" ||
-      request.kind === "lead-question"
-        ? { question: true }
-        : {}),
-    });
+      request.kind === "lead-approval" ||
+      request.kind === "lead-question";
+    const protectedKind: MobileWaitingAskProtectedKind | undefined = isSecretQuestion
+      ? "secret"
+      : isBrowserApproval
+        ? "browser-approval"
+        : isOriginatingWorkerOnly
+          ? "originating-worker-only"
+          : undefined;
+    const label = isBrowserApproval
+      ? WAITING_ASK_LABELS["browser-approval"]
+      : PENDING_REQUEST_LABELS[request.kind];
+    const requestId =
+      request.kind === "approval"
+        ? String(
+            request.mode === THREAD_ROUTE.checkout
+              ? request.answer.approvalId
+              : request.answer.requestId,
+          )
+        : request.kind === "question"
+          ? String(request.answer.requestId)
+          : undefined;
+    const reviewId =
+      request.kind === "decision"
+        ? String(
+            request.mode === THREAD_ROUTE.checkout
+              ? request.answer.operationId
+              : request.answer.turnId,
+          )
+        : (requestId ?? request.deferralKey ?? request.requestedAt);
+    return {
+      kind: "listed",
+      entry: listedAsk(request, {
+        ...(requestId === undefined ? {} : { requestId }),
+        reviewId: JSON.stringify([request.kind, reviewId]),
+        askKind: request.kind,
+        label,
+        ...(isSecretQuestion ? {} : { text: request.text }),
+        ...(request.kind === "decision" ? { decision: true } : {}),
+        ...(request.kind === "decision" && request.urgent === true ? { urgent: true } : {}),
+        ...(request.kind === "question" ||
+        request.kind === "child-question" ||
+        request.kind === "lead-question"
+          ? { question: true }
+          : {}),
+        ...(isSecretQuestion ? { secret: true as const } : {}),
+        ...(protectedKind === undefined
+          ? {}
+          : { protectedKind, requiresHostHandOff: true as const }),
+        ...(request.kind === "decision" ? { requiresHostHandOff: true as const } : {}),
+        requestedAt: request.requestedAt,
+      }),
+    };
   } catch {
-    return unknownAsk(item);
+    return fallbackListedAsk(item);
   }
 }
 
-function waitingAskItem(item: unknown): MobileListedAsk | undefined {
+function waitingAskItem(item: unknown): ParsedMobileWaitingAsk {
   try {
     const ask = decodeWaitingAskItem(item);
-    return listedAsk(ask, {
-      label: WAITING_ASK_LABELS[ask.kind],
-      text: ask.text,
-      ...(ask.kind === "memory-proposal" || ask.kind === "routine-proposal"
-        ? { decision: true }
-        : {}),
-    });
+    const protectedKind: MobileWaitingAskProtectedKind | undefined =
+      ask.kind === "browser-sign-in"
+        ? "browser-sign-in"
+        : ask.kind === "browser-approval"
+          ? "browser-approval"
+          : undefined;
+    return {
+      kind: "listed",
+      entry: listedAsk(ask, {
+        reviewId: JSON.stringify([ask.kind, ask.askId]),
+        askKind: ask.kind,
+        ...(ask.kind === "browser-sign-in" ? {} : { requestId: String(ask.askId) }),
+        label: WAITING_ASK_LABELS[ask.kind],
+        ...(ask.kind === "browser-sign-in" ? {} : { text: ask.text }),
+        ...(ask.kind === "memory-proposal" || ask.kind === "routine-proposal"
+          ? { decision: true }
+          : {}),
+        ...(protectedKind === undefined ? {} : { protectedKind }),
+        requiresHostHandOff: true,
+        requestedAt: ask.requestedAt,
+      }),
+    };
   } catch {
-    return unknownAsk(item);
+    return fallbackListedAsk(item);
   }
 }
+
+type MobileWaitingAsksReadResult =
+  | {
+      readonly ok: true;
+      readonly complete: boolean;
+      readonly byThread: ReadonlyMap<string, ReadonlyArray<MobileListedAsk>>;
+    }
+  | { readonly ok: false };
 
 /**
  * Every approval, question, decision and other waiting ask the host lists for
- * this device, the oldest per thread. Each item is read on its own, so one
- * kind a newer host adds lists that thread under a generic label instead of
- * hiding every other ask the list holds.
+ * this device, ordered oldest-first per thread. Each item is read on its own,
+ * so one kind a newer host adds lists that thread under a generic label
+ * instead of hiding every other ask the list holds.
  */
-async function readMobileWaitingAsks(
+async function readMobileWaitingAsksResult(
   transport: MobileRemoteTransport,
-): Promise<ReadonlyMap<string, MobileListedAsk>> {
-  const asks = new Map<string, MobileListedAsk>();
+): Promise<MobileWaitingAsksReadResult> {
+  const byThread = new Map<string, MobileListedAsk[]>();
   try {
     const response = await transport.authenticatedFetch({
       method: "GET",
       path: "/api/pending-requests",
       headers: { accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE },
     });
-    if (!response.ok) return asks;
+    if (!response.ok) return { ok: false };
     const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null) return asks;
-    const { requests, asks: otherAsks } = body as Readonly<Record<string, unknown>>;
+    if (typeof body !== "object" || body === null) return { ok: false };
+    const { requests, asks: otherAsks, truncated } = body as Readonly<Record<string, unknown>>;
+    if (!Array.isArray(requests)) return { ok: false };
+    if (otherAsks !== undefined && !Array.isArray(otherAsks)) return { ok: false };
+    if (truncated !== undefined && typeof truncated !== "boolean") return { ok: false };
+    let complete = truncated !== true;
     const listed = [
-      ...(Array.isArray(requests) ? requests.map(pendingRequestAsk) : []),
+      ...requests.map(pendingRequestAsk),
       ...(Array.isArray(otherAsks) ? otherAsks.map(waitingAskItem) : []),
     ];
-    for (const entry of listed) {
-      if (entry === undefined) continue;
+    for (const parsed of listed) {
+      if (parsed.kind === "excluded") continue;
+      if (parsed.kind === "invalid") {
+        complete = false;
+        continue;
+      }
+      const { entry } = parsed;
       const key = `${entry.mode}:${entry.threadId}`;
-      const held = asks.get(key);
-      if (held === undefined || entry.requestedAt < held.requestedAt) asks.set(key, entry);
+      const existing = byThread.get(key);
+      if (existing === undefined) {
+        byThread.set(key, [entry]);
+      } else {
+        const dup = existing.some(
+          (held) =>
+            (entry.ask.reviewId !== undefined && held.ask.reviewId === entry.ask.reviewId) ||
+            (entry.ask.requestId !== undefined &&
+              held.ask.requestId === entry.ask.requestId &&
+              held.ask.askKind === entry.ask.askKind),
+        );
+        if (!dup) existing.push(entry);
+      }
     }
+    for (const entries of byThread.values()) {
+      entries.sort((left, right) => {
+        const diff = left.requestedAt.localeCompare(right.requestedAt);
+        if (diff !== 0) return diff;
+        return (left.ask.reviewId ?? left.ask.requestId ?? "").localeCompare(
+          right.ask.reviewId ?? right.ask.requestId ?? "",
+        );
+      });
+    }
+    return { ok: true, complete, byThread };
   } catch {
     // An older or restricted host may not offer this read at all.
+    return { ok: false };
   }
-  return asks;
+}
+
+async function readMobileWaitingAsks(
+  transport: MobileRemoteTransport,
+): Promise<ReadonlyMap<string, ReadonlyArray<MobileListedAsk>>> {
+  const result = await readMobileWaitingAsksResult(transport);
+  return result.ok ? result.byThread : new Map();
+}
+
+/**
+ * Reads all individual pending asks from `/api/pending-requests`, keyed by
+ * `${mode}:${threadId}` and ordered oldest-first per thread. Throws when the
+ * host read fails, is malformed, or is truncated so callers distinguish an
+ * incomplete read from a confirmed empty list.
+ */
+export async function readMobilePendingAsks(
+  transport: MobileRemoteTransport,
+): Promise<ReadonlyMap<string, ReadonlyArray<MobileWaitingAsk>>> {
+  const read = await readMobileWaitingAsksResult(transport);
+  if (!read.ok || !read.complete) {
+    throw new Error("Could not read a complete list of pending requests.");
+  }
+  const result = new Map<string, ReadonlyArray<MobileWaitingAsk>>();
+  for (const [key, entries] of read.byThread) {
+    result.set(
+      key,
+      entries.map((entry) => entry.ask),
+    );
+  }
+  return result;
 }
 
 /**
@@ -1126,17 +1211,22 @@ async function readMobileWaitingAsks(
  * bootstrap failed, or it changed between the reads) is still listed, from
  * the ask's own thread title, so the ask is never hidden.
  */
-function askOnlyRow(hostId: string, entry: MobileListedAsk): MobileInboxRow {
+function askOnlyRow(
+  hostId: string,
+  first: MobileListedAsk,
+  entries: ReadonlyArray<MobileListedAsk>,
+): MobileInboxRow {
   return {
     hostId,
-    mode: entry.mode,
-    threadId: entry.threadId,
-    title: entry.threadTitle,
+    mode: first.mode,
+    threadId: first.threadId,
+    title: first.threadTitle,
     status: "active",
-    freshness: entry.requestedAt,
-    ...(entry.projectId === undefined ? {} : { projectId: entry.projectId }),
+    freshness: first.requestedAt,
+    ...(first.projectId === undefined ? {} : { projectId: first.projectId }),
     live: "needs-input",
-    waitingAsk: entry.ask,
+    waitingAsk: first.ask,
+    waitingAsks: entries.map((entry) => entry.ask),
   };
 }
 
@@ -1181,17 +1271,29 @@ const threadListAbsent = new WeakSet<MobileRemoteTransport>();
 function withWaitingAsks(
   hostId: string,
   listed: ReadonlyArray<MobileInboxRow>,
-  waitingAsks: ReadonlyMap<string, MobileListedAsk>,
+  waitingAsks: ReadonlyMap<string, ReadonlyArray<MobileListedAsk>>,
 ): ReadonlyArray<MobileInboxRow> {
   const unlisted = new Map(waitingAsks);
   const rows = listed.map((row) => {
     const key = `${row.mode}:${row.threadId}`;
-    const entry = waitingAsks.get(key);
-    if (entry === undefined) return row;
+    const entries = waitingAsks.get(key);
+    const first = entries?.[0];
+    if (entries === undefined || first === undefined) return row;
     unlisted.delete(key);
-    return { ...row, live: "needs-input" as const, waitingAsk: entry.ask };
+    return {
+      ...row,
+      live: "needs-input" as const,
+      waitingAsk: first.ask,
+      waitingAsks: entries.map((entry) => entry.ask),
+    };
   });
-  return [...rows, ...[...unlisted.values()].map((entry) => askOnlyRow(hostId, entry))];
+  return [
+    ...rows,
+    ...[...unlisted.values()].flatMap((entries) => {
+      const first = entries[0];
+      return first === undefined ? [] : [askOnlyRow(hostId, first, entries)];
+    }),
+  ];
 }
 
 /** What one read of a computer returns: its rows, and which modes they replace. */
@@ -1237,7 +1339,11 @@ export async function readMobileHostInbox(
         const asks =
           modes === undefined
             ? waitingAsks
-            : new Map([...waitingAsks].filter(([, entry]) => modes.has(entry.mode)));
+            : new Map(
+                [...waitingAsks].filter(([, entries]) =>
+                  entries[0] !== undefined ? modes.has(entries[0].mode) : false,
+                ),
+              );
         return {
           hostId: transport.hostId,
           rows: withWaitingAsks(
@@ -1367,62 +1473,66 @@ export async function listAllHostsMobileInbox(
   return { rows: sortMobileInboxRows(rows), failures };
 }
 
-export async function loadMobileChatThread(
+export async function loadMobileFolderlessThread(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<ChatThreadView> {
+): Promise<FolderlessThreadView> {
   const response = await transport.authenticatedFetch({
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     path: `/api/chat/threads/${encodeURIComponent(threadId)}`,
   });
-  return decodeJson(response, decodeHostAnswer(ChatThreadView), "Chat thread load failed.");
+  return decodeJson(response, decodeHostAnswer(FolderlessThreadView), "Could not load the thread.");
 }
 
-/** How many Chat turns the phone asks for per window; the host answers at most 50. */
-export const MOBILE_CHAT_WINDOW_TURNS = 30;
+/** How many folderless turns the phone asks for per window; the host answers at most 50. */
+export const MOBILE_FOLDERLESS_WINDOW_TURNS = 30;
 
-/** What the phone holds of a Chat thread: a run of turns and whether earlier ones exist. */
-export interface MobileChatTail {
-  readonly view: ChatThreadView;
+/** What the phone holds of a text thread: a run of turns and whether earlier ones exist. */
+export interface MobileFolderlessTail {
+  readonly view: FolderlessThreadView;
   readonly hasEarlier: boolean;
   /** False when the host has no window read and answered the whole thread. */
   readonly windowed: boolean;
 }
 
-async function readChatWindow(
+async function readFolderlessThreadWindow(
   transport: MobileRemoteTransport,
   threadId: string,
   before: string | undefined,
-): Promise<ChatThreadWindow | undefined> {
+): Promise<FolderlessThreadWindow | undefined> {
   const response = await transport.authenticatedFetch({
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     path: `/api/chat/threads/${encodeURIComponent(threadId)}/window`,
-    query: `?limit=${MOBILE_CHAT_WINDOW_TURNS}${before === undefined ? "" : `&before=${encodeURIComponent(before)}`}`,
+    query: `?limit=${MOBILE_FOLDERLESS_WINDOW_TURNS}${before === undefined ? "" : `&before=${encodeURIComponent(before)}`}`,
   });
   // An older host has no window route and answers its plain 404 page.
   if (response.status === 404) return undefined;
-  return decodeJson(response, decodeHostAnswer(ChatThreadWindow), "Chat thread load failed.");
+  return decodeJson(
+    response,
+    decodeHostAnswer(FolderlessThreadWindow),
+    "Could not load the thread.",
+  );
 }
 
 /**
- * Read a Chat thread's newest window, so a long thread opens on its latest
+ * Read a text thread's newest window, so a long thread opens on its latest
  * turns instead of downloading all of them. Given what the phone holds it
  * joins the window onto the earlier pages it loaded, so a re-read does not
  * drop them. `held` is asked once the window arrives, not when it is
  * requested: a page loaded while the read was in flight would otherwise be
  * dropped by a join against what the phone held before it.
  */
-export async function loadMobileChatTail(
+export async function loadMobileFolderlessTail(
   transport: MobileRemoteTransport,
   threadId: string,
-  held?: () => Pick<MobileChatTail, "view" | "hasEarlier"> | undefined,
-): Promise<MobileChatTail> {
-  const window = await readChatWindow(transport, threadId, undefined);
+  held?: () => Pick<MobileFolderlessTail, "view" | "hasEarlier"> | undefined,
+): Promise<MobileFolderlessTail> {
+  const window = await readFolderlessThreadWindow(transport, threadId, undefined);
   if (window === undefined) {
     return {
-      view: await loadMobileChatThread(transport, threadId),
+      view: await loadMobileFolderlessThread(transport, threadId),
       hasEarlier: false,
       windowed: false,
     };
@@ -1430,16 +1540,16 @@ export async function loadMobileChatTail(
   const current = held?.();
   if (current === undefined)
     return { view: window.view, hasEarlier: window.hasEarlier, windowed: true };
-  return { ...refreshChatTail(current.view, current.hasEarlier, window), windowed: true };
+  return { ...refreshFolderlessTail(current.view, current.hasEarlier, window), windowed: true };
 }
 
 /** Read the page of turns before the oldest one held and join it above them. */
-export async function loadMobileEarlierChatTurns(
+export async function loadMobileEarlierFolderlessTurns(
   transport: MobileRemoteTransport,
   threadId: string,
   oldestTurnId: string,
-): Promise<{ readonly page: ChatThreadView; readonly hasEarlier: boolean }> {
-  const window = await readChatWindow(transport, threadId, oldestTurnId);
+): Promise<{ readonly page: FolderlessThreadView; readonly hasEarlier: boolean }> {
+  const window = await readFolderlessThreadWindow(transport, threadId, oldestTurnId);
   if (window === undefined) {
     throw new MobileInboxFailure("unavailable", "This host cannot load earlier messages.");
   }
@@ -1448,29 +1558,29 @@ export async function loadMobileEarlierChatTurns(
 
 function titleFromPrompt(prompt: string): string {
   const line = prompt.replace(/\s+/g, " ").trim();
-  if (line.length === 0) return "New chat";
+  if (line.length === 0) return NEW_THREAD_TITLE;
   if (line.length <= 72) return line;
   return `${line.slice(0, 71).trimEnd()}…`;
 }
 
 /**
- * Create a Chat thread on the host. Same authoritative journal/SQLite path as
+ * Create a text thread on the host. Same authoritative journal/SQLite path as
  * desktop — the phone never keeps a separate thread store.
  */
-export async function createMobileChatThread(input: {
+export async function createMobileFolderlessThread(input: {
   readonly transport: MobileRemoteTransport;
   readonly title: string;
   readonly threadId?: string;
-}): Promise<ChatThread> {
+}): Promise<ThreadWithoutFolder> {
   const title = input.title.trim();
   if (title.length === 0) {
-    throw new MobileInboxFailure("unavailable", "Chat title is required.");
+    throw new MobileInboxFailure("unavailable", "Enter a thread title.");
   }
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/chat/commands",
-    body: JSON.stringify({
-      kind: "create-chat-thread",
+    path: THREAD_COMMAND_PATH.text,
+    body: serializeThreadCommand({
+      kind: THREAD_COMMAND.text.create,
       threadId: input.threadId ?? globalThis.crypto.randomUUID(),
       title,
     }),
@@ -1478,41 +1588,44 @@ export async function createMobileChatThread(input: {
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not create a Chat thread on the host.",
+      "Could not create a thread on the host.",
     );
   }
-  let result: ChatCommandResult;
+  let result: FolderlessThreadCommandResult;
   try {
-    result = decodeHostAnswer(ChatCommandResult)(await response.json());
+    result = decodeHostAnswer(FolderlessThreadCommandResult)(await response.json());
   } catch {
     throw new MobileInboxFailure(
       "unavailable",
-      "Chat create returned an invalid response from the host.",
+      "The host returned an invalid response when creating the thread.",
     );
   }
   if (result.kind !== "thread-created") {
-    throw new MobileInboxFailure("unavailable", "Host did not confirm Chat thread creation.");
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The host did not confirm that the thread was created.",
+    );
   }
   return result.thread;
 }
 
 /**
- * Apply a host-advertised provider/model to an existing Chat thread before the
+ * Apply a host-advertised provider/model to an existing text thread before the
  * next turn. Returns the updated thread (version bumped).
  */
-export async function changeMobileChatProvider(input: {
+export async function changeMobileFolderlessProvider(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
   readonly providerInstanceId: string;
   readonly modelId: string;
   readonly modelOptionValues?: ProviderModelOptionValues;
-}): Promise<ChatThread> {
+}): Promise<ThreadWithoutFolder> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/chat/commands",
-    body: JSON.stringify({
-      kind: "change-chat-provider",
+    path: THREAD_COMMAND_PATH.text,
+    body: serializeThreadCommand({
+      kind: THREAD_COMMAND.text.changeProvider,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       providerInstanceId: input.providerInstanceId,
@@ -1527,31 +1640,31 @@ export async function changeMobileChatProvider(input: {
       response.status === 403 ? "rejected" : "unavailable",
       response.status === 409
         ? "Thread changed on the host. Refresh and try again."
-        : "Could not change the Chat model on the host.",
+        : "Could not change the model on the host.",
     );
   }
-  let result: ChatCommandResult;
+  let result: FolderlessThreadCommandResult;
   try {
-    result = decodeHostAnswer(ChatCommandResult)(await response.json());
+    result = decodeHostAnswer(FolderlessThreadCommandResult)(await response.json());
   } catch {
     throw new MobileInboxFailure(
       "unavailable",
-      "Chat provider change returned an invalid response from the host.",
+      "The host returned an invalid response when changing providers.",
     );
   }
   if (result.kind !== "thread-updated") {
-    throw new MobileInboxFailure("unavailable", "Host did not confirm the Chat model change.");
+    throw new MobileInboxFailure("unavailable", "The host did not confirm the model change.");
   }
   return result.thread;
 }
 
 /**
- * Create a Chat thread on the placement host and send the first user turn —
+ * Create a text thread on the placement host and send the first user turn —
  * same host-owned data the desktop Inbox sees. Optional provider/model is
- * applied via `change-chat-provider` after create (create itself uses host
+ * applied via `thread.text.changeProvider` after create (create itself uses host
  * Chat settings defaults).
  */
-export async function createMobileChatWithFirstTurn(input: {
+export async function createMobileTextThreadWithFirstTurn(input: {
   /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
@@ -1575,11 +1688,11 @@ export async function createMobileChatWithFirstTurn(input: {
   if (trimmed.length === 0) {
     throw new MobileInboxFailure("unavailable", "Prompt text is required.");
   }
-  let thread = await createMobileChatThread({
+  let thread = await createMobileFolderlessThread({
     transport: input.transport,
     title: titleFromPrompt(trimmed),
   });
-  input.onCreated?.(chatRow(input.transport.hostId, thread));
+  input.onCreated?.(threadRow(input.transport.hostId, { mode: THREAD_ROUTE.text, thread }));
   if (
     input.providerInstanceId !== undefined &&
     input.modelId !== undefined &&
@@ -1587,7 +1700,7 @@ export async function createMobileChatWithFirstTurn(input: {
       thread.modelId !== input.modelId ||
       input.modelOptionValues !== undefined)
   ) {
-    thread = await changeMobileChatProvider({
+    thread = await changeMobileFolderlessProvider({
       transport: input.transport,
       threadId: thread.id,
       expectedVersion: thread.version,
@@ -1605,8 +1718,8 @@ export async function createMobileChatWithFirstTurn(input: {
   const expectedVersion =
     attachmentIds.length === 0
       ? thread.version
-      : (await loadMobileChatThread(input.transport, thread.id)).thread.version;
-  await sendMobileChatTurn({
+      : (await loadMobileFolderlessThread(input.transport, thread.id)).thread.version;
+  await sendMobileFolderlessTurn({
     transport: input.transport,
     threadId: thread.id,
     expectedVersion,
@@ -1614,11 +1727,11 @@ export async function createMobileChatWithFirstTurn(input: {
     ...(input.typedByPerson === true ? { typedByPerson: true as const } : {}),
     ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
   });
-  const view = await loadMobileChatThread(input.transport, thread.id);
-  return chatRow(input.transport.hostId, view.thread);
+  const view = await loadMobileFolderlessThread(input.transport, thread.id);
+  return threadRow(input.transport.hostId, { mode: THREAD_ROUTE.text, thread: view.thread });
 }
 
-export async function sendMobileChatTurn(input: {
+export async function sendMobileFolderlessTurn(input: {
   /** The person typed the prompt into the composer; a claim, believed only on their own routes. */
   readonly typedByPerson?: true;
   readonly transport: MobileRemoteTransport;
@@ -1641,7 +1754,7 @@ export async function sendMobileChatTurn(input: {
   }
   let expectedVersion = input.expectedVersion;
   if (input.providerInstanceId !== undefined && input.modelId !== undefined) {
-    const updated = await changeMobileChatProvider({
+    const updated = await changeMobileFolderlessProvider({
       transport: input.transport,
       threadId: input.threadId,
       expectedVersion,
@@ -1655,7 +1768,7 @@ export async function sendMobileChatTurn(input: {
   }
   const response = await postWithTypedClaim(
     {
-      kind: "send-chat-turn",
+      kind: THREAD_COMMAND.text.sendTurn,
       threadId: input.threadId,
       expectedVersion,
       prompt: trimmed,
@@ -1671,8 +1784,8 @@ export async function sendMobileChatTurn(input: {
     (body) =>
       input.transport.authenticatedFetch({
         method: "POST",
-        path: "/api/chat/commands",
-        body: JSON.stringify(body),
+        path: THREAD_COMMAND_PATH.text,
+        body: serializeThreadCommand(body),
         headers: ANSWER_AT_ACCEPTANCE,
       }),
   );
@@ -1692,7 +1805,7 @@ export async function sendMobileChatTurn(input: {
       response.status === 403 ? "rejected" : "unavailable",
       response.status === 409
         ? "Thread changed on the host. Refresh and try again."
-        : "Chat follow-up was rejected by the host.",
+        : "The host rejected the follow-up.",
     );
   }
 }
@@ -1704,7 +1817,7 @@ export async function sendMobileChatTurn(input: {
  */
 const ANSWER_AT_ACCEPTANCE = { prefer: "respond-async" };
 
-async function postChatThreadCommand(input: {
+async function postFolderlessThreadCommand(input: {
   readonly transport: MobileRemoteTransport;
   readonly body: Record<string, unknown>;
   readonly headers?: Record<string, string>;
@@ -1712,8 +1825,8 @@ async function postChatThreadCommand(input: {
 }): Promise<void> {
   const response = await input.transport.authenticatedFetch({
     method: "POST",
-    path: "/api/chat/commands",
-    body: JSON.stringify(input.body),
+    path: THREAD_COMMAND_PATH.text,
+    body: serializeThreadCommand(input.body),
     ...(input.headers === undefined ? {} : { headers: input.headers }),
   });
   if (!response.ok) {
@@ -1726,60 +1839,60 @@ async function postChatThreadCommand(input: {
   }
 }
 
-/** Interrupt an in-flight Chat attempt on the host (Stop). */
-export async function interruptMobileChatTurn(input: {
+/** Interrupt an in-flight folderless attempt on the host (Stop). */
+export async function interruptMobileFolderlessTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
   readonly turnId: string;
   readonly attemptId: string;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "interrupt-chat-turn",
+      kind: THREAD_COMMAND.text.interruptTurn,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       turnId: input.turnId,
       attemptId: input.attemptId,
     },
-    rejectedMessage: "Could not stop the Chat turn on the host.",
+    rejectedMessage: "Could not stop the turn on the host.",
   });
 }
 
-/** Retry a failed or interrupted Chat attempt on the host. */
-export async function retryMobileChatTurn(input: {
+/** Retry a failed or interrupted folderless attempt on the host. */
+export async function retryMobileFolderlessTurn(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
   readonly turnId: string;
   readonly attemptId: string;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "retry-chat-turn",
+      kind: THREAD_COMMAND.text.retryTurn,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       turnId: input.turnId,
       attemptId: input.attemptId,
     },
     headers: ANSWER_AT_ACCEPTANCE,
-    rejectedMessage: "Could not retry the Chat turn on the host.",
+    rejectedMessage: "Could not retry the turn on the host.",
   });
 }
 
 /**
  * Subscribe to host Chat event NDJSON, the frames that arrived together at
- * once. Callers grow their view from each frame with `applyChatAttemptFrame`
+ * once. Callers grow their view from each frame with `applyFolderlessAttemptFrame`
  * and read the window again when it cannot.
  */
-export async function* subscribeMobileChatEvents(input: {
+export async function* subscribeMobileFolderlessThreadEvents(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly afterSequence: number;
   readonly signal: AbortSignal;
-}): AsyncGenerator<ReadonlyArray<ChatEventFrame>> {
+}): AsyncGenerator<ReadonlyArray<FolderlessThreadEventFrame>> {
   const response = await input.transport.authenticatedFetch({
     method: "GET",
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
@@ -1793,34 +1906,34 @@ export async function* subscribeMobileChatEvents(input: {
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not subscribe to Chat events on the host.",
+      "Could not subscribe to thread updates on the host.",
     );
   }
   try {
-    yield* iterateChatEventNdjsonBatches(
+    yield* iterateFolderlessThreadEventNdjsonBatches(
       response,
-      input.threadId as ChatThreadId,
+      input.threadId as ThreadId,
       input.afterSequence,
       input.signal,
     );
   } catch (error) {
-    if (error instanceof ChatNdjsonFailure) {
+    if (error instanceof FolderlessThreadNdjsonFailure) {
       throw new MobileInboxFailure("unavailable", error.message);
     }
     throw error;
   }
 }
 
-export async function completeMobileChatWorkItem(input: {
+export async function completeMobileThreadWorkItem(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
   readonly itemId: string;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "complete-chat-work-item",
+      kind: THREAD_COMMAND.text.completeWorkItem,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       itemId: input.itemId,
@@ -1829,16 +1942,16 @@ export async function completeMobileChatWorkItem(input: {
   });
 }
 
-export async function cancelMobileChatWorkItem(input: {
+export async function cancelMobileThreadWorkItem(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
   readonly itemId: string;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "cancel-chat-work-item",
+      kind: THREAD_COMMAND.text.cancelWorkItem,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       itemId: input.itemId,
@@ -1847,16 +1960,16 @@ export async function cancelMobileChatWorkItem(input: {
   });
 }
 
-export async function completeMobileChatFollowUp(input: {
+export async function completeMobileFolderlessFollowUp(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly expectedVersion: number;
   readonly acknowledgedThroughSequence: number;
 }): Promise<void> {
-  await postChatThreadCommand({
+  await postFolderlessThreadCommand({
     transport: input.transport,
     body: {
-      kind: "complete-chat-follow-up",
+      kind: THREAD_COMMAND.text.completeFollowUp,
       threadId: input.threadId,
       expectedVersion: input.expectedVersion,
       acknowledgedThroughSequence: input.acknowledgedThroughSequence,

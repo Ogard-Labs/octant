@@ -2,7 +2,13 @@ import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { t } from "../language/translate";
 
 /** A setting a page holds, with the other words a person may type for it. */
-export type HeldSetting = readonly [name: string, words?: string];
+export type HeldSetting = readonly [name: string, words?: string, target?: SearchTarget];
+
+export type SearchTarget =
+  | { readonly kind: "general"; readonly only?: "language" | "screen" | "vibration" }
+  | { readonly kind: "appearance"; readonly only?: "text" }
+  | { readonly kind: "navigation"; readonly showWide?: true }
+  | { readonly kind: "notifications"; readonly summary?: true };
 
 /**
  * What each page of Settings holds. A search looks through these and says
@@ -12,14 +18,27 @@ export const SETTINGS_TOPICS = {
   general: {
     label: t("General"),
     holds: [
-      [t("Language"), t("translate locale norsk deutsch español français svenska dansk polski")],
-      [t("Keep the screen on"), t("awake sleep dim display battery")],
-      [t("Vibration"), t("haptics tap feedback buzz")],
+      [
+        t("Language"),
+        t("translate locale norsk deutsch español français svenska dansk polski"),
+        { kind: "general", only: "language" },
+      ],
+      [
+        t("Keep the screen on"),
+        t("awake sleep dim display battery"),
+        { kind: "general", only: "screen" },
+      ],
+      [t("Vibration"), t("haptics tap feedback buzz"), { kind: "general", only: "vibration" }],
     ],
   },
   notifications: {
     label: t("Notifications"),
     holds: [
+      [
+        t("Why am I quiet?"),
+        t("silence silent muted mute quiet hours focus profiles permission"),
+        { kind: "notifications", summary: true },
+      ],
       [t("Alerts from each computer"), t("push banner sound badge turn on off")],
       [t("Live status"), t("lock screen dynamic island activity widget thread names")],
     ],
@@ -34,7 +53,11 @@ export const SETTINGS_TOPICS = {
       [t("Effect"), t("pixelate dither halftone scanlines ascii characters")],
       [t("Light or dark"), t("mode system night")],
       [t("Surfaces"), t("glass flat solid contrast transparency")],
-      [t("Text size"), t("font larger smaller bigger zoom interface code terminal")],
+      [
+        t("Text size"),
+        t("font larger smaller bigger zoom interface code terminal"),
+        { kind: "appearance", only: "text" },
+      ],
     ],
   },
   threads: {
@@ -48,7 +71,7 @@ export const SETTINGS_TOPICS = {
       ],
       [t("Reply detail"), t("thinking tool calls steps answers only failures low medium high")],
       [t("While a turn runs"), t("steer queue send message during turn running next hold")],
-      [t("Activity shows"), t("briefing hide sections finished recent")],
+      [t("Overview shows"), t("activity briefing hide sections finished recent")],
     ],
   },
   voice: {
@@ -62,9 +85,16 @@ export const SETTINGS_TOPICS = {
   navigation: {
     label: t("Navigation"),
     holds: [
-      [t("Phone tabs"), t("bar places activity to-dos inbox pull requests threads hide order")],
-      [t("Right rail"), t("places wide ipad order")],
-      [t("Sidebar"), "width"],
+      [
+        t("Phone tabs"),
+        t("bar places overview activity to-dos inbox pull requests threads hide order"),
+      ],
+      [
+        t("Right rail"),
+        t("places wide ipad rail tablet foldable order"),
+        { kind: "navigation", showWide: true },
+      ],
+      [t("Sidebar"), "width", { kind: "navigation", showWide: true }],
     ],
   },
   keyboard: {
@@ -92,7 +122,11 @@ export const SETTINGS_TOPICS = {
   },
   connect: {
     label: MOBILE_COPY.settingsConnect,
-    holds: [[t("Sign in"), t("away relay remote devices email code account")]],
+    holds: [
+      [t("Sign in"), t("away relay remote devices email code account")],
+      [t("Terms"), t("accept privacy notice policy")],
+      [t("Delete my account…"), t("remove close personal data gdpr")],
+    ],
   },
   about: {
     label: t("About"),
@@ -107,6 +141,13 @@ export const SETTINGS_TOPICS = {
 >;
 
 export type SettingsTopicId = keyof typeof SETTINGS_TOPICS;
+
+export function searchTarget(
+  holds: ReadonlyArray<HeldSetting>,
+  matches: ReadonlyArray<string>,
+): SearchTarget | undefined {
+  return matches.length === 1 ? holds.find(([name]) => name === matches[0])?.[2] : undefined;
+}
 
 export function searchWords(text: string): ReadonlyArray<string> {
   return text

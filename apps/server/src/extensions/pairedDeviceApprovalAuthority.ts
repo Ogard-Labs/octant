@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 /**
  * Whether a device registration still pairs its device right now. The
  * projection's `state` moves to `expired` only when the expiry reconciliation
@@ -14,11 +16,11 @@ export function isDeviceRegistrationCurrent(
 }
 
 /**
- * Whether a Chat thread still stands where a prompt recorded it: active, and
- * in the same Chat Project, or in none when the prompt recorded none. A thread
+ * Whether a text thread still stands where a prompt recorded it: active, and
+ * in the same memory Project, or in none when the prompt recorded none. A thread
  * archived or moved since the call was made no longer carries its authority.
  */
-export function chatThreadStandsInProject(
+export function folderlessThreadStandsInProject(
   thread:
     | {
         readonly lifecycle: string;
@@ -37,17 +39,17 @@ export function chatThreadStandsInProject(
 /**
  * Whether a local window may drive the thread of a prompt it did not raise (a
  * host-run turn's, or a paired device's), routed by the Project the prompt
- * recorded, never by trying each mode: Work and Code thread ids are separate
+ * recorded, never by trying each mode: folder and checkout thread ids are separate
  * namespaces, so a raw id alone could match an unrelated thread. No window
- * binding holds a Chat thread, so every local window reaches one while it
- * still stands where the prompt recorded it; before this, a Chat thread's
+ * binding holds a text thread, so every local window reaches one while it
+ * still stands where the prompt recorded it; before this, a text thread's
  * host-run prompt reached no window at all and could only be refused. A Work
- * or Code thread is reached only through the window's own Project binding.
+ * or checkout thread is reached only through the window's own Project binding.
  */
 export function windowReachesPromptThread(
   prompt: { readonly threadId: string; readonly projectId: string | undefined },
   facts: {
-    readonly readChatThread: (threadId: string) =>
+    readonly readThreadWithoutFolder: (threadId: string) =>
       | {
           readonly lifecycle: string;
           readonly toolsOff?: true | undefined;
@@ -60,23 +62,23 @@ export function windowReachesPromptThread(
     /** Whether the asking window's own Project binding admits it to this thread. */
     readonly windowDrivesProjectThread: (
       threadId: string,
-      type: "work" | "code",
+      type: FolderBoundRoute,
       projectId: string,
     ) => boolean;
   },
 ): boolean {
   const { threadId, projectId } = prompt;
   if (projectId === undefined) {
-    return chatThreadStandsInProject(facts.readChatThread(threadId), undefined);
+    return folderlessThreadStandsInProject(facts.readThreadWithoutFolder(threadId), undefined);
   }
   const project = facts.readProject(projectId);
   if (project === undefined) return false;
-  if (project.type === "chat") {
+  if (project.type === THREAD_ROUTE.text) {
     return (
       project.lifecycle === "active" &&
-      chatThreadStandsInProject(facts.readChatThread(threadId), projectId)
+      folderlessThreadStandsInProject(facts.readThreadWithoutFolder(threadId), projectId)
     );
   }
-  if (project.type !== "work" && project.type !== "code") return false;
+  if (project.type !== THREAD_ROUTE.folder && project.type !== THREAD_ROUTE.checkout) return false;
   return facts.windowDrivesProjectThread(threadId, project.type, projectId);
 }

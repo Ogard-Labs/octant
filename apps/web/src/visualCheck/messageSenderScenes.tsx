@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { MessageSender } from "@octant/contracts/message-sender";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
@@ -11,12 +12,12 @@ import { drawn } from "./surfaceScenes";
 const BUDGET = "22222222-2222-4222-8222-222222222222";
 const READING = "44444444-4444-4444-8444-444444444444";
 const LISTS = {
-  chat: [],
-  work: [
+  [THREAD_ROUTE.text]: [],
+  [THREAD_ROUTE.folder]: [
     { threadId: BUDGET, title: "Budget numbers", status: "", projectId: "project-1" },
     { threadId: READING, title: "Release notes", status: "", projectId: "project-1" },
   ],
-  code: [],
+  [THREAD_ROUTE.checkout]: [],
   projects: [{ id: "project-1", name: "Website" }],
   withProviderMark: <Thread,>(thread: Thread) => thread,
   onOpen: () => undefined,
@@ -31,10 +32,10 @@ const steered = (n: number, body: string, sender?: MessageSender) => ({
 });
 const RELEASE_BOT: MessageSender = { kind: "outside-agent", name: "Release bot" };
 
-function Received(props: { readonly sender: MessageSender }) {
+export function Received(props: { readonly sender: MessageSender }) {
   return (
     <MessageArticle
-      className="code-thread-workspace__message turn-sender"
+      className="checkout-workspace__message turn-sender"
       label="Your message"
       sender={props.sender}
     >
@@ -52,9 +53,9 @@ function MessageSendersScene() {
   return (
     <ThreadReferencesContext.Provider value={LISTS}>
       <ReadingThreadContext.Provider value={READING}>
-        <section aria-label="Code thread" className="code-thread-workspace">
-          <div className="code-thread-workspace__conversation transcript-scroll">
-            <div className="code-thread-workspace__transcript thread-column">
+        <section aria-label="Thread conversation" className="checkout-workspace">
+          <div className="checkout-workspace__conversation transcript-scroll">
+            <div className="checkout-workspace__transcript thread-column">
               <Received
                 sender={{
                   kind: "thread",
@@ -62,7 +63,7 @@ function MessageSendersScene() {
                   text: "Use the rounded totals in the summary table.\n\nThe raw ones moved to the appendix, and the docs say so now.",
                 }}
               />
-              <article className="code-thread-workspace__message turn-agent">
+              <article className="checkout-workspace__message turn-agent">
                 <TurnActivityRows
                   activity={{
                     reasoning: "",

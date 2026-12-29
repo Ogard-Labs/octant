@@ -30,7 +30,7 @@ export interface CredentialToolSource<Entry> {
 const CREDENTIAL_TOOL_HELP = [
   "octant_credential uses a credential the person holds. You never see the value, and you cannot approve anything yourself.",
   "- list: the registered credential operations (id, label, reason) and the saved credential commands (id, label, executable, arguments, Project directory) available to this thread. Names and descriptions only.",
-  "- request with id: opens a private card in this Code conversation so the person can enter a token for that one registered operation. The host fixes the destination; the result is only its status (used, declined, cancelled, expired, failed).",
+  "- request with id: opens a private card in this thread so the person can enter a token for that one registered operation. The host fixes the destination; the result is only its status (used, declined, cancelled, expired, failed).",
   "- run-saved with id: asks the person to review and approve one run of that saved command. Ordinary command approvals and Auto Shield still apply. Below Full access the command stays OS-confined under the thread's file and network rules while the credential tool signs in outside the sandbox; Full access stays unrestricted. The result is the command's exit status and its bounded output; the credential store returns no secret values, but masking cannot stop a command from deliberately disclosing one to a destination it is allowed to reach.",
   "Plan refuses every operation but help. For anything else, including commands that need no credential, use the terminal or shell.",
 ].join("\n");

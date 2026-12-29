@@ -32,8 +32,12 @@ describe("A provider's own memory", () => {
     const toggle = screen.getByRole("switch", { name: "Use Codex work’s own memory" });
     expect(toggle).toBeChecked();
     expect(rowOf(toggle)).toHaveTextContent(/On by default/);
+    // Outside Strict Codex writes its memory after every turn, a text conversation's too.
+    expect(rowOf(toggle)?.querySelector(".setrow-hint")).toHaveTextContent(
+      "Lets Codex keep its own memory from this account’s threads and text conversations.",
+    );
     expect(rowOf(toggle)).toHaveTextContent(
-      /Under Strict it stays off with Plan access and in Chat, because it writes its memory in the background/,
+      /Under Strict, memory stays off in text conversations and with Plan access because it writes in the background/,
     );
     expect(rowOf(toggle)).toHaveTextContent(
       /does not change Codex’s telemetry or self-update; those follow Provider channels/,
@@ -55,7 +59,9 @@ describe("A provider's own memory", () => {
     );
     expect(
       rowOf(screen.getByRole("switch", { name: "Use Claude work’s own memory" })),
-    ).toHaveTextContent(/With Plan access and in Chat it reads its memory and cannot change it/);
+    ).toHaveTextContent(
+      /In text conversations or with Plan access, it can read its memory but cannot change it/,
+    );
   });
 });
 
@@ -74,7 +80,7 @@ describe("Run a key provider as itself", () => {
     expect(rowOf(toggle)).toHaveTextContent(/On by default/);
     expect(rowOf(toggle)).toHaveTextContent(/Plan stays read-only/);
     expect(rowOf(toggle)).toHaveTextContent(
-      /Turned off, web search and fetch stay\s+off in every mode/,
+      /Turned off, web search and fetch stay\s+off in every thread/,
     );
     await userEvent.click(toggle);
     expect(onChange).toHaveBeenCalledWith(false);
@@ -127,7 +133,7 @@ describe("Run a key provider as itself", () => {
       /Vibe doesn’t say which tool its agents ask to run/,
     );
     expect(rowOf(screen.getByRole("switch", { name: "Run Vibe as itself" }))).toHaveTextContent(
-      /work in Work and Code outside Plan, at every level there/,
+      /work in threads with folder access outside Plan, at every level there/,
     );
     expect(rowOf(screen.getByRole("switch", { name: "Run Vibe as itself" }))).not.toHaveTextContent(
       /only at Full access/,
@@ -172,7 +178,7 @@ describe("Run a key provider as itself", () => {
       </HostPlatformContext.Provider>,
     );
     expect(rowOf(screen.getByRole("switch", { name: "Run OpenCode as itself" }))).toHaveTextContent(
-      /OpenCode’s own permission rules—not Octant—keep its file and shell tools off, and its command templates and plugins run as they do in OpenCode itself/,
+      /OpenCode’s own permission rules keep its file and shell tools off in text conversations\. Octant adds no sandbox\. Command templates and plugins run as they do in OpenCode itself/,
     );
     unmount();
 
@@ -186,7 +192,7 @@ describe("Run a key provider as itself", () => {
       </HostPlatformContext.Provider>,
     );
     expect(rowOf(screen.getByRole("switch", { name: "Run Kilo as itself" }))).toHaveTextContent(
-      /Kilo’s own permission handling—not Octant confinement—applies/,
+      /Kilo controls permissions in text conversations\. Octant adds no sandbox around its built-in tools/,
     );
   });
 });

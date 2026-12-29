@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { APPROVAL_ANSWERS_READ, decodeHostAnswer } from "@octant/contracts";
 import {
@@ -21,12 +22,12 @@ const inFlightByTransport = new WeakMap<
 async function fetchThreadPendingRequests(
   transport: MobileRemoteTransport,
   threadId: string,
-  mode: "chat" | "code",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.checkout,
 ): Promise<ThreadPendingRequestsSnapshot> {
   // Code gets its file capabilities from the harness session. Keep asking
   // older hosts for the approval subjects they know how to serve.
   const accept =
-    mode === "chat"
+    mode === THREAD_ROUTE.text
       ? PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE
       : PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE;
   const read = (path: string) =>
@@ -73,7 +74,7 @@ async function fetchThreadPendingRequests(
 export function readThreadPendingRequests(
   transport: MobileRemoteTransport,
   threadId: string,
-  mode: "chat" | "code" = "code",
+  mode: typeof THREAD_ROUTE.text | typeof THREAD_ROUTE.checkout = THREAD_ROUTE.checkout,
 ): Promise<ThreadPendingRequestsSnapshot> {
   let byThread = inFlightByTransport.get(transport);
   if (byThread === undefined) {

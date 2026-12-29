@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/device.css";
 import "../styles/desktop.css";
 import type {
@@ -23,6 +24,7 @@ import { decodeDesktopPaneRequest } from "@octant/contracts";
 import { Clock, Keyboard, Monitor, Play, Power, RotateCw, Settings } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { DeviceCard } from "../device/DeviceCard";
@@ -83,7 +85,7 @@ type Shown =
   | { readonly leaseId: DesktopLeaseId; readonly presence: "open"; readonly view: OpenView };
 
 /**
- * A Code thread's disposable desktops in the dock. The host decides every
+ * A checkout thread's disposable desktops in the dock. The host decides every
  * state; this pane shows it and carries the person's input. A tab shows a
  * screen only after the person starts a desktop here or presses Show desktop:
  * a tab restored from a saved layout or a reload never reconnects on its own,
@@ -98,7 +100,7 @@ export function DesktopPane(props: {
   readonly onOpenProjectSettings?: () => void;
 }) {
   const { client, threadId, mode } = props;
-  const modeField = mode === "work" ? { mode: "work" as const } : {};
+  const modeField = mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {};
   const now = props.now ?? Date.now;
   const [overview, setOverview] = useState<DesktopOverview>();
   const [failure, setFailure] = useState<string>();
@@ -122,7 +124,9 @@ export function DesktopPane(props: {
     (request: DesktopPaneRequest) =>
       client.request(
         decodeDesktopPaneRequest(
-          mode === "work" && "threadId" in request ? { ...request, mode: "work" } : request,
+          mode === THREAD_ROUTE.folder && "threadId" in request
+            ? { ...request, mode: THREAD_ROUTE.folder }
+            : request,
         ),
       ),
     [client, mode],
@@ -147,13 +151,11 @@ export function DesktopPane(props: {
     }
   }, [ask, threadId]);
 
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, OVERVIEW_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  useEffect(
+    () =>
+      scheduleVisibleInterval(() => void refresh(), OVERVIEW_INTERVAL_MS, { runImmediately: true }),
+    [refresh],
+  );
 
   const selected = overview === undefined ? undefined : selectedDesktop(overview, chosen);
   const state = desktopPaneState({
@@ -348,7 +350,7 @@ export function DesktopPane(props: {
       <div className="desktop-pane__notices">
         {overview?.hostDisplay && (
           <HostDisplayPane
-            key={`${mode ?? "code"}:${threadId}`}
+            key={`${mode ?? THREAD_ROUTE.checkout}:${threadId}`}
             client={client}
             {...modeField}
             threadId={threadId}
@@ -363,7 +365,7 @@ export function DesktopPane(props: {
             }}
           />
         )}
-        {mode !== "work" && selected?.state === "ready" ? (
+        {mode !== THREAD_ROUTE.folder && selected?.state === "ready" ? (
           <DesktopPreview
             key={`${threadId}:${selected.leaseId}`}
             client={client}
@@ -970,7 +972,11 @@ function DesktopScreen(props: {
         let answer: DesktopFrameAnswer;
         try {
           answer = await client.frame(
-            { threadId, ...(mode === "work" ? { mode: "work" } : {}), ...view },
+            {
+              threadId,
+              ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
+              ...view,
+            },
             controller.signal,
           );
         } catch {
@@ -1052,7 +1058,7 @@ function DesktopScreen(props: {
             decodeDesktopPaneRequest({
               kind: "input",
               threadId,
-              ...(mode === "work" ? { mode: "work" } : {}),
+              ...(mode === THREAD_ROUTE.folder ? { mode: THREAD_ROUTE.folder } : {}),
               ...view,
               event: outgoing,
             }),

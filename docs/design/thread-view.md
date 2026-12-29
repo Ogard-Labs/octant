@@ -123,7 +123,7 @@ answers a send, a queued message or a wake-up that fires for such a thread with
 the same sentence. A window on this computer or a device the host's own person
 paired gets the button, a paired browser's over its session; a hub-introduced or restricted device reads the sentence
 without it. `cleanedUpWorktreeNotice` in `apps/web/src/composer/` is the one
-recipe, and `CodeThreadView.worktreeCleanup` is what the host reports.
+recipe, and `CheckoutThreadView.worktreeCleanup` is what the host reports.
 
 ## Context handoffs
 
@@ -303,7 +303,7 @@ the attempt can be finished that way.
   & Extensions still lists the server.
 - A server whose app registration is missing is named too, and Client setup opens
   from the popover. Registering an app is not a sign-in: a client secret is chosen
-  from a linked secret store in Settings on the host, and the form says so.
+  from a linked password manager in Settings on the host, and the form says so.
 - It is announced politely, not as an alert, because it waits on no running work.
 
 ## Reply actions
@@ -338,16 +338,15 @@ start when none is journaled yet) and no duration. Fork also stays in a turn's
 
 ## Transcript
 
-Work and Code transcripts show Project hook results near the end of the
-conversation. Each row names the hook and reports the outcome, with expandable
+Threads with a folder or checkout show Project hook results near the end of
+the conversation. Each row names the hook and reports the outcome, with expandable
 redacted output and the standing of any follow-up. The local thread can also
 start a configured manual check. Paired devices read the results.
 See [Workspace: Project hooks](workspace.md#project-hooks).
 
-The rest of the thread view is one set of recipes in `octant.css` and the
-reply prose in `chat.css`, worn by Chat, Work, and Code alike; a mode positions
-them and repaints nothing. The scroll frame (`transcript-scroll`) keeps 20px
-between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
+Every thread uses the shared styles in `octant.css` and the reply styles in
+`conversation.css`. Each workspace controls placement only. The scroll
+frame (`transcript-scroll`) keeps 20px between rows. It grows from nothing (`flex: 1 1 0%`), never from the height of
 what it holds, so the cards that ask above the composer keep their own height
 above a transcript of any length: sized from its content, a long transcript
 squeezed the permission card to its heading, 98px of 178 in the running app
@@ -387,7 +386,7 @@ leading rounded to whole pixels (24px at Medium). Tables retain their tighter
 line ([DESIGN.md: Type](../../DESIGN.md#type)), with no card of its own: only the work a turn
 produced is boxed, and expanded tool-call disclosures stay borderless along a
 left hairline guide rather than stacking grey boxes inside the transcript. In
-Code, the edited-files summary card (`CodeTurnChangedFilesCard`) shows a
+Code, the edited-files summary card (`CheckoutTurnChangedFilesCard`) shows a
 file-type glyph beside each path (matching the Files explorer hues under Colour
 and muted ink under Mono), right-aligned tabular `+N −M` totals, and inline
 header actions (**Undo** when the turn's checkout checkpoint can be restored,
@@ -490,7 +489,7 @@ The question and reason stay above the scrolling call or choices and the
 actions stay below them. A provider approval shows the agent's question,
 then one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
-"This thread edits files on its own and asks before it runs commands."), the
+"This thread edits files on its own and asks before some commands."), the
 gated call in a well when the runtime named what that call runs, folded after
 three lines behind Show all. The head names the tool and the start of the call,
 at most 120 characters of it, and the well holds the call whole, as the host
@@ -523,8 +522,8 @@ hairline message surface across Chat, Work, and Code. What the composer has to
 say is one pill 8px above the box
 ([Draft continuity and the composer's pill](#draft-continuity-and-the-composers-pill));
 with nothing to say it takes no space. What the thread has in hand stands there too,
-one short pill for each kind, side by side: its working agents, its task list, what
-an idle thread waits on and the message queue
+one short pill for each kind, side by side: a coordinator's workers, its working
+agents, its task list, what an idle thread waits on and the message queue
 ([DESIGN.md: The composer's pill](../../DESIGN.md#the-composers-pill)). If a conversation link
 cannot open in Octant's Browser, the warning says the link went to the
 external browser and offers **Open in browser** again, with a cross. The access
@@ -587,6 +586,22 @@ folded as at Low, and at Answers only a turn's whole task list is drawn open
 (Failures only keeps task lists as at Low), so a search reaches all of a turn
 and nothing hidden is lost.
 
+In a named coordinator or permanent Project conversation, the quiet levels
+(**Answers only** and **Failures only**) also fold consecutive routine worker
+wakes, acknowledgements, repeated progress, and successful routine worker
+delivery receipts behind a compact expandable activity summary in place (showing
+a live running count while work continues and expanding automatically when Find
+is open, without editing history, changing edit/rewind boundaries, or waking an
+agent). Ordinary threads keep their existing presentation. User messages,
+replies intended for the person, material plan changes, deliverables, outcomes,
+failures, refused receipts, safety decisions, credentials, and questions stay
+visible. When a user-initiated coordinator turn ends with no visible reply and
+no pending work, a status notice explains what happened and how to follow up
+without silently restarting a stopped or interrupted turn. A routine background
+worker exchange alone creates no unread conversation, badge, push notification,
+or sound, while failures, escalations, and pending decisions still alert through
+the existing policy.
+
 - **Low** (default): "Thinking stays folded, and a finished turn's tool calls
   fold behind one line." Thinking starts shut. During a turn, consecutive
   completed reads, searches and folder listings can share a disclosure. A
@@ -623,7 +638,10 @@ keeps the last column and is drawn under the pointer, for the keyboard and while
 the row is open. The state word stays in the row's accessible name and in text only
 a screen reader reads.
 
-A tool's name is the tool's own display name. The host's internal kinds, which
+A tool's name is the tool's own display name. Octant's own tools read as plain
+words in the app's terms (2026-12-28): `octant_threads` is "Threads" and
+`octant_canvas` is "Artifact". A provider's tool Octant does not know keeps the
+name its provider gave it. The host's internal kinds, which
 are kebab-case ("provider-tool"), read as words ("Provider tool"), and an
 `mcp__server__tool` name reads "tool (server)". Thinking says "Thought for 12s"
 when the turn recorded how long reasoning ran ("Thought briefly" under a
@@ -984,23 +1002,27 @@ Text like that can carry instructions aimed at the agent. Click to review."
 (maintainer decision, 2026-12-09: exact over reassuring, so it promises no
 ask); it appears and goes
 with the mode or a clear, never while the person types. Both open one dialog,
-"Outside content in this thread". Under the flush-left title, the grouped
-source list headed "Read in this thread" has hairline dividers between rows.
+"Outside content in this thread". Under the flush-left title it opens with why
+this matters and what the mark does (2026-12-29), which is also its accessible
+description: "Content Octant didn't write can try to steer the agent. This thread
+has read some, so Octant marked it. Until you clear the mark, some of
+Octant's own tools ask again before they act." At Full access the last sentence is
+"With Full access, Octant's own tools don't ask because of the mark, unless Strict
+is on." Then
+the grouped source list headed "Read in this thread" has hairline dividers between rows.
 It names each source with
 its own glyph (a terminal for command output, a dot in a ring for issues, and
 the globe for the web and for a source with none of its own), a
 quiet tabular read count (`1 read`, `2 reads`) at the trailing edge of the
 title line, and recorded timestamps full-width underneath. Directly below
-the sources, a note explains that clearing confirms review without undoing
-what the model read and that new outside content marks the thread again.
+the sources, a note at the opening's size and ink explains that clearing confirms
+review without undoing what the model read and that new outside content marks the
+thread again.
 
-The full-width warning follows, at the note's size and ink, and remains the
-dialog's accessible description: "Content Octant didn't write can try to steer
-the agent. Unless this thread has Full access, Octant's own tools ask before
-anything that can't be undone." The taint gate asks for Octant's
-irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)). A
-provider's tool that runs without asking is never gated, so the warning does
-not say the provider's tools all ask. What Strict adds (the provider's own
+The taint gate asks for Octant's irreversible tools ([Thread data](thread-data.md#untrusted-content-taint)),
+while computer use, connectors and others ask because of the mark only under
+Strict, so the opening says some. A provider's tool that runs without asking is
+never gated, so it does not say the provider's tools all ask. What Strict adds (the provider's own
 reviewer withdrawn on a marked thread,
 [Approvals](approvals.md#guardrail-levels-and-strict)) is said where Strict is
 switched on: two paragraphs in two sizes, with a third rule named in terms the
@@ -1009,7 +1031,7 @@ dialog never explained, read as fine print.
 The standard 28px dialog action row sits directly on the dialog surface
 with an outlined way out and solid **Clear mark**.
 The way out reads **Keep asking** while the mark has effect and **Cancel** at
-Full access, where nothing asks. An approval's outside-content note names its
+Full access, where nothing asks because of the mark outside Strict. An approval's outside-content note names its
 sources in the same words; it sits inside a locked card
 ([DESIGN.md](../../DESIGN.md#cards-above-the-composer)) and is drawn as it
 was, its source rows plain text whether or not the Review dialog has opened
@@ -1024,7 +1046,10 @@ profiles and directly linked computers alongside the composer's other
 [mentions](thread-messaging.md). This works in existing threads, first messages
 and the Chat Project quick start. The [phone](mobile-maturity.md) shares the
 agent choices and adds files in bound Work and Code threads. A computer is
-the one that runs the helper. The thread stays where it is.
+the one that runs the helper. The thread stays where it is. In a direct
+[request to move the current thread](hub-and-spokes.md#moving-a-personal-conversation),
+such as `Please continue on @"Office Mac"`, the picker offers move destinations
+and Send opens a review.
 
 - An empty query mixes kinds. A model name finds a row per provider profile,
   with the logo, model and profile name together. Searching a provider offers
@@ -1211,9 +1236,12 @@ a GitLab merge request are not available yet. Nothing was sent." before any
 read of who wrote the thread's code, and a note sends nothing (a later layer).
 The Guide answers "The Guide does not run on GitLab merge requests yet." and
 the reviewer settings "The reviewer does not run on GitLab merge requests
-yet."; neither falls back to GitHub, and neither reads or sends the merge
-request anywhere. The `#` mention catalog and pull-request chips remain
-GitHub-only even when the thread has a linked GitLab merge request.
+yet.", for one merge request, for a thread and for the Project. The Project's
+switches show what is saved: one that is off is disabled, and one that was on
+before the Project moved to GitLab can be turned off (2026-12-28). Neither
+falls back to GitHub, and neither reads or sends the merge request anywhere.
+The `#` mention catalog and pull-request chips remain GitHub-only even when the
+thread has a linked GitLab merge request.
 
 **The sent message** keeps the chip, drawn as a reference in the sentence. The turn stores each mentioned item's kind,
 source, id and URL, each item once, in the order the text shows them, at most
@@ -1244,7 +1272,10 @@ are drawn as this line.
   words (maintainer decision, 2026-12-25; on the phone the words still go
   first). A name cut there is whole in the tooltip and the button's name. The
   mark, what the host answered, the glyph and the chevron never give way, at any
-  width and at any Reply detail. More actions stands after the line.
+  width and at any Reply detail. More actions stands after the line. The first
+  words leave out the message's Markdown marks and keep what only looks like
+  one, such as `snake_case` or 2 * 3 (2026-12-28); opened, the message is
+  whole.
 - **The name** is the sending thread's title as the window's own thread list
   has it now, so a renamed thread reads by its new title. It carries the
   thread's Project where that differs from the reader's. A thread that is gone
@@ -1267,7 +1298,16 @@ are drawn as this line.
 | An outside agent                      | "<agent name> · outside agent"                         |
 | A mailbox message that woke it        | "Octant woke this thread · <title> left a message"     |
 | A wake-up it asked for                | "Octant woke this thread · it asked to be woken"       |
+| A change in one of its workers        | "Octant woke this thread · <title> finished its turn"  |
 
+- **A coordinator's wake** names the worker and what it did (maintainer
+  decision, 2026-12-28): "finished its turn", "stopped with an error", "needs
+  you", "was settled", "asked a question" or "moved to another model". One on
+  another computer reads "<title> on <computer>", and one this window does not
+  list "a worker" or "a worker on <computer>". When more workers changed before
+  the wake, the line ends with how many: "· 2 more". It shows no first words,
+  because the name says what Octant's sentence to the agent would repeat.
+  Opened, the line shows that sentence and **Open thread** opens the worker.
 - **Opened**, in place, it shows the whole message behind a rule at its leading
   edge. An agent's words are read as Markdown, as in any reply; a routine's are
   what the person typed and stay as they typed them. What the host asked for
@@ -1293,7 +1333,9 @@ are drawn as this line.
 - **What this thread's agent sent** to another thread stands at the left edge
   of its turn, one line for each message: "Sent to <title>", how it begins, and
   what the host answered: "Delivered", "Left for its next turn", "Sent", or
-  "Refused" with the reason under a name that begins "Not sent to". It comes
+  "Refused" with the reason under a name that begins "Not sent to". A thread
+  this window cannot name is "another thread" in both: why it cannot be opened is
+  not known here, and the reason says it when the host does (2026-12-28). It comes
   from the receipt on the tool step. It does not fold into the turn's finished
   steps and shows at every Reply detail.
 - **What reads the person's own prompts leaves these out.** ArrowUp does not
@@ -1325,7 +1367,7 @@ never a tray that takes a row for each. Waiting approvals or questions from a ch
 ask stack above the composer. Each pending child request has its own place in
 the same Previous request and Next request sequence as the parent's requests.
 A child card keeps unsent answers when another request arrives or the person
-steps away and back. It names the child's task, provider and model with **Open child**
+steps away and back. It names the child's task, provider and model with **Open agent**
 and the child's connection and folder (on an approval, at the foot's start), and
 an idle thread's unified waiting row above the composer continues to surface
 working children. The same request also shows as the same card above the
@@ -1919,14 +1961,14 @@ attachment in the system's default app, so none is offered.
 
 A quote is words taken from somewhere else, put in the prompt as one chip
 with the person's optional note (maintainer decision, 2026-11-26). Selecting
-text in a finished reply offers **Add to chat** in Chat, Work and Code (in
-Work and Code beside New thread from selection, under the reply and in its
-right-click menu). A terminal's **Add selection to chat** and the editor's
+text in a finished reply offers **Add to thread**. Where available,
+**New thread from selection** appears beside it under the reply and in its
+right-click menu. A terminal's **Add selection to thread** and the editor's
 **Send selection to agent** add the same chip, naming the terminal, or the
 file and its lines; the editor's request for one replacement block follows the
 chip as ordinary text.
 
-- Select text in a delivered subagent result and choose **Add to chat** to
+- Select text in a delivered subagent result and choose **Add to thread** to
   append it to the parent's draft with an empty note. Where the result records
   the subagent's role and generation, the chip identifies them. **Show source**
   in the chip opens the same delivered result and expands folded text, including
@@ -1946,7 +1988,7 @@ chip as ordinary text.
   fence longer than any backtick run inside them, then the person's note on a
   line of its own that says it is theirs. The host receives plain text; there
   is no quote type in any contract.
-- Only a quote Octant wrote in this window is a chip: one added by Add to chat
+- Only a quote Octant wrote in this window is a chip: one added by Add to thread
   or a selection, one whose note was saved from the chip, or one copied out of
   a composer and pasted back, which carries Octant's own clipboard type beside
   the text. Text that only has a quote's shape (an agent's reply pasted in)
@@ -2150,7 +2192,11 @@ wide, so the bar stands clear inside it: the arc is what is left of the window
 that stops work first, in the provider's hue, and a spent window is an empty
 ring in the warning ink, as on the [rail's face](workspace-presentation.md#icon-rail-and-window-controls).
 An account that reports no window (an API key) has no ring, because an empty
-ring would claim a limit nobody reported. The tooltip adds a line per window
+ring would claim a limit nobody reported. The rail's tooltips open on its outer
+side, away from the list, and above or below the picker, up to its width, where the
+window has no room there: over the list one hid the names of two models. Only a
+tooltip too tall for either place stands over the picker (2026-12-28).
+The tooltip adds a line per window
 as the start screen's pills say it ("5h · 62% left · resets in 2h 10m"), and
 the item is described by those lines too, so the share left is never the arc
 alone. Choosing between two accounts of one provider, or two providers, then
@@ -2286,6 +2332,12 @@ the agents this thread starts run on. Its menu offers:
   thread that already chose it;
 - **Choose a model…**.
 
+Each has one line under it (2026-12-28), because the first two run the agents on
+the same model while Settings says the thread's model: Use Settings "Changes when you
+change the choice in Settings.", The thread's model "Stays this way, whatever
+Settings says.", Model roles "Picks the model for each kind of work.", and Choose
+a model… "Runs every agent on one model you pick."
+
 A choice saves at once on the thread's own record and shows on the row without
 snapping back while it saves. **Choose a model…** saves nothing by itself. It
 turns the picker's list into the list of the agents' model: the popup is titled
@@ -2343,8 +2395,8 @@ wider than the composer. The menu reads, from the top
   trailing check on the chosen one. Each line says what happens next, not which
   mechanism does it: **Auto** ("The provider's own reviewer
   approves" or "Octant's reviewer approves, asks if unsure"), **Ask
-  first** ("You approve each command and edit"), **Accept edits** ("Edits go
-  through, you approve commands"), **Plan** ("Reads only: no commands or
+  first** ("You approve commands and edits"), **Accept edits** ("Edits go
+  through, asks before some commands"), **Plan** ("Reads only: no commands or
   edits") and **Full access** ("Nothing is asked. No sandbox, still recorded").
   A level the thread cannot use stays listed and disabled, with its reason in
   place of its line (Auto where no reviewer can run, one above the Project's
@@ -2868,7 +2920,7 @@ aligned columns:
   otherwise one **Stop tasks** (or **Stop** when only one task runs) stops the
   kept session and its tasks together.
 - **Pull requests:** **Open** and **Stop**. A pull request's second line names
-  its repository, its wakes used of its limit and, for a watch, when it ends; a
+  its repository, its turns used of its limit and, for a watch, when it ends; a
   paused one says how it resumes ("Open the pull request to resume") or what
   holds it ("GitHub is disconnected", or "Octant can’t reach this pull
   request").
@@ -3025,7 +3077,10 @@ in the stack above a Code or Work thread's composer
 as the question with its reason; where the agent named a setup page, an outline
 button named **Open** and the page's host, with its whole address under it in
 monospace; then one row of the source picker and the input with its show button,
-or with several fields their labelled inputs stacked. A purpose-bound handle
+or with several fields their labelled inputs stacked. An empty field says what goes
+in it (2026-12-29): the agent's own hint, else **Paste token**, **Paste key**,
+**Enter password** or **Enter code** as its label says, and **Enter value** for the
+rest. A purpose-bound handle
 request adds a host-owned note naming its target (for `browser-type-secret`,
 the exact bound origin such as `Octant types this only into https://staging.example.com.`;
 for `computer-type-secret`, `Octant types this only into a password field on this Mac.`,
@@ -3033,12 +3088,22 @@ which a paired phone says of “the computer”;
 for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
 long (for `environment` delivery, that Octant passes it only as a variable to
-commands with no file on disk), and the **Keep for** picker; at its end
+commands with no file on disk), and the **Keep for** picker. The line says first
+what is kept out of messages, and only of an answer the host will hide if a command
+prints it (2026-12-28): a **Token**, **Password**, **Key** or **Secret** as the hidden
+field's label says, or **Secrets** for several beside a shown one. Several that are
+all hidden are a **Sign-in** with a password among them, else **What you enter**. It
+promises nothing for a field that shows what is typed, for a one-time code or a PIN,
+or for an answer from 1Password or a remembered one, which the card cannot see.
+While a typed value is too short to hide, **Token too short to hide** takes the
+promise's place, about as long, so that typing does not move the card. A one-time code
+or a PIN has no promise to replace, so there the warning adds a line. At its end the foot holds
 **Decline**, then **Save securely** in the ink, never inside a field's row. An
 account password adds a warning that it unlocks
 the whole computer and that Octant cannot fill in a system dialog. The source
-picker shows only where there is a choice: a value, a 1Password item or a
-remembered secret of the same name. A 1Password source takes a typed `op://`
+picker shows only where there is a choice, and its choices say where the answer
+comes from: **Enter here**, **1Password** or **Remembered**, a secret of the same
+name. A 1Password source takes a typed `op://`
 address or the item picker at the input's trailing edge, which goes from vault to
 item to field with a filter and Back, and a checkbox to read the item again at
 each use. Choosing another source keeps nothing of the one before. A field the
@@ -3051,15 +3116,17 @@ exactly as typed, stays in the card alone, and leaves the input as it is sent; i
 comes back only when the host says it took nothing. A pasted value of several lines
 is kept exactly and shown as their number, with a control to clear it; one longer
 than 4,096 characters is not pasted, and the card says so. An outcome that is not known
-says so, and nothing is sent twice. A value too short to hide, if a command prints
-it, says so before it is sent. A refusal stays on the open card with what to do.
+says so, and nothing is sent twice. A refusal stays on the open card with what to do.
 An answered or closed card leaves the stack, and one quiet line with its title
 and **Saved securely**, **Declined** or **Closed** stays at the end of the
 conversation until its turn ends. A message sent now on the thread closes a
 waiting card, and what was typed into it is not kept. A narrow card gives the answers a row of their own under the privacy line,
 and only a very narrow one drops Keep for under it too. A card never times out. The phone's card has the same parts in the phone's own
 controls, asks for the phone's confirmation before Save, takes a value of one line,
-and offers no 1Password. A paired browser, and the desktop app viewing another
+and offers no 1Password. Its line names no kind: **Kept out of messages** when every field
+is hidden, **Hidden fields are kept out of messages** beside a shown one, neither when
+none is hidden or one of the hidden is promised nothing, and **Too short to hide**
+while a typed one is (2026-12-28). A paired browser, and the desktop app viewing another
 computer, show this card in that computer's Code and Work threads to a session
 that acts as its person, with no 1Password source and no item picker: a
 1Password value is copied in the device's own 1Password and pasted into the card.
@@ -3338,9 +3405,9 @@ know.
 
 Each thread surface shows the agent's restated plan as a live "N of M tasks
 completed" panel while any task is open or the turn is still writing: Code from its journaled
-operation events, Chat from `ChatAttempt.tasks` carried on
-`chat.attempt-updated@1`, and Work from `WorkTurnState.tasks` journaled on
-`work.turn-updated@1` with a live `turn-tasks` stream frame. The panel is a
+operation events, Chat from `FolderlessAttempt.tasks` carried on
+`thread.text.attempt-updated@1`, and Work from `FolderTurnState.tasks` journaled on
+`thread.folder.turn-updated@1` with a live `turn-tasks` stream frame. The panel is a
 projection of journaled state, never a renderer-owned plan; per-step detail
 stays in the transcript's activity rows.
 
@@ -3386,8 +3453,9 @@ and the transcript says the reply was cut short instead of showing it whole.
   per turn** (`toolStepsPerTurn`, 1 to 4,096, default 64) for a turn below
   Full access, and **Tool steps kept per turn at Full access**
   (`fullAccessToolStepsPerTurn`, 0 to 4,096, default 0). At Full access 0 is
-  off: every call is kept, and the spend ceiling is what bounds the turn; a
-  person may set a number there too. The level read is the level the turn
+  off: every call is kept; a person may set a number there too. A used-up
+  [spend ceiling](provider-usage.md#spend-ceilings-and-accounting) refuses the
+  next turn and does not stop a running one (2026-12-28). The level read is the level the turn
   runs at, so a Work turn a caller's ceiling holds below a Full access
   thread's level keeps the lower level's limit. Chat has no Full access. The
   host reads the setting when a turn starts. Spend ceilings and every other
@@ -3401,22 +3469,22 @@ and the transcript says the reply was cut short instead of showing it whole.
   access at 0, the default there) gives none. The budget stops a Work or
   Code turn only under Strict (maintainer decision, 2026-11-25): outside
   Strict the turn keeps running past it and nothing is journaled for it. A
-  Chat turn still stops at it. The spend ceiling, the stalled-turn limit, the streamed-output budget
-  and Stop still bound it. Code reads the same two numbers by the level its
+  Chat turn still stops at it. The stalled-turn limit, the streamed-output budget
+  and Stop still bound it; a used-up spend ceiling only refuses the next turn. Code reads the same two numbers by the level its
   turn runs at. No ceiling ends a turn the person did not choose to bound.
   Memory stays bounded without the count: the answered-request ids a runner
   keeps to refuse a repeat, and the tool names Code carries to a call's
   outcome, forget their oldest settled entries past 4,096
   (`AnsweredRequests` in `apps/server/src/providers/turnBudget.ts`).
 - **A step is journaled and streamed as a change.** Chat journals each tool
-  event as `chat.attempt-tool-step@1`, carrying the one step that changed
+  event as `thread.text.attempt-tool-step@1`, carrying the one step that changed
   (none when the list only became truncated) and the attempt's `updatedAt`;
   the projection puts it on the attempt by its tool call id, and every whole
-  `chat.attempt-updated@1` journaled afterwards carries the list. The frame
+  `thread.text.attempt-updated@1` journaled afterwards carries the list. The frame
   goes to a subscriber that asks with `toolSteps=1`; any other subscriber
   receives the whole attempt read back from the projection, as for an
   appended delta. Work journals the list once, with the settled
-  `work.turn-updated@1`, and its live feed sends a `turn-tool-step` frame for
+  `thread.folder.turn-updated@1`, and its live feed sends a `turn-tool-step` frame for
   the one step that changed; a view that joins late or falls behind reads the
   whole list from the transcript snapshot. The `turn-tools` frame, which
   restated the list, is no longer sent and stays in the contract so a client
@@ -3429,8 +3497,8 @@ and the transcript says the reply was cut short instead of showing it whole.
   restate the whole list, in Chat's journal and in Work's live frame, so the
   bytes grew with the square of the limit.
 
-Chat carries the steps as `ChatAttempt.toolSteps`; Work carries them as
-`WorkTurnState.toolSteps`. They live on the
+Chat carries the steps as `FolderlessAttempt.toolSteps`; Work carries them as
+`FolderTurnState.toolSteps`. They live on the
 attempt or turn record, so they are thread content and purging the thread
 removes them with it. Both fields are optional, so a turn saved before they existed
 still decodes, and the group draws nothing for a turn that called no tool. This

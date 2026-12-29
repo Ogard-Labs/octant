@@ -53,7 +53,7 @@ const waiting: MobileInboxRow = {
   hostId: "h1",
   mode: "work",
   threadId: "t-work",
-  title: "Work thread",
+  title: "Release notes",
   status: "active",
   freshness: "",
 };
@@ -94,7 +94,7 @@ it("stops the text over the stage from growing past the height the list keeps cl
   expect(texts.map((text) => text.textContent)).toEqual([
     "Speed up the sync worker",
     "Octant · Mac",
-    "Next",
+    "Next request",
     "Since last visit",
     "First unread",
     "1 completed",
@@ -109,12 +109,12 @@ it("names the next thread only once this one has been answered", async () => {
   const button = (container: HTMLElement) =>
     container.querySelector('[data-testid="mobile-thread-next"]');
   const quiet = button(await next(false));
-  expect(quiet?.textContent).toBe("Next");
-  expect(quiet?.getAttribute("aria-label")).toBe("Next: Work thread");
+  expect(quiet?.textContent).toBe("Next request");
+  expect(quiet?.getAttribute("aria-label")).toBe("Open next request · Release notes");
   act(() => root?.unmount());
   const answered = button(await next(true));
-  expect(answered?.textContent).toBe("Next: Work thread");
-  expect(answered?.getAttribute("aria-label")).toBe("Answered. Next: Work thread");
+  expect(answered?.textContent).toBe("Next: Release notes");
+  expect(answered?.getAttribute("aria-label")).toBe("Answered. Next: Release notes");
 });
 
 it("lets Next grow with the person's text size in a phone's column, where it moves the list", async () => {

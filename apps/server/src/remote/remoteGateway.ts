@@ -234,7 +234,7 @@ export interface RemoteGatewayServices {
    * answers unavailable rather than keeping a token it would lose.
    */
   readonly pushTokenStore?: PushNotificationTokenStore;
-  readonly pushThreadMode?: RemoteHttpAuthenticationOptions["pushThreadMode"];
+  readonly pushThreadRoute?: RemoteHttpAuthenticationOptions["pushThreadRoute"];
   readonly pushAudience?: import("../push/pushAudience").PushAudience;
   /** Answers whether this host can deliver push notifications (`GET /api/remote/auth/push-token`). */
   readonly pushStatus?: (
@@ -1106,7 +1106,7 @@ function assembleServices(
     ...(pushTokenStore === undefined ? {} : { pushTokenStore }),
     ...(options.pushAudience === undefined ? {} : { pushAudience: options.pushAudience }),
     ...(options.pushStatus === undefined ? {} : { pushStatus: options.pushStatus }),
-    ...(options.pushThreadMode ? { pushThreadMode: options.pushThreadMode } : {}),
+    ...(options.pushThreadRoute ? { pushThreadRoute: options.pushThreadRoute } : {}),
     ...(options.sendPushTest === undefined ? {} : { sendPushTest: options.sendPushTest }),
     readPushViewIds: () =>
       new Set(

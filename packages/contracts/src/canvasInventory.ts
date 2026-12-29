@@ -4,7 +4,7 @@ import { CanvasId, CanvasVersion, CanvasVersionId } from "./canvas";
 import { CanvasWorkspaceScope } from "./canvasCards";
 import { CanvasRefreshSkillOptions } from "./canvasRefresh";
 import { UtcTimestamp } from "./events";
-import { OctantMode } from "./modes";
+import { ThreadRoute } from "./threadRoute";
 import { ProjectId } from "./projects";
 
 /**
@@ -14,7 +14,7 @@ import { ProjectId } from "./projects";
 export const CanvasInventoryEntry = Schema.Struct({
   canvasId: CanvasId,
   projectId: ProjectId,
-  mode: OctantMode,
+  mode: ThreadRoute,
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   versionCount: PositiveInt,
   currentVersionId: CanvasVersionId,

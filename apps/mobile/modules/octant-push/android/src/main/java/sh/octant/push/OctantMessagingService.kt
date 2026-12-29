@@ -105,6 +105,9 @@ class OctantMessagingService : FirebaseMessagingService() {
       val lines = LiveStatusNotificationParser.formatLines(status, nowMs)
       val primaryText = lines.firstOrNull() ?: OutsideWords.text("No active threads")
       val current = LiveStatusNotificationParser.currentRow(status, nowMs)
+      val stale = status.rows.any {
+        LiveStatusNotificationParser.isRowOutOfDate(it.status, status.staleAt, nowMs)
+      }
       val start = LiveStatusNotificationParser.turnStartMs(status, nowMs)
 
       val open =
@@ -122,7 +125,7 @@ class OctantMessagingService : FirebaseMessagingService() {
       val silent = silentRedraw || status.urgency != "high"
       val builder =
         NotificationCompat.Builder(context, LIVE_STATUS_CHANNEL_ID)
-          .setSmallIcon(context.applicationInfo.icon)
+          .setSmallIcon(statusGlyph(status.rows.firstOrNull()?.status, stale))
           .setContentTitle(compact ?: title)
           .setContentText(primaryText)
           .setStyle(

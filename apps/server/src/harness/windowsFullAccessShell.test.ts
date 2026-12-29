@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it, onTestFailed, vi } from "vitest";
 import { readProcessIdentity } from "../process/nodeOwnedProcessReceipt";
 import { stopWindowsProcessTree, windowsSystemProgram } from "../process/windowsProcessTree";
-import { terminalShellFor } from "../code/terminalShell";
+import { terminalShellFor } from "../checkout/terminalShell";
 import { createNativeHarnessShell } from "./nativeHarnessShell";
 import type { NativeHarnessShellRun } from "./nativeHarnessTools";
 import {

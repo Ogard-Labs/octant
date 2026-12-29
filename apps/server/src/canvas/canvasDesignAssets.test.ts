@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Schema } from "effect";
@@ -14,13 +14,14 @@ import {
 } from "@octant/contracts";
 import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
 import { applyProtectedFilesChoice } from "../process/secretGuard";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { liveWorkFilesystem, type WorkFilesystemPort } from "../folder/workFilesystemPort";
 import {
   readCanvasDesignAssetFile,
   resolveCanvasDesignAssets,
   resolveCanvasShareImages,
   type CanvasDesignAssetPorts,
 } from "./canvasDesignAssets";
+import type { CanvasEnclosedCopies } from "./canvasEnclosedCopies";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const SVG = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
@@ -71,6 +72,22 @@ function filePorts(
   return { generatedImage: generated, browserCapture, projectFile };
 }
 
+const reads = (
+  path: string,
+  more: {
+    readonly filesystem?: WorkFilesystemPort;
+    readonly root?: string;
+    readonly unfitAt?: bigint | undefined;
+  } = {},
+) =>
+  readCanvasDesignAssetFile({
+    filesystem: liveWorkFilesystem,
+    root,
+    path,
+    maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
+    ...more,
+  });
+
 function design(assets: NonNullable<CanvasDesignBlock["assets"]>) {
   return { assets };
 }
@@ -79,6 +96,31 @@ const file = (assetId: string, path: string) =>
   ({ assetId, source: { kind: "project-file", path } }) as NonNullable<
     CanvasDesignBlock["assets"]
   >[number];
+
+const generated = { assetId: "hero", source: { kind: "generated-image", imageId } } as never;
+const HERO = `generated-image:${String(imageId)}`;
+/** What came along with an artifact from another computer, and what is still to come. */
+function cameAlong(
+  things: Readonly<Record<string, Uint8Array | "comes">>,
+  isFromElsewhere = true,
+): CanvasEnclosedCopies {
+  const digestOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
+  return {
+    isFromElsewhere,
+    names: () => new Set(Object.keys(things)),
+    find: (name) => {
+      const thing = things[name];
+      if (thing === undefined) return undefined;
+      if (thing === "comes") return { status: "comes" };
+      const [sha256, bytes] = [digestOf(thing), thing.byteLength];
+      return { status: "here", sha256, bytes, isOfVersion: true };
+    },
+    read: async (sha256) =>
+      Object.values(things).find(
+        (thing): thing is Uint8Array => thing !== "comes" && digestOf(thing) === sha256,
+      ),
+  };
+}
 
 describe("resolveCanvasDesignAssets", () => {
   it("draws an image block's kept screenshot from its Project's copies, and never in Chat", async () => {
@@ -162,7 +204,7 @@ describe("resolveCanvasDesignAssets", () => {
       },
     ]);
 
-    it("draws the screenshot a Work or Code thread kept, asked for by that thread alone", async () => {
+    it("draws the screenshot a folder or checkout thread kept, asked for by that thread alone", async () => {
       for (const mode of ["work", "code"] as const) {
         const capture = vi.fn(async (_input: { readonly threadId: string }) => ({
           status: "read" as const,
@@ -313,6 +355,66 @@ describe("resolveCanvasDesignAssets", () => {
       { assetId: "svg", status: "unavailable", reason: "not-an-image" },
       { assetId: "huge", status: "unavailable", reason: "too-large" },
     ]);
+  });
+
+  it("tells where there is certainly no such file, and does not read one again that it could not use", async () => {
+    const opened = vi.spyOn(liveWorkFilesystem, "openFile");
+    const missing = { status: "unavailable", reason: "missing" };
+    for (const path of ["screens/gone.png", "gone/home.png", "notes.txt/home.png"]) {
+      expect(await reads(path)).toEqual({ ...missing, hasNoFile: true });
+    }
+    // The disk that the folder is on may be back in a moment.
+    expect(await reads("screens/home.png", { root: join(root, "away") })).toEqual(missing);
+    const lstat = vi.spyOn(liveWorkFilesystem, "lstat");
+    lstat.mockRejectedValueOnce(Object.assign(new Error("Not now."), { code: "EACCES" }));
+    expect(await reads("screens/home.png")).toEqual(missing);
+    lstat.mockRestore();
+    // It may also go just when somebody looks in it.
+    let isAway = false;
+    const goes: WorkFilesystemPort["lstat"] = async (path) => {
+      if (!isAway) await rename(root, join(outside, "away"));
+      isAway = true;
+      return await liveWorkFilesystem.lstat(path);
+    };
+    const filesystem = { ...liveWorkFilesystem, lstat: goes };
+    expect(await reads("screens/home.png", { filesystem })).toEqual(missing);
+    await rename(join(outside, "away"), root);
+
+    const read = await reads("screens/logo.svg");
+    const unfitAt = read.status === "read" ? read.changedAt : undefined;
+    expect(unfitAt).toBeDefined();
+    opened.mockClear();
+    const still = { status: "unavailable", reason: "not-an-image" };
+    expect(await reads("screens/logo.svg", { unfitAt })).toEqual(still);
+    expect(opened).not.toHaveBeenCalled();
+    await writeFile(join(root, "screens", "logo.svg"), PNG);
+    expect(await reads("screens/logo.svg", { unfitAt })).toMatchObject({
+      status: "read",
+      bytes: PNG,
+    });
+    opened.mockRestore();
+  });
+
+  it("reads one again that it could not use where a link that a link leads to is another one", async () => {
+    for (const [name, bytes] of [
+      ["v1", SVG],
+      ["v2", PNG],
+    ] as const) {
+      await mkdir(join(root, name));
+      await writeFile(join(root, name, "logo.png"), bytes);
+    }
+    const current = join(root, "current");
+    await symlink("v1", current);
+    await symlink("current/logo.png", join(root, "logo.png"));
+    const read = await reads("logo.png");
+    expect(read).toMatchObject({ status: "read", bytes: SVG });
+    const unfitAt = read.status === "read" ? read.changedAt : undefined;
+    await rm(current);
+    await symlink("v2", current);
+    // Nothing that is on the way to it by its name tells of that, but that there is a link.
+    expect(await reads("logo.png")).toMatchObject({ changedAt: unfitAt, isLinked: true });
+    expect(await reads("v2/logo.png")).not.toHaveProperty("isLinked");
+    expect(await reads("logo.png", { unfitAt })).toMatchObject({ status: "read", bytes: PNG });
   });
 
   it("stops at the design's budget once earlier images have spent it", async () => {
@@ -467,6 +569,131 @@ describe("resolveCanvasDesignAssets", () => {
     expect(unrecordedLegacy[0]).toMatchObject({ assetId: "kept", status: "resolved" });
     expect(unrecordedLegacy[0]).not.toHaveProperty("mark");
   });
+});
+
+describe("an artifact that came from another computer", () => {
+  const provenance = { projectId: projectId as never, threadId: threadId as never };
+  const theirs = new Uint8Array([...PNG, 9, 9]);
+  const drawn = (assetId: string, bytes: Uint8Array) => ({
+    assetId,
+    status: "resolved",
+    mediaType: "image/png",
+    data: Buffer.from(bytes).toString("base64"),
+  });
+
+  it("draws the pictures that came along, whatever kind of thread has it here", async () => {
+    const copies = cameAlong({ [HERO]: PNG, "project-file:screens/home.png": theirs });
+    for (const mode of ["chat", "work"] as const) {
+      const resolved = await resolveCanvasDesignAssets(
+        design([generated, file("home", "screens/home.png")]),
+        { mode, ...provenance },
+        filePorts(),
+        { copies },
+      );
+      // The Project here has another file by that name.
+      expect(resolved).toEqual([drawn("hero", PNG), drawn("home", theirs)]);
+    }
+  });
+
+  it("tells of one on its way, and an older window only that it is missing", async () => {
+    const copies = cameAlong({ [HERO]: "comes", "project-file:screens/home.png": "comes" });
+    const resolve = (clientSupportsMarks: boolean) =>
+      resolveCanvasDesignAssets(
+        design([generated, file("theirs", "screens/home.png"), file("ours", "inside.png")]),
+        { mode: "work", ...provenance },
+        filePorts(),
+        { copies, clientSupportsMarks },
+      );
+    const without = { status: "unavailable", reason: "missing" };
+    expect(await resolve(true)).toEqual([
+      { assetId: "hero", ...without, onItsWay: true },
+      { assetId: "theirs", ...without, onItsWay: true },
+      drawn("ours", PNG),
+    ]);
+    expect(await resolve(false)).toEqual([
+      { assetId: "hero", ...without },
+      { assetId: "theirs", ...without },
+      drawn("ours", PNG),
+    ]);
+  });
+
+  it("draws only pictures, and no more of them than a design may hold", async () => {
+    const large = (last: number) => {
+      const bytes = new Uint8Array(CANVAS_DESIGN_ASSET_MAX_BYTES);
+      bytes.set(PNG);
+      bytes[bytes.length - 1] = last;
+      return bytes;
+    };
+    const copies = cameAlong({
+      "project-file:logo.svg": SVG,
+      "project-file:one.png": large(1),
+      "project-file:two.png": large(2),
+      "project-file:three.png": new Uint8Array([...large(3), 0]),
+    });
+    const names = ["logo.svg", "three.png", "one.png", "two.png"];
+    const resolved = await resolveCanvasDesignAssets(
+      design(names.map((name) => file(name, name))),
+      { mode: "work", ...provenance },
+      filePorts(),
+      { copies },
+    );
+    expect(resolved).toEqual([
+      { assetId: "logo.svg", status: "unavailable", reason: "not-an-image" },
+      { assetId: "three.png", status: "unavailable", reason: "too-large" },
+      drawn("one.png", large(1)),
+      { assetId: "two.png", status: "unavailable", reason: "design-budget" },
+    ]);
+  });
+
+  it("is shared with the pictures that came along", async () => {
+    const blocks = [
+      {
+        blockId: "deck",
+        schemaVersion: 46,
+        kind: "design",
+        title: "Deck",
+        size: "desktop",
+        frames: [{ frameId: "home", title: "Home", html: '<img src="octant-asset:hero" alt="">' }],
+        assets: [generated],
+      },
+    ] as never;
+    const definition = { provenance: { mode: "work", ...provenance } as never, blocks };
+    const shared = async (copies?: CanvasEnclosedCopies) =>
+      [...(await resolveCanvasShareImages(definition, filePorts(), undefined, copies))].map(
+        ([name, { data }]) => [name, data],
+      );
+    expect(await shared()).toEqual([]);
+    expect(await shared(cameAlong({ [HERO]: "comes" }))).toEqual([]);
+    expect(await shared(cameAlong({ [HERO]: theirs }))).toEqual([
+      [HERO, Buffer.from(theirs).toString("base64")],
+    ]);
+  });
+});
+
+it("draws a file of this computer's own Project as it was when the version was made", async () => {
+  const provenance = { mode: "work", projectId, threadId } as never;
+  const asMade = new Uint8Array([...PNG, 7]);
+  const resolve = (copies: CanvasEnclosedCopies, options = {}) =>
+    resolveCanvasDesignAssets(
+      design([file("home", "screens/home.png"), file("moved", "screens/moved.png")]),
+      provenance,
+      filePorts(),
+      { copies, ...options },
+    );
+  const names = ["project-file:screens/home.png", "project-file:screens/moved.png"] as const;
+  const copies = cameAlong({ [names[0]]: asMade, [names[1]]: asMade }, false);
+  const data = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+  // The newest version shows the file as it is now, and its copy once that is gone.
+  expect(await resolve(copies)).toMatchObject([{ data: data(PNG) }, { data: data(asMade) }]);
+  const digest = createHash("sha256").update(asMade).digest("hex");
+  const recorded = new Map([
+    ["home", { blockId: "brief", assetId: "home", status: "recorded", sha256: digest }],
+  ]) as never;
+  for (const compared of [{ mode: "compare" }, { mode: "compare", recorded }] as const) {
+    const [home] = await resolve(copies, compared);
+    expect(home).toMatchObject({ status: "resolved", data: data(asMade) });
+    expect(home).not.toHaveProperty("mark");
+  }
 });
 
 describe("resolveCanvasShareImages", () => {

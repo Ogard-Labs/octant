@@ -1,11 +1,12 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   decodeAppBackground,
   DEFAULT_THEME_SETTINGS,
   type SidebarVibrancyMode,
   type ThemeSettings,
 } from "@octant/contracts/theme";
-import { decodeWindowId, type WorkspaceTab } from "@octant/contracts/shell";
-import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import type { WorkspaceTab } from "@octant/contracts/shell";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import {
   enforceSidebarBackgroundAccessibility,
   resolveAppBackground,
@@ -54,14 +55,12 @@ const IDLE_SEARCH: SidebarThreadSearchModel = {
   onShowAll: noop,
 };
 
-const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
-
 /**
  * The kinds SplitWorkspace writes on these panes, held to the contract: the
  * stylesheet clears the pane fill by kind, so a fixture with a kind of its own
  * drew a ground the window never showed.
  */
-const THREAD_PANE_KIND = "code-overview" satisfies WorkspaceTab["kind"];
+const THREAD_PANE_KIND = "thread" satisfies WorkspaceTab["kind"];
 const START_PANE_KIND = "draft-thread" satisfies WorkspaceTab["kind"];
 
 /** The photo a person uploaded, read from a picture that ships in the repo. */
@@ -94,10 +93,10 @@ interface Ground {
   readonly tint?: number;
   /**
    * What the workspace column shows: the start screen, a destination page,
-   * Home with work on it or with nothing to list, or a thread with the
-   * Environment section open beside it.
+   * Home with work on it, with nothing but the plan's limits or with nothing at
+   * all, or a thread with the Environment section open beside it.
    */
-  readonly column: "start" | "page" | "home" | "quiet-home" | "thread";
+  readonly column: "start" | "page" | "home" | "quiet-home" | "empty-home" | "thread";
   /** A thread's Environment section is open beside it. */
   readonly environment?: boolean;
   /** The thread's composer also carries the model picker, for a scene that opens it. */
@@ -108,6 +107,8 @@ interface Ground {
 
 const welcome = { scope: "welcome" } as const;
 const everywhere = { scope: "everywhere" } as const;
+/** A photo shown whole and as it is. */
+const WHOLE = { effect: "none", photoOpacity: 100 } as const;
 
 const GROUNDS: ReadonlyArray<Ground> = [
   // A built-in picture, plain and through each effect.
@@ -310,13 +311,32 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "thread",
     modelPicker: true,
   },
-  // Home with nothing to list: the ground stands behind the lower part of the
-  // page, and the plan's limits lie on a soft wash of the page over it.
+  // Home with nothing to list: the ground stands free under and beside the
+  // plan's limits, over a dark photo behind everything and under Glass too,
+  // and no crest of Ridges runs through the sentence of an empty one.
   {
     id: "ground-characters-quiet-home",
     background: { kind: "characters", ...welcome },
     glass: "off",
     column: "quiet-home",
+  },
+  {
+    id: "ground-photo-quiet-home",
+    background: { kind: "photo", backgroundId: PHOTO_ID, ...WHOLE, ...welcome },
+    glass: "off",
+    column: "quiet-home",
+  },
+  {
+    id: "ground-photo-quiet-home-everywhere-strong",
+    background: { kind: "photo", backgroundId: PHOTO_ID, ...WHOLE, ...everywhere },
+    glass: "strong",
+    column: "quiet-home",
+  },
+  {
+    id: "ground-pixels-empty-home",
+    background: { kind: "pixels", scene: "ridges", motion: "still", ...welcome },
+    glass: "off",
+    column: "empty-home",
   },
   // Home with work on it under Glass: rows and hairlines, flat on the page's
   // veil, over the field of characters, over a photo at the thinnest coat, and
@@ -437,7 +457,7 @@ const PROFILE = { ...defaultShellSettings().userProfile, displayName: "Ada Lovel
 
 function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
   const actions = {
-    "new-code-thread": noop,
+    "new-thread": noop,
     inbox: noop,
     "thread-board": noop,
     "pull-requests": noop,
@@ -447,7 +467,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
   return (
     <ShellSidebar
       backgroundCoveredByWorkspace={props.coveredByWorkspace}
-      codeNavigation={{ actions }}
+      navigation={{ actions }}
       inboxCount={3}
       onAddFolder={noop}
       onOpenArchive={noop}
@@ -455,7 +475,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
       onOpenSettings={noop}
       projectSection={
         <ProjectSidebarSection
-          activityMode="code"
+          activityMode={THREAD_ROUTE.checkout}
           archivedProjects={[]}
           availabilityByProject={new Map()}
           now={new Date(VISUAL_NOW)}
@@ -467,7 +487,7 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
           onSelectThread={noop}
           projects={[CODE_PROJECT]}
           projectViewsEnabled
-          projectViewsMode="code"
+          projectViewsMode={THREAD_ROUTE.checkout}
           threads={SIDEBAR_THREADS}
         />
       }
@@ -489,7 +509,6 @@ function Sidebar(props: { readonly coveredByWorkspace: boolean }) {
       }}
       settingsShortcut="⌘,"
       threadSearch={IDLE_SEARCH}
-      workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
     />
   );
 }
@@ -542,7 +561,7 @@ function Column(props: {
           <AgentsCenter client={agentRunClient()} />
         </div>
       ) : null}
-      {column === "home" || column === "quiet-home" ? (
+      {column === "home" || column === "quiet-home" || column === "empty-home" ? (
         <div className="inbox-layer">{props.home}</div>
       ) : null}
       <main
@@ -637,6 +656,7 @@ export interface GroundRenderer {
 export interface GroundColumns {
   readonly start: () => ReactNode;
   readonly home: (options: { readonly quiet: boolean }) => ReactNode;
+  readonly emptyHome: () => ReactNode;
   readonly thread: (options: { readonly modelPicker: boolean }) => ReactNode;
   readonly environment: () => ReactNode;
 }
@@ -652,7 +672,9 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
         home={
           ground.column === "home" || ground.column === "quiet-home"
             ? columns.home({ quiet: ground.column === "quiet-home" })
-            : null
+            : ground.column === "empty-home"
+              ? columns.emptyHome()
+              : null
         }
         start={ground.column === "start" || ground.column === "page" ? columns.start() : null}
         thread={
@@ -671,7 +693,8 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
         ground,
         resolvedGround(ground, window.matchMedia("(prefers-reduced-motion: reduce)").matches),
       );
-      if (ground.column === "quiet-home") await drawn(".home-columns[data-quiet]");
+      if (ground.column === "quiet-home") await drawn(".home-columns[data-quiet][data-columns]");
+      if (ground.column === "empty-home") await drawn(".home-columns[data-quiet] .surface-empty");
       // The sections read their rows, and the composer arrives, after the first frames.
       if (ground.column === "home") await drawn(BUSY_HOME_READY);
     },

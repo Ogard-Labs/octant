@@ -1,3 +1,4 @@
+import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, realpath, stat } from "node:fs/promises";
@@ -10,15 +11,15 @@ import {
   ThreadMessageQueueRequestId,
   ThreadQueueMessageId,
   decodeCodeOperationId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeMentionableThreadId,
   decodeProviderSessionId,
-  type CodeCommand,
-  type CodeCommandResult,
+  type CheckoutThreadCommand,
+  type CheckoutThreadCommandResult,
   type CodeOperationCommand,
   type CodeOperationResult,
-  type CodeThread,
-  type CodeThreadId,
+  type ThreadWithCheckout,
   type MessageSender,
   type MessageSenderTextRange,
   type PendingRequest,
@@ -29,6 +30,9 @@ import {
   type ThreadMessageQueueScope,
   type ThreadMessageQueueSnapshot,
   type WindowId,
+  type ProviderInstanceId,
+  type ProviderModelId,
+  type UtcTimestamp,
 } from "@octant/contracts";
 import {
   accessLevelName,
@@ -70,22 +74,22 @@ const decodeAggregateVersion = Schema.decodeUnknownSync(AggregateVersion);
 const execFileAsync = promisify(execFile);
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-export interface CodeThreadLifecycleDeps {
+export interface CheckoutThreadLifecycleDeps {
   /**
-   * The calling turn's thread when it is not a Code thread: a Work turn acting
-   * on a Code thread in another Project. Absent, the caller is a Code thread.
+   * The calling turn's thread when it is not a checkout thread: a folder turn acting
+   * on a checkout thread in another Project. Absent, the caller is a checkout thread.
    */
   readonly outsideCaller?: OutsideCaller;
   readonly uuid: () => string;
   readonly clock: () => string;
-  readonly readThread: (threadId: CodeThreadId) => CodeThread | undefined;
-  readonly listThreads: () => ReadonlyArray<CodeThread>;
-  readonly readProjectRoot: (projectId: CodeThread["projectId"]) => string | undefined;
+  readonly readThread: (threadId: ThreadId) => ThreadWithCheckout | undefined;
+  readonly listThreads: () => ReadonlyArray<ThreadWithCheckout>;
+  readonly readProjectRoot: (projectId: ThreadWithCheckout["projectId"]) => string | undefined;
   readonly readCheckoutPath: (
-    checkoutId: CodeThread["checkoutId"],
+    checkoutId: ThreadWithCheckout["checkoutId"],
     context?: {
       readonly windowId: WindowId;
-      readonly thread: CodeThread;
+      readonly thread: ThreadWithCheckout;
       readonly signal?: AbortSignal;
     },
   ) =>
@@ -95,24 +99,26 @@ export interface CodeThreadLifecycleDeps {
         { readonly path: string; readonly branch?: string; readonly kind?: string } | undefined
       >;
   readonly readCompletedOperations?: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => ReadonlyArray<{ readonly operationId: string; readonly status: string }>;
   /** Whether a new worktree in that Project starts from origin, its own setting over the global one. */
-  readonly readStartFromOriginDefault?: (projectId: CodeThread["projectId"]) => boolean;
-  readonly readWorktreeBranchPrefix?: (projectId: CodeThread["projectId"]) => string | undefined;
+  readonly readStartFromOriginDefault?: (projectId: ThreadWithCheckout["projectId"]) => boolean;
+  readonly readWorktreeBranchPrefix?: (
+    projectId: ThreadWithCheckout["projectId"],
+  ) => string | undefined;
   readonly readModelOptions?: (
-    providerInstanceId: CodeThread["providerInstanceId"],
-    modelId: CodeThread["modelId"],
+    providerInstanceId: ProviderInstanceId,
+    modelId: ProviderModelId,
   ) => ReadonlyArray<ProviderModelOption> | undefined;
   /** Each provider instance and the models it lists now, to pair a half-named launch model. */
   readonly providerModels?: () => ReadonlyArray<OfferedProviderModels>;
-  readonly executeCodeCommand: (
+  readonly executeCheckoutThreadCommand: (
     windowId: WindowId,
-    command: CodeCommand,
+    command: CheckoutThreadCommand,
     signal?: AbortSignal,
     /** Host-only: who a Settle is recorded as, never read from the command. */
     context?: { readonly settledBy?: "agent" },
-  ) => Promise<CodeCommandResult>;
+  ) => Promise<CheckoutThreadCommandResult>;
   readonly executeCodeOperation: (
     windowId: WindowId,
     command: CodeOperationCommand,
@@ -121,7 +127,7 @@ export interface CodeThreadLifecycleDeps {
   ) => Promise<CodeOperationResult>;
   readonly stagePrompt: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     text: string,
   ) => Promise<Extract<CodeOperationCommand, { readonly kind: "start-provider-turn" }>["prompt"]>;
   /**
@@ -129,7 +135,7 @@ export interface CodeThreadLifecycleDeps {
    * the newest `newestTurns`. `undefined` when the thread is too long to walk.
    */
   readonly readTranscript: (
-    threadId: CodeThreadId,
+    threadId: ThreadId,
     view: "messages" | "activity",
     newestTurns?: number,
   ) =>
@@ -152,7 +158,7 @@ export interface CodeThreadLifecycleDeps {
     readonly listForWindow: (windowId: WindowId) => Promise<ReadonlyArray<PendingRequest>>;
     readonly answerQuestion?: (
       windowId: WindowId,
-      threadId: CodeThreadId,
+      threadId: ThreadId,
       requestId: string,
       answers: Readonly<Record<string, unknown>>,
     ) => Promise<{ readonly status: "answered" | "refused"; readonly message?: string }>;
@@ -162,18 +168,18 @@ export interface CodeThreadLifecycleDeps {
     input: RecordExternalContentIngestionInput,
   ) => ExternalContentIngestionResult;
   readonly askApproval?: (
-    callerThreadId: CodeThreadId,
+    callerThreadId: ThreadId,
     summary: string,
     signal?: AbortSignal,
   ) => Promise<"approved" | "denied" | "cancelled" | "expired" | "unavailable">;
-  readonly onUnreadMarked?: (threadId: CodeThreadId) => Promise<void> | void;
+  readonly onUnreadMarked?: (threadId: ThreadId) => Promise<void> | void;
   readonly regenerateTitle?: (
     windowId: WindowId,
-    threadId: CodeThreadId,
+    threadId: ThreadId,
   ) => Promise<string | undefined>;
 }
 
-/** The thread a call acts for: a Code thread, or a Work thread in another Project. */
+/** The thread a call acts for: a checkout thread, or a folder thread in another Project. */
 interface ActingCaller {
   readonly id: string;
   readonly projectId: string;
@@ -243,16 +249,16 @@ function queueMutationReceipt(outcome: ThreadMessageQueueResult): {
 }
 
 /** The thread a reference names, or the caller's own when it names none. */
-function resolveCodeThread(
-  readThread: CodeThreadLifecycleDeps["readThread"],
+function resolveCheckoutThread(
+  readThread: CheckoutThreadLifecycleDeps["readThread"],
   callerThreadId: string,
   reference: string | undefined,
-): CodeThread | undefined {
+): ThreadWithCheckout | undefined {
   try {
-    if (reference === undefined) return readThread(decodeCodeThreadId(callerThreadId));
+    if (reference === undefined) return readThread(decodeThreadId(callerThreadId));
     const parsed = parseSiblingThreadReference(reference);
-    if (parsed === undefined) return readThread(decodeCodeThreadId(reference));
-    const target = readThread(decodeCodeThreadId(String(parsed.threadId)));
+    if (parsed === undefined) return readThread(decodeThreadId(reference));
+    const target = readThread(decodeThreadId(String(parsed.threadId)));
     return target !== undefined && String(target.projectId) === String(parsed.projectId)
       ? target
       : undefined;
@@ -262,15 +268,15 @@ function resolveCodeThread(
 }
 
 /**
- * Search and paged reads of Code threads, the part of the Code port a Work
- * turn uses: a Work turn that may read a Code thread whole pages it the same
+ * Search and paged reads of checkout threads, the part of the Code port a Work
+ * turn uses: a folder turn that may read a checkout thread whole pages it the same
  * way. Admission is the tool's; this only reads.
  */
-export function createCodeThreadReadPort(
-  deps: Pick<CodeThreadLifecycleDeps, "readThread" | "listThreads" | "readTranscript">,
+export function createCheckoutThreadReadPort(
+  deps: Pick<CheckoutThreadLifecycleDeps, "readThread" | "listThreads" | "readTranscript">,
 ): ThreadReadToolPort {
   const resolveThread = (callerThreadId: string, reference: string | undefined) =>
-    resolveCodeThread(deps.readThread, callerThreadId, reference);
+    resolveCheckoutThread(deps.readThread, callerThreadId, reference);
   return {
     search: async (input) => {
       const needle = input.query.toLowerCase();
@@ -372,16 +378,16 @@ export function createCodeThreadReadPort(
 }
 
 /**
- * Implements `ThreadLifecycleToolPort` for Code threads by delegating directly
+ * Implements `ThreadLifecycleToolPort` for checkout threads by delegating directly
  * to Octant's authoritative Code commands, queue service, pending-request
  * reader, worktree metadata, and structured output store.
  */
-export function createCodeThreadLifecyclePort(
-  deps: CodeThreadLifecycleDeps,
+export function createCheckoutThreadLifecyclePort(
+  deps: CheckoutThreadLifecycleDeps,
 ): ThreadLifecycleToolPort {
   const resolveThread = (callerThreadId: string, reference: string | undefined) =>
-    resolveCodeThread(deps.readThread, callerThreadId, reference);
-  const reads = createCodeThreadReadPort(deps);
+    resolveCheckoutThread(deps.readThread, callerThreadId, reference);
+  const reads = createCheckoutThreadReadPort(deps);
 
   const callerOf = (callerThreadId: string): ActingCaller | undefined => {
     const outside = deps.outsideCaller;
@@ -412,7 +418,7 @@ export function createCodeThreadLifecyclePort(
     callerThreadId: string,
     reference: string | undefined,
   ):
-    | { readonly ok: true; readonly caller: ActingCaller; readonly target: CodeThread }
+    | { readonly ok: true; readonly caller: ActingCaller; readonly target: ThreadWithCheckout }
     | { readonly ok: false; readonly response: ThreadLifecycleToolOutcome } => {
     const caller = callerOf(callerThreadId);
     if (caller === undefined) {
@@ -427,7 +433,7 @@ export function createCodeThreadLifecyclePort(
 
   const recordTargetProvenance = (
     caller: ActingCaller,
-    target: CodeThread,
+    target: ThreadWithCheckout,
     referencePrefix: string,
   ): ThreadLifecycleToolOutcome | undefined => {
     if (String(target.id) === String(caller.id)) return undefined;
@@ -455,7 +461,7 @@ export function createCodeThreadLifecyclePort(
 
   const prepareAgentAuthoredPrompt = (input: {
     readonly caller: ActingCaller;
-    readonly target: CodeThread;
+    readonly target: ThreadWithCheckout;
     readonly body: string;
     readonly referencePrefix: string;
     /** The person was shown this very text and approved it, as Strict asks. */
@@ -516,7 +522,7 @@ export function createCodeThreadLifecyclePort(
         "This action's details are too long to show whole in the approval, and an approval never covers text the person cannot read. Shorten the text (about 1.5 KB together) and ask again.",
       );
     }
-    const answer = await deps.askApproval(decodeCodeThreadId(callerThreadId), trimmed, signal);
+    const answer = await deps.askApproval(decodeThreadId(callerThreadId), trimmed, signal);
     if (answer !== "approved") {
       return fail(
         `action-${answer}`,
@@ -526,8 +532,8 @@ export function createCodeThreadLifecyclePort(
     return undefined;
   };
 
-  const queueScopeOf = (threadId: CodeThreadId): ThreadMessageQueueScope => ({
-    mode: "code",
+  const queueScopeOf = (threadId: ThreadId): ThreadMessageQueueScope => ({
+    mode: THREAD_ROUTE.checkout,
     threadId: decodeMentionableThreadId(String(threadId)),
   });
 
@@ -544,8 +550,8 @@ export function createCodeThreadLifecyclePort(
       for (const spec of paired.threads) {
         if (spec.reasoning !== undefined || spec.options !== undefined) {
           const targetProviderId = (spec.providerInstanceId ??
-            String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];
-          const targetModelId = (spec.modelId ?? String(caller.modelId)) as CodeThread["modelId"];
+            String(caller.providerInstanceId)) as ProviderInstanceId;
+          const targetModelId = (spec.modelId ?? String(caller.modelId)) as ProviderModelId;
           const declaredOptions = deps.readModelOptions?.(targetProviderId, targetModelId);
           const resolvedOpt = resolveOrchestrationModelOptionValues({
             declaredOptions,
@@ -569,7 +575,7 @@ export function createCodeThreadLifecyclePort(
       // A thread with no level named starts at the level the caller's turn
       // runs at now, never the wider one its thread may store.
       const callerLevel = input.posture === "plan" ? caller.executionPolicy : input.posture;
-      const levels: Array<CodeThread["executionPolicy"]> = [];
+      const levels: Array<ThreadWithCheckout["executionPolicy"]> = [];
       for (const spec of threads) {
         const level = spec.level ?? callerLevel;
         if (
@@ -579,7 +585,7 @@ export function createCodeThreadLifecyclePort(
         ) {
           return fail(
             "invalid-input",
-            "A Code thread's level is approval-gated, auto-accept-edits, or full-access.",
+            "With a checkout, level is approval-gated, auto-accept-edits, or full-access.",
           );
         }
         levels.push(level);
@@ -619,7 +625,7 @@ export function createCodeThreadLifecyclePort(
       if (gate !== undefined) return gate;
       const launched: Array<Record<string, unknown>> = [];
       for (const [index, spec] of threads.entries()) {
-        const created = await launchOneCodeThread({
+        const created = await launchOneCheckoutThread({
           deps,
           windowId: input.windowId,
           caller,
@@ -728,7 +734,7 @@ export function createCodeThreadLifecyclePort(
             requestId: decodeQueueRequestId(deps.uuid()),
             expectedVersion: decodeAggregateVersion(snap.version),
             messageId,
-            payload: { mode: "code", prompt: promptText },
+            payload: { mode: THREAD_ROUTE.checkout, prompt: promptText },
             ...(input.mode === "queue" ? { timing: "next-turn" as const } : {}),
           },
           prepared.sender,
@@ -810,7 +816,7 @@ export function createCodeThreadLifecyclePort(
               requestId: decodeQueueRequestId(deps.uuid()),
               expectedVersion: decodeAggregateVersion(snap.version),
               messageId,
-              payload: { mode: "code", prompt: promptText },
+              payload: { mode: THREAD_ROUTE.checkout, prompt: promptText },
               timing: "next-turn",
             },
             prepared.sender,
@@ -891,41 +897,41 @@ export function createCodeThreadLifecyclePort(
         });
       }
 
-      const command: CodeCommand | undefined = pin
+      const command: CheckoutThreadCommand | undefined = pin
         ? {
-            kind: "pin-code-thread",
+            kind: THREAD_COMMAND.checkout.pin,
             threadId: target.id,
             expectedVersion: target.version,
             pinned: input.action === "pin",
           }
         : input.action === "snooze"
           ? ({
-              kind: "snooze-code-thread",
+              kind: THREAD_COMMAND.checkout.snooze,
               threadId: target.id,
               expectedVersion: target.version,
               until: input.snoozedUntil,
-            } as CodeCommand)
+            } as CheckoutThreadCommand)
           : input.action === "unsnooze"
             ? {
-                kind: "wake-code-thread",
+                kind: THREAD_COMMAND.checkout.wake,
                 threadId: target.id,
                 expectedVersion: target.version,
               }
             : input.action === "settle"
               ? {
-                  kind: "complete-code-thread",
+                  kind: THREAD_COMMAND.checkout.complete,
                   threadId: target.id,
                   expectedVersion: target.version,
                 }
               : input.action === "unsettle"
                 ? {
-                    kind: "reopen-code-thread",
+                    kind: THREAD_COMMAND.checkout.reopen,
                     threadId: target.id,
                     expectedVersion: target.version,
                   }
                 : input.action === "archive" || input.action === "unarchive"
                   ? {
-                      kind: "change-code-thread-lifecycle",
+                      kind: THREAD_COMMAND.checkout.changeLifecycle,
                       threadId: target.id,
                       expectedVersion: target.version,
                       lifecycle: input.action === "archive" ? "archived" : "active",
@@ -933,7 +939,7 @@ export function createCodeThreadLifecyclePort(
                   : undefined;
       if (command === undefined) return fail("invalid-organize-action");
       try {
-        await deps.executeCodeCommand(
+        await deps.executeCheckoutThreadCommand(
           input.windowId,
           command,
           signal,
@@ -996,10 +1002,10 @@ export function createCodeThreadLifecyclePort(
         // takes it through the same command a person's rename uses.
         const current = deps.readThread(target.id) ?? target;
         try {
-          await deps.executeCodeCommand(
+          await deps.executeCheckoutThreadCommand(
             input.windowId,
             {
-              kind: "rename-code-thread",
+              kind: THREAD_COMMAND.checkout.rename,
               threadId: current.id,
               expectedVersion: current.version,
               title: nextTitle.trim(),
@@ -1020,10 +1026,10 @@ export function createCodeThreadLifecyclePort(
         });
       }
       if (input.title === undefined) return fail("invalid-input", "title is required for rename.");
-      await deps.executeCodeCommand(
+      await deps.executeCheckoutThreadCommand(
         input.windowId,
         {
-          kind: "rename-code-thread",
+          kind: THREAD_COMMAND.checkout.rename,
           threadId: target.id,
           expectedVersion: target.version,
           title: input.title,
@@ -1069,10 +1075,10 @@ export function createCodeThreadLifecyclePort(
         if (matched !== undefined) rawProviderId = matched.providerInstanceId;
       }
       const providerInstanceId = (rawProviderId ??
-        String(target.providerInstanceId)) as CodeThread["providerInstanceId"];
-      const modelId = input.modelSelection.modelId as CodeThread["modelId"];
+        String(target.providerInstanceId)) as ProviderInstanceId;
+      const modelId = input.modelSelection.modelId as ProviderModelId;
       let requestedReasoning: string | undefined;
-      let nextModelOptionValues: CodeThread["modelOptionValues"] | undefined;
+      let nextModelOptionValues: ThreadWithCheckout["modelOptionValues"] | undefined;
       if (
         input.modelSelection.reasoning !== undefined ||
         input.modelSelection.options !== undefined
@@ -1115,10 +1121,10 @@ export function createCodeThreadLifecyclePort(
       );
       if (gate !== undefined) return gate;
       try {
-        await deps.executeCodeCommand(
+        await deps.executeCheckoutThreadCommand(
           input.windowId,
           {
-            kind: "change-code-thread-provider",
+            kind: THREAD_COMMAND.checkout.changeProvider,
             threadId: target.id,
             expectedVersion: target.version,
             providerInstanceId,
@@ -1163,7 +1169,7 @@ export function createCodeThreadLifecyclePort(
       if (!resolved.ok) return resolved.response;
       const { target } = resolved;
       const resolveCompletedOperationId = (
-        threadId: CodeThreadId,
+        threadId: ThreadId,
         requestedId: string | undefined,
       ): string | undefined => {
         const turns = deps.readCompletedOperations?.(threadId) ?? [];
@@ -1189,18 +1195,21 @@ export function createCodeThreadLifecyclePort(
           signal,
         );
         if (gate !== undefined) return gate;
-        const forkThreadId = decodeCodeThreadId(deps.uuid());
-        const forkCommand: Extract<CodeCommand, { readonly kind: "fork-code-thread" }> = {
-          kind: "fork-code-thread",
+        const forkThreadId = decodeThreadId(deps.uuid());
+        const forkCommand: Extract<
+          CheckoutThreadCommand,
+          { readonly kind: typeof THREAD_COMMAND.checkout.fork }
+        > = {
+          kind: THREAD_COMMAND.checkout.fork,
           threadId: forkThreadId,
           sourceThreadId: target.id,
           throughOperationId,
           title: (input.title?.trim() || `${target.title} (fork)`) as Extract<
-            CodeCommand,
-            { readonly kind: "fork-code-thread" }
+            CheckoutThreadCommand,
+            { readonly kind: typeof THREAD_COMMAND.checkout.fork }
           >["title"],
         };
-        const result = await deps.executeCodeCommand(input.windowId, forkCommand, signal);
+        const result = await deps.executeCheckoutThreadCommand(input.windowId, forkCommand, signal);
         return ok({
           status: "forked",
           reference: `${String(forkThreadId)}@${String(target.projectId)}`,
@@ -1257,10 +1266,10 @@ export function createCodeThreadLifecyclePort(
         signal,
       );
       if (gate !== undefined) return gate;
-      const merged = await deps.executeCodeCommand(
+      const merged = await deps.executeCheckoutThreadCommand(
         input.windowId,
         {
-          kind: "merge-code-fork-context",
+          kind: THREAD_COMMAND.checkout.mergeForkContext,
           threadId: target.id,
           throughOperationId,
         },
@@ -1893,14 +1902,14 @@ export function agentMessageSender(
 }
 
 /**
- * A Code thread's transcript as paged-read items (see {@link transcriptEntries}),
+ * A checkout thread's transcript as paged-read items (see {@link transcriptEntries}),
  * every turn from the first. A Code `#thread` mention quotes only the newest
  * `MAX_THREAD_MENTION_TRANSCRIPT_ENTRIES` turns, so admission's connector check
  * saw only their answers' providers, and the guard counts those turns alone.
  * A tool call carries what the turn kept of it: its argument and its latest
  * progress or result message.
  */
-export function codeTranscriptEntries<TPart>(
+export function checkoutTranscriptEntries<TPart>(
   turns: ReadonlyArray<{
     readonly operationId: unknown;
     readonly providerInstanceId: unknown;
@@ -2040,12 +2049,12 @@ export function formatPendingQuestionResponse(
   return JSON.stringify(answers);
 }
 
-async function launchOneCodeThread(input: {
-  readonly deps: CodeThreadLifecycleDeps;
+async function launchOneCheckoutThread(input: {
+  readonly deps: CheckoutThreadLifecycleDeps;
   readonly windowId: WindowId;
-  readonly caller: CodeThread;
+  readonly caller: ThreadWithCheckout;
   readonly spec: ThreadLaunchSpec;
-  readonly executionPolicy: CodeThread["executionPolicy"];
+  readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
   /** The person approved the launch with its first message shown. */
   readonly confirmed: boolean;
   readonly signal: AbortSignal | undefined;
@@ -2086,17 +2095,17 @@ async function launchOneCodeThread(input: {
         status: "failed",
         error: "existing-worktree-unsupported",
         message:
-          'Launching a new Code thread on a secondary existing worktree path is not supported; use workspaceStrategy.type "root" for the Project checkout or "worktree" to create a managed worktree.',
+          'Launching a thread on a secondary existing worktree path is unsupported. Use workspaceStrategy.type "root" for the Project checkout or "worktree" to create a managed worktree.',
       };
     }
   }
-  const newThreadId = decodeCodeThreadId(deps.uuid());
+  const newThreadId = decodeThreadId(deps.uuid());
   const now = deps.clock();
   const providerInstanceId = (spec.providerInstanceId ??
-    String(caller.providerInstanceId)) as CodeThread["providerInstanceId"];
-  const modelId = (spec.modelId ?? String(caller.modelId)) as CodeThread["modelId"];
+    String(caller.providerInstanceId)) as ProviderInstanceId;
+  const modelId = (spec.modelId ?? String(caller.modelId)) as ProviderModelId;
   try {
-    const prepared = await deps.executeCodeCommand(
+    const prepared = await deps.executeCheckoutThreadCommand(
       windowId,
       { kind: "prepare-code-project-checkout", projectId: caller.projectId },
       signal,
@@ -2147,10 +2156,10 @@ async function launchOneCodeThread(input: {
               ],
             })
         : undefined;
-    const createCmd: CodeCommand =
+    const createCmd: CheckoutThreadCommand =
       ws?.type === "worktree"
         ? ({
-            kind: "create-managed-code-thread",
+            kind: THREAD_COMMAND.checkout.createManaged,
             threadId: newThreadId,
             projectId: caller.projectId,
             bindingRevisionId: prepared.bindingRevisionId,
@@ -2169,9 +2178,9 @@ async function launchOneCodeThread(input: {
             sourceBranch: baseBranch,
             startFromOrigin:
               ws.startFromOrigin ?? deps.readStartFromOriginDefault?.(caller.projectId) ?? true,
-          } as CodeCommand)
+          } as CheckoutThreadCommand)
         : ({
-            kind: "create-code-thread",
+            kind: THREAD_COMMAND.checkout.create,
             thread: {
               id: newThreadId,
               projectId: caller.projectId,
@@ -2189,12 +2198,12 @@ async function launchOneCodeThread(input: {
               executionPolicy,
               permissionPersistence: caller.permissionPersistence,
               deliveryTarget: rootDeliveryTarget,
-              createdAt: now as CodeThread["createdAt"],
-              updatedAt: now as CodeThread["updatedAt"],
+              createdAt: now as UtcTimestamp,
+              updatedAt: now as UtcTimestamp,
               version: decodeAggregateVersion(1),
             },
-          } as CodeCommand);
-    const result = await deps.executeCodeCommand(windowId, createCmd, signal);
+          } as CheckoutThreadCommand);
+    const result = await deps.executeCheckoutThreadCommand(windowId, createCmd, signal);
     if (result.kind !== "thread-created" && result.kind !== "managed-thread-created") {
       return { title: spec.title, status: "failed", error: "thread-create-failed" };
     }
@@ -2324,13 +2333,16 @@ const REASONING_OPTION_IDS = new Set([
 ]);
 
 function resolveReasoningOptionValues(input: {
-  readonly target: CodeThread;
-  readonly providerInstanceId: CodeThread["providerInstanceId"];
-  readonly modelId: CodeThread["modelId"];
+  readonly target: ThreadWithCheckout;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly modelId: ProviderModelId;
   readonly reasoning: string;
-  readonly readModelOptions: CodeThreadLifecycleDeps["readModelOptions"];
+  readonly readModelOptions: CheckoutThreadLifecycleDeps["readModelOptions"];
 }):
-  | { readonly ok: true; readonly modelOptionValues: NonNullable<CodeThread["modelOptionValues"]> }
+  | {
+      readonly ok: true;
+      readonly modelOptionValues: NonNullable<ThreadWithCheckout["modelOptionValues"]>;
+    }
   | { readonly ok: false; readonly message: string } {
   if (input.readModelOptions === undefined) {
     return {

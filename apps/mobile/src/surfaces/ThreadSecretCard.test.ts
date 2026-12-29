@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { BiometricAuthenticator } from "../security/BiometricGate";
 import { ThemeProvider } from "../../design-system/theme";
+import { catalogueFor } from "../language/catalogues";
+import { APP_LANGUAGES } from "../language/languages";
 import { ThreadSecretCards } from "./ThreadSecretCard";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -149,6 +151,29 @@ describe("a secret's card on the phone", () => {
     expect(view.input()?.value).toBe("");
   });
 
+  it.each([
+    ["Deploy token", "Paste token"],
+    ["Password", "Enter password"],
+    ["Search API key", "Paste key"],
+    ["Verification code", "Enter code"],
+    ["Client secret", "Enter value"],
+  ])("says in an empty %s field what goes there", async (label, hint) => {
+    const view = await show({ fields: [{ name: "DEPLOY_TOKEN", label, secret: true }] });
+    expect(view.input(label)?.placeholder).toBe(hint);
+  });
+
+  it("asks for a value in a field that shows what is typed, and lets the agent's hint go first", async () => {
+    const view = await show({
+      name: "SERVICE",
+      fields: [
+        { name: "EMAIL", label: "Email", secret: false },
+        { name: "PASSWORD", label: "Password", placeholder: "At least 12 letters", secret: true },
+      ],
+    });
+    expect(view.input("Email")?.placeholder).toBe("Enter value");
+    expect(view.input("Password")?.placeholder).toBe("At least 12 letters");
+  });
+
   it("sends nothing without the confirmation, and keeps what was typed", async () => {
     const view = await show({}, undefined, "denied");
     await view.type("private-value");
@@ -198,12 +223,91 @@ describe("a secret's card on the phone", () => {
     ]);
   });
 
-  it("warns for an account password, and for a value too short to hide", async () => {
+  it.each([
+    [
+      "every field is hidden",
+      "file",
+      [true],
+      "Kept out of messages. Commands in this thread can read it while it lasts.",
+    ],
+    [
+      "every one of several is hidden",
+      "handle",
+      [true, true],
+      "Kept out of messages. Only an Octant tool can use it.",
+    ],
+    [
+      "some fields are shown",
+      "environment",
+      [false, true],
+      "Hidden fields are kept out of messages. Octant passes it only as a variable to commands in this thread, with no file on disk.",
+    ],
+    ["no field is hidden", "file", [false], "Commands in this thread can read it while it lasts."],
+  ] as const)(
+    "promises to keep out of messages only what it hides when %s",
+    async (_when, delivery, hidden, words) => {
+      const view = await show({
+        delivery,
+        fields: hidden.map((secret, index) => ({
+          name: `FIELD_${index}`,
+          label: `Field ${index}`,
+          secret,
+        })),
+      });
+      const lines = [...view.container.querySelectorAll("*")]
+        .filter((node) => node.childElementCount === 0)
+        .map((node) => node.textContent);
+      expect(lines).toContain(words);
+      // Each sentence is a phrase of its own, so every language can say the line.
+      const sentences = words.split(/(?<=\.) /);
+      for (const { code } of APP_LANGUAGES.filter((language) => language.code !== "en")) {
+        const known = catalogueFor(code) ?? {};
+        expect(
+          sentences.filter((sentence) => !(sentence in known)),
+          code,
+        ).toEqual([]);
+      }
+    },
+  );
+
+  it("promises nothing for a value too short to hide, one it cannot see, or a one-time code", async () => {
+    const reads = "Commands in this thread can read it while it lasts.";
+    const tooShort = "Too short to hide.";
+    const line = ({ container }: { readonly container: HTMLElement }) =>
+      [...container.querySelectorAll("*")]
+        .filter((node) => node.childElementCount === 0)
+        .map((node) => node.textContent)
+        .find((text) => text?.endsWith(reads));
+    const view = await show({
+      sources: ["pasted", "remembered"],
+      remembered: [{ id: REMEMBERED, name: "DEPLOY_TOKEN", source: "pasted" }],
+    });
+    await view.type("hunter");
+    expect(line(view)).toBe(`${tooShort} ${reads}`);
+    await view.type("hunter-2");
+    expect(line(view)).toBe(`Kept out of messages. ${reads}`);
+    await view.press("Remembered DEPLOY_TOKEN");
+    expect(line(view)).toBe(reads);
+    await view.press("Enter it");
+    await view.type("hunter");
+    // Sent, and its field empty again: nothing new is known of it.
+    await view.press("Save securely");
+    expect(view.input()?.value).toBe("");
+    expect(line(view)).toBe(`${tooShort} ${reads}`);
+
+    const code = await show({
+      fields: [{ name: "DEPLOY_TOKEN", label: "One-time code", secret: true }],
+    });
+    expect(line(code)).toBe(reads);
+    for (const { code: language } of APP_LANGUAGES.filter(({ code }) => code !== "en")) {
+      expect(catalogueFor(language) ?? {}, language).toHaveProperty([tooShort]);
+    }
+  });
+
+  it("warns for an account password", async () => {
     const view = await show({ kind: "account-password", lifetimes: ["this-turn", "24-hours"] });
     expect(view.container.textContent).toContain("unlocks that whole computer");
     expect(view.container.textContent).not.toContain("Remember");
-    await view.type("abc");
-    expect(view.container.textContent).toContain("Too short to hide");
   });
 
   it("keeps a refused value to try again, and clears one whose outcome is not known", async () => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
-  loadMobileCodeThread,
+  loadMobileCheckoutThread,
   loadMobilePullRequestDiff,
   MobileInboxFailure,
   observeMobilePullRequest,
@@ -15,7 +15,7 @@ import type {
   CodeOperationCommand,
   CodePullRequestReview,
   CodePullRequestReviewObserved,
-  CodeThread,
+  ThreadWithCheckout,
 } from "@octant/contracts";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
@@ -87,7 +87,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [projectId, setProjectId] = useState<string | undefined>();
-  const [loadedThread, setLoadedThread] = useState<CodeThread | undefined>();
+  const [loadedThread, setLoadedThread] = useState<ThreadWithCheckout | undefined>();
   const [createPrOpen, setCreatePrOpen] = useState(false);
   const [guideView, setGuideView] = useState<PullRequestGuideView | undefined>();
   const [guideBusy, setGuideBusy] = useState(false);
@@ -106,7 +106,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     setOpenedFile(undefined);
     setDiffState({ status: "idle" });
     try {
-      const thread = await loadMobileCodeThread(props.transport, props.threadId);
+      const thread = await loadMobileCheckoutThread(props.transport, props.threadId);
       const next = await observeMobilePullRequest({
         transport: props.transport,
         threadId: thread.id,
@@ -590,7 +590,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           ? t`freshness ${review.freshness} · waiting on stale sections`
           : t`freshness ${review.freshness}`}
       </Text>
-      <FailedChecksButton checks={review.checks} />
+      <FailedChecksButton checks={review.checks} reviewUrl={review.url} />
       {mergeStep?.kind !== "confirm" ? skipCaution : null}
       <View style={styles.guideStops} testID="mobile-pr-guide">
         <Text style={styles.section}>{t("Review guide")}</Text>
@@ -740,6 +740,12 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         <View style={styles.block} testID="mobile-pr-merge">
           {mergeStep?.kind === "confirm" ? (
             <>
+              <Text style={styles.meta}>{`${review.baseRepository} · ${mergeStep.branches}`}</Text>
+              {review.headSha && review.headSha !== mergeStep.state.headSha ? (
+                <Text style={styles.meta}>
+                  {t("New revision. Review the files and checks again before merging.")}
+                </Text>
+              ) : null}
               <Text style={styles.meta}>
                 {mergeConfirmationCopy(mergeStep.mode, review.number, mergeStep.state.headSha)}
               </Text>

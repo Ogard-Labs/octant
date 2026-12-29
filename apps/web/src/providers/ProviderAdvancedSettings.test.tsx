@@ -39,7 +39,43 @@ describe("ProviderAdvancedSettings", () => {
     expect(fold().open).toBe(false);
     fireEvent.click(screen.getByText("Advanced", { selector: ".setfold__title" }));
     await vi.waitFor(() => expect(fold().open).toBe(true));
-    expect(screen.getByRole("combobox", { name: "Permission persistence" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "How long approvals last" })).toBeVisible();
+  });
+
+  // Neither value keeps an answer for the Project, so neither choice says so.
+  it.each([
+    ["current-session", "Up to the whole session"],
+    ["project-default", "One action at a time"],
+  ] as const)("names what the %s value does with an approval", (value, choice) => {
+    const props = base();
+    render(
+      <ProviderAdvancedSettings
+        {...props}
+        defaults={{ ...props.defaults, permissionPersistence: value }}
+      />,
+    );
+    const select = screen.getByRole("combobox", { name: "How long approvals last", hidden: true });
+    expect(select).toHaveTextContent(choice);
+    const row = select.closest<HTMLElement>("[data-setting-id]");
+    expect(row).toHaveTextContent(
+      "Whether you can approve something for the rest of a session or one action at a time.",
+    );
+    expect(row?.textContent).not.toMatch(/remember/i);
+    expect(row).toHaveTextContent(
+      "With Up to the whole session, cards in folder threads and the cards of agents can also offer Allow for this session.",
+    );
+    // Who follows neither choice, whichever is chosen.
+    expect(row).toHaveTextContent(
+      "General threads and Octant's own agent can offer that with either choice.",
+    );
+    expect(row).toHaveTextContent(
+      "OpenCode running as itself still saves to its own settings what you approve in folder threads, and the card says so.",
+    );
+    expect(row).not.toHaveTextContent("can last its whole session");
+    // What the shorter choice costs an agent that has no one-call answer.
+    expect(row).toHaveTextContent(
+      "What an agent on Google Antigravity asks for is then refused, as under Strict, because it takes no answer for one action.",
+    );
   });
 
   it("offers the first model endpoint only while there is none", async () => {

@@ -287,7 +287,7 @@ export function TroubleshootDialog(props: TroubleshootProps) {
             />
             <OctantFieldDescription>
               {selected
-                ? "Send starts a new Tools off chat with " +
+                ? "Send starts a new Tools off thread with " +
                   selected.host +
                   ". Provider charges may apply."
                 : "Choose a model to send or copy the brief."}

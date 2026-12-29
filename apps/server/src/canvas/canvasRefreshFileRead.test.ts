@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NO_PROTECTED_FILES_CHANGES } from "@octant/domain/secret-guard-policy";
 import { applyProtectedFilesChoice } from "../process/secretGuard";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
 import { resolveConfinedPath } from "../preview/previewTargetRegistry";
 import { readCanvasRefreshFile, resolveCanvasRefreshFile } from "./canvasRefreshFileRead";
 

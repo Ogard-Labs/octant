@@ -16,7 +16,7 @@ import {
 } from "@octant/contracts";
 import { chooseBrowserPageOffers } from "@octant/domain";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import {
   readOpenBrowserPage,
   readOpenBrowserPages,

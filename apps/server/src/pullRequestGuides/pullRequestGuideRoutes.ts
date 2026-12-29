@@ -23,7 +23,7 @@ const REFUSAL_COPY: Readonly<Record<PullRequestGuideRefusal, readonly [number, s
   ],
   "no-model": [409, "Pick a guide model in this Project's settings first."],
   running: [409, "A guide is already being written for this pull request."],
-  "no-thread": [409, "Guides are written for pull requests linked to a Code thread."],
+  "no-thread": [409, "Guides are written for pull requests linked to a thread."],
   unavailable: [503, "GitHub could not be read, so no guide was started."],
 };
 

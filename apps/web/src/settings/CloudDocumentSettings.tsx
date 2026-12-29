@@ -193,7 +193,7 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
   return (
     <SettingsSection
       title="Cloud documents"
-      description="Connect accounts for this Work or Code thread. Plan can use only approved read-only access."
+      description="Connect accounts for this thread. Plan can use only approved read-only access."
     >
       {(signIn || problem !== undefined) && (
         <div className="setgroup">
@@ -262,7 +262,10 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
                 key={connection.connectionId}
                 settingId={"cloud-account-" + connection.connectionId}
                 scope="thread"
-                label={label + (service === "drive" ? " · Your client" : " · Microsoft")}
+                label={
+                  label +
+                  (service === "drive" ? " · Your Google sign-in" : " · Your Microsoft sign-in")
+                }
                 description={
                   <>
                     <MaskedIdentity

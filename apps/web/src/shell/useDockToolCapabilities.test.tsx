@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { decodeShipTarget, type ShipTarget } from "@octant/contracts";
 import type { ShipClient } from "@octant/client-runtime/ship-client";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { createPlanClient } from "@octant/client-runtime/plan-client";
 import { usePlanController } from "../plan/usePlanController";
 import { describe, expect, it, vi } from "vitest";
@@ -98,7 +98,7 @@ describe("useDockToolCapabilities", () => {
     expect(agentRunClient.parentSummary).toHaveBeenCalledOnce();
   });
 
-  it("reads and follows Delivery only for existing Code threads and keeps newer destination changes", async () => {
+  it("reads and follows Delivery only for existing checkout threads and keeps newer destination changes", async () => {
     const initial = Promise.withResolvers<ReadonlyArray<ShipTarget>>();
     const targets = vi.fn((_signal?: AbortSignal) => initial.promise);
     const unsubscribe = vi.fn();
@@ -106,7 +106,7 @@ describe("useDockToolCapabilities", () => {
       () => unsubscribe,
     );
     const shipClient = { targets, execute: vi.fn(), subscribeTargetsChanged };
-    const initialProps: { mode: OctantMode; threadId?: string } = {
+    const initialProps: { mode: ThreadRoute; threadId?: string } = {
       mode: "chat",
       threadId: "chat",
     };
@@ -157,7 +157,7 @@ describe("useDockToolCapabilities", () => {
     expect(result.current.hasDelivery).toBe(false);
   });
 
-  it("asks for no plan on a Chat thread, which cannot have one, and reads it on Work and Code", async () => {
+  it("asks for no plan on a text thread, which cannot have one, and reads it on Work and Code", async () => {
     const planClient = { read: vi.fn(async () => ({ plan: null, history: [] })) };
     const { result, rerender } = renderHook(
       ({ mode, threadId }) =>
@@ -171,7 +171,7 @@ describe("useDockToolCapabilities", () => {
         }),
       {
         initialProps: {
-          mode: "chat" as OctantMode,
+          mode: "chat" as ThreadRoute,
           threadId: "10000000-0000-4000-8000-000000000001",
         },
       },
@@ -188,5 +188,122 @@ describe("useDockToolCapabilities", () => {
       await waitFor(() => expect(planClient.read).toHaveBeenLastCalledWith(threadId));
       await waitFor(() => expect(result.current.hasPlanArtifact).toBe(false));
     }
+  });
+
+  it("rejects out-of-order capability replies across panes and colliding thread IDs on distinct computers", async () => {
+    const sharedThreadId = "10000000-0000-4000-8000-000000000099";
+    const hostAPlan = Promise.withResolvers<{
+      readonly plan: { readonly status: "proposed" } | null;
+      readonly history: [];
+    }>();
+    const hostBPlan = Promise.withResolvers<{
+      readonly plan: { readonly status: "proposed" } | null;
+      readonly history: [];
+    }>();
+    const hostARuns = Promise.withResolvers<{ readonly entries: ReadonlyArray<unknown> }>();
+    const hostBRuns = Promise.withResolvers<{ readonly entries: ReadonlyArray<unknown> }>();
+
+    const hostAClients = {
+      planClient: { read: vi.fn(() => hostAPlan.promise) },
+      agentRunClient: { parentSummary: vi.fn(() => hostARuns.promise) },
+    };
+    const hostBClients = {
+      planClient: { read: vi.fn(() => hostBPlan.promise) },
+      agentRunClient: { parentSummary: vi.fn(() => hostBRuns.promise) },
+    };
+
+    const { result, rerender } = renderHook(
+      ({ hostId, clients }: { hostId: string; clients: typeof hostAClients }) =>
+        useDockToolCapabilities({
+          addAgentInvoked: false,
+          hasAppleSimulator: false,
+          hasWrittenDocument: false,
+          hostId,
+          mode: "code",
+          threadId: sharedThreadId,
+          planClient: clients.planClient as never,
+          agentRunClient: clients.agentRunClient as never,
+        }),
+      { initialProps: { hostId: "host-a", clients: hostAClients } },
+    );
+
+    expect(hostAClients.planClient.read).toHaveBeenCalledOnce();
+    expect(hostAClients.agentRunClient.parentSummary).toHaveBeenCalledOnce();
+
+    // Switch to another computer carrying the exact same thread ID before host A replies.
+    rerender({ hostId: "host-b", clients: hostBClients });
+    expect(result.current.hasPlanArtifact).toBe("unknown");
+    expect(result.current.hasChildRuns).toBe("unknown");
+
+    // Host B replies first (no plan, no child runs).
+    await act(async () => {
+      hostBPlan.resolve({ plan: null, history: [] });
+      hostBRuns.resolve({ entries: [] });
+    });
+    expect(result.current.hasPlanArtifact).toBe(false);
+    expect(result.current.hasChildRuns).toBe(false);
+
+    // Host A's older reply now arrives late claiming plan + child runs: must be rejected!
+    await act(async () => {
+      hostAPlan.resolve({ plan: { status: "proposed" }, history: [] });
+      hostARuns.resolve({ entries: [{ runId: "run-1" }] });
+    });
+    expect(result.current.hasPlanArtifact).toBe(false);
+    expect(result.current.hasChildRuns).toBe(false);
+  });
+
+  it("pauses optional capability reads while covered or hidden and resumes once on return", async () => {
+    const threadA = "10000000-0000-4000-8000-000000000011";
+    const threadB = "10000000-0000-4000-8000-000000000022";
+    const planClient = { read: vi.fn(async () => ({ plan: { status: "proposed" }, history: [] })) };
+    const shipClient = { targets: vi.fn(async () => []) };
+    const canvasClient = { threadReferenceCards: vi.fn(async () => ({ cards: [] })) };
+    const agentRunClient = { parentSummary: vi.fn(async () => ({ entries: [] })) };
+
+    const { result, rerender } = renderHook(
+      ({ paused, threadId }: { paused: boolean; threadId: string }) =>
+        useDockToolCapabilities({
+          paused,
+          addAgentInvoked: false,
+          hasAppleSimulator: false,
+          hasWrittenDocument: false,
+          hostId: "local",
+          mode: "code",
+          threadId,
+          planClient: planClient as never,
+          shipClient: shipClient as never,
+          canvasClient: canvasClient as never,
+          agentRunClient: agentRunClient as never,
+        }),
+      { initialProps: { paused: false, threadId: threadA } },
+    );
+
+    await waitFor(() => expect(result.current.hasPlanArtifact).toBe(true));
+    expect(planClient.read).toHaveBeenCalledTimes(1);
+    expect(shipClient.targets).toHaveBeenCalledTimes(1);
+    expect(canvasClient.threadReferenceCards).toHaveBeenCalledTimes(1);
+    expect(agentRunClient.parentSummary).toHaveBeenCalledTimes(1);
+
+    // Covering/hiding pauses optional reads while preserving resolved flags for the same thread.
+    rerender({ paused: true, threadId: threadA });
+    expect(result.current.hasPlanArtifact).toBe(true);
+    expect(planClient.read).toHaveBeenCalledTimes(1);
+    expect(shipClient.targets).toHaveBeenCalledTimes(1);
+    expect(canvasClient.threadReferenceCards).toHaveBeenCalledTimes(1);
+    expect(agentRunClient.parentSummary).toHaveBeenCalledTimes(1);
+
+    // Switching threads while paused clears stale capabilities without issuing reads until visible.
+    rerender({ paused: true, threadId: threadB });
+    expect(result.current.hasPlanArtifact).toBe("unknown");
+    expect(planClient.read).toHaveBeenCalledTimes(1);
+    expect(agentRunClient.parentSummary).toHaveBeenCalledTimes(1);
+
+    // Uncovering/returning resumes optional reads exactly once for the new subject.
+    rerender({ paused: false, threadId: threadB });
+    await waitFor(() => expect(planClient.read).toHaveBeenCalledTimes(2));
+    expect(planClient.read).toHaveBeenLastCalledWith(threadB);
+    expect(shipClient.targets).toHaveBeenCalledTimes(2);
+    expect(canvasClient.threadReferenceCards).toHaveBeenCalledTimes(2);
+    expect(agentRunClient.parentSummary).toHaveBeenCalledTimes(2);
   });
 });

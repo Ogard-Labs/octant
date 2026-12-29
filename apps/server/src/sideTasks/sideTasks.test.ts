@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +15,7 @@ import {
   type SideTaskChildState,
   type WindowId,
 } from "@octant/contracts";
-import type { CodePlannerToolPort } from "../code/codePlannerTools";
+import type { CodePlannerToolPort } from "../checkout/codePlannerTools";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -106,7 +107,7 @@ function storeOn(
   });
 }
 
-function toolsFor(store: SideTaskStore, mode: "chat" | "work" | "code", uuid = uuidFactory()) {
+function toolsFor(store: SideTaskStore, mode: ThreadRoute, uuid = uuidFactory()) {
   return createSideTaskTools({
     store,
     threadId,
@@ -195,7 +196,7 @@ const offerIds = uuidFactory();
 
 async function offered(
   store: SideTaskStore,
-  mode: "chat" | "work" | "code" = "chat",
+  mode: ThreadRoute = "chat",
   fields: Record<string, unknown> = {},
 ) {
   const answer = await toolsFor(store, mode, offerIds).execute({
@@ -481,7 +482,7 @@ describe("side tasks", () => {
     it("answers an outside-content refusal with the question, and starts once the person says yes", async () => {
       const store = storeOn(openConnection());
       const sideTaskId = await offered(store);
-      const question = "Let this thread start helper agents?";
+      const question = "Let this thread start agents?";
       const host = agentHost();
       const startAgent = vi.fn<SideTaskStartDependencies["startAgent"]>(async (input) =>
         input.allowOutsideContent
@@ -671,11 +672,11 @@ describe("side tasks", () => {
     function turns(state: "running" | "ended"): SideTaskTurnReaders {
       const active = state === "running";
       return {
-        chatTurns: () => [
+        folderlessTurns: () => [
           { id: offeringTurnId, attempts: [{ outcome: active ? "streaming" : "completed" }] },
         ],
-        workTurns: () => [{ turnId: offeringTurnId, status: active ? "running" : "completed" }],
-        codeTurns: () => [
+        folderTurns: () => [{ turnId: offeringTurnId, status: active ? "running" : "completed" }],
+        checkoutTurns: () => [
           { operationId: offeringTurnId, status: active ? "incomplete" : "completed" },
         ],
       };
@@ -766,7 +767,7 @@ describe("side tasks", () => {
           startDependencies(store, {
             ...host,
             offeringTurn: (input) =>
-              offeringTurnStanding({ ...turns("ended"), workTurns: () => [] }, input),
+              offeringTurnStanding({ ...turns("ended"), folderTurns: () => [] }, input),
           }),
           { threadId, windowId, sideTaskId: gone, context: "fork" },
         ),
@@ -776,15 +777,15 @@ describe("side tasks", () => {
     it("does not hold a start back for a later turn that is running in the thread", () => {
       const later = "00000000-0000-4000-8000-0000000000c2";
       const readers: SideTaskTurnReaders = {
-        chatTurns: () => [
+        folderlessTurns: () => [
           { id: offeringTurnId, attempts: [{ outcome: "failed" }, { outcome: "completed" }] },
           { id: later, attempts: [{ outcome: "streaming" }] },
         ],
-        workTurns: () => [
+        folderTurns: () => [
           { turnId: offeringTurnId, status: "completed" },
           { turnId: later, status: "running" },
         ],
-        codeTurns: () => [
+        checkoutTurns: () => [
           { operationId: offeringTurnId, status: "completed" },
           { operationId: later, status: "incomplete" },
         ],
@@ -804,14 +805,14 @@ describe("side tasks", () => {
         offeringTurnStanding(
           {
             ...readers,
-            chatTurns: () => [{ id: offeringTurnId, attempts: [{ outcome: "waiting" }] }],
+            folderlessTurns: () => [{ id: offeringTurnId, attempts: [{ outcome: "waiting" }] }],
           },
           { mode: "chat", threadId, turnId: offeringTurnId },
         ),
       ).toBe("running");
       expect(
         offeringTurnStanding(
-          { ...readers, codeTurns: () => undefined },
+          { ...readers, checkoutTurns: () => undefined },
           { mode: "code", threadId, turnId: offeringTurnId },
         ),
       ).toBe("settled");
@@ -1250,7 +1251,7 @@ describe("side tasks", () => {
     it("requires the explicit confirmation, and takes the yes to outside content only as its own field", async () => {
       const store = storeOn(openConnection());
       const sideTaskId = await offered(store);
-      const question = "Let this thread start helper agents?";
+      const question = "Let this thread start agents?";
       const host = agentHost();
       const startAgent = vi.fn<SideTaskStartDependencies["startAgent"]>(async (input) =>
         input.allowOutsideContent
@@ -1671,7 +1672,13 @@ describe("side tasks", () => {
           name: "octant_offer_side_task",
           inputJson: JSON.stringify(boardOffer),
         }),
-      ).toMatchObject({ isError: true, result: { status: "refused" } });
+      ).toMatchObject({
+        isError: true,
+        result: {
+          status: "refused",
+          message: "Only the thread chosen to survey this Project's board may offer a task to it.",
+        },
+      });
       expect(named.propose).not.toHaveBeenCalled();
     });
 

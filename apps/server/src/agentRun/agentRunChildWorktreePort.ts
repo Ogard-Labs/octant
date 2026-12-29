@@ -1,14 +1,15 @@
+import { THREAD_WORKSPACE } from "@octant/contracts/thread-protocol";
 import { createHash } from "node:crypto";
 import {
   decodeBindingRevisionId,
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
+  decodeThreadId,
+  type ThreadId,
   decodeProjectId,
   decodeWindowId,
   type AgentRunWorkspaceReceipt,
   type CodeCheckoutIdentity,
-  type CodeThreadId,
   type ProviderExecutionPolicy,
   type ChildWorktreeSnapshotData,
   type ChildWorktreeSnapshot,
@@ -17,25 +18,25 @@ import {
   findObservedPresentWorktree,
   isProjectMainExistingWorktree,
   resolveCodeCheckoutRoot,
-} from "../code/codeCheckoutRootResolver";
-import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
-import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
-import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
+} from "../checkout/codeCheckoutRootResolver";
+import type { ExternalLinkedWorktreeBinding } from "../checkout/externalLinkedWorktreeStore";
+import type { LoadedManagedWorktreeSet } from "../checkout/managedWorktreeSetReceiptStore";
+import type { RepositoryIdentityObservation } from "../checkout/repositoryIdentity";
 import {
   deriveManagedWorktreeCheckoutId,
   recognizedManagedWorktreeCheckoutId,
-} from "../code/managedCodeThreadCreation";
+} from "../checkout/managedCheckoutThreadCreation";
 import {
   readyWorktreePath,
   type ManagedWorktreeReceipt,
   type ManagedWorktreeReceiptLookup,
-} from "../code/managedWorktreeReceiptStore";
+} from "../checkout/managedWorktreeReceiptStore";
 import {
   recognizedManagedChildWorkspacePath,
   recognizedManagedTargetPath,
   type ManagedWorktreeRepositoryPort,
   type ManagedWorktreeService,
-} from "../code/managedWorktreeService";
+} from "../checkout/managedWorktreeService";
 import type {
   AgentRunChildWorktreePort,
   AgentRunChildWorktreePrepareInput,
@@ -85,7 +86,7 @@ export async function resolveAgentRunCodeWorkspaceContext(input: {
   if (input.project !== undefined && input.thread.id !== undefined) {
     const resolved = await resolveCodeCheckoutRoot({
       thread: {
-        id: decodeCodeThreadId(input.thread.id),
+        id: decodeThreadId(input.thread.id),
         projectId: decodeProjectId(input.thread.projectId),
         bindingRevisionId: decodeBindingRevisionId(input.thread.bindingRevisionId),
         repositoryId: decodeCodeRepositoryId(input.thread.repositoryId),
@@ -212,9 +213,9 @@ export function resolveAgentRunChildWorktreeThreadId(input: {
   readonly requestId: string;
   readonly repositoryId: string;
   readonly workspace: AgentRunWorkspaceReceipt;
-}): CodeThreadId | undefined {
+}): ThreadId | undefined {
   const workspace = input.workspace;
-  if (workspace.kind !== "code-worktree" || !workspace.verified) return undefined;
+  if (workspace.kind !== THREAD_WORKSPACE.checkout || !workspace.verified) return undefined;
   // Legacy runs also have request ids. Only the recorded workspace distinguishes
   // their parent-owned checkout from the checkout allocated for one request.
   for (const requestId of [input.requestId, undefined]) {
@@ -227,7 +228,7 @@ export function resolveAgentRunChildWorktreeThreadId(input: {
         workspace.worktreeRoot,
       )
     ) {
-      return decodeCodeThreadId(childThreadId);
+      return decodeThreadId(childThreadId);
     }
   }
   return undefined;
@@ -467,7 +468,7 @@ export function createAgentRunChildWorktreePort(input: {
       const refused = {
         status: "refused",
         reason:
-          "The child's registered workspace is unavailable or no longer owned by this run. Restore the original workspace or delegate a new child.",
+          "The agent's registered workspace is unavailable or no longer its own. Restore the original workspace or start a new agent.",
       } as const;
       try {
         const childThreadId = deriveAgentRunChildWorktreeThreadId(
@@ -539,7 +540,7 @@ export function createAgentRunChildWorktreePort(input: {
           if (request.executionPolicy === undefined || input.prepareForExecution === undefined)
             return {
               status: "refused",
-              reason: "Worktree setup is unavailable before this child starts.",
+              reason: "Worktree setup is unavailable before this agent starts.",
             };
           const refusal = await input.prepareForExecution(receipt, {
             parentThreadId: request.parentThreadId,
@@ -568,7 +569,7 @@ export function createAgentRunChildWorktreePort(input: {
       }
     },
     prepare: async (request: AgentRunChildWorktreePrepareInput) => {
-      const childThreadId = decodeCodeThreadId(
+      const childThreadId = decodeThreadId(
         deriveAgentRunChildWorktreeThreadId(request.parentThreadId, request.requestId),
       );
       const lookup = agentRunChildWorktreeLookup({

@@ -3,14 +3,14 @@
  * several branches together. The host supplies all Git observations.
  */
 
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeCheckoutId,
   CodeCheckoutIdentity,
   CodeDigest,
-  CodeThread,
-  CodeThreadId,
+  ThreadWithCheckout,
   WorktreeReceiptId,
-} from "@octant/contracts/code";
+} from "@octant/contracts/checkout-threads";
 import type { CodeBranchPreview } from "@octant/contracts/code-branch-preview";
 import type { CodeOperationResult, CodeRunOutcome } from "@octant/contracts/code-operations";
 
@@ -180,7 +180,10 @@ export function runMergeRefusalText(reason: RunMergeRefusal): string {
   }
 }
 
-type IntegrationScope = Pick<CodeThread, "projectId" | "bindingRevisionId" | "repositoryId">;
+type IntegrationScope = Pick<
+  ThreadWithCheckout,
+  "projectId" | "bindingRevisionId" | "repositoryId"
+>;
 
 interface BranchPin {
   /** Exact local branch name without the refs/heads/ prefix. */
@@ -189,7 +192,7 @@ interface BranchPin {
 }
 
 interface IntegrationSource extends BranchPin {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
   readonly checkoutId: CodeCheckoutId;
 }
 
@@ -451,7 +454,7 @@ export type BranchIntegrationRecheck =
   | {
       readonly kind: "checked";
       readonly preview: Extract<CodeBranchPreview, { kind: "preview" }>;
-      readonly trees: ReadonlyMap<CodeThreadId, ReviewedTree>;
+      readonly trees: ReadonlyMap<ThreadId, ReviewedTree>;
       /** Every source, including ancestors. Only existing worktrees have no managed receipt. */
       readonly sourceReceipts: ReadonlyMap<CodeCheckoutId, WorktreeReceiptId | null>;
     };
@@ -463,7 +466,7 @@ export function reviewBranchIntegrationOrder(
 ) {
   if (steps.length !== selection.sources.length) return refuse("invalid-order");
   const sources: Array<OrderedSources[number]> = [];
-  const trees = new Map<CodeThreadId, ReviewedTree>();
+  const trees = new Map<ThreadId, ReviewedTree>();
   let previousTree: string | undefined;
   for (const [index, source] of selection.sources.entries()) {
     const step = steps[index];
@@ -486,7 +489,7 @@ export function reviewBranchIntegrationOrder(
 }
 
 type IntegrationObservation = {
-  readonly threadId: CodeThreadId;
+  readonly threadId: ThreadId;
 } & (
   | { readonly kind: "included" | "conflict" | "uncertain" }
   | {

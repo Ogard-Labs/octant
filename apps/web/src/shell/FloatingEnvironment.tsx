@@ -46,11 +46,7 @@ const CONVERSATION_FOOT = ".thread-composer, .composer-notices--alone";
 const paneOf = (card: HTMLElement): Element | null => card.closest(".workspace-pane");
 
 /** The surfaces that show a thread itself, which the Back row calls "thread". */
-const THREAD_SURFACE_KINDS: ReadonlySet<string> = new Set([
-  "chat-thread",
-  "work-thread",
-  "code-overview",
-]);
+const THREAD_SURFACE_KINDS: ReadonlySet<string> = new Set(["thread"]);
 
 /**
  * What the Back row returns to when the card takes the stage: the thread, or

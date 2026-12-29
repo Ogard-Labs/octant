@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { approvedWorkingFolderChoices, approvedWorkingFolderRoot } from "./approvedWorkingFolders";
 import {
   decodeWorkMutationReply,
@@ -6,8 +7,8 @@ import {
   type WorkMutationRequest,
   type ProjectId,
   type WindowId,
-  type WorkThreadId,
-  type WorkThread,
+  type ThreadId,
+  type ThreadWithFolderGrant,
   type WorkArtifactId,
   type ProjectWorkingFolderId,
   type Project,
@@ -44,14 +45,14 @@ export interface WorkMutationRouteDependencies {
     ): Promise<WorkMutationReply>;
   };
   readonly persistence: Pick<PersistenceService, "readProject">;
-  /** A Work thread's Project and working directory, for an artifact made for it. */
-  readonly readThread?: (threadId: WorkThreadId) =>
+  /** A folder thread's Project and working directory, for an artifact made for it. */
+  readonly readThread?: (threadId: ThreadId) =>
     | {
         readonly projectId: ProjectId;
         readonly workingDirectory?: string | undefined;
-        readonly bindingRevisionId?: WorkThread["bindingRevisionId"];
-        readonly access?: WorkThread["access"];
-        readonly lifecycle?: WorkThread["lifecycle"];
+        readonly bindingRevisionId?: ThreadWithFolderGrant["bindingRevisionId"];
+        readonly access?: ThreadWithFolderGrant["access"];
+        readonly lifecycle?: ThreadWithFolderGrant["lifecycle"];
         readonly completionConfirmed?: boolean | undefined;
         readonly workingFolderId?: ProjectWorkingFolderId | undefined;
       }
@@ -150,7 +151,7 @@ export function createWorkMutationRouteHandler(dependencies: WorkMutationRouteDe
         }
         const current = dependencies.persistence.readProject(mutation.projectId);
         if (
-          current?.type !== "work" ||
+          current?.type !== THREAD_ROUTE.folder ||
           current.lifecycle !== "active" ||
           current.bindingHistory.at(-1)?.revisionId !== project.bindingHistory.at(-1)?.revisionId ||
           approvedWorkingFolderRoot(current, placement.workingFolderId) !== root
@@ -185,7 +186,7 @@ export function createWorkMutationRouteHandler(dependencies: WorkMutationRouteDe
       if (error instanceof WorkMutationRouteRejected) {
         return failureResponse(error.message, error.status, origin);
       }
-      return failureResponse("Octant Work mutation service is unavailable.", 503, origin);
+      return failureResponse("Octant mutation service is unavailable.", 503, origin);
     }
   };
 }
@@ -199,7 +200,7 @@ export function createWorkMutationRouteHandler(dependencies: WorkMutationRouteDe
 function mutationPlacement(
   dependencies: Pick<WorkMutationRouteDependencies, "readThread" | "readArtifact">,
   mutation: WorkMutationRequest,
-  project: Extract<Project, { readonly type: "work" }>,
+  project: Extract<Project, { readonly type: typeof THREAD_ROUTE.folder }>,
 ): { readonly directory?: string; readonly workingFolderId?: ProjectWorkingFolderId } {
   if (mutation.kind !== "create-artifact") {
     const artifact = dependencies.readArtifact?.(mutation.artifactId);
@@ -207,7 +208,7 @@ function mutationPlacement(
       dependencies.readArtifact !== undefined &&
       (artifact === undefined || String(artifact.projectId) !== String(project.id))
     ) {
-      throw new WorkMutationRouteRejected("Work artifact is unavailable for this Project.", 404);
+      throw new WorkMutationRouteRejected("Artifact is unavailable for this Project.", 404);
     }
     return artifact?.workingFolderId === undefined
       ? {}
@@ -227,7 +228,7 @@ function mutationPlacement(
     (thread.bindingRevisionId !== undefined &&
       thread.bindingRevisionId !== project.bindingHistory.at(-1)?.revisionId)
   ) {
-    throw new WorkMutationRouteRejected("Work thread is unavailable for this Project.", 404);
+    throw new WorkMutationRouteRejected("Thread is unavailable for this Project.", 404);
   }
   return {
     workingFolderId: thread.workingFolderId ?? mainId,
@@ -245,12 +246,20 @@ async function loadAccessibleWorkProject(
 ) {
   const bootstrap = await projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
-  if (accessible === undefined || accessible.type !== "work" || accessible.lifecycle !== "active") {
-    throw new WorkMutationRouteRejected("Work Project is unavailable for this window.", 404);
+  if (
+    accessible === undefined ||
+    accessible.type !== THREAD_ROUTE.folder ||
+    accessible.lifecycle !== "active"
+  ) {
+    throw new WorkMutationRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = persistence.readProject(projectId);
-  if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
-    throw new WorkMutationRouteRejected("Work Project is unavailable for this window.", 404);
+  if (
+    project === undefined ||
+    project.type !== THREAD_ROUTE.folder ||
+    project.lifecycle !== "active"
+  ) {
+    throw new WorkMutationRouteRejected("Project is unavailable for this window.", 404);
   }
   return project;
 }

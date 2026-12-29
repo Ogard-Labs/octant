@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decodeContextSubjectRef, decodeTaskAccessSnapshot } from "@octant/contracts";
 import { createContextClient } from "./contextClient";
 const subject = decodeContextSubjectRef({
-  aggregateType: "code-thread",
+  aggregateType: "thread.checkout",
   aggregateId: "82000000-0000-4000-8000-000000000002",
 });
 const facts = () =>

@@ -326,7 +326,7 @@ describe("PreviewClient transport", () => {
 
 it("exchanges a Code file choice for its opaque host target", async () => {
   const threadId = "88888888-8888-4888-8888-888888888888" as never;
-  const target = { ...makeTarget(), boundCodeThreadId: threadId, displayName: "report.pdf" };
+  const target = { ...makeTarget(), checkoutThreadId: threadId, displayName: "report.pdf" };
   const fetch = makeFetch([() => Response.json(target)]);
   const client = createPreviewClient({
     baseUrl: "http://localhost",

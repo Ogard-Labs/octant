@@ -1,12 +1,13 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { decodeProjectSummary } from "@octant/contracts/projects";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
-import { RemoteAccessDefaults, RemoteChatGenerationDefaults } from "./RemoteAccessDefaults";
+import { RemoteAccessDefaults, RemoteFolderlessGenerationDefaults } from "./RemoteAccessDefaults";
 
 const settings = {
   defaultExecutionPolicy: "approval-gated",
@@ -15,7 +16,7 @@ const settings = {
   updatedAt: "2026-11-12T10:00:00.000Z",
 } as const;
 
-const workSettings = {
+const folderSettings = {
   defaultAccess: "ask-first",
   version: 7,
   updatedAt: "2026-11-12T10:00:00.000Z",
@@ -44,20 +45,20 @@ function clients() {
   const executeProject = vi.fn(async () => ({}));
   const executeWork = vi.fn(async () => ({
     kind: "settings-updated" as const,
-    settings: { ...workSettings, defaultAccess: "full-access" as const, version: 8 },
+    settings: { ...folderSettings, defaultAccess: "full-access" as const, version: 8 },
   }));
   return {
     execute,
     executeProject,
     executeWork,
-    workThreadClient: {
-      bootstrap: async () => ({ threads: [], runtime: [], settings: workSettings }),
+    folderThreadClient: {
+      bootstrap: async () => ({ threads: [], runtime: [], settings: folderSettings }),
       execute: executeWork,
-    } as unknown as Pick<WorkThreadClient, "bootstrap" | "execute">,
-    codeClient: {
+    } as unknown as Pick<FolderThreadClient, "bootstrap" | "execute">,
+    checkoutThreadClient: {
       bootstrap: async () => ({ settings }),
       execute,
-    } as unknown as Pick<CodeClient, "bootstrap" | "execute">,
+    } as unknown as Pick<CheckoutThreadClient, "bootstrap" | "execute">,
     projectClient: {
       bootstrap: async () => ({ active: [project], archived: [], availability: [], memory: [] }),
       executeProject,
@@ -80,15 +81,15 @@ afterEach(() => {
 
 describe("default modes on a browser the host's own person paired", () => {
   it("sets the default for new threads to Full access after the one-time warning, with no unlock step", async () => {
-    const { codeClient, projectClient, workThreadClient, execute } = clients();
+    const { checkoutThreadClient, projectClient, folderThreadClient, execute } = clients();
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -101,7 +102,7 @@ describe("default modes on a browser the host's own person paired", () => {
 
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith({
-        kind: "update-code-settings",
+        kind: THREAD_COMMAND.checkout.updateSettings,
         expectedVersion: 4,
         defaultExecutionPolicy: "full-access",
         defaultPermissionPersistence: "current-session",
@@ -117,15 +118,15 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("sets a Project's default to Full access after that Project's one-time warning", async () => {
-    const { codeClient, projectClient, workThreadClient, executeProject } = clients();
+    const { checkoutThreadClient, projectClient, folderThreadClient, executeProject } = clients();
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -149,15 +150,16 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("sets Work's own default to Full access and offers Plan", async () => {
-    const { codeClient, projectClient, workThreadClient, executeWork, execute } = clients();
+    const { checkoutThreadClient, projectClient, folderThreadClient, executeWork, execute } =
+      clients();
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         connected
         mode="work"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -170,7 +172,7 @@ describe("default modes on a browser the host's own person paired", () => {
 
     await waitFor(() =>
       expect(executeWork).toHaveBeenCalledWith({
-        kind: "update-work-settings",
+        kind: THREAD_COMMAND.folder.updateSettings,
         expectedVersion: 7,
         defaultAccess: "full-access",
       }),
@@ -179,14 +181,14 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("holds its controls while the session is stale, when the host would not hear a change", async () => {
-    const { codeClient, projectClient, workThreadClient } = clients();
+    const { checkoutThreadClient, projectClient, folderThreadClient } = clients();
     render(
       <RemoteAccessDefaults
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         connected={false}
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -195,16 +197,16 @@ describe("default modes on a browser the host's own person paired", () => {
     ).toBeDisabled();
   });
 
-  it("offers a Code Project the standing-permission switches a window offers, and sends each as a Project command", async () => {
-    const { codeClient, projectClient, workThreadClient, executeProject } = clients();
+  it("offers a checkout Project the standing-permission switches a window offers, and sends each as a Project command", async () => {
+    const { checkoutThreadClient, projectClient, folderThreadClient, executeProject } = clients();
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -227,23 +229,31 @@ describe("default modes on a browser the host's own person paired", () => {
     ]) {
       expect(screen.getByRole("switch", { name })).toBeChecked();
     }
+    const toolchain = screen.getByRole("switch", { name: "Use the Project's own toolchain" });
+    // It starts off, so nothing here may say what on does as if it were done.
+    expect(toolchain).not.toBeChecked();
+    expect(toolchain).toHaveAccessibleDescription(/^Use the TypeScript this Project installs /);
+    expect(merge).toHaveAccessibleDescription(/^Let agents merge /);
     expect(
-      screen.getByRole("switch", { name: "Use the Project's own toolchain" }),
-    ).toBeInTheDocument();
+      screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
+    ).toHaveAccessibleDescription(/^Let agents save .*with Plan access they never save\.$/);
+    expect(
+      screen.getByRole("switch", { name: "Agents may comment on pull requests" }),
+    ).toHaveAccessibleDescription(/^Let agents comment .*with Plan access they never post\.$/);
     expect(screen.queryByRole("switch", { name: /default branch/i })).toBeNull();
   });
 
   it("holds a Project's other switches until the first change comes back", async () => {
-    const { codeClient, projectClient, workThreadClient, executeProject } = clients();
+    const { checkoutThreadClient, projectClient, folderThreadClient, executeProject } = clients();
     executeProject.mockImplementation(() => new Promise(() => undefined));
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -257,14 +267,14 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("holds the standing-permission switches while the session is stale", async () => {
-    const { codeClient, projectClient, workThreadClient } = clients();
+    const { checkoutThreadClient, projectClient, folderThreadClient } = clients();
     render(
       <RemoteAccessDefaults
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         connected={false}
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -275,21 +285,21 @@ describe("default modes on a browser the host's own person paired", () => {
   });
 
   it("preserves the host's configured external editor when changing the default Code mode", async () => {
-    const { projectClient, workThreadClient, execute } = clients();
-    const codeClient = {
+    const { projectClient, folderThreadClient, execute } = clients();
+    const checkoutThreadClient = {
       bootstrap: async () => ({
         settings: { ...settings, externalEditor: { kind: "cursor" as const } },
       }),
       execute,
-    } as unknown as Pick<CodeClient, "bootstrap" | "execute">;
+    } as unknown as Pick<CheckoutThreadClient, "bootstrap" | "execute">;
     const user = userEvent.setup();
     render(
       <RemoteAccessDefaults
-        codeClient={codeClient}
+        checkoutThreadClient={checkoutThreadClient}
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={workThreadClient}
+        folderThreadClient={folderThreadClient}
       />,
     );
 
@@ -298,7 +308,7 @@ describe("default modes on a browser the host's own person paired", () => {
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: "update-code-settings",
+          kind: THREAD_COMMAND.checkout.updateSettings,
           externalEditor: { kind: "cursor" },
         }),
       ),
@@ -342,11 +352,11 @@ describe("default modes on a browser the host's own person paired", () => {
 
     render(
       <RemoteAccessDefaults
-        codeClient={base.codeClient}
+        checkoutThreadClient={base.checkoutThreadClient}
         connected
         mode="code"
         projectClient={projectClient}
-        workThreadClient={base.workThreadClient}
+        folderThreadClient={base.folderThreadClient}
       />,
     );
 
@@ -400,11 +410,11 @@ describe("default modes on a browser the host's own person paired", () => {
 
     render(
       <RemoteAccessDefaults
-        codeClient={base.codeClient}
+        checkoutThreadClient={base.checkoutThreadClient}
         connected={false}
         mode="code"
         projectClient={projectClient}
-        workThreadClient={base.workThreadClient}
+        folderThreadClient={base.folderThreadClient}
       />,
     );
 
@@ -412,8 +422,8 @@ describe("default modes on a browser the host's own person paired", () => {
     expect(button).toBeDisabled();
   });
 
-  it("shows Ask again for a Chat Project holding a retained image generation choice and hides when none is kept", async () => {
-    const chatProject = decodeProjectSummary({
+  it("shows Ask again for a memory Project holding a retained image generation choice and hides when none is kept", async () => {
+    const memoryProject = decodeProjectSummary({
       id: "80000000-0000-4000-8000-000000000099",
       type: "chat",
       name: "Research",
@@ -428,7 +438,7 @@ describe("default modes on a browser the host's own person paired", () => {
         modelId: "gpt-image-2",
       },
     });
-    let current = chatProject;
+    let current = memoryProject;
     const executeProject = vi.fn(async () => {
       const { imageGenerationChoice: _removed, ...rest } = current;
       current = decodeProjectSummary({ ...rest, version: current.version + 1 });
@@ -440,13 +450,13 @@ describe("default modes on a browser the host's own person paired", () => {
     } as unknown as ProjectClient;
     const user = userEvent.setup();
 
-    render(<RemoteChatGenerationDefaults connected projectClient={projectClient} />);
+    render(<RemoteFolderlessGenerationDefaults connected projectClient={projectClient} />);
 
     const button = await screen.findByRole("button", { name: "Ask again" });
     await user.click(button);
     expect(executeProject).toHaveBeenCalledWith({
       kind: "change-project-image-generation-choice",
-      projectId: chatProject.id,
+      projectId: memoryProject.id,
       expectedVersion: 2,
     });
     await waitFor(() =>

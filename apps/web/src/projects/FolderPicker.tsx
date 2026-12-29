@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/folder-picker.css";
 import type {
   FolderBrowseMode,
@@ -175,7 +176,7 @@ export function FolderPicker(props: FolderPickerProps) {
       await props.onSelect?.(
         selection.receiptId,
         selection.displayName,
-        props.mode === "code" ? { initializeGit } : undefined,
+        props.mode === THREAD_ROUTE.checkout ? { initializeGit } : undefined,
       );
     } catch (error) {
       setErrorMessage(error instanceof Error ? error.message : COULD_NOT_CHOOSE);
@@ -259,7 +260,7 @@ export function FolderPicker(props: FolderPickerProps) {
     props.hint ??
     (several !== undefined
       ? `Tick the folders to add, up to ${String(several.max)}. Each becomes its own Project.`
-      : props.mode === "code"
+      : props.mode === THREAD_ROUTE.checkout
         ? "Navigate into a folder, then Select the directory to bind."
         : "Navigate into a folder, then Select the confined project root.");
   const gitRepositoriesHere =
@@ -387,7 +388,7 @@ export function FolderPicker(props: FolderPickerProps) {
                   <FolderOpen aria-hidden="true" size={16} />
                 )}
                 <span className="folder-picker__item-name">{candidate.displayName}</span>
-                {props.mode === "code" && !candidate.isGitRepository ? (
+                {props.mode === THREAD_ROUTE.checkout && !candidate.isGitRepository ? (
                   <OctantStatusChip tone="neutral">Not a git repo</OctantStatusChip>
                 ) : null}
               </OctantButton>
@@ -431,7 +432,9 @@ export function FolderPicker(props: FolderPickerProps) {
       {failure === undefined || status === "error" ? null : (
         <OctantAlert tone="danger">{failure}</OctantAlert>
       )}
-      {props.mode === "code" && props.showGitInit !== false && several === undefined ? (
+      {props.mode === THREAD_ROUTE.checkout &&
+      props.showGitInit !== false &&
+      several === undefined ? (
         <label className="folder-picker__git-init" htmlFor="folder-picker-initialize-git">
           <OctantCheckbox
             checked={initializeGit}

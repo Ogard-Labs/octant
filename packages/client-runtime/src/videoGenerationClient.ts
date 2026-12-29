@@ -6,7 +6,7 @@ import {
   decodeHostAnswer,
   type ImageGenerationScopeId,
   type VideoJobId,
-  type VideoJobThreadKind,
+  type ThreadStream,
 } from "@octant/contracts";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 
@@ -18,7 +18,7 @@ export interface VideoGenerationClientOptions {
 
 export interface VideoGenerationClient {
   list(input: {
-    readonly threadKind: VideoJobThreadKind;
+    readonly threadKind: ThreadStream;
     readonly scopeId: ImageGenerationScopeId;
   }): Promise<VideoJobsResponse>;
   stop(jobId: VideoJobId): Promise<VideoJob>;
@@ -136,6 +136,56 @@ export interface MobileThreadVideos {
 
 const MOBILE_VIDEO_RANGE_BYTES = 4 * 1024 * 1024;
 
+/** The clip size is known for a thread job. An artifact reports it on the first range. */
+export async function readMobileVideoRanges(
+  transport: MobileRemoteTransport,
+  ticket: unknown,
+  input: {
+    readonly size?: number;
+    readonly signal: AbortSignal;
+    readonly write: (bytes: Uint8Array) => void;
+  },
+): Promise<void> {
+  const path = "/api/video/clip";
+  // Canvas and job tickets must both be the host's relative clip route.
+  const { url } = decodeHostAnswer(VideoClipTicketResponse)(ticket);
+  const query = url.slice(path.length);
+  let size = input.size;
+  for (let start = 0; size === undefined || start < size; start += MOBILE_VIDEO_RANGE_BYTES) {
+    if (input.signal.aborted) throw new Error("The clip was closed.");
+    const until = Math.min(start + MOBILE_VIDEO_RANGE_BYTES, size ?? MAX_VIDEO_CLIP_BYTES);
+    const response = await transport.authenticatedFetch({
+      method: "GET",
+      path,
+      query,
+      headers: { range: `bytes=${start}-${until - 1}` },
+      signal: input.signal,
+    });
+    if (!response.ok)
+      throw new VideoGenerationClientFailure("The clip is unavailable.", response.status);
+    const range = response.headers.get("content-range") ?? "";
+    const mediaType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+    size ??= Number(range.slice(range.lastIndexOf("/") + 1));
+    const end = Math.min(until, size) - 1;
+    if (
+      response.status !== 206 ||
+      (mediaType !== undefined &&
+        mediaType !== "video/mp4" &&
+        mediaType !== "application/octet-stream") ||
+      !Number.isSafeInteger(size) ||
+      size < 1 ||
+      size > MAX_VIDEO_CLIP_BYTES ||
+      range !== `bytes ${start}-${end}/${size}`
+    )
+      throw new VideoGenerationClientFailure("The clip range is incomplete.", response.status);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (input.signal.aborted) throw new Error("The clip was closed.");
+    if (bytes.length !== end - start + 1)
+      throw new VideoGenerationClientFailure("The clip range is incomplete.", response.status);
+    input.write(bytes);
+  }
+}
+
 /** The native player reads a local file. Only this client uses the clip ticket. */
 export function createMobileThreadVideos(transport: MobileRemoteTransport): MobileThreadVideos {
   return {
@@ -153,45 +203,17 @@ export function createMobileThreadVideos(transport: MobileRemoteTransport): Mobi
     async readClip({ jobId, size, signal, write }) {
       if (!Number.isSafeInteger(size) || size < 1 || size > MAX_VIDEO_CLIP_BYTES)
         throw new VideoGenerationClientFailure("The clip has an invalid size.", 0);
-      const checkOpen = () => {
-        if (signal.aborted) throw new Error("The clip was closed.");
-      };
-      checkOpen();
-      const path = "/api/video/clip";
+      if (signal.aborted) throw new Error("The clip was closed.");
       const ticket = await transport.authenticatedFetch({
         method: "POST",
-        path,
+        path: "/api/video/clip",
         body: JSON.stringify({ jobId }),
         contentType: "application/json",
         signal,
       });
       if (!ticket.ok)
         throw new VideoGenerationClientFailure("The clip is unavailable.", ticket.status);
-      const { url } = decodeHostAnswer(VideoClipTicketResponse)(await ticket.json());
-      const query = url.slice(path.length);
-      for (let start = 0; start < size; start += MOBILE_VIDEO_RANGE_BYTES) {
-        checkOpen();
-        const end = Math.min(start + MOBILE_VIDEO_RANGE_BYTES, size) - 1;
-        const response = await transport.authenticatedFetch({
-          method: "GET",
-          path,
-          query,
-          headers: { range: `bytes=${start}-${end}` },
-          signal,
-        });
-        if (!response.ok)
-          throw new VideoGenerationClientFailure("The clip is unavailable.", response.status);
-        if (
-          response.status !== 206 ||
-          response.headers.get("content-range") !== `bytes ${start}-${end}/${size}`
-        )
-          throw new VideoGenerationClientFailure("The clip range is incomplete.", response.status);
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        checkOpen();
-        if (bytes.length !== end - start + 1)
-          throw new VideoGenerationClientFailure("The clip range is incomplete.", response.status);
-        write(bytes);
-      }
+      await readMobileVideoRanges(transport, await ticket.json(), { size, signal, write });
     },
   };
 }

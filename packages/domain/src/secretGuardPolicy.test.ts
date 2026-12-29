@@ -5,12 +5,15 @@ import {
   NO_PROTECTED_FILES_CHANGES,
   SECRET_REDACTION,
   expandProtectedPath,
+  isHoldableSecretValue,
   protectedEntryDisplay,
   protectedEntryFor,
   protectedFileRefusal,
   redactSecrets,
   redactSecretsInValue,
   resolveProtectedFiles,
+  secretAnswerCover,
+  secretAnswerWord,
   serverProtectedPathPattern,
   windowsGuardPath,
 } from "./secretGuardPolicy";
@@ -276,6 +279,7 @@ describe("secret guard refusal", () => {
     expect(message).toContain("~/.ssh/id_* (not .pub)");
     expect(message).toContain("SSH private keys");
     expect(message).toContain("SSH agent");
+    expect(message).toContain("with Strict on no command can open it");
     expect(message).toContain("Settings › Permissions › Protected files");
     expect(protectedEntryDisplay(entry, HOME)).toBe("~/.ssh/id_* (not .pub)");
   });
@@ -381,6 +385,58 @@ describe("secret redaction", () => {
     const value = { a: "ordinary output", list: ["git push origin main"] };
     expect(redactSecretsInValue(value)).toBe(value);
     expect(redactSecretsInValue({ output: fake.github })).toEqual({ output: SECRET_REDACTION });
+  });
+});
+
+describe("what a card can say of a secret answer", () => {
+  it("says it will be hidden only of one the host hides, or of a field still empty", () => {
+    for (const typed of ["12345678", "secret7", "a1b2c3", "482 913", "", " "]) {
+      expect(secretAnswerCover("Deploy token", typed), typed).toBe("hidden");
+    }
+    for (const typed of ["123456", "4821", "hunter", "ABCDEF"]) {
+      expect(isHoldableSecretValue(typed), typed).toBe(false);
+      expect(secretAnswerCover("Deploy token", typed), typed).toBe("too-short");
+    }
+  });
+
+  it("promises nothing for one from a store, a one-time code or a PIN", () => {
+    expect(secretAnswerCover("Deploy token", undefined)).toBe("unknown");
+    for (const label of [
+      "One-time code",
+      "Verification code",
+      "Passcode",
+      "One-time password",
+      "2FA token",
+      "Two-factor token",
+      "TOTP",
+      "SIM PIN",
+    ]) {
+      for (const typed of ["", "12345678", undefined]) {
+        expect(secretAnswerCover(label, typed), label).toBe("unknown");
+      }
+      expect(secretAnswerCover(label, "482913"), label).toBe("too-short");
+    }
+    for (const label of ["Code signing key", "Source code token", "Pinned key", "Client secret"]) {
+      expect(secretAnswerCover(label, ""), label).toBe("hidden");
+    }
+  });
+});
+
+describe("the word for a secret answer", () => {
+  it("is what its label calls it, and a secret when the label does not say", () => {
+    for (const [label, word] of [
+      ["Deploy token", "Token"],
+      ["Password", "Password"],
+      ["Key passphrase", "Password"],
+      ["API key", "Key"],
+      ["Verification code", "Code"],
+      ["SIM PIN", "Code"],
+      ["Client secret", "Secret"],
+      ["Passordet ditt", "Secret"],
+    ] as const) {
+      expect(secretAnswerWord(false, label), label).toBe(word);
+      expect(secretAnswerWord(true, label), label).toBe("Account password");
+    }
   });
 });
 

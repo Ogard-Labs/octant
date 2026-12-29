@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "./threadProtocol";
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AutomationId } from "./automationSchedule";
-import { CodeRelativePath } from "./code";
+import { CodeRelativePath } from "./checkoutThreads";
 import { StoredBrowserProfile } from "./browserProfiles";
 import { BrowserSessionTarget } from "./browserSessionGrants";
 import { ApprovedWorkingFolder, ProjectWorkingFolderId } from "./workingDirectory";
@@ -11,7 +12,7 @@ import { MAX_BROWSER_UPLOAD_FILE_BYTES } from "./browserAutomation";
 
 const UploadRecipient = BrowserSessionTarget.check(
   Schema.makeFilter(
-    (target) => target.grantee.kind === "routine" && target.authority.mode !== "chat",
+    (target) => target.grantee.kind === "routine" && target.authority.mode !== THREAD_ROUTE.text,
   ),
 );
 export const MAX_BROWSER_UPLOAD_PERMISSION_FILES = 100;

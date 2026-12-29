@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useEffect, useState } from "react";
 import type { ProjectTerminalClient } from "@octant/client-runtime/project-terminal-client";
 import type { ProjectRepositoryHook } from "@octant/contracts/project-repository-config";
@@ -20,7 +22,7 @@ import { Plus } from "../ui/icons";
 const emptyCommand = { kind: "command", command: "", timeoutSeconds: 60 } as const;
 
 export function ProjectHooksSection(props: {
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
   readonly saved: ProjectHooks | undefined;
   readonly disabled: boolean;
   readonly onSave: (hooks: ProjectHooks) => Promise<boolean>;
@@ -34,11 +36,11 @@ export function ProjectHooksSection(props: {
   const savedHooks = props.saved;
   // A hook adopted earlier would otherwise be offered again on every visit and
   // save as an identical duplicate under a fresh id.
-  // A Work Project cannot save a before-commit hook, and one in the draft made the
-  // whole save fail, so the repository's are offered to a Code Project only.
+  // A folder Project cannot save a before-commit hook, and one in the draft made the
+  // whole save fail, so the repository's are offered to a checkout Project only.
   const offeredHooks = suggestedHooks.filter(
     (hook) =>
-      (props.mode === "code" || hook.event !== "before-commit") &&
+      (props.mode === THREAD_ROUTE.checkout || hook.event !== "before-commit") &&
       !(savedHooks ?? []).some(
         (other) =>
           other.name === hook.name &&
@@ -88,7 +90,9 @@ export function ProjectHooksSection(props: {
   }
   const actions = [
     { id: "after-turn", label: "After a turn changes files" },
-    ...(props.mode === "code" ? [{ id: "before-commit", label: "Before an Octant commit" }] : []),
+    ...(props.mode === THREAD_ROUTE.checkout
+      ? [{ id: "before-commit", label: "Before an Octant commit" }]
+      : []),
     { id: "manual", label: "Manual" },
   ];
   async function save(draft: ProjectHooks) {
@@ -105,10 +109,11 @@ export function ProjectHooksSection(props: {
   return (
     <div className="project-provider-policy project-hooks">
       <p>
-        Checks run offline in the read-only Work Project folder or Code checkout. Turns with Plan
-        access skip hooks.
-        {props.mode === "code"
-          ? " Before-commit hooks apply to the Commit action in Octant’s Git panel. Commits made in a shell are outside this check."
+        A hook’s command runs without the network and cannot change files in this{" "}
+        {props.mode === THREAD_ROUTE.checkout ? "Project’s checkout" : "Project’s folder"}. Threads
+        with Plan access skip hooks.
+        {props.mode === THREAD_ROUTE.checkout
+          ? " Before-commit hooks run when you commit in Octant’s Git panel, not when you commit in a terminal."
           : ""}
       </p>
       {hooks.map((hook) => (

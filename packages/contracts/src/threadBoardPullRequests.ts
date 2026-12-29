@@ -19,7 +19,7 @@ const boundedNonEmptyText = (maximumBytes: number) =>
 export const MAX_THREAD_BOARD_PULL_REQUEST_DISPLAY = 3;
 
 /**
- * Maximum pull-request summaries a Code thread's navigation entry carries. The
+ * Maximum pull-request summaries a checkout thread's navigation entry carries. The
  * sidebar's hover card and the thread's Environment tool list every pull
  * request the thread worked on, so this bound is far above a board card's;
  * overflow is still reported through `hiddenCount`.
@@ -140,7 +140,7 @@ export const PullRequestMerging = Schema.Literals(["auto-merge", "queued"]);
 export type PullRequestMerging = typeof PullRequestMerging.Type;
 
 /**
- * How a Work board card reaches pull-request evidence through a Code thread.
+ * How a Work board card reaches pull-request evidence through a checkout thread.
  * Code board cards omit this field.
  */
 export const ThreadBoardPullRequestRelationship = Schema.Literals(["linked", "promoted"]);

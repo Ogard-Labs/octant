@@ -142,7 +142,7 @@ describe("AgentRunLiveConversationStore", () => {
     await expect(stream.next()).resolves.toMatchObject({
       value: {
         status: "stale",
-        staleReason: "Live child transcript consumer fell behind; reconnect to continue.",
+        staleReason: "This window fell behind the live conversation. Reconnect to continue.",
       },
       done: false,
     });

@@ -214,7 +214,7 @@ contract decoders without pairing a host or making network requests. It keeps
 all session state in memory and displays a persistent `Mock data` banner.
 
 ```bash
-# Rich Chat, Work, and Code threads plus ready, stale, and unavailable hosts
+# Rich threads with and without folders and checkouts plus ready, stale, and unavailable hosts
 bun run --filter @octant/mobile start:mock
 
 # A stale-host failure state for recovery and disabled-action review

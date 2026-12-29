@@ -1,3 +1,4 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -27,7 +28,7 @@ import {
  * first paint does not carry it.
  */
 
-type DraftMode = "chat" | "work" | "code";
+type DraftMode = ThreadRoute;
 
 /** What the window's draft composer needs beyond what any new-task composer has. */
 export interface NewThreadDraftBinding {
@@ -97,6 +98,7 @@ export type KeepNewThreadDraftResult =
   | { readonly status: "kept"; readonly entry: SavedComposerDraft }
   | { readonly status: "nothing" }
   | { readonly status: "changed"; readonly retracked: boolean }
+  | { readonly status: "superseded" }
   | { readonly status: "unavailable" }
   | { readonly status: "failed" };
 
@@ -160,8 +162,16 @@ export async function keepNewThreadDraft(input: {
    * pass this so a failed keep leaves the open draft intact in place.
    */
   readonly deferClear?: boolean;
+  /**
+   * Optional ownership guard for concurrent transitions. When this returns
+   * false, a newer switch/discard/send has superseded this keep and the late
+   * completion must leave the newer draft untouched.
+   */
+  readonly isCurrent?: () => boolean;
 }): Promise<KeepNewThreadDraftResult> {
+  const scope = newThreadDraftScope(input.mode);
   if (!hasComposerStashContent(capture(input.drafts, input.mode))) {
+    if (input.isCurrent !== undefined && !input.isCurrent()) return { status: "superseded" };
     input.clear();
     return { status: "nothing" };
   }
@@ -172,8 +182,12 @@ export async function keepNewThreadDraft(input: {
     const { createComposerStashStore } = loadedStore ?? (await loadNewThreadDraftStore());
     store = createComposerStashStore(globalThis.indexedDB);
   } catch {
-    return { status: "failed" };
+    return input.isCurrent !== undefined && !input.isCurrent()
+      ? { status: "superseded" }
+      : { status: "failed" };
   }
+  if (input.isCurrent !== undefined && !input.isCurrent()) return { status: "superseded" };
+  const initialGeneration = input.drafts.generation(scope);
   const draft = capture(input.drafts, input.mode);
   if (!hasComposerStashContent(draft)) {
     input.clear();
@@ -183,11 +197,14 @@ export async function keepNewThreadDraft(input: {
     host: input.host,
     mode: input.mode,
     projectId: input.projectId,
-    composerId: newThreadDraftScope(input.mode),
+    composerId: scope,
     threadId: null,
     windowId: input.drafts.windowId,
   };
-  const stillCurrent = () => sameCapturedDraft(capture(input.drafts, input.mode), draft);
+  const stillCurrent = () =>
+    (input.isCurrent === undefined || input.isCurrent()) &&
+    input.drafts.generation(scope) === initialGeneration &&
+    sameCapturedDraft(capture(input.drafts, input.mode), draft);
   // Clearing remounts the composer, whose first read is the record that
   // followed this draft. IndexedDB runs a database's transactions in the order
   // they are opened, so the keep, which deletes that record, opens first.
@@ -197,22 +214,44 @@ export async function keepNewThreadDraft(input: {
   if (input.deferClear !== true) input.clear();
   try {
     const entry = await kept;
+    if (input.isCurrent !== undefined && !input.isCurrent()) {
+      // `store.keep` deletes the open recovery record in the same transaction
+      // that writes `entry`. Once `entry` has committed, discarding it without
+      // a replacement recovery record would destroy both durable copies of the
+      // unsent draft (text and attachments), so leave the saved copy intact.
+      return { status: "superseded" };
+    }
     if (entry === undefined) return { status: "changed", retracked: false };
     if (input.deferClear === true) {
       if (!stillCurrent()) {
-        // The person edited the open draft while the keep was settling: drop
-        // the stale saved copy, re-track the newer words, and leave them open.
+        // The person edited the open draft while the keep was settling: track
+        // the newer words in recovery first so a durable copy always exists,
+        // and only discard the stale saved entry once recovery has succeeded.
         const latest = capture(input.drafts, input.mode);
-        await store.discard(entry.id, input.host).catch(() => undefined);
         if (hasComposerStashContent(latest)) {
-          await store.track(location, latest).catch(() => undefined);
+          let retracked = false;
+          try {
+            await store.track(location, latest);
+            retracked = true;
+          } catch {
+            retracked = false;
+          }
+          if (input.isCurrent !== undefined && !input.isCurrent()) {
+            return { status: "superseded" };
+          }
+          if (retracked) {
+            await store.discard(entry.id, input.host).catch(() => undefined);
+          }
+          return { status: "changed", retracked };
         }
+        await store.discard(entry.id, input.host).catch(() => undefined);
         return { status: "changed", retracked: true };
       }
       input.clear();
     }
     return { status: "kept", entry };
   } catch {
+    if (input.isCurrent !== undefined && !input.isCurrent()) return { status: "superseded" };
     if (input.deferClear !== true) putBack(input.drafts, input.mode, draft);
     return { status: "failed" };
   }

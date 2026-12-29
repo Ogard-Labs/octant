@@ -1,15 +1,16 @@
-import type { OctantMode } from "@octant/contracts";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts";
 import type { AutomationDefinition } from "@octant/contracts/automation";
 
 /** What only the host wiring can see about a thread, asked per candidate. */
 export interface QuietThreadHoldSources {
   /** A follow-up that was sent but has not started a turn yet. */
-  readonly hasQueuedMessage: (mode: OctantMode, threadId: string) => boolean;
-  readonly hasWakeup: (mode: OctantMode, threadId: string) => boolean;
+  readonly hasQueuedMessage: (mode: ThreadRoute, threadId: string) => boolean;
+  readonly hasWakeup: (mode: ThreadRoute, threadId: string) => boolean;
   /** A routine aimed at the thread, or waiting for it to finish. */
   readonly hasRoutine: (threadId: string) => boolean;
   /** A finished turn that closed with an ask still waiting on the person. */
-  readonly hasPendingDecision: (mode: OctantMode, threadId: string) => boolean;
+  readonly hasPendingDecision: (mode: ThreadRoute, threadId: string) => boolean;
   readonly keptForOpenPullRequest: (threadId: string) => boolean;
 }
 
@@ -20,14 +21,14 @@ export interface QuietThreadHoldSources {
  * after the window with nobody having answered.
  */
 export function quietThreadHeld(sources: QuietThreadHoldSources) {
-  return (mode: OctantMode) =>
+  return (mode: ThreadRoute) =>
     (threadId: string): boolean => {
       if (sources.hasQueuedMessage(mode, threadId)) return true;
-      // Chat threads have no wake-ups.
-      if (mode !== "chat" && sources.hasWakeup(mode, threadId)) return true;
+      // Text threads have no wake-ups.
+      if (mode !== THREAD_ROUTE.text && sources.hasWakeup(mode, threadId)) return true;
       if (sources.hasRoutine(threadId)) return true;
       if (sources.hasPendingDecision(mode, threadId)) return true;
-      return mode === "code" && sources.keptForOpenPullRequest(threadId);
+      return mode === THREAD_ROUTE.checkout && sources.keptForOpenPullRequest(threadId);
     };
 }
 

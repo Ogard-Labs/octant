@@ -30,6 +30,7 @@ import {
   connectStandingIsSettled,
   connectStandingNeedsPerson,
 } from "./ConnectStandingRows";
+import { ConnectDataRows, ConnectGoesRow, ConnectTermsRow } from "./ConnectTermsAndData";
 import { connectSignedOutWords } from "./connectWindowWords";
 import { useConnectAccount, type ConnectAccountParts } from "./useConnectAccount";
 import { useConnectPage, type ConnectHost } from "./useConnectHost";
@@ -185,9 +186,12 @@ export function OctantConnect(
       <SignedIn
         account={account}
         connect={connect}
+        externalUrlHost={props.externalUrlHost}
         focusedSetting={focusedSetting}
+        hub={props.hub}
         // Another sign-in is another name to edit.
         key={signedIn.entryId}
+        now={props.now}
         onSettingsChange={props.onSettingsChange}
         onSignedOut={setEnded}
         profile={props.settings.userProfile}
@@ -213,6 +217,13 @@ function drawnSetting(
 ): string | undefined {
   if (wanted?.startsWith("connect-") !== true) return wanted;
   if (wanted === "connect-address" || wanted === "connect-name") return wanted;
+  if (wanted === "connect-terms") return signedIn.terms === undefined ? "connect-address" : wanted;
+  if (wanted === "connect-goes") return signedIn.goesAt === undefined ? "connect-address" : wanted;
+  if (wanted === "connect-copy" || wanted === "connect-delete-account") {
+    // Signed in from the command line, it may do neither.
+    if (signedIn.role === "computer") return "connect-address";
+    if (wanted === "connect-delete-account") return wanted;
+  }
   const needsPerson = connectStandingNeedsPerson(status);
   if (wanted === "connect-accept") return needsPerson ? wanted : "connect-address";
   if (!connectStandingIsSettled(status)) return needsPerson ? "connect-accept" : "connect-address";
@@ -321,7 +332,10 @@ const CONTACT: Readonly<Record<SignedInStatus["contact"], string>> = {
 };
 
 function SignedIn(
-  props: Pick<OctantConnectOptions, "onSettingsChange" | "publicLinks" | "focusedSetting"> & {
+  props: Pick<
+    OctantConnectOptions,
+    "externalUrlHost" | "focusedSetting" | "hub" | "now" | "onSettingsChange" | "publicLinks"
+  > & {
     readonly connect: ConnectHost;
     readonly status: ConnectHostStatus;
     readonly signedIn: SignedInStatus;
@@ -339,6 +353,7 @@ function SignedIn(
   const change = async (command: Parameters<ConnectHost["run"]>[0]) =>
     setProblem((await connect.run(command)).refused);
   const focused = (settingId: string) => props.focusedSetting === settingId;
+  const now = props.now?.() ?? Date.now();
   return (
     <SettingsSection
       description={introduction()}
@@ -346,6 +361,14 @@ function SignedIn(
       title="Octant Connect"
     >
       <div className="setgroup">
+        {signedIn.goesAt === undefined ? null : (
+          <ConnectGoesRow
+            connect={connect}
+            focused={focused("connect-goes")}
+            goesAt={signedIn.goesAt}
+            now={now}
+          />
+        )}
         <SettingRow
           description={`${display.text(connectAddressName(signedIn.address), "host")} · ${CONTACT[signedIn.contact]}`}
           focused={focused("connect-address")}
@@ -384,13 +407,36 @@ function SignedIn(
             </OctantButton>
           </SettingsAddField>
         </SettingRow>
+        {signedIn.terms === undefined ? null : (
+          <ConnectTermsRow
+            connect={connect}
+            externalUrlHost={props.externalUrlHost}
+            focused={focused("connect-terms")}
+            now={now}
+            terms={signedIn.terms}
+          />
+        )}
       </div>
       {signedIn.problem === undefined ? null : (
         <SettingsState kind="error">{connectRefusalWords(signedIn.problem)}</SettingsState>
       )}
       {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
       {props.unread}
-      {!connectStandingIsSettled(status) ? null : (
+      {!connectStandingIsSettled(status) ? (
+        // Whoever lost every other computer has to be able to delete it from here.
+        signedIn.role === "computer" ? null : (
+          <SettingGroup label="Account">
+            <ConnectDataRows
+              connect={connect}
+              focusedSetting={props.focusedSetting}
+              hub={props.hub}
+              now={now}
+              offersCopy={false}
+              signedIn={signedIn}
+            />
+          </SettingGroup>
+        )
+      ) : (
         <>
           <SettingGroup label="This computer">
             <ConnectComputerChoices
@@ -406,6 +452,7 @@ function SignedIn(
               <ConnectShareAddress
                 client={props.publicLinks}
                 focused={focused("connect-share")}
+                links={signedIn.links}
                 shareAddress={signedIn.shareAddress}
               />
             )}

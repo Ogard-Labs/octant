@@ -240,7 +240,7 @@ function McpClientSetupDialog(
     ? "This server does not offer that client authentication."
     : needsSecret && !canLinkSecret
       ? linkFirst === undefined
-        ? "Link a secret store first."
+        ? "Link a password manager first."
         : "Choose the client secret on that computer."
       : undefined;
   return (
@@ -293,7 +293,7 @@ function McpClientSetupDialog(
               <p className="endpoint-flow__hint">
                 This connector can read all your Drive files with drive.readonly. Write access adds
                 drive.file for files authorized for this app. To select individual files instead,
-                use Choose files in Cloud documents for Work or Code.
+                use Choose files in Cloud documents in a thread with folder access.
               </p>
             ) : google.id === "google-docs" ||
               google.id === "google-sheets" ||
@@ -477,9 +477,9 @@ function McpClientSetupDialog(
                 {hasSavedSecret
                   ? "The saved secret is kept. Enter another item reference only to replace it."
                   : canLinkSecret
-                    ? "An item in your linked 1Password store. Octant checks it on this computer and keeps only a reference."
+                    ? "An item in your linked 1Password. Octant checks it on this computer and keeps only a reference."
                     : (linkFirst ??
-                      "Link a secret store in Settings to choose a client secret. This form never takes the secret value.")}
+                      "Link a password manager in Settings to choose a client secret. This form never takes the secret value.")}
               </span>
               {missing === "secret" && needsSecret && reference.trim().length === 0 ? (
                 <OctantFieldError>Enter the client secret's item reference.</OctantFieldError>

@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useRetainQuestionnaireDrafts } from "../transcript/questionnaireDrafts";
 import {
   LazyProviderQuestionCard as ProviderQuestionCard,
@@ -84,7 +85,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   const display = useSettingsDisplay();
   const childAttribution = (source: NativeHarnessInteractionSource) => (
     <span title={String(source.runId)}>
-      Child {String(source.runId).slice(0, 8)} · {display.label(source.providerName ?? "Provider")}{" "}
+      Agent {String(source.runId).slice(0, 8)} · {display.label(source.providerName ?? "Provider")}{" "}
       · {display.label(source.modelId)}
     </span>
   );
@@ -93,6 +94,12 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string>();
+  // Why the last answer to an approval did not land. The ask still waits, so
+  // the line stays on its card while the session is read again.
+  const [refusedAnswer, setRefusedAnswer] = useState<{
+    readonly approvalId: string;
+    readonly message: string;
+  }>();
   const [draftAnswer, setDraftAnswer] = useState("");
 
   const load = useCallback(async () => {
@@ -167,13 +174,15 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
     ) => {
       if (pendingApproval === undefined || busy) return;
       setBusy(true);
+      setRefusedAnswer(undefined);
       try {
         const result = await props.client.decideApproval(props.threadId, {
           approvalId: String(pendingApproval.id),
           decision,
           ...(commandHosts === undefined || decision !== "approve" ? {} : { commandHosts }),
         });
-        if (result.kind === "approval-refused") setError(result.message);
+        if (result.kind === "approval-refused")
+          setRefusedAnswer({ approvalId: String(pendingApproval.id), message: result.message });
         await load();
       } finally {
         setBusy(false);
@@ -315,6 +324,10 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
       ) : (
         <HarnessApprovalPanel
           approval={pendingApproval}
+          approvalAnswers={view.approvalAnswers}
+          {...(refusedAnswer?.approvalId === String(pendingApproval.id)
+            ? { error: refusedAnswer.message }
+            : {})}
           where={
             pendingApproval.source === undefined
               ? undefined
@@ -361,7 +374,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           draftIdentity={{ scope: draftScope, requestId: String(pendingQuestion.id) }}
           prompt={pendingQuestion.prompt}
           fileTarget={
-            view.session.mode === "chat" ||
+            view.session.mode === THREAD_ROUTE.text ||
             pendingQuestion.source !== undefined ||
             pendingQuestion.attachmentKinds === undefined
               ? undefined

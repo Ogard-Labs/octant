@@ -1,18 +1,23 @@
-import type { OctantMode } from "@octant/contracts/modes";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { coordinatorThreads } from "../code/coordinatorWorkerListing";
+import { filterSidebarCoordinatorThreads } from "../checkout/coordinatorWorkerListing";
+import {
+  DEFAULT_SIDEBAR_COORDINATOR_VISIBILITY,
+  type SidebarCoordinatorVisibility,
+} from "../shell/coordinatorFilter";
 import { isScratchProject } from "../projects/scratchProject";
-import type { ServerCodeProjects } from "../projects/serverProjectEntries";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import type { ServerCheckoutProjects } from "../projects/serverProjectEntries";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
 import type { ThreadSearchThread } from "../shell/threadSearchViewModel";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
-type SidebarThread = ChatThreadNavigationItem & { readonly mode: OctantMode };
+type SidebarThread = ThreadNavigationItem & { readonly mode: ThreadRoute };
 
 /** Keep the host binding of scratch threads, but never offer their folders as Projects. */
 export function sidebarProjects(
   all: ReadonlyArray<ProjectSummary>,
-  modes: ReadonlyArray<OctantMode>,
+  modes: ReadonlyArray<ThreadRoute>,
 ) {
   const listed = all.filter(
     (project) => modes.includes(project.type) && !isScratchProject(project),
@@ -29,40 +34,53 @@ export function sidebarProjects(
  * server even when the focused pane belongs to another kind.
  */
 export function sidebarThreads(input: {
-  readonly readyModes: ReadonlyArray<OctantMode>;
+  readonly readyModes: ReadonlyArray<ThreadRoute>;
   readonly navigation: Pick<
     ShellNavigationModel,
-    "markedChatNavigation" | "workProjectThreads" | "codeSidebarThreads" | "withProviderMark"
+    | "markedFolderlessThreadNavigation"
+    | "folderProjectThreads"
+    | "folderSidebarThreads"
+    | "checkoutSidebarThreads"
+    | "withProviderMark"
   >;
   readonly server: Pick<
-    ServerCodeProjects,
-    "projects" | "workProjects" | "allProjects" | "catalog"
+    ServerCheckoutProjects,
+    "projects" | "folderProjects" | "allProjects" | "catalog"
   >;
   readonly allProjects: ReadonlyArray<ProjectSummary>;
   readonly coordinators: boolean;
+  readonly coordinatorVisibility?: SidebarCoordinatorVisibility | undefined;
 }) {
   const { navigation, server, readyModes } = input;
+  const visibility = input.coordinatorVisibility ?? DEFAULT_SIDEBAR_COORDINATOR_VISIBILITY;
   const serverProjects = [
-    ...(readyModes.includes("code") ? server.projects : []),
-    ...(readyModes.includes("work") ? server.workProjects : []),
+    ...(readyModes.includes(THREAD_ROUTE.checkout) ? server.projects : []),
+    ...(readyModes.includes(THREAD_ROUTE.folder) ? server.folderProjects : []),
   ];
   const serverIds = new Set(
-    [...server.projects, ...server.workProjects, ...(server.allProjects ?? [])].map((project) =>
+    [...server.projects, ...server.folderProjects, ...(server.allProjects ?? [])].map((project) =>
       String(project.projectId),
     ),
   );
   const localIds = new Set<string>(input.allProjects.map((project) => project.id));
   const sources = {
-    chat: navigation.markedChatNavigation,
-    work: navigation.workProjectThreads,
-    code: navigation.codeSidebarThreads,
+    [THREAD_ROUTE.text]: navigation.markedFolderlessThreadNavigation,
+    [THREAD_ROUTE.folder]: navigation.folderSidebarThreads ?? navigation.folderProjectThreads,
+    [THREAD_ROUTE.checkout]: navigation.checkoutSidebarThreads,
   };
   const local: SidebarThread[] = [];
   const remote: SidebarThread[] = [];
   for (const mode of readyModes) {
-    const rows = input.coordinators ? coordinatorThreads(sources[mode]) : sources[mode];
+    const rows = filterSidebarCoordinatorThreads(sources[mode], {
+      onlyCoordinators: input.coordinators,
+      showProjectConversations: visibility.projectConversations,
+      showNamedCoordinators: visibility.namedCoordinators,
+    });
     for (const row of rows) {
-      const thread = { ...(mode === "chat" ? row : navigation.withProviderMark(row)), mode };
+      const thread = {
+        ...(mode === THREAD_ROUTE.text ? row : navigation.withProviderMark(row)),
+        mode,
+      };
       if (row.projectId !== undefined && serverIds.has(row.projectId)) {
         remote.push(thread);
       } else if (

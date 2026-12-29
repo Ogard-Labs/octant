@@ -1,16 +1,17 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
-import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
+import { workspaceThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
 import { openAdmittedSqlite, openSqlite } from "../persistence/sqlitePort";
-import { ChildWorktreeSourceService } from "../code/childWorktreeSourceService";
-import { GitObservationPort } from "../code/gitObservationPort";
+import { ChildWorktreeSourceService } from "../checkout/childWorktreeSourceService";
+import { GitObservationPort } from "../checkout/gitObservationPort";
 import {
   WorktreePreparationService,
   readWorktreeSetupReceipt,
-} from "../code/worktreePreparationService";
-import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
+} from "../checkout/worktreePreparationService";
+import { RepositoryTestProcessPort } from "../checkout/repositoryTestProcessPort";
 import { createLocalUsageHistoryCheckpointStore } from "../persistence/localUsageHistoryCheckpointStore";
 import { createLocalUsageHistoryLastReadStore } from "../persistence/localUsageHistoryLastReadStore";
 import {
@@ -44,15 +45,13 @@ import {
 } from "../providers/accountSessionCarry";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
   decodeCodeRepositoryId,
-  decodeCodeThreadId,
   decodeCodeWorktreeRef,
   decodeCodeWorktreeSourcePreview,
   decodeProviderInstanceId,
   decodeWindowId,
-  decodeWorkThreadId,
   type DiscoveryCandidate,
   type EventActor,
   isOutsideDriverProviderInstance,
@@ -84,30 +83,30 @@ import {
 import { Effect, Schema } from "effect";
 import { admittedBundledProviderDriverKinds } from "@octant/plugin-host";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
-import { attachWorkRequestRuntime } from "../work/workRequestRuntime";
+import { attachWorkRequestRuntime } from "../folder/workRequestRuntime";
 import type {
   CodeWorktreeBranchNamesPort,
   CodeWorktreeRefsPort,
   CodeWorktreeSourcePreviewPort,
-} from "../code/codeService";
-import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
+} from "../checkout/checkoutThreadService";
+import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
 import {
   createManagedWorktreeNodePorts,
   listBranchNames,
   listWorktreeRefs,
   observeManagedWorktreeExecutionIdentity,
-} from "../code/managedWorktreeNodePorts";
+} from "../checkout/managedWorktreeNodePorts";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
-import { createCopyOnWriteClonePort } from "../code/copyOnWriteClone";
-import { WorktreeDependencyClones } from "../code/worktreeDependencyClones";
-import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
-import { ManagedWorktreeService } from "../code/managedWorktreeService";
-import { ManagedWorktreeSetService } from "../code/managedWorktreeSetService";
-import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
-import { hasThreadRecord, rollBackLeftoverCreations } from "../code/leftoverCreationSweep";
-import { createManagedCodeThreadCreationPort } from "../code/managedCodeThreadCreation";
+import { createCopyOnWriteClonePort } from "../checkout/copyOnWriteClone";
+import { WorktreeDependencyClones } from "../checkout/worktreeDependencyClones";
+import { ManagedWorktreeReclaimService } from "../checkout/managedWorktreeReclaim";
+import { ManagedWorktreeService } from "../checkout/managedWorktreeService";
+import { ManagedWorktreeSetService } from "../checkout/managedWorktreeSetService";
+import { ManagedRootGrantStore } from "../checkout/managedRootGrantStore";
+import { hasThreadRecord, rollBackLeftoverCreations } from "../checkout/leftoverCreationSweep";
+import { createManagedCheckoutThreadCreationPort } from "../checkout/managedCheckoutThreadCreation";
 import { threadReachesCheckout } from "@octant/domain";
-import { GitMutationPort } from "../code/gitMutationPort";
+import { GitMutationPort } from "../checkout/gitMutationPort";
 import { createAgentRunChildWorktreePort } from "../agentRun/agentRunChildWorktreePort";
 import { isRoutineHostScope } from "../routineHostScope";
 import { makeOpenAiCompatibleDriver } from "../providers/openAiCompatibleDriver";
@@ -185,7 +184,7 @@ import {
   readThreadProviderMentions,
   withVerifiedProjectModel,
 } from "../providers/threadProviderMentions";
-import { readCodeThreadsWithOwnWorkingDirectory } from "../persistence/codeProjection";
+import { readCheckoutThreadsWithOwnWorkingDirectory } from "../persistence/checkoutThreadProjection";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { createDiscoveryRouteHandler } from "../providers/discoveryRoutes";
 import { createProviderFromDiscoveryCandidate } from "../providers/discoveryProviderCreate";
@@ -267,7 +266,7 @@ import {
 } from "../extensions/extensionSupervisor";
 import { createNodeExtensionProcessPort } from "../extensions/nodeExtensionProcessPort";
 import { ExtensionPackageStore } from "../extensions/extensionPackageStore";
-import { createStoredExtensionMaterialLoader } from "../extensions/extensionChatResolver";
+import { createStoredExtensionMaterialLoader } from "../extensions/folderlessExtensionResolver";
 import {
   isExtensionCompatibilityCompatible,
   isExtensionPackageCompatible,
@@ -347,7 +346,8 @@ import {
   providerOwnSearchOrigin,
   resolveModelContextWindow,
 } from "@octant/domain";
-import { ChatAttachmentStore } from "../chat/chatAttachmentStore";
+import { textStorageDirectory } from "../attachments/threadAttachmentPaths";
+import { FolderlessAttachmentStore } from "../folderless/folderlessAttachmentStore";
 import { MAX_JSON_REQUEST_BODY_SIZE, type ServerStart, ServerStartupFailed } from "./serverShape";
 import type { HarnessStateWiring } from "./harnessState";
 import type { AuthorityWiring } from "./authority";
@@ -829,7 +829,7 @@ export type ProvidersDependencies = Pick<
     | "externalLinkedWorktrees"
     | "personDevices"
     | "providerRuntimeRegistry"
-    | "workThreadProjection"
+    | "folderThreadProjection"
     | "resolveThreadStrict"
     | "resolveHostStrict"
   > & {
@@ -875,11 +875,11 @@ export function wireProviders(deps: ProvidersDependencies) {
     spendCeilingService,
     version,
     windowAuthorityStore,
-    workThreadProjection,
+    folderThreadProjection,
     workRequestRuntime,
   } = deps;
   return Effect.gen(function* () {
-    const codeThreadDrivers = new Map<
+    const checkoutThreadDrivers = new Map<
       string,
       { readonly instanceId: string; readonly version: number; readonly driver: ProviderDriver }
     >();
@@ -970,8 +970,8 @@ export function wireProviders(deps: ProvidersDependencies) {
     // sandbox; read as each such read starts.
     const windowsCatalogUnconfined = () =>
       hostReadsProviderCatalogUnconfined({
-        code: persistence.readCodeSettings()?.settings,
-        work: workThreadProjection.settings(),
+        [THREAD_ROUTE.checkout]: persistence.readCheckoutSettings()?.settings,
+        [THREAD_ROUTE.folder]: folderThreadProjection.settings(),
       });
     const windowsConfinementLeases = new WindowsConfinementLeaseStore({
       leaseDirectory: join(providerDataDirectory, "windows-confinement", "leases"),
@@ -1085,7 +1085,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       readExtraSkillRoots,
       readProjects: () =>
         persistence.readProjects({ lifecycle: "active" }).flatMap((project) => {
-          if (project.type === "chat") return [];
+          if (project.type === THREAD_ROUTE.text) return [];
           const revision = project.bindingHistory.at(-1);
           return revision === undefined
             ? []
@@ -1099,11 +1099,13 @@ export function wireProviders(deps: ProvidersDependencies) {
               ];
         }),
       readThreads: () => [
-        ...readCodeThreadsWithOwnWorkingDirectory(persistence.connection).map((thread) => ({
+        ...readCheckoutThreadsWithOwnWorkingDirectory(persistence.connection).map((thread) => ({
           ...thread,
-          mode: "code" as const,
+          mode: THREAD_ROUTE.checkout,
         })),
-        ...workThreadProjection.list().map((thread) => ({ ...thread, mode: "work" as const })),
+        ...folderThreadProjection
+          .list()
+          .map((thread) => ({ ...thread, mode: THREAD_ROUTE.folder })),
       ],
       resolveWorkingDirectory: resolveBoundThreadWorkingDirectory,
       userGlobalSkillsRoot,
@@ -1299,7 +1301,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       persistence
         .readProjects({ lifecycle: "active" })
         .flatMap((project) =>
-          (project.type === "work" || project.type === "code") &&
+          (project.type === THREAD_ROUTE.folder || project.type === THREAD_ROUTE.checkout) &&
           "binding" in project &&
           typeof project.binding === "object" &&
           project.binding !== null &&
@@ -1327,7 +1329,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         localFolderRegistry: localPluginFolderRegistry,
         userAddedRegistry: userAddedPluginRegistry,
       });
-    // A pin offers a plugin on every Work or Code turn in one Project. The
+    // A pin offers a plugin on every folder or checkout turn in one Project. The
     // turn's extension resolver turns each pinned id into a selection against
     // the Project's current catalog, so a pin to a package that is not
     // installed, trusted and switched on is skipped rather than failing the turn.
@@ -1341,7 +1343,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const pinnedExtensionIds = (projectId: string): ReadonlyArray<string> =>
       extensionProjectPinStore.list(projectId);
     // A connector marked for every new thread is copied into each Chat, Work
-    // and Code thread as it is created; turns read the thread's copy, so a
+    // and checkout thread as it is created; turns read the thread's copy, so a
     // change to the marks never alters a thread that is already running.
     const extensionNewThreadOfferStore = new ExtensionNewThreadOfferStore({
       journal: persistence.journal,
@@ -1426,9 +1428,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       readAncestor: (threadId) =>
         connectorHistoryAncestor(
           {
-            chat: (id) => persistence.readChatThread(id),
-            code: (id) => persistence.readCodeThread(id),
-            work: (id) => workThreadProjection.read(id),
+            [THREAD_ROUTE.text]: (id) => persistence.readThreadWithoutFolder(id),
+            [THREAD_ROUTE.checkout]: (id) => persistence.readThreadWithCheckout(id),
+            [THREAD_ROUTE.folder]: (id) => folderThreadProjection.read(id),
           },
           threadId,
         ),
@@ -1486,12 +1488,12 @@ export function wireProviders(deps: ProvidersDependencies) {
             readVerifiedPublisherKey(persistence.connection, version),
           updateLine: (version) => readUpdateLine(persistence.connection, version),
         }),
-        // A Code thread's Project decides, as it does for a merge from the
-        // shell; a Code thread whose Project cannot be read is refused its
-        // merge, and a Work or Chat thread has no such switch.
+        // A checkout thread's Project decides, as it does for a merge from the
+        // shell; a checkout thread whose Project cannot be read is refused its
+        // merge, and a folder or text thread has no such switch.
         agentsMayMerge: (threadId) => {
           try {
-            const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+            const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
             return (
               thread === undefined ||
               codeProjectAgentsMayMerge(persistence.readProject(thread.projectId))
@@ -1508,6 +1510,19 @@ export function wireProviders(deps: ProvidersDependencies) {
           scope.threadId === null
             ? deps.resolveHostStrict()
             : deps.resolveThreadStrict(String(scope.threadId)),
+        checkoutContextForScope: (scope) => {
+          if (scope.mode !== THREAD_ROUTE.checkout) return "";
+          if (scope.threadId === null) return undefined;
+          try {
+            const thread = persistence.readThreadWithCheckout(
+              decodeThreadId(String(scope.threadId)),
+            );
+            if (thread === undefined) return undefined;
+            return `${String(thread.repositoryId)}\u0000${String(thread.bindingRevisionId)}\u0000${String(thread.checkoutId)}`;
+          } catch {
+            return undefined;
+          }
+        },
         egressHostsForSource: (sourceRef) => userAddedMcpServers.egressHosts(sourceRef),
         askEveryCallForSource: (sourceRef) => userAddedMcpServers.askEveryCall(sourceRef),
         exclusiveForSource: (sourceRef) => userAddedMcpServers.exclusive(sourceRef),
@@ -1530,9 +1545,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       });
     const persistedExtensionActivationPolicy = createPersistedExtensionActivationPolicy({
       readProject: (projectId) => persistence.readProject(projectId),
-      readChatThread: (threadId) => persistence.readChatThread(threadId),
-      readWorkThread: (threadId) => workThreadProjection.read(threadId),
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+      readThreadWithoutFolder: (threadId) => persistence.readThreadWithoutFolder(threadId),
+      readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
     });
     const extensionActivationService = new ExtensionActivationService({
       policy: options.extensionActivationPolicy ?? persistedExtensionActivationPolicy,
@@ -1738,9 +1753,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           servers.has(`${extensionId}/${componentId}`),
         ),
       thread: createThreadMcpSignInThreads({
-        readChatThread: (threadId) => persistence.readChatThread(threadId),
-        readWorkThread: (threadId) => workThreadProjection.read(threadId),
-        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+        readThread: (threadId) => persistence.readThread(threadId),
         driverKind: (providerInstanceId) =>
           persistence.readProviderInstance(providerInstanceId)?.driverKind,
         onServer: (projectId) => serverProjectStore.project(projectId) !== undefined,
@@ -1808,7 +1821,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           projects: persistence
             .readProjects({ lifecycle: "active" })
             .flatMap((project) =>
-              project.type === "work" || project.type === "code"
+              project.type === THREAD_ROUTE.folder || project.type === THREAD_ROUTE.checkout
                 ? [{ projectId: project.id, name: project.name, type: project.type }]
                 : [],
             ),
@@ -1820,7 +1833,11 @@ export function wireProviders(deps: ProvidersDependencies) {
         }),
         set: (projectId, extensionId, pinned, actor) => {
           const project = persistence.readProject(decodeProjectId(projectId));
-          if (project === undefined || project.lifecycle !== "active" || project.type === "chat") {
+          if (
+            project === undefined ||
+            project.lifecycle !== "active" ||
+            project.type === THREAD_ROUTE.text
+          ) {
             return "refused";
           }
           return extensionProjectPinStore.set(projectId, extensionId, pinned, actor);
@@ -1899,9 +1916,10 @@ export function wireProviders(deps: ProvidersDependencies) {
           await deps.connectorAppReads.current?.findApp(scopeId, request),
         thread: (mode, threadId) =>
           connectorAppCallThread(mode, threadId, {
-            readChatThread: (id) => persistence.readChatThread(decodeChatThreadId(id)),
-            readWorkThread: (id) => workThreadProjection.read(decodeWorkThreadId(id)),
-            readCodeThread: (id) => persistence.readCodeThread(decodeCodeThreadId(id)),
+            readThreadWithoutFolder: (id) =>
+              persistence.readThreadWithoutFolder(decodeThreadId(id)),
+            readThreadWithFolderGrant: (id) => folderThreadProjection.read(decodeThreadId(id)),
+            readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(decodeThreadId(id)),
           }),
         sessions: agentPluginMcpSessionManager,
         ledger: deps.toolEffectLedger,
@@ -1914,9 +1932,10 @@ export function wireProviders(deps: ProvidersDependencies) {
           await deps.connectorAppReads.current?.findApp(scopeId, request),
         thread: (mode, threadId) =>
           connectorAppCallThread(mode, threadId, {
-            readChatThread: (id) => persistence.readChatThread(decodeChatThreadId(id)),
-            readWorkThread: (id) => workThreadProjection.read(decodeWorkThreadId(id)),
-            readCodeThread: (id) => persistence.readCodeThread(decodeCodeThreadId(id)),
+            readThreadWithoutFolder: (id) =>
+              persistence.readThreadWithoutFolder(decodeThreadId(id)),
+            readThreadWithFolderGrant: (id) => folderThreadProjection.read(decodeThreadId(id)),
+            readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(decodeThreadId(id)),
           }),
         sessions: agentPluginMcpSessionManager,
         approvals: extensionToolApprovalService,
@@ -1931,9 +1950,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       }),
       toolGrants: extensionToolGrantStore,
       hubActScope: hubActScopeSlot.current,
-      codeOrWorkThreadProjectId: codeOrWorkThreadProjectId({
-        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-        readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      workspaceThreadProjectId: workspaceThreadProjectId({
+        readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
+        readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
       }),
       answeredElsewhere,
     });
@@ -1951,7 +1970,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       port: createCopyOnWriteClonePort(),
       clock: () => new Date().toISOString(),
       choices: (projectId) => {
-        const settings = persistence.readCodeSettings()?.settings;
+        const settings = persistence.readCheckoutSettings()?.settings;
         return {
           dependencies:
             resolveWorktreeSettingsForProject(settings?.worktrees, projectId).cloneDependencies !==
@@ -1977,7 +1996,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       uuid: randomUUID,
       readRecipe: (projectId) => {
         const project = persistence.readProject(decodeProjectId(projectId));
-        return project?.type === "code"
+        return project?.type === THREAD_ROUTE.checkout
           ? project.actions?.find((action) => action.preparesWorktrees === true)
           : undefined;
       },
@@ -2007,7 +2026,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         readonly threadId: string;
         readonly checkoutId: string;
       }) => {
-        const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+        const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
         const decodedCheckoutId = decodeCodeCheckoutId(checkoutId);
         const checkout = persistence.readCodeCheckout(decodedCheckoutId);
         const reach =
@@ -2035,14 +2054,14 @@ export function wireProviders(deps: ProvidersDependencies) {
     const managedRootGrants = new ManagedRootGrantStore(randomUUID, processAuthorityNow);
     const setupRecipeForProject = (projectId: Parameters<typeof persistence.readProject>[0]) => {
       const project = persistence.readProject(projectId);
-      return project?.type === "code"
+      return project?.type === THREAD_ROUTE.checkout
         ? project.actions?.find((action) => action.preparesWorktrees === true)
         : undefined;
     };
     const isPullRequestMergedRef: {
-      current?: import("../code/managedWorktreeService").PullRequestMergedPredicate;
+      current?: import("../checkout/managedWorktreeService").PullRequestMergedPredicate;
     } = {};
-    const isPullRequestMerged: import("../code/managedWorktreeService").PullRequestMergedPredicate =
+    const isPullRequestMerged: import("../checkout/managedWorktreeService").PullRequestMergedPredicate =
       (input) => isPullRequestMergedRef.current?.(input) ?? false;
     const managedWorktreeReclaim = new ManagedWorktreeReclaimService({
       receipts: managedWorktreeReceipts,
@@ -2054,7 +2073,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const worktreeBaseDirectory = (projectId: Parameters<typeof persistence.readProject>[0]) =>
       resolveWorktreeSettingsForProject(
-        persistence.readCodeSettings()?.settings.worktrees,
+        persistence.readCheckoutSettings()?.settings.worktrees,
         projectId,
       ).location;
     const managedWorktreeService = new ManagedWorktreeService({
@@ -2094,7 +2113,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     );
     agentRunChildWorktree.current = createAgentRunChildWorktreePort({
       sourceSnapshot: async (request) => {
-        const parent = persistence.readCodeThread(decodeCodeThreadId(request.parentThreadId));
+        const parent = persistence.readThreadWithCheckout(decodeThreadId(request.parentThreadId));
         if (parent === undefined)
           return { status: "refused", message: "The parent task is unavailable." };
         return childWorktreeSources.selected({
@@ -2105,7 +2124,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           head: request.startPoint,
           executionPolicy: parent.executionPolicy,
           current: () => {
-            const fresh = persistence.readCodeThread(parent.id);
+            const fresh = persistence.readThreadWithCheckout(parent.id);
             return (
               fresh?.lifecycle === "active" &&
               String(fresh.bindingRevisionId) === request.bindingRevisionId &&
@@ -2117,7 +2136,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       applySourceSnapshot: (receipt) => childWorktreeSources.apply(receipt),
       sourceSnapshotApplied: (receipt) => childWorktreeSources.applied(receipt),
       prepareForExecution: async (receipt, request) => {
-        const parent = persistence.readCodeThread(decodeCodeThreadId(request.parentThreadId));
+        const parent = persistence.readThreadWithCheckout(decodeThreadId(request.parentThreadId));
         if (parent === undefined) return "The parent task is unavailable.";
         const context = await worktreePreparation.context({
           receiptId: receipt.receiptId,
@@ -2130,12 +2149,12 @@ export function wireProviders(deps: ProvidersDependencies) {
           networkAllowed: request.networkAllowed,
           current: () =>
             !request.signal.aborted &&
-            persistence.readCodeThread(parent.id)?.lifecycle === "active" &&
-            String(persistence.readCodeThread(parent.id)?.bindingRevisionId) ===
+            persistence.readThreadWithCheckout(parent.id)?.lifecycle === "active" &&
+            String(persistence.readThreadWithCheckout(parent.id)?.bindingRevisionId) ===
               String(parent.bindingRevisionId),
         });
         return context === undefined
-          ? "Child preparation ownership is unavailable."
+          ? "This agent's worktree cannot be set up for it right now."
           : worktreePreparation.ensure(context);
       },
       service: managedWorktreeService,
@@ -2146,7 +2165,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const managedWorktreeRefsList: CodeWorktreeRefsPort["list"] = async (input, signal) => {
       const project = persistence.readProject(input.projectId);
-      if (project?.type !== "code") return [];
+      if (project?.type !== THREAD_ROUTE.checkout) return [];
       const entries = await listWorktreeRefs(project.binding.canonicalRoot, signal);
       return entries.map((entry) => decodeCodeWorktreeRef(entry));
     };
@@ -2155,7 +2174,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       signal,
     ) => {
       const project = persistence.readProject(input.projectId);
-      if (project?.type !== "code") return { names: [], truncated: true };
+      if (project?.type !== THREAD_ROUTE.checkout) return { names: [], truncated: true };
       const listed = await listBranchNames(project.binding.canonicalRoot, signal);
       return listed.status === "observed"
         ? { names: listed.names, truncated: listed.truncated }
@@ -2166,7 +2185,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       signal,
     ) => {
       const project = persistence.readProject(input.projectId);
-      if (project?.type !== "code") return { kind: "failed", reason: "unavailable" };
+      if (project?.type !== THREAD_ROUTE.checkout) return { kind: "failed", reason: "unavailable" };
       const revision = project.bindingHistory.at(-1);
       if (revision === undefined || revision.revisionId !== input.bindingRevisionId) {
         return { kind: "failed", reason: "unavailable" };
@@ -2207,7 +2226,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     // Its own mutation port: laying a fork's files down happens once, in a
     // worktree no thread is bound to yet, so nothing else is serialized on it.
     const forkFileWriter = new GitMutationPort();
-    const managedCodeThreadCreation = createManagedCodeThreadCreationPort({
+    const managedCheckoutThreadCreation = createManagedCheckoutThreadCreationPort({
       readProject: (projectId) => persistence.readProject(projectId),
       runDependencyClone: (id, clone) => worktreePreparation.runDependencyClone(id, clone),
       service: managedWorktreeService,
@@ -2722,8 +2741,8 @@ export function wireProviders(deps: ProvidersDependencies) {
         return { instanceId: result.instance.id };
       },
     });
-    const chatDataDirectory = join(providerDataDirectory, "chat");
-    const chatAttachmentStore = new ChatAttachmentStore(chatDataDirectory);
+    const textDataDirectory = textStorageDirectory(providerDataDirectory);
+    const folderlessAttachmentStore = new FolderlessAttachmentStore(textDataDirectory);
     const openUsageCache: typeof openSqlite = (path) => {
       if (options.usageCacheFile === undefined) {
         if (process.platform === "win32")
@@ -2852,9 +2871,9 @@ export function wireProviders(deps: ProvidersDependencies) {
       readThreadProviderMentions(
         {
           canAccessProject: canAccessMentionProject,
-          readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+          readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
           readCodeCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
-          readWorkThread: (threadId) => workThreadProjection.read(threadId),
+          readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
           readProject: (projectId) => persistence.readProject(projectId),
           readProviderInstance: (id) => persistence.readProviderInstance(id),
           readThreadNativeSetup: (threadId) => persistence.readThreadNativeSetup(threadId),
@@ -2910,8 +2929,8 @@ export function wireProviders(deps: ProvidersDependencies) {
         projectCode: (request) =>
           readThreadProjectCode(
             {
-              readWorkThread: (threadId) => workThreadProjection.read(threadId),
-              readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+              readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId),
+              readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId),
               readProject: (projectId) => persistence.readProject(projectId),
               readProviderInstance: (id) => persistence.readProviderInstance(id),
               readStrict: (threadId) => deps.resolveThreadStrict(threadId),
@@ -2996,8 +3015,8 @@ export function wireProviders(deps: ProvidersDependencies) {
     const providerUsageLimitsService = new ProviderUsageLimitsService({
       restoredEntries: restoredUsageReadings,
       persistEntries: (entries) => providerUsageReadingStore.save(entries),
-      // The same reading a Chat turn takes, so routines, managed children and
-      // compactions are never held on facts only a Chat turn would refresh.
+      // The same reading a folderless turn takes, so routines, managed children and
+      // compactions are never held on facts only a folderless turn would refresh.
       observedProviderFacts: (limits) => {
         capacityScheduler.observeProviderFacts({ limits });
       },
@@ -3155,15 +3174,17 @@ export function wireProviders(deps: ProvidersDependencies) {
       actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
       spendCeiling: spendCeilingService,
       resolveThreadProjectId: ({ threadType, threadId }) => {
-        if (threadType === "chat-thread") {
-          const projectId = persistence.readChatThread(decodeChatThreadId(threadId))?.projectId;
+        if (threadType === "thread.text") {
+          const projectId = persistence.readThreadWithoutFolder(
+            decodeThreadId(threadId),
+          )?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        if (threadType === "code-thread") {
-          const projectId = persistence.readCodeThread(decodeCodeThreadId(threadId))?.projectId;
+        if (threadType === "thread.checkout") {
+          const projectId = persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        const projectId = workThreadProjection.read(decodeWorkThreadId(threadId))?.projectId;
+        const projectId = folderThreadProjection.read(decodeThreadId(threadId))?.projectId;
         return projectId === undefined ? undefined : String(projectId);
       },
     });
@@ -3187,15 +3208,17 @@ export function wireProviders(deps: ProvidersDependencies) {
       actor: { kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID },
       spendCeiling: spendCeilingService,
       resolveThreadProjectId: ({ threadType, threadId }) => {
-        if (threadType === "chat-thread") {
-          const projectId = persistence.readChatThread(decodeChatThreadId(threadId))?.projectId;
+        if (threadType === "thread.text") {
+          const projectId = persistence.readThreadWithoutFolder(
+            decodeThreadId(threadId),
+          )?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        if (threadType === "code-thread") {
-          const projectId = persistence.readCodeThread(decodeCodeThreadId(threadId))?.projectId;
+        if (threadType === "thread.checkout") {
+          const projectId = persistence.readThreadWithCheckout(decodeThreadId(threadId))?.projectId;
           return projectId === undefined ? undefined : String(projectId);
         }
-        const projectId = workThreadProjection.read(decodeWorkThreadId(threadId))?.projectId;
+        const projectId = folderThreadProjection.read(decodeThreadId(threadId))?.projectId;
         return projectId === undefined ? undefined : String(projectId);
       },
     });
@@ -3212,10 +3235,10 @@ export function wireProviders(deps: ProvidersDependencies) {
           target.componentId,
         ),
       githubRoutineEventSources: githubRoutineEventSources(() => mcpServerSignInHolder.current),
-      chatAttachmentStore,
-      chatDataDirectory,
+      folderlessAttachmentStore,
+      textDataDirectory,
       claudeResumeIdentityStore,
-      codeThreadDrivers,
+      checkoutThreadDrivers,
       configuredDriverOptions,
       credentialBroker,
       credentialResolver,
@@ -3231,14 +3254,14 @@ export function wireProviders(deps: ProvidersDependencies) {
       videoJobService,
       localPluginImportReceipts,
       localUsageHistoryRoutes,
-      managedCodeThreadCreation,
+      managedCheckoutThreadCreation,
       managedWorktreeRefsList,
       managedWorktreeBranchNames,
       managedWorktreeService,
       managedWorktreeSetService,
       managedWorktreeReclaim,
       bindPullRequestMergedPredicate: (
-        predicate: import("../code/managedWorktreeService").PullRequestMergedPredicate,
+        predicate: import("../checkout/managedWorktreeService").PullRequestMergedPredicate,
       ) => {
         isPullRequestMergedRef.current = predicate;
       },

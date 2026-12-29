@@ -14,16 +14,16 @@ import {
   type AgentRunAuthority,
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
-import { ManagedRootGrantStore } from "../code/managedRootGrantStore";
+import { ManagedRootGrantStore } from "../checkout/managedRootGrantStore";
 import {
   createManagedWorktreeNodePorts,
   observeManagedWorktreeExecutionIdentity,
-} from "../code/managedWorktreeNodePorts";
-import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
+} from "../checkout/managedWorktreeNodePorts";
+import { ManagedWorktreeReceiptStore } from "../checkout/managedWorktreeReceiptStore";
 import {
   ManagedWorktreeService,
   type ManagedWorktreeServiceOptions,
-} from "../code/managedWorktreeService";
+} from "../checkout/managedWorktreeService";
 import {
   createAgentRunChildWorktreePort,
   agentRunChildWorktreeLookup,

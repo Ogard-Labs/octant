@@ -22,17 +22,27 @@ export const YOUR_INSTRUCTIONS_PURPOSE = "Rules for working in Octant, sent with
 export const YOUR_INSTRUCTIONS_MORE =
   "Which provider or model takes which job, and when to use threads, artifacts, automations, or the board. A provider's own instruction files still apply and come first on how it works.";
 
+/** Two rules a person might write, shown in the empty field; never counted, saved or sent. */
+export const YOUR_INSTRUCTIONS_EXAMPLE =
+  "For example:\nPut long plans and reports in an artifact.\nAsk me before you set up an automation.";
+
 export const ORCHESTRATION_PURPOSE =
-  "Instructions for coordinators, including those designated for board surveys. Sent after your instructions.";
+  "Rules for coordinators, the threads that hand work to others. Sent after your instructions.";
 
 export const ORCHESTRATION_MORE =
-  "When to start a worker, which provider and model suits which task, how workers report back, and when to stop and ask. It grants nothing; a coordinator's start setting and bounds still apply.";
+  "When to start a worker, which provider and model suits which task, how workers report back, and when to stop and ask. A coordinator you picked to go over the board gets them too. These rules give no access; what a coordinator may start is set under Orchestration.";
+
+export const ORCHESTRATION_EXAMPLE =
+  "For example:\nStart at most three workers at a time.\nStop and ask me before anything is merged.";
 
 export const PROJECT_INSTRUCTIONS_PURPOSE =
   "Rules for this Project's threads in Octant, sent after your instructions with every new turn here.";
 
 export const PROJECT_INSTRUCTIONS_MORE =
   "A provider's own instruction files in the folder still apply and come first on how it works.";
+
+export const PROJECT_INSTRUCTIONS_EXAMPLE =
+  "For example:\nKeep a list of open questions in an artifact.\nTell me which tests you ran.";
 
 export const INSTRUCTIONS_READ_ONLY_NOTE =
   "Only you can change these, from a window on this computer or a device you paired.";
@@ -48,6 +58,8 @@ export interface InstructionsFieldProps {
   readonly purpose: string;
   /** What the purpose has to say beyond its one sentence, behind the row's More. */
   readonly purposeMore: string;
+  /** What an empty field shows until the person types. */
+  readonly example: string;
   readonly text: OctantInstructionsText;
   readonly value: string;
   readonly canChange: boolean;
@@ -110,6 +122,8 @@ export function InstructionsField(props: InstructionsFieldProps) {
             data-text-saved={!changed}
             id={fieldId}
             onChange={(event) => setDraft(event.target.value)}
+            // An example in a field nobody here can write in would read as its text.
+            placeholder={props.canChange ? props.example : undefined}
             readOnly={!props.canChange}
             rows={6}
             value={draft}
@@ -228,7 +242,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
       >
         <SettingsState kind={client !== undefined && !loadFailed ? "loading" : "empty"}>
           {client === undefined
-            ? "Shown where Octant runs."
+            ? "Your instructions are shown on the computer running Octant."
             : loadFailed
               ? "Your instructions could not be read from this computer."
               : "Reading your instructions…"}
@@ -241,6 +255,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
       <InstructionsField
         busy={busy}
         canChange={view.canChange}
+        example={YOUR_INSTRUCTIONS_EXAMPLE}
         focused={props.focusedSetting === "your-instructions"}
         label="Your instructions"
         onSave={(value) => void save("instructions", value)}
@@ -255,6 +270,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
       <InstructionsField
         busy={busy}
         canChange={view.canChange}
+        example={ORCHESTRATION_EXAMPLE}
         focused={props.focusedSetting === "orchestration-instructions"}
         label="Orchestration"
         onSave={(value) => void save("orchestration", value)}
@@ -343,6 +359,7 @@ export function ProjectInstructionsSettings(props: ProjectInstructionsSettingsPr
     <InstructionsField
       busy={busy}
       canChange={view.canChange && props.readOnly !== true}
+      example={PROJECT_INSTRUCTIONS_EXAMPLE}
       label="Project instructions"
       onSave={(value) => void save(value)}
       problem={problem}

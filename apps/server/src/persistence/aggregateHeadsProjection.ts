@@ -16,9 +16,9 @@ export class AggregateHeadsProjection implements Projection {
     if (upsert === undefined) {
       upsert = connection.prepare(`
         INSERT INTO aggregate_heads (
-          aggregate_type, aggregate_id, aggregate_version, last_sequence
+          stream, aggregate_id, aggregate_version, last_sequence
         ) VALUES (?, ?, ?, ?)
-        ON CONFLICT (aggregate_type, aggregate_id) DO UPDATE SET
+        ON CONFLICT (stream, aggregate_id) DO UPDATE SET
           aggregate_version = excluded.aggregate_version,
           last_sequence = excluded.last_sequence
         WHERE excluded.last_sequence > aggregate_heads.last_sequence

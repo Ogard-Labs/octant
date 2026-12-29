@@ -373,6 +373,11 @@ describe("octant hub join codes and joining", () => {
     expect(host.text()).toContain("Comparison code 482913");
     expect(host.text()).toContain("[x] roster");
     expect(host.text()).toContain("[ ] wake");
+    // An owner acts here without an unlock unless the person asks one of it, but
+    // the owner routes that change the owners or the hub always ask for one.
+    expect(host.text()).toContain(
+      "with no unlock unless you require one. Changing the owners or the hub always needs one.",
+    );
     expect(host.text()).toContain("The defaults stay.");
     expect(host.sent.some((request) => request.path === "/api/desktop/hub/grant")).toBe(false);
   });
@@ -926,6 +931,9 @@ describe("octant hub wake", () => {
     }));
     expect(await refused.run({ action: "wake", enabled: true })).toBe(1);
     expect(refused.errors()).toContain("hub-role-off");
+    // Nobody can turn the role on any more, so the answer names what works.
+    expect(refused.errors()).toContain("octant pair");
+    expect(refused.errors()).not.toContain("hub enable");
   });
 
   it("shows the switch, each spoke's upcoming wakes and the last result in the hub status", async () => {
@@ -1822,6 +1830,15 @@ describe("octant hub webhook", () => {
 });
 
 describe("octant hub visitor", () => {
+  it("allows a binding name without changing the shared thread's scope", () => {
+    for (const read of [resolveHubCliCommand, resolvePublicCliCommand]) {
+      const current = read(["visitor", "share", "checkout", "thread-1"], {});
+      expect(current).toMatchObject({ threadMode: "code", threadId: "thread-1", scope: "read" });
+      expect(current).toEqual(read(["visitor", "share", "code", "thread-1"], {}));
+      expect(read(["visitor", "share", "unknown", "thread-1"], {})).toBeUndefined();
+    }
+  });
+
   it("reads share, list, stop and the hub's switch, and refuses retired comment flags", () => {
     expect(
       resolveHubCliCommand(["visitor", "share", "code", "thread-1"], {

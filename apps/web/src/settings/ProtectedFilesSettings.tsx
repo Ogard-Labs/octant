@@ -38,15 +38,16 @@ type ProtectedFilesChange = {
 
 /** What the section says the guard is, in the person's words. */
 export const PROTECTED_FILES_FACT =
-  "Below Full access, agents cannot read or change these files. At Full access they can read them, except provider sign-ins through Octant's own tools. Secret values are redacted from what Octant records.";
+  "Octant's own tools leave these files alone unless a thread has Full access. With Strict on, no agent can open them. Secret values are removed from what Octant records.";
 
 const CHANNEL_HINT: Record<BuiltInProtectedFiles["channel"], string> = {
   "ssh-agent": "Use SSH through your SSH agent.",
   "git-credential-helper": "Git signs in through the system credential helper.",
   "credential-broker": "Link the credential in Octant instead.",
   "keychain-api": "Programs use the keychain service instead.",
-  "provider-sign-in": "Each runtime still reads its own sign-in.",
-  none: "No agent channel replaces these.",
+  "provider-sign-in":
+    "Octant's own tools never read these, even with Full access. Each provider still reads its own sign-in.",
+  none: "Agents have no other way to use these.",
 };
 
 /** The most paths a group's row names; the rest are counted, and listed behind its More. */
@@ -152,7 +153,7 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
       command = decodeProtectedFilesCommand({ ...change, expectedVersion: settings.version });
     } catch {
       setProblem({
-        text: "Use an absolute path, or one that starts with ~/ for your home folder.",
+        text: "Type the full path, or start with ~/ for your home folder.",
         field,
       });
       return false;
@@ -247,7 +248,8 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
             </SettingsCompactRow>
           ))}
           <SettingRow
-            description="A file, or a folder and everything in it, absolute or starting with ~/."
+            description="Type the path of a file, or of a folder to protect everything in it."
+            more="Type the full path, or start with ~/ for your home folder."
             htmlFor={inputId}
             label="Protect another path"
             scope="host"
@@ -296,11 +298,7 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
     );
 
   return (
-    <SettingsSection
-      className="protected-files"
-      description={PROTECTED_FILES_FACT}
-      title="Protected files"
-    >
+    <SettingsSection description={PROTECTED_FILES_FACT} title="Protected files">
       {body}
       <OctantDialogPresence>
         {confirming === undefined ? null : (

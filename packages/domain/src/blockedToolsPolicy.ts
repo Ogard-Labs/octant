@@ -34,5 +34,5 @@ export function blockedToolRefusal(
   if (provider !== "codex") return undefined;
   if ((CODEX_BLOCKABLE_TOOLS as ReadonlyArray<string>).includes(tool)) return undefined;
   if (mcpServerTool(tool) !== undefined) return undefined;
-  return "Codex can block shell, view_image, web_search, or an MCP server's tool as server__tool.";
+  return "Codex can block only shell, view_image, web_search and tools from MCP servers.";
 }

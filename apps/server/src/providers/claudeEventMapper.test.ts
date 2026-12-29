@@ -1150,7 +1150,7 @@ describe("mapClaudeMessage", () => {
         kind: "child-agent-activity",
         status: "starting",
         task: "Read the release notes",
-        summary: "Claude started a subagent.",
+        summary: "Claude started an agent.",
       },
     ]);
     const childId = eventValues(started)[1];

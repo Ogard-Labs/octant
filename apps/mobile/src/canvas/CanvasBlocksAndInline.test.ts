@@ -12,6 +12,7 @@ import {
 } from "@octant/contracts";
 import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
+import { mockArtifactLibrary } from "../dev/mobileMockArtifacts";
 import { CanvasDetailView } from "./CanvasDetailView";
 import { formatCanvasSnapshot } from "./canvasSnapshot";
 import { CanvasLibrarySheet } from "./CanvasLibrarySheet";
@@ -276,7 +277,6 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
         expectedSequence: 0,
         inline: true,
         onSendInlineChoice,
-        threadLabel: "the Code thread",
         transport,
       }),
     );
@@ -319,7 +319,7 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
       ],
     });
     expect(postedPaths).toEqual([]);
-    expect(container.textContent).toContain("Sent to the Code thread");
+    expect(container.textContent).toContain("Sent to the thread");
   });
 
   it("saves Decision Form edits per question without overwriting another question's note or stale-fingerprint answer", async () => {
@@ -609,6 +609,63 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
 
     expect(container.textContent).toContain("Written answer: Deploy Tuesday at 09:00 UTC");
     expect(container.textContent).toContain("Note: Coordinate with SRE");
+  });
+
+  it("keeps the computer and the return to the filtered library beside a long document", async () => {
+    const library = mockArtifactLibrary(now);
+    const transport: MobileRemoteTransport = {
+      hostId: "20000000-0000-4000-8000-000000000200",
+      authenticatedFetch: async ({ path, body }) =>
+        Response.json(
+          path.startsWith("/api/artifacts/library")
+            ? library.list(String(body))
+            : (library.read(path) ?? { kind: "unavailable" }),
+        ),
+    };
+    const view = await mount(
+      createElement(CanvasLibrarySheet, {
+        embedded: true,
+        computerPicker: createElement("button", null, "Studio Mac"),
+        renderHeader: ({ onBack }) =>
+          onBack
+            ? createElement("button", { onClick: onBack, "data-testid": "native-back" }, "Back")
+            : null,
+        actsAsHostPerson: false,
+        watchingOnly: true,
+        stale: false,
+        offlineDemo: true,
+        transport,
+        visible: true,
+        onClose: () => undefined,
+      }),
+    );
+    const control = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const tap = async (id: string) => {
+      const target = control(id);
+      expect(target).toBeTruthy();
+      await act(async () => target?.click());
+    };
+    expect(view.textContent).toContain("Support triage");
+    await tap("mobile-canvas-filter-tag");
+    await tap("mobile-canvas-filter-tag-name-Launch");
+    expect(view.textContent).not.toContain("Support triage");
+    await tap("mobile-canvas-row-20000000-0000-4000-8000-000000000111");
+    expect(view.textContent).toContain("Studio Mac");
+    expect(view.textContent).toContain("Release check 1");
+    expect(view.querySelectorAll('[data-testid="mobile-canvas-back"]')).toHaveLength(1);
+    expect(control("mobile-canvas-detail")?.contains(control("mobile-canvas-back"))).toBe(false);
+    await tap("mobile-canvas-back");
+    expect(control("mobile-canvas-back")).toBeNull();
+    expect(view.textContent).toContain("Launch checklist");
+    expect(view.textContent).not.toContain("Support triage");
+    await tap("mobile-canvas-row-20000000-0000-4000-8000-000000000111");
+    await tap("native-back");
+    expect(control("native-back")).toBeNull();
+    expect(view.textContent).toContain("Launch checklist");
+    expect(view.textContent).not.toContain("Support triage");
+    await tap("mobile-canvas-filter-tag");
+    await tap("mobile-canvas-filter-tag-all");
+    expect(view.textContent).toContain("Support triage");
   });
 
   it("shows Claude pages in the library and copies one into a Canvas", async () => {

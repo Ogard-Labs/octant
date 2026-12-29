@@ -1,10 +1,6 @@
+import { ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
-import {
-  VISITOR_LINK_MAX_LIFETIME_MS,
-  VisitorLinkId,
-  VisitorLinkScope,
-  VisitorThreadMode,
-} from "./hubPublic";
+import { VISITOR_LINK_MAX_LIFETIME_MS, VisitorLinkId, VisitorLinkScope } from "./hubPublic";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /**
@@ -17,7 +13,7 @@ export const THREAD_VISITOR_LINKS_PATH = "/api/thread-visitor-links";
 export const THREAD_VISITOR_LINK_SHARE_PATH = "/api/thread-visitor-links/share";
 export const THREAD_VISITOR_LINK_STOP_PATH = "/api/thread-visitor-links/stop";
 
-const thread = { mode: VisitorThreadMode, threadId: GuidString };
+const thread = { mode: ThreadRoute, threadId: GuidString };
 
 export const ThreadVisitorLinksTarget = Schema.Struct(thread);
 export type ThreadVisitorLinksTarget = typeof ThreadVisitorLinksTarget.Type;

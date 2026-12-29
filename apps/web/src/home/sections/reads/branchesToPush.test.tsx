@@ -1,4 +1,4 @@
-import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { CheckoutThreadClientFailure } from "@octant/client-runtime/checkout-thread-client";
 import { decodeCodeBranchesToPushView, type CodeBranchesToPushView } from "@octant/contracts";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -140,7 +140,10 @@ describe("Branches with work to push on Home", () => {
     rerenderSection(
       withBranches({
         read: async () => {
-          throw new CodeClientFailure({ category: "unauthorized", message: "Local only" }, 403);
+          throw new CheckoutThreadClientFailure(
+            { category: "unauthorized", message: "Local only" },
+            403,
+          );
         },
       }),
     );

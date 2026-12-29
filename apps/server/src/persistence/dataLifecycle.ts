@@ -842,7 +842,7 @@ function pruneOrphanedAggregateHeads(
 ): void {
   if (!tables.includes("aggregate_heads")) return;
   connection.exec(
-    "DELETE FROM aggregate_heads WHERE NOT EXISTS (SELECT 1 FROM event_journal WHERE event_journal.aggregate_type = aggregate_heads.aggregate_type AND event_journal.aggregate_id = aggregate_heads.aggregate_id)",
+    "DELETE FROM aggregate_heads WHERE NOT EXISTS (SELECT 1 FROM event_journal WHERE event_journal.stream = aggregate_heads.stream AND event_journal.aggregate_id = aggregate_heads.aggregate_id)",
   );
 }
 

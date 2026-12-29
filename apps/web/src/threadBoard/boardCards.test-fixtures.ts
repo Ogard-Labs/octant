@@ -101,7 +101,7 @@ export function boardSource(
   workCards: readonly WorkBoardCard[] = [],
 ) {
   return {
-    loadCode: vi.fn(async (query: CodeBoardQuery) =>
+    loadCheckout: vi.fn(async (query: CodeBoardQuery) =>
       decodeCodeBoardView({
         version: 1,
         query,
@@ -109,7 +109,7 @@ export function boardSource(
         generatedAt: boardFixtureAt,
       }),
     ),
-    loadWork: vi.fn(async (query: WorkBoardQuery) =>
+    loadFolder: vi.fn(async (query: WorkBoardQuery) =>
       decodeWorkBoardView({
         version: 1,
         query,

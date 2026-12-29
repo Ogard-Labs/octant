@@ -2,7 +2,7 @@ import type { ThreadRoutineReceipt } from "@octant/contracts";
 
 /**
  * The routines a turn's tool steps created, in arrival order, for the receipt
- * cards a client draws under the turn. A Work turn's steps and a Code turn's
+ * cards a client draws under the turn. A folder turn's steps and a checkout turn's
  * both carry the receipt on the call that created the routine.
  */
 export function threadRoutineReceipts(

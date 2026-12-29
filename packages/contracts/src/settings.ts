@@ -1,21 +1,13 @@
 import { SandboxRestrictionsScope } from "./sandboxPolicy";
-import { Schema } from "effect";
+import { Schema, SchemaTransformation } from "effect";
 
-/**
- * Durable Settings information-architecture section identifiers.
- *
- * The registry in the renderer decides which of these sections are currently
- * available (only sections with working content are shown). The contract
- * enumerates the full IA so any app surface can request a deep link by name.
- *
- * A page keeps its identifier when it is renamed (`code` is Threads,
- * `chat-work` Instructions and `remote-access` Computers & devices), and one
- * that was folded into another keeps it here too (`profile`, `chat`, `github`,
- * `sync`, `background`, `harness`, `coordinators` and the like), so a link an
- * earlier build wrote still decodes and one written now opens in an earlier
- * build; the renderer opens the page that holds its settings now.
- */
-export const SETTINGS_SECTION_IDS = [
+import {
+  PUBLISHED_THREAD_PAGES,
+  currentThreadSetting,
+  publishedThreadSetting,
+} from "./threadSettingsWire";
+
+const beforeThreads = [
   "general",
   "profile",
   "notifications",
@@ -24,10 +16,9 @@ export const SETTINGS_SECTION_IDS = [
   "text",
   "sidebar",
   "keybindings",
-  "chat",
-  "work",
-  "chat-work",
-  "code",
+] as const;
+
+const afterThreads = [
   "coordinators",
   "editor",
   "worktrees",
@@ -63,6 +54,14 @@ export const SETTINGS_SECTION_IDS = [
   "experimental",
 ] as const;
 
+/** Section identifiers offered to the app and Navigator. */
+export const SETTINGS_SECTION_IDS = [
+  ...beforeThreads,
+  "threads",
+  "instructions",
+  ...afterThreads,
+] as const;
+
 export const SettingsSectionId = Schema.Literals(SETTINGS_SECTION_IDS);
 export type SettingsSectionId = typeof SettingsSectionId.Type;
 
@@ -77,13 +76,6 @@ export type SettingsSectionId = typeof SettingsSectionId.Type;
 export const SettingsSettingId = Schema.Trimmed.check(Schema.isMinLength(1));
 export type SettingsSettingId = typeof SettingsSettingId.Type;
 
-/**
- * Deep link into the Settings surface.
- *
- * `section` is required; `setting` optionally focuses an exact control within
- * that section. Other app surfaces (empty states, provider/model errors, etc.)
- * use this to open the exact Settings destination.
- */
 /**
  * Sections earlier builds linked to, read as the section that holds their
  * settings now. A host or client from before the regrouping still sends
@@ -100,12 +92,61 @@ const RetiredSettingsSectionId = Schema.Literals([
   "ssh-targets",
 ]).transform(["host", "orchestration", "providers", "providers", "navigator", "voice", "host"]);
 
-export const SettingsDeepLink = Schema.Struct({
+const PublishedSection = Schema.Literals([
+  ...beforeThreads,
+  PUBLISHED_THREAD_PAGES.textDefaults,
+  PUBLISHED_THREAD_PAGES.folderDefaults,
+  PUBLISHED_THREAD_PAGES.instructions,
+  PUBLISHED_THREAD_PAGES.threads,
+  ...afterThreads,
+]);
+
+const PublishedLink = Schema.Struct({
   sandboxScope: Schema.optional(SandboxRestrictionsScope),
-  section: Schema.Union([SettingsSectionId, RetiredSettingsSectionId]),
+  section: Schema.Union([PublishedSection, RetiredSettingsSectionId]),
   setting: Schema.optional(SettingsSettingId),
 });
-export type SettingsDeepLink = typeof SettingsDeepLink.Type;
-export const decodeSettingsDeepLink = Schema.decodeUnknownSync(SettingsDeepLink, {
-  onExcessProperty: "error",
+const CurrentLink = Schema.Struct({
+  ...PublishedLink.fields,
+  section: SettingsSectionId,
 });
+
+/** A link to a folded page opens its original controls. Explicit settings
+ * still take precedence, including settings that moved to a different page. */
+export const SettingsDeepLink = PublishedLink.pipe(
+  Schema.decodeTo(
+    Schema.toType(CurrentLink),
+    SchemaTransformation.transform({
+      decode: (link): typeof CurrentLink.Type => {
+        const { section, setting } = link;
+        const focused = setting === undefined ? undefined : currentThreadSetting(setting);
+        const current = { ...link, ...(focused === undefined ? {} : { setting: focused }) };
+        switch (section) {
+          case PUBLISHED_THREAD_PAGES.textDefaults:
+            return { ...link, section: "threads", setting: focused ?? "text-default-model" };
+          case PUBLISHED_THREAD_PAGES.folderDefaults:
+            return { ...link, section: "threads", setting: focused ?? "folder-default-model" };
+          case PUBLISHED_THREAD_PAGES.threads:
+            return { ...current, section: "threads" };
+          case PUBLISHED_THREAD_PAGES.instructions:
+            return { ...current, section: "instructions" };
+          default:
+            return { ...current, section };
+        }
+      },
+      encode: (link): typeof PublishedLink.Type => ({
+        ...link,
+        section:
+          link.section === "threads" || link.section === "instructions"
+            ? PUBLISHED_THREAD_PAGES[link.section]
+            : link.section,
+        ...(link.setting === undefined ? {} : { setting: publishedThreadSetting(link.setting) }),
+      }),
+    }),
+  ),
+);
+export type SettingsDeepLink = typeof SettingsDeepLink.Type;
+export const decodeSettingsDeepLink = Schema.decodeUnknownSync(
+  Schema.Union([SettingsDeepLink, CurrentLink]),
+  { onExcessProperty: "error" },
+);

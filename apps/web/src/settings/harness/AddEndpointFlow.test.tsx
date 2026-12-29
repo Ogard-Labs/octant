@@ -6,13 +6,15 @@ import {
   type ProviderModel,
   type ProviderObservedState,
 } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { HostPlatformContext } from "../../platform";
+import { useAgentsModelSettingsReading } from "../../providers/agentsModelSettings";
 import type { ModelToolCheck } from "../../providers/useProviderController";
 import { chooseSelectFieldOption } from "../../test/chooseSelectFieldOption.test-support";
+import { octantSettingsNavigation } from "../octantSettingsNavigation";
 import { endpointPreset } from "./addEndpointSteps";
 import { AddEndpointFlow, type AddEndpointFlowProps, type AddedEndpoint } from "./AddEndpointFlow";
 import { endpointStatus, type EndpointStatus, type ModelEndpointInstance } from "./endpointStatus";
@@ -796,7 +798,7 @@ describe("Add endpoint, step by step", () => {
 
     const checks = await screen.findByRole("list", { name: "Tool checks" });
     expect(await within(checks).findByText("Verified")).toBeVisible();
-    expect(within(checks).getAllByText("Chat only")).toHaveLength(1);
+    expect(within(checks).getAllByText("No tools")).toHaveLength(1);
     expect(within(checks).getByText(/Ollama says it can't use tools/)).toBeVisible();
     expect(
       within(checks).getByRole("button", { name: "Retry the tool check for llama3.2" }),
@@ -828,7 +830,7 @@ describe("Add endpoint, step by step", () => {
     return props;
   }
 
-  it("checks each model's tools, says why one stays Chat only, and retries it", async () => {
+  it("checks each model's tools, says why one can only answer without tools, and retries it", async () => {
     const user = userEvent.setup();
     let chattyCalls = 0;
     const props = await reachVerify(user, async (modelId) => {
@@ -839,7 +841,7 @@ describe("Add endpoint, step by step", () => {
 
     const checks = screen.getByRole("list", { name: "Tool checks" });
     await waitFor(() => expect(within(checks).getByText("Verified")).toBeVisible());
-    expect(within(checks).getByText("Chat only")).toBeVisible();
+    expect(within(checks).getByText("No tools")).toBeVisible();
     expect(
       within(checks).getByText("It answered without calling Octant's test tool."),
     ).toBeVisible();
@@ -873,7 +875,7 @@ describe("Add endpoint, step by step", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(await screen.findByRole("heading", { name: "Added Team gateway" })).toBeVisible();
-    expect(screen.getByText(/2 Chat only/)).toBeVisible();
+    expect(screen.getByText(/2 without tools/)).toBeVisible();
     expect(props.onClose).not.toHaveBeenCalled();
   });
 
@@ -895,6 +897,9 @@ describe("Add endpoint, step by step", () => {
         onRolesSaved: vi.fn(),
       },
     );
+    // What else in the window reads the roles, as a model picker does.
+    const elsewhere = { routing: vi.fn(async () => routingSettings) };
+    renderHook(() => useAgentsModelSettingsReading(elsewhere));
     await waitFor(() => expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
@@ -902,7 +907,9 @@ describe("Add endpoint, step by step", () => {
     const chatty = screen.getByRole("checkbox", { name: "Agents can use chatty-model" });
     expect(good).toBeEnabled();
     expect(chatty).toBeDisabled();
-    expect(chatty).toHaveAccessibleDescription(/Chat only models can't take agent work/);
+    expect(chatty).toHaveAccessibleDescription(
+      /Verify tools before assigning a model to an agent job/,
+    );
 
     const main = await screen.findByRole("combobox", { name: "Builder" });
     await user.click(main);
@@ -935,6 +942,7 @@ describe("Add endpoint, step by step", () => {
     expect(await screen.findByRole("heading", { name: "Added Team gateway" })).toBeVisible();
     // The roles panel reads the table again rather than keep the version it had.
     expect(props.onRolesSaved).toHaveBeenCalledOnce();
+    expect(elsewhere.routing).toHaveBeenCalledTimes(2);
   });
 
   it("reloads the roles and asks again when they changed elsewhere", async () => {
@@ -966,7 +974,7 @@ describe("Add endpoint, step by step", () => {
     expect(screen.getByRole("heading", { name: "Choose what agents use" })).toBeVisible();
   });
 
-  it("says a model stayed Chat only because its endpoint needs a key", async () => {
+  it("says a model could only answer without tools because its endpoint needs a key", async () => {
     const user = userEvent.setup();
     renderFlow({
       credentialManagementAvailable: false,
@@ -1129,7 +1137,7 @@ describe("voice models on a new endpoint", () => {
     const tip = await screen.findByTestId("voice-tip");
     expect(tip).toHaveTextContent("This endpoint has voice models.");
     expect(tip).toHaveTextContent("whisper-1 can turn your speech into text.");
-    await user.click(within(tip).getByRole("button", { name: "Use for Transcription" }));
+    await user.click(within(tip).getByRole("button", { name: "Use for dictation" }));
     expect(onUseForTranscription).toHaveBeenCalledWith(id, "whisper-1");
   });
 
@@ -1145,10 +1153,29 @@ describe("voice models on a new endpoint", () => {
         />,
       );
     const { unmount } = tip({ transcription });
-    expect(screen.getByTestId("voice-tip")).toHaveTextContent("Transcription uses whisper-1");
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent("Dictation uses whisper-1");
     unmount();
     tip({ transcription, transcriptionEngine: "apple-speech" });
-    expect(screen.getByRole("button", { name: "Use for Transcription" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use for dictation" })).toBeVisible();
+  });
+
+  it("sends a person to the page where a voice is given, by the name the page has", async () => {
+    const user = userEvent.setup();
+    const onOpenVoice = vi.fn();
+    const page = octantSettingsNavigation.voice.label;
+    render(
+      <VoiceTip
+        instanceId={id}
+        instanceName="Team gateway"
+        links={{ settings: undefined, onUseForTranscription: vi.fn(), onOpenVoice }}
+        voiceModels={{ speech: "tts-1" }}
+      />,
+    );
+    expect(screen.getByTestId("voice-tip")).toHaveTextContent(
+      `tts-1 can read replies aloud. It needs a voice id from the provider, which you give in Settings › ${page}.`,
+    );
+    await user.click(screen.getByRole("button", { name: `Open ${page}` }));
+    expect(onOpenVoice).toHaveBeenCalledOnce();
   });
 
   it("offers no voice tip for an endpoint Voice could not use, even when it lists a voice model", async () => {

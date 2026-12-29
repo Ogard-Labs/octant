@@ -10,7 +10,7 @@ import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { designDocument, type DesignAssetRuntime } from "../canvas/blocks/designDocument";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { folderlessProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_DECK_COPY_BUTTON,
   CANVAS_DECK_COPY_SCENE,
@@ -145,7 +145,7 @@ function deckDocument(
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Freight review",
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
     blocks: [...PLACED_BLOCKS, deckBlock(order)],
@@ -162,7 +162,7 @@ function deckOnlyDocument(order: ReadonlyArray<keyof typeof SLIDES>): CanvasDefi
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Freight review",
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     blocks: [
       ...PLACED_BLOCKS.filter((block) =>
@@ -213,7 +213,7 @@ function runningDeckDocument(): CanvasDefinition {
   return decodeCanvasDefinition({
     schemaVersion: CANVAS_SCHEMA_VERSION,
     title: "Freight review",
-    provenance: chatProvenance,
+    provenance: folderlessProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
     blocks: [

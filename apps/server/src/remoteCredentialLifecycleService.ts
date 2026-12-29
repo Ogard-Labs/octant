@@ -724,7 +724,7 @@ export class RemoteCredentialLifecycleService {
   }): void {
     const head = this.#connection
       .prepare(
-        "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       )
       .get("remote-host", input.hostId) as { aggregate_version: number } | undefined;
     this.#journal.append(
@@ -790,7 +790,7 @@ export class RemoteCredentialLifecycleService {
   }): void {
     const head = this.#connection
       .prepare(
-        "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       )
       .get("remote-host", input.hostId) as { aggregate_version: number } | undefined;
     this.#journal.append(
@@ -904,7 +904,7 @@ export class RemoteCredentialLifecycleService {
 
       const head = this.#connection
         .prepare(
-          "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+          "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
         )
         .get("remote-host", input.hostId) as { aggregate_version: number } | undefined;
       this.#journal.append(
@@ -1084,7 +1084,7 @@ export class RemoteCredentialLifecycleService {
     const aggregateId = input.hostId;
     const head = this.#connection
       .prepare(
-        "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       )
       .get("remote-host", aggregateId) as { aggregate_version: number } | undefined;
     const eventInputs = events.map((event) => ({
@@ -1219,7 +1219,7 @@ export class RemoteCredentialLifecycleService {
     ];
     const head = this.#connection
       .prepare(
-        "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
+        "SELECT aggregate_version FROM aggregate_heads WHERE stream = ? AND aggregate_id = ?",
       )
       .get("remote-host", input.hostId) as { aggregate_version: number } | undefined;
     const eventInputs = events.map((event) => ({

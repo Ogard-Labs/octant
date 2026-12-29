@@ -15,6 +15,7 @@ import type {
 } from "@octant/contracts/thread-export";
 import type { ThreadHandOffRefusalReason } from "@octant/contracts/thread-hand-off";
 import type { MovedConversation } from "@octant/contracts/thread-move-requests";
+import { MARKDOWN_TARGET } from "./markdownWords";
 
 /** Transcript text the prompt carries at most; older entries are named, not sent. */
 const MAX_TRANSCRIPT_CHARS = 48_000;
@@ -346,9 +347,11 @@ function bounded(text: string): string {
   return text.slice(0, MAX_BLOCK_CHARS).trimEnd();
 }
 
+const LINK = new RegExp(String.raw`!?\[([^\]]*)\]${MARKDOWN_TARGET}`, "g");
+
 /** A link's words without its address; an image keeps its alternative text. */
 function withoutLinks(text: string): string {
-  return text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+  return text.replace(LINK, "$1");
 }
 
 /** A heading block shows its text as written, so its inline marks go. */

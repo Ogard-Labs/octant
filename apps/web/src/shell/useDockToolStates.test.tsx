@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import type { DockToolButton } from "./dockToolButtonsModel";
-import type { ChatThreadNavigationItem } from "./navigationModel";
+import type { ThreadNavigationItem } from "./navigationModel";
 import { SidePanelEmptyPicker } from "./SidePanelTabBar";
 import { useDockToolStates, type DockLiveThread } from "./useDockToolStates";
 
@@ -47,7 +47,7 @@ const tasks: ThreadTaskProgress = {
   ],
 };
 
-const row: ChatThreadNavigationItem = {
+const row: ThreadNavigationItem = {
   threadId,
   projectId,
   title: "Fix the parser",

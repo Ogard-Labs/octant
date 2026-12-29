@@ -151,6 +151,7 @@ function renderPanel(options: {
   /** Kept above the page, as the app keeps it. */
   readonly editor?: ContextType<typeof ThemeEditorSlot>;
   readonly sample?: boolean;
+  readonly onOpenText?: () => void;
 }) {
   state.preferences = { ...DEFAULT_APPEARANCE, ...options.preferences };
   const host = document.createElement("div");
@@ -170,7 +171,10 @@ function renderPanel(options: {
           children: createElement(
             ThemeEditorSlot.Provider,
             { value: options.editor },
-            createElement(AppearanceBackgroundPanel, { sample: options.sample === true }),
+            createElement(AppearanceBackgroundPanel, {
+              sample: options.sample === true,
+              onOpenText: options.onOpenText,
+            }),
           ),
         }),
       );
@@ -207,14 +211,31 @@ describe("the Appearance page", () => {
     expect(own.find("theme-source")).not.toBeNull();
   });
 
-  it("puts the theme first and shows a dozen by kind, with the rest behind See all", async () => {
+  it("links the current interface size and hides effects without a picture", async () => {
+    const onOpenText = vi.fn();
+    const { find, press } = renderPanel({ preferences: { picture: "plain" }, onOpenText });
+    expect(find("mobile-appearance-text-size")?.textContent).toContain("100%");
+    expect(find("mobile-text-size-interface")).toBeNull();
+    await press("mobile-appearance-text-size");
+    expect(onOpenText).toHaveBeenCalledOnce();
+    expect(find("mobile-appearance-effect-halftone")).toBeNull();
+    await press("mobile-appearance-create-theme");
+    expect(find("mobile-theme-builder-effect-halftone")).toBeNull();
+    await press("mobile-theme-builder-pattern-pattern-grid");
+    expect(find("mobile-theme-builder-effect-halftone")).not.toBeNull();
+
+    const pattern = renderPanel({ preferences: { picture: "pattern-grid" } });
+    expect(pattern.find("mobile-appearance-effect-halftone")).not.toBeNull();
+  });
+
+  it("puts light and dark first and shows a dozen themes, with the rest behind See all", async () => {
     const { host, find, press } = renderPanel({});
     const titles = [...host.querySelectorAll("h1,h2,h3,[role=heading]")].map(
       (element) => element.textContent,
     );
-    expect(titles[0]).toBe(MOBILE_COPY.themePresetSectionTitle);
-    expect(titles.indexOf(MOBILE_COPY.backgroundSectionTitle)).toBeLessThan(
-      titles.indexOf(MOBILE_COPY.appearanceModeSectionTitle),
+    expect(titles[0]).toBe(MOBILE_COPY.appearanceModeSectionTitle);
+    expect(titles.indexOf(MOBILE_COPY.themePresetSectionTitle)).toBeLessThan(
+      titles.indexOf(MOBILE_COPY.backgroundSectionTitle),
     );
     expect(shownThemes(host)).toHaveLength(12);
     expect(find("mobile-appearance-preset-system-check")).not.toBeNull();
@@ -306,6 +327,16 @@ describe("the theme editor", () => {
       "mobile-theme-builder-effect-halftone",
     );
     expect(find("preview-ground")?.getAttribute("data-drawn")).toBe("pattern-topo halftone dark");
+    const phone = find("mobile-theme-preview-phone");
+    expect(phone?.textContent).toContain("Release notes");
+    expect(phone?.textContent).toContain("Working");
+    expect(phone?.textContent).toContain("I found three changes");
+    await press("mobile-theme-builder-preview-size");
+    expect(find("mobile-theme-preview-wide")).not.toBeNull();
+    expect(find("mobile-theme-builder-preview-size")?.textContent).toContain("Phone");
+    expect(find("mobile-theme-preview-phone")).toBeNull();
+    await press("mobile-theme-builder-preview-size");
+    expect(find("mobile-theme-preview-phone")).not.toBeNull();
     await press("mobile-theme-builder-save");
     expect(state.saveCustomTheme).toHaveBeenCalledWith(
       expect.objectContaining({

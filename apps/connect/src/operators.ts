@@ -5,6 +5,8 @@ import type { NewPasskey, PasskeyAlgorithm } from "./webauthn.ts";
 const PASSKEYS_MOST = 10;
 const LOG_MOST = 1_000;
 const LOG_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
+/** What the log calls an address that was forgotten. */
+export const FORGOTTEN = "a deleted address";
 
 export const OPERATOR_TABLES = `
   CREATE TABLE IF NOT EXISTS operator_passkeys (
@@ -208,6 +210,28 @@ export class Operators {
            OR id <= (SELECT max(id) FROM operator_log) - ${String(LOG_MOST)}`,
       )
       .run(now - LOG_LIFETIME_MS);
+  }
+
+  /** What was done stays, without whom it was about. */
+  forget(email: string): boolean {
+    return (
+      this.#db
+        .query(
+          `UPDATE operator_log SET about = ?2 || substr(about, length(?1) + 1)
+           WHERE about = ?1 OR substr(about, 1, length(?1) + 2) = ?1 || ': '`,
+        )
+        .run(email, FORGOTTEN).changes > 0
+    );
+  }
+
+  /** What was done about one address, the oldest first. */
+  loggedAbout(email: string): ReadonlyArray<LoggedAct> {
+    return this.#db
+      .query<LoggedAct, [string]>(
+        `SELECT at, by, what, about FROM operator_log
+         WHERE about = ?1 OR substr(about, 1, length(?1) + 2) = ?1 || ': ' ORDER BY id`,
+      )
+      .all(email);
   }
 
   /** The newest first. */

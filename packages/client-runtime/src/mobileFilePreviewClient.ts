@@ -1,12 +1,12 @@
+import type { ThreadRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE, THREAD_HEADERS } from "@octant/contracts/thread-protocol";
 import {
   CodeFileOpenResultEnvelope,
-  decodeChatThreadId,
+  decodeThreadId,
   decodeCodeCheckoutId,
-  decodeCodeThreadId,
   decodeProjectId,
-  decodeWorkThreadId,
   ImageGenerationJobsResponse,
-  type ChatCitedFileResult,
+  type FolderlessCitedFileResult,
   type CodeCitedFileResult,
   type WorkCitedFileResult,
   MAX_GENERATED_IMAGE_BYTES,
@@ -22,8 +22,11 @@ import {
   type PreviewSourceVersion,
   type PreviewTarget,
 } from "@octant/contracts/previews";
-import { ChatClientFailure, createChatClient } from "./chatClient";
-import { CodeClientFailure, createCodeClient } from "./codeClient";
+import {
+  FolderlessThreadClientFailure,
+  createFolderlessThreadClient,
+} from "./folderlessThreadClient";
+import { CheckoutThreadClientFailure, createCheckoutThreadClient } from "./checkoutThreadClient";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
 import { createMobileProductFetch, MOBILE_PRODUCT_BASE_URL } from "./mobileProductFetch";
 import { createWorkFileListingClient, WorkFileListingClientFailure } from "./workFileListingClient";
@@ -50,6 +53,12 @@ export interface MobileThreadImageArtifact {
   readonly mediaType: string;
   readonly label: string;
   readonly createdAt: string;
+}
+
+/** The recorded source bytes, checked before fetching content or transformed preview chunks. */
+interface ExpectedFileVersion {
+  readonly sha256: string;
+  readonly sizeBytes: number;
 }
 
 const MAX_PREVIEW_CHUNK_PAGES = 16;
@@ -101,6 +110,7 @@ export async function loadMobileCodeFilePreview(input: {
   readonly threadId: string;
   readonly checkoutId: string;
   readonly path: string;
+  readonly expectedVersion?: ExpectedFileVersion | undefined;
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileFilePreviewRead> {
   try {
@@ -132,7 +142,7 @@ export async function loadMobileCodeFilePreview(input: {
         status: "unavailable",
         message:
           result.reason === "binary"
-            ? "Binary files cannot be opened from a Code checkout on this phone."
+            ? "Binary files cannot be opened from a checkout on this phone."
             : "This file is too large to preview on this phone.",
       };
     }
@@ -143,6 +153,16 @@ export async function loadMobileCodeFilePreview(input: {
       };
     }
     if (result.status !== "editable" && result.status !== "image") {
+      return { status: "unavailable", message: "This file changed while opening. Try again." };
+    }
+    const expected = input.expectedVersion;
+    if (
+      expected &&
+      (result.metadata.digest !== expected.sha256 ||
+        result.metadata.byteLength !== expected.sizeBytes ||
+        result.content.digest !== expected.sha256 ||
+        result.content.byteLength !== expected.sizeBytes)
+    ) {
       return { status: "unavailable", message: "This file changed while opening. Try again." };
     }
     const contentResponse = await input.transport.authenticatedFetch({
@@ -160,6 +180,9 @@ export async function loadMobileCodeFilePreview(input: {
       };
     }
     const bytes = new Uint8Array(await contentResponse.arrayBuffer());
+    if (expected && bytes.byteLength !== expected.sizeBytes) {
+      return { status: "unavailable", message: "This file changed while opening. Try again." };
+    }
     return {
       status: "ready-bytes",
       fileName: basenameOf(input.path),
@@ -186,15 +209,15 @@ export async function loadMobileCitedFilePreview(input: {
   readonly path: string;
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileFilePreviewRead> {
-  const code = createCodeClient({
+  const checkoutClient = createCheckoutThreadClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     fetch: createMobileProductFetch(input.transport),
     windowCapability: "",
   });
   let result: CodeCitedFileResult | undefined;
   try {
-    result = await code.openCitedFile?.(
-      decodeCodeThreadId(input.threadId),
+    result = await checkoutClient.openCitedFile?.(
+      decodeThreadId(input.threadId),
       decodeCodeCheckoutId(input.checkoutId),
       input.path,
     );
@@ -229,7 +252,7 @@ export async function loadMobileCitedFilePreview(input: {
       fileName: basenameOf(result.path),
       mediaType:
         result.status === "host-image" ? result.mediaType : guessMediaTypeForPath(result.path),
-      bytes: await code.content(result.content.contentId),
+      bytes: await checkoutClient.content(result.content.contentId),
     };
   } catch (cause) {
     return citedFileFailure(cause);
@@ -238,8 +261,8 @@ export async function loadMobileCitedFilePreview(input: {
 
 function citedFileFailure(cause: unknown): MobileFilePreviewRead {
   if (
-    (cause instanceof CodeClientFailure && cause.category === "unauthorized") ||
-    (cause instanceof ChatClientFailure && cause.category === "unauthorized") ||
+    (cause instanceof CheckoutThreadClientFailure && cause.category === "unauthorized") ||
+    (cause instanceof FolderlessThreadClientFailure && cause.category === "unauthorized") ||
     (cause instanceof WorkFileListingClientFailure &&
       (cause.status === 401 || cause.status === 403))
   ) {
@@ -275,7 +298,7 @@ export async function loadMobileWorkCitedFilePreview(input: {
   try {
     result = await workFiles.openCitedFile(
       decodeProjectId(input.projectId),
-      decodeWorkThreadId(input.threadId),
+      decodeThreadId(input.threadId),
       input.path,
     );
   } catch (cause) {
@@ -321,22 +344,22 @@ export async function loadMobileWorkCitedFilePreview(input: {
  * Opens a file a Chat reply cited (`/api/chat/cited-file` and
  * `/api/chat/cited-file/content/:contentId`).
  */
-export async function loadMobileChatCitedFilePreview(input: {
+export async function loadMobileFolderlessCitedFilePreview(input: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly path: string;
 }): Promise<MobileFilePreviewRead> {
-  const chat = createChatClient({
+  const textClient = createFolderlessThreadClient({
     baseUrl: MOBILE_PRODUCT_BASE_URL,
     fetch: createMobileProductFetch(input.transport),
     windowCapability: "",
   });
-  if (chat.openCitedFile === undefined || chat.citedFileContent === undefined) {
+  if (textClient.openCitedFile === undefined || textClient.citedFileContent === undefined) {
     return { status: "unavailable", message: "The file could not be read from this computer." };
   }
-  let result: ChatCitedFileResult;
+  let result: FolderlessCitedFileResult;
   try {
-    result = await chat.openCitedFile(decodeChatThreadId(input.threadId), input.path);
+    result = await textClient.openCitedFile(decodeThreadId(input.threadId), input.path);
   } catch (cause) {
     return citedFileFailure(cause);
   }
@@ -356,7 +379,7 @@ export async function loadMobileChatCitedFilePreview(input: {
       fileName: basenameOf(result.path),
       mediaType:
         result.status === "host-image" ? result.mediaType : guessMediaTypeForPath(result.path),
-      bytes: await chat.citedFileContent(result.content.contentId),
+      bytes: await textClient.citedFileContent(result.content.contentId),
     };
   } catch (cause) {
     return citedFileFailure(cause);
@@ -371,7 +394,7 @@ const MAX_SENT_ATTACHMENT_PREVIEW_BYTES = 15 * 1024 * 1024;
  */
 export async function loadMobileSentAttachmentPreview(input: {
   readonly transport: MobileRemoteTransport;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly threadId: string;
   readonly attachmentId: string;
   readonly displayName: string;
@@ -386,19 +409,19 @@ export async function loadMobileSentAttachmentPreview(input: {
       message: "This attachment is too large to preview on this phone.",
     };
   }
-  if (input.mode === "code") {
+  if (input.mode === THREAD_ROUTE.checkout) {
     return {
       status: "unavailable",
-      message: "Open this Code attachment on your computer.",
+      message: "Open this attachment on your computer.",
     };
   }
   try {
     const response = await input.transport.authenticatedFetch({
       method: "GET",
-      ...(input.mode === "chat"
+      ...(input.mode === THREAD_ROUTE.text
         ? {
             path: `/api/chat/attachments/${encodeURIComponent(input.attachmentId)}`,
-            headers: { "x-octant-chat-thread-id": input.threadId },
+            headers: { [THREAD_HEADERS.text.threadId]: input.threadId },
           }
         : {
             path: "/api/work/attachments/file",
@@ -452,6 +475,7 @@ export async function loadMobileWorkFilePreview(input: {
     readonly targetId: string;
     readonly opaqueRef: string;
   };
+  readonly expectedVersion?: ExpectedFileVersion | undefined;
   readonly signal?: AbortSignal | undefined;
 }): Promise<MobileFilePreviewRead> {
   const fileName = basenameOf(input.path);
@@ -491,6 +515,15 @@ export async function loadMobileWorkFilePreview(input: {
       return { status: "unavailable", message: "This file could not be previewed." };
     }
     const sourceVersion: PreviewSourceVersion = outcome.manifest.sourceVersion;
+    const expected = input.expectedVersion;
+    if (
+      expected &&
+      (outcome.manifest.target.targetId !== target.targetId ||
+        sourceVersion.contentSha256 !== expected.sha256 ||
+        sourceVersion.byteSize !== expected.sizeBytes)
+    ) {
+      return { status: "unavailable", message: "This file changed while opening. Try again." };
+    }
     const payloads: PreviewChunkPayload[] = [];
     let afterSequence = 0;
     for (let page = 0; page < MAX_PREVIEW_CHUNK_PAGES; page += 1) {
@@ -516,6 +549,14 @@ export async function loadMobileWorkFilePreview(input: {
         return { status: "unavailable", message: "The file preview could not be read." };
       }
       for (const chunk of reply.chunks) {
+        if (
+          expected &&
+          (chunk.targetId !== target.targetId ||
+            chunk.sourceVersion.contentSha256 !== expected.sha256 ||
+            chunk.sourceVersion.byteSize !== expected.sizeBytes)
+        ) {
+          return { status: "unavailable", message: "This file changed while opening. Try again." };
+        }
         payloads.push(chunk.payload);
         afterSequence = Math.max(afterSequence, chunk.sequence);
       }

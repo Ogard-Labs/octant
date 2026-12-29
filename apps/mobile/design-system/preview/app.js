@@ -9,10 +9,10 @@ const COMPUTERS = {
 
 const PROJECTS = ["octant", "octant-site"];
 
-const MODES = {
-  chat: { label: "Chat", cls: "mb-chat", icon: "message-square" },
-  work: { label: "Work", cls: "mb-work", icon: "zap" },
-  code: { label: "Code", cls: "mb-code", icon: "square-code" },
+const THREAD_SCOPES = {
+  chat: { label: "Text conversations", cls: "mb-chat", icon: "message-square" },
+  work: { label: "Folder threads", cls: "mb-work", icon: "zap" },
+  code: { label: "General threads", cls: "mb-code", icon: "square-code" },
 };
 
 /* status is what the thread's own turn is doing: working, waiting (on the
@@ -586,8 +586,8 @@ function statusGlyph(t) {
   return `<span class="status-glyph ${m.cls}" title="${m.label}">${I(m.icon, "s15")}</span>`;
 }
 
-function modeBadge(mode) {
-  const m = MODES[mode];
+function threadScopeBadge(mode) {
+  const m = THREAD_SCOPES[mode];
   return `<span class="mbadge ${m.cls}" title="${m.label}">${I(m.icon)}</span>`;
 }
 
@@ -600,7 +600,7 @@ function threadRowHTML(t) {
       <button class="act-settle" data-act="${t.settled ? "unsettle" : "settle"}">${I(t.settled ? "history" : "check", "s16")}<span>${t.settled ? "Un-settle" : "Settle"}</span></button>
     </div>
     <div class="trow row" data-tid="${t.id}" role="button" tabindex="0" aria-label="${esc(t.title)}, ${STATUS_META[sectionOf(t)].label}">
-      ${modeBadge(t.mode)}
+      ${threadScopeBadge(t.mode)}
       <div class="main">
         <div class="t1">${t.pinned ? `<span class="pinmark">${I("pin", "s12")}</span>` : ""}${esc(t.title)}</div>
         <div class="t2">${I("monitor")}${compName(t.computer)}<span>·</span>${esc(t.project)}</div>
@@ -680,11 +680,11 @@ function countScreen(key) {
 }
 
 const threadFilter = { computers: null, projects: null, modes: null };
-const FILTER_ALL = { computers: "All computers", projects: "All projects", modes: "All modes" };
+const FILTER_ALL = { computers: "All computers", projects: "All projects", modes: "All threads" };
 const passesFilter = (t) =>
   (!threadFilter.computers || compName(t.computer) === threadFilter.computers) &&
   (!threadFilter.projects || t.project === threadFilter.projects) &&
-  (!threadFilter.modes || MODES[t.mode].label === threadFilter.modes);
+  (!threadFilter.modes || THREAD_SCOPES[t.mode].label === threadFilter.modes);
 const collapsedSections = new Set(["snoozed", "settled"]);
 
 /* Finished work is settled by the person, or by a computer that does it when
@@ -1718,7 +1718,7 @@ function panesContentHTML() {
         ${I("chevron-right", "s14")}
       </button>
       ${setRow("server", "Local servers", `<span class="set-val mono">Vite · :5173</span>`)}
-      ${setRow("bot", "Subagents", `<span class="set-val">2 working · 1 done</span>`)}
+      ${setRow("bot", "Agents", `<span class="set-val">2 working · 1 done</span>`)}
       <button class="set-row" data-dead="Open pull request #2864">
         <span class="set-ic" style="background:color-mix(in srgb, var(--palette-purple) 14%, transparent);color:var(--palette-purple)">${I("git-pull-request")}</span>
         <div class="set-main"><div class="set-label">Pull request</div></div>
@@ -1863,11 +1863,7 @@ const SHARE_ITEMS = [
 function newSheetHTML() {
   return `
   <div class="grabber"></div>
-  <div class="segmented" id="newsheet-seg">
-    <button class="on" data-nseg="0">Chat</button>
-    <button data-nseg="1">In a folder</button>
-    <button data-nseg="2">Code</button>
-  </div>
+  <div class="section-label">New thread</div>
   <div>
     <button class="formrow" data-menu="sheetcomputer"><span class="flabel">Computer</span><span class="fval">Studio Mac ${I("chevron-down")}</span></button>
     <div class="form-sep"></div>
@@ -1898,10 +1894,10 @@ function sendSheetHTML() {
   <button class="comp-chip" data-menu="sheetcomputer">${I("monitor")} Studio Mac ${I("chevron-down", "s12")}</button>
   <div class="send-search">${I("search", "s16")}<input placeholder="Search threads and bots" autocomplete="off"></div>
   <div class="scroll">
-    <div class="section-label" style="padding-top:8px">New chat</div>
+    <div class="section-label" style="padding-top:8px">New thread</div>
     <button class="destrow" data-dest="__new">
       <div class="dest-ic">${I("square-pen")}</div>
-      <div class="main"><div class="d1">New chat</div><div class="d2">Start a fresh thread on Studio Mac</div></div>
+      <div class="main"><div class="d1">New thread</div><div class="d2">Start a fresh thread on Studio Mac</div></div>
     </button>
     <div class="section-label">Threads</div>
     ${threads
@@ -1909,9 +1905,9 @@ function sendSheetHTML() {
         const t = threadById(id);
         return `
       <button class="destrow${disabled ? " disabled" : ""}" data-dest="${disabled ? "__disabled" : "thread/" + t.id}">
-        ${modeBadge(t.mode)}
+        ${threadScopeBadge(t.mode)}
         <div class="main"><div class="d1"${disabled ? ' style="color:var(--text-muted)"' : ""}>${esc(t.title)}</div>
-        <div class="d2">${disabled ? "PDFs can't be added to a Work thread" : compName(t.computer) + " · " + esc(t.project)}</div></div>
+        <div class="d2">${disabled ? "This thread can’t accept PDFs" : compName(t.computer) + " · " + esc(t.project)}</div></div>
       </button>`;
       })
       .join("")}
@@ -2156,13 +2152,7 @@ function onSheetPointerDown(e) {
 
 function bindSheetContent(sheet, kind) {
   if (kind === "new") {
-    $$("#newsheet-seg button", sheet).forEach((b) =>
-      b.addEventListener("click", () => {
-        $$("#newsheet-seg button", sheet).forEach((x) => x.classList.remove("on"));
-        b.classList.add("on");
-      }),
-    );
-    // items shared into New chat wait here until the chat starts or they are removed
+    // Keep shared items in the draft until the thread starts or the person removes them.
     sheet.querySelector(".new-attach").addEventListener("click", (e) => {
       const un = e.target.closest("[data-unattach]");
       if (!un) return;
@@ -2493,7 +2483,7 @@ const MENUS = {
   projects: filterMenu("projects", PROJECTS),
   modes: filterMenu(
     "modes",
-    Object.values(MODES).map((m) => m.label),
+    Object.values(THREAD_SCOPES).map((m) => m.label),
   ),
   arrange: [
     { label: "List", icon: "rows-3" },
@@ -2549,7 +2539,7 @@ const MENUS = {
     { label: "Close pull request", icon: "circle-x", danger: true },
   ],
   prmore2: [
-    { label: "Start a Code thread", icon: "square-code" },
+    { label: "Start a thread", icon: "square-code" },
     { label: "Request reviewer", icon: "user-plus" },
     { sep: true },
     { label: "Close pull request", icon: "circle-x", danger: true },
@@ -2713,7 +2703,7 @@ function onMenuPick(key, label, anchor) {
           : "Comment draft opened",
     );
   if (key === "mergeinfo") toast(`Will ${label.toLowerCase()}`);
-  if (key === "prmore2" && label === "Start a Code thread") toast("Opening a Code thread…");
+  if (key === "prmore2" && label === "Start a thread") toast("Opening a thread…");
   if (key === "prrepo" || key === "prmore") toast(label);
   if (key === "botmore") toast(label);
   if (key === "threadmore") {

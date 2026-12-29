@@ -1,8 +1,10 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
-import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
-import type { ExternalLinkedWorktreeBinding } from "../code/externalLinkedWorktreeStore";
-import type { LoadedManagedWorktreeSet } from "../code/managedWorktreeSetReceiptStore";
-import type { RepositoryIdentityObservation } from "../code/repositoryIdentity";
+import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { type FolderBoundRoute, type ThreadStream } from "@octant/contracts/thread-route";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
+import { resolveCodeCheckoutRoot } from "../checkout/codeCheckoutRootResolver";
+import type { ExternalLinkedWorktreeBinding } from "../checkout/externalLinkedWorktreeStore";
+import type { LoadedManagedWorktreeSet } from "../checkout/managedWorktreeSetReceiptStore";
+import type { RepositoryIdentityObservation } from "../checkout/repositoryIdentity";
 import { randomUUID } from "node:crypto";
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
@@ -17,24 +19,25 @@ import {
   decodeAgentRunId,
   decodeBrowserThreadId,
   decodeCanvasId,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  decodeThreadId,
   decodeProjectId,
   type EventActor,
   LOCAL_HOST_ID,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   ThreadCreationRootId,
   type UtcTimestamp,
+  type VideoJob,
+  type VideoJobId,
 } from "@octant/contracts";
 import type { StandaloneSkillRecord } from "@octant/contracts/extensions";
 import { Schema } from "effect";
-import { liveWorkFilesystem } from "../work/workFilesystemPort";
-import { MAX_CHAT_ATTACHMENT_BYTES } from "../chat/chatAttachmentStore";
-import { MAX_CODE_FILE_BODY_SIZE } from "../codeRoutes";
-import { GitObservationPort } from "../code/gitObservationPort";
-import { GitMutationPort } from "../code/gitMutationPort";
-import { GitService } from "../code/gitService";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
+import { MAX_FOLDERLESS_ATTACHMENT_BYTES } from "../folderless/folderlessAttachmentStore";
+import { MAX_CODE_FILE_BODY_SIZE } from "../checkoutThreadRoutes";
+import { GitObservationPort } from "../checkout/gitObservationPort";
+import { GitMutationPort } from "../checkout/gitMutationPort";
+import { GitService } from "../checkout/gitService";
 import { createGhGistCreationPort } from "../github/gistCreationPort";
 import { createAgentRunForestCanvasSnapshot } from "../agentRun/agentRunCanvasSnapshot";
 import type { AgentRunRouteDependencies } from "../agentRun/agentRunRoutes";
@@ -62,7 +65,7 @@ import { CanvasExportService, type CanvasShareImagesVersion } from "../canvas/ca
 import { CanvasPublicShareService } from "../canvas/canvasPublicShareService";
 import {
   createHttpCanvasPublicShareServicePort,
-  type CanvasPublicSharePassSource,
+  type CanvasPublicShareConnect,
 } from "../canvas/canvasPublicShareServicePort";
 import { makeCanvasPublicShareSecretBrokerClient } from "../providers/credentialBrokerClient";
 import { createCanvasRefreshSourceResolver } from "../canvas/canvasRefreshSourceResolver";
@@ -72,8 +75,12 @@ import type {
   CanvasDefinition,
   CanvasDesignBlock,
   CanvasProvenance,
+  CanvasVersion,
 } from "@octant/contracts/canvas";
 import { CanvasDesignRunTickets } from "../canvas/canvasDesignPage";
+import { isInItsOwnThread, type CanvasEnclosedCopies } from "../canvas/canvasEnclosedCopies";
+import { CanvasEnclosureCollector } from "../canvas/canvasEnclosureCollector";
+import { CanvasEnclosureStore } from "../canvas/canvasEnclosureStore";
 import { CanvasKeptImageStore } from "../canvas/canvasKeptImageStore";
 import { CanvasShareImageStore } from "../canvas/canvasShareImageStore";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
@@ -117,19 +124,22 @@ import {
 import { createSharehtmlPort } from "../canvas/sharehtmlPort";
 import {
   authorizeCanvasInventoryAccess,
-  chatThreadHoldsCanvas as threadLifecycleHoldsCanvas,
+  folderlessThreadHoldsCanvas as threadLifecycleHoldsCanvas,
   classifyThreadOwnedCanvasTab,
   defaultShellSettings,
 } from "@octant/domain";
 import { type CanvasAgentToolPort, createChildCanvasAgentTools } from "../canvas/canvasAgentTools";
 import { loadChildCanvasWorkspace } from "../canvas/childCanvasWorkspace";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain/agent-run-policy";
+import { canvasVideoName } from "@octant/domain/canvas-enclosures";
+import type { ConnectLibraryService } from "../connect/library/connectLibraryService";
 import { createCanvasPreviewService } from "../canvas/canvasPreviewService";
 import { createPlaywrightCanvasPreviewRenderer } from "../canvas/canvasPreviewRenderer";
 import {
   ReplicaArtifactSyncService,
   replicaSyncedLibraryEntries,
 } from "../replica/replicaArtifactSyncService";
+import { replicaVersionsBefore } from "../replica/replicaArtifactProjection";
 import type { ReplicaMembershipState } from "../replica/replicaMembershipProjection";
 import { localArtifactSyncFacts } from "../replica/syncedArtifactService";
 import { resolveWebAssetsPath } from "../webAssetsPath";
@@ -140,24 +150,26 @@ import type { FoundationsWiring } from "./foundations";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { IntegrationsWiring } from "./integrations";
 import type { WorkspaceWiring } from "./workspace";
-import type { CodeWiring } from "./code";
+import type { CheckoutThreadWiring } from "./checkoutThreads";
 
 /**
- * Whether a Canvas's owning Work or Code thread is in Plan mode. Chat has no
+ * Whether a Canvas's owning folder or checkout thread is in Plan mode. Chat has no
  * Plan mode; missing threads return false here while other authority checks
  * refuse missing threads separately.
  */
 export function isCanvasProvenanceInPlanMode(input: {
   readonly provenance: Pick<CanvasProvenance, "mode" | "threadId">;
-  readonly readWorkThread: (threadId: string) => { readonly access: string } | undefined;
-  readonly readCodeThread: (threadId: string) => { readonly executionPolicy: string } | undefined;
+  readonly readThreadWithFolderGrant: (threadId: string) => { readonly access: string } | undefined;
+  readonly readThreadWithCheckout: (
+    threadId: string,
+  ) => { readonly executionPolicy: string } | undefined;
 }): boolean {
   const { provenance } = input;
-  if (provenance.mode === "work") {
-    return input.readWorkThread(String(provenance.threadId))?.access === "plan";
+  if (provenance.mode === THREAD_ROUTE.folder) {
+    return input.readThreadWithFolderGrant(String(provenance.threadId))?.access === "plan";
   }
-  if (provenance.mode !== "code") return false;
-  return input.readCodeThread(String(provenance.threadId))?.executionPolicy === "plan";
+  if (provenance.mode !== THREAD_ROUTE.checkout) return false;
+  return input.readThreadWithCheckout(String(provenance.threadId))?.executionPolicy === "plan";
 }
 
 /**
@@ -204,10 +216,10 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     "gistConnection" | "githubIntegrationIsEffective" | "threadOutsideContentMarks"
   > &
   Pick<WorkspaceWiring, "projectService" | "shellService"> &
-  Pick<CodeWiring, "folderBrowseService"> &
+  Pick<CheckoutThreadWiring, "folderBrowseService"> &
   Pick<
     ProvidersWiring,
-    "chatDataDirectory" | "extensionApiService" | "imageJobService" | "videoJobService"
+    "textDataDirectory" | "extensionApiService" | "imageJobService" | "videoJobService"
   > &
   Pick<
     FoundationsWiring,
@@ -215,12 +227,12 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "externalLinkedWorktrees"
     | "providerRuntimeRegistry"
     | "workArtifactProjection"
-    | "workThreadProjection"
+    | "folderThreadProjection"
   > & {
     /** Late-bound clip ticket issuer from `videoRoutes`. */
     readonly issueVideoClipTicket?: VideoRouteHandler["issueClipTicket"];
     /**
-     * Every page a Work or Code thread published to claude.ai, for the
+     * Every page a folder or checkout thread published to claude.ai, for the
      * Artifacts library. Wired after Work and Code exist; read per listing.
      */
     readonly claudePublishes?: NonNullable<
@@ -250,7 +262,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   const {
     agentRunPersistence,
     browserCaptures,
-    chatDataDirectory,
+    textDataDirectory,
     codeRepository,
     contributeChildTools,
     extensionApiService,
@@ -270,7 +282,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     threadOutsideContentMarks,
     windowAuthorityStore,
     workArtifactProjection,
-    workThreadProjection,
+    folderThreadProjection,
   } = deps;
 
   // A version written while its thread, or the child writing it, is marked
@@ -298,7 +310,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   // One server-owned Canvas authority, shared by every Canvas mutation
   // including sharing, so a share can never be admitted under weaker checks
   // than a revise or a refresh.
-  // A Chat thread in no Chat Project may own a Canvas of its own. Such a
+  // A text thread in no memory Project may own a Canvas of its own. Such a
   // Canvas is read wherever its thread is: a person's window in Chat may
   // reach it while the thread exists and is not being deleted, whatever
   // Project the window shows, because the thread itself has no Project
@@ -306,10 +318,10 @@ export function wireCanvas(deps: CanvasDependencies) {
   // it, since no Project makes it a neighbour's. Deleting the thread takes
   // the Canvas out of reach; the purge erases it with the thread. The shell
   // restores and opens such a Canvas's tab under the same lifecycle rule.
-  const chatThreadHoldsCanvas = (threadId: string): boolean => {
+  const folderlessThreadHoldsCanvas = (threadId: string): boolean => {
     let thread;
     try {
-      thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+      thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
     } catch {
       return false;
     }
@@ -319,10 +331,10 @@ export function wireCanvas(deps: CanvasDependencies) {
     const provenance = entry.currentVersion.definition.provenance;
     if (provenance.projectId === null) {
       return (
-        context.mode === "chat" &&
+        context.mode === THREAD_ROUTE.text &&
         (context.originThreadId === undefined ||
           context.originThreadId === String(provenance.threadId)) &&
-        chatThreadHoldsCanvas(String(provenance.threadId))
+        folderlessThreadHoldsCanvas(String(provenance.threadId))
       );
     }
     if (context.projectId === null || project === undefined || project.lifecycle !== "active") {
@@ -349,18 +361,19 @@ export function wireCanvas(deps: CanvasDependencies) {
   // provenance — a hand-off, for one — derives its scope the same way
   // rather than building a parallel one.
   const resolveCanvasWorkspace = (provenance: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }): import("@octant/contracts/canvas-cards").CanvasWorkspaceScope | undefined => {
-    if (provenance.mode === "chat") {
-      const thread = readToolEnabledChatThread(persistence, provenance.threadId as never);
+    if (provenance.mode === THREAD_ROUTE.text) {
+      const thread = readToolEnabledThreadWithoutFolder(persistence, provenance.threadId as never);
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
-      return { kind: "chat-virtual", projectId: null };
+      return { kind: THREAD_WORKSPACE.text, projectId: null };
     }
-    if (provenance.mode === "work") {
-      const thread = workThreadProjection.read(provenance.threadId as never);
+    if (provenance.mode === THREAD_ROUTE.folder) {
+      const thread = folderThreadProjection.read(provenance.threadId as never);
       const project = thread === undefined ? undefined : persistence.readProject(thread.projectId);
-      const revision = project?.type === "work" ? project.bindingHistory.at(-1) : undefined;
+      const revision =
+        project?.type === THREAD_ROUTE.folder ? project.bindingHistory.at(-1) : undefined;
       if (
         thread === undefined ||
         thread.lifecycle !== "active" ||
@@ -370,18 +383,19 @@ export function wireCanvas(deps: CanvasDependencies) {
         return undefined;
       }
       return {
-        kind: "work-root",
+        kind: THREAD_WORKSPACE.folder,
         projectId: thread.projectId,
         rootId: Schema.decodeUnknownSync(ThreadCreationRootId)(revision.revisionId),
       };
     }
-    const thread = persistence.readCodeThread(provenance.threadId as never);
+    const thread = persistence.readThreadWithCheckout(provenance.threadId as never);
     if (thread === undefined || thread.lifecycle !== "active") return undefined;
     const project = persistence.readProject(thread.projectId);
-    const revision = project?.type === "code" ? project.bindingHistory.at(-1) : undefined;
+    const revision =
+      project?.type === THREAD_ROUTE.checkout ? project.bindingHistory.at(-1) : undefined;
     const checkout = persistence.readCodeCheckout(thread.checkoutId);
     if (
-      project?.type !== "code" ||
+      project?.type !== THREAD_ROUTE.checkout ||
       project.lifecycle !== "active" ||
       revision === undefined ||
       String(revision.revisionId) !== String(thread.bindingRevisionId) ||
@@ -391,7 +405,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       return undefined;
     }
     return {
-      kind: "code-worktree",
+      kind: THREAD_WORKSPACE.checkout,
       projectId: thread.projectId,
       repositoryId: thread.repositoryId,
       bindingRevisionId: thread.bindingRevisionId,
@@ -401,19 +415,16 @@ export function wireCanvas(deps: CanvasDependencies) {
   };
 
   /**
-   * The checkout an active Code thread is bound to now: the Project's own
+   * The checkout an active checkout thread is bound to now: the Project's own
    * repository for an existing worktree, or a managed worktree only while
    * its ownership receipt still names this thread, checkout, and repository.
    * Undefined refuses.
    */
-  const codeThreadCheckoutRoot = (
-    threadId: string,
-    projectId: string,
-  ): Promise<string | undefined> =>
-    resolveCodeThreadCheckoutRoot({
+  const threadCheckoutRoot = (threadId: string, projectId: string): Promise<string | undefined> =>
+    resolveThreadCheckoutRoot({
       threadId,
       projectId,
-      readCodeThread: (id) => persistence.readCodeThread(id as never),
+      readThreadWithCheckout: (id) => persistence.readThreadWithCheckout(id as never),
       readProject: (id) => persistence.readProject(id),
       readCodeCheckout: (id) => persistence.readCodeCheckout(id),
       loadManagedReceipt: (id) => managedWorktreeReceipts.load(id),
@@ -423,18 +434,21 @@ export function wireCanvas(deps: CanvasDependencies) {
     });
 
   const threadProjectAssetRoot = async (input: {
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly projectId: string;
     readonly threadId: string;
   }): Promise<string | undefined> => {
     const { mode, projectId, threadId } = input;
     const workspace = resolveCanvasWorkspace({ mode, threadId });
-    if (workspace?.kind === "code-worktree" && String(workspace.projectId) === projectId) {
-      return codeThreadCheckoutRoot(threadId, projectId);
+    if (
+      workspace?.kind === THREAD_WORKSPACE.checkout &&
+      String(workspace.projectId) === projectId
+    ) {
+      return threadCheckoutRoot(threadId, projectId);
     }
-    if (workspace?.kind === "work-root" && String(workspace.projectId) === projectId) {
+    if (workspace?.kind === THREAD_WORKSPACE.folder && String(workspace.projectId) === projectId) {
       const project = persistence.readProject(workspace.projectId);
-      if (project?.type === "work" && project.lifecycle === "active") {
+      if (project?.type === THREAD_ROUTE.folder && project.lifecycle === "active") {
         return project.binding.canonicalRoot;
       }
     }
@@ -460,12 +474,12 @@ export function wireCanvas(deps: CanvasDependencies) {
       );
       if (artifact === undefined) return { status: "unavailable", reason: "missing" };
       const owner =
-        job.threadKind === "chat-thread"
-          ? readToolEnabledChatThread(persistence, job.scopeId as never)
-          : job.threadKind === "work-thread"
-            ? workThreadProjection.read(job.scopeId as never)
-            : job.threadKind === "code-thread"
-              ? persistence.readCodeThread(job.scopeId as never)
+        job.threadKind === "thread.text"
+          ? readToolEnabledThreadWithoutFolder(persistence, job.scopeId as never)
+          : job.threadKind === "thread.folder"
+            ? folderThreadProjection.read(job.scopeId as never)
+            : job.threadKind === "thread.checkout"
+              ? persistence.readThreadWithCheckout(job.scopeId as never)
               : undefined;
       // The host-wide image library belongs to no Project, so no Canvas
       // reaches it through a design.
@@ -476,7 +490,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       // A Canvas owned by its thread reaches only images that thread made;
       // a Project Canvas reaches those of any thread in its Project.
       if (projectId === null) {
-        if (job.threadKind !== "chat-thread" || String(job.scopeId) !== threadId) {
+        if (job.threadKind !== "thread.text" || String(job.scopeId) !== threadId) {
           return { status: "unavailable", reason: "refused" };
         }
       } else if (owner.projectId === undefined || String(owner.projectId) !== projectId) {
@@ -511,7 +525,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       }
       return { status: "read", bytes: kept.bytes };
     },
-    projectFile: async ({ mode, projectId, threadId, path, maximumBytes }) => {
+    projectFile: async ({ mode, projectId, threadId, path, maximumBytes, unfitAt }) => {
       const root = await threadProjectAssetRoot({ mode, projectId, threadId });
       if (root === undefined) return { status: "unavailable", reason: "refused" };
       return await readCanvasDesignAssetFile({
@@ -520,10 +534,81 @@ export function wireCanvas(deps: CanvasDependencies) {
         path,
         maximumBytes,
         pathRefused: isProtectedSecretPath,
+        unfitAt,
       });
     },
     keptImage: (input) => canvasKeptImages.read(input),
   };
+  // The pictures, videos and fonts that artifacts show, where the artifacts are
+  // kept together with the person's other computers: this computer's own as
+  // they were when a version was made, and those that came along from others.
+  const canvasEnclosures = new CanvasEnclosureStore({
+    folder: join(persistence.dataDirectory, "artifact-enclosures"),
+  });
+  const enclosedCopiesOf = (
+    version: Pick<CanvasVersion, "canvasId" | "versionId"> | undefined,
+  ): CanvasEnclosedCopies | undefined => {
+    if (version === undefined) return undefined;
+    const canvasId = String(version.canvasId);
+    const versionId = String(version.versionId);
+    const isIt = (each: { readonly versionId: string }) => String(each.versionId) === versionId;
+    const { artifact, outbox } = persistence.replicaArtifactProjection.state();
+    const synced = artifact(version.canvasId)?.versions.find(isIt);
+    // One that was restored a moment ago may still wait to go.
+    const made = synced?.bundle ?? outbox.find(({ bundle }) => isIt(bundle.octant))?.bundle;
+    const inThread = persistence.canvasProjection.getById(version.canvasId)?.versions.find(isIt);
+    const madeAt = inThread === undefined ? undefined : Date.parse(inThread.createdAt);
+    const isInAnother =
+      made !== undefined &&
+      inThread !== undefined &&
+      !isInItsOwnThread(made.definition, inThread.definition);
+    return {
+      isFromElsewhere: synced?.local === false || isInAnother,
+      names: () => canvasEnclosures.namesOf(canvasId),
+      find: (name) => canvasEnclosures.find(canvasId, versionId, name, madeAt),
+      read: (sha256) => canvasEnclosures.read(canvasId, sha256),
+    };
+  };
+  /** A finished video, where its thread is still there and the artifact may show it. */
+  const canvasVideoJob = (
+    jobId: VideoJobId,
+    provenance: Pick<CanvasProvenance, "projectId" | "threadId">,
+  ): VideoJob | undefined => {
+    const job = videoJobService.getById(jobId);
+    if (job === undefined || job.status !== "completed" || job.clip === undefined) return undefined;
+    const owner = threadOwnershipForScope(job.threadKind, String(job.scopeId));
+    if (!owner.alive) return undefined;
+    const mayShow =
+      provenance.projectId === null
+        ? job.threadKind === "thread.text" && String(job.scopeId) === String(provenance.threadId)
+        : owner.projectId !== undefined && String(owner.projectId) === String(provenance.projectId);
+    return mayShow ? job : undefined;
+  };
+  const canvasEnclosureCollector = new CanvasEnclosureCollector({
+    store: canvasEnclosures,
+    ports: canvasDesignAssetPorts,
+    inThread: (canvasId, versionId) => {
+      const entry = persistence.canvasProjection.getById(decodeCanvasId(canvasId));
+      if (entry === undefined) return undefined;
+      const version = entry.versions.find((each) => String(each.versionId) === versionId);
+      const isCurrent = String(entry.currentVersion.versionId) === versionId;
+      return { version, isCurrent };
+    },
+    madeFrom: (canvasId, versionId) =>
+      replicaVersionsBefore(
+        persistence.replicaArtifactProjection.state(),
+        decodeCanvasId(canvasId),
+        versionId,
+      ),
+    isPlan: (provenance) => isPlanProvenance(provenance),
+    recorded: (canvasId, versionId) => canvasVersionImages.recordForVersion(canvasId, versionId),
+    googleFaces: (font) => canvasFontCatalog.downloadedFaces(font),
+    video: (jobId, provenance) => {
+      const job = canvasVideoJob(jobId, provenance);
+      return job === undefined ? undefined : videoJobService.clipFile(job);
+    },
+  });
+  videoJobService.onCompleted(() => canvasEnclosureCollector.sourcesChanged());
   /**
    * Keep a picture an agent named by a file in its thread's folder or
    * checkout. The file is read through the same confined read a design's
@@ -571,18 +656,22 @@ export function wireCanvas(deps: CanvasDependencies) {
     provenance: CanvasProvenance,
     version?: CanvasDesignAssetVersionContext,
   ): Promise<ReadonlyArray<CanvasDesignAssetResolution>> => {
+    const live = {
+      copies: enclosedCopiesOf(version),
+      clientSupportsMarks: version?.legacyClient !== true,
+    };
     const hasProjectFile = (block.assets ?? []).some(
       (asset) => asset.source.kind === "project-file",
     );
     if (version === undefined || !hasProjectFile) {
-      return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts);
+      return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts, live);
     }
     const entry = persistence.canvasProjection.getById(version.canvasId);
     const isCurrent =
       entry !== undefined && String(entry.currentVersion.versionId) === String(version.versionId);
     const shouldCompare = !isCurrent || version.marks === "recorded";
     if (!shouldCompare) {
-      return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts);
+      return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts, live);
     }
     const recorded = await canvasVersionImages.forBlock(
       String(version.canvasId),
@@ -590,9 +679,9 @@ export function wireCanvas(deps: CanvasDependencies) {
       String(block.blockId),
     );
     return resolveCanvasDesignAssets(block, provenance, canvasDesignAssetPorts, {
+      ...live,
       mode: "compare",
       ...(recorded === undefined ? {} : { recorded }),
-      clientSupportsMarks: version.legacyClient !== true,
     });
   };
   // A slide that runs script leaves as the still the export service draws
@@ -608,6 +697,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       version === undefined || drawShareStills === undefined
         ? undefined
         : (stills) => drawShareStills?.(version, stills) ?? Promise.resolve(new Map()),
+      enclosedCopiesOf(version),
     );
 
   const artifactMirrorEvents = new ArtifactMirrorEventStore({
@@ -625,6 +715,8 @@ export function wireCanvas(deps: CanvasDependencies) {
   // the host serves its first request.
   const replicaArtifactSync: {
     service?: ReplicaArtifactSyncService;
+    /** The library on Octant Connect, where pictures, videos and fonts go along. */
+    library?: Pick<ConnectLibraryService, "versionMade">;
     /** Who shares the store that sync uses now: a replica, or the library on Octant Connect. */
     membership?: () => ReplicaMembershipState;
   } = {};
@@ -636,8 +728,8 @@ export function wireCanvas(deps: CanvasDependencies) {
   const isPlanProvenance = (provenance: Pick<CanvasProvenance, "mode" | "threadId">): boolean =>
     isCanvasProvenanceInPlanMode({
       provenance,
-      readWorkThread: (threadId) => workThreadProjection.read(threadId as never),
-      readCodeThread: (threadId) => persistence.readCodeThread(threadId as never),
+      readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId as never),
+      readThreadWithCheckout: (threadId) => persistence.readThreadWithCheckout(threadId as never),
     });
   const isCanvasInPlanMode = (
     canvasId: CanvasId,
@@ -661,7 +753,9 @@ export function wireCanvas(deps: CanvasDependencies) {
         if (project === undefined) return undefined;
         return {
           name: project.name,
-          ...(project.type === "chat" ? {} : { checkoutRoot: project.binding.canonicalRoot }),
+          ...(project.type === THREAD_ROUTE.text
+            ? {}
+            : { checkoutRoot: project.binding.canonicalRoot }),
         };
       },
     },
@@ -686,7 +780,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       ),
     }),
     // Read-only is a promise about the disk as well as the journal, so a
-    // Work or Code thread in Plan writes no files. Chat has no Plan.
+    // Folder or checkout thread in Plan writes no files. Chat has no Plan.
     planMode: (version) => isPlanProvenance(version.definition.provenance),
     // Taking an edited file back in goes through `revise` — the same path a
     // person or an agent takes — so it is authorized, journaled, and counted
@@ -740,6 +834,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         // The replica publish listens on the same seam as the mirror, so
         // every surface's revisions publish the same way.
         void replicaArtifactSync.service?.versionCommitted(version);
+        replicaArtifactSync.library?.versionMade(String(version.versionId));
       },
       onLocalVersionCommitted: (version) => {
         void canvasVersionImages.record(version);
@@ -774,8 +869,8 @@ export function wireCanvas(deps: CanvasDependencies) {
           return undefined;
         },
         threadState: (projectId, threadId, mode) => {
-          if (mode === "chat") {
-            const thread = readToolEnabledChatThread(persistence, threadId as never);
+          if (mode === THREAD_ROUTE.text) {
+            const thread = readToolEnabledThreadWithoutFolder(persistence, threadId as never);
             if (thread === undefined || String(thread.projectId) !== projectId) return undefined;
             return {
               title: thread.title,
@@ -783,8 +878,8 @@ export function wireCanvas(deps: CanvasDependencies) {
               lifecycle: thread.lifecycle,
             };
           }
-          if (mode === "code") {
-            const thread = persistence.readCodeThread(threadId as never);
+          if (mode === THREAD_ROUTE.checkout) {
+            const thread = persistence.readThreadWithCheckout(threadId as never);
             if (thread === undefined || String(thread.projectId) !== projectId) return undefined;
             return {
               title: thread.title,
@@ -792,7 +887,7 @@ export function wireCanvas(deps: CanvasDependencies) {
               lifecycle: thread.lifecycle,
             };
           }
-          const thread = workThreadProjection.read(threadId as never);
+          const thread = folderThreadProjection.read(threadId as never);
           if (thread === undefined || String(thread.projectId) !== projectId) return undefined;
           return {
             title: thread.title,
@@ -806,8 +901,8 @@ export function wireCanvas(deps: CanvasDependencies) {
             if (project === undefined || project.lifecycle !== "active") {
               return undefined;
             }
-            if (project.type === "chat") {
-              const thread = readToolEnabledChatThread(
+            if (project.type === THREAD_ROUTE.text) {
+              const thread = readToolEnabledThreadWithoutFolder(
                 persistence,
                 request.originThreadId as never,
               );
@@ -819,12 +914,12 @@ export function wireCanvas(deps: CanvasDependencies) {
               ) {
                 return undefined;
               }
-              const view = persistence.readChatThreadView(thread.id);
+              const view = persistence.readFolderlessThreadView(thread.id);
               const source = request.recipe.sourceManifest.find(
                 (entry) => String(entry.opaqueRef) === opaqueRef,
               );
               if (
-                request.mode !== "chat" ||
+                request.mode !== THREAD_ROUTE.text ||
                 (source?.kind !== "attachment" && source?.kind !== "image")
               ) {
                 return undefined;
@@ -837,7 +932,7 @@ export function wireCanvas(deps: CanvasDependencies) {
               );
               if (attachment === undefined) return undefined;
               const attachmentPath = join(
-                chatDataDirectory,
+                textDataDirectory,
                 "threads",
                 String(request.originThreadId),
                 String(attachment.id),
@@ -851,8 +946,8 @@ export function wireCanvas(deps: CanvasDependencies) {
                 expectedByteLength: attachment.byteLength,
               });
             }
-            if (project.type === "code") {
-              const thread = persistence.readCodeThread(request.originThreadId as never);
+            if (project.type === THREAD_ROUTE.checkout) {
+              const thread = persistence.readThreadWithCheckout(request.originThreadId as never);
               if (
                 thread === undefined ||
                 String(thread.projectId) !== projectId ||
@@ -871,7 +966,7 @@ export function wireCanvas(deps: CanvasDependencies) {
                   reference.state !== "completed")
               )
                 return undefined;
-              const checkoutRoot = await codeThreadCheckoutRoot(thread.id, projectId);
+              const checkoutRoot = await threadCheckoutRoot(thread.id, projectId);
               if (checkoutRoot === undefined) return undefined;
               const resolved = resolveConfinedPath(checkoutRoot, reference.relativePath);
               if (!resolved.ok) return undefined;
@@ -905,7 +1000,7 @@ export function wireCanvas(deps: CanvasDependencies) {
             await readCanvasRefreshFile({
               filesystem: liveWorkFilesystem,
               file,
-              maxBytes: Math.max(MAX_CHAT_ATTACHMENT_BYTES, MAX_CODE_FILE_BODY_SIZE),
+              maxBytes: Math.max(MAX_FOLDERLESS_ATTACHMENT_BYTES, MAX_CODE_FILE_BODY_SIZE),
             }),
         },
         providerObserved: (providerInstanceId, modelId) => {
@@ -974,12 +1069,12 @@ export function wireCanvas(deps: CanvasDependencies) {
       },
       resolveWorkspace: resolveCanvasWorkspace,
       authorize: authorizeCanvas,
-      // Only an active Chat thread outside every Chat Project owns its own
+      // Only an active text thread outside every memory Project owns its own
       // Canvas; a thread in a Project has that Project to hold it.
       threadMayOwnCanvas: (threadId) => {
         let thread;
         try {
-          thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+          thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
         } catch {
           return false;
         }
@@ -1030,13 +1125,14 @@ export function wireCanvas(deps: CanvasDependencies) {
     },
     { authorize: authorizeCanvas },
   );
-  // What a Chat thread's agent may do with a Canvas: write blocks into one,
+  // What a text thread's agent may do with a Canvas: write blocks into one,
   // through the same service and the same Project the person clicking New
   // Canvas reaches. The Project and workspace are resolved from the window
   // here, never taken from the agent.
   const designSystemFiles = new DesignSystemFiles();
   const canvasFontCatalog = createCanvasFontCatalogService({
     cacheDir: join(persistence.dataDirectory, "canvas-fonts"),
+    onDownloaded: () => canvasEnclosureCollector.sourcesChanged(),
   });
   const canvasMapTileService = createCanvasMapTileService({
     cacheDir: join(persistence.dataDirectory, "canvas-map-tiles"),
@@ -1044,7 +1140,14 @@ export function wireCanvas(deps: CanvasDependencies) {
   const resolveDesignFonts = (
     block: CanvasDesignFontResolutionTarget,
     provenance: CanvasProvenance | undefined,
-  ) => canvasFontCatalog.resolveDesignFonts(block, provenance, canvasDesignAssetPorts);
+    version?: Pick<CanvasVersion, "canvasId" | "versionId">,
+  ) =>
+    canvasFontCatalog.resolveDesignFonts(
+      block,
+      provenance,
+      canvasDesignAssetPorts,
+      enclosedCopiesOf(version),
+    );
   const canvasAgentToolPort: CanvasAgentToolPort = {
     activeContext: (windowId) => resolveCanvasActiveContext(shellService.bootstrap(windowId)),
     project: async (windowId, projectId) => {
@@ -1054,7 +1157,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         ? undefined
         : { id: String(project.id), type: project.type, lifecycle: project.lifecycle };
     },
-    // A host-run Chat turn has no window, so its Canvas reads the thread's
+    // A host-run folderless turn has no window, so its Canvas reads the thread's
     // own Project as recorded; the tool still requires an active Chat one.
     threadProject: (projectId) => {
       const project = persistence.readProject(decodeProjectId(projectId));
@@ -1128,7 +1231,7 @@ export function wireCanvas(deps: CanvasDependencies) {
                 try {
                   const project = persistence.readProject(decodeProjectId(projectId));
                   if (project === undefined) return undefined;
-                  if (project.type === "chat") {
+                  if (project.type === THREAD_ROUTE.text) {
                     return {
                       id: String(project.id),
                       type: project.type,
@@ -1146,9 +1249,9 @@ export function wireCanvas(deps: CanvasDependencies) {
                   return undefined;
                 }
               },
-              readCodeThread: (threadId) => {
+              readThreadWithCheckout: (threadId) => {
                 try {
-                  return persistence.readCodeThread(decodeCodeThreadId(threadId));
+                  return persistence.readThreadWithCheckout(decodeThreadId(threadId));
                 } catch {
                   return undefined;
                 }
@@ -1264,11 +1367,11 @@ export function wireCanvas(deps: CanvasDependencies) {
   // The only calls made unprompted finish a revoke the host already owes and
   // delete an expired link's secret; both run from the host's start.
   /** Octant Connect is wired with remote access, later; until then no link needs its pass. */
-  const canvasSharePasses: { current?: CanvasPublicSharePassSource } = {};
+  const canvasSharePasses: { current?: CanvasPublicShareConnect } = {};
   const canvasPublicShareService = new CanvasPublicShareService({
     journal: persistence.journal,
     service: createHttpCanvasPublicShareServicePort(globalThis.fetch, async (link) =>
-      canvasSharePasses.current?.(link),
+      canvasSharePasses.current?.passFor(link),
     ),
     secrets:
       options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
@@ -1281,6 +1384,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     clock: () => new Date().toISOString() as never,
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     planMode: (canvasId) => isCanvasInPlanMode(canvasId),
+    mostDays: (serviceUrl) => canvasSharePasses.current?.mostDays(serviceUrl),
   });
   const canvasExportRegistration: CanvasExportTargetRegistration = {
     folderAvailability: (canvasId) => {
@@ -1343,26 +1447,27 @@ export function wireCanvas(deps: CanvasDependencies) {
     planMode: (document) => isCanvasInPlanMode(document.canvasId, document.definition),
   });
   drawShareStills = (version, stills) => canvasExportService.shareStills(version, stills);
+  canvasEnclosures.onArrived((canvasId) => canvasExportService.redraw(canvasId));
   // Settle exports a previous run cut off mid-delivery before any new one is
   // decided: recorded as unconfirmed for the person, never sent again.
   canvasExportService.settleUnconfirmed({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID });
   // The library is a host-wide read of the same journal-derived projection
   // the per-Project inventory reads. It is deliberately wider than a window's
   // Project scope; the service, not the route, decides what a given
-  // principal may see. A Canvas a Chat thread owns outside every Project is
+  // principal may see. A Canvas a text thread owns outside every Project is
   // listed for a window on this host under no Project, while its thread still
   // holds it — the same rule that authorizes its tab.
   const threadHoldsCanvas = (entry: CanvasProjectionEntry): boolean => {
     const provenance = entry.currentVersion.definition.provenance;
-    // A Canvas that names no Project is owned by a Chat thread; the mode check
-    // is what lets the thread id be read as the Chat thread id it is.
+    // A Canvas that names no Project is owned by a text thread; the mode check
+    // is what lets the thread id be read as the text thread id it is.
     const thread =
-      provenance.mode === "chat"
-        ? readToolEnabledChatThread(persistence, provenance.threadId)
+      provenance.mode === THREAD_ROUTE.text
+        ? readToolEnabledThreadWithoutFolder(persistence, provenance.threadId)
         : undefined;
     return (
       classifyThreadOwnedCanvasTab({
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         canvas: { projectId: provenance.projectId },
         thread,
       }) === "bound"
@@ -1381,12 +1486,12 @@ export function wireCanvas(deps: CanvasDependencies) {
     { threadHoldsCanvas },
   );
   const threadOwnershipForScope = (
-    threadKind: "chat-thread" | "work-thread" | "code-thread" | "image-library",
+    threadKind: ThreadStream | "image-library",
     scopeId: string,
-  ): { readonly alive: boolean; readonly mode?: OctantMode; readonly projectId?: ProjectId } => {
+  ): { readonly alive: boolean; readonly mode?: ThreadRoute; readonly projectId?: ProjectId } => {
     if (threadKind === "image-library") return { alive: true };
-    if (threadKind === "chat-thread") {
-      const thread = readToolEnabledChatThread(persistence, scopeId as never);
+    if (threadKind === "thread.text") {
+      const thread = readToolEnabledThreadWithoutFolder(persistence, scopeId as never);
       if (
         thread === undefined ||
         thread.lifecycle === "deleted" ||
@@ -1396,22 +1501,22 @@ export function wireCanvas(deps: CanvasDependencies) {
       }
       return {
         alive: true,
-        mode: "chat",
+        mode: THREAD_ROUTE.text,
         ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       };
     }
-    if (threadKind === "work-thread") {
-      const thread = workThreadProjection.read(scopeId as never);
+    if (threadKind === "thread.folder") {
+      const thread = folderThreadProjection.read(scopeId as never);
       if (thread === undefined) {
         return { alive: false };
       }
-      return { alive: true, mode: "work", projectId: thread.projectId };
+      return { alive: true, mode: THREAD_ROUTE.folder, projectId: thread.projectId };
     }
-    const thread = persistence.readCodeThread(scopeId as never);
+    const thread = persistence.readThreadWithCheckout(scopeId as never);
     if (thread === undefined) {
       return { alive: false };
     }
-    return { alive: true, mode: "code", projectId: thread.projectId };
+    return { alive: true, mode: THREAD_ROUTE.checkout, projectId: thread.projectId };
   };
   const mediaArtifactTagService = new MediaArtifactTagService(
     {
@@ -1441,7 +1546,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         name: project.name,
         type: project.type,
         lifecycle: project.lifecycle,
-        ...(project.type !== "chat" && project.origin !== undefined
+        ...(project.type !== THREAD_ROUTE.text && project.origin !== undefined
           ? { origin: project.origin }
           : {}),
       })),
@@ -1556,9 +1661,9 @@ export function wireCanvas(deps: CanvasDependencies) {
           return undefined;
         }
       },
-      readChatProjectId: (threadId) => {
+      readMemoryProjectId: (threadId) => {
         try {
-          const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+          const thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
           return thread?.projectId === undefined ? undefined : String(thread.projectId);
         } catch {
           return undefined;
@@ -1606,8 +1711,8 @@ export function wireCanvas(deps: CanvasDependencies) {
       folder: (owner) =>
         canvasProjectFileRoot(owner, {
           readProject: (projectId) => persistence.readProject(projectId),
-          readWorkThread: (threadId) => workThreadProjection.read(threadId as never),
-          codeCheckoutRoot: codeThreadCheckoutRoot,
+          readThreadWithFolderGrant: (threadId) => folderThreadProjection.read(threadId as never),
+          codeCheckoutRoot: threadCheckoutRoot,
         }),
     },
     listDesignSystems: async (projectId) => {
@@ -1624,28 +1729,28 @@ export function wireCanvas(deps: CanvasDependencies) {
       );
     },
     resolveDesignAssets,
-    issueCanvasVideoTicket: ({ jobId, provenance, windowId, principal, sessionNow }) => {
-      const checkProvenance = (): boolean => {
-        const job = videoJobService.getById(jobId);
-        if (job === undefined || job.status !== "completed" || job.clip === undefined) return false;
-        const owner = threadOwnershipForScope(job.threadKind, String(job.scopeId));
-        if (!owner.alive) return false;
-        if (provenance.projectId === null) {
-          return (
-            job.threadKind === "chat-thread" && String(job.scopeId) === String(provenance.threadId)
-          );
-        }
-        return (
-          owner.projectId !== undefined && String(owner.projectId) === String(provenance.projectId)
-        );
-      };
-      if (!checkProvenance()) return undefined;
+    issueCanvasVideoTicket: ({ jobId, principal, sessionNow, version, windowId }) => {
+      const { provenance } = version.definition;
+      const holder = { windowId, principal, ...(sessionNow === undefined ? {} : { sessionNow }) };
+      if (canvasVideoJob(jobId, provenance) !== undefined) {
+        return deps.issueVideoClipTicket?.({
+          ...holder,
+          jobId,
+          authorize: async () => canvasVideoJob(jobId, provenance) !== undefined,
+        });
+      }
+      const canvasId = String(version.canvasId);
+      const copy = enclosedCopiesOf(version)?.find(canvasVideoName(String(jobId)));
+      if (copy?.status === "comes") return "on-its-way";
+      if (copy === undefined) return undefined;
+      const { bytes, sha256 } = copy;
       return deps.issueVideoClipTicket?.({
-        jobId,
-        windowId,
-        principal,
-        ...(sessionNow === undefined ? {} : { sessionNow }),
-        authorize: async () => checkProvenance(),
+        ...holder,
+        // Gone with the artifact, also while somebody watches.
+        file: async () => {
+          const path = await canvasEnclosures.pathOf(canvasId, sha256);
+          return path === undefined ? undefined : { path, size: bytes };
+        },
       });
     },
     resolveShareImages,
@@ -1694,6 +1799,8 @@ export function wireCanvas(deps: CanvasDependencies) {
     canvasRoutes,
     canvasSharePasses,
     canvasService,
+    canvasEnclosures,
+    canvasEnclosureCollector,
     canvasVersionImages,
     forgetPurgedCanvasImages,
     replicaArtifactSync,
@@ -1720,12 +1827,12 @@ export function appendArtifactMirrorBundleVersion(input: {
   readonly readProject: (projectId: ProjectId) =>
     | {
         readonly id: ProjectId;
-        readonly type: OctantMode;
+        readonly type: ThreadRoute;
         readonly lifecycle: "active" | "archived";
       }
     | undefined;
   readonly resolveCanvasWorkspace: (provenance: {
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly threadId: string;
   }) => CanvasWorkspaceScope | undefined;
   readonly canvasService: Pick<CanvasService, "revise">;
@@ -1809,17 +1916,17 @@ export function appendArtifactMirrorBundleVersion(input: {
 }
 
 /**
- * Resolves a Code thread's live checkout root (its managed worktree, external
+ * Resolves a checkout thread's live checkout root (its managed worktree, external
  * linked worktree, plain folder, or the Project's own main checkout), routing
  * through the shared fail-closed resolver so a missing or moved linked
  * worktree never falls back to the Project's own folder.
  */
-export async function resolveCodeThreadCheckoutRoot(input: {
+export async function resolveThreadCheckoutRoot(input: {
   readonly threadId: string;
   readonly projectId: string;
-  readonly readCodeThread: (
+  readonly readThreadWithCheckout: (
     threadId: string,
-  ) => ReturnType<ServerStart["persistence"]["readCodeThread"]>;
+  ) => ReturnType<ServerStart["persistence"]["readThreadWithCheckout"]>;
   readonly readProject: ServerStart["persistence"]["readProject"];
   readonly readCodeCheckout: ServerStart["persistence"]["readCodeCheckout"];
   readonly loadManagedReceipt: (
@@ -1836,7 +1943,7 @@ export async function resolveCodeThreadCheckoutRoot(input: {
     signal: AbortSignal,
   ) => Promise<RepositoryIdentityObservation>;
 }): Promise<string | undefined> {
-  const thread = input.readCodeThread(input.threadId);
+  const thread = input.readThreadWithCheckout(input.threadId);
   if (
     thread === undefined ||
     String(thread.projectId) !== input.projectId ||

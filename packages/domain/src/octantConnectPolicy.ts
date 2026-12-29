@@ -14,6 +14,7 @@ import {
   CONNECT_RETURN_LINK,
   decodeConnectRefusal,
   type ConnectHostRefusalKind,
+  type ConnectLeaving,
   type ConnectPlatform,
   type ConnectRole,
   type ConnectThreadSettings,
@@ -336,13 +337,15 @@ export type ConnectAct =
   | "accept-others"
   | "sync-profile"
   | "sync-thread-settings"
-  | "ask-share-pass";
+  | "ask-share-pass"
+  | "take-copy";
 
 const DEVICE_ACTS: ReadonlySet<ConnectAct> = new Set([
   "read-account",
   "open-connection",
   "sign-others-out",
   "sync-profile",
+  "take-copy",
 ]);
 const COMPUTER_ACTS: ReadonlySet<ConnectAct> = new Set([
   "be-listed",
@@ -371,7 +374,11 @@ const MEMBER_ACTS: ReadonlySet<ConnectAct> = new Set(["change-ways-in", "sync-th
 /** What one that waits may do: be there to be accepted, and reach a computer that checks it itself. */
 const WAITING_ACTS: ReadonlySet<ConnectAct> = new Set(["be-listed", "open-connection"]);
 /** What it may do besides while it counts as the person themselves. */
-const PROVEN_ACTS: ReadonlySet<ConnectAct> = new Set(["read-account", "sign-others-out"]);
+const PROVEN_ACTS: ReadonlySet<ConnectAct> = new Set([
+  "read-account",
+  "sign-others-out",
+  "take-copy",
+]);
 
 /**
  * What a sign-in may do, by its role and by whether the person's computers
@@ -390,6 +397,33 @@ export function connectSignInMay(input: {
   if (MEMBER_ACTS.has(act)) return standing === "in";
   if (standing !== "waiting") return true;
   return WAITING_ACTS.has(act) || (proven && PROVEN_ACTS.has(act));
+}
+
+/** How long an account is still there after somebody ordered it to go who may not do it at once. */
+export const CONNECT_LEAVING_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Whether a sign-in may delete its account. Somebody in the person's mail can
+ * sign in, and can start a list over once no computer on it has a sign-in left.
+ * So being in is not enough where the person's own computers left something.
+ */
+export function connectMayLeave(input: {
+  readonly role: ConnectRole;
+  readonly standing: ConnectListStanding;
+  /** Rows of the artifact library, or links that may be live. */
+  readonly isAnythingLeft: boolean;
+  /** It was on every list that something was left under, and nobody else took it off. */
+  readonly wasOnEveryList: boolean;
+  /** It is a computer that could delete each of those by itself. */
+  readonly mayDeleteEach: boolean;
+  /** By the server's code, or by a passkey that was added on such a computer. */
+  readonly proven: boolean;
+}): ConnectLeaving {
+  const { isAnythingLeft, mayDeleteEach, proven, role, standing, wasOnEveryList } = input;
+  if (role === "computer") return "no";
+  if (standing === "in" && role === "desktop" && mayDeleteEach) return "now";
+  if (standing === "no-list" && !isAnythingLeft) return "now";
+  return proven || (standing !== "waiting" && wasOnEveryList) ? "later" : "no";
 }
 
 export function connectEntryIsIdle(lastUsedAt: number, now: number): boolean {
@@ -438,38 +472,80 @@ export function decideConnectProviderSignIn(input: {
 
 export const CONNECT_SHARE_PASS_LIFETIME_MS = 5 * 60 * 1000;
 
+/** What an account's links may be. The share service is told nothing else about whose one is. */
+export interface ConnectShareLimits {
+  /** The same for each link of one account. */
+  readonly mark: string;
+  /** How many of them may be live at once, and how long each may last. Infinity is no limit. */
+  readonly mostLinks: number;
+  readonly mostDays: number;
+}
+
 export interface ConnectSharePassFacts {
   readonly shareId: string;
   readonly expiresAt: number;
+  /** Absent in a pass from a service that set none. */
+  readonly limits?: ConnectShareLimits;
 }
 
-/** The text the pass's key signs: one link, one service, one end time. */
+/** The text that makes an account's mark, signed with the pass's key. */
+export const connectShareMarkPayload = (accountId: string): string =>
+  `octant/connect-share-mark/v1|${accountId}`;
+
+const limitText = (most: number): string => (Number.isFinite(most) ? String(most) : "none");
+const readLimit = (text: string): number => (text === "none" ? Infinity : Number(text));
+
+function sharePassParts({ expiresAt, limits, shareId }: ConnectSharePassFacts) {
+  const link = [shareId, String(expiresAt)];
+  if (limits === undefined) return { version: "v1", facts: link };
+  const { mark, mostDays, mostLinks } = limits;
+  return { version: "v2", facts: [...link, mark, limitText(mostLinks), limitText(mostDays)] };
+}
+
+/** The text the pass's key signs: one link, one service, one end time, and what the link may be. */
 export function connectSharePassPayload(
   input: ConnectSharePassFacts & { readonly shareOrigin: string },
 ): string {
-  return [
-    "octant/connect-share-pass/v1",
-    input.shareOrigin,
-    input.shareId,
-    String(input.expiresAt),
-  ].join("|");
+  const { facts, version } = sharePassParts(input);
+  return [`octant/connect-share-pass/${version}`, input.shareOrigin, ...facts].join("|");
 }
 
-export function formatConnectSharePass(facts: ConnectSharePassFacts, signature: string): string {
-  return `v1.${facts.shareId}.${String(facts.expiresAt)}.${signature}`;
+export function formatConnectSharePass(pass: ConnectSharePassFacts, signature: string): string {
+  const { facts, version } = sharePassParts(pass);
+  return [version, ...facts, signature].join(".");
 }
+
+const PASS_LINK = "([A-Za-z0-9_-]{22})\\.([1-9][0-9]{0,15})";
+const PASS_KEYED = "([A-Za-z0-9_-]{43})";
+const PASS_LIMIT = "([1-9][0-9]{0,5}|none)";
+const SHARE_PASS_V1 = new RegExp(`^v1\\.${PASS_LINK}\\.${PASS_KEYED}$`);
+const SHARE_PASS_V2 = new RegExp(
+  `^v2\\.${PASS_LINK}\\.${PASS_KEYED}\\.${PASS_LIMIT}\\.${PASS_LIMIT}\\.${PASS_KEYED}$`,
+);
 
 /** Names its link itself, so the share service can check it before it reads a page in. */
 export function parseConnectSharePass(
   text: string | null | undefined,
 ): (ConnectSharePassFacts & { readonly signature: string }) | undefined {
-  const parts = /^v1\.([A-Za-z0-9_-]{22})\.([1-9][0-9]{0,15})\.([A-Za-z0-9_-]{43})$/.exec(
-    text ?? "",
-  );
-  const [, shareId, expiresAt, signature] = parts ?? [];
+  const read = SHARE_PASS_V2.exec(text ?? "") ?? SHARE_PASS_V1.exec(text ?? "") ?? [];
+  const [, shareId, expiresAt, ...rest] = read;
+  const signature = rest.at(-1);
   if (shareId === undefined || expiresAt === undefined || signature === undefined) return undefined;
-  return { shareId, expiresAt: Number(expiresAt), signature };
+  const link = { shareId, expiresAt: Number(expiresAt), signature };
+  const [mark, links, days] = rest;
+  if (mark === undefined || links === undefined || days === undefined) return link;
+  return { ...link, limits: { mark, mostLinks: readLimit(links), mostDays: readLimit(days) } };
 }
+
+/** The text that has the share service end every link with a mark, signed with the pass's key. */
+export const connectShareEndPayload = (input: {
+  readonly shareOrigin: string;
+  readonly mark: string;
+  readonly expiresAt: number;
+}): string =>
+  ["octant/connect-share-end/v1", input.shareOrigin, input.mark, String(input.expiresAt)].join("|");
+/** Where Connect asks that. */
+export const CONNECT_SHARE_END_PATH = "/api/v1/accounts/end";
 
 /** A pass that ended, or that claims to last longer than one does, opens nothing. */
 export function connectSharePassIsTimely(expiresAt: number, now: number): boolean {

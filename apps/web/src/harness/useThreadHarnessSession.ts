@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { NativeHarnessSessionView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -16,7 +16,7 @@ export interface ThreadHarnessSessionRead {
 /**
  * One reader of a thread's harness session for everything that shows it in
  * its pane: the cards in the stack above the composer and the notes inside it.
- * Each card used to read the session on its own, so an open Work thread asked
+ * Each card used to read the session on its own, so an open folder thread asked
  * the host the same question three times on open and kept a refresh timer per
  * card while it waited on the person.
  */
@@ -43,10 +43,16 @@ export function useThreadHarnessSession(input: {
   // threads, so a read still out for the last thread must not stand in for the
   // first read of the next one, which would then never be asked.
   const inFlight = useRef<string | undefined>(undefined);
+  // Something changed while a read was out, which may have been taken before
+  // it: the read is kept, and one more follows. Dropping it instead would show
+  // nothing for as long as changes come faster than the host answers.
+  const stale = useRef(false);
+  const [overtaken, readOnceMore] = useReducer((count: number) => count + 1, 0);
 
   const reload = useCallback(async () => {
     if (inFlight.current === threadId) return undefined;
     inFlight.current = threadId;
+    stale.current = false;
     const mine = ++generation.current;
     try {
       const view = await client.session(threadId);
@@ -58,13 +64,17 @@ export function useThreadHarnessSession(input: {
       // Keep what was last read while the host reconnects.
       return undefined;
     } finally {
-      if (inFlight.current === threadId) inFlight.current = undefined;
+      if (generation.current === mine) {
+        inFlight.current = undefined;
+        if (stale.current) readOnceMore();
+      }
     }
   }, [client, threadId]);
 
   useEffect(
     () => () => {
       generation.current += 1;
+      inFlight.current = undefined;
     },
     [],
   );
@@ -83,8 +93,10 @@ export function useThreadHarnessSession(input: {
 
   const view = read?.threadId === threadId ? read.view : undefined;
   useEffect(() => {
-    if (shown) void reload();
-  }, [reload, readAgainOn, shown]);
+    if (!shown) return;
+    if (inFlight.current === threadId) stale.current = true;
+    else void reload();
+  }, [overtaken, reload, readAgainOn, shown, threadId]);
   const every = input.refreshEvery(view);
   useEffect(() => {
     if (every === undefined || !shown) return;

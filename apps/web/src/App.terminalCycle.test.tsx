@@ -1,12 +1,12 @@
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   client,
-  codeThreadId,
-  codeShellBootstrap,
+  checkoutThreadId,
+  checkoutShellBootstrap,
   codes,
   projectWindowCapability,
   projects,
@@ -21,7 +21,7 @@ const engine = vi.hoisted(() => ({
 
 // The terminal engine draws on a canvas, so a caret of its own stands in for
 // it. Everything above the engine is the shell's own.
-vi.mock("./code/xtermRuntime", () => ({
+vi.mock("./checkout/xtermRuntime", () => ({
   loadPromptIconFont: async () => undefined,
   mount: (element: HTMLElement, options: { readonly interceptKey?: Intercept }) => {
     const caret = document.createElement("textarea");
@@ -45,7 +45,7 @@ vi.mock("./code/xtermRuntime", () => ({
  * its tab forward and waiting for it to attach before the caret can go there.
  */
 describe("cycling terminals from the keyboard in the shell", () => {
-  function runningShells(): CodeClient {
+  function runningShells(): CheckoutThreadClient {
     return {
       ...codes(),
       executeOperation: vi.fn(async (command) =>
@@ -58,7 +58,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
             } as never)
           : ({ kind: "operation-accepted", operationId: command.operationId } as never),
       ),
-    } as CodeClient;
+    } as CheckoutThreadClient;
   }
 
   const shownTerminal = (): HTMLElement =>
@@ -104,13 +104,13 @@ describe("cycling terminals from the keyboard in the shell", () => {
     const user = userEvent.setup();
     render(
       <App
-        codeClient={runningShells()}
+        checkoutThreadClient={runningShells()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await openFirstTerminal(user);
@@ -155,13 +155,13 @@ describe("cycling terminals from the keyboard in the shell", () => {
       );
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await openFirstTerminal(user);
@@ -169,7 +169,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
     await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
     // The first is the thread's own Terminal, the thread's shell.
     await waitFor(() =>
-      expect(reached("attach-terminal")).toEqual(new Set([String(codeThreadId)])),
+      expect(reached("attach-terminal")).toEqual(new Set([String(checkoutThreadId)])),
     );
 
     await user.click(screen.getByRole("button", { name: "Add tool" }));
@@ -177,7 +177,7 @@ describe("cycling terminals from the keyboard in the shell", () => {
     await waitFor(() => expect(sessionTabs()).toHaveLength(2));
     // The next is a new shell, not a second view of the first.
     await waitFor(() => expect(reached("attach-terminal").size).toBe(2));
-    const [added] = [...reached("attach-terminal")].filter((id) => id !== String(codeThreadId));
+    const [added] = [...reached("attach-terminal")].filter((id) => id !== String(checkoutThreadId));
     expect(added).toBeDefined();
 
     // Closing the added tab ends its shell; closing the thread's own leaves the
@@ -203,21 +203,22 @@ describe("cycling terminals from the keyboard in the shell", () => {
     const running = runningShells();
     const codeApi = {
       ...running,
-      executeOperation: vi.fn(async (command: Parameters<CodeClient["executeOperation"]>[0]) =>
-        command.kind === "stop-terminal"
-          ? ({ kind: "operation-failed", operationId: command.operationId, failure } as never)
-          : running.executeOperation(command),
+      executeOperation: vi.fn(
+        async (command: Parameters<CheckoutThreadClient["executeOperation"]>[0]) =>
+          command.kind === "stop-terminal"
+            ? ({ kind: "operation-failed", operationId: command.operationId, failure } as never)
+            : running.executeOperation(command),
       ),
-    } as CodeClient;
+    } as CheckoutThreadClient;
     render(
       <App
-        codeClient={codeApi}
+        checkoutThreadClient={codeApi}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
-        shellClient={client(codeShellBootstrap())}
+        shellClient={client(checkoutShellBootstrap())}
       />,
     );
     await openFirstTerminal(user);
@@ -234,11 +235,11 @@ describe("cycling terminals from the keyboard in the shell", () => {
   it("brings an added Terminal's tab back, and says why, when Plan refuses to stop its shell", async () => {
     const { addedId } = await addedTerminalWhoseStopIsRefused({
       category: "unauthorized",
-      message: "Code operation is unauthorized.",
+      message: "Operation is unauthorized.",
     });
     // A close after Plan can stop the shell, so its tab stays the way to reach it.
     expect(await screen.findByText(/so its tab is open again/)).toHaveTextContent(
-      "Couldn't stop the Terminal's shell. Code operation is unauthorized, so",
+      "Couldn't stop the Terminal's shell. Operation is unauthorized, so",
     );
     await waitFor(() =>
       expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).toContain(addedId),
@@ -250,11 +251,98 @@ describe("cycling terminals from the keyboard in the shell", () => {
     // from this window reaches: a tab that came back could never be closed.
     const { addedId } = await addedTerminalWhoseStopIsRefused({
       category: "invalid",
-      message: "Code thread or checkout is invalid.",
+      message: "Thread or checkout is invalid.",
     });
     expect(await screen.findByText(/so it may still be running/)).toHaveTextContent(
-      "Couldn't stop the Terminal's shell. Code thread or checkout is invalid, so",
+      "Couldn't stop the Terminal's shell. Thread or checkout is invalid, so",
     );
     expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).not.toContain(addedId);
+  }, 30_000);
+
+  it("preserves open Terminal tabs and active selection across covering and uncovering Home without spawning a duplicate session or stopping shells", async () => {
+    window.localStorage.clear();
+    const user = userEvent.setup();
+    const runningTerminalIds = new Set<string>();
+    const codeApi: CheckoutThreadClient = {
+      ...codes(),
+      executeOperation: vi.fn(async (command) => {
+        if (command.kind === "start-terminal") {
+          runningTerminalIds.add(String(command.terminalId));
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: "running",
+          } as never;
+        }
+        if (command.kind === "attach-terminal") {
+          return {
+            kind: "terminal-state",
+            operationId: command.operationId,
+            terminalId: command.terminalId,
+            state: runningTerminalIds.has(String(command.terminalId)) ? "running" : "unavailable",
+          } as never;
+        }
+        return { kind: "operation-accepted", operationId: command.operationId } as never;
+      }),
+    } as CheckoutThreadClient;
+    const terminalCommandsOf = (kind: "start-terminal" | "attach-terminal" | "stop-terminal") =>
+      vi
+        .mocked(codeApi.executeOperation)
+        .mock.calls.map(([command]) => command)
+        .filter((command) => command.kind === kind);
+    const terminalIdsOf = (kind: "start-terminal" | "attach-terminal" | "stop-terminal") =>
+      new Set(
+        terminalCommandsOf(kind).map((command) =>
+          "terminalId" in command ? String(command.terminalId) : "",
+        ),
+      );
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    await openFirstTerminal(user);
+    await waitFor(() => expect(shownTerminal()).toBeVisible(), { timeout: 15_000 });
+    await waitFor(() => expect(terminalCommandsOf("start-terminal")).toHaveLength(1));
+    expect(terminalIdsOf("start-terminal")).toEqual(new Set([String(checkoutThreadId)]));
+
+    // Open a second Terminal tab so selection restoration is observable.
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
+    await waitFor(() => expect(sessionTabs()).toHaveLength(2));
+    await waitFor(() => expect(terminalCommandsOf("start-terminal")).toHaveLength(2));
+    const sessionsBeforeCover = terminalIdsOf("start-terminal");
+    expect(sessionsBeforeCover.size).toBe(2);
+    const selectedBeforeCover = sessionTabs()
+      .find((tab) => tab.getAttribute("aria-selected") === "true")
+      ?.getAttribute("data-panel-tab");
+    expect(selectedBeforeCover).toBeTruthy();
+
+    // Cover the workspace with Home, then step Back to the thread.
+    await user.click(screen.getByRole("button", { name: "Home" }));
+    await screen.findByRole("region", { name: "Home" });
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
+    await waitFor(() => expect(shownTerminal()).toBeVisible());
+
+    // Same two tabs, same selected tab, exact start-terminal count (2), zero stops,
+    // independently of legitimate attach-terminal reattachments.
+    expect(sessionTabs()).toHaveLength(2);
+    expect(
+      sessionTabs()
+        .find((tab) => tab.getAttribute("aria-selected") === "true")
+        ?.getAttribute("data-panel-tab"),
+    ).toBe(selectedBeforeCover);
+    expect(terminalCommandsOf("start-terminal")).toHaveLength(2);
+    expect(terminalIdsOf("start-terminal")).toEqual(sessionsBeforeCover);
+    expect(terminalIdsOf("attach-terminal")).toEqual(sessionsBeforeCover);
+    expect(terminalCommandsOf("stop-terminal")).toHaveLength(0);
   }, 30_000);
 });

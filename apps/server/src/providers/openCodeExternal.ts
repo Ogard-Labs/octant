@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { OpenCodeServerUrl, type ProviderFailure } from "@octant/contracts/providers";
 import { Effect, Schema } from "effect";
 import { readBoundedResponseBody } from "../extensions/boundedResponseBody";
@@ -22,7 +23,7 @@ export function makeExternalOpenCodeProcess(
         if (
           input.purpose !== "probe" &&
           (input.strict !== false ||
-            (input.mode !== "code" && input.mode !== "work") ||
+            (input.mode !== THREAD_ROUTE.checkout && input.mode !== THREAD_ROUTE.folder) ||
             input.executionPolicy === "plan" ||
             input.executionPolicy === undefined ||
             input.fullAccessSandbox === true ||
@@ -32,7 +33,7 @@ export function makeExternalOpenCodeProcess(
           return yield* Effect.fail(
             refused(
               "unauthorized",
-              "External OpenCode requires trusted Work or Code with native setup, outside Strict, Plan and the local sandbox.",
+              "External OpenCode requires a trusted folder and native setup outside Strict, Plan and the local sandbox.",
             ),
           );
         }

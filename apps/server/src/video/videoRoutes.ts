@@ -1,3 +1,4 @@
+import { isThreadStream } from "@octant/contracts/thread-route";
 import { randomBytes } from "node:crypto";
 import {
   decodeImageGenerationScopeId,
@@ -8,13 +9,20 @@ import {
   type ImageGenerationScopeId,
   type VideoJob,
   type VideoJobId,
-  type VideoJobThreadKind,
+  type ThreadStream,
   type WindowId,
 } from "@octant/contracts";
 import { principalIsDirectlyPaired, type ClientPrincipal } from "../clientPrincipal";
 import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
+import {
+  readVideoFileRange,
+  sniffVideoClipMediaType,
+  streamVideoFile,
+  type VideoClipRange,
+  type VideoClipStream,
+} from "./videoClipStore";
 import type { VideoJobService } from "./videoJobService";
 
 const PREFIX = "/api/video/";
@@ -27,14 +35,41 @@ const MAX_TICKETS = 512;
 /** One range response at most; a player asks again for the next part. */
 const MAX_RANGE_BYTES = 8 * 1024 * 1024;
 
-interface ClipTicket {
-  readonly jobId: VideoJobId;
+/** A finished clip that lies apart from the video jobs, where an artifact keeps its own copy. */
+export interface VideoClipFile {
+  readonly path: string;
+  readonly size: number;
+}
+
+/** A clip to watch, wherever it lies. */
+interface WatchedClip {
+  readonly size: number;
+  readonly range: (range: {
+    readonly start: number;
+    readonly end: number;
+  }) => Promise<VideoClipRange | undefined>;
+  readonly stream: () => Promise<VideoClipStream | undefined>;
+}
+
+interface ClipTicketHolder {
   readonly windowId: WindowId;
   readonly principal: ClientPrincipal;
   readonly sessionNow?: () => number;
-  readonly authorize?: () => Promise<boolean>;
+}
+
+interface ClipTicket extends ClipTicketHolder {
+  /** Looked up for every request, and allowed again then. */
+  readonly clip: () => Promise<WatchedClip | undefined>;
   readonly expiresAt: number;
 }
+
+/** What an already-authorized Canvas video block shows. */
+export type VideoClipTicketInput = ClipTicketHolder &
+  (
+    | { readonly jobId: VideoJobId; readonly authorize?: () => Promise<boolean> }
+    /** The copy that lies with the artifact, for as long as that is there. */
+    | { readonly file: () => Promise<VideoClipFile | undefined> }
+  );
 
 export interface IssuedVideoClipTicket {
   readonly url: string;
@@ -48,15 +83,9 @@ export interface VideoRouteHandler {
   /**
    * Mints a short-lived ranged clip ticket for an already-authorized Canvas
    * video block. Every ranged read still checks window/session liveness and
-   * re-runs `authorize` when supplied.
+   * re-runs `authorize`, or looks for the file again.
    */
-  readonly issueClipTicket: (input: {
-    readonly jobId: VideoJobId;
-    readonly windowId: WindowId;
-    readonly principal: ClientPrincipal;
-    readonly sessionNow?: () => number;
-    readonly authorize?: () => Promise<boolean>;
-  }) => IssuedVideoClipTicket | undefined;
+  readonly issueClipTicket: (input: VideoClipTicketInput) => IssuedVideoClipTicket | undefined;
 }
 
 export interface VideoRouteDependencies {
@@ -66,7 +95,7 @@ export interface VideoRouteDependencies {
   >;
   readonly authorizeScope: (
     windowId: WindowId,
-    threadKind: VideoJobThreadKind,
+    threadKind: ThreadStream,
     scopeId: ImageGenerationScopeId,
     principal?: ClientPrincipal,
   ) => Promise<boolean>;
@@ -110,6 +139,48 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
       : undefined;
   };
 
+  const clipOf = (job: VideoJob | undefined): WatchedClip | undefined =>
+    job?.clip === undefined
+      ? undefined
+      : {
+          size: job.clip.size,
+          range: (range) => dependencies.jobs.readClipRange(job, range),
+          stream: () => dependencies.jobs.streamClip(job),
+        };
+
+  const clipInFile = async (file: VideoClipFile | undefined): Promise<WatchedClip | undefined> => {
+    if (file === undefined) return undefined;
+    const { path, size } = file;
+    // It may have come from another computer, which can name anything a video.
+    const start = await readVideoFileRange(path, { start: 0, end: 11 });
+    if (start === undefined || sniffVideoClipMediaType(start.bytes) === undefined) return undefined;
+    return {
+      size,
+      range: (range) => readVideoFileRange(path, range),
+      stream: () => streamVideoFile(path),
+    };
+  };
+
+  const issue = (
+    { principal, sessionNow, windowId }: ClipTicketHolder,
+    clip: ClipTicket["clip"],
+  ): IssuedVideoClipTicket => {
+    sweep();
+    const key = randomBytes(32).toString("base64url");
+    const expiresAt = now() + VIDEO_CLIP_TICKET_TTL_MS;
+    tickets.set(key, {
+      clip,
+      windowId,
+      principal,
+      expiresAt,
+      ...(sessionNow === undefined ? {} : { sessionNow }),
+    });
+    return decodeVideoClipTicketResponse({
+      url: `${PREFIX}clip?ticket=${key}`,
+      expiresAt: new Date(expiresAt).toISOString(),
+    });
+  };
+
   const serveClip = async (url: URL, request: Request, origin: string | null) => {
     const key = url.searchParams.get("ticket") ?? "";
     const ticket = tickets.get(key);
@@ -126,12 +197,7 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
       tickets.delete(key);
       return failure("This clip address has expired.", 404, origin);
     }
-    const job =
-      ticket.authorize === undefined
-        ? await authorizedJob(ticket.jobId, ticket.windowId, ticket.principal)
-        : (await ticket.authorize())
-          ? dependencies.jobs.getById(ticket.jobId)
-          : undefined;
+    const clip = await ticket.clip();
     if (
       ticket.principal.kind === "remote-device" &&
       !dependencies.isPairedDeviceSessionCurrent(ticket.principal, ticket.sessionNow)
@@ -139,10 +205,8 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
       tickets.delete(key);
       return failure("This clip address has expired.", 404, origin);
     }
-    if (job === undefined || job.clip === undefined) {
-      return failure("The clip is unavailable.", 404, origin);
-    }
-    const size = job.clip.size;
+    if (clip === undefined) return failure("The clip is unavailable.", 404, origin);
+    const { size } = clip;
     const range = parseRange(request.headers.get("range"), size);
     if (range === "unsatisfiable") {
       return new Response(null, {
@@ -152,7 +216,7 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
     }
     if (range === undefined) {
       // A whole-clip fetch answers the full stream; ranged playback stays bounded.
-      const streamed = await dependencies.jobs.streamClip(job);
+      const streamed = await clip.stream();
       if (streamed === undefined) return failure("The clip is unavailable.", 404, origin);
       return new Response(streamed.body, {
         status: 200,
@@ -167,7 +231,7 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
     }
     const start = range.start;
     const end = Math.min(range.end ?? size - 1, start + MAX_RANGE_BYTES - 1);
-    const read = await dependencies.jobs.readClipRange(job, { start, end });
+    const read = await clip.range({ start, end });
     if (read === undefined) return failure("The clip is unavailable.", 404, origin);
     const partial = range !== undefined || read.end < read.size - 1;
     return new Response(Uint8Array.from(read.bytes), {
@@ -277,24 +341,12 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
         if (job.status !== "completed" || job.clip === undefined) {
           return failure("The clip is not ready.", 409, origin);
         }
-        sweep();
-        const key = randomBytes(32).toString("base64url");
-        const expiresAt = now() + VIDEO_CLIP_TICKET_TTL_MS;
-        tickets.set(key, {
-          jobId: job.id,
-          windowId,
-          principal,
-          expiresAt,
-          ...(context.sessionNow === undefined ? {} : { sessionNow: context.sessionNow }),
-        });
-        return json(
-          decodeVideoClipTicketResponse({
-            url: `${PREFIX}clip?ticket=${key}`,
-            expiresAt: new Date(expiresAt).toISOString(),
-          }),
-          200,
-          origin,
+        const { sessionNow } = context;
+        const holder = { windowId, principal, ...(sessionNow === undefined ? {} : { sessionNow }) };
+        const issued = issue(holder, async () =>
+          clipOf(await authorizedJob(job.id, windowId, principal)),
         );
+        return json(issued, 200, origin);
       }
     } catch {
       return failure("Video request failed.", 500, origin);
@@ -308,31 +360,19 @@ export function createVideoRouteHandler(dependencies: VideoRouteDependencies): V
         if (String(ticket.windowId) === String(windowId)) tickets.delete(key);
       }
     },
-    issueClipTicket: (input: {
-      readonly jobId: VideoJobId;
-      readonly windowId: WindowId;
-      readonly principal: ClientPrincipal;
-      readonly sessionNow?: () => number;
-      readonly authorize?: () => Promise<boolean>;
-    }): IssuedVideoClipTicket | undefined => {
-      const job = dependencies.jobs.getById(input.jobId);
-      if (job === undefined || job.status !== "completed" || job.clip === undefined) {
-        return undefined;
+    issueClipTicket: (input: VideoClipTicketInput): IssuedVideoClipTicket | undefined => {
+      if ("file" in input) {
+        return issue(input, async () => await clipInFile(await input.file()));
       }
-      sweep();
-      const key = randomBytes(32).toString("base64url");
-      const expiresAt = now() + VIDEO_CLIP_TICKET_TTL_MS;
-      tickets.set(key, {
-        jobId: job.id,
-        windowId: input.windowId,
-        principal: input.principal,
-        expiresAt,
-        ...(input.sessionNow === undefined ? {} : { sessionNow: input.sessionNow }),
-        ...(input.authorize === undefined ? {} : { authorize: input.authorize }),
-      });
-      return decodeVideoClipTicketResponse({
-        url: `${PREFIX}clip?ticket=${key}`,
-        expiresAt: new Date(expiresAt).toISOString(),
+      const { authorize, jobId } = input;
+      const { jobs } = dependencies;
+      const job = jobs.getById(jobId);
+      if (job?.status !== "completed" || job.clip === undefined) return undefined;
+      return issue(input, async () => {
+        if (authorize === undefined) {
+          return clipOf(await authorizedJob(jobId, input.windowId, input.principal));
+        }
+        return (await authorize()) ? clipOf(jobs.getById(jobId)) : undefined;
       });
     },
   });
@@ -359,10 +399,8 @@ export function parseRange(
   return end < start ? "unsatisfiable" : { start, end };
 }
 
-function parseThreadKind(value: string | null): VideoJobThreadKind | undefined {
-  return value === "chat-thread" || value === "work-thread" || value === "code-thread"
-    ? value
-    : undefined;
+function parseThreadKind(value: string | null): ThreadStream | undefined {
+  return isThreadStream(value) ? value : undefined;
 }
 
 function parseScopeId(value: string | null): ImageGenerationScopeId | undefined {

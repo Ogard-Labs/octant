@@ -1,5 +1,5 @@
 import {
-  decodeCodeThread,
+  decodeThreadWithCheckout,
   decodeEventActor,
   decodeProject,
   decodeWindowId,
@@ -28,10 +28,10 @@ const now = "2026-11-10T12:00:00.000Z";
 
 export async function assembleCase(fixture: EvaluationCase, orchestration: string) {
   const threads = [
-    { id: coordinatorId, title: "Coordinator", coordinator: true },
+    { id: coordinatorId, title: "Coordinator", coordinator: true, messageWake: true },
     ...fixture.workers.map(({ id, title }) => ({ id, title, coordinatorThreadId: coordinatorId })),
   ].map((thread) =>
-    decodeCodeThread({
+    decodeThreadWithCheckout({
       projectId: fixtureProjectId,
       bindingRevisionId,
       repositoryId: `repo_${"a".repeat(64)}`,
@@ -117,7 +117,8 @@ export async function assembleCase(fixture: EvaluationCase, orchestration: strin
       recordStart: unavailable,
       startsSince: unavailable,
       recordWake: unavailable,
-      wakesSince: unavailable,
+      // Read before the roster advises ending the turn; a fresh coordinator has had no wakes.
+      wakesSince: () => 0,
       recordHostTurn: unavailable,
       hostTurn: unavailable,
     },

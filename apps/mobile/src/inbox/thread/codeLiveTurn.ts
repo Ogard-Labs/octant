@@ -1,4 +1,7 @@
-import type { MobileCodeConversation, MobileCodeConversationTurn } from "@octant/client-runtime";
+import type {
+  MobileCheckoutConversation,
+  MobileCheckoutConversationTurn,
+} from "@octant/client-runtime";
 import type { CodeOperationStreamFrame } from "@octant/contracts/code-operation-events";
 import { codeOperationEventEndsOperation } from "@octant/domain/code-operation-end-policy";
 
@@ -62,12 +65,12 @@ export function foldOperationFrames(
 
 /** Show only what the host accepted while its conversation window catches up. */
 export function withAcceptedTurn(
-  page: MobileCodeConversation,
+  page: MobileCheckoutConversation,
   operationId: string,
   prompt: string,
-): MobileCodeConversation {
+): MobileCheckoutConversation {
   const now = new Date().toISOString();
-  const turn: MobileCodeConversationTurn = {
+  const turn: MobileCheckoutConversationTurn = {
     operationId,
     status: "incomplete",
     prompt,
@@ -93,10 +96,10 @@ export function withAcceptedTurn(
  * so the longer text stays; undefined when nothing changes.
  */
 export function growRunningReply(
-  conversation: MobileCodeConversation,
+  conversation: MobileCheckoutConversation,
   operationId: string,
   text: string,
-): MobileCodeConversation | undefined {
+): MobileCheckoutConversation | undefined {
   const at = conversation.turns.findIndex((turn) => turn.operationId === operationId);
   const turn = conversation.turns[at];
   if (turn === undefined || turn.status !== "incomplete") return undefined;
@@ -108,14 +111,14 @@ export function growRunningReply(
 
 /** The turn with the reply its frames built, which says nothing of what a read lacked of it. */
 function withStreamedReply(
-  turn: MobileCodeConversationTurn,
+  turn: MobileCheckoutConversationTurn,
   reply: string,
-): MobileCodeConversationTurn {
+): MobileCheckoutConversationTurn {
   const { replyTruncated: _cut, replyMissing: _lost, ...whole } = turn;
   return { ...whole, reply };
 }
 
-const isRunning = (turn: MobileCodeConversationTurn) =>
+const isRunning = (turn: MobileCheckoutConversationTurn) =>
   turn.status === "incomplete" || turn.status === "waiting";
 
 /**
@@ -125,9 +128,9 @@ const isRunning = (turn: MobileCodeConversationTurn) =>
  * lack a part from the middle that the frames brought.
  */
 function keepStreamedReply(
-  held: MobileCodeConversationTurn,
-  read: MobileCodeConversationTurn,
-): MobileCodeConversationTurn {
+  held: MobileCheckoutConversationTurn,
+  read: MobileCheckoutConversationTurn,
+): MobileCheckoutConversationTurn {
   return isRunning(held) &&
     isRunning(read) &&
     held.reply.length > read.reply.length &&
@@ -137,7 +140,10 @@ function keepStreamedReply(
 }
 
 /** Whether a re-read turn shows what the held one already shows. */
-function sameTurn(held: MobileCodeConversationTurn, read: MobileCodeConversationTurn): boolean {
+function sameTurn(
+  held: MobileCheckoutConversationTurn,
+  read: MobileCheckoutConversationTurn,
+): boolean {
   return (
     held.operationId === read.operationId &&
     held.status === read.status &&
@@ -156,9 +162,9 @@ function sameTurn(held: MobileCodeConversationTurn, read: MobileCodeConversation
  * `held` itself when nothing changed.
  */
 export function keepUnchangedTurns(
-  held: MobileCodeConversation | undefined,
-  read: MobileCodeConversation,
-): MobileCodeConversation {
+  held: MobileCheckoutConversation | undefined,
+  read: MobileCheckoutConversation,
+): MobileCheckoutConversation {
   if (held === undefined) return read;
   const byOperation = new Map(held.turns.map((turn) => [turn.operationId, turn]));
   const turns = read.turns.map((turn) => {

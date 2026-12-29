@@ -16,7 +16,7 @@ import {
   runningProgramMarkLabel,
   terminalTabLabel,
   useRunningPrograms,
-} from "../code/terminalRunningPrograms";
+} from "../checkout/terminalRunningPrograms";
 import { DockBarRow, useFoldedControls } from "./DockBarRow";
 import { DockBarContext, FocusedDockToolContext, useDockBarSlot } from "./dockBarControls";
 

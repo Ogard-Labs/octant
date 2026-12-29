@@ -21,9 +21,9 @@ import {
   supportDetailsText,
 } from "./HostSettingsSection";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
-import { CodeDebugWindowState, codeDebugThreadKey } from "../debug/codeDebugWindowState";
+import { CodeDebugWindowState, checkoutDebugThreadKey } from "../debug/codeDebugWindowState";
 import { CodeDebugWindowStoreContext } from "../debug/CodeDebugWindowProvider";
-import { decodeCodeProjectFilePath } from "@octant/contracts/code";
+import { decodeCodeProjectFilePath } from "@octant/contracts/checkout-threads";
 
 const serviceStatus: HostControlStatus = {
   identity: { hostId: "host-1", instanceId: "instance-1", serviceMode: "service" },
@@ -525,7 +525,7 @@ describe("HostSettingsSection", () => {
   it("disables unavailable lifecycle controls and shows the reason", async () => {
     render(<HostSettingsSection client={makeClient({ status: async () => foregroundStatus })} />);
 
-    await screen.findByText("Foreground run");
+    await screen.findByText("octant server run");
     expect(screen.getByRole("button", { name: "Restart service" })).toBeDisabled();
     expect(
       screen
@@ -541,7 +541,7 @@ describe("HostSettingsSection", () => {
     );
   });
 
-  it("offers only the declared thread retention scopes and thread types", async () => {
+  it("offers only the declared thread retention and thread scopes", async () => {
     const user = userEvent.setup();
     render(<HostDataSettingsSection client={makeClient()} />);
     await screen.findByText("Thread retention");
@@ -555,7 +555,7 @@ describe("HostSettingsSection", () => {
     expect(screen.getByRole("option", { name: "One thread" })).toBeVisible();
     await user.click(screen.getByRole("option", { name: "One thread" }));
 
-    const mode = screen.getByLabelText("Thread type");
+    const mode = screen.getByLabelText("Thread scope");
     expect(mode).toHaveTextContent("Text conversations");
     await user.click(mode);
     expect(await screen.findAllByRole("option")).toHaveLength(3);
@@ -616,7 +616,7 @@ describe("HostSettingsSection", () => {
     // A thread's own window is shown, also at a length the list does not offer;
     // a thread without one shows no choice, so any choice is a change to save.
     await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "One thread");
-    await chooseSelectFieldOption(user, screen.getByLabelText("Thread type"), "Folder threads");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Thread scope"), "Folder threads");
     await user.click(screen.getByRole("button", { name: "Dive plan (Folder threads)" }));
     expect(window).toHaveTextContent("14 days");
     await user.clear(screen.getByLabelText("Find a thread"));
@@ -739,8 +739,8 @@ describe("HostSettingsSection", () => {
     }));
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
-    await screen.findByLabelText("Backup label");
-    fireEvent.change(screen.getByLabelText("Backup label"), {
+    await screen.findByLabelText("Name (optional)");
+    fireEvent.change(screen.getByLabelText("Name (optional)"), {
       target: { value: "pre-upgrade" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Create backup" }));
@@ -782,8 +782,14 @@ describe("HostSettingsSection", () => {
     const backup = vi.fn();
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
-    const label = await screen.findByLabelText("Backup label");
-    // The field shows the form a label takes and underlines no word as misspelt.
+    const label = await screen.findByLabelText("Name (optional)");
+    // It is named on the page, not by its placeholder, which goes once a name is typed.
+    const name = screen.getByText("Name (optional)");
+    expect(name).toBeVisible();
+    // The name stands over the field, not on its line, whose width the row's
+    // sentence would pay for.
+    expect(name.nextElementSibling).toContainElement(label);
+    // The field shows the form a name takes and underlines no word as misspelt.
     expect(label).toHaveAttribute("placeholder", "before-upgrade");
     expect(label).toHaveAttribute("spellcheck", "false");
     fireEvent.change(label, { target: { value: "Before Upgrade" } });
@@ -805,7 +811,7 @@ describe("HostSettingsSection", () => {
     }));
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
-    await screen.findByLabelText("Backup label");
+    await screen.findByLabelText("Name (optional)");
     fireEvent.click(screen.getByRole("button", { name: "Create backup" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The backup was not created");
@@ -814,7 +820,7 @@ describe("HostSettingsSection", () => {
   it("shows the honest online-restore refusal with offline guidance", async () => {
     render(<HostDataSettingsSection client={makeClient()} />);
 
-    await screen.findByLabelText("Backup label");
+    await screen.findByLabelText("Name (optional)");
     fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }));
 
     await waitFor(() => {
@@ -836,7 +842,7 @@ describe("HostSettingsSection", () => {
         </>,
       );
       await screen.findByText("Managed service");
-      await screen.findByLabelText("Backup label");
+      await screen.findByLabelText("Name (optional)");
 
       fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
       fireEvent.click(screen.getByRole("button", { name: "Restart service" }));
@@ -869,7 +875,7 @@ describe("HostSettingsSection", () => {
     }
 
     render(<HostDataSettingsSection client={makeClient()} />);
-    const backupLabel = await screen.findByLabelText("Backup label");
+    const backupLabel = await screen.findByLabelText("Name (optional)");
     backupLabel.focus();
     expect(backupLabel).toHaveFocus();
     await user.tab();
@@ -889,7 +895,7 @@ describe("HostSettingsSection", () => {
       </>,
     );
     await screen.findByText("Managed service");
-    await screen.findByLabelText("Backup label");
+    await screen.findByLabelText("Name (optional)");
 
     for (const name of [
       "Refresh status",
@@ -902,7 +908,7 @@ describe("HostSettingsSection", () => {
       expect(control.tagName).toBe("BUTTON");
       expect(control).not.toHaveAttribute("tabindex", "-1");
     }
-    expect(screen.getByLabelText("Backup label").tagName).toBe("INPUT");
+    expect(screen.getByLabelText("Name (optional)").tagName).toBe("INPUT");
   });
 
   it("asks before it purges, says what it erases, and erases nothing when I cancel", async () => {
@@ -940,7 +946,7 @@ describe("HostSettingsSection", () => {
     // A thread chosen above goes whatever its window is, and the question names it.
     await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "One thread");
     expect(purge).toBeDisabled();
-    await chooseSelectFieldOption(user, screen.getByLabelText("Thread type"), "Folder threads");
+    await chooseSelectFieldOption(user, screen.getByLabelText("Thread scope"), "Folder threads");
     await user.click(screen.getByRole("button", { name: "Dive plan (Folder threads)" }));
     await user.click(purge);
     const thread = screen.getByRole("dialog", { name: "Purge Dive plan?" });
@@ -1083,7 +1089,7 @@ describe("HostSettingsSection", () => {
         storage,
       };
       const breakpoints = new CodeDebugWindowState(scope);
-      const key = codeDebugThreadKey(threadId, "30000000-0000-4000-8000-000000000001");
+      const key = checkoutDebugThreadKey(threadId, "30000000-0000-4000-8000-000000000001");
       const path = decodeCodeProjectFilePath("src/main.js");
       breakpoints.toggleBreakpoint(key, path, 3);
       failRemoval = failCleanup;
@@ -1215,7 +1221,7 @@ describe("HostSettingsSection", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByLabelText("Scope"));
     await user.click(await screen.findByRole("option", { name: "One thread" }));
-    await user.click(screen.getByLabelText("Thread type"));
+    await user.click(screen.getByLabelText("Thread scope"));
     await user.click(await screen.findByRole("option", { name: "Folder threads" }));
     await user.type(screen.getByLabelText("Find a thread"), "dive");
     expect(screen.getByLabelText("Retention window")).toBeDisabled();
@@ -1267,7 +1273,11 @@ describe("HostSettingsSection", () => {
                 projects: [],
                 projectMemory: [],
                 canvases: [],
-                settings: { chatEnabled: true, workEnabled: false, themeMode: "dark" },
+                settings: {
+                  textThreadsEnabled: true,
+                  folderThreadsEnabled: false,
+                  themeMode: "dark",
+                },
                 usage: [],
                 retention: { windows: [], tombstones: [] },
                 omissions: [

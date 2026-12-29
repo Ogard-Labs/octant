@@ -5,58 +5,58 @@ import {
   ReviewStatusChips,
   type CodeLocalReviewStatus,
   type CodeReviewLineSelection,
-} from "../code/CodeLocalReview";
-import { CodeTurnReviewTool } from "../code/CodeTurnReviewTool";
+} from "../checkout/CodeLocalReview";
+import { CheckoutTurnReviewTool } from "../checkout/CheckoutTurnReviewTool";
 import {
   CodeLineNotes,
   type CodeLineNoteAnchor,
   type CodeLineNotesSendResult,
-} from "../code/CodeLineNotes";
-import { CodeMessageReview } from "../code/CodeMessageReview";
+} from "../checkout/CodeLineNotes";
+import { CodeMessageReview } from "../checkout/CodeMessageReview";
 import type {
   CodeReviewFileRequest,
   CodeReviewPathRequest,
   CodeMessageReviewRequest,
-} from "../code/codeReviewNavigation";
+} from "../checkout/codeReviewNavigation";
 import type { CodeFileListingClient } from "@octant/client-runtime";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import type {
   CodeApprovalId,
-  CodeBootstrap,
+  CheckoutThreadBootstrap,
   CodeCheckoutId,
   CodeRelativePath,
-  CodeThreadId,
-  CodeThreadView,
-} from "@octant/contracts/code";
+  CheckoutThreadView,
+} from "@octant/contracts/checkout-threads";
 import { threadReachesCheckout } from "@octant/domain";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CodeDiffPane, type CodeDiffProjection } from "../code/CodeDiffPane";
+import { CodeDiffPane, type CodeDiffProjection } from "../checkout/CodeDiffPane";
 import {
   defaultGitCheckoutId,
   reachableGitRepositoriesForThread,
   type CodeRepositoryOption,
-} from "../code/threadRepositories";
-import type { MonacoDiffRuntime } from "../code/MonacoEditorAdapter";
-import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
-import { observeCodeThreadDiff } from "../code/observeCodeThreadDiff";
-import { useCodeDiffIgnoreWhitespace } from "../code/codeDiffWhitespacePreference";
-import { useCodeFileChangeWatch } from "../code/useCodeFileChangeWatch";
+} from "../checkout/threadRepositories";
+import type { MonacoDiffRuntime } from "../checkout/MonacoEditorAdapter";
+import { nativeCodeWorkspaceApprovals } from "../checkout/codeWorkspaceApprovals";
+import { observeCheckoutThreadDiff } from "../checkout/observeCheckoutThreadDiff";
+import { useCodeDiffIgnoreWhitespace } from "../checkout/codeDiffWhitespacePreference";
+import { useCodeFileChangeWatch } from "../checkout/useCodeFileChangeWatch";
 import type { OctantHostBridge } from "./hostBridge";
 
 type CodeGitApprovalRequest = (
-  command: Parameters<CodeClient["executeOperation"]>[0],
+  command: Parameters<CheckoutThreadClient["executeOperation"]>[0],
 ) => Promise<CodeApprovalId | undefined>;
 
 export interface DockReviewToolProps {
   readonly requestedCodeReviewFile?: CodeReviewFileRequest;
   readonly onFullReview?: () => void;
   /** The thread's Code client; without one the tool only says it is loading. */
-  readonly client?: CodeClient;
+  readonly client?: CheckoutThreadClient;
   /** The thread as its own controller last read it. */
-  readonly view?: CodeThreadView;
+  readonly view?: CheckoutThreadView;
   /** Settings › Editor & terminal's diff layout, the default while the thread has no stored choice. */
-  readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
-  readonly threadId: CodeThreadId;
+  readonly defaultDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
+  readonly threadId: ThreadId;
   readonly checkoutId?: CodeCheckoutId;
   readonly hostBridge?: OctantHostBridge;
   /**
@@ -183,7 +183,7 @@ function CheckoutReview(
     );
   if (props.requestedCodeReviewFile?.turnCapture !== undefined)
     return (
-      <CodeTurnReviewTool
+      <CheckoutTurnReviewTool
         client={props.client}
         view={view}
         threadId={props.threadId}
@@ -247,10 +247,10 @@ function lineNoteProps(
 function BoundReview(props: {
   readonly requestedCodeReviewFile?: CodeReviewPathRequest;
   readonly checkoutId: CodeCheckoutId;
-  readonly client: CodeClient;
-  readonly defaultDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
-  readonly threadId: CodeThreadId;
-  readonly view: CodeThreadView;
+  readonly client: CheckoutThreadClient;
+  readonly defaultDiffLayout?: CheckoutThreadBootstrap["settings"]["defaultDiffLayout"];
+  readonly threadId: ThreadId;
+  readonly view: CheckoutThreadView;
   readonly hostBridge?: OctantHostBridge;
   readonly requestApproval?: CodeGitApprovalRequest;
   readonly onOpenFile?: (relativePath: CodeRelativePath) => void;
@@ -290,7 +290,7 @@ function BoundReview(props: {
     setStale(false);
     setProjection({ state: "loading" });
     setProjection(
-      await observeCodeThreadDiff(props.client, nextUuid, scope, {
+      await observeCheckoutThreadDiff(props.client, nextUuid, scope, {
         ignoreWhitespace,
         workingTreeOnly,
       }),
@@ -315,7 +315,7 @@ function BoundReview(props: {
   });
 
   const refreshingClient = useMemo(
-    (): CodeClient => ({
+    (): CheckoutThreadClient => ({
       ...props.client,
       async executeOperation(command) {
         const result = await props.client.executeOperation(command);

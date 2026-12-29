@@ -7,6 +7,7 @@ import {
   type MessageSenderKind,
   type MessageSenderTextRange,
 } from "@octant/contracts/message-sender";
+import { markdownWords } from "./markdownWords";
 
 /**
  * The record of who sent a message, as a transcript may show it. It names and
@@ -146,13 +147,10 @@ export function messageSenderName(name: string | undefined): string | undefined 
   return kept === undefined || kept.trim().length === 0 ? undefined : kept.trim();
 }
 
-/** One line of a message, for a row that shows how it begins. */
+/** One line of a message, for a row that shows how it begins, without its Markdown marks. */
 export function messageFirstWords(message: string): string | undefined {
-  // Cut before folding, so a very long message costs no more than its start.
-  const line = message
-    .slice(0, MAX_THREAD_SENT_MESSAGE_FIRST_WORDS_CHARACTERS * 4)
-    .replace(/\s+/gu, " ")
-    .trim()
+  // Cut before reading, so a very long message costs no more than its start.
+  const line = markdownWords(message.slice(0, MAX_THREAD_SENT_MESSAGE_FIRST_WORDS_CHARACTERS * 8))
     .slice(0, MAX_THREAD_SENT_MESSAGE_FIRST_WORDS_CHARACTERS)
     .trim();
   return line.length === 0 ? undefined : line;

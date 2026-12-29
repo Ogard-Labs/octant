@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import type { CodeRelativePath } from "@octant/contracts/code";
+import type { CodeRelativePath } from "@octant/contracts/checkout-threads";
 import {
   CodeDebugConfiguration,
   CodeDebugConfigurationName,

@@ -12,12 +12,13 @@ import {
   AppleToolchainFailure,
   AppleWorkspaceDiscovery,
 } from "./appleToolchain";
-import { CodeCheckoutId, CodeThreadId } from "./code";
+import { ThreadId } from "./threadId";
+import { CodeCheckoutId } from "./checkoutThreads";
 import { ToolActionAuthority, ToolActionCancellation } from "./toolActions";
 
 export const AppleAuthorityScopeRequest = Schema.Struct({
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type AppleAuthorityScopeRequest = typeof AppleAuthorityScopeRequest.Type;
@@ -25,7 +26,7 @@ export type AppleAuthorityScopeRequest = typeof AppleAuthorityScopeRequest.Type;
 export const AppleCancelRequest = Schema.Struct({
   kind: Schema.Literal("apple-cancel-request"),
   cancellation: ToolActionCancellation,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type AppleCancelRequest = typeof AppleCancelRequest.Type;
@@ -33,7 +34,7 @@ export type AppleCancelRequest = typeof AppleCancelRequest.Type;
 export const AppleSnapshotRequest = Schema.Struct({
   kind: Schema.Literal("apple-snapshot-request"),
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
 });
 export type AppleSnapshotRequest = typeof AppleSnapshotRequest.Type;
@@ -41,7 +42,7 @@ export type AppleSnapshotRequest = typeof AppleSnapshotRequest.Type;
 export const AppleArtifactRequest = Schema.Struct({
   kind: Schema.Literal("apple-artifact-request"),
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   reference: AppleEvidenceReference,
 });
@@ -55,7 +56,7 @@ export type AppleArtifactRequest = typeof AppleArtifactRequest.Type;
 export const AppleScreenStreamRequest = Schema.Struct({
   kind: Schema.Literal("apple-screen-stream-request"),
   authority: ToolActionAuthority,
-  threadId: CodeThreadId,
+  threadId: ThreadId,
   checkoutId: CodeCheckoutId,
   simulatorId: AppleSimulatorId,
 });

@@ -14,6 +14,7 @@ export type Destination =
   | "settings"
   | "activity"
   | "todos"
+  | "artifacts"
   | "automations";
 export type MobilePlaceId = "home" | "bots" | Destination;
 
@@ -92,7 +93,7 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   },
   {
     id: "activity",
-    label: t("Activity"),
+    label: t("Overview"),
     symbol: "waveform.path.ecg",
     icon: "pulse-outline",
     selectedIcon: "pulse",
@@ -106,6 +107,16 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
     selectedSymbol: "checkmark.square.fill",
     icon: "checkbox-outline",
     selectedIcon: "checkbox",
+    shipped: true,
+    page: true,
+  },
+  {
+    id: "artifacts",
+    label: t("Artifacts"),
+    symbol: "square.stack.3d.up",
+    selectedSymbol: "square.stack.3d.up.fill",
+    icon: "layers-outline",
+    selectedIcon: "layers",
     shipped: true,
     page: true,
   },
@@ -142,6 +153,16 @@ export function hiddenPlaces(ids: ReadonlyArray<Destination> = DEFAULT_DESTINATI
   return shippedMobilePlaces().filter((place) => !ids.includes(place.id));
 }
 
+/** Keep the outgoing tab's slot and every other selection exactly as shown in the preview. */
+export function replacePhoneTab(
+  ids: ReadonlyArray<Destination>,
+  outgoing: Destination,
+  incoming: Destination,
+) {
+  if (!ids.includes(outgoing) || ids.includes(incoming)) return ids;
+  return ids.map((id) => (id === outgoing ? incoming : id));
+}
+
 export const MORE_TAB: MobilePlace<"more"> = {
   id: "more",
   label: t("More"),
@@ -152,7 +173,7 @@ export const MORE_TAB: MobilePlace<"more"> = {
 };
 
 export function hasMoreTab(ids: ReadonlyArray<Destination>) {
-  // With all four original places present, Activity, To-dos and Automations have
+  // With all four original places present, Overview, Artifacts, To-dos and Automations have
   // buttons in Threads. Keep the familiar bar in that case.
   return DEFAULT_DESTINATIONS.some((id) => !ids.includes(id));
 }
@@ -171,13 +192,16 @@ export function placeFor(id: string): MobilePlaceId {
   return shippedMobilePlaces().find((place) => place.id === id)?.id ?? "threads";
 }
 
-/**
- * A page that ends in a reply field has the screen to itself: the tabs, and
- * New drawn over their end, stood under the field and took a line of the
- * conversation. Back leads to them.
- */
+/** Keep destinations on lists. A focused conversation, review or run has its own Back action. */
 export function screenHidesTabs(screen: string): boolean {
-  return screen === "thread" || screen === "newThread";
+  return (
+    screen === "thread" ||
+    screen === "newThread" ||
+    screen === "pullRequest" ||
+    screen === "issue" ||
+    screen === "automation" ||
+    screen === "automationEditor"
+  );
 }
 
 /** Room under a place's list for New, which floats over it where the bar has no place for it. */

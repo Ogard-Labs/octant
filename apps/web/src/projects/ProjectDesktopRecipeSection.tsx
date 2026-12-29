@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import {
   decodeDesktopMachineId,
@@ -29,7 +30,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField, type OctantSelectOption } from "../ui/base/OctantSelect";
 
-type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
+type DesktopRecipeProjectSummary = Extract<ProjectSummary, { readonly type: FolderBoundRoute }>;
 
 export interface ProjectDesktopRecipeSectionProps {
   readonly project: DesktopRecipeProjectSummary;
@@ -283,7 +284,7 @@ function draftBilled(
 }
 
 /**
- * A Code Project's disposable desktop recipe: the provider, screen, and lease
+ * A checkout Project's disposable desktop recipe: the provider, screen, and lease
  * limits its threads' desktops start from. The host decides which providers a
  * recipe may name and validates the recipe again when it is saved; this only
  * offers what the host said it offers.
@@ -646,9 +647,9 @@ export function ProjectDesktopRecipeSection(props: ProjectDesktopRecipeSectionPr
         <div>
           <h2 id={headingId}>Disposable desktop</h2>
           <p>
-            The throwaway Linux desktop this Project's Code threads start from the Desktop tool. It
-            holds none of this computer's files, only what an agent sends it, and starts offline
-            unless network is allowed. Removing the recipe or changing its provider ends this
+            Set a recipe, and agents in this Project can use the Desktop tool to start a temporary
+            Linux desktop. It holds only the files an agent sends it and starts offline unless
+            network access is allowed. Removing the recipe or changing its provider ends this
             Project's running desktops.
           </p>
         </div>

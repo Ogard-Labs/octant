@@ -1,3 +1,5 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   HubMemberId as HubMemberIdSchema,
   decodeAgentRunParentThreadId,
@@ -5,17 +7,17 @@ import {
   decodeSiblingThreadId,
   type AgentRunRole,
   type HubMemberId,
-  type OctantMode,
+  type ThreadRoute,
   type ProjectId,
   type ThreadMemberActionSentPayload,
-  type WorkAccess,
+  type FolderThreadAccess,
 } from "@octant/contracts";
 import {
   allowedAgentRunRolesForMode,
   parseRemoteSiblingThreadReference,
   remoteSiblingThreadReference,
-  workAccessOfPosture,
-  workAccessWithin,
+  folderThreadAccessOfPosture,
+  folderThreadAccessWithin,
   type AgentRunHelperLevel,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -219,7 +221,7 @@ function authorizeParentForRemoteHelper(options: AgentRunDelegationOptions):
       readonly parent: NonNullable<
         ReturnType<AgentRunDelegationOptions["admission"]["authorizeCreation"]>
       >;
-      readonly ceiling: WorkAccess;
+      readonly ceiling: FolderThreadAccess;
     }
   | { readonly ok: false; readonly reason: string; readonly message: string } {
   let parent: ReturnType<AgentRunDelegationOptions["admission"]["authorizeCreation"]>;
@@ -247,16 +249,18 @@ function authorizeParentForRemoteHelper(options: AgentRunDelegationOptions):
     ok: true,
     parent,
     ceiling:
-      options.mode === "chat" ? "plan" : workAccessOfPosture(parent.liveAuthority.executionPolicy),
+      options.mode === THREAD_ROUTE.text
+        ? "plan"
+        : folderThreadAccessOfPosture(parent.liveAuthority.executionPolicy),
   };
 }
 
-function parentWorkAccess(
+function parentFolderThreadAccess(
   options: AgentRunDelegationOptions,
   requestedLevel?: AgentRunHelperLevel,
   operation?: "delegate",
 ):
-  | { readonly ok: true; readonly level: WorkAccess }
+  | { readonly ok: true; readonly level: FolderThreadAccess }
   | { readonly ok: false; readonly reason: string; readonly message: string } {
   const authorized = authorizeParentForRemoteHelper(options);
   if (!authorized.ok) return authorized;
@@ -270,24 +274,24 @@ function parentWorkAccess(
       message: refusal,
     };
   }
-  if (options.mode === "chat") {
+  if (options.mode === THREAD_ROUTE.text) {
     if (requestedLevel !== undefined && requestedLevel !== "plan") {
       return {
         ok: false,
         reason: "level-exceeds-parent",
-        message: "Chat threads can only start read-only research helpers.",
+        message: "This thread can only start read-only research helpers.",
       };
     }
     return { ok: true, level: "plan" };
   }
-  const requestedWork: WorkAccess | undefined =
+  const requestedWork: FolderThreadAccess | undefined =
     requestedLevel === undefined
       ? undefined
       : requestedLevel === "approval-gated"
         ? "ask-first"
         : requestedLevel;
   if (requestedWork !== undefined) {
-    if (!workAccessWithin(requestedWork, authorized.ceiling)) {
+    if (!folderThreadAccessWithin(requestedWork, authorized.ceiling)) {
       return {
         ok: false,
         reason: "level-exceeds-parent",
@@ -307,11 +311,11 @@ export async function listLinkedCapabilityMembers(
     readonly memberId: string;
     readonly name: string;
     readonly reachable: boolean;
-    readonly ceiling?: WorkAccess;
+    readonly ceiling?: FolderThreadAccess;
     readonly projects?: ReadonlyArray<{
       readonly projectId: string;
       readonly name: string;
-      readonly mode: "work" | "code";
+      readonly mode: FolderBoundRoute;
     }>;
   }>
 > {
@@ -522,9 +526,9 @@ export async function startRemoteAgentRunDelegation(input: {
       result: {
         status: "refused",
         reason: "creation-posture-off",
-        message: "Helper delegation is turned off in Settings.",
+        message: "Subagents are turned off in Settings → Orchestration → Agents.",
       },
-      message: "Helper delegation is turned off in Settings.",
+      message: "Subagents are turned off in Settings → Orchestration → Agents.",
     };
   }
   if (options.isPaused?.() === true) {
@@ -538,7 +542,7 @@ export async function startRemoteAgentRunDelegation(input: {
       message: "This thread is paused and cannot start helpers.",
     };
   }
-  const levelDecision = parentWorkAccess(options, input.level, "delegate");
+  const levelDecision = parentFolderThreadAccess(options, input.level, "delegate");
   if (!levelDecision.ok) {
     return {
       ok: false,
@@ -575,7 +579,7 @@ export async function startRemoteAgentRunDelegation(input: {
   }
 
   let projectId: ProjectId | undefined;
-  let targetMode: "code" | "work" | undefined;
+  let targetMode: FolderBoundRoute | undefined;
   const caps =
     port.remote.capabilities === undefined
       ? { status: "refused" as const, kind: "unsupported" as const }
@@ -607,9 +611,9 @@ export async function startRemoteAgentRunDelegation(input: {
             : "That computer refused Project discovery under its Direct Computer Link grant.",
       };
     }
-    const modeFilter: OctantMode = options.mode;
+    const modeFilter: ThreadRoute = options.mode;
     const modeMatches =
-      modeFilter === "code" || modeFilter === "work"
+      modeFilter === THREAD_ROUTE.checkout || modeFilter === THREAD_ROUTE.folder
         ? offeredProjects.filter((entry) => entry.mode === modeFilter)
         : offeredProjects;
     const candidates = modeMatches.length > 0 ? modeMatches : offeredProjects;
@@ -659,7 +663,7 @@ export async function startRemoteAgentRunDelegation(input: {
   });
 
   const isolation = input.isolation ?? "worktree";
-  const effectiveLevel: WorkAccess =
+  const effectiveLevel: FolderThreadAccess =
     role === "research" || role === "review" ? "plan" : callerLevel;
   const sent = await port.remote.act(
     memberId,
@@ -678,7 +682,7 @@ export async function startRemoteAgentRunDelegation(input: {
         ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
         ...(input.reasoning === undefined ? {} : { reasoning: input.reasoning }),
         ...(input.optionsRecord === undefined ? {} : { options: input.optionsRecord }),
-        ...(targetMode === "work"
+        ...(targetMode === THREAD_ROUTE.folder
           ? {}
           : {
               workspaceStrategy: isolation === "shared" ? { type: "root" } : { type: "worktree" },
@@ -1432,7 +1436,7 @@ export async function steerRemoteHelper(input: {
       message: `Steer messages must be at most ${String(MAX_LEAD_STEER_MESSAGE_LENGTH)} characters.`,
     };
   }
-  const levelDecision = parentWorkAccess(input.options);
+  const levelDecision = parentFolderThreadAccess(input.options);
   if (!levelDecision.ok) {
     return {
       status: "refused",
@@ -1593,7 +1597,7 @@ export async function followUpRemoteHelper(input: {
   readonly message: string;
   readonly signal?: AbortSignal;
 }): Promise<Record<string, unknown>> {
-  const levelDecision = parentWorkAccess(input.options);
+  const levelDecision = parentFolderThreadAccess(input.options);
   if (!levelDecision.ok) {
     return {
       status: "refused",
@@ -1827,7 +1831,7 @@ export async function answerRemoteHelperQuestion(input: {
   | "declined"
   | { readonly status: "refused"; readonly reason: string; readonly message: string }
 > {
-  const levelDecision = parentWorkAccess(input.options);
+  const levelDecision = parentFolderThreadAccess(input.options);
   if (!levelDecision.ok) {
     return {
       status: "refused",
@@ -1855,7 +1859,7 @@ export async function answerRemoteHelperQuestion(input: {
   if (input.strict?.() === true) {
     if (input.ask === undefined) return "declined";
     const approved = await input.ask(
-      `Let this thread answer pending question ${input.requestId} on remote helper ${input.helper.runId}?\nAnswer: ${input.answer}`,
+      `Let this thread's agent answer a question from an agent it started on another computer?\nAnswer: ${input.answer}`,
       input.signal,
     );
     if (!approved) return "declined";

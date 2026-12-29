@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /** As long as a message's prompt may be, so its plain words are shown whole. */
 export const MAX_MESSAGE_SENDER_TEXT_CHARACTERS = 200_000;
@@ -46,6 +46,37 @@ export const MessageSenderTextRange = Schema.Struct({
 export type MessageSenderTextRange = typeof MessageSenderTextRange.Type;
 
 /**
+ * What a worker did that its coordinator was woken for. The host reads it from
+ * the worker's own state, never from what the worker wrote:
+ *
+ * - `finished`: its turn ended
+ * - `failed`: its last turn failed
+ * - `needs-person`: it waits for the person
+ * - `settled`: it was put away as done
+ * - `asked`: it asked its coordinator something only another can settle
+ * - `changed-model`: its model stopped and Octant moved it to another one
+ */
+export const WorkerWakeChange = Schema.Literals([
+  "finished",
+  "failed",
+  "needs-person",
+  "settled",
+  "asked",
+  "changed-model",
+]);
+export type WorkerWakeChange = typeof WorkerWakeChange.Type;
+
+export const WorkerWake = Schema.Struct({
+  threadId: GuidString,
+  change: WorkerWakeChange,
+  /** The other computer the worker runs on; absent when it runs on this one. */
+  computer: Schema.optional(SenderName),
+  /** How many more workers changed before this wake; absent when none did. */
+  others: Schema.optional(PositiveInt),
+});
+export type WorkerWake = typeof WorkerWake.Type;
+
+/**
  * The host's record of who sent a turn, a steered message or a queued one.
  * Absent, the person here sent it, or a host from before the record did.
  *
@@ -55,7 +86,7 @@ export type MessageSenderTextRange = typeof MessageSenderTextRange.Type;
  * carries it, so no client can claim or change one. Clients read answers with
  * decodeHostAnswer, which drops unknown fields, so older phones and browsers
  * keep decoding and show the message as they always did. An older phone reads
- * a running Code turn's stream strictly, so the stream carries no sender.
+ * a running checkout turn's stream strictly, so the stream carries no sender.
  */
 export const MessageSender = Schema.Struct({
   kind: MessageSenderKind,
@@ -74,6 +105,8 @@ export const MessageSender = Schema.Struct({
   confirmedByPerson: Schema.optional(Schema.Literal(true)),
   /** The message came through the mailbox, whose text Octant deletes at delivery. */
   textNotKept: Schema.optional(Schema.Literal(true)),
+  /** Only on a wake: the worker of the coordinator this thread is, and what it did. */
+  worker: Schema.optional(WorkerWake),
   /** Journal only; absent when the prompt is the sender's words and nothing more. */
   textAt: Schema.optional(MessageSenderTextRange),
   /** Host answers only: the sender's words, apart from any frame around them. */

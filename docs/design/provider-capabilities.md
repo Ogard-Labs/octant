@@ -153,7 +153,7 @@
   - **Ollama** carries the Octant Harness agent loop over the local service on
     literal loopback, like the harness endpoints: no provider approvals,
     questions, or file changes, Octant's tools per verified model (a model
-    Ollama says takes no tools stays Chat only), and streaming, reasoning, and
+    Ollama says takes no tools shows **No tools**), and streaming, reasoning, and
     usage claimed only after a reply shows them. Unlike them it takes image
     attachments for a model Ollama reports with vision.
   - **Harness endpoints** carry the Octant Harness agent loop. They have no

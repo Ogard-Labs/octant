@@ -7,6 +7,7 @@ import {
   type OwnerSpoke,
 } from "@octant/client-runtime";
 import { SettingsSection, SettingsState } from "../settings/primitives";
+import { onFirstPress } from "../ui/base/AskAnswer";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OwnerComputerLink, OwnerComputerPicker } from "./OwnerComputerControls";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -80,7 +81,7 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
   return (
     <SettingsSection title="Owner approval recovery">
       <p className="settings-section-line">
-        Recover one waiting Code or Work file or sandboxed shell action approval. Reading private
+        Recover a pending approval for a file change or a sandboxed shell command. Reading private
         details needs an unlock, which then covers Allow once and Deny for five minutes unless that
         computer asks for an unlock per answer. Nothing is remembered.
       </p>
@@ -114,7 +115,7 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
                   { id: "", label: "Choose an approval" },
                   ...targets.map((entry) => ({
                     id: String(entry.requestId),
-                    label: `${entry.mode === "code" ? "Code" : "Work"}: ${entry.title} — ${entry.action.tool}`,
+                    label: `${entry.title} · ${entry.projectName} · ${entry.action.tool}`,
                   })),
                 ]}
                 onValueChange={setSelectedId}
@@ -124,8 +125,7 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
           {selected === undefined ? null : (
             <>
               <p>
-                Runs on {host.name} · {selected.mode === "code" ? "Code" : "Work"} ·{" "}
-                {selected.projectName} · {selected.title}
+                Runs on {host.name} · {selected.projectName} · {selected.title}
               </p>
               <p>
                 Action: {selected.action.tool}
@@ -136,14 +136,18 @@ export function OwnerApprovalSection({ spokes }: { readonly spokes: ReadonlyArra
               <pre className="owner-approval-action">
                 {JSON.stringify(JSON.parse(selected.action.input), null, 2)}
               </pre>
-              <OctantButton type="button" disabled={busy} onClick={() => void answer(true)}>
+              <OctantButton
+                type="button"
+                disabled={busy}
+                onClick={onFirstPress(() => void answer(true))}
+              >
                 Allow once
               </OctantButton>
               <OctantButton
                 type="button"
                 variant="secondary"
                 disabled={busy}
-                onClick={() => void answer(false)}
+                onClick={onFirstPress(() => void answer(false))}
               >
                 Deny
               </OctantButton>

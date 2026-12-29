@@ -1,11 +1,13 @@
-import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { THREAD_STREAM_BY_ROUTE } from "@octant/contracts/thread-route";
+import { readToolEnabledThreadWithoutFolder } from "../folderless/folderlessToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
-  type ChatThread,
-  type ChatThreadView,
-  type ChatTurn,
-  decodeChatThreadId,
-  decodeCodeThreadId,
+  type ThreadWithoutFolder,
+  type ThreadWithCheckout,
+  type FolderlessThreadView,
+  type FolderlessTurn,
+  decodeThreadId,
   decodeProjectId,
   decodeProviderSessionId,
   decodeSpendCeilingReservationId,
@@ -15,7 +17,7 @@ import {
   type ProviderInstanceId,
   type ProviderModelId,
 } from "@octant/contracts";
-import { activeChatTurns } from "@octant/domain";
+import { activeFolderlessTurns } from "@octant/domain";
 import {
   resolveModelContextWindow,
   type ModelContextWindowFacts,
@@ -37,7 +39,7 @@ import {
   type PersonMessage,
 } from "./personMemorySweep";
 
-interface WorkThreadFacts {
+interface FolderThreadFacts {
   readonly id: string;
   readonly title: string;
   readonly projectId: string;
@@ -45,8 +47,6 @@ interface WorkThreadFacts {
   readonly modelId: ProviderModelId;
   readonly completedAt?: string | undefined;
 }
-
-type CodeThread = ReturnType<PersistenceService["readCodeThreads"]>[number];
 
 /**
  * What a call with no output limit may write when nothing names the model's
@@ -83,7 +83,7 @@ export function personMemorySpend(input: {
     const admission = spendCeiling.admit({
       reservationId,
       threadId,
-      threadType: `${mode}-thread`,
+      threadType: THREAD_STREAM_BY_ROUTE[mode],
       ...(projectId === undefined ? {} : { projectId }),
       turnUpperBoundTokens: reservedTokens,
       estimatedCostUsdMicros: "unknown",
@@ -122,7 +122,7 @@ function newestInOrder(
 }
 
 /**
- * A Work thread's newest messages from the person: each turn's prompt and each
+ * A folder thread's newest messages from the person: each turn's prompt and each
  * message steered into a running turn, in the order they were said. A turn the
  * host accepted to deliver a subagent's result is left out. A steered message
  * counts on its own mark, as a prompt does.
@@ -173,10 +173,10 @@ export function workPersonMessages(
 }
 
 /**
- * When the person last wrote to a Chat thread: its newest turn or the newest
+ * When the person last wrote to a text thread: its newest turn or the newest
  * message they steered into a running turn, whichever is later.
  */
-export function chatLastMessageAt(
+export function folderlessLastMessageAt(
   newestTurnAt: string | undefined,
   steered: ReadonlyArray<{ readonly steeredAt: string }>,
 ): string | undefined {
@@ -185,7 +185,7 @@ export function chatLastMessageAt(
     .at(-1);
 }
 
-/** When the person last wrote to a Work thread: its newest prompt or steered message. */
+/** When the person last wrote to a folder thread: its newest prompt or steered message. */
 export function workLastMessageAt(
   turns: ReadonlyArray<{
     readonly acceptedAt: string;
@@ -200,7 +200,7 @@ export function workLastMessageAt(
     .at(-1);
 }
 
-/** When the person last wrote to a Code thread: its newest prompt or steered message. */
+/** When the person last wrote to a checkout thread: its newest prompt or steered message. */
 export function codeLastMessageAt(
   turns: ReadonlyArray<{ readonly began: string }>,
   steered: ReadonlyArray<{ readonly at: string }>,
@@ -211,7 +211,7 @@ export function codeLastMessageAt(
 }
 
 /**
- * A Code thread's newest messages from the person: each turn's prompt (read
+ * A checkout thread's newest messages from the person: each turn's prompt (read
  * through `readPrompt`, which may find it gone) and each message steered into a
  * running turn, in the order they were said.
  */
@@ -262,22 +262,22 @@ export function codePersonMessages<Prompt>(input: {
 }
 
 /**
- * A Chat thread's newest messages from the person. A turn the host started to
+ * A text thread's newest messages from the person. A turn the host started to
  * deliver a subagent's result carries that result where the person's message
- * would be, so it is left out, as it is for a Work or Code thread.
+ * would be, so it is left out, as it is for a folder or checkout thread.
  */
-export function chatPersonMessages(
+export function folderlessPersonMessages(
   view: {
     readonly turns: ReadonlyArray<
       Pick<
-        ChatTurn,
+        FolderlessTurn,
         "id" | "supersedes" | "rewound" | "delivery" | "userMessageRef" | "steeredMessages"
       > & {
         readonly createdAt?: string;
       }
     >;
     readonly contents: ReadonlyArray<
-      Pick<ChatThreadView["contents"][number], "contentId" | "body">
+      Pick<FolderlessThreadView["contents"][number], "contentId" | "body">
     >;
   },
   limit: number,
@@ -287,7 +287,7 @@ export function chatPersonMessages(
   typed: (turnId: string) => boolean = () => false,
 ): ReadonlyArray<PersonMessage> {
   const bodies = new Map(view.contents.map((content) => [String(content.contentId), content.body]));
-  return activeChatTurns(view.turns)
+  return activeFolderlessTurns(view.turns)
     .filter((turn) => turn.delivery === undefined)
     .flatMap((turn) => {
       const text = bodies.get(String(turn.userMessageRef.contentId));
@@ -317,7 +317,7 @@ export function chatPersonMessages(
 }
 
 /**
- * When a Work thread's turns last changed. The projection lists turns in the
+ * When a folder thread's turns last changed. The projection lists turns in the
  * order they were accepted, which is not the order they last changed: a turn
  * accepted earlier can settle after a later one is accepted.
  */
@@ -331,7 +331,7 @@ export function newestTurnUpdate(
 }
 
 /**
- * What a Code thread's terminal writes while no turn runs (a dev server left
+ * What a checkout thread's terminal writes while no turn runs (a dev server left
  * going journals its output into the thread), which is not the person or a turn
  * being active, so it never makes a thread quiet.
  */
@@ -363,7 +363,7 @@ export function latestEventAt(
       ? connection
           .prepare(
             `SELECT occurred_at AS at FROM event_journal
-             WHERE aggregate_type = ?
+             WHERE stream = ?
                AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = ?
                ${
                  key.exceptKinds === undefined || key.exceptKinds.length === 0
@@ -377,14 +377,14 @@ export function latestEventAt(
         ? connection
             .prepare(
               `SELECT occurred_at AS at FROM event_journal
-               WHERE aggregate_type = ? AND aggregate_id = ?
+               WHERE stream = ? AND aggregate_id = ?
                ORDER BY global_sequence DESC LIMIT 1`,
             )
             .get(key.aggregateType, key.aggregateId)
         : connection
             .prepare(
               `SELECT occurred_at AS at FROM event_journal
-               WHERE aggregate_type = ? AND aggregate_id = ? AND event_name = ?
+               WHERE stream = ? AND aggregate_id = ? AND event_name = ?
                ORDER BY global_sequence DESC LIMIT 1`,
             )
             .get(key.aggregateType, key.aggregateId, key.eventName);
@@ -402,27 +402,27 @@ export function createPersonMemorySweep(input: {
     PersistenceService,
     | "connection"
     | "journal"
-    | "readChatThreads"
-    | "readChatThreadView"
-    | "readCodeThreads"
-    | "readChatThread"
-    | "readCodeThread"
+    | "readThreadsWithoutFolder"
+    | "readFolderlessThreadView"
+    | "readThreadsWithCheckout"
+    | "readThreadWithoutFolder"
+    | "readThreadWithCheckout"
     | "readProviderInstance"
     | "readProviderCatalog"
     | "readProject"
   >;
   readonly store: PersonMemoryStore;
-  readonly workThreads: {
-    readonly list: () => ReadonlyArray<WorkThreadFacts>;
+  readonly folderThreads: {
+    readonly list: () => ReadonlyArray<FolderThreadFacts>;
     /** One thread as it is now, without listing the others. */
-    readonly get: (threadId: string) => WorkThreadFacts | undefined;
+    readonly get: (threadId: string) => FolderThreadFacts | undefined;
   };
-  /** The newest messages the person wrote in a Work or Code thread that count as theirs. */
+  /** The newest messages the person wrote in a folder or checkout thread that count as theirs. */
   readonly workPersonMessages: (threadId: string, limit: number) => ReadonlyArray<PersonMessage>;
   readonly codePersonMessages: (threadId: string, limit: number) => ReadonlyArray<PersonMessage>;
-  /** When the person last wrote to a Work or Code thread, whether it counts or not. */
+  /** When the person last wrote to a folder or checkout thread, whether it counts or not. */
   readonly workLastMessageAt: (threadId: string) => string | undefined;
-  /** When a Work thread's newest turn last changed, which is when it ended. */
+  /** When a folder thread's newest turn last changed, which is when it ended. */
   readonly workLastActivityAt: (threadId: string) => string | undefined;
   readonly codeLastMessageAt: (threadId: string) => string | undefined;
   /** A turn is running or waiting in the thread. */
@@ -438,22 +438,22 @@ export function createPersonMemorySweep(input: {
   const { persistence } = input;
   // Each pass lists a mode's threads once; reading one thread uses that list
   // instead of scanning it again for every thread.
-  const listedChat = new Map<string, ChatThread>();
-  const listedCode = new Map<string, CodeThread>();
-  const chat: PersonMemoryThreadSource = {
-    mode: "chat",
+  const listedFolderlessThread = new Map<string, ThreadWithoutFolder>();
+  const listedCode = new Map<string, ThreadWithCheckout>();
+  const textSource: PersonMemoryThreadSource = {
+    mode: THREAD_ROUTE.text,
     // A Chat being deleted is on its way out; learning from it now would
     // spend a call on a thread whose memory the delete then erases.
     threads: () => {
       const threads = persistence
-        .readChatThreads()
+        .readThreadsWithoutFolder()
         .filter((thread) => thread.toolsOff !== true && thread.lifecycle !== "deleting");
-      listedChat.clear();
-      for (const thread of threads) listedChat.set(String(thread.id), thread);
+      listedFolderlessThread.clear();
+      for (const thread of threads) listedFolderlessThread.set(String(thread.id), thread);
       return threads;
     },
     current: (threadId) => {
-      const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
+      const thread = readToolEnabledThreadWithoutFolder(persistence, decodeThreadId(threadId));
       return thread === undefined || thread.lifecycle === "deleting"
         ? undefined
         : {
@@ -463,51 +463,52 @@ export function createPersonMemorySweep(input: {
           };
     },
     peek: (threadId) => ({
-      lastMessageAt: chatLastMessageAt(
+      lastMessageAt: folderlessLastMessageAt(
         latestEventAt(persistence.connection, {
-          aggregateType: "chat-thread",
+          aggregateType: "thread.text",
           aggregateId: threadId,
-          eventName: "chat.turn-created@1",
+          eventName: "thread.text.turn-created@1",
         }),
         readNewestThreadMessagesSteered(persistence.journal, threadId, 1),
       ),
       lastActivityAt: latestEventAt(persistence.connection, {
-        aggregateType: "chat-thread",
+        aggregateType: "thread.text",
         aggregateId: threadId,
       }),
       running: input.turnRunning(threadId),
     }),
     read: (threadId) => {
-      const id = decodeChatThreadId(threadId);
-      const thread = listedChat.get(threadId) ?? readToolEnabledChatThread(persistence, id);
+      const id = decodeThreadId(threadId);
+      const thread =
+        listedFolderlessThread.get(threadId) ?? readToolEnabledThreadWithoutFolder(persistence, id);
       if (thread === undefined) return undefined;
-      const view = persistence.readChatThreadView(id);
+      const view = persistence.readFolderlessThreadView(id);
       if (view === undefined) return undefined;
       return {
         title: thread.title,
         projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
         providerInstanceId: thread.providerInstanceId,
         modelId: thread.modelId,
-        personMessages: chatPersonMessages(
+        personMessages: folderlessPersonMessages(
           view,
           PERSON_MESSAGE_LIMIT,
-          (turn) => input.store.countsAsPersonWords({ mode: "chat", threadId, ...turn }),
-          (turnId) => input.store.isTurnTyped({ mode: "chat", threadId, turnId }),
+          (turn) => input.store.countsAsPersonWords({ mode: THREAD_ROUTE.text, threadId, ...turn }),
+          (turnId) => input.store.isTurnTyped({ mode: THREAD_ROUTE.text, threadId, turnId }),
         ),
       };
     },
   };
-  const listedWork = new Map<string, WorkThreadFacts>();
-  const work: PersonMemoryThreadSource = {
-    mode: "work",
+  const listedWork = new Map<string, FolderThreadFacts>();
+  const folderSource: PersonMemoryThreadSource = {
+    mode: THREAD_ROUTE.folder,
     threads: () => {
-      const threads = input.workThreads.list();
+      const threads = input.folderThreads.list();
       listedWork.clear();
       for (const thread of threads) listedWork.set(thread.id, thread);
       return threads;
     },
     current: (threadId) => {
-      const thread = input.workThreads.get(threadId);
+      const thread = input.folderThreads.get(threadId);
       return thread === undefined
         ? undefined
         : {
@@ -524,7 +525,7 @@ export function createPersonMemorySweep(input: {
     read: (threadId) => {
       const thread =
         listedWork.get(threadId) ??
-        input.workThreads.list().find((candidate) => candidate.id === threadId);
+        input.folderThreads.list().find((candidate) => candidate.id === threadId);
       if (thread === undefined) return undefined;
       return {
         title: thread.title,
@@ -535,16 +536,16 @@ export function createPersonMemorySweep(input: {
       };
     },
   };
-  const code: PersonMemoryThreadSource = {
-    mode: "code",
+  const checkoutSource: PersonMemoryThreadSource = {
+    mode: THREAD_ROUTE.checkout,
     threads: () => {
-      const threads = persistence.readCodeThreads();
+      const threads = persistence.readThreadsWithCheckout();
       listedCode.clear();
       for (const thread of threads) listedCode.set(String(thread.id), thread);
       return threads;
     },
     current: (threadId) => {
-      const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+      const thread = persistence.readThreadWithCheckout(decodeThreadId(threadId));
       return thread === undefined
         ? undefined
         : {
@@ -556,17 +557,17 @@ export function createPersonMemorySweep(input: {
     peek: (threadId) => ({
       lastMessageAt: input.codeLastMessageAt(threadId),
       lastActivityAt: latestEventAt(persistence.connection, {
-        aggregateType: "code-operation",
+        aggregateType: THREAD_PROTOCOL.checkoutOperation,
         threadId,
         exceptKinds: CODE_BACKGROUND_EVENT_KINDS,
       }),
       running: input.turnRunning(threadId),
     }),
     read: (threadId) => {
-      const decoded = String(decodeCodeThreadId(threadId));
+      const decoded = String(decodeThreadId(threadId));
       const thread =
         listedCode.get(decoded) ??
-        persistence.readCodeThreads().find((candidate) => String(candidate.id) === decoded);
+        persistence.readThreadsWithCheckout().find((candidate) => String(candidate.id) === decoded);
       if (thread === undefined) return undefined;
       return {
         title: thread.title,
@@ -579,15 +580,15 @@ export function createPersonMemorySweep(input: {
   };
   return new PersonMemorySweep({
     store: input.store,
-    sources: [chat, work, code],
+    sources: [textSource, folderSource, checkoutSource],
     namesProtectedPath: (text) => namesProtectedPath(text, input.protectedSecretPath),
     model: {
       projectAllows: ({ projectId, model }) => {
         if (projectId === undefined) return true;
         const project = persistence.readProject(decodeProjectId(projectId));
-        // A Chat Project keeps no provider rule; any other Project's rule judges
+        // A memory Project keeps no provider rule; any other Project's rule judges
         // the provider and model that would read its threads.
-        if (project === undefined || project.type === "chat") return true;
+        if (project === undefined || project.type === THREAD_ROUTE.text) return true;
         const instance = persistence.readProviderInstance(model.providerInstanceId);
         if (instance === undefined) return false;
         const facts = persistence

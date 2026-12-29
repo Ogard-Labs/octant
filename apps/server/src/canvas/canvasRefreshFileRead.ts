@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import type { WorkFilesystemPort } from "../work/workFilesystemPort";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import type { WorkFilesystemPort } from "../folder/workFilesystemPort";
 import type {
   CanvasRefreshFileContent,
   CanvasRefreshFileIdentity,

@@ -1,8 +1,8 @@
 import { decodeRemoveArchivedWorktreeRequest } from "@octant/contracts/archived-worktrees";
 import { decodeRestoreCleanedUpWorktreeRequest } from "@octant/contracts/cleaned-up-worktrees";
 import { principalActsAsHostPerson } from "./clientPrincipal";
-import { refused, type ArchivedWorktrees } from "./code/archivedWorktrees";
-import { cleanedUpRefusal, type CleanedUpWorktrees } from "./code/cleanedUpWorktrees";
+import { refused, type ArchivedWorktrees } from "./checkout/archivedWorktrees";
+import { cleanedUpRefusal, type CleanedUpWorktrees } from "./checkout/cleanedUpWorktrees";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";

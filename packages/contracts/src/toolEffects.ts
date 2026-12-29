@@ -25,7 +25,7 @@ export type ToolEffectOrigin = typeof ToolEffectOrigin.Type;
  * A tool call about to take effect, journaled before it does. It names the
  * call and its tool and never carries arguments, paths, commands or results.
  * `turnId` is the turn as its mode names it: a Code operation, a Chat
- * attempt, a Work turn request, or the id an agent run's calls are kept under.
+ * attempt, a folder turn request, or the id an agent run's calls are kept under.
  */
 export const ToolEffectIntended = Schema.Struct({
   threadId: GuidString,

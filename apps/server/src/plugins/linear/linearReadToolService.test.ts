@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { linkedIssueUpdatePort } from "../../trackerIssues/agentIssueUpdates";
-import type { CodeThread, LinkedIssueRef, ProjectLinearTarget, WindowId } from "@octant/contracts";
+import type {
+  ThreadWithCheckout,
+  LinkedIssueRef,
+  ProjectLinearTarget,
+  WindowId,
+} from "@octant/contracts";
 import type { IntegrationAuthenticationSnapshot } from "@octant/contracts/integration";
 import {
   LINEAR_ISSUE_GET_BY_IDENTIFIER_OPERATION,
@@ -31,21 +36,21 @@ const READY_SNAPSHOT: IntegrationAuthenticationSnapshot = {
   ],
 };
 
-function makeThread(overrides: Partial<CodeThread> = {}): CodeThread {
+function makeThread(overrides: Partial<ThreadWithCheckout> = {}): ThreadWithCheckout {
   return {
     id: "22222222-2222-4222-8222-222222222222",
     projectId: "33333333-3333-4333-8333-333333333333",
     bindingRevisionId: "44444444-4444-4444-8444-444444444444",
     lifecycle: "active",
     ...overrides,
-  } as CodeThread;
+  } as ThreadWithCheckout;
 }
 
 function makeHarness(
   options: {
     readonly target?: ProjectLinearTarget | undefined;
-    readonly thread?: CodeThread;
-    readonly currentThread?: CodeThread | undefined;
+    readonly thread?: ThreadWithCheckout;
+    readonly currentThread?: ThreadWithCheckout | undefined;
     readonly snapshot?: IntegrationAuthenticationSnapshot;
     readonly executeOperation?: LinearReadToolReader["executeOperation"];
   } = {},
@@ -423,9 +428,9 @@ describe("LinearReadToolService issue updates", () => {
   const linked = { forge: "linear" as const, identifier: "OCT-42", issueId: "issue-1" };
 
   function updateHarness(input: {
-    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly executionPolicy: ThreadWithCheckout["executionPolicy"];
     readonly projectAllowsUpdates?: boolean;
-    readonly lifecycle?: CodeThread["lifecycle"];
+    readonly lifecycle?: ThreadWithCheckout["lifecycle"];
   }) {
     const thread = makeThread({ executionPolicy: input.executionPolicy });
     const current =

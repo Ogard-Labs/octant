@@ -41,10 +41,12 @@ import type { Projection } from "../persistence/projection";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import {
   REPLICA_ARTIFACT_EVENT_NAMES,
+  decodeReplicaArtifactChangeErased,
   decodeReplicaArtifactPublished,
   decodeReplicaArtifactPublishFailed,
   decodeReplicaArtifactQueued,
   decodeReplicaArtifactReconciled,
+  decodeReplicaArtifactWithdrawn,
   decodeReplicaBackfillStarted,
   decodeReplicaBackfillRestoring,
   type ReplicaBackfillRestoring,
@@ -57,6 +59,7 @@ import {
   decodeReplicaRestoreStarted,
   type ReplicaArtifactPublishFailure,
   type ReplicaArtifactQueued,
+  type ReplicaArtifactWithdrawn,
   type ReplicaBackfillStarted,
   type ReplicaChoiceAnswerQueued,
   type ReplicaCommentQueued,
@@ -166,6 +169,50 @@ export interface ReplicaArtifactState {
   ) => ReadonlyArray<ReplicaChoiceAnswerRecord>;
   /** The restore of this identity, once one started. */
   readonly restore: (instanceId: ReplicaInstanceId) => ReplicaRestoreState | undefined;
+  /** What stood here when the person last deleted this Canvas from the library, and which notes say so. */
+  readonly withdrawn: (canvasId: CanvasId) => ReplicaArtifactWithdrawn | undefined;
+  /** Whether sync is done with this very file, whose Canvas a person erased here. */
+  readonly isErased: (instanceId: ReplicaInstanceId, sequence: number, digest: string) => boolean;
+}
+
+/** Every version that one was made from, through any chain of them, nearest first. */
+export function replicaVersionsBefore(
+  { artifact, outbox }: Pick<ReplicaArtifactState, "artifact" | "outbox">,
+  canvasId: CanvasId,
+  versionId: string,
+): ReadonlyArray<string> {
+  const madeFrom = new Map<string, ReadonlyArray<string>>();
+  for (const { artifact: of, bundle, parents } of outbox) {
+    if (String(of.canvasId) !== String(canvasId)) continue;
+    madeFrom.set(
+      String(bundle.octant.versionId),
+      parents.map((parent) => String(parent.versionId)),
+    );
+  }
+  for (const each of artifact(canvasId)?.versions ?? []) {
+    madeFrom.set(String(each.versionId), each.parentVersionIds.map(String));
+  }
+  const found = new Set([versionId]);
+  // Those that are added on the way are gone through as well.
+  for (const each of found) for (const before of madeFrom.get(each) ?? []) found.add(before);
+  found.delete(versionId);
+  return [...found];
+}
+
+/**
+ * Every version before one of a Canvas here, nearest first: those that the
+ * Canvas has itself, oldest first in `earlier`, and what sync knows from
+ * before the first of them, since it may have been opened with that one.
+ */
+export function replicaVersionsBeforeHere(
+  state: Pick<ReplicaArtifactState, "artifact" | "outbox">,
+  canvasId: CanvasId,
+  earlier: ReadonlyArray<{ readonly versionId: string }>,
+): ReadonlyArray<string> {
+  const here = earlier.map(({ versionId }) => String(versionId));
+  const [first] = here;
+  const before = first === undefined ? [] : replicaVersionsBefore(state, canvasId, first);
+  return [...here.toReversed(), ...before];
 }
 
 interface MutableArtifact {
@@ -233,6 +280,10 @@ export class ReplicaArtifactProjection implements Projection {
       readonly restoring?: ReplicaBackfillRestoring;
     }
   >();
+  /** By Canvas: the last time that it was deleted from the library. */
+  readonly #withdrawn = new Map<string, ReplicaArtifactWithdrawn>();
+  /** Files of a library by slot and digest. They say nothing of the Canvas, so erasing it keeps them. */
+  readonly #erased = new Set<string>();
   #state: ReplicaArtifactState | undefined;
 
   reset(_connection: SqliteConnection): void {
@@ -246,6 +297,8 @@ export class ReplicaArtifactProjection implements Projection {
     this.#localInstanceId = undefined;
     this.#restores.clear();
     this.#backfills.clear();
+    this.#withdrawn.clear();
+    this.#erased.clear();
     this.#state = undefined;
   }
 
@@ -266,6 +319,24 @@ export class ReplicaArtifactProjection implements Projection {
         this.#queued.clear();
         this.#backfills.clear();
         break;
+      case names.withdrawn: {
+        const withdrawn = decodeReplicaArtifactWithdrawn(event.payload);
+        const { canvasId } = withdrawn;
+        this.#withdrawn.set(String(canvasId), withdrawn);
+        for (const [queueId, { artifact }] of this.#queued) {
+          if (String(artifact.canvasId) === String(canvasId)) this.#queued.delete(queueId);
+        }
+        for (const [backfillId, batch] of this.#backfills) {
+          if (String(batch.canvasId) !== String(canvasId)) continue;
+          this.#backfills.set(backfillId, { ...batch, state: "stopped" });
+        }
+        break;
+      }
+      case names.changeErased: {
+        const { digest, instanceId, sequence } = decodeReplicaArtifactChangeErased(event.payload);
+        this.#erased.add(`${slotKey(instanceId, sequence)}#${digest}`);
+        break;
+      }
       case names.backfillStarted: {
         const started = decodeReplicaBackfillStarted(event.payload);
         if (!this.#backfills.has(started.backfillId))
@@ -464,6 +535,7 @@ export class ReplicaArtifactProjection implements Projection {
       this.#artifacts.delete(id);
       this.#comments.delete(id);
       this.#choiceAnswers.delete(id);
+      this.#withdrawn.delete(id);
     }
     for (const key of this.#choiceAnswerHistory.keys()) {
       const canvasId = key.slice(0, key.indexOf("\0"));
@@ -558,13 +630,18 @@ export class ReplicaArtifactProjection implements Projection {
     local: boolean,
   ): void {
     const key = slotKey(writtenBy.instanceId, writtenBy.sequence);
-    if (this.#applied.has(key)) return;
-    this.#applied.set(key, {
-      instanceId: writtenBy.instanceId,
-      sequence: writtenBy.sequence,
-      kind: entry.kind,
-      contentHash: entry.contentHash,
-    });
+    const applied = this.#applied.get(key);
+    const isDeletion = entry.kind === "artifact-tombstone";
+    // Only deletions share a place, those that one note of a library on Octant Connect makes.
+    if (applied !== undefined && !(isDeletion && applied.kind === entry.kind)) return;
+    if (applied === undefined) {
+      this.#applied.set(key, {
+        instanceId: writtenBy.instanceId,
+        sequence: writtenBy.sequence,
+        kind: entry.kind,
+        contentHash: entry.contentHash,
+      });
+    }
     const canvasKey = String(entry.artifact.canvasId);
     const artifact: MutableArtifact = this.#artifacts.get(canvasKey) ?? {
       canvasId: entry.artifact.canvasId,
@@ -582,8 +659,8 @@ export class ReplicaArtifactProjection implements Projection {
       displayName: writtenBy.displayName,
       sequence: writtenBy.sequence,
     };
-    if (entry.kind === "artifact-tombstone") {
-      artifact.tombstones.set(key, {
+    if (isDeletion) {
+      artifact.tombstones.set(`${key}#${parentVersionIds.join()}`, {
         contentHash: entry.contentHash,
         originInstanceId: writtenBy.instanceId,
         originSequence: writtenBy.sequence,
@@ -644,6 +721,8 @@ export class ReplicaArtifactProjection implements Projection {
         restore,
       ]),
     );
+    const withdrawn = new Map(this.#withdrawn);
+    const erased = new Set(this.#erased);
     return {
       backfills: [...this.#backfills.values()],
       queue,
@@ -674,6 +753,9 @@ export class ReplicaArtifactProjection implements Projection {
         return queued.length === 0 ? held : [...held, ...queued];
       },
       restore: (instanceId) => restores.get(String(instanceId)),
+      withdrawn: (canvasId) => withdrawn.get(String(canvasId)),
+      isErased: (instanceId, sequence, digest) =>
+        erased.has(`${slotKey(instanceId, sequence)}#${digest}`),
       artifacts,
       artifact: (canvasId) => byId.get(String(canvasId)),
       applied: [...this.#applied.values()],

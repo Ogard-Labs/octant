@@ -1,7 +1,10 @@
+import { PassThrough } from "node:stream";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
+import { AgentPluginMcpSessionManager } from "./agentPluginMcpSessionManager";
 import { resolveDraftExtensionReference } from "@octant/plugin-host";
-import { buildCatalogs } from "./extensionChatResolver";
-import { decodeWindowId, decodeWorkThread } from "@octant/contracts";
+import { buildCatalogs } from "./folderlessExtensionResolver";
+import { decodeWindowId, decodeThreadWithFolderGrant } from "@octant/contracts";
 import {
   decodeExtensionSnapshot,
   type ExtensionEffectiveSnapshot,
@@ -23,12 +26,12 @@ import { createPersistedExtensionActivationPolicy } from "./persistedExtensionAc
 import {
   createStoredExtensionMaterialLoader,
   type ExtensionToolExecutionPort,
-} from "./extensionChatResolver";
+} from "./folderlessExtensionResolver";
 
 const digest = `sha256:${"a".repeat(64)}`;
 const windowId = decodeWindowId("94000000-0000-4000-8000-000000000020");
 const now = "2026-09-15T00:00:00.000Z";
-const thread = decodeWorkThread({
+const thread = decodeThreadWithFolderGrant({
   id: "94000000-0000-4000-8000-000000000004",
   projectId: "94000000-0000-4000-8000-000000000005",
   providerInstanceId: "94000000-0000-4000-8000-000000000003",
@@ -483,7 +486,7 @@ describe("selected MCP servers in Work and Code", () => {
       catalogEpoch,
       origin: { kind: "draft", reference: "files" },
     });
-    return { resolve, selection, commandSelection, execute, reconcile, effective };
+    return { resolve, selection, commandSelection, execute, reconcile, effective, snapshot };
   }
 
   it.each(["work", "code"] as const)(
@@ -518,7 +521,7 @@ describe("selected MCP servers in Work and Code", () => {
     },
   );
 
-  it("tells the tool call when a Code turn runs under Plan or at Full access, so it asks always or never", async () => {
+  it("tells the tool call when a checkout turn runs under Plan or at Full access, so it asks always or never", async () => {
     const test = mcpFixture("code");
     for (const [executionPolicy, planTurn, fullAccessTurn] of [
       ["plan", true, false],
@@ -527,7 +530,7 @@ describe("selected MCP servers in Work and Code", () => {
     ] as const) {
       const result = await test.resolve({
         mode: "code",
-        // The thread a Code turn resolves with carries that turn's posture.
+        // The thread a checkout turn resolves with carries that turn's posture.
         thread: { ...thread, executionPolicy } as never,
         selections: [test.selection],
         windowId,
@@ -544,7 +547,7 @@ describe("selected MCP servers in Work and Code", () => {
     }
   });
 
-  it("tells the tool call when a Work thread runs at Full access", async () => {
+  it("tells the tool call when a folder thread runs at Full access", async () => {
     const test = mcpFixture("work");
     const result = await test.resolve({
       mode: "work",
@@ -615,9 +618,9 @@ describe("selected MCP servers in Work and Code", () => {
       const activation = new ExtensionActivationService({
         policy: createPersistedExtensionActivationPolicy({
           readProject: () => ({ lifecycle: "active", type: mode, version: 1 }) as never,
-          readChatThread: () => undefined,
-          readWorkThread: readThread,
-          readCodeThread: readThread,
+          readThreadWithoutFolder: () => undefined,
+          readThreadWithFolderGrant: readThread,
+          readThreadWithCheckout: readThread,
         }),
         compatibility: () => true,
         catalogStatus: () => "available",
@@ -800,7 +803,10 @@ describe("selected MCP servers in Work and Code", () => {
   });
 
   // A thread started after the person marked Notes for every new thread.
-  const offeredThread = decodeWorkThread({ ...thread, offeredExtensionIds: [extensionId] });
+  const offeredThread = decodeThreadWithFolderGrant({
+    ...thread,
+    offeredExtensionIds: [extensionId],
+  });
 
   it.each(["work", "code"] as const)(
     "offers a marked connector in a new %s thread beside the Project's pins, once",
@@ -875,7 +881,7 @@ describe("selected MCP servers in Work and Code", () => {
 
   it("a server Project thread is never offered a command connector, and its turn is not refused because of a mark", async () => {
     const test = mcpFixture("work");
-    const both = decodeWorkThread({
+    const both = decodeThreadWithFolderGrant({
       ...thread,
       offeredExtensionIds: [extensionId, commandExtensionId],
     });
@@ -893,7 +899,10 @@ describe("selected MCP servers in Work and Code", () => {
     await expect(
       test.resolve({
         mode: "work",
-        thread: decodeWorkThread({ ...thread, offeredExtensionIds: [commandExtensionId] }),
+        thread: decodeThreadWithFolderGrant({
+          ...thread,
+          offeredExtensionIds: [commandExtensionId],
+        }),
         selections: [],
         onServer: true,
         windowId,
@@ -903,7 +912,7 @@ describe("selected MCP servers in Work and Code", () => {
 
   it("a server thread's turn starts no program for a command connector, even when one is pinned, offered or enabled", async () => {
     const test = mcpFixture("work");
-    const both = decodeWorkThread({
+    const both = decodeThreadWithFolderGrant({
       ...thread,
       offeredExtensionIds: [extensionId, commandExtensionId],
     });
@@ -923,7 +932,7 @@ describe("selected MCP servers in Work and Code", () => {
     test.reconcile.mockClear();
     await test.resolve({
       mode: "work",
-      thread: decodeWorkThread({ ...thread, offeredExtensionIds: [commandExtensionId] }),
+      thread: decodeThreadWithFolderGrant({ ...thread, offeredExtensionIds: [commandExtensionId] }),
       selections: [],
       pinnedExtensionIds: [commandExtensionId],
       onServer: true,
@@ -995,5 +1004,165 @@ describe("selected MCP servers in Work and Code", () => {
       kind: "unavailable",
       message: expect.stringMatching(/cannot carry/),
     });
+  });
+
+  it("defers starting a pinned local stdio server on subsequent threads while preserving Plan approvals, unselected skips, and server Project refusals", async () => {
+    let starts = 0;
+    const approvals: Array<{ readonly planTurn?: boolean; readonly mcpToolName: string }> = [];
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () =>
+          JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: {
+              "Files server": { type: "stdio", command: "./files-server" },
+            },
+          }),
+      },
+      authorizeToolCall: async (call) => {
+        approvals.push({
+          ...(call.thread.planTurn === undefined ? {} : { planTurn: call.thread.planTurn }),
+          mcpToolName: call.mcpToolName,
+        });
+        return false;
+      },
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+      }),
+      stdioSupervisor: {
+        startInteractive: async () => {
+          starts += 1;
+          const stdin = new PassThrough();
+          const stdout = new PassThrough();
+          stdin.setEncoding("utf8");
+          stdin.on("data", (chunk) => {
+            for (const line of String(chunk).split("\n")) {
+              if (!line.trim()) continue;
+              const msg = JSON.parse(line) as { readonly id?: number; readonly method?: string };
+              if (msg.id === undefined) continue;
+              stdout.write(
+                `${JSON.stringify({
+                  jsonrpc: "2.0",
+                  id: msg.id,
+                  result:
+                    msg.method === "tools/list"
+                      ? {
+                          tools: [
+                            {
+                              name: "read_index",
+                              description: "Read index",
+                              inputSchema: { type: "object", properties: {} },
+                            },
+                          ],
+                        }
+                      : { protocolVersion: "2025-03-26", capabilities: { tools: {} } },
+                })}\n`,
+              );
+            }
+          });
+          return {
+            receipt: { state: "ready" },
+            process: {
+              pid: 51_000 + starts,
+              ready: Promise.resolve(),
+              wait: new Promise(() => undefined),
+              stop: async () => {
+                stdin.end();
+                stdout.end();
+              },
+              cancel: async () => undefined,
+              stdin,
+              stdout,
+              once: () => undefined,
+            },
+          } as never;
+        },
+      },
+    });
+    const base = mcpFixture("work");
+    const resolve = createSelectedExtensionResolver({
+      snapshot: async () => base.snapshot,
+      resolveEffectiveState: (_snapshot, query) => ({
+        ...base.effective,
+        scope: query.scope,
+      }),
+      providerFamily: () => Schema.decodeUnknownSync(ExtensionProviderFamily)("openai-compatible"),
+      reconcileEffectiveState: async (effective, placed) => {
+        await manager.reconcile(effective, placed);
+        return manager.projectEffectiveState(effective);
+      },
+      materialLoader: createStoredExtensionMaterialLoader(
+        {
+          readVerifiedComponentText: async () => {
+            throw new Error("unused");
+          },
+        },
+        {
+          mcpToolsForComponent: ({ packageId: pkgId, componentId, scope }) =>
+            manager.toolDefinitionsFor(pkgId, componentId, scope),
+        },
+      ),
+      toolExecution: manager.createToolExecutionPort(),
+      carriesAppManagedTools: () => true,
+      mcpServerTransport: async () => "stdio",
+    });
+
+    // Unselected server starts zero processes.
+    await resolve({ mode: "work", thread, selections: [], windowId });
+    expect(starts).toBe(0);
+
+    // Server Project refuses local stdio server without starting anything.
+    const onServerResult = await resolve({
+      mode: "work",
+      thread,
+      selections: [],
+      pinnedExtensionIds: [commandExtensionId],
+      onServer: true,
+      windowId,
+    });
+    expect(onServerResult).toEqual({ kind: "resolved", context: [] });
+    expect(starts).toBe(0);
+
+    // Thread 1 discovers the pinned stdio server (1 start).
+    const first = await resolve({
+      mode: "work",
+      thread,
+      selections: [],
+      pinnedExtensionIds: [commandExtensionId],
+      windowId,
+    });
+    expect(first.kind).toBe("resolved");
+    expect(starts).toBe(1);
+
+    // Thread 2 in Plan mode gets the cached tool with zero additional starts, and first call still asks Plan approval.
+    const planThread = decodeThreadWithFolderGrant({
+      ...thread,
+      id: "94000000-0000-4000-8000-000000000099",
+      access: "plan",
+    });
+    const second = await resolve({
+      mode: "work",
+      thread: planThread,
+      selections: [],
+      pinnedExtensionIds: [commandExtensionId],
+      windowId,
+    });
+    if (second.kind !== "resolved" || second.tools === undefined) {
+      throw new Error("Expected resolved tools for second thread.");
+    }
+    expect(starts).toBe(1);
+    const tool = second.tools.definitions[0];
+    if (tool === undefined) throw new Error("Expected tool definition.");
+    const outcome = await second.tools.execute({ name: tool.name, inputJson: "{}" });
+    expect(outcome).toEqual({
+      result: { error: "extension-tool-approval-required" },
+      isError: true,
+    });
+    expect(approvals).toEqual([{ planTurn: true, mcpToolName: "read_index" }]);
+    expect(starts).toBe(2);
+    await manager.drainAll();
   });
 });

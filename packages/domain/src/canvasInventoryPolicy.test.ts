@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeCanvasId, decodeProjectId } from "@octant/contracts";
 import {
   authorizeCanvasInventoryAccess,
-  chatThreadHoldsCanvas,
+  folderlessThreadHoldsCanvas,
   classifyCanvasTabAuthority,
   classifyCanvasTabRestore,
   classifyThreadOwnedCanvasTab,
@@ -102,12 +102,12 @@ describe("classifyThreadOwnedCanvasTab", () => {
       expect(
         classifyThreadOwnedCanvasTab({ mode: "chat", canvas: owned, thread: { lifecycle } }),
       ).toBe("unavailable-thread");
-      expect(chatThreadHoldsCanvas({ lifecycle })).toBe(false);
+      expect(folderlessThreadHoldsCanvas({ lifecycle })).toBe(false);
     }
     expect(classifyThreadOwnedCanvasTab({ mode: "chat", canvas: owned, thread: undefined })).toBe(
       "unavailable-thread",
     );
-    expect(chatThreadHoldsCanvas(undefined)).toBe(false);
+    expect(folderlessThreadHoldsCanvas(undefined)).toBe(false);
   });
 
   it("never stands in for a Project's Canvas, a missing Canvas, or another mode", () => {

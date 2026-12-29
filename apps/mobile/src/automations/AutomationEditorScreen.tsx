@@ -1,3 +1,4 @@
+import { THREAD_ROUTES, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   readMobileAutomation,
   readMobileAutomationCatalog,
@@ -10,10 +11,7 @@ import {
   type AutomationMode,
   type AutomationThreadDefinition,
 } from "@octant/contracts";
-import {
-  automationAuthoritySummary,
-  automationModeLabel,
-} from "@octant/domain/automation-center-model";
+import { automationAuthoritySummary } from "@octant/domain/automation-center-model";
 import { automationThreadOptions } from "@octant/domain/automation-editor-catalog";
 import { routineScheduleLabel } from "@octant/domain/routine-presentation";
 import {
@@ -61,9 +59,8 @@ import { useAutomationChange } from "./useAutomationChange";
 import { automationReadProblem, type AutomationReadProblem } from "./automationReads";
 import { spokenLabels, tParts, tShared } from "../language/translate";
 
-const MODES: ReadonlyArray<{ readonly id: AutomationMode; readonly label: string }> = (
-  ["chat", "work", "code"] as const
-).map((id) => ({ id, label: automationModeLabel(id) }));
+const MODES: ReadonlyArray<{ readonly id: AutomationMode; readonly label: string }> =
+  THREAD_ROUTES.map((id) => ({ id, label: AUTOMATIONS_COPY.projectKinds[id] }));
 
 function phoneTimeZone(): string {
   return new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -231,7 +228,11 @@ function AutomationForm(props: {
           ...(row.completedAt === undefined ? {} : { completedAt: row.completedAt }),
           ...(row.legacyDone === true ? { markedDone: true } : {}),
         }));
-    return automationThreadOptions({ chat: open("chat"), work: open("work"), code: open("code") });
+    return automationThreadOptions({
+      [THREAD_ROUTE.text]: open(THREAD_ROUTE.text),
+      [THREAD_ROUTE.folder]: open(THREAD_ROUTE.folder),
+      [THREAD_ROUTE.checkout]: open(THREAD_ROUTE.checkout),
+    });
   }, [hostId, rows]);
   const offer = useMemo(
     () => automationEditorOffer(state, catalog, threads, initial),
@@ -303,7 +304,6 @@ function AutomationForm(props: {
   };
 
   const { mode, trigger } = state;
-  const modeName = automationModeLabel(mode);
   const inThread = state.targetPolicy === "same-thread";
   const chosenModel = offer.model;
   const listedModel = catalog.models.find(
@@ -381,10 +381,10 @@ function AutomationForm(props: {
         footer={
           offer.projects.length === 0
             ? [
-                AUTOMATIONS_COPY.noProjects(modeName),
-                ...(mode === "code" ? [AUTOMATIONS_COPY.noProjectsCode] : []),
+                AUTOMATIONS_COPY.noProjects,
+                ...(mode === THREAD_ROUTE.checkout ? [AUTOMATIONS_COPY.noProjectsCode] : []),
               ].join(" ")
-            : mode === "code" && initial === undefined
+            : mode === THREAD_ROUTE.checkout && initial === undefined
               ? AUTOMATIONS_COPY.noProjectsCode
               : undefined
         }
@@ -404,7 +404,7 @@ function AutomationForm(props: {
             title={AUTOMATIONS_COPY.computer}
           />
         ) : null}
-        <View accessibilityLabel={AUTOMATIONS_COPY.mode} style={styles.segment}>
+        <View accessibilityLabel={AUTOMATIONS_COPY.projectKind} style={styles.segment}>
           <SegmentedControl
             onSelect={(next) => edit((previous) => withAutomationMode(previous, next, initial))}
             optionTestID={(id) => `mobile-automation-mode-${id}`}
@@ -439,8 +439,8 @@ function AutomationForm(props: {
         <AutomationWaitField wait={initial.trigger} />
       ) : (
         <AutomationScheduleFields
-          allowEvents={mode !== "chat"}
-          allowFiles={mode !== "chat" && !offer.onServer}
+          allowEvents={mode !== THREAD_ROUTE.text}
+          allowFiles={mode !== THREAD_ROUTE.text && !offer.onServer}
           eventSources={catalog.editor.eventSources ?? []}
           missedRunPolicy={state.missedRunPolicy}
           onChange={(update) =>
@@ -533,7 +533,7 @@ function AutomationForm(props: {
           inThread && trigger.kind !== "once"
             ? AUTOMATIONS_COPY.freshNote
             : inThread && offer.threads.length === 0 && offer.currentThreadId === ""
-              ? AUTOMATIONS_COPY.noThreads(modeName)
+              ? AUTOMATIONS_COPY.noThreads
               : undefined
         }
       >
@@ -579,9 +579,9 @@ function AutomationForm(props: {
         ) : null}
       </ListSection>
 
-      {mode === "chat" ? (
+      {mode === THREAD_ROUTE.text ? (
         <ListSection>
-          <ListNote last text={AUTOMATIONS_COPY.chatAccess} />
+          <ListNote last text={AUTOMATIONS_COPY.memoryProjectAccess} />
         </ListSection>
       ) : (
         <>
@@ -607,7 +607,7 @@ function AutomationForm(props: {
           </ListSection>
         </>
       )}
-      {mode === "code" ? (
+      {mode === THREAD_ROUTE.checkout ? (
         <ListSection footer={AUTOMATIONS_COPY.mergeNote}>
           <SwitchRow
             label={AUTOMATIONS_COPY.mergeSetting}

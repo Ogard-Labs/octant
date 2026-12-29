@@ -402,7 +402,7 @@ export class ArtifactMirrorService {
         this.settings().fallback,
         [],
         "skipped",
-        "This artifact belongs to a Chat thread outside a Project, so it is not mirrored.",
+        "This artifact belongs to a text conversation outside a Project, so it is not mirrored.",
       );
     }
     const projectId = String(provenance.projectId);

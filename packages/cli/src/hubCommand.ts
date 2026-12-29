@@ -1,3 +1,5 @@
+import { threadRouteOption } from "./threadBinding";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { readFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import {
@@ -132,7 +134,7 @@ export type HubCliCommand =
   | {
       readonly action: "visitor";
       readonly mode: "share";
-      readonly threadMode: "code" | "chat" | "work";
+      readonly threadMode: ThreadRoute;
       readonly threadId: string;
       readonly scope: "read";
       readonly hours?: number;
@@ -485,7 +487,8 @@ export function resolveHubCliCommand(
           : undefined;
       }
       if (mode !== "share" || rest.length !== 3 || !only("hours")) return undefined;
-      if ((first !== "code" && first !== "chat" && first !== "work") || second === undefined) {
+      const threadMode = threadRouteOption(first);
+      if (threadMode === undefined || second === undefined) {
         return undefined;
       }
       // A bare --hours parses as true, which Number would read as one hour.
@@ -498,7 +501,7 @@ export function resolveHubCliCommand(
       return {
         action,
         mode,
-        threadMode: first,
+        threadMode,
         threadId: second,
         scope: "read",
         ...(hours === undefined ? {} : { hours }),
@@ -1922,7 +1925,8 @@ async function runRemove(input: Input, member: string): Promise<number> {
 const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "too-many-replaced-secrets":
     "This endpoint still holds two replaced secrets: each takes new deliveries for a day after it was replaced and is kept a day more for deliveries the hub still holds, and another would drop one early. Run this again two days after the oldest was replaced. Rotating the endpoint instead retires its URL (a standby standing in for the hub stops taking it once it hears), drops the deliveries it has not run yet, and needs the new URL given to Stripe and the secret Stripe then shows pasted with `octant public webhook secret`.",
-  "hub-role-off": "The hub role is off. Turn it on with `octant hub enable`.",
+  "hub-role-off":
+    "The hub role is off, and it can no longer be turned on. Pair computers directly with `octant pair`.",
   "listener-not-running":
     "The remote listener is not running. Turn it on first with `octant listener enable`.",
   "listener-not-private":
@@ -2396,7 +2400,7 @@ function writeGrant(input: Input, grant: GrantOutput): void {
   }
   if (grant.items.includes("owners")) {
     input.stdout.write(
-      "Owners is on: the owner devices of this hub may act here with a window's powers after a fresh unlock.\n",
+      "Owners is on: the owner devices you confirm act here as you, with no unlock unless you require one. Changing the owners or the hub always needs one.\n",
     );
   }
 }

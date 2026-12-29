@@ -37,7 +37,7 @@ import {
   PublicFunnelPort,
   RelayAddress,
   SignedVisitorLinkGrant,
-  VisitorThreadMode,
+  ThreadRoute,
   HubWebhookEndpoint,
   HUB_WEBHOOK_MAX_ENDPOINTS_PER_SPOKE,
   WebhookDeliveryEnvelope,
@@ -629,7 +629,7 @@ export type SpokeWebhookState = typeof SpokeWebhookState.Type;
 /** One of this spoke's visitor links: the signed grant the hub holds, the thread only this spoke knows, and the browser bound to it. */
 export const SpokeVisitorLink = Schema.Struct({
   signed: SignedVisitorLinkGrant,
-  mode: VisitorThreadMode,
+  mode: ThreadRoute,
   threadId: Schema.String.pipe(
     Schema.check(Schema.isMinLength(1)),
     Schema.check(Schema.isMaxLength(128)),

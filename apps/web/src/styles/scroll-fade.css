@@ -1,0 +1,50 @@
+/* A box that scrolls says there is more by fading its content over the last
+   24px toward the edge it continues past, and draws no fade at an edge it has
+   reached. `markScrollFade` writes which edges those are. A box may set how deep
+   each edge fades on itself, as the prompt does (`composerEdgeFade.ts`). It is a
+   mask, so it reads on any ground. Imported by the part that scrolls, never by
+   the start-up styles. */
+.scroll-fade[data-more] {
+  --scroll-fade-to: bottom;
+  --scroll-fade-start: 0px;
+  --scroll-fade-end: 0px;
+  /* The content alone: a scrollbar with a strip of its own stands beside it. */
+  --scroll-fade-content: 0 0 / calc(100% - var(--scroll-fade-bar-x, 0px))
+    calc(100% - var(--scroll-fade-bar-y, 0px)) no-repeat padding-box;
+  /* Three layers: the content that fades, and what is left when the inside is
+     taken from the whole, so a border, a scrollbar and a focus ring stay
+     complete. */
+  mask:
+    linear-gradient(
+        to var(--scroll-fade-to),
+        transparent,
+        black var(--scroll-fade-start),
+        black calc(100% - var(--scroll-fade-end)),
+        transparent
+      )
+      var(--scroll-fade-content) add,
+    linear-gradient(black, black) border-box no-clip exclude,
+    linear-gradient(black, black) var(--scroll-fade-content);
+}
+.scroll-fade:is([data-more="start"], [data-more="both"]) {
+  --scroll-fade-start: var(--oct-space-6);
+}
+.scroll-fade:is([data-more="end"], [data-more="both"]) {
+  --scroll-fade-end: var(--oct-space-6);
+}
+/* A sheet or lines that run past the right edge fade there alone: at the left
+   stand a sheet's row numbers, which do not scroll. */
+.scroll-fade--inline[data-more] {
+  --scroll-fade-to: right;
+  --scroll-fade-start: 0px;
+}
+
+/* Increased contrast keeps every word at full ink. */
+html[data-octant-increased-contrast="true"] .scroll-fade[data-more] {
+  mask: none;
+}
+@media (forced-colors: active) {
+  .scroll-fade.scroll-fade[data-more] {
+    mask: none;
+  }
+}

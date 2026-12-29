@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type {
   AutomationAuthorPrincipal,
   AutomationDefinition,
@@ -20,7 +21,7 @@ import {
 export type AutomationServerProjectBinding =
   | {
       readonly kind: "bound";
-      readonly mode: "code";
+      readonly mode: typeof THREAD_ROUTE.checkout;
       readonly serverRegistered: boolean;
       readonly bindingRevisionId: string;
       readonly repositoryId: string;
@@ -28,7 +29,7 @@ export type AutomationServerProjectBinding =
     }
   | {
       readonly kind: "bound";
-      readonly mode: "work";
+      readonly mode: typeof THREAD_ROUTE.folder;
       readonly serverRegistered: boolean;
       readonly bindingRevisionId: string;
     }
@@ -87,11 +88,11 @@ export function resolveAutomationAuthorityLiveFacts(
       ? project.bindingHistory.at(-1)?.revisionId
       : undefined;
   const bindingRevisionMatches =
-    binding.kind !== "chat" &&
+    binding.kind !== THREAD_ROUTE.text &&
     latestBindingRevisionId !== undefined &&
     String(latestBindingRevisionId) === String(binding.bindingRevisionId);
   const codeBindingMatches =
-    binding.kind !== "code" ||
+    binding.kind !== THREAD_ROUTE.checkout ||
     (bindingRevisionMatches &&
       deps.readCodeCheckoutAvailable({
         projectId: String(binding.projectId),
@@ -99,7 +100,7 @@ export function resolveAutomationAuthorityLiveFacts(
         repositoryId: String(binding.repositoryId),
         checkoutId: String(binding.checkoutId),
       }));
-  const workBindingMatches = binding.kind !== "work" || bindingRevisionMatches;
+  const workBindingMatches = binding.kind !== THREAD_ROUTE.folder || bindingRevisionMatches;
   const server =
     project === undefined ? deps.readServerProject?.(String(snapshot.projectId)) : undefined;
   const executionProfileMatches =
@@ -112,17 +113,16 @@ export function resolveAutomationAuthorityLiveFacts(
   const authorityDigestMatches = snapshot.authorityProfile.effectiveAuthorityDigest.length > 0;
 
   const author = input.definition.updatedBy ?? input.definition.createdBy;
-  const definitionAuthorAuthorized =
+  const authorAuthorized =
     author?.kind === "remote-device" && deps.isAuthorDeviceAuthorized !== undefined
       ? deps.isAuthorDeviceAuthorized(author)
       : true;
   const armedBy =
     input.run.occurrence?.kind === "thread-finished" ? input.run.occurrence.armedBy : undefined;
-  const armedByAuthorized =
+  const waitAuthorAuthorized =
     armedBy?.kind === "remote-device" && deps.isAuthorDeviceAuthorized !== undefined
       ? deps.isAuthorDeviceAuthorized(armedBy)
       : true;
-  const authorAuthorized = definitionAuthorAuthorized && armedByAuthorized;
 
   return buildAutomationAuthorityFactsFromHost({
     hostId: deps.hostId,
@@ -135,6 +135,7 @@ export function resolveAutomationAuthorityLiveFacts(
     executionProfileMatches,
     authorityDigestMatches,
     authorAuthorized,
+    waitAuthorAuthorized,
     ...(server === undefined
       ? { codeBindingMatches, workBindingMatches }
       : {
@@ -158,17 +159,18 @@ function serverBindingMatches(
   binding: AutomationThreadRun["definitionSnapshot"]["binding"],
 ): { readonly codeBindingMatches: boolean; readonly workBindingMatches: boolean } {
   if (server.kind === "removed") return { codeBindingMatches: false, workBindingMatches: false };
-  if (binding.kind === "chat") return { codeBindingMatches: false, workBindingMatches: false };
+  if (binding.kind === THREAD_ROUTE.text)
+    return { codeBindingMatches: false, workBindingMatches: false };
   const revisionMatches = String(binding.bindingRevisionId) === server.bindingRevisionId;
-  if (binding.kind === "work") {
+  if (binding.kind === THREAD_ROUTE.folder) {
     return {
       codeBindingMatches: true,
-      workBindingMatches: server.mode === "work" && revisionMatches,
+      workBindingMatches: server.mode === THREAD_ROUTE.folder && revisionMatches,
     };
   }
   return {
     codeBindingMatches:
-      server.mode === "code" &&
+      server.mode === THREAD_ROUTE.checkout &&
       revisionMatches &&
       String(binding.repositoryId) === server.repositoryId &&
       String(binding.checkoutId) === server.checkoutId,

@@ -230,6 +230,7 @@ async function prebuildIosProject(tempProject: string): Promise<string> {
     "modules/octant-push/ios/OutsideWords.swift",
     "modules/octant-push/notification-service/NotificationService.swift",
     "modules/octant-push/notification-service/Info.plist",
+    "modules/octant-push/status-widget/OctantMark.swift",
     "modules/octant-push/status-widget/OctantStatusWidget.swift",
     "modules/octant-push/status-widget/OctantUsageWidget.swift",
     "modules/octant-push/status-widget/Info.plist",
@@ -360,9 +361,30 @@ describe("mobile native extension targets and quick actions", () => {
     for (const action of ["Button(", "Link(", "AppIntent", "Toggle("]) {
       expect(usageWidgetSource).not.toContain(action);
     }
+    for (const family of ["accessoryInline", "accessoryCircular", "accessoryRectangular"]) {
+      expect(usageWidgetSource).toContain("." + family);
+    }
+    expect(usageWidgetSource).toContain(".privacySensitive()");
     expect([...usageWidgetSource.matchAll(/widgetURL\((.*)\)$/gm)].map((m) => m[1])).toEqual([
       'URL(string: "octant://usage")',
     ]);
+  });
+
+  it("keeps Android Usage local and private with a single gated destination", () => {
+    const main = join(mobileRoot, "modules/octant-push/android/src/main");
+    const manifest = readFileSync(join(main, "AndroidManifest.xml"), "utf8");
+    const receiver = manifest.match(
+      /<receiver\s+android:name="sh\.octant\.push\.OctantUsageWidget"[\s\S]*?<\/receiver>/,
+    )?.[0];
+    expect(receiver).toContain('android:exported="false"');
+    expect(receiver).toContain('android:resource="@xml/octant_usage_widget"');
+    const metadata = readFileSync(join(main, "res/xml/octant_usage_widget.xml"), "utf8");
+    expect(metadata).toContain('android:widgetCategory="home_screen"');
+    const widget = readFileSync(join(main, "java/sh/octant/push/OctantUsageWidget.kt"), "utf8");
+    expect(widget).toContain("context.cacheDir");
+    expect(widget).not.toMatch(/HttpURLConnection|NotificationKeyVault|Firebase/);
+    expect(widget.match(/setOnClickPendingIntent\(/g)).toHaveLength(1);
+    expect(widget).toContain('openOctant(context, "octant://usage")');
   });
 
   it("declares New thread and Inbox quick actions on iOS and Android with zero mutating actions", () => {
@@ -371,7 +393,7 @@ describe("mobile native extension targets and quick actions", () => {
       | undefined;
     expect(iosItems).toHaveLength(2);
     expect(iosItems?.map((item) => item.UIApplicationShortcutItemType)).toEqual([
-      "octant.quick-action.new-chat",
+      "octant.quick-action.new-thread",
       "octant.quick-action.inbox",
     ]);
     expect(iosItems?.map((item) => item.UIApplicationShortcutItemTitle)).toEqual([
@@ -380,7 +402,7 @@ describe("mobile native extension targets and quick actions", () => {
     ]);
 
     const xml = androidShortcutsXml("app.octant.mobile");
-    expect(xml).toContain('android:data="octant://new-chat"');
+    expect(xml).toContain('android:data="octant://new-thread"');
     expect(xml).toContain('android:data="octant://inbox"');
     expect(xml).not.toContain("approve");
     expect(xml).not.toContain("send");
@@ -506,9 +528,18 @@ describe("mobile native extension targets and quick actions", () => {
       expect(phases.filter((p) => p.includes("OctantShortcuts.swift in Sources"))).toHaveLength(1);
       const widget = phases.find((p) => p.includes("OctantStatusWidget.swift in Sources"));
       expect(widget).toContain("OctantOpenIntent.swift in Sources");
+      expect(widget).toContain("OctantMark.swift in Sources");
+      const share = phases.find((p) => p.includes("ShareViewController.swift"));
+      expect(share).toContain("ShareOctantMark.swift");
       expect(widget).not.toContain("OctantShortcuts.swift in Sources");
       expect(phases[0]).toContain("OctantOpenIntent.swift in Sources");
       expect(phases[0]).toContain("OctantShortcuts.swift in Sources");
+      const shortcuts = readFileSync(
+        join(tempProject, "ios", "Octant", "OctantShortcuts.swift"),
+        "utf8",
+      );
+      expect(shortcuts).toContain("Open a new thread to write a draft. Nothing is sent.");
+      expect(shortcuts).toContain('ShortcutEntry.open("octant://new-thread")');
     } finally {
       rmSync(tempProject, { recursive: true, force: true });
     }

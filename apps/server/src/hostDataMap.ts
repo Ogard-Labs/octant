@@ -1,7 +1,9 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { join } from "node:path";
 import { decodeProjectId } from "@octant/contracts";
 import { CLAUDE_ACCOUNT_PROFILE, CODEX_ACCOUNT_PROFILE } from "@octant/domain";
 import { keychainServicePrefix, type KeychainServiceFamily } from "@octant/host-runtime";
+import { THREAD_ATTACHMENT_DIRECTORIES } from "./attachments/threadAttachmentPaths";
 import { localHostDisplayName } from "./localHostDisplayName";
 import type {
   HostDataMap,
@@ -33,6 +35,10 @@ const CLOUD_DOCUMENT_CREDENTIAL_SERVICE = "cloud-documents.v1";
 
 const ARTIFACT_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relative: string }> = [
   { name: "Apple toolchain artifacts", relative: "artifacts" },
+  // What a computer keeps for artifacts that are in step through Octant Connect.
+  // A thread that is deleted for good takes its part of both along.
+  { name: "Pictures and videos of synced artifacts", relative: "artifact-enclosures" },
+  { name: "Copy of the artifact library on Octant Connect", relative: "remote/connect-library" },
 ];
 
 // Every directory the confirmed thread purge sweep reaches outside the
@@ -43,10 +49,19 @@ const CACHE_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relativ
   { name: "Local provider usage history", relative: "local-usage-cache.sqlite3" },
   { name: "Provider plan usage", relative: "providers/plan-usage.json" },
   { name: "Provider usage readings", relative: "providers/usage-readings.json" },
-  { name: "Chat scratch", relative: "chat/scratch" },
-  { name: "Chat attachments", relative: "chat/threads" },
-  { name: "Work attachments", relative: "work-threads" },
-  { name: "Code attachments", relative: "code-threads" },
+  { name: "Scratch space for text conversations", relative: "chat/scratch" },
+  {
+    name: "Attachments in text conversations",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.text],
+  },
+  {
+    name: "Attachments in folder threads",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.folder],
+  },
+  {
+    name: "Attachments in general threads",
+    relative: THREAD_ATTACHMENT_DIRECTORIES[THREAD_ROUTE.checkout],
+  },
   // V8 code the host and desktop compiled, reused so the next launch starts faster.
   { name: "Compiled code cache", relative: "compile-cache" },
   { name: "Generated images", relative: "generated-images" },
@@ -208,7 +223,7 @@ function composeProject(
   if (name.length === 0) return [];
 
   const boundRoot =
-    project.type === "chat"
+    project.type === THREAD_ROUTE.text
       ? undefined
       : project.boundRoot === undefined
         ? { kind: "unknown" as const }
@@ -280,7 +295,7 @@ function composeOutbound(
     category: "speech-model-downloads",
     leavesMachine: true,
     purpose:
-      "When you press Download in Voice settings, macOS fetches Apple's speech model for your language from Apple. No audio and no text is sent.",
+      "When you press Download model in Settings › Voice, images & video, macOS fetches Apple's speech model for your language from Apple. No audio and no text is sent.",
   };
   return [provider, updates, marketplace, ...(speechModelDownloads ? [speechModel] : [])];
 }

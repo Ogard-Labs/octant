@@ -22,10 +22,10 @@ const principal = {
   sessionId: Schema.decodeUnknownSync(RemoteSessionId)("00000000-0000-4000-8000-00000000c003"),
 };
 
-it("allows an authenticated device to reach an active Code Project without a desktop workspace", async () => {
+it("allows an authenticated device to reach an active checkout Project without a desktop workspace", async () => {
   const access = new CodeProjectAccess({
     readWorkspace: () => undefined,
-    hasActiveCodeProject: (id) => id === projectId,
+    hasActiveCheckoutProject: (id) => id === projectId,
     isWindowLive: () => true,
   });
   const dispatch = createAuthenticatedProductDispatch({
@@ -48,7 +48,7 @@ describe("remote Code authority lifetime", () => {
     let active = true;
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
-      hasActiveCodeProject: () => active,
+      hasActiveCheckoutProject: () => active,
       isWindowLive: () => true,
     });
     const controller = new AbortController();
@@ -96,7 +96,7 @@ it("keeps concurrent local window checks isolated from a pending remote request"
         code: contextKeyForProject("code", LOCAL_HOST_ID, projectId, "/repo"),
       },
     }),
-    hasActiveCodeProject: () => true,
+    hasActiveCheckoutProject: () => true,
     isWindowLive: () => true,
   });
   const context = resolvePrincipalRouteContext({
@@ -119,11 +119,11 @@ it("keeps concurrent local window checks isolated from a pending remote request"
   expect(access.canAccessProject(scopeId, otherProject)).toBe(false);
 });
 
-it("lets a routine reach its active Code Project with no window bound to it, and nothing inactive", async () => {
+it("lets a routine reach its active checkout Project with no window bound to it, and nothing inactive", async () => {
   const inactive = decodeProjectId("00000000-0000-4000-8000-00000000c012");
   const access = new CodeProjectAccess({
     readWorkspace: () => undefined,
-    hasActiveCodeProject: (id) => id === projectId,
+    hasActiveCheckoutProject: (id) => id === projectId,
     isWindowLive: () => true,
   });
   expect(access.canAccessProject(ROUTINE_HOST_SCOPE_ID, projectId)).toBe(true);
@@ -151,7 +151,7 @@ it("judges work that outlives its request on the window's standing binding, neve
         code: contextKeyForProject("code", LOCAL_HOST_ID, projectId, "/repo"),
       },
     }),
-    hasActiveCodeProject: () => true,
+    hasActiveCheckoutProject: () => true,
     isWindowLive: () => true,
   });
   const context = resolvePrincipalRouteContext({
@@ -186,7 +186,7 @@ it("refuses a closed window on its standing authority until the same window is l
         code: contextKeyForProject("code", LOCAL_HOST_ID, projectId, "/repo"),
       },
     }),
-    hasActiveCodeProject: () => true,
+    hasActiveCheckoutProject: () => true,
     isWindowLive: () => live,
   });
   const standing = () =>
@@ -219,7 +219,7 @@ describe("a turn's standing authority", () => {
           code: contextKeyForProject("code", LOCAL_HOST_ID, paneProject, "/other"),
         },
       }),
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: () => true,
     });
     expect(access.canAccessProject(scopeId, paneProject)).toBe(true);
@@ -237,7 +237,7 @@ describe("retained Code admission for a held stream", () => {
     let active = true;
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
-      hasActiveCodeProject: () => active,
+      hasActiveCheckoutProject: () => active,
       isWindowLive: () => true,
     });
     const connection = new AbortController();
@@ -264,7 +264,7 @@ describe("retained Code admission for a held stream", () => {
   it("keeps nothing for a scope no request admitted", async () => {
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: () => true,
     });
     expect(access.retain(scopeId)).toBeUndefined();
@@ -279,10 +279,10 @@ describe("retained Code admission for a held stream", () => {
 });
 
 describe("the reads of an answer that stays open", () => {
-  const openAnswer = async (options: { readonly hasActiveCodeProject: () => boolean }) => {
+  const openAnswer = async (options: { readonly hasActiveCheckoutProject: () => boolean }) => {
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
-      hasActiveCodeProject: options.hasActiveCodeProject,
+      hasActiveCheckoutProject: options.hasActiveCheckoutProject,
       isWindowLive: () => true,
     });
     const connection = new AbortController();
@@ -298,7 +298,9 @@ describe("the reads of an answer that stays open", () => {
 
   it("are admitted after the request returned, until the connection ends or the Project goes", async () => {
     let active = true;
-    const { access, connection, read } = await openAnswer({ hasActiveCodeProject: () => active });
+    const { access, connection, read } = await openAnswer({
+      hasActiveCheckoutProject: () => active,
+    });
     const other = decodeWindowId("00000000-0000-4000-8000-00000000c004");
     const reaches = (scope = scopeId) =>
       read(async () => {
@@ -318,7 +320,7 @@ describe("the reads of an answer that stays open", () => {
   });
 
   it("admit nothing a read leaves running, and no other answer", async () => {
-    const { access, read } = await openAnswer({ hasActiveCodeProject: () => true });
+    const { access, read } = await openAnswer({ hasActiveCheckoutProject: () => true });
     let deferred = () => true;
     let finish = () => {};
     const leftBehind = new Promise<void>((resolve) => {
@@ -342,7 +344,7 @@ describe("the reads of an answer that stays open", () => {
   it("are kept for no scope that no request admitted", () => {
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: () => true,
     });
     expect(access.retainReads(scopeId)).toBeUndefined();
@@ -355,7 +357,7 @@ describe("a paired device's queued message", () => {
     let active = true;
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
-      hasActiveCodeProject: () => active,
+      hasActiveCheckoutProject: () => active,
       isWindowLive: () => false,
       isPairedDevice: (id) => paired && String(id) === String(scopeId),
     });
@@ -387,7 +389,7 @@ describe("a paired device's queued message", () => {
   it("gives a scope that is not a paired device no admission", async () => {
     const access = new CodeProjectAccess({
       readWorkspace: () => undefined,
-      hasActiveCodeProject: () => true,
+      hasActiveCheckoutProject: () => true,
       isWindowLive: () => true,
     });
     await access.runQueuedDeviceDispatch(scopeId, async () => {

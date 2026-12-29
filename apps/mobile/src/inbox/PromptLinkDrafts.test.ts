@@ -3,7 +3,7 @@ import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MobileCodeCreationFailure, type MobileRemoteTransport } from "@octant/client-runtime";
+import { MobileCheckoutCreationFailure, type MobileRemoteTransport } from "@octant/client-runtime";
 import { decodeCodeDeliveryTarget } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobilePromptLinkTarget } from "../notifications/deepLinks";
@@ -17,21 +17,21 @@ const projectEnterpriseId = "20000000-0000-4000-8000-000000000023";
 
 const {
   listInbox,
-  codeProjects,
-  workProjects,
+  checkoutProjects,
+  folderProjects,
   modelsState,
   discardPickedCopy,
   pasteImage,
   attachControls,
   modelPickerControls,
-  createChatMock,
-  createCodeMock,
-  createWorkMock,
+  createTextMock,
+  createCheckoutMock,
+  createFolderMock,
   createScratchMock,
   uploadAttachmentsMock,
 } = vi.hoisted(() => ({
   listInbox: vi.fn(async () => ({ rows: [] })),
-  codeProjects: vi.fn(async () => [
+  checkoutProjects: vi.fn(async () => [
     {
       projectId: "20000000-0000-4000-8000-000000000021",
       name: "Alpha",
@@ -57,7 +57,7 @@ const {
       connectedRepositoryHost: "github.example.com",
     },
   ]),
-  workProjects: vi.fn(async () => []),
+  folderProjects: vi.fn(async () => []),
   modelsState: {
     value: {
       options: [
@@ -117,9 +117,9 @@ const {
     onChangeValue: undefined as ((optionId: string, value: string | undefined) => void) | undefined,
     values: {} as Record<string, string>,
   },
-  createChatMock: vi.fn(),
-  createCodeMock: vi.fn(),
-  createWorkMock: vi.fn(),
+  createTextMock: vi.fn(),
+  createCheckoutMock: vi.fn(),
+  createFolderMock: vi.fn(),
   createScratchMock: vi.fn().mockResolvedValue({
     status: "created",
     project: { projectId: "scratch", root: "/tmp/scratch", origin: "scratch" },
@@ -140,12 +140,12 @@ vi.mock("../outbox/OutboxContext", () => ({
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
   listAllHostsMobileInbox: listInbox,
-  fetchMobileWorkProjects: workProjects,
-  fetchMobileCodeProjects: codeProjects,
-  createMobileChatWithFirstTurn: createChatMock,
+  fetchMobileFolderProjects: folderProjects,
+  fetchMobileCheckoutProjects: checkoutProjects,
+  createMobileTextThreadWithFirstTurn: createTextMock,
   createMobileScratchProject: createScratchMock,
-  createMobileWorkFromPrompt: createWorkMock,
-  createMobileCodeFromPrompt: createCodeMock,
+  createMobileFolderThreadWithFirstTurn: createFolderMock,
+  createMobileCheckoutThreadWithFirstTurn: createCheckoutMock,
 }));
 vi.mock("./thread/uploadThreadAttachment", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./thread/uploadThreadAttachment")>()),
@@ -310,7 +310,7 @@ describe("prompt links in NewThreadContext", () => {
     const held = page?.attachments.held;
     expect(held).toHaveLength(1);
     await act(async () =>
-      actions?.startCodeThreadFromPullRequest({
+      actions?.startCheckoutThreadFromPullRequest({
         hostId,
         projectId: projectAId,
         repositoryOwner: "example",
@@ -329,7 +329,40 @@ describe("prompt links in NewThreadContext", () => {
     expect(uploadAttachmentsMock).not.toHaveBeenCalled();
   });
 
-  it("starts a Code thread from an issue in its repository's Project, and only while it is named", async () => {
+  it("refreshes Projects after adding a folder on the selected computer without sending the draft", async () => {
+    checkoutProjects.mockResolvedValueOnce([
+      { projectId: projectAId, name: "Alpha", connectedRepository: "ogard-labs/alpha" },
+    ]);
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let actions: ReturnType<typeof useNewThread> | undefined;
+    await mount(
+      createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+          onActions: (next) => {
+            actions = next;
+          },
+        }),
+      }),
+    );
+    expect(page?.projects.some((p) => p.id === projectBId)).toBe(false);
+    await act(async () => page?.onChangePrompt("Keep this in the first draft"));
+    await act(async () =>
+      actions?.startCheckoutThreadFromProject({ hostId, projectId: projectBId }),
+    );
+    expect(page?.selectedHostId).toBe(hostId);
+    expect(page?.selectedProjectId).toBe(projectBId);
+    expect(page?.projects.some((p) => p.id === projectBId)).toBe(true);
+    expect(page?.sourceIssue).toBeUndefined();
+    expect(page?.prompt).toBe("");
+    expect(createCheckoutMock).not.toHaveBeenCalled();
+  });
+
+  it("starts a checkout thread from an issue in its repository's Project, and only while it is named", async () => {
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     let actions: ReturnType<typeof useNewThread> | undefined;
     await mount(
@@ -351,7 +384,7 @@ describe("prompt links in NewThreadContext", () => {
     } as never;
     const start = () =>
       act(async () =>
-        actions?.startCodeThreadFromIssue({
+        actions?.startCheckoutThreadFromIssue({
           hostId,
           reference: "Ogard-Labs/beta#412",
           title: "Sync stops after sleep",
@@ -364,10 +397,14 @@ describe("prompt links in NewThreadContext", () => {
     expect(page?.prompt).toBe("Work on Ogard-Labs/beta#412: Sync stops after sleep");
     expect(page?.selectedProjectId).toBe(projectBId);
     expect(page?.sourceLabel).toBe("Issue Ogard-Labs/beta#412");
-    expect(createCodeMock).not.toHaveBeenCalled();
-    createCodeMock.mockResolvedValueOnce({ mode: "code", threadId: "first", hostId });
+    expect(page?.sourceIssue).toEqual({
+      hostId,
+      issue: { forge: "github", owner: "ogard-labs", name: "beta", number: 412 },
+    });
+    expect(createCheckoutMock).not.toHaveBeenCalled();
+    createCheckoutMock.mockResolvedValueOnce({ mode: "code", threadId: "first", hostId });
     await act(async () => page?.onSubmit());
-    expect(createCodeMock).toHaveBeenLastCalledWith(
+    expect(createCheckoutMock).toHaveBeenLastCalledWith(
       expect.objectContaining({
         issue,
         project: expect.objectContaining({ projectId: projectBId }),
@@ -378,13 +415,13 @@ describe("prompt links in NewThreadContext", () => {
     await start();
     await act(async () => page?.onRemoveSource());
     expect(page?.sourceLabel).toBeUndefined();
-    createCodeMock.mockResolvedValueOnce({ mode: "code", threadId: "second", hostId });
+    createCheckoutMock.mockResolvedValueOnce({ mode: "code", threadId: "second", hostId });
     await act(async () => page?.onSubmit());
-    expect(createCodeMock).toHaveBeenCalledTimes(2);
-    expect(createCodeMock.mock.calls[1]?.[0]).not.toHaveProperty("issue");
+    expect(createCheckoutMock).toHaveBeenCalledTimes(2);
+    expect(createCheckoutMock.mock.calls[1]?.[0]).not.toHaveProperty("issue");
   });
 
-  async function mountCodeDraft() {
+  async function mountCheckoutDraft() {
     let page: ReturnType<typeof useNewThreadPage>;
     let actions: ReturnType<typeof useNewThread>;
     let triggerLink: (link: MobilePromptLinkTarget) => void;
@@ -432,14 +469,14 @@ describe("prompt links in NewThreadContext", () => {
       rerender: () => act(async () => rerender()),
       retry,
       async loseReply() {
-        createCodeMock.mockRejectedValueOnce(
-          new MobileCodeCreationFailure("unavailable", "Offline", retry),
+        createCheckoutMock.mockRejectedValueOnce(
+          new MobileCheckoutCreationFailure("unavailable", "Offline", retry),
         );
         await act(async () => page.onSubmit());
         expect(page.error).toBe("Offline");
       },
       async send() {
-        createCodeMock.mockResolvedValueOnce({ mode: "code", threadId: "trip", hostId });
+        createCheckoutMock.mockResolvedValueOnce({ mode: "code", threadId: "trip", hostId });
         await act(async () => page.onSubmit());
       },
     };
@@ -448,7 +485,7 @@ describe("prompt links in NewThreadContext", () => {
   it("reconciles the same scratch thread after a transport reconnects", async () => {
     const original = mockSession.transportForHost;
     try {
-      const draft = await mountCodeDraft();
+      const draft = await mountCheckoutDraft();
       await act(async () => draft.page.onChangePrompt("Plan a trip"));
       await draft.loseReply();
       const next = { ...hostTransport };
@@ -456,7 +493,7 @@ describe("prompt links in NewThreadContext", () => {
       await draft.rerender();
       await draft.send();
       expect(createScratchMock).toHaveBeenCalledTimes(1);
-      expect(createCodeMock).toHaveBeenLastCalledWith(
+      expect(createCheckoutMock).toHaveBeenLastCalledWith(
         expect.objectContaining({
           transport: next,
           retry: expect.objectContaining(draft.retry),
@@ -470,7 +507,7 @@ describe("prompt links in NewThreadContext", () => {
   it("keeps a displaced first send while its paired computer is offline", async () => {
     const original = mockSession.transportForHost;
     try {
-      const draft = await mountCodeDraft();
+      const draft = await mountCheckoutDraft();
       await act(async () => draft.page.onChangePrompt("Plan a trip"));
       await draft.loseReply();
       mockSession.transportForHost = () => undefined;
@@ -482,7 +519,7 @@ describe("prompt links in NewThreadContext", () => {
       await act(async () => draft.page.savedDrafts[0]?.onRestore());
       await draft.send();
       expect(createScratchMock).toHaveBeenCalledTimes(1);
-      expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+      expect(createCheckoutMock.mock.calls[1]?.[0]).toMatchObject({
         prompt: "Plan a trip",
         retry: draft.retry,
       });
@@ -494,7 +531,7 @@ describe("prompt links in NewThreadContext", () => {
   it("keeps the original checkout when the Project default changes during a retry", async () => {
     const original = mockSession.transportForHost;
     try {
-      const draft = await mountCodeDraft();
+      const draft = await mountCheckoutDraft();
       await draft.link({
         mode: "code",
         prompt: "Check the release",
@@ -503,9 +540,9 @@ describe("prompt links in NewThreadContext", () => {
       });
       expect(draft.page.checkout?.workspace).toBe("current-checkout");
       await draft.loseReply();
-      expect(createCodeMock.mock.calls[0]?.[0]).not.toHaveProperty("workspace");
-      const projects = await codeProjects();
-      codeProjects.mockResolvedValueOnce(
+      expect(createCheckoutMock.mock.calls[0]?.[0]).not.toHaveProperty("workspace");
+      const projects = await checkoutProjects();
+      checkoutProjects.mockResolvedValueOnce(
         projects.map((project) => ({ ...project, newThreadWorkspace: "managed-worktree" })),
       );
       const next = { ...hostTransport };
@@ -513,7 +550,7 @@ describe("prompt links in NewThreadContext", () => {
       await draft.rerender();
       expect(draft.page.checkout?.workspace).toBe("current-checkout");
       await draft.send();
-      expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+      expect(createCheckoutMock.mock.calls[1]?.[0]).toMatchObject({
         workspace: "current-checkout",
         retry: draft.retry,
       });
@@ -523,7 +560,7 @@ describe("prompt links in NewThreadContext", () => {
   });
 
   it("reopens a scratch send with its original model, folder and operation", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     await draft.link({
       mode: "work",
       prompt: "Plan a trip",
@@ -535,12 +572,12 @@ describe("prompt links in NewThreadContext", () => {
     await draft.reopen();
     expect(draft.page.modelLabel).toBe("Sonnet · High");
     expect(draft.page.projectLabel).toBe("No Project");
-    expect(createCodeMock).toHaveBeenCalledTimes(1);
+    expect(createCheckoutMock).toHaveBeenCalledTimes(1);
     await draft.send();
     expect(createScratchMock).toHaveBeenCalledTimes(1);
-    expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+    expect(createCheckoutMock.mock.calls[1]?.[0]).toMatchObject({
       prompt: "Plan a trip",
-      project: createCodeMock.mock.calls[0]?.[0].project,
+      project: createCheckoutMock.mock.calls[0]?.[0].project,
       modelId: "sonnet",
       modelOptionValues: { reasoningEffort: "high" },
       retry: draft.retry,
@@ -550,11 +587,11 @@ describe("prompt links in NewThreadContext", () => {
     await act(async () => draft.page.onChangePrompt("Plan a trip"));
     await draft.send();
     expect(createScratchMock).toHaveBeenCalledTimes(2);
-    expect(createCodeMock.mock.calls[2]?.[0]).not.toHaveProperty("retry");
+    expect(createCheckoutMock.mock.calls[2]?.[0]).not.toHaveProperty("retry");
   });
 
   it("keeps the pending operation when the same link reopens with model hints", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     const link = {
       mode: "work",
       prompt: "Plan a trip",
@@ -568,14 +605,14 @@ describe("prompt links in NewThreadContext", () => {
     await act(async () => draft.page.pendingPromptLink?.onKeep());
     await draft.send();
     expect(createScratchMock).toHaveBeenCalledTimes(1);
-    expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+    expect(createCheckoutMock.mock.calls[1]?.[0]).toMatchObject({
       modelId: "sonnet",
       retry: draft.retry,
     });
   });
 
   it("restores the scratch operation only to the draft displaced by a link", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     await act(async () => {
       draft.page.onChangePrompt("Plan a trip");
       modelPickerControls.onChangeValue?.("reasoningEffort", "high");
@@ -590,11 +627,11 @@ describe("prompt links in NewThreadContext", () => {
     await act(async () => draft.page.pendingPromptLink?.onReplace());
     await act(async () => modelPickerControls.onChangeValue?.("reasoningEffort", "low"));
     await draft.send();
-    expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+    expect(createCheckoutMock.mock.calls[1]?.[0]).toMatchObject({
       prompt: "Plan a menu",
       project: { projectId: "scratch" },
     });
-    expect(createCodeMock.mock.calls[1]?.[0]).not.toHaveProperty("retry");
+    expect(createCheckoutMock.mock.calls[1]?.[0]).not.toHaveProperty("retry");
     await act(async () => draft.page.savedDrafts[0]?.onRestore());
     expect(draft.page.modelLabel).toBe("GPT-5 · High");
     expect(draft.page.projectLabel).toBe("No Project");
@@ -603,7 +640,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(draft.page.attachments.held).toHaveLength(0);
     expect(uploadAttachmentsMock).not.toHaveBeenCalled();
     expect(createScratchMock).toHaveBeenCalledTimes(2);
-    expect(createCodeMock.mock.calls[2]?.[0]).toMatchObject({
+    expect(createCheckoutMock.mock.calls[2]?.[0]).toMatchObject({
       prompt: "Plan a trip",
       project: { projectId: "trip", root: "/tmp/trip" },
       modelOptionValues: { reasoningEffort: "high" },
@@ -611,8 +648,8 @@ describe("prompt links in NewThreadContext", () => {
     });
   });
 
-  it("restores the original Project, branch and checkout for a Code retry", async () => {
-    const draft = await mountCodeDraft();
+  it("restores the original Project, branch and checkout for a checkout retry", async () => {
+    const draft = await mountCheckoutDraft();
     await draft.link({
       mode: "code",
       prompt: "Review the release",
@@ -639,7 +676,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(draft.page.selectedProjectId).toBe(projectAId);
     await draft.send();
     expect(createScratchMock).not.toHaveBeenCalled();
-    expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+    expect(createCheckoutMock.mock.calls[1]?.[0]).toMatchObject({
       project: { projectId: projectAId },
       workspace: "managed-worktree",
       coordinator: true,
@@ -648,7 +685,7 @@ describe("prompt links in NewThreadContext", () => {
   });
 
   it("checks current phone access before reconciling a reopened scratch send", async () => {
-    const draft = await mountCodeDraft();
+    const draft = await mountCheckoutDraft();
     await act(async () => draft.page.onChangePrompt("Plan a trip"));
     await draft.loseReply();
     vi.mocked(hostTransport.authenticatedFetch).mockResolvedValueOnce(
@@ -659,9 +696,9 @@ describe("prompt links in NewThreadContext", () => {
     expect(draft.page.editable).toBe(false);
     await act(async () => draft.page.onSubmit());
     expect(createScratchMock).toHaveBeenCalledTimes(1);
-    expect(createCodeMock).toHaveBeenCalledTimes(1);
-    expect(createWorkMock).not.toHaveBeenCalled();
-    expect(createChatMock).not.toHaveBeenCalled();
+    expect(createCheckoutMock).toHaveBeenCalledTimes(1);
+    expect(createFolderMock).not.toHaveBeenCalled();
+    expect(createTextMock).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -677,7 +714,7 @@ describe("prompt links in NewThreadContext", () => {
     async (change) => {
       const hosts = mockSession.hosts;
       try {
-        const draft = await mountCodeDraft();
+        const draft = await mountCheckoutDraft();
         await act(async () => draft.page.onChangePrompt("Plan a trip"));
         await draft.loseReply();
         await draft.reopen();
@@ -706,9 +743,9 @@ describe("prompt links in NewThreadContext", () => {
         }
         await draft.send();
         expect(createScratchMock).toHaveBeenCalledTimes(change === "change project" ? 1 : 2);
-        expect(createCodeMock.mock.calls[1]?.[0]).not.toHaveProperty("retry");
+        expect(createCheckoutMock.mock.calls[1]?.[0]).not.toHaveProperty("retry");
         if (change === "change project") {
-          expect(createCodeMock.mock.calls[1]?.[0].project.projectId).toBe(projectAId);
+          expect(createCheckoutMock.mock.calls[1]?.[0].project.projectId).toBe(projectAId);
         }
       } finally {
         mockSession.hosts = hosts;
@@ -728,7 +765,7 @@ describe("prompt links in NewThreadContext", () => {
           project: { projectId: "scratch", origin: "scratch", bindingRevisionId: "binding" },
         }));
       }
-      const create = mode === "work" ? createWorkMock : createCodeMock;
+      const create = mode === "work" ? createFolderMock : createCheckoutMock;
       create.mockImplementationOnce(async ({ attach }) => {
         expect(await attach("trip")).toEqual(["att-1"]);
         return { mode, threadId: "trip", hostId };
@@ -881,7 +918,7 @@ describe("prompt links in NewThreadContext", () => {
 
     await mount(createElement(Harness));
 
-    // Open a Code prompt link selecting Beta project and Sonnet model on an empty composer.
+    // Open a checkout prompt link selecting Beta project and Sonnet model on an empty composer.
     await act(async () => {
       triggerLink?.({
         mode: "code",
@@ -984,7 +1021,7 @@ describe("prompt links in NewThreadContext", () => {
     let releaseCreate: (() => void) | undefined;
     let capturedAttach: ((threadId: string) => Promise<ReadonlyArray<string>>) | undefined;
 
-    createChatMock.mockImplementation(
+    createTextMock.mockImplementation(
       async (input: { readonly attach?: (threadId: string) => Promise<ReadonlyArray<string>> }) => {
         capturedAttach = input.attach;
         await new Promise<void>((resolve) => {
@@ -1075,12 +1112,12 @@ describe("prompt links in NewThreadContext", () => {
     expect(uploadedItems.map((item) => item.displayName)).toEqual(["draft2.png"]);
   });
 
-  it("applies a valid Code branch hint to the checkout and warns on an invalid branch", async () => {
+  it("applies a valid branch hint to the checkout and warns on an invalid branch", async () => {
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
     let observedBaseBranch: string | undefined;
 
-    createCodeMock.mockImplementation(
+    createCheckoutMock.mockImplementation(
       async (input: {
         readonly reviewCheckout: (proposal: {
           readonly branchIntent: string;
@@ -1100,7 +1137,7 @@ describe("prompt links in NewThreadContext", () => {
           hostId,
           threadId: "40000000-0000-4000-8000-000000000002",
           mode: "code" as const,
-          title: "Code thread",
+          title: "Implement search",
           updatedAt: "2026-12-12T12:00:00.000Z",
         };
       },
@@ -1137,7 +1174,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(page?.draftNotice).toContain("branch Octant can't use");
     expect(page?.linkedBranch).toBeUndefined();
 
-    // Valid branch is exposed visibly on the page and overrides proposedBaseBranch when starting Code thread.
+    // Valid branch is exposed visibly on the page and overrides proposedBaseBranch when starting checkout thread.
     await act(async () => {
       triggerLink?.({
         mode: "code",
@@ -1179,16 +1216,16 @@ describe("prompt links in NewThreadContext", () => {
     expect(observedBaseBranch).toBe("main");
   });
 
-  it("invalidates a saved Code retry when clearing a linked base branch after a failed start", async () => {
+  it("invalidates a saved checkout retry when clearing a linked base branch after a failed start", async () => {
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
     const seenRetries: Array<unknown> = [];
     let observedBaseBranch: string | undefined;
 
-    createCodeMock
+    createCheckoutMock
       .mockImplementationOnce(async (input: { readonly retry?: unknown }) => {
         seenRetries.push(input.retry);
-        throw new MobileCodeCreationFailure("unavailable", "Could not start Code.", {
+        throw new MobileCheckoutCreationFailure("unavailable", "Could not start the thread.", {
           clientRequestId: "req-1",
           worktreeRoot: "/tmp/wt",
           deliveryTarget: {
@@ -1223,7 +1260,7 @@ describe("prompt links in NewThreadContext", () => {
             hostId,
             threadId: "40000000-0000-4000-8000-000000000004",
             mode: "code" as const,
-            title: "Code thread",
+            title: "Implement search",
             updatedAt: "2026-12-12T12:00:00.000Z",
           };
         },
@@ -1263,7 +1300,7 @@ describe("prompt links in NewThreadContext", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(page?.error).toBe("Could not start Code.");
+    expect(page?.error).toBe("Could not start the thread.");
 
     // Clearing the linked branch must drop the stale retry so the next submit re-confirms main.
     await act(async () => {
@@ -1286,13 +1323,13 @@ describe("prompt links in NewThreadContext", () => {
     let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
     const sentPayloads: Array<Record<string, unknown>> = [];
 
-    createChatMock.mockImplementation(async (input: Record<string, unknown>) => {
+    createTextMock.mockImplementation(async (input: Record<string, unknown>) => {
       sentPayloads.push(input);
       return {
         hostId,
         threadId: "40000000-0000-4000-8000-000000000003",
         mode: "chat" as const,
-        title: "Chat thread",
+        title: "Summarize notes",
         updatedAt: "2026-12-12T12:00:00.000Z",
       };
     });
@@ -1320,7 +1357,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(page?.modelLabel).toBe("GPT-5");
     expect(modelPickerControls.values).toEqual({});
 
-    // Open a linked Chat draft choosing Sonnet and raise its reasoning effort to high.
+    // Open a linked folderless draft choosing Sonnet and raise its reasoning effort to high.
     await act(async () => {
       triggerLink?.({
         mode: "chat",
@@ -1337,7 +1374,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(modelPickerControls.values).toEqual({ reasoningEffort: "high" });
     expect(page?.modelLabel).toBe("Sonnet · High");
 
-    // Sending the linked draft carries its draft-local option values to createMobileChatWithFirstTurn.
+    // Sending the linked draft carries its draft-local option values to createMobileTextThreadWithFirstTurn.
     await act(async () => {
       page?.onSubmit();
       await Promise.resolve();
@@ -1350,7 +1387,7 @@ describe("prompt links in NewThreadContext", () => {
     });
 
     // Starting a normal draft afterward uses the untouched usual model.
-    createCodeMock.mockResolvedValueOnce({ mode: "code", hostId, threadId: "new" });
+    createCheckoutMock.mockResolvedValueOnce({ mode: "code", hostId, threadId: "new" });
     await act(async () => {
       actions?.openNewThread();
       page?.onChangePrompt("Ordinary follow-up");
@@ -1362,8 +1399,8 @@ describe("prompt links in NewThreadContext", () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(createCodeMock).toHaveBeenCalledWith(expect.objectContaining({ modelId: "gpt-5" }));
-    expect(createCodeMock.mock.calls[0]?.[0].modelOptionValues).toBeUndefined();
+    expect(createCheckoutMock).toHaveBeenCalledWith(expect.objectContaining({ modelId: "gpt-5" }));
+    expect(createCheckoutMock.mock.calls[0]?.[0].modelOptionValues).toBeUndefined();
   });
 
   it("applies prompt-link hints for prompt-less links on an empty composer and when prompt text already matches", async () => {
@@ -1403,7 +1440,7 @@ describe("prompt links in NewThreadContext", () => {
     });
     expect(page?.modelLabel).toBe("Sonnet");
 
-    // Same prompt text in Code mode with a different Project hint must update the Project.
+    // Same prompt text with a checkout with a different Project hint must update the Project.
     await act(async () => {
       triggerLink?.({
         mode: "code",
@@ -1425,7 +1462,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(page?.selectedProjectId).toBe(projectBId);
   });
 
-  it("matches Code repository link hints by forge host and warns when no Project matches", async () => {
+  it("matches repository link hints by forge host and warns when no Project matches", async () => {
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;
 

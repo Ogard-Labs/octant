@@ -10,7 +10,7 @@ import {
   readThreadArrangement,
   writeThreadArrangement,
 } from "./activityViewModel";
-import type { ChatThreadNavigationItem } from "./navigationModel";
+import type { ThreadNavigationItem } from "./navigationModel";
 
 const projectId = "11111111-1111-4111-8111-111111111111";
 
@@ -39,9 +39,8 @@ function memoryStorage(initial: Record<string, string> = {}): Storage {
 }
 
 function thread(
-  overrides: Partial<ChatThreadNavigationItem> &
-    Pick<ChatThreadNavigationItem, "threadId" | "title">,
-): ChatThreadNavigationItem {
+  overrides: Partial<ThreadNavigationItem> & Pick<ThreadNavigationItem, "threadId" | "title">,
+): ThreadNavigationItem {
   return overrides;
 }
 
@@ -487,7 +486,7 @@ describe("buildSidebarStatusView", () => {
 
   it("draws no Earlier caption over a list with nothing in any state, pinned threads aside", () => {
     const idle = thread({ threadId: "idle", title: "Idle" });
-    const view = (threads: ReadonlyArray<ChatThreadNavigationItem>) =>
+    const view = (threads: ReadonlyArray<ThreadNavigationItem>) =>
       buildSidebarStatusView({ projects: [], threads }).groups;
     expect(view([idle])).toMatchObject([{ label: "Threads", unheaded: true }]);
     expect(view([])).toEqual([]);

@@ -3,6 +3,7 @@ import {
   addElement,
   createZenSpace,
   removeElement,
+  renumberElements,
   updateElement,
   updateViewport,
   updateAppearance,
@@ -671,6 +672,28 @@ describe("timer lifecycle", () => {
   });
 });
 
+describe("renumberElements", () => {
+  it("puts one in front of the others, and moves none in the space", () => {
+    const elements = [
+      makeNotesElement(makeId("aaaa"), 7),
+      makeNotesElement(makeId("bbbb"), 2),
+      makeNotesElement(makeId("cccc"), 3),
+    ];
+    const layers = (front?: ZenElementId) =>
+      renumberElements(elements, front).map(({ elementId, zIndex }) => [elementId, zIndex]);
+    expect(layers()).toEqual([
+      [makeId("aaaa"), 3],
+      [makeId("bbbb"), 1],
+      [makeId("cccc"), 2],
+    ]);
+    expect(layers(makeId("bbbb") as ZenElementId)).toEqual([
+      [makeId("aaaa"), 2],
+      [makeId("bbbb"), 3],
+      [makeId("cccc"), 1],
+    ]);
+  });
+});
+
 describe("removeElement", () => {
   it("removes an element and renumbers z-indices", () => {
     const space = makeSpace(0, [
@@ -682,6 +705,19 @@ describe("removeElement", () => {
     expect(result.elements).toHaveLength(2);
     expect(result.elements[0]?.zIndex).toBe(1);
     expect(result.elements[1]?.zIndex).toBe(2);
+  });
+
+  it("keeps the order of the others, whichever of them is in front", () => {
+    const space = makeSpace(0, [
+      makeNotesElement(makeId("aaaa"), 7),
+      makeNotesElement(makeId("bbbb"), 2),
+      makeNotesElement(makeId("cccc"), 3),
+    ]);
+    const { elements } = removeElement(space, makeId("bbbb") as ZenElementId, 0);
+    expect(elements.map(({ elementId, zIndex }) => [elementId, zIndex])).toEqual([
+      [makeId("aaaa"), 2],
+      [makeId("cccc"), 1],
+    ]);
   });
 
   it("rejects unknown element", () => {
@@ -731,7 +767,7 @@ describe("dockResearch", () => {
     threadId: makeId("66666666") as ZenSourceContext["threadId"],
   };
 
-  it("docks a research browser onto a Work or Code thread", () => {
+  it("docks a research browser onto a folder or checkout thread", () => {
     const result = dockResearch(
       makeSpace(),
       { sourceContext: workSource, width: 480, collapsed: false },
@@ -755,7 +791,7 @@ describe("dockResearch", () => {
     expect(dockResearch(docked, null, docked.version, localHostId).research).toBeNull();
   });
 
-  it("refuses to dock onto a Chat thread, which has no browsing context", () => {
+  it("refuses to dock onto a text thread, which has no browsing context", () => {
     expect(() =>
       dockResearch(
         makeSpace(),

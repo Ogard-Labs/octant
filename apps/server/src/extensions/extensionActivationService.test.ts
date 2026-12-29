@@ -242,9 +242,9 @@ describe("authoritative scoped extension activation", () => {
       }) =>
         createPersistedExtensionActivationPolicy({
           readProject: () => state.project as never,
-          readChatThread: () => state.thread as never,
-          readWorkThread: () => state.thread as never,
-          readCodeThread: () => state.thread as never,
+          readThreadWithoutFolder: () => state.thread as never,
+          readThreadWithFolderGrant: () => state.thread as never,
+          readThreadWithCheckout: () => state.thread as never,
         });
       const activeState = () => ({
         project: { lifecycle: "active", type: mode, version: 3 },

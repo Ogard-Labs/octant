@@ -587,12 +587,12 @@ describe("FollowUpSuggestionChips", () => {
   });
 
   it("starts a plain new thread when a Chat reply suggests a worktree target", async () => {
-    const chatThread = "00000000-0000-4000-8000-000000000029";
+    const folderlessThread = "00000000-0000-4000-8000-000000000029";
     const onCreated = vi.fn();
     const client = {
       suggestions: vi.fn(async () => ({
         ...suggestions(),
-        threadId: chatThread,
+        threadId: folderlessThread,
         mode: "chat" as const,
         projectId: undefined,
       })),
@@ -615,14 +615,14 @@ describe("FollowUpSuggestionChips", () => {
         client={client as never}
         mode="chat"
         onCreated={onCreated}
-        threadId={chatThread}
+        threadId={folderlessThread}
       />,
     );
     const card = await screen.findByRole("article", { name: "Add tests" });
     expect(card).not.toHaveTextContent(/worktree/);
     const button = within(card).getByRole("button", { name: "New thread" });
     await userEvent.click(button);
-    expect(client.activate).toHaveBeenCalledWith(chatThread, {
+    expect(client.activate).toHaveBeenCalledWith(folderlessThread, {
       turnId,
       suggestionId,
       confirmed: true,

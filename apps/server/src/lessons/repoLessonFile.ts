@@ -4,9 +4,9 @@ import { join } from "node:path";
 import type { RepoLessonFileName } from "@octant/contracts";
 import { openConfinedPath, publishConfinedFile, statConfinedPath } from "../confinedPathOpen";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { readConfinedWorkFile } from "../work/workConfinedRead";
-import { writeConfinedWorkFile } from "../work/workConfinedWrite";
-import { liveWorkFilesystem, type WorkFileIdentity } from "../work/workFilesystemPort";
+import { readConfinedWorkFile } from "../folder/workConfinedRead";
+import { writeConfinedWorkFile } from "../folder/workConfinedWrite";
+import { liveWorkFilesystem, type WorkFileIdentity } from "../folder/workFilesystemPort";
 
 const MAX_BYTES = 256 * 1024;
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });

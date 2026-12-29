@@ -47,7 +47,7 @@ export async function listAgentChildren(
     if (response.status !== 200) {
       return {
         kind: "refused",
-        message: refusalMessage(response, "The helper agents could not be read."),
+        message: refusalMessage(response, "The agents could not be read."),
       };
     }
     const decoded = decodeHostAnswer(AgentRunCenterResponse)(response.body);
@@ -195,7 +195,7 @@ export function childListLines(
   waitingOn: ReadonlySet<string> = new Set(),
 ): ReadonlyArray<string> {
   if (children.length === 0) {
-    return ["No helper agents yet. They appear when the lead hands off part of its work."];
+    return ["No agents yet. They appear when the lead hands off part of its work."];
   }
   return children.map((child, index) => {
     const facts = [
@@ -283,7 +283,7 @@ export async function replyToAgentChild(
   if (!steering && child.lifecycleStatus !== "completed") {
     return {
       kind: "refused",
-      message: `This helper is ${childStatusWord(child)}, so it takes no reply.`,
+      message: `This agent is ${childStatusWord(child)}, so it takes no reply.`,
     };
   }
   const response = await session.send({
@@ -298,7 +298,7 @@ export async function replyToAgentChild(
       message:
         typeof body.message === "string" && body.message.length > 0
           ? body.message
-          : refusalMessage(response, "The helper did not take the reply."),
+          : refusalMessage(response, "The agent did not take the reply."),
     };
   }
   return { kind: "replied", how: steering ? "steered" : "followed-up" };

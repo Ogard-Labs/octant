@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL } from "@octant/contracts/thread-protocol";
 import type { ApprovalOutsideContent, ThreadExternalContentSource } from "@octant/contracts";
 import { SHIELD_WATCHER_LABEL_WORDS, shieldWatcherLabelOfSource } from "./shieldWatcherPolicy";
 
@@ -16,7 +17,7 @@ const SOURCE_WORDS: Readonly<Record<string, string>> = {
   "browser-observation": "Pages seen in the browser",
   "browser-page": "A browser page sent as feedback, or the tools a page declares",
   canvas: "An artifact written by another thread",
-  "chat-branch": "The thread this was branched or restored from",
+  [THREAD_PROTOCOL.textBranch]: "The thread this was branched or restored from",
   "code-fork": "The thread this was forked or restored from",
   "follow-up": "The thread that suggested this one",
   "fork-merge-back": "Changes merged back from a fork",
@@ -40,9 +41,9 @@ const SOURCE_WORDS: Readonly<Record<string, string>> = {
   "side-chat": "The thread this side chat is about",
   "side-task-report": "A side task's report",
   "simulator-screen": "A simulator screen sent as feedback",
-  "subagent-result": "A subagent's result",
+  "subagent-result": "An agent's result",
   "thread-mention": "A thread mentioned in a message",
-  octant_agents: "Results from helper agents",
+  octant_agents: "Results from agents",
   octant_ask_thread: "A reply from another thread",
   octant_android: "The Android emulator",
   octant_apple: "Apple builds, the iOS Simulator, and paired devices",
@@ -88,7 +89,7 @@ const SOURCE_WORDS: Readonly<Record<string, string>> = {
   "journal-lookup": "Earlier messages of this conversation",
   "second-opinion": "A second opinion from another model",
   // Retired: journals written while the harness offered `delegate` still name it.
-  delegate: "A helper agent's reply",
+  delegate: "An agent's reply",
   "ask-user": "Your answer to a question",
   goal: "The thread's goal",
   "goal-check": "A goal check",

@@ -4,8 +4,8 @@
 
 ## Provider-owned memory
 
-Provider-owned memory is on by default in Work and Code outside Plan, as in
-the provider's own app, and the person turns it off per key provider account
+Provider-owned memory is on by default, as in the provider's own app, and the
+person turns it off per key provider account
 (maintainer decision, 2026-11-14: Octant adds capabilities and never takes a
 provider's core features away; it replaces the earlier off-by-default rule of
 2026-11-12). A provider's global memory
@@ -17,7 +17,7 @@ setting sources. Octant keeps
 two memories of its own instead: Project memory, scoped to one Project, and
 person memory below.
 
-The setting is **Use <provider>'s own memory** in Settings › Providers, beside
+The setting is **Use <provider>'s own memory** in Settings › Providers & Models, beside
 Run as itself (built for Claude Code and Codex). It is `ownMemory` on the
 provider account: absent is on, `false` is the person's off, and a `true`
 an older record carries reads as on. It is changed only by `set-provider-own-memory` from a local
@@ -34,19 +34,19 @@ and keeps every other guard, and a Codex process is leased without the
 `features.memories=false` override, so Codex's own configuration decides and
 Octant never forces the feature on; that lease is a process of its own, like
 the one that runs Codex's subagents. It applies to Work and Code sessions
-outside Plan, and to Claude Code in Plan and Chat. Plan and Chat may write
+outside Plan, and to Claude Code in Plan and Chat, where its memory, which only
+its file tools write, loads with its writes refused. Outside Strict it applies
+to Codex in Plan and Chat too, as in Codex itself (maintainer decision,
+2026-11-21), so Codex also keeps memory from a text conversation, which its
+setting says (2026-12-28). Under Strict, Plan and Chat may write
 nothing a later session would load, and the runtime's memory folder is exactly
 that ([Sandbox and confinement matrix](provider-confinement.md#sandbox-and-confinement-matrix)),
-so there a provider's memory loads only read-only: Claude Code's, which only
-its file tools write, loads with its writes refused, and Codex's, which Codex
-writes in the background, stays off at every setting
-([Plan and Chat tool parity](approvals.md#approval-policies); maintainer decision,
-2026-11-16).
+so there Codex's memory, which Codex writes in the background, stays off at
+every setting ([Plan and Chat tool parity](approvals.md#approval-policies);
+maintainer decision, 2026-11-16).
 OpenCode and Mistral Vibe keep no memory of their own behind a switch Octant
-sets, so their accounts carry no setting. Chat keeps a provider's memory off
-at every setting, as Plan does (maintainer decision, 2026-11-14), because no
-confined Chat launch has been run with it on. Live check owed: no real Claude Code or Codex turn
-has yet run with the setting on.
+sets, so their accounts carry no setting. Live check owed: no real Claude Code
+or Codex turn has yet run with the setting on.
 
 ## Project memory
 
@@ -396,7 +396,10 @@ default and can be shared among the person's own computers.
   remembers**, every note with its kind and where it came from, since what is
   kept is what a person comes to see, change or delete; with
   nothing stored it is one grey line, **Nothing is
-  remembered yet.** Then **Across threads**: one switch for all of it, on by default:
+  remembered yet.** Its note says what the notes are and where they are saved.
+  Whether Octant learns, and which threads are told, is said at the switch that
+  decides it, so the note holds whatever is switched off (2026-12-28).
+  Then **Across threads**: one switch for all of it, on by default:
   off stops writing, the block, and the tool, and keeps what is stored until
   the person forgets it. A second switch for searching past threads. Per
   Project, Keep a Project out: that Project's threads are not distilled,
@@ -414,7 +417,9 @@ default and can be shared among the person's own computers.
   marked, and again as each runtime that still held it exits (maintainer
   request, 2026-12-13).
 - **Sync across my computers (Settings › Memory).** It starts Off on each
-  computer. At a local window the person chooses one paired computer to keep
+  computer. While it is off, one row says so and holds the choice of computer
+  and **Enable sync**; a window that may not change it is told where to turn it
+  on (2026-12-29). At a local window the person chooses one paired computer to keep
   the shared set and approves each of their other computers there. Each
   replica independently opts in at its own local window. The memory-specific
   enrollment names the computer's identity key and private listener pin.

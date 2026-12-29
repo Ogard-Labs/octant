@@ -1,4 +1,8 @@
-import type { PermissionMode, ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
+import type {
+  PermissionMode,
+  ProviderExecutionPolicy,
+  FolderThreadAccess,
+} from "@octant/contracts";
 
 /**
  * What each access level is called: the names in the composer's Access menu.
@@ -15,11 +19,11 @@ const ACCESS_LEVEL_NAMES: Readonly<Record<PermissionMode, string>> = {
 
 /**
  * A level's name from any of the forms it is stored in: a picker's mode, a
- * Work thread's access or a Code posture. The approval-gated posture is Ask
+ * folder thread's access or a Code posture. The approval-gated posture is Ask
  * first, and Auto where a reviewer answers its prompts (`reviewed`).
  */
 export function accessLevelName(
-  level: PermissionMode | WorkAccess | ProviderExecutionPolicy,
+  level: PermissionMode | FolderThreadAccess | ProviderExecutionPolicy,
   reviewed = false,
 ): string {
   if (level === "approval-gated") return ACCESS_LEVEL_NAMES[reviewed ? "auto" : "ask-first"];
@@ -31,8 +35,30 @@ export function accessLevelReceiptName(policy: ProviderExecutionPolicy, reviewed
   return policy === "plan" ? "Plan · read-only" : accessLevelName(policy, reviewed);
 }
 
+const RECEIPT_CAPABILITIES = [
+  "filesystem",
+  "shell",
+  "git",
+  "network",
+  "tools",
+  "subagents",
+] as const;
+
+/** A capability as a person reads it: what a thread starts is an agent. */
+export function receiptCapabilityName(capability: (typeof RECEIPT_CAPABILITIES)[number]): string {
+  return capability === "subagents" ? "agents" : capability;
+}
+
+/** What a run was granted, on the same receipt as its level. */
+export function receiptCapabilitiesText(
+  granted: Readonly<Record<(typeof RECEIPT_CAPABILITIES)[number], boolean>>,
+): string {
+  const names = RECEIPT_CAPABILITIES.filter((key) => granted[key]).map(receiptCapabilityName);
+  return names.length === 0 ? "no capabilities" : names.join(", ");
+}
+
 /** The level as part of a sentence: "Each run starts a new thread, asking first". */
-export function accessLevelPhrase(level: WorkAccess): string {
+export function accessLevelPhrase(level: FolderThreadAccess): string {
   if (level === "ask-first") return "asking first";
   return level === "auto-accept-edits" ? "accepting edits" : `at ${accessLevelName(level)}`;
 }

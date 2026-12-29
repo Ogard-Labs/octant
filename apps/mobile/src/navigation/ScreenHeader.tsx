@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { markedText, type TextMark } from "../ui/markedText";
 import { useFrameSize } from "@react-navigation/elements";
@@ -56,6 +56,7 @@ const BESIDE_BACK = 82;
 
 /** What a list's name opens, in the bar and over the sidebar alike. */
 export interface PlaceTitleMenu {
+  readonly showAlternative?: boolean;
   /** What a screen reader hears before the name. */
   readonly spoken: string;
   readonly sections: ReadonlyArray<MoreMenuSection>;
@@ -63,6 +64,7 @@ export interface PlaceTitleMenu {
 }
 
 export interface ScreenHeaderAction {
+  readonly startsSection?: boolean | undefined;
   readonly label: string;
   readonly icon: MobileIconName;
   readonly onPress: () => void;
@@ -83,7 +85,7 @@ export interface ScreenHeaderAction {
  * four glyphs beside its name, and only search was in daily use (maintainer
  * decision, 2026-12-27). Two actions stay two buttons, since a menu of one
  * would cost a tap and save no room. Past two, the actions a screen marks for
- * the bar stay buttons and the rest share the menu: a Code thread marks
+ * the bar stay buttons and the rest share the menu: a checkout thread marks
  * Changes and Files, which were three taps through More and a sheet
  * (maintainer request, 2026-11-30). A bar wide enough for both keeps both. On
  * an upright phone they left the title 140 of 402 points ("Speed up the
@@ -138,6 +140,7 @@ export function ScreenHeader(props: {
   readonly place?: boolean;
   readonly subtitle?: string | undefined;
   readonly titleTone?: string | undefined;
+  readonly onTitlePress?: (() => void) | undefined;
   readonly subtitleMarks?: ReadonlyArray<TextMark> | undefined;
   /** What a place's name opens, where the place has more than one list. */
   readonly titleMenu?: PlaceTitleMenu | undefined;
@@ -196,6 +199,12 @@ export function ScreenHeader(props: {
   const ordinary = barActions(actions ?? [], props.place === true, barWidth);
   const { buttons } = ordinary;
   const menu = [...select, ...ordinary.menu];
+  const groups: ScreenHeaderAction[][] = [];
+  for (const action of menu) {
+    const previous = groups.at(-1);
+    if (action.startsSection || !previous) groups.push([action]);
+    else previous.push(action);
+  }
   const items = buttons.length + (menu.length === 0 ? 0 : 1);
   const [menuOpen, setMenuOpen] = useState(false);
   // The tab bar takes an iPad bar's centre only where there is one. A page on
@@ -229,8 +238,20 @@ export function ScreenHeader(props: {
   // The header keeps its options until what it shows changes. Handing the
   // native search field new ones on each keystroke is needless work, so the
   // handlers are read when they run.
-  const handlers = useRef({ actions, search, selection, titleMenu });
-  handlers.current = { actions: [...select, ...(actions ?? [])], search, selection, titleMenu };
+  const handlers = useRef({
+    actions,
+    search,
+    selection,
+    titleMenu,
+    onTitlePress: props.onTitlePress,
+  });
+  handlers.current = {
+    actions: [...select, ...(actions ?? [])],
+    search,
+    selection,
+    titleMenu,
+    onTitlePress: props.onTitlePress,
+  };
   // The native field keeps its own text. Clearing a search from its pill left
   // the old words in the field, and the next keystroke brought them back, so
   // a text the screen sets is handed to the field through its commands.
@@ -254,6 +275,7 @@ export function ScreenHeader(props: {
   const shown = JSON.stringify({
     title,
     titleTone: props.titleTone,
+    titleOpens: Boolean(props.onTitlePress),
     subtitleMarks: props.subtitleMarks,
     subtitle,
     placeholder: search?.placeholder,
@@ -261,7 +283,8 @@ export function ScreenHeader(props: {
     titleMenu: titleMenu?.sections.map((section) =>
       section.items.map(({ id, label, checked }) => ({ id, label, checked })),
     ),
-    actions: actions?.map(({ label, icon, disabled, testID }) => ({
+    actions: actions?.map(({ label, icon, disabled, testID, startsSection }) => ({
+      startsSection,
       label,
       icon,
       disabled,
@@ -269,7 +292,7 @@ export function ScreenHeader(props: {
     })),
   });
   useLayoutEffect(() => {
-    const titles = (
+    const titleText = (
       <View style={styles.titles}>
         <Text
           accessibilityRole="header"
@@ -286,11 +309,26 @@ export function ScreenHeader(props: {
         )}
       </View>
     );
+    const titles = handlers.current.onTitlePress ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[title, subtitle].filter(Boolean).join(", ")}
+        accessibilityHint={t("Show full title and destination")}
+        style={{ minHeight: Platform.OS === "android" ? 48 : 44, justifyContent: "center" }}
+        onPress={() => handlers.current.onTitlePress?.()}
+        testID="mobile-title-details"
+      >
+        {titleText}
+      </Pressable>
+    ) : (
+      titleText
+    );
     const { titleMenu: opens } = handlers.current;
     const name =
       opens === undefined ? undefined : (
         <TitleMenu
           maxWidth={room}
+          showAlternative={opens.showAlternative}
           sections={opens.sections}
           spoken={opens.spoken}
           style={styles.place}
@@ -304,6 +342,13 @@ export function ScreenHeader(props: {
       const symbol = systemSymbol(action.icon);
       return symbol === undefined ? {} : { icon: { type: "sfSymbol" as const, name: symbol } };
     };
+    const menuItem = (action: ScreenHeaderAction) => ({
+      type: "action" as const,
+      label: action.label,
+      ...icon(action),
+      ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
+      onPress: () => run(action.label),
+    });
     const barItems = (): NativeStackHeaderItem[] => [
       ...buttons.map((action): NativeStackHeaderItem => ({
         type: "button",
@@ -324,13 +369,15 @@ export function ScreenHeader(props: {
               icon: { type: "sfSymbol" as const, name: "ellipsis" as const },
               identifier: "mobile-header-more",
               menu: {
-                items: menu.map((action) => ({
-                  type: "action" as const,
-                  label: action.label,
-                  ...icon(action),
-                  ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
-                  onPress: () => run(action.label),
-                })),
+                items:
+                  groups.length === 1
+                    ? menu.map(menuItem)
+                    : groups.map((group) => ({
+                        type: "submenu" as const,
+                        inline: true,
+                        label: "",
+                        items: group.map(menuItem),
+                      })),
               },
             },
           ]),
@@ -382,6 +429,8 @@ export function ScreenHeader(props: {
                       items={menu.map((action) => ({
                         id: action.testID ?? action.label,
                         label: action.label,
+                        icon: action.icon,
+                        startsSection: action.startsSection,
                         disabled: action.disabled === true,
                         onPress: () => run(action.label),
                       }))}
@@ -415,8 +464,13 @@ export function ScreenHeader(props: {
           : name !== undefined
             ? // The large title under the bar is the system's own text, which opens nothing.
               { headerTitle: () => name, headerLargeTitleEnabled: false }
-            : subtitle === undefined
-              ? {}
+            : subtitle === undefined && !handlers.current.onTitlePress
+              ? {
+                  // The stack merges options. Closing the keyboard must clear
+                  // both a custom title and any destination beside Back.
+                  headerTitle: title,
+                  ...({ unstable_headerLeftItems: undefined } as object),
+                }
               : {
                   headerTitle: () => titles,
                 }),
@@ -429,7 +483,7 @@ export function ScreenHeader(props: {
               placeholder: search.placeholder,
               // A round button in the bar that opens into the field. The system
               // would otherwise put it in a bottom bar, where the places are.
-              ...(leading
+              ...(ios
                 ? { placement: "integratedButton" as const, allowToolbarIntegration: false }
                 : {}),
               ref: searchBar,
@@ -491,21 +545,17 @@ export function ScreenHeader(props: {
       label={MOBILE_COPY.screenMoreActions}
       onClose={() => setMenuOpen(false)}
       open={menuOpen}
-      sections={[
-        {
-          id: "page",
-          items: menu.map((action) => ({
-            id: action.testID ?? action.label,
-            label: action.label,
-            icon: action.icon,
-            disabled: action.disabled === true,
-            onPress: () =>
-              handlers.current.actions
-                ?.find((current) => current.label === action.label)
-                ?.onPress(),
-          })),
-        },
-      ]}
+      sections={groups.map((group, index) => ({
+        id: index === 0 ? "page" : "page-" + index,
+        items: group.map((action) => ({
+          id: action.testID ?? action.label,
+          label: action.label,
+          icon: action.icon,
+          disabled: action.disabled === true,
+          onPress: () =>
+            handlers.current.actions?.find((current) => current.label === action.label)?.onPress(),
+        })),
+      }))}
       testID="mobile-header-more"
     />
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { GhCommandPort } from "../code/ghPullRequestPort";
+import type { GhCommandPort } from "../checkout/ghPullRequestPort";
 import { createTrackerIssuePort } from "../trackerIssues/trackerIssuePorts";
 import { GhIssueWritePort } from "./ghIssueWritePort";
 

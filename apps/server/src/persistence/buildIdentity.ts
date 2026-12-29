@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
  * changes without the chunks still changes the identity. The desktop app ships
  * no `effect` beside the bundle, and requiring one left it with no identity: on
  * 2026-12-15 a packaged desktop start skipped the watermark and never kept a
- * Work turn snapshot. A source run (bun, tsx, vitest) has no identity.
+ * folder turn snapshot. A source run (bun, tsx, vitest) has no identity.
  */
 export type BuildIdentity = () => string | undefined;
 

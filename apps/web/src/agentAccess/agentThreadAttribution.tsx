@@ -87,7 +87,7 @@ function sameNames(left: ReadonlyMap<string, string>, right: ReadonlyMap<string,
  * sender has the grant list's word, else what the host wrote round its
  * `prompt`. The list knows a turn by its thread
  * and the id the turn's record keeps (a Code operation id, a Chat submission
- * id, a Work turn id). Read once in a transcript and used for every turn in it;
+ * id, a folder turn id). Read once in a transcript and used for every turn in it;
  * a fork's inherited turns are looked up under the thread that ran them.
  *
  * A prompt copied into a Chat branch keeps its submission id but not the

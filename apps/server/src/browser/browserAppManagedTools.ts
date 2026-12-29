@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { BrowserDownloadPermissions } from "./browserDownloadPermissions";
 import type {
   BrowserDownloadDestination,
@@ -86,7 +88,7 @@ export const BROWSER_TOOL_NAME = BROWSER_TOOL_DEFINITION.name;
 export interface BrowserAppManagedToolsOptions {
   readonly windowId: WindowId;
   readonly threadId: BrowserThreadId;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   /** Model selected when this tool set was composed. */
   readonly modelId: string;
   /** Resolves the current persisted model before each approval/effect. */
@@ -105,12 +107,12 @@ export interface BrowserAppManagedToolsOptions {
   readonly executionPolicy: ProviderExecutionPolicy;
   /**
    * Whether the thread's turn runs at Full access now, where uploads, saved
-   * downloads and page scripts ask nothing. A Work turn's level is its `access`, which the
+   * downloads and page scripts ask nothing. A folder turn's level is its `access`, which the
    * composed `executionPolicy` does not carry; absent, that policy decides.
    */
   readonly fullAccess?: () => boolean;
   /**
-   * Whether the turn runs in Plan now, read at each call. A Work turn can
+   * Whether the turn runs in Plan now, read at each call. A folder turn can
    * enter Plan in place after its tools were built, and `executionPolicy`
    * keeps the level it started at; absent, that policy decides.
    */
@@ -234,7 +236,7 @@ export interface BrowserAppManagedToolsOptions {
     ) => BrowserAutomationSnapshot;
   };
   /**
-   * Lent only to a Work thread's own tool: the bounded script runner, and the
+   * Lent only to a folder thread's own tool: the bounded script runner, and the
    * level the thread holds now (undefined once it differs from the level this
    * turn began with). Chat has no Full access, and terminal, routine and
    * delegated-child tools are lent none, so `run-script` is refused there.
@@ -249,7 +251,7 @@ export interface BrowserAppManagedToolsOptions {
   };
   /**
    * Thread-secret handle consumer wiring for `octant_browser` `type-secret`.
-   * Lent only to interactive Work turns (never Chat, routines, or terminal grants).
+   * Lent only to interactive folder turns (never Chat, routines, or terminal grants).
    */
   readonly browserSecret?: {
     readonly service: Pick<ThreadSecretService, "inspectHandle" | "redeem">;
@@ -283,7 +285,7 @@ export interface BrowserAppManagedToolsOptions {
    */
   readonly flows?: BrowserFlowToolPort;
   /**
-   * The thread's workspace: the Work thread's Project folder. An upload sends
+   * The thread's workspace: the folder thread's Project folder. An upload sends
    * files only from it, and a saved download lands only in its `downloads/`
    * folder. Absent, both are refused.
    */
@@ -334,7 +336,7 @@ export function createBrowserAppManagedTools(
       return false;
     }
   };
-  // Plan is read at each call: a Work turn can enter Plan in place after its
+  // Plan is read at each call: a folder turn can enter Plan in place after its
   // tools were built, while `executionPolicy` keeps the level it started at.
   // A Plan reader that throws counts as Plan, so the write is refused.
   const planNow = (): boolean => {
@@ -384,7 +386,8 @@ export function createBrowserAppManagedTools(
     if (input.operation === "run-script") {
       if (planNow()) return failure("plan-mode-read-only");
       const script = options.pageScript;
-      if (script === undefined || options.mode !== "work") return failure("script-unavailable");
+      if (script === undefined || options.mode !== THREAD_ROUTE.folder)
+        return failure("script-unavailable");
       if (signInRefusal(options) !== undefined) return failure("script-needs-a-local-person");
       const level = script.level();
       if (level === undefined) return failure("browser-authority-stale");

@@ -56,7 +56,7 @@ export function useHandoversReading(
           id: "move-checkpoint:" + item.moveId,
           glyph: "handover",
           tone: "neutral",
-          label: item.mode === "code" ? "Code checkpoint" : "Work checkpoint",
+          label: "Thread checkpoint",
           title: item.title,
           meta: ["From " + item.from, new Date(item.takenAt).toLocaleDateString()],
           controls: createElement(

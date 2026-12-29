@@ -17,7 +17,7 @@ import {
 import type { ExtensionToolGrant } from "@octant/contracts/extension-rpc";
 import { extensionToolGrantRevocationReason } from "@octant/domain/extension-tool-grant-policy";
 import { Schema } from "effect";
-import { readAggregateVersion } from "../persistence/chatProjection";
+import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
 import { readExtensionRecord } from "../persistence/extensionProjection";
 import {
   extensionToolGrantAggregateId,

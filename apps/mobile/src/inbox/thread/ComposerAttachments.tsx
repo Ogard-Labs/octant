@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { radii, space, typography, useTheme } from "../../../design-system";
+import { t } from "../../language/translate";
 import { MOBILE_COPY } from "../../copy";
 import { WAITING_FILES_COPY } from "../../outbox/waitingFilesCopy";
 import { Icon } from "../../ui/Icon";
@@ -16,6 +17,7 @@ import { IconButton } from "../../ui/IconButton";
 import { ImagePreviewModal } from "../../ui/ImagePreviewModal";
 import { Text } from "../../ui/Text";
 import type { PendingAttachment } from "./pendingAttachments";
+import { MissingDraftFiles, type MissingDraftFilesProps } from "../MissingDraftFiles";
 
 const TARGET = Platform.OS === "android" ? 48 : 44;
 
@@ -25,6 +27,7 @@ const TARGET = Platform.OS === "android" ? 48 : 44;
  */
 export function ComposerAttachments(props: {
   readonly attachments: ReadonlyArray<PendingAttachment>;
+  readonly missing?: MissingDraftFilesProps;
   readonly uploading: boolean;
   /** The files are being sealed on this phone for a message that waits. */
   readonly saving?: boolean;
@@ -35,7 +38,8 @@ export function ComposerAttachments(props: {
   const { colors } = useTheme();
   const [opened, setOpened] = useState<PendingAttachment | undefined>(undefined);
   const { reached = true, saving = false } = props;
-  if (props.attachments.length === 0 && !props.uploading && !saving) return null;
+  if (props.attachments.length === 0 && !props.uploading && !saving && !props.missing?.names.length)
+    return null;
   const styles = StyleSheet.create({
     scroll: { flexGrow: 0 },
     row: {
@@ -83,7 +87,9 @@ export function ComposerAttachments(props: {
     },
   });
   const place = (file: PendingAttachment) =>
-    file.onPhone === undefined ? null : file.onPhone === "refused" ? (
+    file.onPhone === undefined ? (
+      <Icon name="checkmark-circle-outline" size={15} color={colors.paletteGreen} />
+    ) : file.onPhone === "refused" ? (
       <Icon color={colors.danger} name="alert-circle-outline" size={14} />
     ) : reached ? (
       <ActivityIndicator color={colors.textSecondary} size="small" />
@@ -92,7 +98,7 @@ export function ComposerAttachments(props: {
     );
   const spoken = (file: PendingAttachment) =>
     file.onPhone === undefined
-      ? file.displayName
+      ? t`${file.displayName}, uploaded`
       : file.onPhone === "refused"
         ? WAITING_FILES_COPY.notTaken(file.displayName)
         : reached
@@ -108,6 +114,7 @@ export function ComposerAttachments(props: {
         style={styles.scroll}
         testID="mobile-thread-pending-attachments"
       >
+        {props.missing === undefined ? null : <MissingDraftFiles {...props.missing} />}
         {props.attachments.map((attachment) => {
           const remove = (
             <IconButton

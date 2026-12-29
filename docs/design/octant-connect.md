@@ -110,8 +110,9 @@ way, in memory of a fixed size.
   address gets at most 5 codes an hour and 20 a day, and requests are also
   limited by network address. The mail holds the code, the service's address,
   the time, that nobody else should be given it, and that it is not the six
-  digits a computer asks for. It has no link and repeats no text the requester
-  supplied.
+  digits a computer asks for. It repeats no text the requester supplied, and its
+  only links are to the [terms and the privacy
+  notice](connect-terms-and-data.md#terms) that whoever runs the service set.
 - **Passkey.** Used in the system browser, on a page at the Connect address,
   with a fingerprint, a face or the screen lock. [Passkeys](#passkeys) has the
   rules.
@@ -306,22 +307,26 @@ brings it to their own devices over a private network.
   and when the certificate ends. It draws how much was carried and the most
   computers and connections at once for each half hour of the last day. Those are
   totals for everybody together, held in memory, and start over with the service.
-  It shows an account's address, how many apps it has and when it was last used.
+  It shows an account's address, how many apps it has, when it was last used,
+  [which terms](connect-terms-and-data.md#terms) it accepted and whether it was
+  asked to be deleted.
   It shows no names of computers, no network address and nothing the relay
   carries.
 - **How it is laid out:** an overview, the people and the security of the panel
   itself, chosen in a sidebar that also says which service it is and whether
   something needs a look. Where there is no room for a sidebar the choice is
   along the top. The overview begins with what needs a look: somebody waiting, a mailed
-  code that alone opens the panel, no mail or mails that failed, a missing or late backup, a
-  certificate about to end, and a server, a service or the room for artifact libraries
+  code that alone opens the panel, no mail or mails that failed, people who may sign up without
+  terms, a missing or late backup, a certificate about to end, and a server, a service or the room for artifact libraries
   that is nearly full. When
   nothing does, it says that everything is running. It has the look of octant.sh
   and loads nothing from there or from anywhere else but itself.
 - **What it does:** adds, lets in, declines, removes and blocks addresses, signs
-  an account out, deletes one, and sets the sign-up rules. The commands on the
-  server do the same. It reads no profile, prints no code that signs in, and
-  cannot restore a backup.
+  an account out, deletes or [forgets](connect-terms-and-data.md#on-the-server-and-in-the-panel)
+  one, and sets the sign-up rules, [the plans](connect-allowances.md#plans) and which of them
+  each account has, the terms, and how long an account that nobody uses is kept. The commands on
+  the server do the same. It reads no profile, prints no code that signs in and no copy of what
+  is kept about somebody, and cannot restore a backup.
 - **Whose it is:** one email address, the first one of the setup unless another is
   set. It is no account, and an account opens nothing here. The page asks for no
   address and does not say which it is.
@@ -372,6 +377,9 @@ its person chose one, and contacts nobody by itself. With it:
 - **Use another server** leads to the address step, and stays chosen when the app
   locks on the way. A sign-in that ended starts again at the server it was made
   with, whichever that was.
+- **Its terms and its privacy notice** are [built in
+  too](connect-terms-and-data.md#the-service-that-octant-comes-with), so that page
+  links them.
 - **A person with a server of their own still gets notifications through the
   public one,** because only its keys can send to the published app. The address
   step says so in one line.
@@ -858,7 +866,7 @@ never enable sync.
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Settle rules**        | Automatic Settle, each trigger, the hold for an open pull request and the inactivity interval. Keep the triggers when the switch is off. An older computer with no inactivity rule keeps it off.                             |
 | **Archive timing**      | How long to wait before archiving settled threads, including Never.                                                                                                                                                          |
-| **Stalled-turn limits** | The ordinary and Full access limits, tool-call pause limit and background session idle limit.                                                                                                                                |
+| **Stalled-turn limits** | The ordinary and Full access limits, the time allowed for a running tool and the background work limit.                                                                                                                      |
 | **Compaction defaults** | Global [compaction](automatic-compaction.md) choices for Octant and runtime windows, idle time, account limits, background summaries and Claude Code quiet and scheduled runs. Automatic summaries can use paid model calls. |
 
 An older computer may have stored preferences for a Done mark or a finished
@@ -916,8 +924,13 @@ card.
   and is signed with a key the deployment gives both processes. In this mode the
   older create request without an owner proof is refused, since it carries no
   pass.
+- The pass also says how many links the account may have at once and how many days one may
+  last, by its [allowance](connect-allowances.md#what-counts), with a mark that is the same for
+  each of its links. An older share service does not know this form and refuses it. So it is
+  updated before Connect, or together with it.
 - The owner proof still controls updating and revoking, so a link can be revoked
-  after signing out.
+  after signing out. A computer sends a pass with an update too, where it can get one, since only
+  that can make a link last longer than it had to.
 - Anyone with the link and any required password can open it. Naming who may
   view is not part of a link. [Connect shared artifacts](connect-shared-artifacts.md)
   owns sharing with people, which is not built yet.
@@ -1049,19 +1062,22 @@ for secrets before it encrypts, as it does without a service.
   begins a new one by signing in again, for which a mailed code is enough. One
   that still holds a list of its own begins none by itself: its person chooses
   between a new one and their own. A phone says to open Octant on a computer.
-- **Removing an account** is done on the server, so a taken-over mailbox cannot
-  do it. [Doing it from a computer that is in](connect-allowances.md#leaving-the-service)
-  is not built yet. It deletes the account's keys, passkeys, list, provider links, profile
-  and shared thread settings. A person can sign out every device and delete
-  either shared copy themselves. Pairings made with a code stay in place.
-  Published links stay until they expire or their computer revokes them, and the
-  command says so.
+- **Deleting the account** is for [its
+  person](connect-terms-and-data.md#deleting-the-account), at once on a computer
+  that is in and otherwise in seven days, and for whoever runs the service. A
+  taken-over mailbox is not enough while there is anything to lose. It deletes the
+  account's keys, passkeys, lists, provider links, profile, shared thread settings
+  and artifact library, and ends its published links. A person can also sign out
+  every device and delete either shared copy alone. Pairings made with a code stay
+  in place.
 - **Restoring a backup** goes through the service's own restore command, which
   removes every Connect key and every passkey, so everyone signs in again and a
   device removed since the backup does not come back. What the same server has of
   an account's lists stands, the ended ones too, and of two copies of one list
   the longer counts. An account that is newer than the backup goes, unless it has an
-  [artifact library](connect-artifact-library.md#backup-and-restore). The backup's list stands where the server has none, and the
+  [artifact library](connect-artifact-library.md#backup-and-restore) or was begun after its person
+  deleted the one in the backup. One that was
+  [deleted since](connect-terms-and-data.md#deleting-the-account) stays deleted. The backup's list stands where the server has none, and the
   computers add the end it lacks. A new server cannot know that somebody signed
   out everywhere since the backup. Their computers then wait for one that never
   answers, so the command says to ask them to start over. The person signs in
@@ -1168,9 +1184,16 @@ decide.
 | How often each limit was met, and by which accounts, in memory                                                                                       | A day, or a restart                                                                               |
 | Of each lock screen card, in the notification process: a digest of its name, its Apple channel, the app and Apple environment                        | Eight hours and ten minutes after it started, or until Apple takes the deletion                   |
 | A digest of each phone's push token and each card's name, to count its limits, in memory                                                             | An hour, or a restart                                                                             |
-| Published links, in the share service                                                                                                                | Expiry or revocation                                                                              |
+| The plan of one account, the numbers it has of its own, and the last day of each                                                                     | It is taken back, or the account removed                                                          |
+| Published links, in the share service, each with the mark of its account and the last day it may get                                                 | Expiry or revocation                                                                              |
 | Each file of an [artifact library](connect-artifact-library.md), locked, with its place, size and time, and what key files say in the open           | It is dropped, its row deleted, or the account removed                                            |
 | That a file was dropped                                                                                                                              | Its row is deleted, or the account removed                                                        |
+| Which [terms](connect-terms-and-data.md#terms) an account accepted last, when, and whether by signing in or in Octant                                | It accepts others, or the account is removed                                                      |
+| When an account was last used, by the day, and that it was mailed about terms or not being used                                                      | The account is removed                                                                            |
+| Under which lists an account got passes for public links, and the last day such a link can have                                                      | The account is removed                                                                            |
+| That an account was asked to be deleted, and when it goes                                                                                            | It is taken back, or the account is removed                                                       |
+| Of an account that was removed: its random number, when, and whether its links were ended                                                            | For good, since a backup of any age may be put back                                               |
+| The signed list that a computer [ended together with its account](connect-terms-and-data.md#deleting-the-account)                                    | 90 days                                                                                           |
 | Which rows of a library are over, and the signature that says so                                                                                     | The account is removed                                                                            |
 
 It keeps no relayed content and writes no access log, network address or user
@@ -1182,18 +1205,18 @@ told and answers for their data.
 
 | Who                                                                                                                        | Can                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Cannot                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Someone in the person's mail or Google account                                                                             | Sign in and wait; see the keys, roles, host ids and times on the signed list; ask to be accepted, with a code that is on no screen of the person's; once no computer on the list has a sign-in left, start another list, and then read the account, sign its devices out and add a way to sign in; ask often enough that a computer answers no new device for ten minutes, until the person signs those sign-ins out; open the panel, if it is the operator's mail, they can reach the panel's private address and nothing but a code guards it yet                                                                                                                     | Open a computer, start a connection to one, get onto the list the person's computers hold, or remove the account. While a computer on the list is signed in, read a name or the profile, sign anyone out, add a way to sign in, or start the list over                                                                                                                                                                                                             |
-| Someone who gets the person to use their passkey on a page they sent, and who has a program on that same computer or phone | Get a sign-in that waits and counts as the person for thirty minutes: read the account, sign others out, start the list over and then change its profile and ways to sign in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Get anything without that program, unless the person also sends them the link on the page within the minute. Open a computer, or be followed by any computer or phone of the person's unasked                                                                                                                                                                                                                                                                      |
+| Someone in the person's mail or Google account                                                                             | Sign in and wait; see the keys, roles, host ids and times on the signed list; ask to be accepted, with a code that is on no screen of the person's; once no computer on the list has a sign-in left, start another list, and then read the account, sign its devices out, add a way to sign in, and delete it when it has neither an artifact library nor links; ask often enough that a computer answers no new device for ten minutes, until the person signs those sign-ins out; open the panel, if it is the operator's mail, they can reach the panel's private address and nothing but a code guards it yet                                                       | Open a computer, start a connection to one, get onto the list the person's computers hold, or delete an account with a library or links. While a computer on the list is signed in, read a name or the profile, sign anyone out, add a way to sign in, or start the list over                                                                                                                                                                                      |
+| Someone who gets the person to use their passkey on a page they sent, and who has a program on that same computer or phone | Get a sign-in that waits and counts as the person for thirty minutes: read the account, save the copy of what the service keeps, sign others out, order the account to go in seven days, start the list over and then change its profile and ways to sign in                                                                                                                                                                                                                                                                                                                                                                                                            | Get anything without that program, unless the person also sends them the link on the page within the minute. Open a computer, or be followed by any computer or phone of the person's unasked                                                                                                                                                                                                                                                                      |
 | A program or agent that runs as the person, outside a sandbox, on a computer that is in                                    | Do there what the person can: accept a device whose code it knows, one it signed in itself included, take others off the list and add a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Do it unseen on the person's other computers and phones, since each computer that adds the device says so. Keep that device or passkey once the person signs the device and this computer out on another one                                                                                                                                                                                                                                                       |
 | Someone who controls the Connect server                                                                                    | Read the names, online status and profile of every account and change the profile; sign anyone out of Connect; see who connects when and from where; refuse or cut connections; hold back the newest entries of a list, a computer's own removal included, show a computer another list so that it lets nobody new in until the person answers, or leave a computer out of what an app is shown; put a key of its own in place of a new device's, with about one chance in 11,000 from each computer that is in for each half hour the device waits; read published links; offer a false share address; show a phone that was never accepted before a list of their own | Reach a computer's listener without a paired device's key, read or change a relayed connection, add or remove anyone on a list a computer or phone holds in any other way, have a computer or phone drop its list unasked, or read what a computer tells a device it adds                                                                                                                                                                                          |
 | Anyone on the internet                                                                                                     | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end browser sign-ins that are under way and slow down new connections; learn which ways to sign in the service offers, and whether anybody there has a passkey                                                                                                                                                                                                                                                                                                                                                                                         | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                                                                                                                                                                                                                                                                           |
-| Someone with a stolen, unlocked phone                                                                                      | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later; read the names on the account and sign other devices out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Accept anyone else, sign out a computer that is in, add a way to sign in, or outlast being signed out on one of the computers. With the person's mail too it can start the list over only once no computer on it has a sign-in left                                                                                                                                                                                                                                |
-| Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey, link a provider account of their own and take the others off the list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over. Bring back a list everyone was signed out of. A passkey they added stays when the person started over, until they remove it, and can start over in turn. A provider they linked stays until the person unlinks it, and gives a sign-in that waits |
+| Someone with a stolen, unlocked phone                                                                                      | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later; read the names on the account, sign other devices out, and order the account to go in seven days, which is mailed and stands on every computer                                                                                                                                                                                                                                                                                                                                                                                                  | Accept anyone else, sign out a computer that is in, add a way to sign in, or outlast being signed out on one of the computers. With the person's mail too it can start the list over only once no computer on it has a sign-in left                                                                                                                                                                                                                                |
+| Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey, link a provider account of their own, take the others off the list, save the copy of what the service keeps, and delete the account                                                                                                                                                                                                                                                                                                                                                                                                                                          | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over. Bring back a list everyone was signed out of. A passkey they added stays when the person started over, until they remove it, and can start over in turn. A provider they linked stays until the person unlinks it, and gives a sign-in that waits |
 | Someone who controls the notification service, or its server                                                               | See each phone's push token, the network address and time of each request, and what a card says, a computer's opaque ID included; hold notifications back; send phones that use it fixed words, or cards with words of its own                                                                                                                                                                                                                                                                                                                                                                                                                                          | Read an alert, learn from it whose phone it is, or change what an alert says. Open a computer or a thread, or answer anything there: a notification only opens the app, behind its lock                                                                                                                                                                                                                                                                            |
 | Someone who learns a phone's push token                                                                                    | Have the service show that phone its fixed words, or a card with short words of theirs, within the phone's limits, until the phone's token changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Send readable alerts, read or end a card a computer started, or reach anything                                                                                                                                                                                                                                                                                                                                                                                     |
 | Another account on the same service                                                                                        | Use its share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Someone who signs up under many addresses                                                                                  | Take a day's places, so that others go on the waiting list; get accounts that each have a share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Learn who is on the service, have it mail one mailbox more than three times a day about signing up, as far as the spellings of one can be told and until a restart, add more people than the day or the service has room for, or see or reach anything of anyone else's                                                                                                                                                                                            |
-| Someone who gets into the panel                                                                                            | See every address on the service, how many apps each has and when they were used, and who waits; let anyone in, sign anyone out, block or delete their account, and open sign-up; add a passkey or authenticator app of their own, which the operator is mailed about, until the server takes them all off                                                                                                                                                                                                                                                                                                                                                              | Sign in as anyone, read a name of a computer, a profile or a relayed connection, reach a computer, or do it without the panel's log saying so. Get to its page from the internet when it is published as described                                                                                                                                                                                                                                                 |
+| Someone who gets into the panel                                                                                            | See every address on the service, how many apps each has and when they were used, and who waits; let anyone in, sign anyone out, block, delete or forget them, change the terms that people are mailed about, and open sign-up; add a passkey or authenticator app of their own, which the operator is mailed about, until the server takes them all off                                                                                                                                                                                                                                                                                                                | Sign in as anyone, read a name of a computer, a profile or a relayed connection, reach a computer, or do it without the panel's log saying so. Get to its page from the internet when it is published as described                                                                                                                                                                                                                                                 |
 
 The service can read shared thread settings, withhold edits or remove the
 copy. It cannot sign a new choice as one of the person's accepted computers.
@@ -1227,8 +1250,10 @@ own clock.
   computers to its list by itself.
 - **Settings › Computers & devices** holds the same questions and choices, the
   computers and devices, passkeys, linking a provider, the profile and thread
-  settings copies, a guide to setting a service up, Sign out, and signing
-  everything out, last under Account ([Settings](settings.md#octant-connect)).
+  settings copies, the [terms](connect-terms-and-data.md#where-it-appears), a guide to
+  setting a service up, Sign out, a copy of what the service keeps, signing
+  everything out and deleting the account, last under Account
+  ([Settings](settings.md#octant-connect)).
   Until this computer is accepted, the page shows its sign-in and what the
   person must answer, and reads nothing of the account.
   A paired browser says that each computer signs itself in, in its own Octant
@@ -1244,13 +1269,15 @@ own clock.
   the person reads their mail or is in the browser; it opens again where it was.
   An address or email address that was only typed is kept in memory for the same
   return. Opening the keyboard leaves a step's question in view.
-  Accepting others, signing a computer out, ways to sign in, profile and
-  thread settings sync and signing out everywhere are on a computer.
+  It has the service's terms, and deletes the account. Accepting others, signing
+  a computer out, ways to sign in, profile and thread settings sync, the copy of
+  what the service keeps and signing out everywhere are on a computer.
 - **A computer without a window** uses `octant connect`: `sign-in <address>`,
   where the address can be left out once [Octant comes with
   one](#the-address-octant-comes-with), with `--email <address>` or
   `--provider`, `accept [<code>]`, `decline`,
-  `start-over`, `put-back`, `status`, `reach on|off` and `sign-out`. The code
+  `start-over`, `put-back`, `status`, `reach on|off`, `accept-terms`,
+  `keep-account` and `sign-out`. The code
   from the mail is typed there. `sign-in` then shows this computer's own code
   and waits until another computer accepts it. On a computer that is in,
   `accept` says who asks and when, and asks for the code on its screen.
@@ -1258,7 +1285,11 @@ own clock.
   of a stranger's device is one the person does not have. Neither prints a code
   of another device. On a computer that is not in, `accept` picks up the
   questions `sign-in` left. `put-back` puts this computer's own list back after
-  another was started.
+  another was started. `accept-terms` shows [the service's
+  terms](connect-terms-and-data.md#terms) and asks, and `keep-account` stops [a
+  deletion that waits](connect-terms-and-data.md#deleting-the-account). `status`
+  says when either is wanted. The copy of what is kept is saved in a window, and
+  the account is deleted there or on the phone.
   `octant connect thread-settings on` selects Settle rules and archive timing.
   With `on --groups` supply the full comma-separated selection from `settle`,
   `archive`, `limits` and `compaction`. Use `off` to stop. When
@@ -1705,11 +1736,12 @@ No automatic paid fallback or cross-billing of model calls.
 
 ### Evidence needed for a hosted decision
 
-- **Engineering and operations.** Can a person export and erase their records?
-  Back up on day one, unlink a provider and delete an account on day two, then
-  restore in isolation. Today's [store](../../apps/connect/src/store.ts) drops
-  entries, passkeys and codes but brings back the old address list, accounts,
-  provider links, profiles and shared thread settings. Prove that later deletions
+- **Engineering and operations.** A person can [export and erase their
+  records](connect-terms-and-data.md). Back up on day one, unlink a provider and
+  delete an account on day two, then restore in isolation. The service that
+  deleted the account keeps it deleted. A new one brings it back, and either
+  brings back a provider that was unlinked, a profile that was deleted and an
+  address that was only taken off the list. Prove that later deletions
   and revocations take effect before serving anyone. Test key loss, outages and
   cancellation during live reads and conflicting edits on independent hosts.
 - **Product and privacy counsel.** Under the GDPR, who acts as controller,

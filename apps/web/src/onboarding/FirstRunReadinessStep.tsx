@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { useState, type ReactNode } from "react";
 import { FirstRunOption } from "./FirstRunOption";
 import { Check } from "../ui/icons";
@@ -10,7 +11,8 @@ export interface FirstRunReadinessStepProps {
   readonly prompt: string | undefined;
   readonly onChoosePrompt: (prompt: string | undefined) => void;
   readonly options: ReactNode;
-  readonly permissions: ReactNode;
+  /** The access new threads start with, the last row of what a thread needs. */
+  readonly access: ReactNode;
   readonly onChange: (target: "project" | "model") => void;
   readonly children: ReactNode;
   readonly computerUse: ReactNode;
@@ -35,7 +37,7 @@ export const FIRST_RUN_MEMORY_NOTICE =
   "Octant can remember preferences and earlier work across threads and Projects. Review what it keeps and turn it on or off in Settings › Memory.";
 
 function taskSuggestions(handoff: FirstRunHandoff) {
-  if (handoff.mode === "work")
+  if (handoff.mode === THREAD_ROUTE.folder)
     return [
       {
         label: "Explore the folder",
@@ -157,6 +159,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
               </li>
             );
           })}
+          {props.access}
           {props.handoff.ready && props.handoff.project ? (
             <li>
               <FirstRunOption
@@ -218,8 +221,6 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           </ul>
         </section>
       )}
-
-      {props.permissions}
 
       {props.connect}
 

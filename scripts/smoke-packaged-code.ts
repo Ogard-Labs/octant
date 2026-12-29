@@ -64,7 +64,7 @@ async function main(): Promise<void> {
           "x",
           "vitest",
           "run",
-          "apps/server/src/code/codeLifecycle.integration.test.ts",
+          "apps/server/src/checkout/checkoutThreadLifecycle.integration.test.ts",
         ]);
         return;
       case "authenticated-web-authority":
@@ -72,7 +72,7 @@ async function main(): Promise<void> {
           "x",
           "vitest",
           "run",
-          "apps/server/src/codeRoutes.test.ts",
+          "apps/server/src/checkoutThreadRoutes.test.ts",
           "apps/server/src/server.test.ts",
         ]);
         return;

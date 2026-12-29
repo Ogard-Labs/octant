@@ -1,8 +1,12 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { hasTurnStop, threadLimitHolds } from "@octant/domain/sidebar-thread-status-policy";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
+import type {
+  CodeProviderRequest,
+  CheckoutThreadNavigationItem,
+} from "../checkout/useCheckoutThreadController";
 import { limitResetsInWords } from "../projects/threadRowState";
-import { codeThreadActivity, threadRest } from "../shell/shellModeRouting";
+import { threadRest } from "../shell/shellModeRouting";
 import { approvalAsk } from "../transcript/approvalAsk";
 import type { FailedWaitingThread } from "./nextWaitingThread";
 import {
@@ -12,17 +16,17 @@ import {
 } from "./threadAttention";
 
 export interface ThreadAttentionSources {
-  readonly chatThreads: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly workThreads: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly codeThreads: ReadonlyArray<CodeThreadNavigationItem>;
-  /** Live provider requests keyed by Code thread id for every open thread. */
-  readonly codeProviderRequestsByThreadId?: Readonly<
+  readonly folderlessThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly folderThreads: ReadonlyArray<ThreadNavigationItem>;
+  readonly checkoutThreads: ReadonlyArray<CheckoutThreadNavigationItem>;
+  /** Live provider requests keyed by checkout thread id for every open thread. */
+  readonly checkoutProviderRequestsByThreadId?: Readonly<
     Record<string, ReadonlyArray<CodeProviderRequest>>
   >;
 }
 
 interface AttentionRow {
-  readonly thread: ChatThreadNavigationItem | CodeThreadNavigationItem;
+  readonly thread: ThreadNavigationItem;
   readonly source: ThreadAttentionSignal["source"];
   readonly asking: boolean;
   readonly working: boolean;
@@ -34,17 +38,18 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
   const rows: AttentionRow[] = [];
   const activityTimes = new Map<string, number>();
   const wakeTimes: string[] = [];
-  const requests = sources.codeProviderRequestsByThreadId;
+  const requests = sources.checkoutProviderRequestsByThreadId;
   function collect(
-    thread: ChatThreadNavigationItem | CodeThreadNavigationItem,
+    thread: ThreadNavigationItem,
     source: ThreadAttentionSignal["source"],
     asking: boolean,
     working: boolean,
   ) {
     if (thread.snooze !== undefined) wakeTimes.push(thread.snooze.until);
     if (thread.limited?.resetsAt !== undefined) wakeTimes.push(thread.limited.resetsAt);
-    const providerRequests = source === "code" ? requests?.[thread.threadId] : undefined;
-    const due = source === "work" && "followUpDue" in thread ? thread.followUpDue : undefined;
+    const providerRequests =
+      source === THREAD_ROUTE.checkout ? requests?.[thread.threadId] : undefined;
+    const due = source === THREAD_ROUTE.folder ? thread.followUpDue : undefined;
     if (
       !asking &&
       !due &&
@@ -62,13 +67,20 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
     }
   }
 
-  for (const source of ["chat", "work"] as const) {
-    for (const thread of source === "chat" ? sources.chatThreads : sources.workThreads) {
+  for (const source of [THREAD_ROUTE.text, THREAD_ROUTE.folder] as const) {
+    for (const thread of source === THREAD_ROUTE.text
+      ? sources.folderlessThreads
+      : sources.folderThreads) {
       collect(thread, source, thread.activity === "attention", thread.activity === "working");
     }
   }
-  for (const thread of sources.codeThreads) {
-    collect(thread, "code", thread.awaitingInput === true, thread.executing === true);
+  for (const thread of sources.checkoutThreads) {
+    collect(
+      thread,
+      THREAD_ROUTE.checkout,
+      thread.awaitingInput === true,
+      thread.executing === true,
+    );
   }
   return { rows, requests, wakeTimes, activityTimes };
 }
@@ -87,8 +99,9 @@ export function collectThreadAttention(
   >();
 
   for (const { thread, source, asking, working } of rows) {
-    const providerRequests = source === "code" ? requests?.[thread.threadId] : undefined;
-    const due = source === "work" && "followUpDue" in thread ? thread.followUpDue : undefined;
+    const providerRequests =
+      source === THREAD_ROUTE.checkout ? requests?.[thread.threadId] : undefined;
+    const due = source === THREAD_ROUTE.folder ? thread.followUpDue : undefined;
     const shared = {
       threadId: thread.threadId,
       title: thread.title,
@@ -114,12 +127,12 @@ export function collectThreadAttention(
     ) {
       if (question) {
         signals.push({ ...shared, reason: "question-asked", detail: "Waiting for your answer." });
-      } else if (source !== "chat" || thread.awaitingKind === "approval") {
+      } else if (source !== THREAD_ROUTE.text || thread.awaitingKind === "approval") {
         signals.push({
           ...shared,
           reason: "approval-required",
           detail:
-            source === "work" && !thread.awaitingKind
+            source === THREAD_ROUTE.folder && !thread.awaitingKind
               ? "Waiting for your decision or input."
               : "Waiting for your approval.",
         });
@@ -139,7 +152,8 @@ export function collectThreadAttention(
       !providerRequests?.length &&
       // A stored Code wait can outlive the live request. It still outranks
       // unread activity, but cannot supply an approval or wake a snooze.
-      (!("lifecycle" in thread) || codeThreadActivity(thread) === "unread") &&
+      thread.lifecycle !== "waiting" &&
+      thread.lifecycle !== "interrupted" &&
       !resting
     ) {
       signals.push({ ...shared, reason: "turn-finished" });
@@ -149,7 +163,7 @@ export function collectThreadAttention(
     if (thread.latestTurnFailed && !limited && !working && !asking && !providerRequests?.length)
       failed.push(shared);
     // Work has no read cursor. Chat and Code only announce unread stops.
-    if (source !== "work" && !thread.unread) continue;
+    if (source !== THREAD_ROUTE.folder && !thread.unread) continue;
     const stop = { ...shared, ...(thread.stopId === undefined ? {} : { stopId: thread.stopId }) };
     if (limited) {
       const resetsIn = limitResetsInWords(thread.limited?.resetsAt, now);
@@ -167,8 +181,8 @@ export function collectThreadAttention(
   for (const [threadId, pending] of Object.entries(requests ?? {})) {
     const shared = namedThreads.get(threadId) ?? {
       threadId,
-      title: "Code thread",
-      source: "code" as const,
+      title: "Thread",
+      source: THREAD_ROUTE.checkout,
     };
     for (const request of pending) {
       signals.push(

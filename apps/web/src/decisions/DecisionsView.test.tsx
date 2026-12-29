@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { decodeThreadPendingRequest, decodeWaitingAsk } from "@octant/contracts/pending-requests";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -18,7 +20,7 @@ function setup(overrides?: Parameters<typeof decisionsFixture>[0]) {
   const { shared } = fixture.decisions;
   if (shared?.read.status !== "ready") throw new Error("Expected a shared Decisions read.");
   const { requests } = shared.read;
-  const code = fixture.decisions.answerClients.codeClient;
+  const code = fixture.decisions.answerClients.checkoutThreadClient;
   const putEvidence = vi.spyOn(code, "putEvidence");
   const execute = vi.spyOn(code, "executeOperation");
   const client = {
@@ -30,7 +32,7 @@ function setup(overrides?: Parameters<typeof decisionsFixture>[0]) {
   const refresh = vi.fn();
   const props = {
     ...fixture,
-    threadId: pendingIds.codeThread,
+    threadId: pendingIds.checkoutThread,
     onOpenSource: vi.fn(),
     decisions: {
       ...fixture.decisions,
@@ -56,7 +58,7 @@ describe("Decisions", () => {
       ],
     });
     const { props, user, execute, putEvidence, client } = setup({ requests: [request] });
-    render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    render(<DecisionsView {...props} threadId={pendingIds.checkoutThread} />);
     const field = screen.getByRole("textbox", { name: "Your own answer" });
     const reply = screen.getByRole("button", { name: "Reply" });
     await user.type(field, "  ");
@@ -78,7 +80,7 @@ describe("Decisions", () => {
     await user.keyboard("{Control>}{Enter}{/Control}");
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     expect(putEvidence).toHaveBeenCalledWith(
-      pendingIds.codeThread,
+      pendingIds.checkoutThread,
       "Run 4 checks\nand show me the results.",
     );
     expect(client.resolveDecision).toHaveBeenCalledWith({
@@ -126,7 +128,7 @@ describe("Decisions", () => {
 
   it("summarizes the recommendation and follows the draft without selecting or replying", async () => {
     const { props, user, execute } = setup({ requests: [decision] });
-    render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    render(<DecisionsView {...props} threadId={pendingIds.checkoutThread} />);
     const toggle = screen.getByRole("button", { name: "Summary", expanded: false });
     const choice = screen.getByRole("button", { name: /Open it.*Recommended/, pressed: false });
     const other = screen.getByRole("button", { name: "Wait for review" });
@@ -155,6 +157,51 @@ describe("Decisions", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it("writes the name of every action on the card's foot, however narrow the panel", () => {
+    const { props } = setup({ requests: [decision], suggestions: [] });
+    render(<DecisionsView {...props} threadId={pendingIds.checkoutThread} />);
+    for (const name of ["Summary", "View original", "Discard"]) {
+      expect(screen.getByRole("button", { name })).toHaveTextContent(name);
+    }
+    expect(screen.getByRole("button", { name: "Snooze decision" })).toHaveTextContent("Snooze");
+    const styles = readFileSync(resolve(process.cwd(), "src/decisions/decisions.css"), "utf8");
+    const hidden = [...styles.matchAll(/([^{}]+)\{[^{}]*display:\s*none;[^{}]*\}/g)].map(
+      (rule) => rule[1]?.trim() ?? "",
+    );
+    // Only the icon beside a name gives way.
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const selector of hidden) expect(selector).toMatch(/> svg$/);
+  });
+
+  it("starts the question, its choices' numbers and the foot on one edge, 8px apart", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/decisions/decisions.css"), "utf8")
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\s+/g, " ");
+    const kinds =
+      '.decisions-view__card .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice]';
+    const rule = (selector: string) => {
+      const at = styles.indexOf(`${selector} {`);
+      return at < 0 ? "" : styles.slice(at, styles.indexOf("}", at));
+    };
+    expect(rule(kinds)).toContain("gap: var(--oct-space-2);");
+    // A choice's own padding and edge are what it reaches out by, on both sides.
+    const choice = rule(`${kinds} .pending-request__choice`);
+    expect(choice).toContain("--decision-choice-reach: calc(var(--oct-space-1) + 1px);");
+    expect(choice).toContain("padding: var(--oct-space-1);");
+    expect(choice).toContain("margin-inline: calc(-1 * var(--decision-choice-reach));");
+    expect(choice).toContain("width: calc(100% + 2 * var(--decision-choice-reach));");
+    // A small button keeps 8px and its edge before its word.
+    expect(
+      rule(
+        ".decisions-view__card :is(.pending-request__rule, .decision-reply) + :is(button, .pending-request__defer)",
+      ),
+    ).toContain("margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));");
+    // The list of choices keeps 2px between its rows, which counts towards the 8px.
+    expect(rule(".decisions-view__card :is(.pending-request__rule, .decision-reply)")).toContain(
+      "margin-block: calc(var(--oct-space-2) - 2px);",
+    );
+  });
+
   it("does not promise an option's outcome for a custom reply or invent a missing step", async () => {
     const request = decodeThreadPendingRequest({
       ...decision,
@@ -164,7 +211,7 @@ describe("Decisions", () => {
       ],
     });
     const { props, user, execute } = setup({ requests: [request] });
-    render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    render(<DecisionsView {...props} threadId={pendingIds.checkoutThread} />);
     await user.click(screen.getByRole("button", { name: "Summary" }));
     const summary = screen.getByLabelText("Decision summary");
     await user.type(screen.getByRole("textbox"), "Ask Alex first.");
@@ -198,7 +245,7 @@ describe("Decisions", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     expect(putEvidence).toHaveBeenCalledWith(
-      pendingIds.codeThread,
+      pendingIds.checkoutThread,
       "Wait for review\n\n1\nmore test",
     );
   });
@@ -243,7 +290,7 @@ describe("Decisions", () => {
       requestedAt: "2026-10-06T08:00:00.000Z",
       text: "Should I open an issue?",
       answer: {
-        threadId: pendingIds.codeThread,
+        threadId: pendingIds.checkoutThread,
         checkoutId: pendingIds.checkout,
         operationId: pendingIds.attempt,
       },
@@ -265,11 +312,11 @@ describe("Decisions", () => {
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     expect(client.listDecisions).toHaveBeenCalledWith(earlier.threadId);
     expect(putEvidence).toHaveBeenCalledWith(
-      pendingIds.codeThread,
+      pendingIds.checkoutThread,
       expect.stringContaining(earlier.text),
     );
     expect(putEvidence).toHaveBeenCalledWith(
-      pendingIds.codeThread,
+      pendingIds.checkoutThread,
       expect.stringContaining("Open it"),
     );
     expect(client.resolveDecision).toHaveBeenCalledWith({
@@ -302,7 +349,7 @@ describe("Decisions", () => {
     const ask = decodeWaitingAsk({
       kind: "routine-proposal",
       askId: pendingIds.approval,
-      threadId: pendingIds.workThread,
+      threadId: pendingIds.folderThread,
       mode: "work",
       threadTitle: "Report schedule",
       requestedAt: suggestion.requestedAt,
@@ -312,7 +359,7 @@ describe("Decisions", () => {
       asks: [ask],
       workflowQuestions: [workflowQuestionFixture()],
     });
-    const { rerender } = render(<DecisionsView {...props} threadId={pendingIds.workThread} />);
+    const { rerender } = render(<DecisionsView {...props} threadId={pendingIds.folderThread} />);
     const open = within(screen.getByRole("region", { name: "Open" }));
     expect(open.queryByText(/triage asks/)).not.toBeInTheDocument();
     expect(
@@ -328,7 +375,7 @@ describe("Decisions", () => {
     expect(later.getByText("Which chart should lead the summary?")).toBeInTheDocument();
     expect(later.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument();
 
-    rerender(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    rerender(<DecisionsView {...props} threadId={pendingIds.checkoutThread} />);
     expect(screen.getByText(decision.text)).toBeInTheDocument();
     expect(screen.getByText(suggestion.text)).toBeInTheDocument();
     expect(screen.queryByText(ask.text)).not.toBeInTheDocument();
@@ -418,15 +465,18 @@ describe("Decisions", () => {
 
   it("distinguishes an unavailable or partial read from a quiet thread", async () => {
     const { props, refresh, user } = setup({ unavailable: true });
-    const { rerender } = render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    const { rerender } = render(<DecisionsView {...props} threadId={pendingIds.checkoutThread} />);
     expect(screen.queryByText(decision.text)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(refresh).toHaveBeenCalledTimes(1);
     rerender(
-      <DecisionsView {...decisionsFixture({ truncated: true })} threadId={pendingIds.codeThread} />,
+      <DecisionsView
+        {...decisionsFixture({ truncated: true })}
+        threadId={pendingIds.checkoutThread}
+      />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("More decisions are waiting");
-    rerender(<DecisionsView {...decisionsFixture()} threadId={pendingIds.chatThread} />);
+    rerender(<DecisionsView {...decisionsFixture()} threadId={pendingIds.folderlessThread} />);
     expect(screen.getByText("No decisions waiting in this thread.")).toBeInTheDocument();
   });
 });

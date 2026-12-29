@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { CanvasDesignBrand } from "@octant/contracts/canvas";
 import type { DesktopRecipe, LeasableDesktopProvider } from "@octant/contracts/desktop-lease";
 import type { AggregateVersion, UtcTimestamp } from "@octant/contracts/events";
@@ -12,8 +13,8 @@ import {
   type BindingRevisionId,
   type BoundProject,
   type CanonicalProjectBinding,
-  type ChatProject,
-  type CodeProject,
+  type MemoryProject,
+  type CheckoutProject,
   type CodeProjectAgentDefaultBranchPush,
   type CodeProjectAgentMerge,
   type CodeProjectDelegatedCode,
@@ -25,7 +26,7 @@ import {
   type CodeProjectAgentPullRequestComments,
   type CodeProjectPullRequestBackgroundRefresh,
   type CodeAccessPersistence,
-  type WorkProject,
+  type FolderProject,
   type WorkProjectDeveloperTools,
   type WorkProjectPermissionMode,
   type WorkProjectStatusFile,
@@ -138,23 +139,27 @@ interface CreateProjectFields {
   readonly createdAt: UtcTimestamp;
 }
 
-type CreateChatProjectInput = CreateProjectFields & { readonly type: "chat" };
+type CreateMemoryProjectInput = CreateProjectFields & { readonly type: typeof THREAD_ROUTE.text };
 type CreateBoundProjectFields = CreateProjectFields & {
   readonly binding: CanonicalProjectBinding;
   readonly revisionId: BindingRevisionId;
   readonly actor: ProjectActor;
   readonly origin?: ProjectOrigin;
 };
-type CreateWorkProjectInput = CreateBoundProjectFields & { readonly type: "work" };
-type CreateCodeProjectInput = CreateBoundProjectFields & { readonly type: "code" };
+type CreateWorkProjectInput = CreateBoundProjectFields & {
+  readonly type: typeof THREAD_ROUTE.folder;
+};
+type CreateCodeProjectInput = CreateBoundProjectFields & {
+  readonly type: typeof THREAD_ROUTE.checkout;
+};
 export type CreateProjectInput =
-  | CreateChatProjectInput
+  | CreateMemoryProjectInput
   | CreateWorkProjectInput
   | CreateCodeProjectInput;
 
-export function createProject(input: CreateChatProjectInput): ChatProject;
-export function createProject(input: CreateWorkProjectInput): WorkProject;
-export function createProject(input: CreateCodeProjectInput): CodeProject;
+export function createProject(input: CreateMemoryProjectInput): MemoryProject;
+export function createProject(input: CreateWorkProjectInput): FolderProject;
+export function createProject(input: CreateCodeProjectInput): CheckoutProject;
 export function createProject(input: CreateProjectInput): Project;
 export function createProject(input: CreateProjectInput): Project {
   const name = normalizeName(input.name);
@@ -169,11 +174,11 @@ export function createProject(input: CreateProjectInput): Project {
     createdAt: input.createdAt,
     updatedAt: input.createdAt,
   };
-  if (input.type === "chat") {
+  if (input.type === THREAD_ROUTE.text) {
     if ("binding" in input || "revisionId" in input || "actor" in input) {
-      reject("binding-not-allowed", "Chat Projects cannot have a root binding");
+      reject("binding-not-allowed", "This Project cannot be linked to a folder");
     }
-    return { ...common, type: "chat" };
+    return { ...common, type: THREAD_ROUTE.text };
   }
   const bindingHistory = [
     {
@@ -185,12 +190,18 @@ export function createProject(input: CreateProjectInput): Project {
     },
   ] as const;
   const origin = input.origin === undefined ? {} : { origin: input.origin };
-  if (input.type === "work") {
-    return { ...common, type: "work", binding: input.binding, bindingHistory, ...origin };
+  if (input.type === THREAD_ROUTE.folder) {
+    return {
+      ...common,
+      type: THREAD_ROUTE.folder,
+      binding: input.binding,
+      bindingHistory,
+      ...origin,
+    };
   }
   return {
     ...common,
-    type: "code",
+    type: THREAD_ROUTE.checkout,
     binding: input.binding,
     bindingHistory,
     ...origin,
@@ -210,7 +221,7 @@ export function promoteScratchProject(
   name: string,
   updatedAt: UtcTimestamp,
 ): BoundProject {
-  if (project.type === "chat" || project.origin !== "scratch") {
+  if (project.type === THREAD_ROUTE.text || project.origin !== "scratch") {
     reject("binding-not-allowed", "Only a scratch folder can be turned into a Project");
   }
   if (project.lifecycle !== "active") {
@@ -258,11 +269,11 @@ export function changeProjectColor(
 
 export function changeCodeProjectGithubProfile(
   project: Project,
-  profile: NonNullable<CodeProject["githubProfile"]> | null,
+  profile: NonNullable<CheckoutProject["githubProfile"]> | null,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code" || project.origin === "scratch") {
-    reject("binding-not-allowed", "Choose a GitHub login for a Code Project with a repository.");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout || project.origin === "scratch") {
+    reject("binding-not-allowed", "Choose a GitHub login for a Project with a repository.");
   }
   const { githubProfile, ...rest } = project;
   if (githubProfile?.host === profile?.host && githubProfile?.login === profile?.login) {
@@ -280,12 +291,12 @@ export function changeCodeProjectAccess(
   project: Project,
   codeAccessPersistence: CodeAccessPersistence,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have an access persistence policy");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support saved access policies");
   }
   if (project.codeAccessPersistence === codeAccessPersistence) {
-    reject("invalid-lifecycle", "Code Project access persistence is already selected");
+    reject("invalid-lifecycle", "Project access persistence is already selected");
   }
   if (codeAccessPersistence === "project-default") {
     assertWithinAccessLimit(project, "full-access");
@@ -302,8 +313,8 @@ export function changeCodeProjectAccess(
 }
 
 /**
- * Set the mode a Work Project's new threads start in, or return it to Work's
- * default in Settings. Work shares Code's levels; no Work thread starts in Plan.
+ * Set the mode a folder Project's new threads start in, or return it to Work's
+ * default in Settings. Work shares Code's levels; no folder thread starts in Plan.
  */
 export function changeWorkProjectPermissionMode(
   project: Project,
@@ -312,9 +323,9 @@ export function changeWorkProjectPermissionMode(
   /** The sandbox at Full access for new threads; absent returns it to Settings. */
   fullAccessSandbox?: boolean,
   strict?: boolean | null,
-): WorkProject {
-  if (project.type !== "work") {
-    reject("binding-not-allowed", "Only Work Projects take a Work default mode");
+): FolderProject {
+  if (project.type !== THREAD_ROUTE.folder) {
+    reject("binding-not-allowed", "This Project does not support that default access setting");
   }
   assertWithinAccessLimit(project, permissionMode);
   const nextStrict = strict === null ? undefined : (strict ?? project.defaultStrict);
@@ -345,14 +356,14 @@ export function changeWorkProjectPermissionMode(
   };
 }
 
-/** Set who answers a Work Project's prompts at Auto, or return it to Settings. */
+/** Set who answers a folder Project's prompts at Auto, or return it to Settings. */
 export function changeWorkProjectAutoReviewer(
   project: Project,
   autoReviewer: AutoReviewer | undefined,
   updatedAt: UtcTimestamp,
-): WorkProject {
-  if (project.type !== "work") {
-    reject("binding-not-allowed", "Only Work Projects take a Work Auto reviewer");
+): FolderProject {
+  if (project.type !== THREAD_ROUTE.folder) {
+    reject("binding-not-allowed", "This Project does not support that Auto reviewer");
   }
   if (project.lifecycle === "archived") {
     reject("invalid-lifecycle", "Archived Projects are read-only");
@@ -369,14 +380,14 @@ export function changeWorkProjectAutoReviewer(
   };
 }
 
-/** Set who answers a Code Project's prompts at Auto, or return it to Settings. */
+/** Set who answers a checkout Project's prompts at Auto, or return it to Settings. */
 export function changeCodeProjectAutoReviewer(
   project: Project,
   autoReviewer: AutoReviewer | undefined,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have an Auto reviewer");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support that Auto reviewer");
   }
   if (project.autoReviewer === autoReviewer) {
     reject("invalid-lifecycle", "This Project already uses that Auto reviewer");
@@ -391,7 +402,7 @@ export function changeCodeProjectAutoReviewer(
 }
 
 /**
- * Set the mode a Code Project's new threads start in, or return it to the
+ * Set the mode a checkout Project's new threads start in, or return it to the
  * Settings default. Remembered Full access follows the mode, so every reader
  * of the older switch (the Project terminal, the CLI) agrees with it.
  */
@@ -402,9 +413,9 @@ export function changeCodeProjectPermissionMode(
   /** The sandbox at Full access for new threads; absent returns it to Settings. */
   fullAccessSandbox?: boolean,
   strict?: boolean | null,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have a default mode");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support that default access setting");
   }
   assertWithinAccessLimit(project, permissionMode);
   const nextStrict = strict === null ? undefined : (strict ?? project.defaultStrict);
@@ -440,8 +451,8 @@ export function changeCodeProjectPermissionMode(
 }
 
 /**
- * Replace a Code Project's named terminal actions with the list the person
- * saved. Only a Code Project has a terminal to run them in, and an archived
+ * Replace a checkout Project's named terminal actions with the list the person
+ * saved. Only a checkout Project has a terminal to run them in, and an archived
  * Project is read-only. A list equal to the saved one is refused so the journal
  * never carries an event that changed nothing; an absent list reads as empty.
  */
@@ -449,15 +460,15 @@ export function changeCodeProjectActions(
   project: Project,
   actions: ReadonlyArray<ProjectAction>,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have terminal actions");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support terminal actions");
   }
   if (project.lifecycle === "archived") {
     reject("invalid-lifecycle", "Archived Projects are read-only");
   }
   if (JSON.stringify(project.actions ?? []) === JSON.stringify(actions)) {
-    reject("invalid-lifecycle", "Code Project actions are already saved");
+    reject("invalid-lifecycle", "Project actions are already saved");
   }
   const { actions: _replaced, ...rest } = project;
   return {
@@ -469,25 +480,25 @@ export function changeCodeProjectActions(
 }
 
 /**
- * Save a Work Project's named actions. Work and Code share the shell at the
- * thread's level, so a Work Project keeps actions as a Code Project does; they
+ * Save a folder Project's named actions. Work and Code share the shell at the
+ * thread's level, so a folder Project keeps actions as a checkout Project does; they
  * run in its Project terminal, under that terminal's confinement.
  */
 export function changeWorkProjectActions(
   project: Project,
   actions: ReadonlyArray<ProjectAction>,
   updatedAt: UtcTimestamp,
-): WorkProject {
-  if (project.type !== "work") {
-    reject("binding-not-allowed", "Only Work Projects take Work Project actions");
+): FolderProject {
+  if (project.type !== THREAD_ROUTE.folder) {
+    reject("binding-not-allowed", "This Project does not support those actions");
   }
   if (actions.some((action) => action.preparesWorktrees === true))
-    reject("binding-not-allowed", "Work Projects have no worktree preparation recipe");
+    reject("binding-not-allowed", "This Project does not support worktree preparation");
   if (project.lifecycle === "archived") {
     reject("invalid-lifecycle", "Archived Projects are read-only");
   }
   if (JSON.stringify(project.actions ?? []) === JSON.stringify(actions)) {
-    reject("invalid-lifecycle", "Work Project actions are already saved");
+    reject("invalid-lifecycle", "Project actions are already saved");
   }
   const { actions: _replaced, ...rest } = project;
   return {
@@ -499,7 +510,7 @@ export function changeWorkProjectActions(
 }
 
 /**
- * Turn a Work Project's developer surfaces on or off, recording who did and
+ * Turn a folder Project's developer surfaces on or off, recording who did and
  * when. Presentation only: no thread's authority reads it.
  */
 export function changeWorkProjectDeveloperTools(
@@ -509,15 +520,15 @@ export function changeWorkProjectDeveloperTools(
     readonly changedBy: WorkProjectDeveloperTools["changedBy"];
   },
   updatedAt: UtcTimestamp,
-): WorkProject {
-  if (project.type !== "work") {
-    reject("binding-not-allowed", "Only Work Projects have a Developer tools switch");
+): FolderProject {
+  if (project.type !== THREAD_ROUTE.folder) {
+    reject("binding-not-allowed", "This Project does not have a Developer tools switch");
   }
   if (project.lifecycle === "archived") {
     reject("invalid-lifecycle", "Archived Projects are read-only");
   }
   if ((project.developerTools?.enabled ?? false) === input.enabled) {
-    reject("invalid-lifecycle", "Work Project Developer tools are already set that way");
+    reject("invalid-lifecycle", "Project Developer tools are already set that way");
   }
   return {
     ...project,
@@ -532,8 +543,8 @@ export function changeProjectProviderPolicy(
   providerPolicy: ProjectProviderPolicy,
   updatedAt: UtcTimestamp,
 ): BoundProject {
-  if (project.type === "chat") {
-    reject("binding-not-allowed", "Only Work and Code Projects have a provider policy");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("binding-not-allowed", "Provider policies require a Project with a folder");
   }
   const current = project.providerPolicy ?? { mode: "all" as const, providerInstanceIds: [] };
   if (
@@ -554,9 +565,9 @@ export function changeProjectProviderPolicy(
 }
 
 /**
- * Sets which key providers a Work or Code Project trusts to run as
+ * Sets which key providers a folder or checkout Project trusts to run as
  * themselves there, with the Project's own settings, hooks, MCP servers, and
- * plugins. A Chat Project has no folder, so it holds no such trust. The list
+ * plugins. A memory Project has no folder, so it holds no such trust. The list
  * is kept in the order the person gave it; an empty list removes the field.
  */
 export function changeProjectNativeProviders(
@@ -564,8 +575,8 @@ export function changeProjectNativeProviders(
   providers: KeyProviderDriverKinds,
   updatedAt: UtcTimestamp,
 ): BoundProject {
-  if (project.type === "chat") {
-    reject("binding-not-allowed", "Only Work and Code Projects trust a provider's own setup");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("binding-not-allowed", "A provider’s own setup requires a Project with a folder");
   }
   const current = project.nativeProviders ?? [];
   if (current.length === providers.length && current.every((kind) => providers.includes(kind))) {
@@ -590,15 +601,12 @@ export function changeCodeProjectPullRequestBackgroundRefresh(
   project: Project,
   pullRequestBackgroundRefresh: CodeProjectPullRequestBackgroundRefresh,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject(
-      "binding-not-allowed",
-      "Only Code Projects have a pull-request background refresh setting",
-    );
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support automatic pull request refresh");
   }
   if ((project.pullRequestBackgroundRefresh ?? "disabled") === pullRequestBackgroundRefresh) {
-    reject("invalid-lifecycle", "Code Project pull-request background refresh is already selected");
+    reject("invalid-lifecycle", "Project pull-request background refresh is already selected");
   }
   return {
     ...project,
@@ -610,9 +618,9 @@ export function changeCodeProjectPullRequestBackgroundRefresh(
 
 /**
  * Whether a Code agent merges the pull request its thread owns with no card.
- * A Code Project that never set the switch lets it (maintainer decision,
+ * A checkout Project that never set the switch lets it (maintainer decision,
  * 2026-12-07): only a stored `"disabled"` turns it off. A Project that is gone
- * or is not a Code Project allows nothing. It reads the two fields alone, so a
+ * or is not a checkout Project allows nothing. It reads the two fields alone, so a
  * client's view of a Project answers as the host's record does.
  */
 export function codeProjectAgentsMayMerge(
@@ -623,7 +631,7 @@ export function codeProjectAgentsMayMerge(
       }
     | undefined,
 ): boolean {
-  return project?.type === "code" && project.agentMerge !== "disabled";
+  return project?.type === THREAD_ROUTE.checkout && project.agentMerge !== "disabled";
 }
 
 /**
@@ -637,18 +645,18 @@ export function changeCodeProjectAgentMerge(
   project: Project,
   agentMerge: CodeProjectAgentMerge,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have an agent merge setting");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support agent merges");
   }
   if ((project.agentMerge ?? "enabled") === agentMerge) {
-    reject("invalid-lifecycle", "Code Project agent merge is already selected");
+    reject("invalid-lifecycle", "Project agent merge is already selected");
   }
   return { ...project, agentMerge, version: nextVersion(project), updatedAt };
 }
 
 /**
- * Mark a Code Project as taking delegated Code work from other hub members,
+ * Mark a checkout Project as taking delegated Code work from other hub members,
  * with the delivery target its person confirmed, or take the mark off.
  * Rejects a non-Code Project and a change that leaves the mark as it was.
  */
@@ -656,12 +664,12 @@ export function changeCodeProjectDelegatedCode(
   project: Project,
   delegatedCode: CodeProjectDelegatedCode | undefined,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects take delegated Code work");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not accept delegated work");
   }
   if (delegatedCode === undefined && project.delegatedCode === undefined) {
-    reject("invalid-lifecycle", "This Code Project already takes no delegated Code work");
+    reject("invalid-lifecycle", "Delegated work is already off for this Project");
   }
   const { delegatedCode: _previous, ...rest } = project;
   return {
@@ -673,7 +681,7 @@ export function changeCodeProjectDelegatedCode(
 }
 
 /**
- * Run a Code Project's language services from the Project's own copy of a
+ * Run a checkout Project's language services from the Project's own copy of a
  * toolchain, or return to the copy Octant bundles. Absence reads as disabled.
  * Rejects a non-Code Project and a no-op change so the journal never carries
  * an event that changed nothing.
@@ -682,22 +690,22 @@ export function changeCodeProjectOwnToolchain(
   project: Project,
   ownToolchain: CodeProjectOwnToolchain,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have a toolchain setting");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support toolchains");
   }
   if ((project.ownToolchain ?? "disabled") === ownToolchain) {
-    reject("invalid-lifecycle", "Code Project toolchain is already selected");
+    reject("invalid-lifecycle", "Project toolchain is already selected");
   }
   return { ...project, ownToolchain, version: nextVersion(project), updatedAt };
 }
 
 /**
  * Whether a Code agent below Full access comments on the pull request its
- * thread owns with no card. A Code Project that never set the switch lets it:
+ * thread owns with no card. A checkout Project that never set the switch lets it:
  * Octant's own tools show no card outside Strict (maintainer decision,
  * 2026-12-07), so only a stored `"disabled"` turns it off. A Project that is
- * gone or is not a Code Project allows nothing.
+ * gone or is not a checkout Project allows nothing.
  */
 export function codeProjectAgentsMayComment(
   project:
@@ -707,13 +715,13 @@ export function codeProjectAgentsMayComment(
       }
     | undefined,
 ): boolean {
-  return project?.type === "code" && project.agentPullRequestComments !== "disabled";
+  return project?.type === THREAD_ROUTE.checkout && project.agentPullRequestComments !== "disabled";
 }
 
 /**
- * Whether a Code agent below Full access updates its thread's linked issues
- * with no card. Absence reads as on, for the same reason as the comment
- * switch; only a stored `false` turns it off.
+ * Whether an agent below Full access creates and updates issues with no
+ * card, linked to its thread or not. Absence reads as on, for the same reason
+ * as the comment switch; only a stored `false` turns it off.
  */
 export function codeProjectAgentsMayUpdateIssues(
   project:
@@ -723,7 +731,7 @@ export function codeProjectAgentsMayUpdateIssues(
       }
     | undefined,
 ): boolean {
-  return project?.type === "code" && project.agentsMayUpdateIssues !== false;
+  return project?.type === THREAD_ROUTE.checkout && project.agentsMayUpdateIssues !== false;
 }
 
 /**
@@ -747,21 +755,21 @@ export function changeCodeProjectAgentPullRequestComments(
   project: Project,
   agentPullRequestComments: CodeProjectAgentPullRequestComments,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have an agent comment setting");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support agent comments");
   }
   if ((project.agentPullRequestComments ?? "enabled") === agentPullRequestComments) {
-    reject("invalid-lifecycle", "Code Project agent comment setting is already selected");
+    reject("invalid-lifecycle", "Project agent comment setting is already selected");
   }
   return { ...project, agentPullRequestComments, version: nextVersion(project), updatedAt };
 }
 
 /**
- * Change either of a Code Project's two linked-issue choices: whether the host
- * keeps the issues linked to its threads current, and whether agents below
- * Full access update those issues without asking. Absence reads as off for
- * the first and on for the second (see {@link codeProjectAgentsMayUpdateIssues}).
+ * Change either of a checkout Project's two issue choices: whether the host keeps
+ * the issues linked to its threads current, and whether agents below Full
+ * access create and update issues without asking. Absence reads as off for the
+ * first and on for the second (see {@link codeProjectAgentsMayUpdateIssues}).
  * Rejects a non-Code Project, a command naming neither, and a no-op change.
  */
 export function changeCodeProjectIssueUpdates(
@@ -771,9 +779,9 @@ export function changeCodeProjectIssueUpdates(
     readonly agentsMayUpdateIssues?: boolean | undefined;
   },
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have linked-issue settings");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project has no issue settings");
   }
   const keep = change.keepLinkedIssuesCurrent ?? project.keepLinkedIssuesCurrent ?? false;
   const agents = change.agentsMayUpdateIssues ?? project.agentsMayUpdateIssues ?? true;
@@ -781,7 +789,7 @@ export function changeCodeProjectIssueUpdates(
     keep === (project.keepLinkedIssuesCurrent ?? false) &&
     agents === (project.agentsMayUpdateIssues ?? true)
   ) {
-    reject("invalid-lifecycle", "Code Project linked-issue settings are already selected");
+    reject("invalid-lifecycle", "Project issue settings are already selected");
   }
   return {
     ...project,
@@ -801,18 +809,18 @@ export function changeCodeProjectAgentDefaultBranchPush(
   project: Project,
   agentDefaultBranchPush: CodeProjectAgentDefaultBranchPush,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects have a default-branch push setting");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support pushing to a default branch");
   }
   if ((project.agentDefaultBranchPush ?? "disabled") === agentDefaultBranchPush) {
-    reject("invalid-lifecycle", "Code Project default-branch push setting is already selected");
+    reject("invalid-lifecycle", "Project default-branch push setting is already selected");
   }
   return { ...project, agentDefaultBranchPush, version: nextVersion(project), updatedAt };
 }
 
 /**
- * Opt a Work Project into, or out of, the `STATUS.md` Octant keeps in its
+ * Opt a folder Project into, or out of, the `STATUS.md` Octant keeps in its
  * folder. Absence reads as disabled, so every Project starts with Octant
  * writing nothing there. The default-folder Project collects what nobody gave
  * a home; a status for "everything else" means nothing, so it refuses.
@@ -821,15 +829,15 @@ export function changeWorkProjectStatusFile(
   project: Project,
   statusFile: WorkProjectStatusFile,
   updatedAt: UtcTimestamp,
-): WorkProject {
-  if (project.type !== "work") {
-    reject("binding-not-allowed", "Only Work Projects have a status file setting");
+): FolderProject {
+  if (project.type !== THREAD_ROUTE.folder) {
+    reject("binding-not-allowed", "This Project does not support a status file");
   }
   if (statusFile === "enabled" && project.origin === "default-folder") {
     reject("binding-not-allowed", "The default folder cannot keep a status file");
   }
   if ((project.statusFile ?? "disabled") === statusFile) {
-    reject("invalid-lifecycle", "Work Project status file setting is already selected");
+    reject("invalid-lifecycle", "Project status file setting is already selected");
   }
   return { ...project, statusFile, version: nextVersion(project), updatedAt };
 }
@@ -853,7 +861,7 @@ export function changeProjectAgentMemoryWrites(
 
 /**
  * Let agents in other Projects on this host read transcripts of open Work or
- * Code threads here, or stop that. Off by default; Chat Projects do not take
+ * checkout threads here, or stop that. Off by default; memory Projects do not take
  * part in cross-Project thread reads. Rejects a no-op change.
  */
 export function changeProjectCrossProjectThreadReads(
@@ -861,8 +869,8 @@ export function changeProjectCrossProjectThreadReads(
   crossProjectThreadReads: ProjectCrossProjectThreadReads,
   updatedAt: UtcTimestamp,
 ): BoundProject {
-  if (project.type === "chat") {
-    reject("binding-not-allowed", "Chat Projects do not support cross-Project thread reads");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("binding-not-allowed", "This Project cannot read threads in other Projects");
   }
   // Compared with the stored choice, not the default it reads as: a Project
   // never set may be turned off, or have its default pinned on.
@@ -895,8 +903,8 @@ export function changeProjectAccessLimit(
   accessLimit: ProjectAccessLimit | undefined,
   updatedAt: UtcTimestamp,
 ): BoundProject {
-  if (project.type === "chat") {
-    reject("binding-not-allowed", "Chat Projects have no access levels");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("binding-not-allowed", "This Project has no access levels");
   }
   if (project.lifecycle === "archived") {
     reject("invalid-lifecycle", "Archived Projects are read-only");
@@ -915,7 +923,7 @@ export function changeProjectAccessLimit(
     project.defaultPermissionMode !== undefined &&
     !levelWithinProjectLimit(project.defaultPermissionMode, accessLimit);
   const start = startsAbove ? { defaultPermissionMode: "ask-first" as const } : {};
-  if (limited.type === "work") return { ...limited, ...start };
+  if (limited.type === THREAD_ROUTE.folder) return { ...limited, ...start };
   return {
     ...limited,
     ...start,
@@ -975,7 +983,7 @@ export function changeProjectImageGenerationChoice(
 /**
  * Set, replace, or (with an empty kit) clear the Project's brand kit. Every
  * value must pass the rule a design's own brand passes, so nothing a kit holds
- * can end a stylesheet declaration or name something to load. Chat Projects
+ * can end a stylesheet declaration or name something to load. Memory Projects
  * hold a kit too; it grants no folder or shell authority.
  */
 export function changeProjectBrandKit(
@@ -1002,20 +1010,20 @@ export function changeProjectBrandKit(
 }
 
 /**
- * Choose which `DESIGN.md` a Work or Code Project follows, turn design systems
+ * Choose which `DESIGN.md` a folder or checkout Project follows, turn design systems
  * off for it (`none`), or (with `null`) return it to the automatic rule. The
  * chosen file must live in a folder the Project lends; whether it exists is
  * read from the folder each time, so a choice that names a file someone later
  * deletes leaves the Project with no design system rather than another one.
- * A Chat Project has no folder, so it keeps its brand kit instead.
+ * A memory Project has no folder, so it keeps its brand kit instead.
  */
 export function changeProjectDesignSystem(
   project: Project,
   designSystem: DesignSystemChoice | null,
   updatedAt: UtcTimestamp,
 ): Project {
-  if (project.type === "chat") {
-    reject("invalid-design-system", "A Chat Project has no folder for a design system");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("invalid-design-system", "This Project has no folder for a design system");
   }
   if (
     designSystem?.kind === "file" &&
@@ -1037,8 +1045,8 @@ export function changeProjectDesignSystem(
 }
 
 /**
- * Bind a Work or Code Project to a Linear team (and optional Linear project),
- * or pass `null` to unbind it. Chat Projects have no workspace binding and
+ * Bind a folder or checkout Project to a Linear team (and optional Linear project),
+ * or pass `null` to unbind it. Memory Projects have no workspace binding and
  * refuse Linear targets. A no-op is refused so the journal never records a
  * redundant event.
  */
@@ -1047,8 +1055,8 @@ export function changeProjectLinearTarget(
   linearTarget: ProjectLinearTarget | null,
   updatedAt: UtcTimestamp,
 ): BoundProject {
-  if (project.type === "chat") {
-    reject("binding-not-allowed", "Chat Projects cannot bind a Linear team");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("binding-not-allowed", "This Project cannot be linked to a Linear team");
   }
   if (project.lifecycle !== "active") {
     reject("invalid-lifecycle", "Archived Projects cannot change their Linear binding");
@@ -1066,7 +1074,7 @@ export function changeProjectLinearTarget(
 }
 
 /**
- * Set, replace, or (with `null`) remove a Code Project's disposable desktop
+ * Set, replace, or (with `null`) remove a checkout Project's disposable desktop
  * recipe. A recipe names a provider this host offers for leasing now, so the
  * Project never stores a provider nothing could lease from; removing one is
  * always allowed. Network follows {@link desktopNetworkAllowed}. A placement
@@ -1079,9 +1087,9 @@ export function changeCodeProjectDesktopRecipe(
   recipe: DesktopRecipe | null,
   offered: ReadonlyArray<LeasableDesktopProvider>,
   updatedAt: UtcTimestamp,
-): CodeProject {
-  if (project.type !== "code") {
-    reject("binding-not-allowed", "Only Code Projects accept this desktop recipe command");
+): CheckoutProject {
+  if (project.type !== THREAD_ROUTE.checkout) {
+    reject("binding-not-allowed", "This Project does not support that desktop recipe");
   }
   validateBoundProjectDesktopRecipe(project.desktopRecipe, recipe, offered);
   const { desktopRecipe: _previous, ...rest } = project;
@@ -1094,7 +1102,7 @@ export function changeCodeProjectDesktopRecipe(
 }
 
 /**
- * Set, replace, or remove a Work Project's disposable desktop recipe using
+ * Set, replace, or remove a folder Project's disposable desktop recipe using
  * the same provider, placement, network, key, and hourly-cost rules as Code.
  */
 export function changeWorkProjectDesktopRecipe(
@@ -1102,9 +1110,9 @@ export function changeWorkProjectDesktopRecipe(
   recipe: DesktopRecipe | null,
   offered: ReadonlyArray<LeasableDesktopProvider>,
   updatedAt: UtcTimestamp,
-): WorkProject {
-  if (project.type !== "work") {
-    reject("binding-not-allowed", "Only Work Projects accept this desktop recipe command");
+): FolderProject {
+  if (project.type !== THREAD_ROUTE.folder) {
+    reject("binding-not-allowed", "This Project does not support that desktop recipe");
   }
   validateBoundProjectDesktopRecipe(project.desktopRecipe, recipe, offered);
   const { desktopRecipe: _previous, ...rest } = project;
@@ -1239,7 +1247,7 @@ export function workProjectKeepsStatusFile(
   },
 ): boolean {
   return (
-    project.type === "work" &&
+    project.type === THREAD_ROUTE.folder &&
     project.origin !== "default-folder" &&
     project.statusFile === "enabled"
   );
@@ -1654,8 +1662,8 @@ export function addProjectExtraFolder(
   project: Project,
   input: AddProjectExtraFolderInput,
 ): { readonly project: BoundProject; readonly folder: ProjectExtraFolder } {
-  if (project.type === "chat") {
-    reject("binding-not-allowed", "Chat Projects have no folders");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("binding-not-allowed", "This Project has no folder");
   }
   if (project.lifecycle === "archived") {
     reject("invalid-lifecycle", "Archived Projects are read-only");
@@ -1693,8 +1701,8 @@ export function removeProjectExtraFolder(
   canonicalRoot: string,
   updatedAt: UtcTimestamp,
 ): BoundProject {
-  if (project.type === "chat") {
-    reject("binding-not-allowed", "Chat Projects have no folders");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("binding-not-allowed", "This Project has no folder");
   }
   if (project.lifecycle === "archived") {
     reject("invalid-lifecycle", "Archived Projects are read-only");
@@ -1740,8 +1748,8 @@ export interface RelinkProjectInput {
 }
 
 export function relinkProject(project: Project, input: RelinkProjectInput): BoundProject {
-  if (project.type === "chat") {
-    reject("relink-not-allowed", "Chat Projects cannot be relinked");
+  if (project.type === THREAD_ROUTE.text) {
+    reject("relink-not-allowed", "This Project has no folder to relink");
   }
   const currentRevision = project.bindingHistory.at(-1);
   if (

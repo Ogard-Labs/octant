@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   decodeThreadMessageQueueCommand,
   decodeThreadMessageQueueScope,
-  type OctantMode,
+  type ThreadRoute,
   type ThreadMessageQueueSnapshot,
   type WindowId,
 } from "@octant/contracts";
@@ -32,7 +32,7 @@ export function restartContinuationId(recoveryIdentity: string): string {
  */
 export async function releaseQueueBehindRestartContinuation(
   queue: Pick<ThreadMessageQueueService, "read" | "execute">,
-  input: { readonly scopeId: WindowId; readonly threadId: string; readonly mode: OctantMode },
+  input: { readonly scopeId: WindowId; readonly threadId: string; readonly mode: ThreadRoute },
 ): Promise<void> {
   const scope = decodeThreadMessageQueueScope({ mode: input.mode, threadId: input.threadId });
   const read = await queue.read(input.scopeId, scope);
@@ -64,7 +64,7 @@ export async function queueRestartContinuation(
   input: {
     readonly windowId: WindowId;
     readonly threadId: string;
-    readonly mode: OctantMode;
+    readonly mode: ThreadRoute;
     readonly recoveryIdentity: string;
   },
 ): Promise<{ readonly kind: "queued" } | { readonly kind: "refused"; readonly message: string }> {

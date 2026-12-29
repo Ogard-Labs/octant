@@ -4,6 +4,10 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { AgentRunClient } from "@octant/client-runtime";
 import type { AgentRunParentThreadId } from "@octant/contracts";
+import {
+  RequestsFollowChanges,
+  ThreadActivityRevisionsProvider,
+} from "../polling/ThreadActivityRevisions";
 import { observedChildFixture } from "./agentActivityFixtures";
 import { useChildRunStatus } from "./useChildRunStatus";
 
@@ -98,7 +102,7 @@ describe("useChildRunStatus", () => {
     render(<Harness client={client} parentThreadId={parentThreadId} />);
 
     await waitFor(() =>
-      expect(screen.getByLabelText("label")).toHaveTextContent("2 child runs · Waiting"),
+      expect(screen.getByLabelText("label")).toHaveTextContent("2 agents · Waiting"),
     );
     expect(client.parentSummary).toHaveBeenCalledWith(parentThreadId);
   });
@@ -108,7 +112,7 @@ describe("useChildRunStatus", () => {
     render(<Harness client={client} />);
 
     await waitFor(() =>
-      expect(screen.getByLabelText("label")).toHaveTextContent("No child runs · Idle"),
+      expect(screen.getByLabelText("label")).toHaveTextContent("No agents · Idle"),
     );
     expect(client.parentSummary).not.toHaveBeenCalled();
   });
@@ -290,7 +294,7 @@ describe("useChildRunStatus", () => {
     render(<Harness client={client} parentThreadId={parentThreadId} />);
 
     await waitFor(() => expect(screen.getByLabelText("reconnecting")).toHaveTextContent("stale"));
-    expect(screen.getByLabelText("label")).toHaveTextContent("No child runs · Idle");
+    expect(screen.getByLabelText("label")).toHaveTextContent("No agents · Idle");
   });
 
   it("drops the previous thread's children the moment the parent thread changes", async () => {
@@ -364,6 +368,44 @@ describe("useChildRunStatus", () => {
 
     // "They are still running" is a claim about the thread the user left.
     expect(screen.getByLabelText("error")).toHaveTextContent("none");
+  });
+
+  it("keeps a read that is out when something changes on the desk, and reads once more after it", async () => {
+    const held: Array<() => void> = [];
+    const parentSummary = vi.fn(async () => {
+      await new Promise<void>((resolve) => held.push(resolve));
+      return { parentThreadId, entries: [summaryEntry("a", "running")] } as never;
+    });
+    const client = stubClient({ parentSummary });
+    const onTheDesk = (notices: number) => (
+      <ThreadActivityRevisionsProvider
+        value={{
+          browserCaptures: 0,
+          toolApprovals: notices,
+          threadFollowUps: 0,
+          threadMessageQueue: 0,
+        }}
+      >
+        <RequestsFollowChanges reading={0}>
+          <Harness client={client} parentThreadId={parentThreadId} />
+        </RequestsFollowChanges>
+      </ThreadActivityRevisionsProvider>
+    );
+    const { rerender } = render(onTheDesk(0));
+    await waitFor(() => expect(parentSummary).toHaveBeenCalledTimes(1));
+
+    rerender(onTheDesk(1));
+    rerender(onTheDesk(2));
+    expect(parentSummary).toHaveBeenCalledTimes(1);
+    held.shift()?.();
+    await waitFor(() => expect(screen.getByLabelText("entries")).toHaveTextContent("a"));
+    await waitFor(() => expect(parentSummary).toHaveBeenCalledTimes(2));
+
+    // At rest the next change is read at once.
+    held.shift()?.();
+    await waitFor(() => expect(screen.getByLabelText("status")).toHaveTextContent("ready"));
+    rerender(onTheDesk(3));
+    await waitFor(() => expect(parentSummary).toHaveBeenCalledTimes(3));
   });
 
   it("offers nothing to stop when no client is reachable", async () => {

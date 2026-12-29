@@ -274,7 +274,7 @@ A to-do may be started again; each start adds a link.
   group (this list's Projects and No Project), a Tag group once the list has a
   tag, and Show dropped. Filter shows how many of those choices are on, and
   "Reset filters" clears them. The filter is held by the open page.
-- **Rows.** 48px: a round check and the title, and at the row's end its tags,
+- **Rows.** 48px before Density's step: a round check and the title, and at the row's end its tags,
   its Projects and, once started, how far the newest thread has come, which
   opens that thread. The Projects stand in one 152px column down the list, so
   a tag never takes their place. A narrow column puts the tags and Projects
@@ -295,10 +295,11 @@ A to-do may be started again; each start adds a link.
   the footer read as apart from its one field). The phone app shows the
   list with quick add, Tick off and Start. Built on the phone: Inbox ›
   To-dos, from the computer the phone is connected to, with the open to-dos,
-  then those done, a quick add line (title only), and a tap that ticks one
-  off or opens it again; dropped to-dos stay off the phone. The phone reads
-  the list again every 30 seconds while it is in front. A long press on an
-  open to-do offers Start: it opens the New thread page with the
+  then those done and a quick add line (title only). Only the checkbox
+  completes or reopens the item. Offer Undo after completion. Tapping the title
+  or chevron opens details. Dropped to-dos stay off the phone. The phone reads
+  the list again every 30 seconds while it is in front. The details and a
+  long press on an open to-do offer Start thread. It opens New thread with the
   title and notes as the prompt and a removable "From to-do" label, in the
   to-do's first Project on the computer new threads go to (its type is the
   mode), or Chat when none is there. When the computer answers with the

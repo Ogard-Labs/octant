@@ -29,7 +29,7 @@ function seedStore() {
   applyMigrations(connection, MIGRATIONS, () => now);
   connection
     .prepare(
-      "INSERT INTO event_journal (event_id, aggregate_type, aggregate_id, aggregate_version, event_name, event_version, host_id, correlation_id, actor_kind, actor_id, occurred_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO event_journal (event_id, stream, aggregate_id, aggregate_version, event_name, event_version, host_id, correlation_id, actor_kind, actor_id, occurred_at, payload_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .run(
       "22222222-2222-4222-8222-222222222222",

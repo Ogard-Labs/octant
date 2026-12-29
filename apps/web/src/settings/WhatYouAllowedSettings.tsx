@@ -55,7 +55,7 @@ export function WhatYouAllowedSettings(props: WhatYouAllowedSettingsProps) {
   ]);
   return (
     <SettingsSection
-      description="What agents do again without asking, because you said always."
+      description="What agents may do again without asking, because you chose to always allow it."
       title="What you have allowed"
     >
       <div className="setgroup">
@@ -106,10 +106,11 @@ export function WhatYouAllowedSettings(props: WhatYouAllowedSettingsProps) {
         <SettingRow
           description={
             transfers === ""
-              ? "No upload or download remembered; automations are listed there too."
-              : `${transfers} remembered; automations are listed there too.`
+              ? "No uploads or downloads are remembered."
+              : `${transfers} remembered.`
           }
           label="Browser files and automations"
+          more="Automations that may use Browser without asking are listed there too."
           scope="host"
           settingId="allowed-browser"
         >
@@ -179,8 +180,8 @@ function RememberedWebsites(props: {
       title="Remembered websites"
     >
       <p className="oct-meta">
-        Granted by “Always allow” or “Allow all sites in this profile” on a Browser approval. Forget
-        one and the next open asks again.
+        You chose “Always allow” or “Allow all sites in this profile” when Browser asked. Forget one
+        and Browser asks you again next time.
       </p>
       {props.origins.length === 0 && props.profileSites.length === 0 ? (
         <SettingsState kind="empty">No remembered websites.</SettingsState>

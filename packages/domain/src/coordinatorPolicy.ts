@@ -13,7 +13,7 @@ import {
   type CoordinatorWorkerState,
   type ProviderExecutionPolicy,
 } from "@octant/contracts";
-import { ACCESS_POSTURE_RANK } from "./codePolicy";
+import { ACCESS_POSTURE_RANK } from "./checkoutThreadPolicy";
 
 /**
  * Pure policy for coordinator threads (docs/design/coordinator-threads.md)
@@ -90,7 +90,7 @@ export function decideCoordinatorRole(input: {
   readonly make: boolean;
   /** Coordinators of the thread's Project now, this thread included if it is one. */
   readonly coordinatorsInProject: number;
-  /** How many a Code Project may hold, from Settings; absent is the default. */
+  /** How many a checkout Project may hold, from Settings; absent is the default. */
   readonly coordinatorLimit?: number;
 }): CoordinatorRoleDecision {
   if (input.make === input.thread.coordinator) return { status: "unchanged" };
@@ -101,7 +101,7 @@ export function decideCoordinatorRole(input: {
   if (!input.thread.projectActive) {
     return {
       status: "refused",
-      message: "Only a thread of an active Code Project can coordinate.",
+      message: "Choose a thread in an active Project that supports coordinators.",
     };
   }
   if (input.thread.startedByCoordinator) {
@@ -114,14 +114,14 @@ export function decideCoordinatorRole(input: {
   if (input.coordinatorsInProject >= limit) {
     return {
       status: "refused",
-      message: `A Code Project may have at most ${String(limit)} coordinators, the number set in Settings.`,
+      message: `A Project may have at most ${limit === 1 ? "1 coordinator" : `${String(limit)} coordinators`}, the number set in Settings.`,
     };
   }
   return { status: "allowed" };
 }
 
 /**
- * Whether a Code thread reads as a coordinator now. A thread holds the role
+ * Whether a checkout thread reads as a coordinator now. A thread holds the role
  * either on its own record or by being its Project's designated planner: the
  * planner reads as a coordinator whose starts always need approval, derived
  * from the designation so no journaled thread changes. A worker never
@@ -338,6 +338,25 @@ export function decideMessageWake(input: {
   }
   if (!input.recipient.idle) return { status: "carry", reason: "busy" };
   return { status: "wake" };
+}
+
+/**
+ * Whether a change in a worker that a coordinator's turn starts would wake the
+ * coordinator again: its switch is on, and neither the hourly count nor the
+ * rounds are used up. The worker's turn is one hop on from the turn that
+ * started it, and its answer one more; a turn a person started counts none.
+ */
+export function workerChangeWouldWake(input: {
+  readonly messageWake: boolean;
+  /** The hop count of the wake that started the coordinator's turn; absent for any other turn. */
+  readonly wakeHop: number | undefined;
+  readonly wakeTurnsInLastHour: number;
+  readonly bounds?: CoordinatorBounds | undefined;
+  readonly defaults?: MessageWakeDefaults | undefined;
+}): boolean {
+  const { rounds, wakesPerHour } = coordinatorBoundsFor(input.bounds, input.defaults);
+  const hop = input.wakeHop === undefined ? 1 : input.wakeHop + 2;
+  return input.messageWake && hop < rounds && input.wakeTurnsInLastHour < wakesPerHour;
 }
 
 /** How many requests one worker may have waiting for an answer at once. */

@@ -164,7 +164,7 @@ describe("RoutineProposalPrompt", () => {
 
     const second = renderPrompt(client([proposal({ runLevel: "auto" } as never)]));
     expect(await screen.findByRole("group", { name: "Automation proposal" })).toHaveTextContent(
-      "new Work thread in this Project with this prompt, at Auto.",
+      "new thread in this Project with this prompt, at Auto.",
     );
     expect(screen.getByRole("group", { name: "Automation proposal" })).not.toHaveTextContent(
       "asks before it changes anything",
@@ -315,7 +315,7 @@ describe("RoutineProposalPrompt", () => {
   it.each([
     ["turn-finished", "finishes its turn"],
     ["done", "is settled"],
-  ])("describes the %s condition and arms it only when confirmed", async (condition, phrase) => {
+  ])("describes the %s condition and waits only when confirmed", async (condition, phrase) => {
     const finishWaitProposal = {
       kind: "routine-finish-wait-proposal",
       proposalId,
@@ -343,7 +343,7 @@ describe("RoutineProposalPrompt", () => {
     expect(card).toHaveTextContent("Review the generated output.");
     expect(fake.decideProposal).not.toHaveBeenCalled();
 
-    await userEvent.click(screen.getByRole("button", { name: "Arm follow-up" }));
+    await userEvent.click(screen.getByRole("button", { name: "Wait for thread" }));
     expect(fake.decideProposal).toHaveBeenCalledWith({ proposalId, decision: "confirm" });
   });
 });

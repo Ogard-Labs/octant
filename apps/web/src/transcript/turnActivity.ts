@@ -113,7 +113,7 @@ export interface TurnActivity {
 export const EMPTY_TURN_ACTIVITY: TurnActivity = { rows: [], reasoning: "" };
 
 /**
- * The tool rows of a Chat or Work turn, from the steps the host recorded for
+ * The tool rows of a folderless or folder turn, from the steps the host recorded for
  * it. Absent when the turn called no tool, so the group draws nothing.
  */
 export function toolStepsActivity(
@@ -214,24 +214,14 @@ export function settledActivityRuns(
   return items;
 }
 
-/** Tool names that usually mutate files — used only for the quiet summary line. */
+/**
+ * Whether a call changes files. The shared kinds know what each provider calls
+ * that; a connector's tool is of one kind there whatever it does, so its name
+ * is read here.
+ */
 function isFileEditToolName(toolName: string): boolean {
-  const name = toolName.trim().toLowerCase();
-  return (
-    name === "write" ||
-    name === "edit" ||
-    name === "multiedit" ||
-    name === "strreplace" ||
-    name === "str_replace" ||
-    name === "applypatch" ||
-    name === "apply_patch" ||
-    name === "notebookedit" ||
-    name === "create_file" ||
-    name === "delete_file" ||
-    name.includes("edit") ||
-    name.includes("write") ||
-    name.includes("patch")
-  );
+  const kind = toolKind(toolName);
+  return kind === "edit" || (kind === "mcp" && /edit|write|patch/iu.test(toolName));
 }
 
 /** How many edits the turn made. A denied or failed write changed nothing. */

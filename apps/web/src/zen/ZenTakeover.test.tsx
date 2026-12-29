@@ -12,9 +12,28 @@ import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ZenContainer } from "../app/ZenContainer";
+import { PendingRequests } from "../transcript/PendingRequests";
+import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ZenRoot } from "./ZenRoot";
 import { ZenSurface } from "./ZenSurface";
+import { entry } from "./ZenThreadPicker.test-fixture";
 import { useZenController } from "./useZenController";
+
+// Every thread on the desk waits for one answer; none is read from a host.
+vi.mock("./ZenLiveThreadCards", () => ({
+  resolveZenLiveThreadCard: () => ({
+    status: "streaming",
+    surface: (
+      <PendingRequests>
+        <OctantApprovalCard
+          actions={<AskAnswer tone="proceed">Allow once</AskAnswer>}
+          label="Permission"
+          summary="Run the migration?"
+        />
+      </PendingRequests>
+    ),
+  }),
+}));
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000921");
 const spaceId = "00000000-0000-4000-8000-000000000922" as ZenSpaceId;
@@ -144,77 +163,77 @@ describe("Zen takeover shell restore", () => {
     expect(screen.getByTestId("shell-tab")).toHaveTextContent("Controller foundation");
   });
 
+  /** A window in front of its desk, with nothing behind the calls it could make. */
+  const windowInZen = (zen: object, actions: object = {}) => ({
+    actions: {
+      addZenBrowser: vi.fn(),
+      addZenProjectTerminal: vi.fn(),
+      addZenTerminal: vi.fn(),
+      openSettings: vi.fn(async () => undefined),
+      ...actions,
+    },
+    allProjects: [],
+    appBackground: undefined,
+    appBackgroundFetcher: vi.fn() as never,
+    clients: {} as never,
+    checkoutThreads: [],
+    createCodeOperationId: vi.fn() as never,
+    navigatorAssistant: {
+      state: {
+        kind: "unconfigured" as const,
+        settingsTarget: { section: "navigator" as const, setting: "default-model" as const },
+      },
+      busy: false,
+      open: async () => {},
+      refresh: async () => {},
+    },
+    serverUrl: "http://127.0.0.1:13773",
+    windowCapability: "cap",
+    workspace: {
+      activeMode: "chat" as const,
+      contextByMode: {
+        chat: { projectId: null },
+        work: { projectId: null },
+        code: { projectId: null },
+      },
+    } as never,
+    theme: undefined,
+    zen: {
+      active: true,
+      assistant: null,
+      assistantOpen: false,
+      backgroundObjectUrl: undefined,
+      backgroundStatus: "ready",
+      barCollapsed: false,
+      cycleSpace: vi.fn(),
+      enabled: true,
+      exitZen: vi.fn(),
+      focusZone: null,
+      message: undefined,
+      openAssistant: vi.fn(),
+      openThreads: vi.fn(),
+      panelBusy: false,
+      setAssistantOpen: vi.fn(),
+      setBarCollapsed: vi.fn(),
+      setLayout: vi.fn(),
+      setThreadPickerOpen: vi.fn(),
+      space: makeSpace({ active: true }),
+      threadEntries: [],
+      threadPickerOpen: false,
+      threadQuery: "",
+      updateAppearance: vi.fn(),
+      updateElement: vi.fn(),
+      updateViewport: vi.fn(),
+      ...zen,
+    } as never,
+    waitingThreadAsks: new Map(),
+    zenLiveThreadClients: {} as never,
+  });
+
   it("hands the Settings page Navigator asks for to the window", async () => {
-    const exitZen = vi.fn();
     const openSettings = vi.fn(async () => undefined);
-    const makeZenStub = () =>
-      ({
-        active: true,
-        assistant: null,
-        assistantOpen: true,
-        backgroundObjectUrl: undefined,
-        backgroundStatus: "ready",
-        barCollapsed: false,
-        cycleSpace: vi.fn(),
-        enabled: true,
-        exitZen,
-        focusZone: null,
-        message: undefined,
-        openAssistant: vi.fn(),
-        openThreads: vi.fn(),
-        panelBusy: false,
-        setAssistantOpen: vi.fn(),
-        setBarCollapsed: vi.fn(),
-        setLayout: vi.fn(),
-        setThreadPickerOpen: vi.fn(),
-        space: makeSpace({ active: true }),
-        threadEntries: [],
-        threadPickerOpen: false,
-        threadQuery: "",
-        updateAppearance: vi.fn(),
-        updateElement: vi.fn(),
-        updateViewport: vi.fn(),
-      }) as never;
-
-    const baseProps = {
-      actions: {
-        addZenBrowser: vi.fn(),
-        addZenProjectTerminal: vi.fn(),
-        addZenTerminal: vi.fn(),
-        openSettings,
-      },
-      allProjects: [],
-      appBackground: undefined,
-      appBackgroundFetcher: vi.fn() as never,
-      clients: {} as never,
-      codeThreads: [],
-      createCodeOperationId: vi.fn() as never,
-      navigatorAssistant: {
-        state: {
-          kind: "unconfigured" as const,
-          settingsTarget: { section: "navigator" as const, setting: "default-model" as const },
-        },
-        busy: false,
-        open: async () => {},
-        refresh: async () => {},
-      },
-      serverUrl: "http://127.0.0.1:13773",
-      windowCapability: "cap",
-      workspace: {
-        activeMode: "chat" as const,
-        contextByMode: {
-          chat: { projectId: null },
-          work: { projectId: null },
-          code: { projectId: null },
-        },
-      } as never,
-      theme: undefined,
-      zen: makeZenStub(),
-      zenLiveThreadClients: {} as never,
-    };
-
     render(
-      <ZenContainer {...baseProps}>
+      <ZenContainer {...windowInZen({ assistantOpen: true }, { openSettings })}>
         <div data-testid="shell-settings">Settings shell</div>
       </ZenContainer>,
     );
@@ -225,5 +244,49 @@ describe("Zen takeover shell restore", () => {
       section: "navigator",
       setting: "default-model",
     });
+  });
+
+  it("opens the thread itself, in its own Project, from a request its card is too low for", async () => {
+    // The thread's part of its card is 90 high, and the request alone takes 246.
+    const [card, surface] = [246, ".zen-thread-element__surface"];
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches(surface) ? 90 : 800;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.dataset["shows"]?.includes("card") === true ? card : 0;
+    });
+    const onOpenThread = vi.fn();
+    const element = {
+      elementId: "00000000-0000-4000-8000-000000000923",
+      kind: "thread",
+      sourceContext: entry.sourceContext,
+      geometry: { x: 40, y: 80, width: 400, height: 132 },
+      zIndex: 1,
+      minimized: false,
+      locked: false,
+    } as never;
+    try {
+      const zen = { space: makeSpace({ elements: [element] }), threadEntries: [entry] };
+      render(
+        <ZenContainer {...windowInZen(zen)} onOpenThread={onOpenThread}>
+          <div />
+        </ZenContainer>,
+      );
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Permission. Run the migration? Open thread" }),
+      );
+      expect(onOpenThread).toHaveBeenCalledExactlyOnceWith({
+        threadId: String(entry.threadId),
+        title: "Release blocker",
+        mode: "chat",
+        projectId: String(entry.projectId),
+      });
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });

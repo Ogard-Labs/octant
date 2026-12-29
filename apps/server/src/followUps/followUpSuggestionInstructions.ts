@@ -1,7 +1,7 @@
 import { FOLLOW_UP_BLOCK_LANGUAGE, type ProviderContextBlock } from "@octant/contracts";
 
 const SUGGESTIONS_RULE =
-  'suggestions lists up to three follow-ups the user could start next, each {"title":"...","prompt":"...","target":"new-thread"}. Offer them only when there is clear, separable next work; most replies leave the list empty. target is "same-thread" (continue here), "new-thread" (a fresh thread in the same Project), or "new-worktree" (Code only: a fresh thread on its own worktree), title is a few words, and prompt stands on its own for a reader with none of this conversation.';
+  'suggestions lists up to three follow-ups the user could start next, each {"title":"...","prompt":"...","target":"new-thread"}. Offer them only when there is clear, separable next work; most replies leave the list empty. target is "same-thread" (continue here), "new-thread" (a fresh thread in the same Project), or "new-worktree" (requires a checkout, starts a fresh thread on its own worktree), title is a few words, and prompt stands on its own for a reader with none of this conversation.';
 
 /**
  * How any model predicts the person's next message and offers the next tasks,

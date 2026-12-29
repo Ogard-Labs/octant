@@ -8,7 +8,16 @@ import type {
   MobileProviderDirectoryEntry,
   MobileRemoteTransport,
 } from "@octant/client-runtime";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react";
 import {
   Keyboard,
   Platform,
@@ -31,6 +40,7 @@ import { ComposerInsertSheet } from "./ComposerInsertSheet";
 import { insertAtSelection, type ComposerInserts, type DraftSelection } from "./composerInserts";
 import { MOBILE_COPY } from "../copy";
 import { agentMentionDraft } from "./agentMentionDraft";
+import type { MoveComputer } from "@octant/domain/thread-move-prompt";
 import {
   AtMentionSuggestions,
   CopyAgentReference,
@@ -85,6 +95,7 @@ export interface FloatingComposerProps {
   readonly onFocusChange?: (focused: boolean) => void;
   readonly onKeyboardChange?: (open: boolean) => void;
   readonly inserts?: ComposerInserts | undefined;
+  readonly openInsertRef?: Ref<() => void> | undefined;
   readonly onInsertsChange?: (open: boolean) => void;
   /** When set with busy, show Stop instead of Send (interrupt in-flight turn). */
   readonly onStop?: () => void;
@@ -132,6 +143,7 @@ export interface FloatingComposerProps {
   readonly testID?: string;
   readonly footerHint?: string | undefined;
   readonly busyLabel?: string;
+  readonly onPressBusy?: (() => void) | undefined;
   readonly agents?: ReactNode;
   readonly queueSummary?: string | undefined;
   /** What a screen reader hears of the busy label, where it differs. */
@@ -146,8 +158,9 @@ export interface FloatingComposerProps {
   readonly slashProviderLabel?: string | undefined;
   /** Source of an agent reference. The paired host owns its available choices. */
   readonly agentMentionScope?: AgentMentionScope | undefined;
+  readonly moveComputers?: ReadonlyArray<MoveComputer> | undefined;
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry> | undefined;
-  /** Authenticated transport for `@` file mention suggestions in Work and Code threads. */
+  /** Authenticated transport for `@` file mention suggestions in folder and checkout threads. */
   readonly fileMentionTransport?: MobileRemoteTransport | undefined;
   /** Bound Work or Code scope for `@` file mentions; absent offers no file mentions. */
   readonly fileMentionScope?: MobileMentionFileScope | undefined;
@@ -378,7 +391,9 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const mention =
     !picking &&
     !props.sending &&
-    (agentTransport || (props.fileMentionScope && props.fileMentionTransport)) &&
+    (props.moveComputers ||
+      agentTransport ||
+      (props.fileMentionScope && props.fileMentionTransport)) &&
     selection?.start === selection?.end &&
     !projection.touchesTag(selection?.end ?? drafted.length)
       ? activeFileMentionQuery(drafted, selection?.end)
@@ -388,6 +403,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
   useEffect(() => {
     if (!picking) setPicker(undefined);
   }, [picking]);
+  const openInsert = useCallback(() => {
+    if (!inserts || picking) return;
+    resumeTyping.current = focused;
+    setPicker({ scope: insertScope, transport: inserts.transport, draft: drafted, selection });
+    inputRef.current?.blur();
+  }, [inserts, picking, focused, insertScope, drafted, selection]);
+  useImperativeHandle(props.openInsertRef, () => openInsert, [openInsert]);
   const { onInsertsChange } = props;
   useEffect(() => {
     if (!picking) return;
@@ -403,7 +425,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     (props.value ?? "").trim().length > 0 &&
     props.onSubmit !== undefined;
 
-  const showVoice = open && props.voice !== undefined;
+  const showVoice = open && props.voice !== undefined && props.voice.unavailable !== true;
   const showStop = props.busy === true && props.onStop !== undefined;
   const showSend = props.onSubmit !== undefined && (!showStop || (queues && canSend));
   // Measure the pane, not the whole tablet. Keep space for a useful line
@@ -543,17 +565,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
       {inserts && (
         <IconButton
           accessibilityLabel={t("Insert prompt, snippet or reference")}
-          name="bookmark-outline"
-          onPress={() => {
-            resumeTyping.current = focused;
-            setPicker({
-              scope: insertScope,
-              transport: inserts.transport,
-              draft: drafted,
-              selection,
-            });
-            inputRef.current?.blur();
-          }}
+          name="text-outline"
+          onPress={openInsert}
           size={34}
           variant="ghost"
           testID="mobile-composer-insert"
@@ -697,6 +710,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     props.busy === true ? (
       <WorkingPill
         label={props.busyLabel ?? MOBILE_COPY.working}
+        onPress={props.onPressBusy}
         since={props.busySince}
         spoken={props.busySpoken}
       />
@@ -761,6 +775,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
               maxHeight={suggestionHeight}
               draft={props.value}
               agentScope={props.agentMentionScope}
+              moveComputers={props.moveComputers}
               agentTransport={agentTransport}
               fileScope={props.fileMentionScope}
               fileTransport={props.fileMentionTransport}

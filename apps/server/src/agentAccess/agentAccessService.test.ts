@@ -324,14 +324,17 @@ describe("agent grants", () => {
     expect(service.holdTurnStart("g").startingAlready).toBe(0);
   });
 
-  it("remembers the newest threads an agent ran turns on, at most twenty", () => {
+  it("retains every tracked turn thread beyond twenty until explicitly forgotten once inactive", () => {
     const { service } = harness();
     for (let index = 0; index < 22; index += 1) service.noteTurnThread("g", `t-${index}`, "code");
     service.noteTurnThread("g", "t-5", "work");
     const threads = service.turnThreadsOf("g");
-    expect(threads).toHaveLength(20);
+    expect(threads).toHaveLength(22);
     expect(threads.at(-1)).toEqual({ threadId: "t-5", mode: "work" });
-    expect(threads.some((thread) => thread.threadId === "t-0")).toBe(false);
+    expect(threads.some((thread) => thread.threadId === "t-0")).toBe(true);
+    service.forgetTurnThread("g", "t-0");
+    expect(service.turnThreadsOf("g")).toHaveLength(21);
+    expect(service.turnThreadsOf("g").some((thread) => thread.threadId === "t-0")).toBe(false);
   });
 
   it("refuses a grant for a Project that is not there, and one without the Project's mode", () => {
@@ -624,10 +627,28 @@ describe("the agent endpoint for an MCP client on this computer", () => {
       ),
       { sourceClass: "loopback" },
     );
-    expect(await unticked?.json()).toEqual({
+    expect(await unticked?.json()).toMatchObject({
       jsonrpc: "2.0",
       id: 7,
-      error: { code: -32602, message: "Unknown tool: start_work" },
+      result: {
+        isError: true,
+        structuredContent: {
+          error: { category: "forbidden" },
+        },
+      },
+    });
+    const unknownTool = await routes(
+      loopbackCall(
+        { grantId: readOnly, fingerprint: reader.fingerprint, privateKey: reader.pair.privateKey },
+        clock.now,
+        { id: 8, method: "tools/call", params: { name: "not_a_real_tool", arguments: {} } },
+      ),
+      { sourceClass: "loopback" },
+    );
+    expect(await unknownTool?.json()).toEqual({
+      jsonrpc: "2.0",
+      id: 8,
+      error: { code: -32602, message: "Unknown tool: not_a_real_tool" },
     });
     expect(dispatched).toEqual([]);
   });
@@ -866,5 +887,290 @@ describe("the agent endpoint for an MCP client on this computer", () => {
     } finally {
       await reader.cancel();
     }
+  });
+
+  it("lets a local read-only client list threads, resume milestone events after disconnect, link to Octant for decisions, refuse writes, and lose access on revoke", async () => {
+    const { service, clock, journal } = harness();
+    const grantId = created(
+      service.execute(
+        {
+          kind: "create",
+          draft: {
+            name: "Local Dashboard",
+            scope: scope({
+              threads: "project",
+              tools: ["list_projects", "list_threads", "list_waiting", "read_thread"],
+            }),
+            days: 30,
+          },
+        },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      ),
+    );
+    const { pair, fingerprint } = confirmedKey(service, grantId);
+    const threadId = "64000000-0000-4000-8000-000000000055";
+    const approvalId = "64000000-0000-4000-8000-000000000066";
+    const at = new Date(clock.now).toISOString();
+    const source = new AgentMilestoneEvents(journal, () => Buffer.alloc(32, 9));
+    const events = new AgentEventRoutes(source, new AgentEventWebhooks(source, new Map()), false);
+
+    const routes = createAgentAccessListenerRouteHandler({
+      service,
+      events,
+      version: "0.0.0-test",
+      session: {
+        service,
+        hostId: () => hostId,
+        threadProject: (id) => (id === threadId ? { projectId: codeProject } : undefined),
+        threadAccess: (id) =>
+          id === threadId
+            ? {
+                kind: "code",
+                modelId: "model",
+                executionPolicy: "approval-gated",
+                autoApprove: false,
+                fullAccessSandbox: false,
+              }
+            : undefined,
+        markOutsideContent: () => undefined,
+        dispatch: async ({ request }) => {
+          const path = new URL(request.url).pathname;
+          if (path === "/api/projects/bootstrap") {
+            return Response.json({
+              active: [
+                {
+                  id: codeProject,
+                  name: "Repo",
+                  type: "code",
+                  lifecycle: "active",
+                  pinned: false,
+                  rank: "1/2",
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                  binding: { canonicalRoot: "/tmp/repo" },
+                  bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+                  codeAccessPersistence: "current-session",
+                },
+              ],
+              archived: [],
+              availability: [],
+              memory: [],
+            });
+          }
+          if (path === "/api/code/navigation") {
+            return Response.json({
+              threads: [
+                {
+                  id: threadId,
+                  projectId: codeProject,
+                  bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+                  repositoryId: `repo_${"a".repeat(64)}`,
+                  checkoutId: "30000000-0000-4000-8000-000000000002",
+                  title: "Deploy check",
+                  lifecycle: "active",
+                  providerInstanceId: "30000000-0000-4000-8000-000000000003",
+                  modelId: "model",
+                  executionPolicy: "approval-gated",
+                  permissionPersistence: "current-session",
+                  deliveryTarget: {
+                    branchIntent: "feature/dashboard",
+                    remoteName: "origin",
+                    proposedBaseRepository: "acme/repo",
+                    proposedBaseBranch: "main",
+                    outcomeKind: "local-implementation",
+                    confirmedAt: at,
+                  },
+                  version: 1,
+                  createdAt: at,
+                  updatedAt: at,
+                },
+              ],
+              activity: [],
+              runtime: [
+                {
+                  threadId,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "approval",
+                },
+              ],
+            });
+          }
+          return Response.json({ message: "Not found" }, { status: 404 });
+        },
+      },
+    });
+
+    const callLoopback = (body: Record<string, unknown>, extraHeaders?: Record<string, string>) =>
+      routes(
+        loopbackCall(
+          { grantId, fingerprint, privateKey: pair.privateKey },
+          clock.now,
+          body,
+          extraHeaders,
+        ),
+        { sourceClass: "loopback" },
+      );
+
+    // 1. Only read-only tools are advertised; no mutations, approvals, or Project binding exist.
+    const listedTools = (await (
+      await callLoopback({ jsonrpc: "2.0", id: 1, method: "tools/list" })
+    )?.json()) as { result: { tools: Array<{ name: string }> } };
+    expect(listedTools.result.tools.map((t) => t.name)).toEqual([
+      "read_thread",
+      "list_projects",
+      "list_waiting",
+      "list_threads",
+    ]);
+
+    // 2. List work returns status + safe local Octant deep link for decisions.
+    const listedThreads = (await (
+      await callLoopback({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_threads", arguments: {} },
+      })
+    )?.json()) as {
+      result: {
+        structuredContent: {
+          threads: Array<{ threadId: string; status: string; openInOctant?: string }>;
+        };
+      };
+    };
+    expect(listedThreads.result.structuredContent.threads).toEqual([
+      expect.objectContaining({
+        threadId,
+        status: "waiting-for-person",
+        openInOctant: `octant://code/thread/${threadId}`,
+      }),
+    ]);
+
+    // 3. Follow milestone events via poll cursor, disconnect, append an approval ask, and resume without missing it.
+    const pollHeaders = {
+      "mcp-protocol-version": "2026-07-28",
+      "mcp-method": "events/poll",
+      "mcp-name": "thread.input_required",
+    };
+    const bootPoll = (await (
+      await callLoopback(
+        {
+          jsonrpc: "2.0",
+          id: 3,
+          method: "events/poll",
+          params: {
+            name: "thread.input_required",
+            arguments: { threadId },
+            _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
+          },
+        },
+        pollHeaders,
+      )
+    )?.json()) as { result: { cursor: string; events: ReadonlyArray<unknown> } };
+    expect(bootPoll.result.events).toEqual([]);
+
+    // Append an approval request while the client is disconnected.
+    const operationId = randomUUID();
+    journal.append({
+      aggregate: {
+        aggregateType: "code-operation",
+        aggregateId: operationId as never,
+      },
+      expectedVersion: 0 as never,
+      events: [
+        {
+          eventId: randomUUID() as never,
+          eventName: "thread.checkout.operation-event-recorded@1" as never,
+          eventVersion: 1,
+          correlationId: randomUUID() as never,
+          actor: AGENT_ACCESS_LOCAL_ACTOR,
+          occurredAt: at as never,
+          payload: {
+            threadId,
+            operationId,
+            cursor: 1,
+            occurredAt: at,
+            event: {
+              kind: "approval-requested",
+              approvalId,
+              action: "terminal",
+              summary: "Run deploy check",
+            },
+          },
+        },
+      ],
+    });
+
+    // Client reconnects and resumes from saved cursor.
+    const resumedPoll = (await (
+      await callLoopback(
+        {
+          jsonrpc: "2.0",
+          id: 4,
+          method: "events/poll",
+          params: {
+            name: "thread.input_required",
+            arguments: { threadId },
+            cursor: bootPoll.result.cursor,
+            _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
+          },
+        },
+        pollHeaders,
+      )
+    )?.json()) as {
+      result: { events: Array<{ data: { threadId: string; requestId: string; kind: string } }> };
+    };
+    expect(resumedPoll.result.events).toEqual([
+      expect.objectContaining({
+        data: expect.objectContaining({
+          threadId,
+          requestId: approvalId,
+          kind: "approval",
+        }),
+      }),
+    ]);
+
+    // 4. Write, question-answer, and Project-binding tools are refused with structured forbidden.
+    for (const forbiddenTool of ["start_work", "send_message", "answer_question", "add_project"]) {
+      const denied = (await (
+        await callLoopback({
+          jsonrpc: "2.0",
+          id: 5,
+          method: "tools/call",
+          params: { name: forbiddenTool, arguments: {} },
+        })
+      )?.json()) as {
+        result?: {
+          isError?: boolean;
+          structuredContent?: { error?: { category?: string } };
+        };
+      };
+      expect(denied.result?.isError).toBe(true);
+      expect(denied.result?.structuredContent?.error?.category).toBe("forbidden");
+    }
+
+    // 5. Revoking the grant immediately terminates both tool and event access.
+    service.execute(
+      { kind: "revoke", grantId: grantId as never, stopRunningTurns: false },
+      AGENT_ACCESS_LOCAL_ACTOR,
+    );
+    const afterRevokeTools = await callLoopback({ jsonrpc: "2.0", id: 6, method: "tools/list" });
+    expect(afterRevokeTools?.status).toBe(401);
+    const afterRevokeEvents = await callLoopback(
+      {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "events/poll",
+        params: {
+          name: "thread.input_required",
+          arguments: { threadId },
+          cursor: bootPoll.result.cursor,
+          _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" },
+        },
+      },
+      pollHeaders,
+    );
+    expect(afterRevokeEvents?.status).toBe(401);
   });
 });

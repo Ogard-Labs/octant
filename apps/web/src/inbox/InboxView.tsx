@@ -1,7 +1,8 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import "../styles/work-list.css";
 import "../styles/inbox.css";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
-import type { OctantMode } from "@octant/contracts/modes";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type {
   DecisionSuggestion,
   ThreadPendingRequest,
@@ -11,7 +12,7 @@ import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { Issue, Filter, Inbox } from "../ui/icons";
-import { pullRequestStateMark } from "../code/pullRequestState";
+import { pullRequestStateMark } from "../checkout/pullRequestState";
 import {
   useContext,
   useEffect,
@@ -371,7 +372,7 @@ export function InboxView(props: InboxViewProps) {
         ? pairedSource.asks
         : pairedOpen.filter(({ item }) => matchesInboxFilter(item, filter)).map(({ ask }) => ask),
     onOpen(hostId, threadId) {
-      remember("code", threadId, hostId);
+      remember(THREAD_ROUTE.checkout, threadId, hostId);
       pairedSource.onOpen(hostId, threadId);
     },
   };
@@ -384,21 +385,18 @@ export function InboxView(props: InboxViewProps) {
   );
   const showFinished = filter === "all" || filter === "finished";
   const finishedCount = showFinished ? finished.threads.length : 0;
-  const showSections = visibleSections.length > 0 || (paired?.asks.length ?? 0) > 0;
+  const pairedAsks = (paired?.asks.length ?? 0) + (paired?.waiting?.length ?? 0) > 0;
+  const showSections = visibleSections.length > 0 || pairedAsks;
   const counts = {
     ...requestCounts,
     all: requestCounts.all + pairedWaiting.length,
     stuck: requestCounts.stuck + pairedWaiting.length,
   };
+  const quiet =
+    counts.all === 0 && filter === "all" && !loading && !unavailable && !truncated && !showSections;
   // Read, with nothing to answer, while finished threads are listed: the page
   // is about those, and one line under its title says that nothing asks.
-  const nothingAsked =
-    counts.all === 0 &&
-    finishedCount > 0 &&
-    filter === "all" &&
-    !loading &&
-    !unavailable &&
-    !showSections;
+  const nothingAsked = quiet && finishedCount > 0;
   const projectNames = new Map([
     ...attentionItems.flatMap((item) =>
       item.signal.projectId === undefined || item.projectName === undefined
@@ -411,6 +409,8 @@ export function InboxView(props: InboxViewProps) {
     waiting.filter((item) => matchesInboxFilter(item, filter)),
     projectNames,
   );
+  // Only other computers ask: their rows are what Needs you counts.
+  const pairedAlone = groups.length === 0 && visibleSections.length === 0;
   const choices = new Set(
     groups
       .flatMap((group) => group.items)
@@ -433,7 +433,7 @@ export function InboxView(props: InboxViewProps) {
       : choices.values().next().value;
   const activeFilter = INBOX_FILTERS.find((entry) => entry.id === filter);
 
-  function remember(mode: OctantMode, threadId: string, pairedHostId?: string) {
+  function remember(mode: ThreadRoute, threadId: string, pairedHostId?: string) {
     navigation?.visit({
       mode,
       threadId,
@@ -448,7 +448,7 @@ export function InboxView(props: InboxViewProps) {
   }
 
   // The Decisions panel shares the same source. Only Inbox rows start a return trip.
-  function fromInbox<T extends { readonly mode: OctantMode; readonly threadId: string }>(
+  function fromInbox<T extends { readonly mode: ThreadRoute; readonly threadId: string }>(
     open: (row: T) => void,
   ) {
     return (row: T) => {
@@ -523,11 +523,11 @@ export function InboxView(props: InboxViewProps) {
           if (typeof value === "string") setTab(value);
         }}
       >
-        {/* With no other source and nothing asked, the heading would say
-            "Needs you 0" over nothing; the line under the title says it. */}
+        {/* With no other source and nothing asked, the heading would stand over
+            nothing; the line under the title or the empty state says it. */}
         <div
           className="inbox-page__toolbar"
-          hidden={nothingAsked && !externalSectionsPresent && !filtersOpen}
+          hidden={quiet && !externalSectionsPresent && !filtersOpen}
         >
           <OctantTabsList aria-label="Inbox sections">
             <OctantTabsTab value="Needs you">
@@ -772,10 +772,10 @@ export function InboxView(props: InboxViewProps) {
             ))
           )}
           {access && (showSections || pairedUnavailable) ? (
-            <div className="decisions-view">
+            <div className="decisions-view" data-alone={pairedAlone ? "true" : undefined}>
               <DecisionSections {...access} groups={visibleSections} rows={rows} />
-              {paired && (paired.asks.length > 0 || pairedUnavailable) ? (
-                <PairedDecisionCards paired={paired} now={now} />
+              {paired && (pairedAsks || pairedUnavailable) ? (
+                <PairedDecisionCards alone={pairedAlone} paired={paired} now={now} />
               ) : null}
             </div>
           ) : null}

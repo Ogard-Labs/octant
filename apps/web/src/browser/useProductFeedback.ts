@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import {
   createProductFeedbackClient,
@@ -16,7 +18,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface ProductFeedbackOptions {
   readonly threadId: string | undefined;
-  readonly mode: "chat" | "work" | "code";
+  readonly mode: ThreadRoute;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly client?: ProductFeedbackClient;
@@ -117,7 +119,7 @@ export function useProductFeedback(options: ProductFeedbackOptions): ProductFeed
   const client = useMemo(() => {
     if (options.client !== undefined) return options.client;
     if (
-      options.mode === "chat" ||
+      options.mode === THREAD_ROUTE.text ||
       options.serverUrl === undefined ||
       options.windowCapability === undefined
     )
@@ -151,6 +153,12 @@ export function useProductFeedback(options: ProductFeedbackOptions): ProductFeed
     | undefined
   >(undefined);
   const refreshPaused = useMemo(() => ({ current: false }), [owner]);
+  const pollControl = useMemo<{
+    start: (() => void) | undefined;
+    stop: (() => void) | undefined;
+  }>(() => ({ start: undefined, stop: undefined }), [owner]);
+  const available =
+    client !== undefined && owner.threadId !== undefined && owner.mode !== THREAD_ROUTE.text;
   const current = useCallback(
     (signal?: AbortSignal) =>
       latestOwner.current === owner && !lifetime.current.signal.aborted && signal?.aborted !== true,
@@ -201,7 +209,7 @@ export function useProductFeedback(options: ProductFeedbackOptions): ProductFeed
       if (
         owner.client === undefined ||
         owner.threadId === undefined ||
-        owner.mode === "chat" ||
+        owner.mode === THREAD_ROUTE.text ||
         !current()
       )
         return false;
@@ -312,22 +320,44 @@ export function useProductFeedback(options: ProductFeedbackOptions): ProductFeed
     await perform(load);
   }, [perform, load]);
   useEffect(() => {
-    void perform(load, false);
-    const stopRefresh = scheduleVisibleInterval(() => void perform(load, false), 5_000);
-    return () => stopRefresh();
-  }, [owner, perform, load]);
+    if (!available) return undefined;
+    let active = true;
+    let stopRefresh: (() => void) | undefined;
+    const startPoll = (runImmediately: boolean) => {
+      if (!active || refreshPaused.current || stopRefresh !== undefined) return;
+      stopRefresh = scheduleVisibleInterval(() => void perform(load, false), 5_000, {
+        runImmediately,
+      });
+    };
+    const stopPoll = () => {
+      stopRefresh?.();
+      stopRefresh = undefined;
+    };
+    pollControl.start = () => startPoll(false);
+    pollControl.stop = stopPoll;
+    if (!refreshPaused.current) startPoll(true);
+    return () => {
+      active = false;
+      stopPoll();
+      pollControl.start = undefined;
+      pollControl.stop = undefined;
+    };
+  }, [available, owner, perform, load, pollControl, refreshPaused]);
 
   const pauseRefresh = useCallback(
     (paused: boolean) => {
       if (!current()) return;
       refreshPaused.current = paused;
       if (paused) {
+        pollControl.stop?.();
         if (operation.current?.owner === owner && !operation.current.foreground)
           operation.current.abort.abort();
         patch({ message: undefined });
+      } else {
+        pollControl.start?.();
       }
     },
-    [owner, current, refreshPaused, patch],
+    [owner, current, refreshPaused, pollControl, patch],
   );
   const cancelPrepare = useCallback(() => {
     const active = operation.current;
@@ -555,7 +585,7 @@ export function useProductFeedback(options: ProductFeedbackOptions): ProductFeed
     crops: view.crops,
     preview: view.preview,
     previewExpired: view.previewExpired,
-    available: client !== undefined && owner.threadId !== undefined && owner.mode !== "chat",
+    available,
     busy: view.busy,
     message: view.message,
     prepare,

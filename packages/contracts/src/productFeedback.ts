@@ -1,3 +1,4 @@
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { ContentProvenance } from "./contentProvenance";
@@ -239,7 +240,7 @@ export type ProductFeedbackProvenance = typeof ProductFeedbackProvenance.Type;
 export const ProductFeedbackNote = Schema.Struct({
   id: ProductFeedbackNoteId,
   threadId: GuidString,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   comment: boundedLabel(MAX_PRODUCT_FEEDBACK_COMMENT_LENGTH),
   element: ProductFeedbackElement,
   /** Absent when the host could not cut a picture of the element. */
@@ -275,7 +276,7 @@ export const CaptureProductFeedbackCommand = Schema.Struct({
   kind: Schema.Literal("capture-product-feedback"),
   noteId: Schema.optional(ProductFeedbackNoteId),
   threadId: GuidString,
-  mode: Schema.Literals(["chat", "work", "code"]),
+  mode: ThreadRoute,
   contextId: GuidString,
   point: Schema.Struct({
     x: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
@@ -295,7 +296,7 @@ export type DiscardProductFeedbackCommand = typeof DiscardProductFeedbackCommand
 export const ProductFeedbackPreview = Schema.Struct({
   id: GuidString,
   threadId: GuidString,
-  mode: Schema.Literals(["work", "code"]),
+  mode: FolderBoundRoute,
   element: ProductFeedbackElement,
   cropDataUrl: Schema.optional(
     Schema.String.check(
@@ -357,7 +358,7 @@ export const UpdateProductFeedbackCommand = Schema.Struct({
 );
 
 /**
- * Pick one element of a Work or Code thread's Browser for the composer. The
+ * Pick one element of a folder or checkout thread's Browser for the composer. The
  * host resolves it exactly as it resolves a pointed-at note, marks the thread
  * as holding outside content, and answers with a snapshot; nothing is kept.
  */

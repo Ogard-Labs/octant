@@ -22,7 +22,7 @@ export interface NewThreadProjectChoice {
   readonly name: string;
   /** The computer's name, "Local" for this one. */
   readonly location: string;
-  /** The Project's folder; empty for a Project that has none (a Chat Project). */
+  /** The Project's folder; empty for a Project that has none (a memory Project). */
   readonly folder: string;
 }
 

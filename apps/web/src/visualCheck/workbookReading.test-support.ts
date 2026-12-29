@@ -1,3 +1,4 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { resolve } from "node:path";
 import type { Page } from "playwright-core";
 import { expect } from "vitest";
@@ -28,15 +29,17 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
     });
     await page.waitForFunction(() => typeof window.showWorkbook === "function");
     const probe = page.locator("[data-workbook-probe]");
-    for (const mode of ["work", "code"] as const) {
-      const width = mode === "work" ? 390 : 1080;
+    for (const mode of [THREAD_ROUTE.folder, THREAD_ROUTE.checkout] as const) {
+      const width = mode === THREAD_ROUTE.folder ? 390 : 1080;
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate((mode) => window.showWorkbook(mode), mode);
-      const grid = probe.getByRole("grid", { name: mode === "work" ? "Costs" : "Forecast" });
+      const grid = probe.getByRole("grid", {
+        name: mode === THREAD_ROUTE.folder ? "Costs" : "Forecast",
+      });
       const corner = grid.locator('[data-cell-coord="0:0"][data-frozen-row][data-frozen-column]');
       await corner.click();
       expect(await corner.getAttribute("rowspan")).toBe("2");
-      expect(await corner.getAttribute("colspan")).toBe(mode === "work" ? "1" : "2");
+      expect(await corner.getAttribute("colspan")).toBe(mode === THREAD_ROUTE.folder ? "1" : "2");
       await page.keyboard.press("ArrowDown");
       await reachable(page, "2:0");
       await page.keyboard.press("Control+End");
@@ -66,7 +69,7 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       await corner.click({ modifiers: ["Shift"] });
       await reachable(page, "0:0");
       await probe.getByText("A1:Z600", { exact: true }).waitFor();
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         await probe.getByText(/Range too large to quote/).waitFor();
         expect(await probe.getByRole("button", { name: /^Quote / }).count()).toBe(0);
       }
@@ -147,7 +150,7 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       expect(await probe.getByRole("region", { name: "Cell C1 contents" }).textContent()).toBe(
         "1,234.57",
       );
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         await probe.getByRole("button", { name: "Edit C1" }).click();
         const editor = page.getByRole("dialog", { name: "Edit C1 on sheet 2" });
         expect(await editor.getByRole("textbox", { name: "Proposed change" }).inputValue()).toBe(
@@ -163,7 +166,7 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
         "35%",
       );
       const edit = probe.getByRole("button", { name: "Edit A1" });
-      if (mode === "work") {
+      if (mode === THREAD_ROUTE.folder) {
         await edit.click();
         const dialog = page.getByRole("dialog", { name: "Edit A1 on sheet 2" });
         const field = dialog.getByRole("textbox", { name: "Proposed change" });
@@ -183,10 +186,10 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       } else {
         expect(await edit.count()).toBe(0);
       }
-      if (mode === "code") {
+      if (mode === THREAD_ROUTE.checkout) {
         // The full preview has no composer. Open Document for the same checkout.
         expect(await probe.getByRole("button", { name: /^Quote / }).count()).toBe(0);
-        await page.evaluate(() => window.showWorkbook("code", true));
+        await page.evaluate((mode) => window.showWorkbook(mode, true), mode);
         await probe.getByRole("button", { name: "Quote A1:B2" }).waitFor();
         await probe.getByRole("tab", { name: "Rates" }).click();
       }
@@ -293,4 +296,52 @@ async function verifySheetRange(page: Page, artifacts: string, scheme: string, w
   await grid.getByRole("gridcell", { name: "AE27 owner@example.test", exact: true }).waitFor();
   await reachable(page, "0:5");
   expect(await owner.textContent()).toBe("owner@example.test");
+  await verifySheetEditing(page, artifacts, scheme, width);
+}
+
+// A person types over a cell, in the bar and past the pane's edge, and presses
+// twice on another cell. The cell under the pointer must stay where it is.
+async function verifySheetEditing(page: Page, artifacts: string, scheme: string, width: number) {
+  const long = "Counted by hand in the north hall, and again at the entrance";
+  const rows = Array.from({ length: 8 }, (_, index) =>
+    [index === 1 ? long : `Hall ${index}`, "12", "=B2*2", "2026-08-01"].join("\t"),
+  );
+  await page.evaluate((text) => window.showSheetRange("Halls!B2:E9", text, true), rows.join("\n"));
+  const body = page.locator("[data-workbook-probe] .cloud-document-body");
+  const cell = (address: string) => body.locator(`td[aria-label^="${address} "]`);
+  const places = () =>
+    body.evaluate((el) =>
+      [...el.querySelectorAll("tbody th, thead th")].map((label) => {
+        const { x, y, width } = label.getBoundingClientRect();
+        return [x, y, width];
+      }),
+    );
+  for (const address of ["B4", "E4"]) {
+    await cell(address).click();
+    const before = await places();
+    await page.keyboard.type(long);
+    expect(await places()).toEqual(before);
+    if (address === "E4")
+      await page.screenshot({ path: resolve(artifacts, `sheet-typing-${width}-${scheme}.png`) });
+    await page.keyboard.press("Escape");
+  }
+  // From a cell with a long text to one with a short: both presses land on one cell.
+  await cell("B3").click();
+  const before = await places();
+  const bar = body.getByRole("textbox", { name: "Cell B3 contents" });
+  // At rest the bar fades where its text goes on.
+  expect(await bar.getAttribute("data-more")).toBe(width === 390 ? "end" : null);
+  await bar.click();
+  await page.keyboard.type(long);
+  expect(await places()).toEqual(before);
+  await page.keyboard.press("Escape");
+  await cell("C6").dblclick();
+  const field = body.getByRole("textbox", { name: "Edit cell C6" });
+  await field.waitFor();
+  // Forced colours take the frame's shadow away, so an outline stands in for it.
+  await page.emulateMedia({ forcedColors: "active" });
+  expect(await field.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+  await page.emulateMedia({ forcedColors: null });
+  await page.keyboard.press("Escape");
+  expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 }

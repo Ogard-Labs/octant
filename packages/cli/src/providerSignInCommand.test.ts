@@ -163,7 +163,7 @@ describe("octant provider sign-in", () => {
     [
       "an endpoint that has not opted in",
       { category: "device-code-not-enabled" },
-      "Allow sign-in with a code from this host's terminal",
+      `turn on "Allow sign-in with a code from this computer's terminal" under Connection, save, and run this command again. If its page has no such choice, sign in from that page instead.`,
     ],
     [
       "an endpoint without an organization sign-in",

@@ -18,12 +18,21 @@ import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
-import { automationTriggerSummary } from "@octant/domain/automation-center-model";
+import {
+  automationFinishWaitSummary,
+  automationTriggerSummary,
+} from "@octant/domain/automation-center-model";
+import {
+  routineFileSourceAwaitsReview,
+  routineFileSourceLabel,
+} from "@octant/domain/routine-file-source-presentation";
 import {
   initialRoutineScheduleState,
   routineScheduleFormValue,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
+import { webhookConditionIssues } from "@octant/domain/webhook-condition-form";
+import { EVENT_SOURCE_PHASES } from "../eventSourcePhases";
 import { RoutineScheduleFields } from "../RoutineScheduleFields";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
 
@@ -84,6 +93,7 @@ export function WorkflowTriggerFields(props: {
   const { onControl } = props;
   const [adding, setAdding] = useState<"routine" | "finish" | undefined>();
   const [form, setForm] = useState(() => initialRoutineScheduleState(undefined));
+  const [saveAttempts, setSaveAttempts] = useState(0);
   const [missed, setMissed] = useState<"skip" | "run-once">("skip");
   const [eventSources, setEventSources] = useState<ReadonlyArray<AutomationEventSourceChoice>>([]);
   const [targets, setTargets] = useState<ReadonlyArray<AutomationFinishWaitTargetCandidate>>([]);
@@ -130,8 +140,7 @@ export function WorkflowTriggerFields(props: {
           if (!abort.signal.aborted) setTargets(response.targets);
         })
         .catch(() => {
-          if (!abort.signal.aborted)
-            setNotice("Could not load threads available for finish waits.");
+          if (!abort.signal.aborted) setNotice("Could not load the threads you can wait for.");
         });
     }
     return () => abort.abort();
@@ -320,6 +329,7 @@ export function WorkflowTriggerFields(props: {
               missedRunPolicy={missed}
               onMissedRunPolicyChange={setMissed}
               onTriggerChange={setForm}
+              saveAttempts={saveAttempts}
               trigger={form}
               workflow
             />
@@ -353,7 +363,12 @@ export function WorkflowTriggerFields(props: {
             <OctantButton
               size="sm"
               onClick={() => {
-                if (adding === "routine") add(scheduleFromFields(form));
+                if (adding === "routine") {
+                  // The condition itself says what it lacks.
+                  if (webhookConditionIssues(form).length > 0)
+                    setSaveAttempts((count) => count + 1);
+                  else add(scheduleFromFields(form));
+                }
                 if (adding === "finish" && target !== undefined)
                   add(
                     {
@@ -412,7 +427,7 @@ function BoundTriggerControls(props: {
       <span>{automationTriggerSummary(binding.trigger)}</span>
       {event === undefined ? null : (
         <>
-          <span>{event.phase === "needs-rearm" ? "Needs re-arm" : event.phase}</span>
+          <span>{EVENT_SOURCE_PHASES[event.phase].label}</span>
           {onControl !== undefined && (event.phase === "held" || event.phase === "needs-rearm") ? (
             <>
               <OctantButton
@@ -429,9 +444,9 @@ function BoundTriggerControls(props: {
                     {event.reason === "source-changed"
                       ? "The connection changed. Check the account and source before continuing. "
                       : ""}
-                    Re-arming resets the automatic start allowance and skips {event.pendingCount}{" "}
-                    pending {event.pendingCount === 1 ? "event" : "events"} and any events already
-                    at the source.
+                    Turning it on again starts a new count of runs. It skips {event.pendingCount}{" "}
+                    {event.pendingCount === 1 ? "event that waits" : "events that wait"} and what is
+                    already at the source.
                   </p>
                   <OctantButton
                     size="sm"
@@ -446,7 +461,7 @@ function BoundTriggerControls(props: {
                       setReview(false);
                     }}
                   >
-                    Skip pending events and re-arm
+                    Turn on and skip the events that wait
                   </OctantButton>
                 </>
               ) : null}
@@ -457,8 +472,8 @@ function BoundTriggerControls(props: {
       {file === undefined || onControl === undefined ? null : (
         <>
           <span>
-            {file.phase === "needs-rearm" ? "Needs re-arm" : file.phase} · {file.remainingStarts}{" "}
-            runs left
+            {repairFolder ? "Folder changed" : routineFileSourceLabel(file)} ·{" "}
+            {file.remainingStarts} {file.remainingStarts === 1 ? "run" : "runs"} left
           </span>
           {repairFolder ? (
             <>
@@ -482,14 +497,14 @@ function BoundTriggerControls(props: {
                 Repair folder
               </OctantButton>
             </>
-          ) : file.reviewDigest === undefined ? null : (
+          ) : file.reviewDigest === undefined || !routineFileSourceAwaitsReview(file) ? null : (
             <OctantButton
               size="sm"
               variant="outline"
               disabled={props.busy}
               onClick={() => setReview(!review)}
             >
-              Review and re-arm
+              Review and turn on again
             </OctantButton>
           )}
           {review ? (
@@ -507,7 +522,7 @@ function BoundTriggerControls(props: {
                 </p>
               )}
               <OctantButton size="sm" disabled={props.busy} onClick={() => rearm("skip")}>
-                Skip changes and re-arm
+                Skip these changes and turn on
               </OctantButton>
               <OctantButton
                 size="sm"
@@ -515,7 +530,7 @@ function BoundTriggerControls(props: {
                 disabled={props.busy || file.heldFiles.length === 0}
                 onClick={() => rearm("run-once")}
               >
-                Run once and re-arm
+                Run once and turn on
               </OctantButton>
             </>
           ) : null}
@@ -569,7 +584,7 @@ function BoundTriggerControls(props: {
       )}
       {wait === undefined || onControl === undefined ? null : (
         <>
-          <span>{wait.state}</span>
+          <span>{automationFinishWaitSummary(wait)}</span>
           {wait.state === "armed" || wait.state === "missed" ? (
             <OctantButton
               size="sm"
@@ -579,7 +594,7 @@ function BoundTriggerControls(props: {
                 onControl({ ...base, kind: "cancel-finish-wait", waitId: wait.waitId })
               }
             >
-              Cancel finish wait
+              Cancel wait
             </OctantButton>
           ) : null}
           {wait.state === "missed" ? (
@@ -595,7 +610,7 @@ function BoundTriggerControls(props: {
                 })
               }
             >
-              Run missed finish wait
+              Run now
             </OctantButton>
           ) : null}
           {wait.state === "armed" || binding.trigger.kind !== "thread-finished" ? null : (
@@ -605,7 +620,7 @@ function BoundTriggerControls(props: {
               variant="outline"
               onClick={() => onControl({ ...base, kind: "arm-finish-wait" })}
             >
-              Arm finish wait
+              Wait again
             </OctantButton>
           )}
         </>

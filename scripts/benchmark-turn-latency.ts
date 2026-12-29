@@ -1,3 +1,8 @@
+import {
+  THREAD_COMMAND_PATH,
+  THREAD_COMMAND,
+  THREAD_HEADERS,
+} from "@octant/contracts/thread-protocol";
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -6,7 +11,7 @@ import { arch, cpus, loadavg, release, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
-  createCodeProject,
+  createCheckoutProject,
   isRecord,
   registerWindowAuthority,
 } from "./packaged-smoke-code-project";
@@ -39,7 +44,7 @@ const node = execFileSync(process.argv[4] ?? "node", ["-p", "process.execPath"],
 }).trim();
 const WARM_UP_TURNS = 2;
 // What the renderer waits before it reads operation events again after an
-// empty read (`useCodeController.tsx`).
+// empty read (`useCheckoutThreadController.tsx`).
 const RENDERER_EMPTY_READ_WAIT_MS = 150;
 if (!Number.isInteger(count) || count < 1 || count > 100) {
   throw new Error("Usage: bun scripts/benchmark-turn-latency.ts [count 1-100] [dist] [node]");
@@ -176,7 +181,7 @@ try {
       );
       return isRecord(probed) && isRecord(probed.result) && probed.result.readiness === "ready";
     });
-    const project = await createCodeProject({
+    const project = await createCheckoutProject({
       serverUrl,
       desktopBridgeSecret: secret,
       window,
@@ -188,9 +193,9 @@ try {
       const threadId = randomUUID();
       const now = new Date().toISOString();
       await window.send(
-        "/api/code/commands",
+        THREAD_COMMAND_PATH.checkout,
         {
-          kind: "create-code-thread",
+          kind: THREAD_COMMAND.checkout.create,
           thread: {
             id: threadId,
             projectId: project.projectId,
@@ -216,7 +221,7 @@ try {
             updatedAt: now,
           },
         },
-        "create a Code thread",
+        "create a checkout thread",
       );
       return { threadId, sessionId: randomUUID() };
     };
@@ -230,7 +235,7 @@ try {
         headers: {
           ...window.headers,
           "content-type": "text/plain; charset=utf-8",
-          "x-octant-code-thread-id": thread.threadId,
+          [THREAD_HEADERS.checkout.threadId]: thread.threadId,
         },
         body: "Say hello.",
         signal: controller.signal,
@@ -241,7 +246,7 @@ try {
       const operationId = randomUUID();
       const sentAt = Date.now();
       const started = await window.send(
-        "/api/code/commands",
+        THREAD_COMMAND_PATH.checkout,
         {
           kind: "start-provider-turn",
           operationId,

@@ -32,5 +32,7 @@ export const ConnectLibrarySyncStatus = Schema.Struct({
   /** Changes made there that the service does not have yet. */
   waiting: NonNegativeInt,
   lookedAt: Schema.optional(UtcTimestamp),
+  /** How much of the account's room is used. */
+  space: Schema.optional(Schema.Struct({ bytes: NonNegativeInt, mostBytes: NonNegativeInt })),
 });
 export type ConnectLibrarySyncStatus = typeof ConnectLibrarySyncStatus.Type;

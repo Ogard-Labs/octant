@@ -1,16 +1,18 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { RemoteSessionBridge } from "@octant/client-runtime";
-import type { CodeNavigation } from "@octant/contracts/code";
+import type { CheckoutThreadNavigation } from "@octant/contracts/checkout-threads";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { pairedComputerNavigation } from "../host/pairedComputerNavigation";
+import { pairedComputerRefreshOwner } from "../host/pairedComputerRefresh";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import { newestTodoThread } from "./todoThreadModel";
-import type { ChatThreadNavigationItem } from "../shell/navigationModel";
-import { buildChatThreadNavigation } from "../shell/navigationModel";
-import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import type { ThreadNavigationItem } from "../shell/navigationModel";
+import { buildFolderlessThreadNavigation } from "../shell/navigationModel";
+import { documentIsVisible } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
-import { buildWorkThreadNavigation } from "../work/useWorkThreadNavigation";
+import { buildFolderThreadNavigation } from "../folder/useFolderThreadNavigation";
 
 export interface RemoteTodoProject {
   readonly hostId: string;
@@ -22,9 +24,9 @@ export interface RemoteTodoProject {
 interface RemoteTodoThreadRows {
   readonly hostId: string;
   readonly bridge: RemoteSessionBridge;
-  readonly chat: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly code: ReadonlyArray<ChatThreadNavigationItem>;
-  readonly work: ReadonlyArray<ChatThreadNavigationItem>;
+  readonly [THREAD_ROUTE.text]: ReadonlyArray<ThreadNavigationItem>;
+  readonly [THREAD_ROUTE.checkout]: ReadonlyArray<ThreadNavigationItem>;
+  readonly [THREAD_ROUTE.folder]: ReadonlyArray<ThreadNavigationItem>;
 }
 
 interface RemoteTodoProjects {
@@ -32,10 +34,10 @@ interface RemoteTodoProjects {
   readonly threadRows: ReadonlyArray<RemoteTodoThreadRows>;
 }
 
-function codeTodoThreadRows(
-  navigation: CodeNavigation,
+function checkoutTodoThreadRows(
+  navigation: CheckoutThreadNavigation,
   ids: ReadonlySet<string>,
-): ReadonlyArray<ChatThreadNavigationItem> {
+): ReadonlyArray<ThreadNavigationItem> {
   const runtimeByThread = new Map(
     navigation.runtime.map((entry) => [String(entry.threadId), entry] as const),
   );
@@ -69,13 +71,13 @@ async function linkedRows(
   mode: TodoThreadLink["mode"],
   links: ThreadLinks,
   signal: AbortSignal,
-): Promise<readonly ChatThreadNavigationItem[]> {
+): Promise<readonly ThreadNavigationItem[]> {
   const ids = links[mode];
   if (ids.size === 0) return [];
   switch (mode) {
-    case "chat": {
-      const { threads } = await clients.chat.navigation(signal);
-      return buildChatThreadNavigation(
+    case THREAD_ROUTE.text: {
+      const { threads } = await clients[THREAD_ROUTE.text].navigation(signal);
+      return buildFolderlessThreadNavigation(
         threads
           .filter((thread) => ids.has(thread.id))
           .map((thread) => ({
@@ -88,11 +90,11 @@ async function linkedRows(
           })),
       );
     }
-    case "code":
-      return codeTodoThreadRows(await clients.forTodos(), ids);
-    case "work": {
-      const { threads, runtime } = await clients.workThread.navigation();
-      return buildWorkThreadNavigation(
+    case THREAD_ROUTE.checkout:
+      return checkoutTodoThreadRows(await clients.forTodos(), ids);
+    case THREAD_ROUTE.folder: {
+      const { threads, runtime } = await clients.folderThread.navigation();
+      return buildFolderThreadNavigation(
         threads.filter((thread) => ids.has(thread.id)),
         runtime,
       );
@@ -163,10 +165,20 @@ function watchComputers(
     computer.navigation = controller;
     const read = (mode: TodoThreadLink["mode"]) =>
       linkedRows(clients, mode, links, controller.signal).catch(() => []);
-    const [chat, code, work] = await Promise.all([read("chat"), read("code"), read("work")]);
+    const [textThreads, checkouts, folders] = await Promise.all([
+      read(THREAD_ROUTE.text),
+      read(THREAD_ROUTE.checkout),
+      read(THREAD_ROUTE.folder),
+    ]);
     if (controller.signal.aborted || !current(computer)) return;
     computer.navigation = undefined;
-    const rows = { hostId, bridge, chat, code, work };
+    const rows = {
+      hostId,
+      bridge,
+      [THREAD_ROUTE.text]: textThreads,
+      [THREAD_ROUTE.checkout]: checkouts,
+      [THREAD_ROUTE.folder]: folders,
+    };
     if (samePollingData(rows, computer.rows)) return;
     computer.rows = rows;
     update();
@@ -227,18 +239,29 @@ function watchComputers(
     }
     if (changed) update();
   };
-  const refresh = () => sync(true);
-  const stop = scheduleVisibleInterval(refresh, 30_000);
-  window.addEventListener("online", refresh);
+  let ready = false;
+  const subscription = pairedComputerRefreshOwner(transports).subscribe(
+    {
+      intervalMs: 30_000,
+      order: 1,
+      wantsHost: (hostId) => ready && (projectHosts === undefined || projectHosts.has(hostId)),
+      sync: ({ tick }) => {
+        if (!ready) return;
+        sync(tick);
+      },
+    },
+    { initialTick: false },
+  );
   return {
     follow(links: RequestedThreads, hosts: ReadonlySet<string> | undefined) {
+      ready = true;
       projectHosts = hosts;
       requested = links;
-      sync(false);
+      subscription.sync();
     },
     close() {
-      stop();
-      window.removeEventListener("online", refresh);
+      ready = false;
+      subscription.unsubscribe();
       for (const computer of computers.values()) computer.navigation?.abort();
       computers.clear();
     },
@@ -261,9 +284,9 @@ export function useRemoteTodoProjects(
       const link = newestTodoThread(todo);
       if (link === undefined) continue;
       const host = needed.get(link.hostId) ?? {
-        chat: new Set<string>(),
-        code: new Set<string>(),
-        work: new Set<string>(),
+        [THREAD_ROUTE.text]: new Set<string>(),
+        [THREAD_ROUTE.checkout]: new Set<string>(),
+        [THREAD_ROUTE.folder]: new Set<string>(),
       };
       host[link.mode].add(link.threadId);
       needed.set(link.hostId, host);

@@ -1,3 +1,4 @@
+import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
   AggregateId,
   AggregateVersion,
@@ -101,10 +102,10 @@ export class ThreadFinishedReceiptStore {
   readonly #threads = new Map<string, ThreadReceiptRecord>();
   /** Project main and extra folder roots folded in journal order so replay matches the binding active at each event. */
   readonly #projectFolders = new Map<string, ProjectFolderRegistry>();
-  /** Current Work folder scope per Work thread id, populated from work-thread and work-turn journal events. */
-  readonly #workThreadFolders = new Map<string, WorkFolderScope>();
-  /** Work thread ids that currently hold at least one recorded finished receipt. */
-  readonly #workThreadsWithReceipts = new Set<string>();
+  /** Current Work folder scope per folder thread id, populated from thread.folder and work-turn journal events. */
+  readonly #folderThreadFolders = new Map<string, WorkFolderScope>();
+  /** Folder thread ids that currently hold at least one recorded finished receipt. */
+  readonly #folderThreadsWithReceipts = new Set<string>();
   /** Retained folder scope per Work artifact id from created/revised/in-app-exported frames so deletes and exports stay folder-accurate. */
   readonly #workArtifactFolders = new Map<string, WorkFolderScope>();
   readonly #fileChanges = new ThreadFileChanges();
@@ -202,13 +203,13 @@ export class ThreadFinishedReceiptStore {
   }
 
   #hydrate(): void {
-    // Phase 1: replay lightweight project, receipt, and work-thread metadata.
+    // Phase 1: replay lightweight project, receipt, and folder thread metadata.
     // When no thread holds a recorded finished receipt, skip replaying the
     // high-volume code-operation, work-turn, and artifact streams altogether.
     for (const envelope of replayAggregateTypesInOrder(this.#journal, [
       "project",
       THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
-      "work-thread",
+      "thread.folder",
     ])) {
       this.#applyEnvelope(envelope);
     }
@@ -222,20 +223,20 @@ export class ThreadFinishedReceiptStore {
     }
     if (!Number.isFinite(minReceiptSequence)) return;
 
-    // Work threads with receipts need work-turn/work-artifact folder history
+    // Folder threads with receipts need work-turn/work-artifact folder history
     // folded in order with projects and receipts so folder-scoped invalidation
     // resolves the exact binding active at each receipt.
-    if (this.#workThreadsWithReceipts.size > 0) {
+    if (this.#folderThreadsWithReceipts.size > 0) {
       this.#threads.clear();
       this.#projectFolders.clear();
-      this.#workThreadFolders.clear();
-      this.#workThreadsWithReceipts.clear();
+      this.#folderThreadFolders.clear();
+      this.#folderThreadsWithReceipts.clear();
       this.#workArtifactFolders.clear();
       for (const envelope of replayAggregateTypesInOrder(this.#journal, [
         "project",
         THREAD_FINISHED_RECEIPT_AGGREGATE_TYPE,
-        "work-thread",
-        "work-turn",
+        "thread.folder",
+        THREAD_PROTOCOL.folderTurn,
         "work-artifact",
         TOOL_EFFECT_AGGREGATE_TYPE,
       ])) {
@@ -253,7 +254,7 @@ export class ThreadFinishedReceiptStore {
     // any receipt stale and mutate no other store state, so only scan the tail.
     for (const envelope of replayAggregateTypesInOrder(
       this.#journal,
-      ["code-operation", "code-file"],
+      [THREAD_PROTOCOL.checkoutOperation, "code-file"],
       minReceiptSequence,
     )) {
       this.#applyEnvelope(envelope);
@@ -331,13 +332,14 @@ export class ThreadFinishedReceiptStore {
   ): void {
     this.#recordFileChange(writerThreadId, signal);
     const writerScope =
-      this.#workThreadFolders.get(writerThreadId) ?? this.#threads.get(writerThreadId)?.workFolder;
+      this.#folderThreadFolders.get(writerThreadId) ??
+      this.#threads.get(writerThreadId)?.workFolder;
     if (writerScope === undefined) return;
-    for (const siblingThreadId of this.#workThreadsWithReceipts) {
+    for (const siblingThreadId of this.#folderThreadsWithReceipts) {
       if (siblingThreadId === writerThreadId) continue;
       const siblingScope =
         this.#threads.get(siblingThreadId)?.workFolder ??
-        this.#workThreadFolders.get(siblingThreadId);
+        this.#folderThreadFolders.get(siblingThreadId);
       if (siblingScope !== undefined && this.#workFoldersOverlap(writerScope, siblingScope)) {
         this.#recordFileChange(siblingThreadId, { sequence: signal.sequence });
       }
@@ -370,17 +372,17 @@ export class ThreadFinishedReceiptStore {
       thread.receiptIds.add(idKey);
       thread.receipts.push({ sequence: envelope.globalSequence, receipt });
       thread.version = Math.max(thread.version, envelope.aggregateVersion);
-      if (receipt.mode === "work") {
-        const baseScope = this.#workThreadFolders.get(receipt.threadId) ?? {
+      if (receipt.mode === THREAD_ROUTE.folder) {
+        const baseScope = this.#folderThreadFolders.get(receipt.threadId) ?? {
           projectId: String(receipt.projectId),
           workingDirectory: ".",
         };
-        if (!this.#workThreadFolders.has(receipt.threadId)) {
-          this.#workThreadFolders.set(receipt.threadId, baseScope);
+        if (!this.#folderThreadFolders.has(receipt.threadId)) {
+          this.#folderThreadFolders.set(receipt.threadId, baseScope);
         }
         const resolvedRoot = this.#resolveRootFor(baseScope.projectId, baseScope.workingFolderId);
         thread.workFolder = resolvedRoot === undefined ? baseScope : { ...baseScope, resolvedRoot };
-        this.#workThreadsWithReceipts.add(receipt.threadId);
+        this.#folderThreadsWithReceipts.add(receipt.threadId);
       }
       return;
     }
@@ -389,7 +391,7 @@ export class ThreadFinishedReceiptStore {
     if (change !== undefined) {
       if (
         envelope.aggregateType === TOOL_EFFECT_AGGREGATE_TYPE &&
-        this.#workThreadFolders.has(change.threadId)
+        this.#folderThreadFolders.has(change.threadId)
       ) {
         this.#recordWorkFolderFileChange(change.threadId, { sequence: envelope.globalSequence });
       } else {
@@ -402,28 +404,27 @@ export class ThreadFinishedReceiptStore {
     }
 
     if (
-      envelope.aggregateType === "work-thread" &&
-      (envelope.eventName === "work.thread-created@1" ||
-        envelope.eventName === "work.thread-updated@1") &&
+      envelope.aggregateType === "thread.folder" &&
+      (envelope.eventName === "thread.created@1" || envelope.eventName === "thread.updated@1") &&
       envelope.eventVersion === 1
     ) {
-      const extracted = extractWorkThreadFolder(envelope.payload);
+      const extracted = extractFolderThreadFolder(envelope.payload);
       if (extracted !== undefined) {
-        this.#workThreadFolders.set(extracted.threadId, extracted.scope);
+        this.#folderThreadFolders.set(extracted.threadId, extracted.scope);
       }
       return;
     }
 
-    if (envelope.aggregateType === "work-turn" && envelope.eventVersion === 1) {
-      if (envelope.eventName === "work.turn-accepted@1") {
-        const extracted = extractWorkTurnAcceptedFolder(envelope.payload);
+    if (envelope.aggregateType === THREAD_PROTOCOL.folderTurn && envelope.eventVersion === 1) {
+      if (envelope.eventName === "thread.folder.turn-accepted@1") {
+        const extracted = extractFolderTurnAcceptedFolder(envelope.payload);
         if (extracted !== undefined) {
-          this.#workThreadFolders.set(extracted.threadId, extracted.scope);
+          this.#folderThreadFolders.set(extracted.threadId, extracted.scope);
         }
         return;
       }
-      if (envelope.eventName === "work.turn-updated@1") {
-        const classified = classifyWorkTurnUpdated(envelope.payload);
+      if (envelope.eventName === "thread.folder.turn-updated@1") {
+        const classified = classifyFolderTurnUpdated(envelope.payload);
         if (classified !== undefined) {
           this.#recordWorkFolderFileChange(classified.threadId, {
             sequence: envelope.globalSequence,
@@ -432,7 +433,7 @@ export class ThreadFinishedReceiptStore {
         }
         return;
       }
-      if (envelope.eventName === "work.thread-rewound@1") {
+      if (envelope.eventName === "thread.folder-rewound@1") {
         const threadId = readStringField(envelope.payload, "threadId");
         if (threadId !== undefined) {
           this.#recordFileChange(threadId, { sequence: envelope.globalSequence });
@@ -444,14 +445,14 @@ export class ThreadFinishedReceiptStore {
 
     if (
       envelope.aggregateType === "work-artifact" &&
-      envelope.eventName === "work.artifact-mutation-recorded@1" &&
+      envelope.eventName === "folder.artifact-mutation-recorded@1" &&
       envelope.eventVersion === 1
     ) {
       const mutation = classifyWorkArtifactMutation(envelope.payload, this.#workArtifactFolders);
       if (mutation !== undefined) {
-        for (const threadId of this.#workThreadsWithReceipts) {
+        for (const threadId of this.#folderThreadsWithReceipts) {
           const threadScope =
-            this.#threads.get(threadId)?.workFolder ?? this.#workThreadFolders.get(threadId);
+            this.#threads.get(threadId)?.workFolder ?? this.#folderThreadFolders.get(threadId);
           if (threadScope === undefined) continue;
           const matches =
             mutation.kind === "folder"
@@ -479,14 +480,14 @@ export class ThreadFileChanges {
   ): { readonly threadId: string; readonly turnId?: string } | undefined {
     if (envelope.eventVersion !== 1) return undefined;
     if (
-      envelope.aggregateType === "code-operation" &&
-      envelope.eventName === "code.operation-event-recorded@1"
+      envelope.aggregateType === THREAD_PROTOCOL.checkoutOperation &&
+      envelope.eventName === "thread.checkout.operation-event-recorded@1"
     ) {
       return classifyCodeOperationEvent(envelope.payload);
     }
     if (
       envelope.aggregateType === "code-file" &&
-      envelope.eventName === "code.file-reference-updated@1"
+      envelope.eventName === "thread.checkout.file-reference-updated@1"
     ) {
       return classifyCodeFileReferenceUpdated(envelope.payload);
     }
@@ -515,7 +516,7 @@ function extractBoundProject(payload: unknown): BoundProject | undefined {
   if (candidate === undefined) return undefined;
   try {
     const decoded = decodeProject(candidate);
-    return decoded.type === "chat" ? undefined : decoded;
+    return decoded.type === THREAD_ROUTE.text ? undefined : decoded;
   } catch {
     return undefined;
   }
@@ -574,7 +575,7 @@ function classifyCodeOperationEvent(
 }
 
 /**
- * Classify `code.file-reference-updated@1` journal events from `CodeService.saveFile`.
+ * Classify `thread.checkout.file-reference-updated@1` journal events from `CheckoutThreadService.saveFile`.
  * Only terminal `state === "completed"` means bytes landed in the checkout;
  * `"saving"`, `"available"`, `"read-only"`, `"conflict"`, `"failed"`,
  * `"interrupted"`, `"deleted"`, and `"rescan-required"` do not mark a receipt stale.
@@ -602,7 +603,7 @@ function workingDirectoriesOverlap(a: string, b: string): boolean {
   return a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 }
 
-function extractWorkThreadFolder(
+function extractFolderThreadFolder(
   payload: unknown,
 ): { readonly threadId: string; readonly scope: WorkFolderScope } | undefined {
   const frame = asRecord(payload);
@@ -623,7 +624,7 @@ function extractWorkThreadFolder(
   };
 }
 
-function extractWorkTurnAcceptedFolder(
+function extractFolderTurnAcceptedFolder(
   payload: unknown,
 ): { readonly threadId: string; readonly scope: WorkFolderScope } | undefined {
   const frame = asRecord(payload);
@@ -651,7 +652,7 @@ type ClassifiedWorkArtifactMutation =
   | { readonly kind: "project-wide"; readonly projectId: string };
 
 /**
- * Resolve the affected Work folder scope for `work.artifact-mutation-recorded@1`.
+ * Resolve the affected Work folder scope for `folder.artifact-mutation-recorded@1`.
  * `created` and `revised` outcomes carry `outcome.artifact` and populate
  * `artifactFolders`; `exported` and `deleted` outcomes omit `outcome.artifact`
  * and reuse the retained artifact folder (also propagating it to in-app
@@ -718,7 +719,7 @@ function classifyWorkArtifactMutation(
   return projectId === undefined ? undefined : { kind: "project-wide", projectId };
 }
 
-function classifyWorkTurnUpdated(
+function classifyFolderTurnUpdated(
   payload: unknown,
 ): { readonly threadId: string; readonly turnId?: string } | undefined {
   const updated = asRecord(payload);

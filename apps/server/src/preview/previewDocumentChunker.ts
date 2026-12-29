@@ -11,7 +11,7 @@ import {
 } from "@octant/contracts/previews";
 import { visitOfficeXml } from "./previewOfficeXml";
 import { documentNumbering, wordNumber } from "./previewDocumentNumbering";
-import { readWorkZip } from "../work/workZipPort";
+import { readWorkZip } from "../folder/workZipPort";
 import {
   computePreviewSourceVersionFromBytes,
   samePreviewSourceVersion,

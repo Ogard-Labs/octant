@@ -804,7 +804,7 @@ D-9, D-11 to D-14. Q-8 is answered by D-22 and Q-9 by D-17 (S7).
 | Where code and this design differ                                                                                                                         | Ruling                                                                                |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Navigator is a hidden Chat thread with only `open-conversation`, shown with the Chat thread workspace in the stage, or as a tab in a thread's side panel. | Code migrates in slice 1 (D-2).                                                       |
-| Zen's assistant tools are contributed to Chat threads only (`contributeChatTools` in `apps/server/src/wiring/zen.ts`).                                    | Code migrates in slice 1: contributed to the Navigator Work conversation too.         |
+| Zen's assistant tools are contributed to Chat threads only (`contributeFolderlessTools` in `apps/server/src/wiring/zen.ts`).                              | Code migrates in slice 1: contributed to the Navigator Work conversation too.         |
 | Work Projects are bound to a folder a person picks.                                                                                                       | Code migrates in slice 1: a host-managed binding for bot homes (ASM-1).               |
 | Routines' `same-thread` target is one-shot only.                                                                                                          | Code migrates in slice 3 (D-3).                                                       |
 | Disposable desktops are thread-owned, expire, are destroyed on restart, and the host-local one is Linux Bubblewrap with no network.                       | The seam extends in slice 4 (D-4, D-5, D-7); thread leases keep their rules.          |
@@ -827,9 +827,9 @@ D-9, D-11 to D-14. Q-8 is answered by D-22 and Q-9 by D-17 (S7).
   leaving the sidebar and rail alone). Navigator opens in its own panel at the
   window's right edge, beside the thread and its dock (a popover in a window
   narrower than 1280px), and stays mounted while closed. Its rail face is
-  round and carries FR-11's status words for Navigator alone: the count of its
-  asks for needs you, then working, failed and unread, one at a time in that
-  order, each in its accessible name (NFR-8). The right-hand panel is
+  round and carries FR-11's status words for Navigator alone: needs you, with the
+  count of its asks in the name and the tooltip, then working, failed and unread,
+  one dot at a time in that order, each in its accessible name (NFR-8). The right-hand panel is
   Navigator's alone; other bots keep the conversation tab of slice 1
   (maintainer decision, 2026-12-01). Slices 1 and 2 stay Planned.
 

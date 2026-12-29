@@ -1,3 +1,4 @@
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import type { AutomationClient } from "@octant/client-runtime";
 import "../../styles/surface-table.css";
 import "../../styles/workflows.css";
@@ -50,6 +51,7 @@ import type {
   WorkflowOfferedModel,
   WorkflowsLoad,
 } from "./workflowLoads";
+import { workflowRunOverlay } from "./workflowPresentation";
 import type { WorkflowRunTarget } from "./workflowRunsAccess";
 import { workflowCommandConfirmationAnswer, workflowRunLabel } from "./workflowRunLabel";
 import { WORKFLOW_STARTERS, workflowDraftPrompt } from "./workflowStarters";
@@ -68,7 +70,7 @@ import { WorkflowStartDialog } from "./WorkflowStartDialog";
 export interface WorkflowsViewProject {
   readonly projectId: string;
   readonly name: string;
-  readonly mode: "work" | "code";
+  readonly mode: FolderBoundRoute;
 }
 
 export interface WorkflowsViewProps {
@@ -86,7 +88,7 @@ export interface WorkflowsViewProps {
   /** Opens a New thread draft in the Project with these words; absent where no thread can start. */
   readonly onStartThread?: (draft: {
     readonly projectId: string;
-    readonly mode: "work" | "code";
+    readonly mode: FolderBoundRoute;
     readonly prompt: string;
   }) => void;
   readonly narrow?: boolean;
@@ -380,6 +382,8 @@ function WorkflowsPage(props: WorkflowsViewProps) {
   // way to the switch as its one button, so the notice only stands over rows.
   const offNotice =
     !props.settings.workflowsEnabled &&
+    // The open run says it itself, with the same way to the setting.
+    !(tab === "runs" && found !== undefined && workflowRunOverlay(found.run) === "suspended") &&
     (noProjects || refusedUnavailable || (loaded && !nothingYet));
 
   const startThread = props.onStartThread;
@@ -432,7 +436,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         <div className="surface-page-empty">
           <OctantEmpty
             layout="line"
-            detail="Workflows belong to a Work or Code Project. Add one first."
+            detail="Add a Project with a folder to use workflows."
             title="No Projects"
           />
         </div>
@@ -553,6 +557,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
               now={now}
               onButton={onButton}
               onOpenLimits={() => props.onOpenSettings("workflow-limits")}
+              onOpenSwitch={openSwitch}
               onOpenThread={props.onOpenThread}
               pendingFocus={pendingFocus}
               projectName={props.projects.length > 1 ? project?.name : undefined}
@@ -663,6 +668,7 @@ function RunsTab(props: {
   readonly threadsAwaitingPerson: ReadonlySet<string>;
   readonly onButton: (button: ScriptedWorkflowRouteButton) => Promise<WorkflowCommandOutcome>;
   readonly onOpenLimits: () => void;
+  readonly onOpenSwitch: () => void;
   readonly onOpenThread: WorkflowsViewProps["onOpenThread"];
   readonly send: (input: Readonly<Record<string, unknown>>) => Promise<WorkflowCommandOutcome>;
 }) {
@@ -762,6 +768,7 @@ function RunsTab(props: {
               onExpandStep={controller.expandStep}
               onLoadMoreSteps={controller.loadMoreSteps}
               onOpenLimits={props.onOpenLimits}
+              onOpenSwitch={props.onOpenSwitch}
               onOpenThread={props.onOpenThread}
               projectName={props.projectName}
               onSignal={(wait, value) =>

@@ -123,7 +123,7 @@ export interface InlineThreadPlanProps {
 }
 
 /**
- * Displays a Work or Code thread's active ThreadPlan inline (`GET /api/plans`).
+ * Displays a folder or checkout thread's active ThreadPlan inline (`GET /api/plans`).
  * Proposed plans appear in the locked ask-card family with Approve / Withdraw
  * for Full host-person sessions; an approved plan is one line that opens its
  * steps, where each has its own named actions.

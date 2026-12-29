@@ -1,3 +1,5 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { managedToolAnswer } from "./managedToolAnswer";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import {
@@ -59,9 +61,9 @@ import type {
 import {
   renderProviderContextSections,
   renderProviderTurnPrompt,
-  unsupportedChatCapabilities,
-  validateChatTurnInput,
-} from "@octant/provider-sdk/chat-conformance";
+  unsupportedThreadCapabilities,
+  validateFolderlessTurnInput,
+} from "@octant/provider-sdk/thread-conformance";
 import type { createOpencodeClient } from "@opencode-ai/sdk/v2/client";
 import type { PermissionV2Rule, PermissionV2Ruleset, Provider } from "@opencode-ai/sdk/v2/types";
 import { Cause, Effect, Exit, Option, PubSub, Scope, Stream } from "effect";
@@ -82,7 +84,7 @@ import {
 } from "./openCodeNativeSessions";
 import type { OpenCodeManagedToolsBridge } from "./openCodeManagedTools";
 import {
-  openCodeChatPlanJailStartsProcesses,
+  openCodeFolderlessPlanJailStartsProcesses,
   openCodeServesGoals,
   openCodeServesBackgroundCompaction,
   openCodeServesNativeRoutes,
@@ -662,9 +664,9 @@ const capabilities = {
   // read (`openCodeCapabilities`); on an older release the session runs and
   // only a request to compact it is refused as too old.
   sessionCompaction: {
-    chat: "unavailable",
-    work: "unavailable",
-    code: "unavailable",
+    [THREAD_ROUTE.text]: "unavailable",
+    [THREAD_ROUTE.folder]: "unavailable",
+    [THREAD_ROUTE.checkout]: "unavailable",
   },
   // Claimed once the probe reads a release that takes `compaction.background`
   // (`openCodeCapabilities`); an external server never claims it.
@@ -674,7 +676,7 @@ const capabilities = {
   // current model first (then the cursor's binding, then the session record),
   // and every prompt names it, so the session never silently runs the old one.
   modelSwitch: "supported",
-  // A rewound Code thread continues OpenCode's own fork of its session cut
+  // A rewound checkout thread continues OpenCode's own fork of its session cut
   // at the last kept turn's anchor (`forkOpenCodeSession`), which leaves the
   // source and the files alone. OpenCode's revert route is not used: it also
   // puts files back from OpenCode's own snapshots, which Octant's checkpoints
@@ -682,7 +684,7 @@ const capabilities = {
   sessionRollback: "supported",
   // One server process serves every thread, so killing it ends them all.
   forceStop: "unsupported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
   appManagedTools: "unsupported",
   nativeSetup: {
     // Its `task` children run as sessions of their own; the driver follows
@@ -734,7 +736,7 @@ export interface OpenCodeToolProof {
   readonly privateConfiguration?: boolean;
 }
 
-function openCodeChatCapabilities(
+function openCodeThreadCapabilities(
   models: ReadonlyArray<{ readonly inputModalities: readonly ProviderInputModality[] }>,
   tools: OpenCodeToolProof,
 ): ProviderCapabilities {
@@ -772,8 +774,8 @@ function openCodeChatCapabilities(
  * admit the git stand-in inside their Chat/Plan jails, and Windows runs both
  * unconfined outside Strict with OpenCode's own permission rules.
  */
-function openCodeChatPlanAdmitted(platform: NodeJS.Platform): boolean {
-  return openCodeChatPlanJailStartsProcesses(platform) || platform === "win32";
+function openCodeFolderlessPlanAdmitted(platform: NodeJS.Platform): boolean {
+  return openCodeFolderlessPlanJailStartsProcesses(platform) || platform === "win32";
 }
 
 /**
@@ -801,7 +803,11 @@ function openCodeCapabilities(
     approvals: "supported",
     userQuestions: "supported",
     fileChanges: native ? "supported" : "unsupported",
-    sessionCompaction: { chat: compaction, work: compaction, code: compaction },
+    sessionCompaction: {
+      [THREAD_ROUTE.text]: compaction,
+      [THREAD_ROUTE.folder]: compaction,
+      [THREAD_ROUTE.checkout]: compaction,
+    },
     // A server Octant starts takes the Background compaction switch from the
     // release that reads `compaction.background`; an external one overrides
     // this as unsupported.
@@ -809,14 +815,14 @@ function openCodeCapabilities(
     appManagedTools: reported.appManagedTools,
     // On a host whose Chat and Plan jail starts no process the launch refuses
     // both (`openCodeRefusesTurnHere`).
-    ...(openCodeChatPlanAdmitted(platform)
+    ...(openCodeFolderlessPlanAdmitted(platform)
       ? {}
       : {
           turnModes: {
-            chat: "unsupported",
+            [THREAD_ROUTE.text]: "unsupported",
             plan: "unsupported",
-            work: "supported",
-            code: "supported",
+            [THREAD_ROUTE.folder]: "supported",
+            [THREAD_ROUTE.checkout]: "supported",
             unsupportedReason: "host-confinement",
           },
         }),
@@ -831,7 +837,7 @@ function openCodeCapabilities(
  * OpenCode treats the failing `git` as fatal, the probe fails closed here.
  */
 const GIT_WORKTREE_REFUSAL_MESSAGE =
-  "OpenCode cannot resolve a Git project inside the Chat and Plan jail, so turns are not offered.";
+  "OpenCode cannot resolve a Git project without folder access or in the Plan sandbox, so turns are unavailable.";
 
 const LISTING_ONLY_CAPABILITIES = {
   streaming: "unsupported",
@@ -851,7 +857,7 @@ const LISTING_ONLY_CAPABILITIES = {
   nativeChildAgents: "unsupported",
   harnessAutoReview: "unsupported",
   modelSwitch: "unsupported",
-  ...unsupportedChatCapabilities,
+  ...unsupportedThreadCapabilities,
 } as const satisfies ProviderCapabilities;
 
 /**
@@ -912,9 +918,9 @@ const MCP_PROBE_TIMEOUT_MS = 5_000;
 const MCP_POLL_MS = 100;
 /** What a child run says when its subagent session was stopped for running outside the level. */
 const UNHELD_SUBAGENT_SUMMARY =
-  "The subagent was stopped because OpenCode could not hold it to the thread's level.";
+  "The agent was stopped because OpenCode could not hold it to the thread's level.";
 const UNHELD_RESUME_MESSAGE =
-  "The saved session has more subagent sessions than Octant can hold to the thread's level.";
+  "The saved session has more agents than Octant can hold to the thread's level.";
 /** The subagent sessions of one resumed session Octant holds and follows; the child tracker's own bound. */
 const MAX_RESUMED_CHILDREN = 256;
 
@@ -2146,7 +2152,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
   // forking OpenCode's own sessions there: the readiness check's launch,
   // leased per folder so its confinement binds that folder.
   const withSessionClient: OpenCodeSessionClient = async (projectRoot, use) => {
-    const probesTurnJail = !openCodeChatPlanAdmitted(platform);
+    const probesTurnJail = !openCodeFolderlessPlanAdmitted(platform);
     const result = await Effect.runPromise(
       Effect.result(
         Effect.scoped(
@@ -2154,7 +2160,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
             options,
             projectRoot,
             [],
-            probesTurnJail ? "code" : "chat",
+            probesTurnJail ? THREAD_ROUTE.checkout : THREAD_ROUTE.text,
             probesTurnJail ? "approval-gated" : "plan",
             `sessions\u0000${projectRoot}`,
           ).pipe(
@@ -2191,7 +2197,7 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
                 const server = yield* options.process.start({
                   binaryPath: options.binaryPath,
                   cwd: projectRoot,
-                  mode: "work",
+                  mode: THREAD_ROUTE.folder,
                   executionPolicy: "approval-gated",
                   // Windows cannot start a Strict Work process. Only use its
                   // regular launch for a non-Strict selection. No session is
@@ -2258,12 +2264,15 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
                   ...available,
                   sessionRollback: "unsupported",
                   backgroundCompaction: "unsupported",
-                  sessionCompaction: { ...available.sessionCompaction, chat: "unavailable" },
+                  sessionCompaction: {
+                    ...available.sessionCompaction,
+                    [THREAD_ROUTE.text]: "unavailable",
+                  },
                   turnModes: {
-                    chat: "unsupported",
+                    [THREAD_ROUTE.text]: "unsupported",
                     plan: "unsupported",
-                    work: "supported",
-                    code: "supported",
+                    [THREAD_ROUTE.folder]: "supported",
+                    [THREAD_ROUTE.checkout]: "supported",
                     unsupportedReason: "host-confinement",
                   },
                 },
@@ -2298,12 +2307,12 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
             // under Code confinement would pass even without it. Elsewhere a
             // Chat or Plan launch is refused, so the probe attests the
             // jail turns do run in there: Work and Code at Ask first.
-            const probesTurnJail = !openCodeChatPlanAdmitted(platform);
+            const probesTurnJail = !openCodeFolderlessPlanAdmitted(platform);
             const runtime = yield* acquireRuntime(
               options,
               projectRoot,
               bridge === undefined ? [] : [bridge.port],
-              probesTurnJail ? "code" : "chat",
+              probesTurnJail ? THREAD_ROUTE.checkout : THREAD_ROUTE.text,
               probesTurnJail ? "approval-gated" : "plan",
             );
             const client = clientFactory(runtime, projectRoot);
@@ -2421,8 +2430,8 @@ export function makeOpenCodeDriver(options: OpenCodeDriverOptions): ProviderDriv
               { ...options, ...(sandboxPolicy === undefined ? {} : { sandboxPolicy }) },
               clientFactory,
               projectRoot,
-              mode === "chat" ? [] : extraFolders,
-              mode ?? "code",
+              mode === THREAD_ROUTE.text ? [] : extraFolders,
+              mode ?? THREAD_ROUTE.checkout,
               clock,
               makeCorrelation,
               retained,
@@ -2437,7 +2446,7 @@ function acquireRuntime(
   options: OpenCodeDriverOptions,
   projectRoot: string,
   loopbackPorts: ReadonlyArray<number> = [],
-  probeMode: "chat" | "work" | "code" = "chat",
+  probeMode: ThreadRoute = THREAD_ROUTE.text,
   probePolicy: ProviderExecutionPolicy = "plan",
   lease?: string,
 ) {
@@ -2549,7 +2558,7 @@ function makeConnection(
   clientFactory: NonNullable<OpenCodeDriverOptions["clientFactory"]>,
   projectRoot: string,
   extraFolders: ReadonlyArray<string>,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   clock: () => string,
   makeCorrelation: () => string,
   retained: OpenCodeRetainedSessions,
@@ -2560,7 +2569,7 @@ function makeConnection(
 ): Effect.Effect<ProviderConnection, never, Scope.Scope> {
   return Effect.gen(function* () {
     const platform = options.platform ?? process.platform;
-    const windowsChatDenyAll = mode === "chat" && platform === "win32";
+    const windowsFolderlessDenyAll = mode === THREAD_ROUTE.text && platform === "win32";
     const events = yield* PubSub.unbounded<ProviderRuntimeEvent>();
     const sessionsBySource = new Map<string, SessionState>();
     /**
@@ -2637,7 +2646,7 @@ function makeConnection(
      */
     const observeSessionCommands = (): Effect.Effect<void> => {
       const list = client?.commands;
-      if (mode === "chat" || list === undefined) return Effect.void;
+      if (mode === THREAD_ROUTE.text || list === undefined) return Effect.void;
       return Effect.promise(() =>
         list().then(
           (commands) => {
@@ -3245,8 +3254,8 @@ function makeConnection(
                   ...(ownChannels === undefined
                     ? {}
                     : { ownChannels: launchOwnChannels(strict, ownChannels) }),
-                  ...(!windowsChatDenyAll && ownSkills ? { ownSkills: true as const } : {}),
-                  ...(windowsChatDenyAll ||
+                  ...(!windowsFolderlessDenyAll && ownSkills ? { ownSkills: true as const } : {}),
+                  ...(windowsFolderlessDenyAll ||
                   ownSetup === undefined ||
                   (!ownSetup.toolServers && ownSetup.planServers.length === 0)
                     ? {}
@@ -3256,17 +3265,17 @@ function makeConnection(
                   // those servers off; a policy of theirs that allows one
                   // outranks it, and that launch keeps the private
                   // configuration, which names no server of theirs.
-                  ...(!windowsChatDenyAll &&
+                  ...(!windowsFolderlessDenyAll &&
                   ownSetup !== undefined &&
                   !ownSetup.toolServers &&
                   ownSetup.planServers.length === 0 &&
                   ownSetup.allowsToolServerByPolicy !== true
                     ? { ownToolServersOff: true as const }
                     : {}),
-                  ...(!windowsChatDenyAll && ownSetup?.projectConfig === true
+                  ...(!windowsFolderlessDenyAll && ownSetup?.projectConfig === true
                     ? { projectConfig: true as const }
                     : {}),
-                  ...(!windowsChatDenyAll && ownSetup !== undefined
+                  ...(!windowsFolderlessDenyAll && ownSetup !== undefined
                     ? { runsAsItself: true as const }
                     : {}),
                   permissions: sessionPermissionRules(
@@ -4243,7 +4252,7 @@ function makeConnection(
                 ? ("supported" as const)
                 : ("unsupported" as const),
             };
-            const rejected = validateChatTurnInput(
+            const rejected = validateFolderlessTurnInput(
               turn,
               openCodeCapabilities(reportedCapabilities, runtimeVersion, platform),
               model,
@@ -4884,7 +4893,7 @@ function unmappedFailure(
 function failClosedEvent(
   event: ProviderRuntimeEvent,
   state: SessionState,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   projectRoot: string,
   fromQuestionForm: boolean,
   platform: NodeJS.Platform = process.platform,
@@ -4926,7 +4935,7 @@ function failClosedEvent(
   // as in OpenCode itself. Plan and Windows Chat never take it.
   if (
     state.executionPolicy !== "plan" &&
-    !(mode === "chat" && platform === "win32") &&
+    !(mode === THREAD_ROUTE.text && platform === "win32") &&
     openCodeOwnRulesAllow(state.own.rules, "edit", [event.path, file])
   ) {
     return event;
@@ -4963,7 +4972,7 @@ function mapAndOffer(
   offer: (event: ProviderRuntimeEvent) => void,
   retire: (state: SessionState, options?: { readonly keepManagedTools?: boolean }) => void,
   enforcement: {
-    readonly mode: "chat" | "work" | "code";
+    readonly mode: ThreadRoute;
     readonly platform: NodeJS.Platform;
     readonly projectRoot: string;
     readonly extraFolders: ReadonlyArray<string>;
@@ -5400,8 +5409,8 @@ export const OPENCODE_REMEMBERED_APPROVAL_NOTE =
  * Whether an approval is answered `always`, which OpenCode remembers itself.
  * The grant is saved in OpenCode's data directory, shared with the person's
  * own OpenCode use and outside Octant's revocation, so it is answered
- * `always` only where the person remembers approvals for the Project and let
- * OpenCode run as itself, and the approval says where the grant goes.
+ * `always` only where the host's default is `project-default` and the person
+ * let OpenCode run as itself, and the approval says where the grant goes.
  */
 function opencodeRemembersApproval(
   state: Pick<SessionState, "nativeSetup">,
@@ -5542,7 +5551,7 @@ const SHELL_AND_SUBAGENT_DENY: PermissionV2Ruleset = [
  */
 export function agentPermissionRules(
   policy: ProviderExecutionPolicy,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   extraFolders: ReadonlyArray<string> = [],
   ownRules: ReadonlyArray<PermissionV2Rule> = [],
   protectedPaths: OpenCodeProtectedPaths = NO_PROTECTED_PATHS,
@@ -5550,7 +5559,7 @@ export function agentPermissionRules(
   strict = true,
   ownOutsideFolderRules: ReadonlyArray<PermissionV2Rule> = [],
 ): PermissionV2Ruleset {
-  if (mode === "chat" && platform === "win32") {
+  if (mode === THREAD_ROUTE.text && platform === "win32") {
     return [{ action: "*", resource: "*", effect: "deny" }];
   }
   let rules: PermissionV2Ruleset;
@@ -5703,7 +5712,7 @@ function extraFolderPatterns(extraFolders: ReadonlyArray<string>): ReadonlyArray
  */
 export function sessionPermissionRules(
   policy: ProviderExecutionPolicy,
-  mode: "chat" | "work" | "code",
+  mode: ThreadRoute,
   managedToolServerName?: string,
   extraFolders: ReadonlyArray<string> = [],
   ownSkills = false,
@@ -5713,16 +5722,20 @@ export function sessionPermissionRules(
   platform: NodeJS.Platform = process.platform,
   strict = true,
 ): PermissionV2Ruleset {
-  if (mode === "chat" && platform === "win32") {
-    const chatRules: PermissionV2Ruleset = [
+  if (mode === THREAD_ROUTE.text && platform === "win32") {
+    const folderlessRules: PermissionV2Ruleset = [
       { action: "*", resource: "*", effect: "deny" },
       { action: "question", resource: "*", effect: "allow" },
     ];
     if (managedToolServerName !== undefined) {
-      chatRules.push({ action: `${managedToolServerName}_*`, resource: "*", effect: "allow" });
+      folderlessRules.push({
+        action: `${managedToolServerName}_*`,
+        resource: "*",
+        effect: "allow",
+      });
     }
-    chatRules.push(...blockedToolDenials(own));
-    return chatRules;
+    folderlessRules.push(...blockedToolDenials(own));
+    return folderlessRules;
   }
   const rules: PermissionV2Ruleset = [
     ...agentPermissionRules(
@@ -5857,7 +5870,7 @@ export function normalizeOpenCodeProbe(
     processState: "running",
     detectedVersion: health.version,
     models,
-    capabilities: openCodeChatCapabilities(models, tools),
+    capabilities: openCodeThreadCapabilities(models, tools),
     ...(models.length === 0 ? { message: "Authenticate OpenCode with a provider." } : {}),
     ...(models.length > 0 ? { lastSuccessfulProbeAt: observedAt as UtcTimestamp } : {}),
     observedAt: observedAt as UtcTimestamp,

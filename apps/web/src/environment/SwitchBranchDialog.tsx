@@ -4,7 +4,7 @@ import type {
   CodeBranchPreviewOutcome,
   CodeBranchStatePreview,
   SwitchCodeBranchOutcome,
-} from "../code/switchCodeBranch";
+} from "../checkout/switchCodeBranch";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
