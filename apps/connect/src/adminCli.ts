@@ -55,6 +55,7 @@ const USAGE = `Octant Connect, on the server that runs it:
 
   octant-connect sharing                   whether people share artifacts with each other, and how much
   octant-connect sharing <on|off>          take new shares, people and versions, or not; what is there stays
+  octant-connect report-to [<contact|off>] whom Report… in a shared artifact says to write to
   octant-connect stop-share <name>         end one share, by the name it has in a report
 
   octant-connect plan                      the plans, what each gives and how many have it
@@ -482,6 +483,26 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     if (argument !== "on" && argument !== "off") return failed("It is on or off.", 2);
     store.shares.setTakes(argument === "on");
     return done(sharingNow(store));
+  }
+  if (command === "report-to") {
+    if (argument === undefined) {
+      const current = store.shares.reportTo();
+      return done(
+        current === undefined
+          ? "No contact is set for reporting shared artifacts."
+          : `Reports in shared artifacts name ${current}.`,
+      );
+    }
+    if (argument === "off") {
+      store.shares.setReportTo(undefined);
+      return done("Cleared the contact for reporting shared artifacts.");
+    }
+    const contact = argument.trim();
+    if (contact.length === 0 || contact.length > 500 || /[\p{Cc}\p{Cf}]/u.test(contact)) {
+      return failed("That contact must be at most 500 plain characters.", 2);
+    }
+    store.shares.setReportTo(contact);
+    return done(`Reports in shared artifacts now name ${contact}.`);
   }
   if (command === "stop-share" && argument !== undefined) {
     if (!isConnectSharedId(argument)) return failed("That is not the name of a share.", 2);

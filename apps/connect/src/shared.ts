@@ -88,6 +88,7 @@ export class Shares {
   readonly #records: SharedRecords;
   readonly #room: KeptRoom;
   readonly #changed: (accountId: string) => void;
+  readonly #reportTo: string | undefined;
   readonly #adding: SharedAdding;
   readonly #invitations: SharedInvitations;
   readonly #sent: WindowCounter;
@@ -99,12 +100,15 @@ export class Shares {
     readonly clock: Clock;
     /** The computers of an account are told that there is something new. */
     readonly changed: (accountId: string) => void;
+    /** Whom to write to about misuse, when set in configuration. */
+    readonly reportTo?: string | undefined;
   }) {
-    const { changed, clock, room, store } = options;
+    const { changed, clock, reportTo, room, store } = options;
     this.#store = store;
     this.#records = store.shares;
     this.#room = room;
     this.#changed = changed;
+    this.#reportTo = reportTo;
     this.#adding = new SharedAdding({ store, room, clock });
     this.#invitations = new SharedInvitations(store, clock);
     this.#sent = new WindowCounter({ clock, ...FILES });
@@ -190,10 +194,12 @@ export class Shares {
         },
       ];
     });
+    const reportTo = this.#records.reportTo() ?? this.#reportTo;
     return {
       status: "ok",
       rules: CONNECT_SHARED_RULES,
       takes: this.#records.takes(),
+      ...(reportTo === undefined ? {} : { reportTo }),
       space: {
         bytes: this.#store.keptBytes(accountId),
         mostBytes: this.#room.mostOf(accountId),

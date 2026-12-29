@@ -135,6 +135,7 @@ export function startConnectService(
     room,
     clock,
     changed: (accountId) => relay.sharesChanged(accountId),
+    ...(config.reportTo === undefined ? {} : { reportTo: config.reportTo }),
   });
   const sharedApi = new SharedApi({ shares, requests });
   // An account from before its use was written down counts from now.

@@ -343,6 +343,8 @@ export class SharedHome {
       begins();
       const came = { versionId, definition: atLeast(content, headOf(here)), createdAt: at.at };
       if (!this.#append(canvasId, came, [last.versionId])) return NOT_TAKEN;
+      // What the person allowed before a change by somebody else is asked again.
+      this.#artifacts.revokeNetwork?.(canvasId);
       last = came;
       took = true;
     }

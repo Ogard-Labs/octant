@@ -87,6 +87,8 @@ export interface ArtifactMirrorServiceDependencies {
   readonly outsideRootApproved: (destination: ArtifactMirrorDestination) => boolean;
   /** Whether the thread that owns this artifact is read-only. */
   readonly planMode: (version: CanvasVersion) => boolean;
+  /** Whether somebody else has written in this artifact through a share. */
+  readonly writtenByOthers?: (canvasId: CanvasId) => boolean;
   /** Appends a version, through the same path any other revision takes. */
   readonly appendVersionFromBundle: (input: {
     readonly canvasId: CanvasId;
@@ -235,7 +237,9 @@ export class ArtifactMirrorService {
   #recordProjectOutcome(receipt: ArtifactMirrorReceipt): void {
     if (receipt.projectId === null) return;
     if (receipt.outcome === "refused" && receipt.reason === undefined) return;
-    if (receipt.reason === "plan-mode-is-read-only") return;
+    if (receipt.reason === "plan-mode-is-read-only" || receipt.reason === "written-by-others") {
+      return;
+    }
     this.#latestByProject.set(String(receipt.projectId), receipt);
   }
 
@@ -418,6 +422,9 @@ export class ArtifactMirrorService {
         projectBindsRepository: project?.checkoutRoot !== undefined,
         outsideRootApproved: this.#dependencies.outsideRootApproved(destination),
         planMode: this.#dependencies.planMode(version),
+        ...(this.#dependencies.writtenByOthers === undefined
+          ? {}
+          : { writtenByOthers: this.#dependencies.writtenByOthers(version.canvasId) }),
       });
     const decision = decide(true);
     if (decision.decision === "skip") {

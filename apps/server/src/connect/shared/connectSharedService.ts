@@ -159,6 +159,10 @@ const TRIES_AGAIN_MS = MINUTE;
 
 /** Under which the store has what this person called themselves to others the last time. */
 const NAME = "name";
+/** Shares whose local artifact was deleted while offline and still wait for a signed `close`. */
+const PENDING_CLOSES = "pending-closes";
+/** A share with nobody in it and no open invitation is closed after one day. */
+const IDLE_EMPTY_MS = 24 * 60 * 60 * 1_000;
 /** An artifact that is not shared yet leaves the same way whatever the share will be called. */
 const NO_SHARE = "0".repeat(32);
 
@@ -494,12 +498,186 @@ export class ConnectSharedService {
       if (this.#turns.isWaitedFor && share !== guestShares.at(-1)) return this.#take("send");
     }
     if (!this.#isStill(opened)) return;
+    // Drain shares whose local artifact was deleted for good (even if offline earlier).
+    await this.#drainPendingCloses(ready);
+    if (!this.#isStill(opened)) return;
+
+    // Auto-close any owned share that has had nobody in it and no open invitation for a day.
+    await this.#closeIdleEmpty(ready);
+    if (!this.#isStill(opened)) return;
+
     guest.reconcile();
     sync.sweep();
     for (const share of opened.looks.keys()) {
       if (computer.share(share) === undefined) opened.looks.delete(share);
     }
     this.#bringSoon();
+  }
+
+  async #drainPendingCloses({ engine, opened }: Ready): Promise<void> {
+    const pending = opened.store.kept.read<ReadonlyArray<string>>(PENDING_CLOSES) ?? [];
+    if (pending.length === 0) return;
+    const remaining: string[] = [];
+    for (const share of pending) {
+      const kept = engine.computer.share(share);
+      if (kept === undefined || kept.end !== undefined) continue;
+      const stop = await endShare(engine, share, "close");
+      if (stop !== undefined && isSharedStopOfAll(stop)) {
+        remaining.push(share);
+        continue;
+      }
+      if (engine.computer.share(share)?.end === undefined) remaining.push(share);
+    }
+    opened.store.kept.write(PENDING_CLOSES, remaining);
+  }
+
+  async #closeIdleEmpty({ engine }: Ready): Promise<void> {
+    const { computer, invitations, sync } = engine;
+    const now = this.#now();
+    for (const kept of [...computer.shares.values()]) {
+      const { book, end, home } = kept;
+      if (end !== undefined || home === undefined || !computer.isOwnersIn(kept)) continue;
+      const { head, trouble } = sync.there(book.share);
+      if (trouble !== undefined || head?.held === true || head?.stopped === true) continue;
+      const hasGuests = SharedPeople.count(kept) > 0;
+      const hasInvites = invitations.made.some((inv) => inv.share === book.share);
+      if (hasGuests || hasInvites) {
+        if (home.emptySince !== undefined) {
+          const { emptySince: _clear, ...rest } = home;
+          computer.setHome(book.share, rest);
+        }
+        continue;
+      }
+      if (home.emptySince === undefined) {
+        computer.setHome(book.share, { ...home, emptySince: now });
+        continue;
+      }
+      if (now - home.emptySince >= IDLE_EMPTY_MS) {
+        await endShare(engine, book.share, "close");
+      }
+    }
+  }
+
+  // Lifecycle hooks: artifact deletion, sign-out, computer removal, account deletion.
+
+  /**
+   * Deleting an artifact (or its thread or Project) closes its share. When the
+   * service is away, the close is queued and sent as soon as it can be.
+   */
+  purged(canvasIds: ReadonlyArray<string>): void {
+    const gone = new Set(canvasIds);
+    if (gone.size === 0) return;
+    const opened = this.#open();
+    if (opened === undefined) return;
+    const toClose: string[] = [];
+    for (const kept of opened.store.shares.values()) {
+      if (kept.end === undefined && kept.home !== undefined && gone.has(kept.home.canvasId)) {
+        toClose.push(kept.book.share);
+      }
+    }
+    if (toClose.length === 0) return;
+    const existing = opened.store.kept.read<ReadonlyArray<string>>(PENDING_CLOSES) ?? [];
+    const merged = [...new Set([...existing, ...toClose])];
+    opened.store.kept.write(PENDING_CLOSES, merged);
+    this.soon();
+  }
+
+  /** How many open shares and people would lose access if these artifacts are deleted. */
+  sharedPeopleCount(canvasIds: ReadonlyArray<string>): {
+    readonly shares: number;
+    readonly people: number;
+  } {
+    const targets = new Set(canvasIds);
+    if (targets.size === 0) return { shares: 0, people: 0 };
+    const opened = this.#open();
+    if (opened === undefined) return { shares: 0, people: 0 };
+    let shares = 0;
+    let people = 0;
+    for (const kept of opened.store.shares.values()) {
+      if (kept.end !== undefined || kept.home === undefined || !targets.has(kept.home.canvasId)) {
+        continue;
+      }
+      shares += 1;
+      people += SharedPeople.count(kept);
+    }
+    return { shares, people };
+  }
+
+  /** Open shares where this computer is the only computer of this person in the share. */
+  lastComputerShares(): { readonly own: number; readonly others: number } {
+    const engine = this.#readBefore()?.engine;
+    const ownCard = engine?.computer.own?.name;
+    if (engine === undefined || ownCard === undefined) return { own: 0, others: 0 };
+    let own = 0;
+    let others = 0;
+    for (const kept of engine.computer.shares.values()) {
+      if (kept.end !== undefined || kept.isMet !== true) continue;
+      const person = engine.computer.personIn(kept);
+      if (person === undefined) continue;
+      const cards = kept.book.people[person]?.cards ?? [];
+      if (cards.length === 1 && cards[0] === ownCard) {
+        if (person === SHARED_OWNER) own += 1;
+        else others += 1;
+      }
+    }
+    return { own, others };
+  }
+
+  /**
+   * Signs `close` / `left` before this computer signs out or the account is
+   * deleted at once. With `all: true` (immediate account deletion or signing
+   * out everywhere), ends every open share; otherwise ends only those where
+   * this computer is the last computer of this person in the share.
+   */
+  async leaving({ all = false }: { readonly all?: boolean } = {}): Promise<void> {
+    await this.#turns.inTime(undefined, async () => {
+      const ready = await this.#ensureOpen();
+      if (typeof ready !== "object") return;
+      const { engine } = ready;
+      const { computer } = engine;
+      const ownCard = computer.own?.name;
+      if (ownCard === undefined) return;
+      for (const kept of [...computer.shares.values()]) {
+        if (kept.end !== undefined || kept.isMet !== true) continue;
+        const person = computer.personIn(kept);
+        if (person === undefined) continue;
+        const cards = kept.book.people[person]?.cards ?? [];
+        const isLast = cards.length === 1 && cards[0] === ownCard;
+        if (!all && !isLast) continue;
+        await endShare(engine, kept.book.share, person === SHARED_OWNER ? "close" : "left");
+      }
+    });
+  }
+
+  /**
+   * Checks before taking another computer off the signed list whether those
+   * computers are the only ones in any open share of this person's.
+   */
+  async takingOff(
+    members: ReadonlyArray<string>,
+    { anyway }: { readonly anyway: boolean },
+  ): Promise<"shares-last" | undefined> {
+    if (anyway || members.length === 0) return undefined;
+    const removed = new Set(members);
+    const result = await this.#turns.inTime(undefined, async () => {
+      const ready = await this.#read({ unlessJustNow: true });
+      if (typeof ready !== "object") return undefined;
+      const { computer, sync } = ready.engine;
+      // Any share waiting solely on computers being removed has no surviving computer in it.
+      for (const head of sync.state?.shares ?? []) {
+        if (head.stopped === true || head.leaving === true) continue;
+        const waits = head.waitsFor;
+        if (waits !== undefined && waits.length > 0) {
+          const allRemoved = waits.every((card) => {
+            const member = computer.memberOf(card);
+            return member !== undefined && removed.has(member);
+          });
+          if (allRemoved) return "shares-last" as const;
+        }
+      }
+      return undefined;
+    });
+    return result === "shares-last" ? "shares-last" : undefined;
   }
 
   readonly #isStill = (opened: Opened): boolean => this.#open() === opened;

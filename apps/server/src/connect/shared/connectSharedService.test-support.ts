@@ -79,6 +79,8 @@ export class SharingHost {
   timer: { readonly at: number; readonly run: () => void } | undefined;
   /** That others wrote in an artifact, and how many versions it had when that was noted. */
   readonly noted: { readonly canvasId: string; readonly share: string; readonly at: number }[] = [];
+  /** Canvas ids whose "Allow network" switch was turned off after somebody else wrote. */
+  readonly networkRevoked: string[] = [];
   /** How many more versions its disk takes. */
   room = Infinity;
   /** Tickets issued for shared running prototypes. */
@@ -122,6 +124,8 @@ export class SharingHost {
           },
           look: () => follows() && shares().look(),
           soon: () => follows() && shares().soon(),
+          leaving: (opts) => shares().leaving(opts),
+          takingOff: (members, opts) => shares().takingOff(members, opts),
         },
       },
       name,
@@ -166,6 +170,9 @@ export class SharingHost {
         const at = has.canvases.get(String(canvasId))?.length ?? 0;
         this.noted.push({ canvasId: String(canvasId), share, at });
         return true;
+      },
+      revokeNetwork: (canvasId) => {
+        this.networkRevoked.push(String(canvasId));
       },
     });
     this.shares = new ConnectSharedService({

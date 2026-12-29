@@ -358,6 +358,25 @@ export class SharedRecords {
       .run(takes ? "on" : "off");
   }
 
+  /** Whom to write to about misuse of a shared artifact, if the operator set it. */
+  reportTo(): string | undefined {
+    const row = this.#db
+      .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'sharing-report-to'")
+      .get();
+    const raw = row?.value.trim();
+    return raw === undefined || raw === "" ? undefined : raw;
+  }
+
+  setReportTo(contact: string | undefined): void {
+    if (contact === undefined || contact.trim() === "") {
+      this.#db.query("DELETE FROM meta WHERE key = 'sharing-report-to'").run();
+      return;
+    }
+    this.#db
+      .query("INSERT OR REPLACE INTO meta (key, value) VALUES ('sharing-report-to', ?)")
+      .run(contact.trim());
+  }
+
   /** All that `act` writes, or nothing of it where that throws. */
   together<A>(act: () => A): A {
     return this.#db.transaction(act)();

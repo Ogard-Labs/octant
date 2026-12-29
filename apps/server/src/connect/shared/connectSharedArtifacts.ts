@@ -52,6 +52,11 @@ export interface SharedArtifacts {
    * agent that reads it is marked from then on.
    */
   readonly noteOthers: (canvasId: string, share: string) => boolean;
+  /**
+   * Turns off any previously granted "Allow network" switch on this artifact so
+   * a design or prototype changed by somebody else runs closed in and asks again.
+   */
+  readonly revokeNetwork?: (canvasId: string) => void;
 }
 
 export interface SharedArtifactsHost {
@@ -71,6 +76,7 @@ export interface SharedArtifactsHost {
     version: Omit<SharedAppend, "canvasId" | "parents"> & { readonly after: CanvasVersion },
   ) => boolean;
   readonly noteOthers: (version: CanvasVersion, share: string) => boolean;
+  readonly revokeNetwork?: (canvasId: CanvasId) => void;
 }
 
 export function sharedArtifactsOf(host: SharedArtifactsHost): SharedArtifacts {
@@ -118,6 +124,9 @@ export function sharedArtifactsOf(host: SharedArtifactsHost): SharedArtifacts {
       const head = versionsOf(decodeCanvasId(id)).at(-1);
       return head !== undefined && host.noteOthers(head, share);
     },
+    ...(host.revokeNetwork === undefined
+      ? {}
+      : { revokeNetwork: (id) => host.revokeNetwork?.(decodeCanvasId(id)) }),
   };
 }
 

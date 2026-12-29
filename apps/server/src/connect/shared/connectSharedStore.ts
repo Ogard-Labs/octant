@@ -40,6 +40,8 @@ export interface SharedHomeKept {
   readonly due?: { readonly base: string; readonly second: string };
   /** What the last two that were put together left for the person to look at. */
   readonly both?: SharedBoth;
+  /** Since when this share has had nobody in it and no open invitation (closes after a day). */
+  readonly emptySince?: number;
 }
 
 /** Two versions that were made at once, and what became of the second. */

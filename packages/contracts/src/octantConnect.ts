@@ -952,6 +952,8 @@ export const ConnectHostRefusalKind = Schema.Union([
     "library-short-end",
     /** No other computer on the list has the library, so nobody could open it after that. */
     "library-last",
+    /** No other computer on the list is in some of this person's shared artifacts. */
+    "shares-last",
   ]),
 ]);
 export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;

@@ -65,6 +65,8 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
     "Only that one can open the artifacts on Octant Connect. After this, nobody can without a recovery code. What is on each computer stays.",
   "library-short-end":
     "This computer cannot open everything that one sent yet. Another of your computers that syncs artifacts may.",
+  "shares-last":
+    "Only that computer is in some of your shared artifacts. After this, nobody can come back to those shares.",
 };
 
 export function connectRefusalWords(kind: ConnectHostRefusalKind): string {

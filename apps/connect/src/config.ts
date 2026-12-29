@@ -58,6 +58,8 @@ export interface ConnectConfig {
   readonly maxSockets: number;
   /** Absent unless it is set up: then nothing listens for it. */
   readonly panel: PanelConfig | undefined;
+  /** Whom to write to about misuse of a shared artifact, if set by environment. */
+  readonly reportTo?: string | undefined;
 }
 
 export type ConnectConfigResult =
@@ -316,6 +318,10 @@ export function readConnectConfig(
         "Set up mail (OCTANT_CONNECT_SMTP_HOST or OCTANT_CONNECT_RESEND_API_KEY) or a sign-in provider (OCTANT_CONNECT_OIDC_ISSUER). To sign in only with codes printed on this server, set OCTANT_CONNECT_SERVER_CODES=1.",
       );
     }
+    const reportTo = value(env, "OCTANT_CONNECT_REPORT_TO");
+    if (reportTo !== undefined && (reportTo.length > 500 || /[\p{Cc}\p{Cf}]/u.test(reportTo))) {
+      throw new Refused("OCTANT_CONNECT_REPORT_TO must be at most 500 plain characters.");
+    }
     return {
       status: "ok",
       config: {
@@ -331,6 +337,7 @@ export function readConnectConfig(
         accountMegabits: megabits(env, "OCTANT_CONNECT_ACCOUNT_MEGABITS"),
         maxSockets: sockets(env, "OCTANT_CONNECT_MAX_SOCKETS"),
         panel: panel(env, address, firstEmail),
+        ...(reportTo === undefined ? {} : { reportTo }),
       },
     };
   } catch (error) {

@@ -118,7 +118,8 @@ export interface ConnectHostServiceOptions {
     "attach" | "leaving" | "listens" | "look" | "soon" | "takingOff"
   >;
   /** Artifacts that people share with each other, which go by the same. */
-  readonly shares?: Pick<ConnectSharedService, "attach" | "listens" | "look" | "soon">;
+  readonly shares?: Pick<ConnectSharedService, "attach" | "listens" | "look" | "soon"> &
+    Partial<Pick<ConnectSharedService, "leaving" | "takingOff">>;
   readonly profile: {
     readonly read: () => UserProfile;
     /** False when the profile, or its picture, cannot be used here. */
@@ -664,6 +665,8 @@ export class ConnectHostService {
     }
     // One that cannot be read here is no list that this computer could close.
     const held = this.#isOnList() ? await this.#circle.held() : undefined;
+    // Sign close / left for all shares while this computer's account and list are still live.
+    if (held !== undefined) await this.#options.shares?.leaving?.({ all: true });
     const refusal =
       held === undefined ? (await ask())?.kind : await this.#circle.removeEveryone(ask);
     if (refusal !== undefined) return refusal;
@@ -867,6 +870,7 @@ export class ConnectHostService {
         // Nobody is left who could read on, so nothing about it is asked.
         await this.#options.library?.takingOff(others, { anyway: true });
         await this.#options.library?.leaving();
+        await this.#options.shares?.leaving?.({ all: true });
         const kept = await this.#circle.removeEveryone();
         if (kept !== undefined) return kept;
         const refusal = await this.#asked(CONNECT_ROUTES.signOut, { kind: "all" });
@@ -918,6 +922,8 @@ export class ConnectHostService {
     if ((await this.#computersOnList()).includes(member)) {
       const unsure = await this.#options.library?.takingOff([member], { anyway });
       if (unsure !== undefined) return unsure;
+      const lastShare = await this.#options.shares?.takingOff?.([member], { anyway });
+      if (lastShare !== undefined) return lastShare;
     }
     return await this.#circle.remove(member);
   }
@@ -1252,6 +1258,7 @@ export class ConnectHostService {
   /** What accepting gave here goes with the sign-in; what the person paired with a code stays. */
   async #leaveCircle(signedIn: NonNullable<ConnectHostState["signedIn"]>): Promise<Refusal> {
     await this.#options.library?.leaving();
+    if (signedIn.ended !== true) await this.#options.shares?.leaving?.();
     const refusal = signedIn.ended === true ? undefined : await this.#circle.leave();
     this.#save({ circle: undefined, joining: undefined, other: undefined });
     this.#introductions.settle(undefined);
