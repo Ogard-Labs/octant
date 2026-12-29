@@ -40,7 +40,9 @@ describe("the Environment list's edges", () => {
     // The row kept 28px for a menu nobody saw, so times ended 22px short.
     // The row's button carries the inset, so its focus edge stands clear of it.
     expect(rule("\n.environment-subagent")).toContain("padding: 0 var(--environment-row-inset)");
-    expect(rule("\n.environment-subagent")).toContain("border: 0");
+    expect(rule("\nbutton.environment-subagent")).toContain(
+      "padding-inline: calc(var(--environment-row-inset) - 1px)",
+    );
     expect(rule(".environment-subagent-item")).not.toContain("padding");
     const hover = styles.slice(
       styles.lastIndexOf("@media", styles.indexOf(".environment-subagent-item:hover >")),

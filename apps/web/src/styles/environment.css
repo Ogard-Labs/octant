@@ -740,11 +740,15 @@ button.environment-link:active {
   justify-content: flex-start;
   gap: var(--oct-space-2);
   padding: 0 var(--environment-row-inset);
-  border: 0;
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   text-align: left;
   text-decoration: none;
+}
+
+/* A button has a clear 1px edge of its own, which counts towards the inset. */
+button.environment-subagent {
+  padding-inline: calc(var(--environment-row-inset) - 1px);
 }
 
 .environment-subagent:hover {
