@@ -1330,8 +1330,14 @@ export function createRoutineTools(input: {
               return refused("plan-mode-read-only", `Plan access cannot ${op} a routine.`);
             }
             // The answer is to the routine the card was about, not to one
-            // somebody edited, paused or resumed while it waited.
-            if (visible(fields.get("routineId"))?.version !== routine.version) {
+            // somebody edited, paused or resumed while it waited. Its version
+            // cannot tell: that also rises when Octant looks at its event
+            // source and when a run comes due.
+            const latest = visible(fields.get("routineId"));
+            if (
+              latest?.definitionRevision !== routine.definitionRevision ||
+              latest.lifecycle !== routine.lifecycle
+            ) {
               return refused(
                 "routine-changed",
                 "The routine changed while the person was asked. Read it again and ask again.",

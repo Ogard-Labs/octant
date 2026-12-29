@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_THEME_SETTINGS,
   decodeAggregateVersion,
+  decodeAutomationDefinitionRevision,
   decodeHostId,
   decodeProjectId,
   decodeWindowId,
@@ -1057,6 +1058,9 @@ describe("extended routine proposals and management", () => {
       store({
         ...webhookRoutine,
         version: decodeAggregateVersion(webhookRoutine.version + 1),
+        definitionRevision: decodeAutomationDefinitionRevision(
+          webhookRoutine.definitionRevision + 1,
+        ),
         trigger: {
           ...webhookRoutine.trigger,
           filters: {
@@ -1068,14 +1072,41 @@ describe("extended routine proposals and management", () => {
       } as typeof webhookRoutine);
       return "approved";
     });
-    expect(await call({ webhookMaxAgeMinutes: 60 })).toMatchObject({
+    const refusal = {
       isError: true,
       result: {
         reason: "routine-changed",
         message: "The routine changed while the person was asked. Read it again and ask again.",
       },
-    });
+    };
+    expect(await call({ webhookMaxAgeMinutes: 60 })).toMatchObject(refusal);
     expect(execute).not.toHaveBeenCalled();
+
+    // A pause leaves the definition's own revision alone.
+    const paused = webhookRoutineUpdates(async () => {
+      paused.store({ ...paused.webhookRoutine, lifecycle: "paused" });
+      return "approved";
+    });
+    expect(await paused.call({ webhookMaxAgeMinutes: 60 })).toMatchObject(refusal);
+    expect(paused.execute).not.toHaveBeenCalled();
+  });
+
+  it("carries out an answer given after Octant looked at the routine's event source", async () => {
+    // A look journals what it saw, and raises the version, with nothing new too.
+    const looked = webhookRoutineUpdates(async () => {
+      looked.store({
+        ...looked.webhookRoutine,
+        version: decodeAggregateVersion(looked.webhookRoutine.version + 1),
+      });
+      return "approved";
+    });
+    expect(await looked.call({ webhookMaxAgeMinutes: 60 })).toMatchObject({
+      result: { status: "updated" },
+    });
+    expect(looked.execute.mock.calls[0]?.[0]).toMatchObject({
+      kind: "update-automation",
+      expectedVersion: looked.webhookRoutine.version + 1,
+    });
   });
 
   it("wires bound routine management into folder turns through RoutineProposalService", async () => {
