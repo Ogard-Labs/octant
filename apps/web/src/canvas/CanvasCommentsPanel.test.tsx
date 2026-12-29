@@ -10,6 +10,7 @@ import type {
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import { settingsScreenExample, stateStoreDecisionExample } from "@octant/domain";
 import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
+import { canvasCommentAgentPrompt } from "./canvasCommentAgentTurn";
 import { canvasFixture } from "./test-fixtures";
 
 const canvasId = "11111111-1111-4111-8111-111111111111" as never;
@@ -302,6 +303,68 @@ describe("CanvasCommentsPanel", () => {
       expect(screen.getByText(`No comments yet on ${end}`)).toBeInTheDocument();
     },
   );
+
+  it("tells parts that would read the same apart, wherever the drawer names one", async () => {
+    const user = userEvent.setup();
+    const table = (blockId: string) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "vendor", label: "Vendor", type: "text" }],
+      rows: [["Acme"]],
+    });
+    const definition = decodeCanvasDefinition({
+      ...canvasFixture,
+      blocks: [table("first"), table("second"), table("third")],
+    });
+    const onSecond: CanvasCommentThread = {
+      comment: { ...existing.comment, anchor: { kind: "block", blockId: "second" as never } },
+      replies: [],
+    };
+    const onSendToAgent = vi.fn(async () => ({ status: "refused" as const, message: "Busy." }));
+    const drawer = (focusedBlockId?: string) => (
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={definition}
+        {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
+        load={async () => ready([onSecond])}
+        onSendToAgent={onSendToAgent}
+        send={vi.fn()}
+      />
+    );
+    const { rerender } = render(drawer("first"));
+    expect(await screen.findByText("No open comments on Table.")).toBeInTheDocument();
+    rerender(drawer("third"));
+    expect(screen.getByText("No open comments on Table (3).")).toBeInTheDocument();
+    const on = screen.getByRole("combobox", { name: "Comment anchor" });
+    expect(on).toHaveTextContent("Table (3)");
+    await user.click(screen.getByRole("combobox", { name: "Add a part" }));
+    await user.click(await screen.findByRole("option", { name: "Table (2)" }));
+    expect(screen.getByRole("button", { name: "Remove Table (2)" })).toBeInTheDocument();
+
+    // The comment names the part it is on, and so does everything offered for it.
+    rerender(drawer());
+    const threads = screen.getByRole("list", { name: "Comment threads" });
+    expect(within(threads).getByText("Table (2)")).toBeInTheDocument();
+    expect(
+      within(threads).getByRole("textbox", { name: "Reply to comment on Table (2)" }),
+    ).toBeInTheDocument();
+    await user.click(
+      within(threads).getByRole("button", { name: "Send comment on Table (2) to the agent" }),
+    );
+    expect(onSendToAgent).toHaveBeenCalledWith(onSecond, "Table (2)");
+    // The agent is told the same name, and which block it is.
+    const prompt = canvasCommentAgentPrompt({
+      definition,
+      canvasId,
+      sequence: 1,
+      thread: onSecond,
+      anchorLabel: "Table (2)",
+    });
+    expect(prompt).toContain('Change only the table block "second".');
+    expect(prompt).toContain("Comment on Table (2): Should Report be a queue?");
+  });
 
   it("keeps saying which part its list is about when a comment goes to another", async () => {
     const user = userEvent.setup();

@@ -13,6 +13,7 @@ import {
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
+import { numberSameNames } from "../numberSameNames";
 import type { DesignStudioAgentOutcome } from "./designStudioHost";
 import { studioLayerRole, studioLayerWords } from "./studioLayerRole";
 import type { StudioMark, StudioMarkKind, StudioPick, StudioTool } from "./studioTypes";
@@ -108,10 +109,7 @@ export function studioPickLabels(
     );
     return elsewhere && pick.kind !== "frame" ? `${label} · ${frameTitle(pick.frameId)}` : label;
   });
-  return named.map((label, index) => {
-    const nth = named.slice(0, index + 1).filter((other) => other === label).length;
-    return nth === 1 ? label : `${label} (${String(nth)})`;
-  });
+  return numberSameNames(named);
 }
 
 /**

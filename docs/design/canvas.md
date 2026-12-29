@@ -3461,7 +3461,11 @@ A thread is a short conversation on a card of its own (the surface fill, a 12px
 corner and 12px of padding, no outline or edge line). Its first line says what
 it is on and where it stands, in the meta ink of the interface face; a text is
 named by its opening words, since a document has many texts and "Rich text" said
-nothing about which. Each
+nothing about which. Parts that would read the same are counted in the order
+they stand on the artifact ("Table", "Table (2)"), so the list, the comment box,
+the marker beside each block and what the agent is told, beside the id, all name
+the same one (2026-12-29). The count is read off the version on screen and no
+comment stores it, so it changes when a part before it comes or goes. Each
 message follows under its writer: a round 24px mark (a person or the agent), the
 name in the medium weight, and when it was written (its age, the whole date in
 its title), then the words. Resolve and Delete are a tick and a bin at the end

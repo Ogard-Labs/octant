@@ -28,6 +28,7 @@ import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { canvasBlockLabel } from "./canvasBlockLabel";
 import { canvasTableRowLabel } from "./blocks/TableBlock";
 import { canvasCommentAgentState } from "./canvasCommentAgentTurn";
+import { numberSameNames } from "./numberSameNames";
 import {
   canvasAnchorInputOfMark,
   canvasMarkLabel,
@@ -154,11 +155,19 @@ function openingWords(text: string): string | undefined {
 
 /**
  * Every place the Canvas takes a comment by name: each block, and the nodes,
- * edges, and rows the comment contract can anchor to.
+ * edges, and rows the comment contract can anchor to. Two that would read the
+ * same are counted in the order they stand, so whatever names a part from here
+ * says which one it is.
  */
 export function canvasCommentAnchorChoices(
   definition: CanvasDefinition,
 ): ReadonlyArray<AnchorChoice> {
+  const choices = namedParts(definition);
+  const labels = numberSameNames(choices.map((choice) => choice.label));
+  return choices.map((choice, index) => ({ ...choice, label: labels[index] ?? choice.label }));
+}
+
+function namedParts(definition: CanvasDefinition): ReadonlyArray<AnchorChoice> {
   const choices: AnchorChoice[] = [];
   for (const block of definition.blocks) {
     const blockLabel =
