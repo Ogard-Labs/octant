@@ -1604,7 +1604,7 @@
   "Finding the address": "Szukanie adresu",
   "Finding this thread's Simulators…": "Szukanie Simulatorów tego wątku…",
   "Finish": "Zakończ",
-  "Finish and review the threads it has started first. Turning it on again skips the events that wait, starts a new count of runs and starts nothing for what is already at the source.": "Najpierw zakończ i przejrzyj wątki, które uruchomiła. Po ponownym włączeniu pomija czekające zdarzenia, liczy uruchomienia od nowa i nie rozpoczyna niczego dla tego, co już jest w źródle.",
+  "Finish and review the threads it has started first. Turning it on again skips the events that wait and what is already at the source, and counts its runs from zero.": "Najpierw zakończ i przejrzyj wątki, które uruchomiła. Po ponownym włączeniu pomija czekające zdarzenia i to, co już jest w źródle, i liczy uruchomienia od zera.",
   "Finish in your browser": "Dokończ w przeglądarce",
   "Finish line comment": "Dokończ komentarz do linii",
   "Finish or stop known Project work and its cleanup, then check this input again; first-turn completion alone does not prove it is quiet.": "Zakończ lub zatrzymaj znaną pracę w projekcie i porządki, a potem sprawdź wejście ponownie; samo zakończenie pierwszej rundy nie dowodzi, że jest spokojne.",
@@ -1925,6 +1925,7 @@
   "It is drawn as a static page and runs no script.": "Jest rysowana jako strona statyczna i nie uruchamia skryptów.",
   "It is no longer there, or its Project isn't open to this phone.": "Już tego tam nie ma albo projekt nie jest udostępniony temu telefonowi.",
   "It is offline, or its Octant is closed.": "Jest offline albo jego Octant jest zamknięty.",
+  "It may still be active: finish and review its threads and agents. If its history is full, archive it and make a new one.": "Może być nadal aktywna: zakończ i przejrzyj jej wątki i agentów. Jeśli historia jest pełna, zarchiwizuj ją i utwórz nową.",
   "It resets at {0}.": "Odnowi się {0}.",
   "It runs its own script, contained like any artifact prototype: it starts when you open it on your computer.": "Uruchamia własny skrypt w izolacji jak każdy prototyp w artefakcie: startuje po otwarciu na komputerze.",
   "It runs that automation once more, at the level it already has.": "Uruchamia tę automatyzację jeszcze raz, z jej dotychczasowym poziomem.",
@@ -2614,8 +2615,8 @@
   "Octant is checking whether the message started. It will not be sent twice.": "Octant sprawdza, czy wiadomość wystartowała. Nie zostanie wysłana dwa razy.",
   "Octant is disconnected. Reconnect before managing this device.": "Octant jest rozłączony. Połącz ponownie, zanim zaczniesz zarządzać urządzeniem.",
   "Octant lost contact. Check the move before you turn off {0}.": "Octant stracił kontakt. Sprawdź przeniesienie, zanim wyłączysz {0}.",
+  "Octant may have missed events while it was not checking, and cannot get them back.": "Octant mógł przegapić zdarzenia, gdy nie sprawdzał, i nie może ich odzyskać.",
   "Octant missed some changes. Only changed files that still exist can be recovered.": "Octant przegapił część zmian. Można odzyskać tylko zmienione pliki, które nadal istnieją.",
-  "Octant missed some events. Only the events it saw are known; unseen intermediate assignments and CI attempts cannot be reconstructed.": "Octant przegapił część zdarzeń. Znane są tylko te, które widział; niewidzianych przypisań i prób CI nie da się odtworzyć.",
   "Octant needs the camera to scan the pairing QR code. You can paste the code instead.": "Octant potrzebuje aparatu, aby zeskanować kod QR parowania. Możesz też wkleić kod.",
   "Octant on a computer you already use asks for this code. Type it there. You do this once.": "Octant na komputerze, którego już używasz, prosi o ten kod. Wpisz go tam. Robisz to raz.",
   "Octant on a computer you already use asks for this phone's code. Type it there. You do this once.": "Octant na komputerze, którego już używasz, prosi o kod tego telefonu. Wpisz go tam. Robisz to raz.",
@@ -4786,7 +4787,6 @@
   "This automation changed on another device. Look at it again before you go on.": "Tę automatyzację zmieniono na innym urządzeniu. Przejrzyj ją, zanim przejdziesz dalej.",
   "This automation has not run yet.": "Ta automatyzacja nie była jeszcze uruchomiona.",
   "This automation is unavailable.": "Ta automatyzacja jest niedostępna.",
-  "This automation may still be active. Finish and review its threads and agents. If its history is full, archive it and make a new one.": "Ta automatyzacja może być nadal aktywna. Zakończ i przejrzyj jej wątki i agentów. Jeśli historia jest pełna, zarchiwizuj ją i utwórz nową.",
   "This automation started more runs than its activity history holds, so it cannot tell when its input is quiet. Finish its Project threads and cleanup, then clear its activity history.": "Ta automatyzacja uruchomiła się więcej razy, niż mieści historia aktywności, więc nie wie, kiedy wejście się uspokoiło. Zakończ wątki projektu i porządki, a potem wyczyść historię aktywności.",
   "This block has no mobile preview. On your computer, open Artifacts → {0} → {1}.": "Ten blok nie ma podglądu mobilnego. Na komputerze otwórz Artefakty → {0} → {1}.",
   "This board has reached its maximum number of cards.": "Ta tablica osiągnęła maksymalną liczbę kart.",
@@ -6210,17 +6210,17 @@
     "many": "{0} decyzji",
     "other": "{0} decyzje"
   },
-  "{0} deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.": {
-    "one": "{0} dostawa nie rozpoczęła uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniła warunków, była zbyt stara, powtórzyła wcześniejszą lub złączyła się z późniejszą.",
-    "few": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
-    "many": "{0} dostaw nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
-    "other": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi."
+  "{0} deliveries started no run since this automation was set up or last reviewed. Open the automation on the computer to see why.": {
+    "one": "{0} dostawa nie rozpoczęła uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji. Otwórz automatyzację na komputerze, aby zobaczyć dlaczego.",
+    "few": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji. Otwórz automatyzację na komputerze, aby zobaczyć dlaczego.",
+    "many": "{0} dostaw nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji. Otwórz automatyzację na komputerze, aby zobaczyć dlaczego.",
+    "other": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji. Otwórz automatyzację na komputerze, aby zobaczyć dlaczego."
   },
-  "{0} delivery did not start a run since this automation was set up or last reviewed: it did not match the conditions, was too old, repeated an earlier one, or folded into a later one.": {
-    "one": "{0} dostawa nie rozpoczęła uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniła warunków, była zbyt stara, powtórzyła wcześniejszą lub złączyła się z późniejszą.",
-    "few": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
-    "many": "{0} dostaw nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi.",
-    "other": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji: nie spełniły warunków, były zbyt stare, powtórzyły wcześniejsze lub złączyły się z późniejszymi."
+  "{0} delivery started no run since this automation was set up or last reviewed. Open the automation on the computer to see why.": {
+    "one": "{0} dostawa nie rozpoczęła uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji. Otwórz automatyzację na komputerze, aby zobaczyć dlaczego.",
+    "few": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji. Otwórz automatyzację na komputerze, aby zobaczyć dlaczego.",
+    "many": "{0} dostaw nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji. Otwórz automatyzację na komputerze, aby zobaczyć dlaczego.",
+    "other": "{0} dostawy nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji. Otwórz automatyzację na komputerze, aby zobaczyć dlaczego."
   },
   "{0} described by {1} ({2})": "{0} opisane przez {1} ({2})",
   "{0} does not accept this phone": "{0} nie akceptuje tego telefonu",
@@ -6272,17 +6272,17 @@
   "{0} ended this phone's access to the page.": "{0} zakończył dostęp tego telefonu do strony.",
   "{0} est.": "{0} szac.",
   "{0} estimated cost": "Szacowany koszt: {0}",
-  "{0} event did not start a run since this automation was set up or last reviewed, because it did not match.": {
-    "one": "{0} zdarzenie nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowało.",
-    "few": "{0} zdarzenia nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowały.",
-    "many": "{0} zdarzeń nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowało.",
-    "other": "{0} zdarzenia nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowały."
+  "{0} event did not match since this automation was set up or last reviewed.": {
+    "one": "{0} zdarzenie nie pasowało od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "few": "{0} zdarzenia nie pasowały od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "many": "{0} zdarzeń nie pasowało od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "other": "{0} zdarzenia nie pasowały od skonfigurowania lub ostatniego przeglądu automatyzacji."
   },
-  "{0} events did not start a run since this automation was set up or last reviewed, because they did not match it.": {
-    "one": "{0} zdarzenie nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowało.",
-    "few": "{0} zdarzenia nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowały.",
-    "many": "{0} zdarzeń nie rozpoczęło uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowało.",
-    "other": "{0} zdarzenia nie rozpoczęły uruchomienia od skonfigurowania lub ostatniego przeglądu automatyzacji, bo do niej nie pasowały."
+  "{0} events did not match since this automation was set up or last reviewed.": {
+    "one": "{0} zdarzenie nie pasowało od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "few": "{0} zdarzenia nie pasowały od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "many": "{0} zdarzeń nie pasowało od skonfigurowania lub ostatniego przeglądu automatyzacji.",
+    "other": "{0} zdarzenia nie pasowały od skonfigurowania lub ostatniego przeglądu automatyzacji."
   },
   "{0} extensions are on in this profile and can read what the agent reads. ": "Rozszerzenia włączone w tym profilu: {0}. Mogą czytać to, co czyta agent. ",
   "{0} failed": "Niepowodzenia: {0}",

@@ -25,14 +25,12 @@ import {
 import { EVENT_SOURCE_PHASES } from "./eventSourcePhases";
 
 function notRunSentence(count: number, integrationId: string): string {
-  const webhook = integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID;
-  if (count === 1)
-    return webhook
-      ? "1 delivery did not start a run since this automation was set up or last reviewed: it did not match the conditions, was too old, repeated an earlier one, or folded into a later one."
-      : "1 event did not start a run since this automation was set up or last reviewed, because it did not match.";
-  return webhook
-    ? `${count} deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`
-    : `${count} events did not start a run since this automation was set up or last reviewed, because they did not match it.`;
+  // Each recent delivery says why, so the count does not.
+  const what =
+    integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+      ? `${count === 1 ? "1 delivery" : `${String(count)} deliveries`} started no run`
+      : `${count === 1 ? "1 event" : `${String(count)} events`} did not match`;
+  return `${what} since this automation was set up or last reviewed.`;
 }
 
 const AUTOMATION_CHANGED =
@@ -147,7 +145,7 @@ export function AutomationEventSourceStatus(props: {
           {source.reason === "busy-input"
             ? "Events arrived during automation activity and need review."
             : source.reason === "activity-history-limit"
-              ? "This automation may still be active. Finish and review its threads and agents. If its history is full, archive it and make a new one."
+              ? "It may still be active: finish and review its threads and agents. If its history is full, archive it and make a new one."
               : source.reason === "routine-output"
                 ? "Events may come from automation output and need review."
                 : source.reason === "automatic-start-limit"
@@ -166,10 +164,7 @@ export function AutomationEventSourceStatus(props: {
         </p>
       )}
       {source?.coverageGap ? (
-        <p>
-          Octant missed some events. Only the events it saw are known; unseen intermediate
-          assignments and CI attempts cannot be reconstructed.
-        </p>
+        <p>Octant may have missed events while it was not checking, and cannot get them back.</p>
       ) : null}
       {source?.pending.length ? (
         <ul>
@@ -225,8 +220,7 @@ export function AutomationEventSourceStatus(props: {
             )}
             <p>
               Finish and review the threads it has started first. Turning it on again skips the
-              events that wait, starts a new count of runs and starts nothing for what is already at
-              the source.
+              events that wait and what is already at the source, and counts its runs from zero.
             </p>
             {message === undefined && !stale ? null : (
               <OctantAlert tone="warning">{stale ? AUTOMATION_CHANGED : message}</OctantAlert>

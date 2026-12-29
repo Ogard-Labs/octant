@@ -226,16 +226,16 @@ export const AUTOMATIONS_COPY = {
     t`Stops after ${String(limit)} runs, with ${String(left)} left.`,
   eventsNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} event did not start a run since this automation was set up or last reviewed, because it did not match.`
-      : t`${String(count)} events did not start a run since this automation was set up or last reviewed, because they did not match it.`,
+      ? t`${String(count)} event did not match since this automation was set up or last reviewed.`
+      : t`${String(count)} events did not match since this automation was set up or last reviewed.`,
   deliveriesNotRun: (count: number) =>
     count === 1
-      ? t`${String(count)} delivery did not start a run since this automation was set up or last reviewed: it did not match the conditions, was too old, repeated an earlier one, or folded into a later one.`
-      : t`${String(count)} deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`,
+      ? t`${String(count)} delivery started no run since this automation was set up or last reviewed. Open the automation on the computer to see why.`
+      : t`${String(count)} deliveries started no run since this automation was set up or last reviewed. Open the automation on the computer to see why.`,
   eventReasons: {
     "busy-input": t("Events arrived during automation activity and need review."),
     "activity-history-limit": t(
-      "This automation may still be active. Finish and review its threads and agents. If its history is full, archive it and make a new one.",
+      "It may still be active: finish and review its threads and agents. If its history is full, archive it and make a new one.",
     ),
     "routine-output": t("Events may come from automation output and need review."),
     "automatic-start-limit": t(
@@ -258,12 +258,10 @@ export const AUTOMATIONS_COPY = {
     "The GitLab account or repository changed. Check the Project and its connection before you turn it on again.",
   ),
   eventUnavailable: t("The source is unavailable. Its place and allowance are kept."),
-  eventGap: t(
-    "Octant missed some events. Only the events it saw are known; unseen intermediate assignments and CI attempts cannot be reconstructed.",
-  ),
+  eventGap: t("Octant may have missed events while it was not checking, and cannot get them back."),
   reviewEvents: t("Review event input"),
   reviewEventsBody: t(
-    "Finish and review the threads it has started first. Turning it on again skips the events that wait, starts a new count of runs and starts nothing for what is already at the source.",
+    "Finish and review the threads it has started first. Turning it on again skips the events that wait and what is already at the source, and counts its runs from zero.",
   ),
   rearmEvents: t("Turn on and skip the events that wait"),
 

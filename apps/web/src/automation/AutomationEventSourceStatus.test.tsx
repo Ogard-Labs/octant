@@ -57,17 +57,28 @@ describe("an event automation's page", () => {
   });
 
   it.each([
-    [
-      1,
-      "1 event did not start a run since this automation was set up or last reviewed, because it did not match.",
-    ],
-    [
-      3,
-      "3 events did not start a run since this automation was set up or last reviewed, because they did not match it.",
-    ],
+    [1, "1 event did not match since this automation was set up or last reviewed."],
+    [3, "3 events did not match since this automation was set up or last reviewed."],
   ])("counts %i left-out events from the last review, which a pause does not reset", (n, words) => {
     show({ notRun: n });
     expect(screen.getByText(words)).toBeVisible();
+  });
+
+  it("says that events missed while it was not checking cannot be had back", () => {
+    show({ source: { ...stopped, coverageGap: true } });
+    expect(
+      screen.getByText(
+        "Octant may have missed events while it was not checking, and cannot get them back.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("says in its review what turning it on again skips and starts over", () => {
+    show();
+    fireEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Turning it on again skips the events that wait and what is already at the source, and counts its runs from zero.",
+    );
   });
 
   it("gives the computer's reason when a review is refused, and says when the answer was lost", async () => {
