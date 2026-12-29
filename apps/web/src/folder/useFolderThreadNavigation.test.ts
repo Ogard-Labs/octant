@@ -685,4 +685,35 @@ describe("Folder threads' read state", () => {
     });
     unmount();
   });
+
+  it("preserves an unread coordinator reply when a routine background turn completes later", async () => {
+    const store = createFolderThreadReadCursorStore(memoryStorage());
+    store.seedBaseline(4);
+    const afterRoutine = {
+      threads: [folderThread()],
+      runtime: [
+        {
+          threadId,
+          executing: false,
+          lastSequence: 6,
+          routineBackgroundOnly: true as const,
+          notableLastSequence: 5,
+        },
+      ],
+    };
+    const bootstrap = vi.fn(async () => decodeFolderThreadBootstrap(afterRoutine));
+    const { result, unmount } = renderHook(() =>
+      useFolderThreadNavigation(
+        { bootstrap, navigation: bootstrap },
+        { navigationRefreshMs: 0, readCursorStore: store, watchedThreadId: String(otherId) },
+      ),
+    );
+    // Read cursor is 4, notable reply at 5, routine turn at 6 -> stays unread.
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+
+    // Read cursor at 5 (caught up to the notable reply) + routine turn at 6 -> stays read.
+    act(() => store.mark(String(threadId), 5));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+    unmount();
+  });
 });

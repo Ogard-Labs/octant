@@ -270,6 +270,7 @@ import {
   classifyCoordinatorTurnVisibility,
   groupCoordinatorTranscriptItems,
   isQuietCoordinatorReplyDetail,
+  resolveCoordinatorTranscriptRevealKey,
   unansweredUserTurnNotice,
   type CoordinatorTranscriptEntry,
 } from "@octant/domain/coordinator-quiet-policy";
@@ -3521,6 +3522,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkers);
   const isCoordinatorConversation =
     props.coordinatorWorkers !== undefined || props.projectConversation === true;
+  const imagePlacement = placeByTurn(
+    turnSpans,
+    threadImages.jobs,
+    (job) => String(job.createdAt),
+    (job) => String(job.id),
+  );
   const groupedTranscriptRows = groupCoordinatorTranscriptItems(transcriptRows, {
     enabled: isCoordinatorConversation && isQuietCoordinatorReplyDetail(replyDetailLevel),
     keyOf: workRowKey,
@@ -3540,20 +3547,21 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         (canvasPlacement.byRow.get(row.key)?.length ?? 0) > 0 ||
         (canvasPlacement.beforeReply.get(row.key)?.length ?? 0) > 0 ||
         (workerGroups?.afterRow(row.key) !== null && workerGroups?.afterRow(row.key) !== undefined);
+      const hasImageResult = (imagePlacement.byRow.get(row.key)?.length ?? 0) > 0;
       return classifyCoordinatorTurnVisibility({
         level: replyDetailLevel,
         sender,
         hasFailure,
         hasPendingRequest,
         hasDeliverable,
+        hasImageResult,
       });
     },
   });
-  const imagePlacement = placeByTurn(
-    turnSpans,
-    threadImages.jobs,
-    (job) => String(job.createdAt),
-    (job) => String(job.id),
+  const resolvedRevealKey = resolveCoordinatorTranscriptRevealKey(
+    groupedTranscriptRows,
+    workRowKey,
+    revealKey,
   );
   const imageClient = props.imageGenerationClient ?? props.imageResults;
   const imageProfiles = props.imageGenerationProfiles;
@@ -3923,7 +3931,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   if (earlierState === "idle") void loadEarlier();
                   return true;
                 }}
-                {...(revealKey === undefined ? {} : { revealKey })}
+                {...(resolvedRevealKey === undefined ? {} : { revealKey: resolvedRevealKey })}
                 hostFind={{
                   mode: THREAD_ROUTE.folder,
                   threadId: String(props.threadId),
@@ -3955,14 +3963,37 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   ? {}
                   : {
                       afterItem: (entry: CoordinatorTranscriptEntry<FolderTranscriptRow>) => {
-                        if (entry.kind !== "item") return null;
-                        const row = entry.item;
+                        const rows = entry.kind === "item" ? [entry.item] : entry.items;
+                        const workerAfter = rows.flatMap((row) => {
+                          const node = workerGroups?.afterRow(row.key);
+                          return node === null || node === undefined
+                            ? []
+                            : [<Fragment key={row.key}>{node}</Fragment>];
+                        });
+                        const canvases = rows.flatMap(
+                          (row) => canvasPlacement.byRow.get(row.key) ?? [],
+                        );
+                        const placedImages = rows.flatMap(
+                          (row) => imagePlacement.byRow.get(row.key) ?? [],
+                        );
+                        const showArtifactsOffer = rows.some(
+                          (row) => row.key === artifactsOfferRow,
+                        );
+                        if (
+                          entry.kind === "routine-group" &&
+                          workerAfter.length === 0 &&
+                          canvases.length === 0 &&
+                          placedImages.length === 0 &&
+                          !showArtifactsOffer
+                        ) {
+                          return null;
+                        }
                         return (
                           <>
-                            {workerGroups?.afterRow(row.key)}
+                            {workerAfter}
                             {canvasClient === undefined ? null : (
                               <ThreadCanvases
-                                cards={canvasPlacement.byRow.get(row.key)}
+                                cards={canvases.length > 0 ? canvases : undefined}
                                 client={canvasClient}
                                 {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
                                 {...(props.canvasOpenLabel === undefined
@@ -3983,7 +4014,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               <GeneratedImageJobs
                                 canSaveToProject
                                 client={imageClient}
-                                jobs={imagePlacement.byRow.get(row.key) ?? []}
+                                jobs={placedImages}
                                 label="Images from this turn"
                                 onAttach={(file) => images.attach([file])}
                                 onEnqueued={threadImages.refresh}
@@ -3993,7 +4024,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 threadKind="thread.folder"
                               />
                             )}
-                            {row.key === artifactsOfferRow ? (
+                            {showArtifactsOffer ? (
                               <ThreadArtifactsOffer
                                 onChoose={(choice) => void changeDocumentDelivery(choice)}
                                 pending={deliveryChanging}
@@ -4411,6 +4442,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   return (
                     <CoordinatorQuietActivityGroup
                       label={entry.label}
+                      revealed={resolvedRevealKey === entry.key}
                       runningCount={entry.runningCount}
                     >
                       {entry.items.map((groupedRow) => (

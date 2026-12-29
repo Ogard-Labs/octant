@@ -422,6 +422,67 @@ describe("FolderThreadService", () => {
     expect(bootstrap.activity).toEqual([{ threadId: turned.id, lastSequence: 41 }]);
   });
 
+  it("reports notableLastSequence alongside routineBackgroundOnly when a routine coordinator turn follows a user reply", async () => {
+    const coord = thread({ id: "72000000-0000-4000-8000-000000000021" as never });
+    const routineOnlyCoord = thread({ id: "72000000-0000-4000-8000-000000000022" as never });
+    const userReq = "73000000-0000-4000-8000-000000000001" as never;
+    const routineReq1 = "73000000-0000-4000-8000-000000000002" as never;
+    const routineReq2 = "73000000-0000-4000-8000-000000000003" as never;
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "72000000-0000-4000-8000-000000000099", change: "finished" as const },
+    };
+    const turnSeq = new Map<string, number>([
+      [String(userReq), 5],
+      [String(routineReq1), 6],
+      [String(routineReq2), 8],
+    ]);
+    const fixture = serviceFixture({
+      threads: [coord, routineOnlyCoord],
+      coordinatorThreadIds: () => [coord.id, routineOnlyCoord.id],
+      turnProjection: {
+        listForThread: (threadId) =>
+          threadId === coord.id
+            ? ([
+                {
+                  requestId: userReq,
+                  status: "completed",
+                  updatedAt: "2026-07-27T08:00:00.000Z",
+                },
+                {
+                  requestId: routineReq1,
+                  status: "completed",
+                  sender: routineSender,
+                  updatedAt: "2026-07-27T08:01:00.000Z",
+                },
+              ] as never)
+            : ([
+                {
+                  requestId: routineReq2,
+                  status: "completed",
+                  sender: routineSender,
+                  updatedAt: "2026-07-27T08:02:00.000Z",
+                },
+              ] as never),
+        lastSequenceOf: (threadId) => (threadId === coord.id ? 6 : 8),
+        turnLastSequenceOf: (requestId) => turnSeq.get(String(requestId)),
+      },
+    });
+
+    const navigation = await fixture.service.navigation(ids.window);
+    expect(navigation.runtime.find((row) => row.threadId === coord.id)).toMatchObject({
+      lastSequence: 6,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
+    const onlyRoutineRow = navigation.runtime.find((row) => row.threadId === routineOnlyCoord.id);
+    expect(onlyRoutineRow).toMatchObject({
+      lastSequence: 8,
+      routineBackgroundOnly: true,
+    });
+    expect(onlyRoutineRow?.notableLastSequence).toBeUndefined();
+  });
+
   it("marks only the Project's newest open thread when a status date is due", async () => {
     const older = thread();
     const newest = thread({

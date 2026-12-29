@@ -82,4 +82,23 @@ describe("a navigation row's live turn", () => {
       }),
     ).toMatchObject({ coordinatorProgress: progress });
   });
+
+  it("decodes routineBackgroundOnly and notableLastSequence on Code and Work rows", () => {
+    expect(
+      decodeCheckoutThreadNavigationRuntime({
+        threadId,
+        executing: false,
+        routineBackgroundOnly: true,
+        notableLastSequence: 5,
+      }),
+    ).toMatchObject({ routineBackgroundOnly: true, notableLastSequence: 5 });
+    expect(
+      decodeFolderThreadNavigationRuntime({
+        threadId,
+        executing: false,
+        routineBackgroundOnly: true,
+        notableLastSequence: 5,
+      }),
+    ).toMatchObject({ routineBackgroundOnly: true, notableLastSequence: 5 });
+  });
 });

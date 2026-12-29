@@ -72,6 +72,7 @@ import {
   readThreadWithCheckout,
   readCodeFileReference,
   readCheckoutThreadActivity,
+  readCheckoutRuntimeWorksForThreads,
   readThreadsWithCheckout,
   readListedThreadsWithCheckout,
   readCodePlannerDesignation,
@@ -3550,6 +3551,8 @@ describe("CheckoutThreadService commands", () => {
         journal,
         readThreadWithCheckout: (id: ThreadId) => readThreadWithCheckout(connection, id),
         readCheckoutThreadActivity: () => readCheckoutThreadActivity(connection),
+        readCheckoutRuntimeWorksForThreads: (threadIds: ReadonlyArray<ThreadId>) =>
+          readCheckoutRuntimeWorksForThreads(connection, threadIds),
         readThreadsWithCheckout: () => readThreadsWithCheckout(connection),
         readListedThreadsWithCheckout: () => readListedThreadsWithCheckout(connection),
         readProject: (id: ProjectId) => ({ ...project, id }),
@@ -3698,6 +3701,73 @@ describe("CheckoutThreadService commands", () => {
           }),
         );
       }
+
+      // A user-initiated coordinator turn followed by a routine worker wake marks
+      // routineBackgroundOnly while preserving the earlier non-routine sequence.
+      const userOpId = randomUUID();
+      const routineOpId = randomUUID();
+      append("code-operation", userOpId, 0, "thread.checkout.operation-event-recorded@1", {
+        threadId: first.thread.id,
+        operationId: userOpId,
+        cursor: 1,
+        occurredAt: "2026-07-21T08:01:00.000Z",
+        event: {
+          kind: "operation-result",
+          result: { kind: "provider-turn-state", operationId: userOpId, state: "completed" },
+        },
+      });
+      const notableSeq = host.journal.headSequence();
+      append("code-runtime", userOpId, 0, "thread.checkout.runtime-work-updated@1", {
+        kind: "runtime-work-updated",
+        work: {
+          id: userOpId,
+          threadId: first.thread.id,
+          kind: "provider-turn",
+          state: "completed",
+          updatedAt: "2026-07-21T08:01:00.000Z",
+        },
+      });
+      append("code-operation", routineOpId, 0, "thread.checkout.operation-event-recorded@1", {
+        threadId: first.thread.id,
+        operationId: routineOpId,
+        cursor: 1,
+        occurredAt: "2026-07-21T08:02:00.000Z",
+        event: {
+          kind: "conversation-turn-started",
+          providerInstanceId: first.thread.providerInstanceId,
+          modelId: first.thread.modelId,
+          sessionId: randomUUID(),
+          prompt: { contentId: randomUUID(), digest: "a".repeat(64), byteLength: 10 },
+          sender: { kind: "wake", worker: { threadId: String(worker.id), change: "finished" } },
+        },
+      });
+      append("code-operation", routineOpId, 1, "thread.checkout.operation-event-recorded@1", {
+        threadId: first.thread.id,
+        operationId: routineOpId,
+        cursor: 2,
+        occurredAt: "2026-07-21T08:02:05.000Z",
+        event: {
+          kind: "operation-result",
+          result: { kind: "provider-turn-state", operationId: routineOpId, state: "completed" },
+        },
+      });
+      append("code-runtime", routineOpId, 0, "thread.checkout.runtime-work-updated@1", {
+        kind: "runtime-work-updated",
+        work: {
+          id: routineOpId,
+          threadId: first.thread.id,
+          kind: "provider-turn",
+          state: "completed",
+          updatedAt: "2026-07-21T08:02:05.000Z",
+        },
+      });
+      const navAfterRoutine = await host.service.navigation(ids.window);
+      expect(navAfterRoutine.runtime.find((row) => row.threadId === first.thread.id)).toMatchObject(
+        {
+          routineBackgroundOnly: true,
+          notableLastSequence: notableSeq,
+        },
+      );
       await expect(
         host.service.execute(ids.window, {
           kind: "read-code-project-report-page",

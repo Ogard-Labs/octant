@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { UtcTimestamp } from "./events";
+import { GlobalSequence, UtcTimestamp } from "./events";
 import { NonNegativeInt } from "./schemaPrimitives";
 import { MAX_THREAD_TASKS_PER_TURN } from "./threadTasks";
 
@@ -47,6 +47,13 @@ export const CoordinatorProgressFields = {
    * create an unread dot, badge, sound or push for that exchange alone.
    */
   routineBackgroundOnly: Schema.optional(Schema.Literal(true)),
+  /**
+   * Journal position of the latest non-routine activity on a coordinator thread
+   * when `routineBackgroundOnly` is true, so a later routine worker exchange
+   * never suppresses an earlier unread reply. Absent when every turn so far was
+   * routine or when `routineBackgroundOnly` is not set.
+   */
+  notableLastSequence: Schema.optional(GlobalSequence),
 } as const;
 
 /**

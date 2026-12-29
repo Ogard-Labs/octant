@@ -57,6 +57,8 @@ interface Seed {
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
   readonly coordinator?: boolean;
+  readonly routineBackgroundOnly?: true;
+  readonly notableLastSequence?: number;
   readonly toolsOff?: true;
   readonly pinned?: boolean;
   readonly withPullRequest?: boolean;
@@ -177,6 +179,10 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
       ? { awaitingInput: true as const, awaitingKind: "approval" as const }
       : {}),
     ...(seed.failed === true ? { latestTurnFailed: true as const } : {}),
+    ...(seed.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
+    ...(seed.notableLastSequence === undefined
+      ? {}
+      : { notableLastSequence: sequence(seed.notableLastSequence) }),
   });
   const chatSeeds = ofMode("chat");
   const inSlice = chatSeeds.filter((seed) => seed.lifecycle === "active").slice(0, 1_000);
@@ -937,5 +943,43 @@ describe("thread list", () => {
     });
     expect(page.rows[1]).not.toHaveProperty("awaitingKind");
     expect(page.rows[1]).not.toHaveProperty("awaitingInput");
+  });
+
+  it("carries routineBackgroundOnly and notableLastSequence onto coordinator rows in the thread list", async () => {
+    const handler = route([
+      {
+        mode: "code",
+        id: "coord-with-notable",
+        lifecycle: "active",
+        updatedAt: iso(NOW),
+        coordinator: true,
+        routineBackgroundOnly: true,
+        notableLastSequence: 5,
+      },
+      {
+        mode: "code",
+        id: "coord-routine-only",
+        lifecycle: "active",
+        updatedAt: iso(NOW - 1_000),
+        coordinator: true,
+        routineBackgroundOnly: true,
+      },
+    ]);
+    const page = await read(
+      await handler(deviceRequest(device({ admittedBy: "host-person" }), "?modes=code")),
+    );
+    expect(page.rows.find((row) => row.threadId === "coord-with-notable")).toMatchObject({
+      coordinator: true,
+      lastSequence: 7,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
+    const routineOnly = page.rows.find((row) => row.threadId === "coord-routine-only");
+    expect(routineOnly).toMatchObject({
+      coordinator: true,
+      lastSequence: 7,
+      routineBackgroundOnly: true,
+    });
+    expect(routineOnly?.notableLastSequence).toBeUndefined();
   });
 });

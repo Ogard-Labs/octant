@@ -1,6 +1,6 @@
 import { THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { threadReadsUnread } from "@octant/domain/thread-read-policy";
+import { readableActivitySequence, threadReadsUnread } from "@octant/domain/thread-read-policy";
 
 /**
  * How far this phone has read each thread, as the journal position its computer
@@ -69,9 +69,13 @@ export function isUnread(
   const marked = mode.markedUnread?.[row.threadId];
   const markedHere = marked !== undefined && row.lastSequence >= marked;
   const hostMarked = row.hostMarkedUnread === true && !readSinceHostMark;
-  if (row.routineBackgroundOnly === true && !markedHere && !hostMarked) return false;
-  return threadReadsUnread({
+  const effectiveSequence = readableActivitySequence({
     lastSequence: row.lastSequence,
+    routineBackgroundOnly: row.routineBackgroundOnly,
+    notableLastSequence: row.notableLastSequence,
+  });
+  return threadReadsUnread({
+    lastSequence: effectiveSequence,
     local: {
       readThrough: Math.max(mode.baseline, mode.read[row.threadId] ?? 0),
       markedUnread: markedHere,

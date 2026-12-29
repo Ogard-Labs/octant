@@ -42,6 +42,7 @@ export interface CoordinatorTurnVisibilityInput {
   readonly hasCredential?: boolean | undefined;
   readonly hasPlanChange?: boolean | undefined;
   readonly hasDeliverable?: boolean | undefined;
+  readonly hasImageResult?: boolean | undefined;
 }
 
 export type CoordinatorTurnVisibility = "visible" | "routine-activity";
@@ -63,7 +64,8 @@ export function classifyCoordinatorTurnVisibility(
     input.hasSafetyDecision === true ||
     input.hasCredential === true ||
     input.hasPlanChange === true ||
-    input.hasDeliverable === true
+    input.hasDeliverable === true ||
+    input.hasImageResult === true
   ) {
     return "visible";
   }
@@ -151,6 +153,30 @@ export function groupCoordinatorTranscriptItems<T>(
   }
   flush();
   return result;
+}
+
+/**
+ * Resolves an original item key (such as a search hit or message link target)
+ * to its row key in `entries`. When the target is folded inside a
+ * `routine-group`, returns that group's `routine:<first-key>` key so virtualized
+ * scrolling and Find seeding find the containing row; otherwise returns
+ * `targetKey` unchanged.
+ */
+export function resolveCoordinatorTranscriptRevealKey<T>(
+  entries: ReadonlyArray<CoordinatorTranscriptEntry<T>>,
+  keyOf: (item: T) => string,
+  targetKey: string | undefined,
+): string | undefined {
+  if (targetKey === undefined) return undefined;
+  for (const entry of entries) {
+    if (entry.kind === "item") {
+      if (keyOf(entry.item) === targetKey) return targetKey;
+      continue;
+    }
+    if (entry.key === targetKey) return entry.key;
+    if (entry.items.some((item) => keyOf(item) === targetKey)) return entry.key;
+  }
+  return targetKey;
 }
 
 export interface CoordinatorTurnCompletionInput {

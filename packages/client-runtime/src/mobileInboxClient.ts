@@ -87,6 +87,7 @@ export interface MobileThreadRuntimeFacts {
   /** Host-derived concise coordinator progress line; absent for ordinary threads. */
   readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
   readonly routineBackgroundOnly?: true | undefined;
+  readonly notableLastSequence?: number | undefined;
 }
 
 export interface MobileThreadRuntimeReport extends MobileThreadRuntimeFacts {
@@ -217,6 +218,7 @@ export interface MobileInboxRow {
   /** Host-derived concise progress line for a coordinator row; absent for ordinary threads. */
   readonly coordinatorProgress?: CoordinatorProgressLine;
   readonly routineBackgroundOnly?: true;
+  readonly notableLastSequence?: number;
 }
 
 /** A receipt or a branch's review state alone never closes a thread. */
@@ -292,6 +294,7 @@ function runtimeFacts(
   | "waitingForCoordinator"
   | "coordinatorProgress"
   | "routineBackgroundOnly"
+  | "notableLastSequence"
   | "awaitingKind"
   | "turnStartedAt"
   | "turnProgress"
@@ -311,6 +314,9 @@ function runtimeFacts(
       ? {}
       : { coordinatorProgress: report.coordinatorProgress }),
     ...(report.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
+    ...(report.notableLastSequence === undefined
+      ? {}
+      : { notableLastSequence: report.notableLastSequence }),
     ...(report.awaitingKind === undefined ? {} : { awaitingKind: report.awaitingKind }),
     ...(report.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
     ...(report.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),

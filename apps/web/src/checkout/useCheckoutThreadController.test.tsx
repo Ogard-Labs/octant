@@ -5275,6 +5275,34 @@ describe("useCheckoutThreadController", () => {
     expect(closed.result.current.navigation[0]?.threadId).toBe(ids.thread);
   });
 
+  it("preserves an unread coordinator reply when a routine background turn completes later", async () => {
+    const readCursorStore = createCheckoutThreadReadCursorStore(memoryStorage());
+    readCursorStore.seedBaseline(4);
+    const snapshot = bootstrap(1, 6);
+    const withRoutine = {
+      ...snapshot,
+      runtime: [
+        {
+          threadId: ids.thread,
+          executing: false,
+          routineBackgroundOnly: true as const,
+          notableLastSequence: 5 as never,
+        },
+      ],
+    };
+    const client = fakeClient({ bootstrap: vi.fn(async () => withRoutine) });
+    const { result, unmount } = renderHook(() =>
+      useCheckoutThreadController({ client, readCursorStore }),
+    );
+    // Read cursor is 4, notable reply landed at 5, routine turn finished at 6 -> stays unread.
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+
+    // Read cursor at 5 -> routine turn at 6 stays read.
+    act(() => readCursorStore.mark(ids.thread, 5));
+    await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(false));
+    unmount();
+  });
+
   it("reads a host's first turn as unread when its first look listed no activity", async () => {
     const readCursorStore = createCheckoutThreadReadCursorStore(memoryStorage());
     let activitySequence = 0;

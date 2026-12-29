@@ -12,6 +12,7 @@ import type {
 } from "@octant/contracts";
 import type { FolderThreadClient } from "@octant/client-runtime/folder-thread-client";
 import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { readableActivitySequence } from "@octant/domain/thread-read-policy";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -59,6 +60,7 @@ export function buildFolderThreadNavigation(
     readonly runningTerminalCount?: number | undefined;
     readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
     readonly routineBackgroundOnly?: true | undefined;
+    readonly notableLastSequence?: number | undefined;
     readonly lastSequence?: number | undefined;
     readonly lastTurnAt?: string | undefined;
   }> = [],
@@ -98,10 +100,14 @@ export function buildFolderThreadNavigation(
         ...(unreadAt === undefined || live?.lastSequence === undefined
           ? {}
           : {
-              unread:
-                live.routineBackgroundOnly === true
-                  ? false
-                  : unreadAt(String(thread.id), live.lastSequence),
+              unread: unreadAt(
+                String(thread.id),
+                readableActivitySequence({
+                  lastSequence: live.lastSequence,
+                  routineBackgroundOnly: live.routineBackgroundOnly,
+                  notableLastSequence: live.notableLastSequence,
+                }) ?? 0,
+              ),
             }),
         ...(live?.awaitingKind === undefined ? {} : { awaitingKind: live.awaitingKind }),
         ...(live?.followUpDue === undefined ? {} : { followUpDue: live.followUpDue }),

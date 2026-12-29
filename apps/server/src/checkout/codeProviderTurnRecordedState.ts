@@ -19,6 +19,8 @@ export type CodeProviderTurnRecordedState = Pick<
 > & {
   /** Who sent the turn when it was not the person, so sending it again says the same. */
   readonly sender?: MessageSender;
+  /** Highest journal sequence observed on this operation's recorded events. */
+  readonly lastSequence?: number;
 };
 
 /**
@@ -38,6 +40,7 @@ export function readCodeProviderTurnRecordedState(
   let latest: CodeProviderTurnRecordedState | undefined;
   let prompt: CodeEvidenceReference | undefined;
   let sender: MessageSender | undefined;
+  let lastSequence: number | undefined;
   let afterVersion = 0;
   for (;;) {
     const page = journal.replayAggregate({
@@ -49,6 +52,9 @@ export function readCodeProviderTurnRecordedState(
     for (const committed of page) {
       afterVersion = committed.aggregateVersion;
       if (committed.eventName !== "thread.checkout.operation-event-recorded@1") continue;
+      if (lastSequence === undefined || committed.globalSequence > lastSequence) {
+        lastSequence = committed.globalSequence;
+      }
       const { event } = decodeCodeOperationEventFrame(committed.payload);
       if (event.kind === "conversation-turn-started") {
         prompt = event.prompt;
@@ -61,12 +67,13 @@ export function readCodeProviderTurnRecordedState(
   }
   if (latest === undefined) return undefined;
   const sent = sender === undefined ? {} : { sender };
+  const seq = lastSequence === undefined ? {} : { lastSequence };
   if (
     latest.evidence !== undefined ||
     prompt === undefined ||
     latest.state !== "waiting" ||
     latest.failure?.usageLimit === undefined
   )
-    return { ...latest, ...sent };
-  return { state: latest.state, failure: latest.failure, evidence: prompt, ...sent };
+    return { ...latest, ...sent, ...seq };
+  return { state: latest.state, failure: latest.failure, evidence: prompt, ...sent, ...seq };
 }

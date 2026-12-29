@@ -2,6 +2,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
+import { ReplyDetailContext } from "../transcript/replyDetail";
 import { writeTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { decodeThreadMessageQueueSnapshot } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
@@ -7099,5 +7100,122 @@ describe("the Agents row in a checkout thread's model picker", () => {
     expect(
       screen.getByRole("button", { name: "Agents: Use Settings (the thread's model)" }),
     ).toBeVisible();
+  });
+});
+
+describe("CheckoutWorkspace quiet coordinator reveal and image results", () => {
+  it("maps a turn reveal targeting a grouped routine exchange to its containing group and expands it", async () => {
+    const routineOp = "66666666-6666-4666-8666-666666666666";
+    const onTurnRevealed = vi.fn();
+    const base = controller();
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <CheckoutWorkspace
+          controller={controller({
+            activeView: {
+              ...base.activeView!,
+              thread: { ...base.activeView!.thread, coordinator: true },
+            },
+            conversation: [
+              {
+                id: "turn-1:user",
+                role: "user",
+                text: "Start release checks",
+                operationId: "55555555-5555-4555-8555-555555555555" as never,
+                at: "2026-07-27T08:50:00.000Z",
+              },
+              {
+                id: "turn-1:assistant",
+                role: "assistant",
+                text: "Kickoff reply",
+                status: "completed",
+                operationId: "55555555-5555-4555-8555-555555555555" as never,
+                at: "2026-07-27T08:51:00.000Z",
+              },
+              {
+                id: "turn-2:user",
+                role: "user",
+                text: "Worker finished build check",
+                operationId: routineOp as never,
+                sender: {
+                  kind: "wake",
+                  worker: { threadId: "w-1", change: "finished" },
+                },
+                at: "2026-07-27T08:55:00.000Z",
+              },
+              {
+                id: "turn-2:assistant",
+                role: "assistant",
+                text: "Routine worker acknowledgement text",
+                status: "completed",
+                operationId: routineOp as never,
+                at: "2026-07-27T08:56:00.000Z",
+              },
+            ],
+            conversationHistory: "loaded",
+          })}
+          onTurnRevealed={onTurnRevealed}
+          providerGroups={[providerGroup()]}
+          revealOperationId={routineOp as never}
+          threadId={threadId}
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    await waitFor(() => expect(onTurnRevealed).toHaveBeenCalledOnce());
+    expect(screen.getByText("Routine worker acknowledgement text")).toBeVisible();
+  });
+
+  it("keeps a routine coordinator exchange visible when an image job is placed on it", async () => {
+    const routineOp = "77777777-7777-4777-8777-777777777777";
+    const base = controller();
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <CheckoutWorkspace
+          controller={controller({
+            activeView: {
+              ...base.activeView!,
+              thread: { ...base.activeView!.thread, coordinator: true },
+            },
+            conversation: [
+              {
+                id: "turn-img:user",
+                role: "user",
+                text: "Worker finished screenshot render",
+                operationId: routineOp as never,
+                sender: {
+                  kind: "wake",
+                  worker: { threadId: "w-2", change: "finished" },
+                },
+                at: "2026-07-27T08:59:00.000Z",
+              },
+              {
+                id: "turn-img:assistant",
+                role: "assistant",
+                text: "Rendered image ready.",
+                status: "completed",
+                operationId: routineOp as never,
+                at: "2026-07-27T09:01:00.000Z",
+              },
+            ],
+            conversationHistory: "loaded",
+          })}
+          imageGenerationClient={
+            {
+              list: async () => ({ jobs: [completedGeneratedJob()] }),
+              artifact: async () => new Blob([Uint8Array.from([1])], { type: "image/png" }),
+            } as never
+          }
+          imageGenerationProfiles={[imageProfile()]}
+          providerGroups={[providerGroup()]}
+          threadId={threadId}
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    const inline = await screen.findByRole("region", { name: "Images from this turn" });
+    expect(inline.closest(".checkout-workspace__transcript")).not.toBeNull();
+    expect(screen.getByText("Rendered image ready.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Generated images" })).toBeNull();
   });
 });

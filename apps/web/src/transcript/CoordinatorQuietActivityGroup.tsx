@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import type { UnansweredUserTurnNotice as UnansweredNotice } from "@octant/domain/coordinator-quiet-policy";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -23,12 +23,17 @@ export const CoordinatorTranscriptContext = createContext<boolean>(false);
 export function CoordinatorQuietActivityGroup(props: {
   readonly label: string;
   readonly runningCount: number;
+  /** True when the transcript is revealing a search hit or link inside this group. */
+  readonly revealed?: boolean | undefined;
   readonly children: ReactNode;
 }) {
   const panelId = useId();
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(props.revealed === true);
   const findOpen = useContext(RevealHiddenStepsContext);
-  const open = findOpen || expanded;
+  useEffect(() => {
+    if (props.revealed === true) setExpanded(true);
+  }, [props.revealed]);
+  const open = findOpen || expanded || props.revealed === true;
 
   return (
     <div

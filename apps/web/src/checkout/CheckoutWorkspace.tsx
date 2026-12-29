@@ -107,6 +107,7 @@ import {
 } from "../transcript/ThreadConnectionNotice";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import {
+  Fragment,
   useCallback,
   useContext,
   useEffect,
@@ -193,6 +194,7 @@ import {
   classifyCoordinatorTurnVisibility,
   groupCoordinatorTranscriptItems,
   isQuietCoordinatorReplyDetail,
+  resolveCoordinatorTranscriptRevealKey,
   unansweredUserTurnNotice,
   type CoordinatorTranscriptEntry,
 } from "@octant/domain/coordinator-quiet-policy";
@@ -1859,6 +1861,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       else assistantByOp.set(opKey, m);
     }
   }
+  const imagePlacement = placeByTurn(
+    turnSpans,
+    threadImages.jobs,
+    (job) => String(job.createdAt),
+    (job) => String(job.id),
+  );
   const groupedMessages = groupCoordinatorTranscriptItems(messages, {
     enabled: isCoordinatorConversation && isQuietCoordinatorReplyDetail(replyDetailLevel),
     keyOf: codeMessageKey,
@@ -1886,6 +1894,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         ) ??
           false) ||
         (workerGroups?.afterRow(m.id) !== null && workerGroups?.afterRow(m.id) !== undefined);
+      const hasImageResult = (imagePlacement.byRow.get(m.id)?.length ?? 0) > 0;
       return classifyCoordinatorTurnVisibility({
         level: replyDetailLevel,
         sender: turnUser?.sender ?? m.sender,
@@ -1893,15 +1902,23 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         hasPendingRequest,
         hasSafetyDecision,
         hasDeliverable,
+        hasImageResult,
       });
     },
   });
-  const imagePlacement = placeByTurn(
-    turnSpans,
-    threadImages.jobs,
-    (job) => String(job.createdAt),
-    (job) => String(job.id),
+  const resolvedRevealKey = resolveCoordinatorTranscriptRevealKey(
+    groupedMessages,
+    codeMessageKey,
+    revealKey,
   );
+  const resolvedRestorePinKey =
+    confirmingRestore === undefined
+      ? undefined
+      : resolveCoordinatorTranscriptRevealKey(
+          groupedMessages,
+          codeMessageKey,
+          confirmingRestore.anchorId,
+        );
   const imageClient = props.imageGenerationClient ?? props.imageResults;
   const imageProfiles = props.imageGenerationProfiles;
   const saveGeneratedImage = (job: ImageJob, artifact: ImageArtifactRecord) => {
@@ -3052,7 +3069,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     return earlierConversation === "idle" || earlierConversation === "loading";
                   }}
                   key={String(props.threadId)}
-                  {...(revealKey === undefined ? {} : { revealKey })}
+                  {...(resolvedRevealKey === undefined ? {} : { revealKey: resolvedRevealKey })}
                   hostFind={{
                     mode: THREAD_ROUTE.checkout,
                     threadId: String(props.threadId),
@@ -3060,9 +3077,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   }}
                   {...(onTurnRevealed === undefined ? {} : { onRevealed: () => onTurnRevealed() })}
                   listClassName="checkout-workspace__transcript thread-column"
-                  {...(confirmingRestore === undefined
+                  {...(resolvedRestorePinKey === undefined
                     ? {}
-                    : { pinnedKeys: [confirmingRestore.anchorId] })}
+                    : { pinnedKeys: [resolvedRestorePinKey] })}
                   lead={
                     <>
                       <PersonalMoveHistory transfer={props.transfer} />
@@ -3092,17 +3109,40 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                         afterItem: (
                           entry: CoordinatorTranscriptEntry<CheckoutConversationMessage>,
                         ) => {
-                          if (entry.kind !== "item") return null;
-                          const message = entry.item;
+                          const rowMessages = entry.kind === "item" ? [entry.item] : entry.items;
+                          const workerAfter = rowMessages.flatMap((message) => {
+                            const node = workerGroups?.afterRow(message.id);
+                            return node === null || node === undefined
+                              ? []
+                              : [<Fragment key={message.id}>{node}</Fragment>];
+                          });
+                          const canvases = rowMessages.flatMap(
+                            (message) => canvasPlacement.byRow.get(message.id) ?? [],
+                          );
+                          const placedImages = rowMessages.flatMap(
+                            (message) => imagePlacement.byRow.get(message.id) ?? [],
+                          );
+                          const showArtifactsOffer = rowMessages.some(
+                            (message) => message.id === artifactsOfferRow,
+                          );
+                          if (
+                            entry.kind === "routine-group" &&
+                            workerAfter.length === 0 &&
+                            canvases.length === 0 &&
+                            placedImages.length === 0 &&
+                            !showArtifactsOffer
+                          ) {
+                            return null;
+                          }
                           return (
                             <>
-                              {workerGroups?.afterRow(message.id)}
-                              {turnCanvases(canvasPlacement.byRow.get(message.id))}
+                              {workerAfter}
+                              {turnCanvases(canvases.length > 0 ? canvases : undefined)}
                               {imageClient === undefined || imageProfiles === undefined ? null : (
                                 <GeneratedImageJobs
                                   canSaveToProject
                                   client={imageClient}
-                                  jobs={imagePlacement.byRow.get(message.id) ?? []}
+                                  jobs={placedImages}
                                   label="Images from this turn"
                                   onAttach={(file) => attachments.attach([file])}
                                   onEnqueued={threadImages.refresh}
@@ -3112,7 +3152,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   threadKind="thread.checkout"
                                 />
                               )}
-                              {message.id === artifactsOfferRow ? (
+                              {showArtifactsOffer ? (
                                 <ThreadArtifactsOffer
                                   onChoose={(choice) => void changeDocumentDelivery(choice)}
                                   pending={deliveryChanging}
@@ -3936,6 +3976,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                     return (
                       <CoordinatorQuietActivityGroup
                         label={entry.label}
+                        revealed={resolvedRevealKey === entry.key}
                         runningCount={entry.runningCount}
                       >
                         {entry.items.map((groupedItem) => (

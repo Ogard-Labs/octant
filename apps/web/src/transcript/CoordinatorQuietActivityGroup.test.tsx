@@ -72,6 +72,34 @@ describe("CoordinatorQuietActivityGroup", () => {
     expect(screen.getByText("Retained journaled entry")).toBeVisible();
   });
 
+  it("expands automatically when a turn reveal targets an item inside the group and stays open after reveal completes", () => {
+    const { rerender } = render(
+      <CoordinatorQuietActivityGroup label="1 routine worker update" runningCount={0}>
+        <p>Targeted routine reply</p>
+      </CoordinatorQuietActivityGroup>,
+    );
+    expect(screen.queryByText("Targeted routine reply")).toBeNull();
+
+    rerender(
+      <CoordinatorQuietActivityGroup label="1 routine worker update" revealed runningCount={0}>
+        <p>Targeted routine reply</p>
+      </CoordinatorQuietActivityGroup>,
+    );
+    expect(screen.getByText("Targeted routine reply")).toBeVisible();
+
+    // Once TranscriptWindow clears revealKey after scrolling, the group stays expanded.
+    rerender(
+      <CoordinatorQuietActivityGroup
+        label="1 routine worker update"
+        revealed={false}
+        runningCount={0}
+      >
+        <p>Targeted routine reply</p>
+      </CoordinatorQuietActivityGroup>,
+    );
+    expect(screen.getByText("Targeted routine reply")).toBeVisible();
+  });
+
   it("folds successful routine sent-message receipts in quiet coordinator turns while keeping refused receipts visible", async () => {
     const user = userEvent.setup();
     render(

@@ -1,4 +1,5 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { readableActivitySequence } from "@octant/domain/thread-read-policy";
 import {
   followUpAwaitsPerson,
   withoutPullRequestHandoffLine,
@@ -3062,6 +3063,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly runningSubagentCount?: number;
         readonly coordinatorProgress?: CoordinatorProgressLine;
         readonly routineBackgroundOnly?: true;
+        readonly notableLastSequence?: number;
       }
     >();
     for (const entry of bootstrap?.runtime ?? []) {
@@ -3094,6 +3096,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           ? {}
           : { coordinatorProgress: entry.coordinatorProgress }),
         ...(entry.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
+        ...(entry.notableLastSequence === undefined
+          ? {}
+          : { notableLastSequence: entry.notableLastSequence }),
       });
     }
     return byThread;
@@ -3161,10 +3166,14 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
                 readSinceHostMark:
                   readSync?.readSinceHostMark(THREAD_ROUTE.checkout, String(thread.id)) === true,
               });
+              const effectiveSequence = readableActivitySequence({
+                lastSequence: activityByThread.get(String(thread.id)),
+                routineBackgroundOnly: runtime?.routineBackgroundOnly,
+                notableLastSequence: runtime?.notableLastSequence,
+              });
               return (
                 state.markedUnread ||
-                (runtime?.routineBackgroundOnly !== true &&
-                  (activityByThread.get(String(thread.id)) ?? 0) > state.readSequence)
+                (effectiveSequence !== undefined && effectiveSequence > state.readSequence)
               );
             })(),
             ...((reportSequences.get(thread.id) ?? 0) >

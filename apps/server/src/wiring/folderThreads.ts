@@ -741,9 +741,16 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     const unsubscribeFolderThreadActivity = persistence.journal.subscribeCommitted((append) => {
       for (const event of append.events) {
         if (event.aggregateType !== THREAD_PROTOCOL.folderTurn) continue;
-        const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
-        if (typeof threadId === "string") {
-          folderTurnProjection.noteActivity(threadId, event.globalSequence);
+        const payload = event.payload as {
+          readonly threadId?: unknown;
+          readonly requestId?: unknown;
+        };
+        if (typeof payload.threadId === "string") {
+          folderTurnProjection.noteActivity(
+            payload.threadId,
+            event.globalSequence,
+            typeof payload.requestId === "string" ? payload.requestId : undefined,
+          );
         }
       }
     });

@@ -28,6 +28,7 @@ import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
   decodeThreadWorkingDirectory,
+  GlobalSequence,
   MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   type CheckoutTranscriptSearch,
   type ThreadFinishedReceipt,
@@ -387,6 +388,7 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
+const decodeGlobalSequence = Schema.decodeUnknownSync(GlobalSequence);
 const CHECKOUT_SETTINGS_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-000000000020");
 const CODE_CHECKOUT_RECOVERY_PROBE_PATH = decodeCodeRelativePath("package.json");
 
@@ -1786,6 +1788,15 @@ export class CheckoutThreadService {
       readonly limit: ProviderUsageLimit | undefined;
     }
   >();
+  /** Each coordinator's routine-only / notable sequence fact, cached by its latest work record. */
+  readonly #coordinatorQuietActivity = new Map<
+    string,
+    {
+      readonly key: string;
+      readonly routineBackgroundOnly: boolean;
+      readonly notableLastSequence: number | undefined;
+    }
+  >();
   readonly #moveHeld: ((id: string) => boolean) | undefined;
   readonly #persistence: CheckoutThreadPersistencePort;
   readonly #coordinatorsPerProject: (() => number) | undefined;
@@ -2977,30 +2988,87 @@ export class CheckoutThreadService {
         mutableRuntime.coordinatorProgress = progress;
       }
       const works = worksByThread.get(id) ?? [];
-      const latestTurn = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
-      if (
-        latestTurn !== undefined &&
-        latestTurn.state === "completed" &&
-        !runtimeRow.executing &&
-        runtimeRow.awaitingInput !== true
-      ) {
-        const recorded = readCodeProviderTurnRecordedState(
-          this.#persistence.journal,
-          latestTurn.id,
-        );
-        if (
-          isSilentCoordinatorTurnCompletion({
-            isCoordinator: true,
-            sender: recorded?.sender,
-            failed: runtimeRow.latestTurnFailed === true,
-            hasPendingRequest: runtimeRow.awaitingInput === true,
-          })
-        ) {
-          mutableRuntime.routineBackgroundOnly = true;
+      const quiet = this.#coordinatorQuietFact(id, works, runtimeRow);
+      if (quiet.routineBackgroundOnly) {
+        mutableRuntime.routineBackgroundOnly = true;
+        if (quiet.notableLastSequence !== undefined) {
+          mutableRuntime.notableLastSequence = decodeGlobalSequence(quiet.notableLastSequence);
         }
       }
     }
     return rows;
+  }
+
+  /**
+   * Whether a coordinator thread's latest completed provider turn was a routine
+   * background exchange, and — if so — the journal sequence of the latest
+   * non-routine turn before it so an earlier unread reply is never suppressed.
+   */
+  #coordinatorQuietFact(
+    threadId: string,
+    works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
+    runtimeRow: CheckoutThreadNavigationRuntime,
+  ): {
+    readonly routineBackgroundOnly: boolean;
+    readonly notableLastSequence: number | undefined;
+  } {
+    const providerTurns = works.filter(({ work }) => work.kind === "provider-turn");
+    const latestTurn = providerTurns.at(-1)?.work;
+    if (
+      latestTurn === undefined ||
+      latestTurn.state !== "completed" ||
+      runtimeRow.executing ||
+      runtimeRow.awaitingInput === true ||
+      runtimeRow.latestTurnFailed === true
+    ) {
+      this.#coordinatorQuietActivity.delete(threadId);
+      return { routineBackgroundOnly: false, notableLastSequence: undefined };
+    }
+    const key = `${String(latestTurn.id)} ${String(latestTurn.updatedAt)} ${String(providerTurns.length)}`;
+    const cached = this.#coordinatorQuietActivity.get(threadId);
+    if (cached !== undefined && cached.key === key) {
+      return {
+        routineBackgroundOnly: cached.routineBackgroundOnly,
+        notableLastSequence: cached.notableLastSequence,
+      };
+    }
+    const recorded = readCodeProviderTurnRecordedState(this.#persistence.journal, latestTurn.id);
+    const routineBackgroundOnly = isSilentCoordinatorTurnCompletion({
+      isCoordinator: true,
+      sender: recorded?.sender,
+      failed: false,
+      hasPendingRequest: false,
+    });
+    let notableLastSequence: number | undefined;
+    if (routineBackgroundOnly) {
+      for (let index = providerTurns.length - 2; index >= 0; index -= 1) {
+        const priorWork = providerTurns[index]?.work;
+        if (priorWork === undefined) continue;
+        const priorRecorded = readCodeProviderTurnRecordedState(
+          this.#persistence.journal,
+          priorWork.id,
+        );
+        const priorSilent =
+          priorWork.state === "completed" &&
+          priorRecorded?.state !== "failed" &&
+          isSilentCoordinatorTurnCompletion({
+            isCoordinator: true,
+            sender: priorRecorded?.sender,
+            failed: false,
+            hasPendingRequest: false,
+          });
+        if (!priorSilent && priorRecorded?.lastSequence !== undefined) {
+          notableLastSequence = priorRecorded.lastSequence;
+          break;
+        }
+      }
+    }
+    this.#coordinatorQuietActivity.set(threadId, {
+      key,
+      routineBackgroundOnly,
+      notableLastSequence,
+    });
+    return { routineBackgroundOnly, notableLastSequence };
   }
 
   /**

@@ -1427,10 +1427,24 @@ describe("mobileInboxClient", () => {
       byRoute: {
         [THREAD_ROUTE.folder]: {
           coordinatorThreadIds: new Set(["00000000-0000-4000-8000-000000000050"]),
+          runtime: [
+            {
+              threadId: String(workCoord.id),
+              executing: false,
+              routineBackgroundOnly: true,
+              notableLastSequence: 5,
+            },
+          ],
+          activity: new Map([[String(workCoord.id), 6]]),
         },
       },
     });
-    expect(rows.find((row) => row.threadId === String(workCoord.id))?.coordinator).toBe(true);
+    expect(rows.find((row) => row.threadId === String(workCoord.id))).toMatchObject({
+      coordinator: true,
+      lastSequence: 6,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
     expect(rows.find((row) => row.threadId === String(workWorker.id))?.coordinatorThreadId).toBe(
       String(workCoord.id),
     );

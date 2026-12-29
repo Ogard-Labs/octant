@@ -39,6 +39,7 @@ import {
   type FolderThreadCommand,
   type FolderThreadCommandResult,
   type FolderThreadFailure,
+  type FolderTurnRequestId,
   type Project,
   type BindingRevisionId,
   type ProjectAccessLimit,
@@ -285,6 +286,8 @@ export interface FolderThreadServiceDependencies {
      * compares with how far it has read; absent when the thread has none.
      */
     readonly lastSequenceOf?: (threadId: ThreadId) => number | undefined;
+    /** Latest journal position observed for one turn request; used for coordinator unread rules. */
+    readonly turnLastSequenceOf?: (requestId: FolderTurnRequestId) => number | undefined;
     /** Takes a fork's carried turns once they are journaled; absent, a fork is refused. */
     readonly apply?: (event: FolderTurnAccepted | FolderTurnUpdated) => void;
     /** Takes what the person sent into a carried turn while it ran. */
@@ -991,7 +994,8 @@ export class FolderThreadService {
         if (progress !== undefined) {
           mutableRuntime.coordinatorProgress = progress;
         }
-        const latestTurn = this.#latestTurn(thread.id);
+        const turns = this.#turnProjection.listForThread(thread.id);
+        const latestTurn = turns.at(-1);
         if (
           latestTurn !== undefined &&
           latestTurn.status === "completed" &&
@@ -1005,6 +1009,26 @@ export class FolderThreadService {
           })
         ) {
           mutableRuntime.routineBackgroundOnly = true;
+          for (let priorIndex = turns.length - 2; priorIndex >= 0; priorIndex -= 1) {
+            const prior = turns[priorIndex];
+            if (prior === undefined) continue;
+            const priorSilent =
+              prior.status === "completed" &&
+              prior.failure === undefined &&
+              isSilentCoordinatorTurnCompletion({
+                isCoordinator: true,
+                sender: prior.sender,
+                failed: false,
+                hasPendingRequest: false,
+              });
+            if (!priorSilent) {
+              const priorSequence = this.#turnProjection.turnLastSequenceOf?.(prior.requestId);
+              if (priorSequence !== undefined) {
+                mutableRuntime.notableLastSequence = decodeTurnSequence(priorSequence);
+              }
+              break;
+            }
+          }
         }
       }
     }

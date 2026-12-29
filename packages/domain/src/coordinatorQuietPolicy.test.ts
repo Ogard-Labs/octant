@@ -5,6 +5,7 @@ import {
   isQuietCoordinatorReplyDetail,
   isRoutineCoordinatorSender,
   isSilentCoordinatorTurnCompletion,
+  resolveCoordinatorTranscriptRevealKey,
   unansweredUserTurnNotice,
 } from "./coordinatorQuietPolicy";
 
@@ -135,6 +136,42 @@ describe("coordinator quiet policy", () => {
         hasPlanChange: true,
       }),
     ).toBe("visible");
+    expect(
+      classifyCoordinatorTurnVisibility({
+        level: "answers",
+        sender: routineWake,
+        hasImageResult: true,
+      }),
+    ).toBe("visible");
+  });
+
+  it("maps turn reveal targets inside a folded activity group to that group's key", () => {
+    const items = [
+      { id: "m1", op: "op1", routine: false },
+      { id: "m2", op: "op2", routine: true },
+      { id: "m3", op: "op2", routine: true },
+      { id: "m4", op: "op3", routine: false },
+    ];
+    const grouped = groupCoordinatorTranscriptItems(items, {
+      enabled: true,
+      keyOf: (item) => item.id,
+      exchangeIdOf: (item) => item.op,
+      classify: (item) => (item.routine ? "routine-activity" : "visible"),
+    });
+    expect(resolveCoordinatorTranscriptRevealKey(grouped, (item) => item.id, undefined)).toBe(
+      undefined,
+    );
+    expect(resolveCoordinatorTranscriptRevealKey(grouped, (item) => item.id, "m1")).toBe("m1");
+    expect(resolveCoordinatorTranscriptRevealKey(grouped, (item) => item.id, "m2")).toBe(
+      "routine:m2",
+    );
+    expect(resolveCoordinatorTranscriptRevealKey(grouped, (item) => item.id, "m3")).toBe(
+      "routine:m2",
+    );
+    expect(resolveCoordinatorTranscriptRevealKey(grouped, (item) => item.id, "m4")).toBe("m4");
+    expect(resolveCoordinatorTranscriptRevealKey(grouped, (item) => item.id, "routine:m2")).toBe(
+      "routine:m2",
+    );
   });
 
   it("suppresses unread/push only for routine background coordinator completions", () => {
