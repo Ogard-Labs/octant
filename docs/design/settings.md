@@ -1236,8 +1236,8 @@ device added at its level, changed from one level to another, or removed
 (removed, signed out with every other device, removed itself, pairing
 expired), with a meta line naming who did it (you on this computer, a device
 by its label, an agent by its name, or this computer) and how long ago. With
-nothing recorded the section is the one line "No devices added, removed or
-re-leveled yet.". It refreshes as each change is journaled. Above the list,
+nothing recorded the section is the one line "No device has been added, removed
+or given another access level yet.". It refreshes as each change is journaled. Above the list,
 each change notice, a paired device or an agent raising a thread's level or
 adding or replacing a provider key, is a row naming who changed what, with
 **Undo**, **Revoke…** with the device's name (or **End…** the agent's access,
