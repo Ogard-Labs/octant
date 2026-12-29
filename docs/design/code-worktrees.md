@@ -944,7 +944,9 @@ and the thread takes no turn rather than running in a folder that is gone.
 _Branch naming (maintainer decision, 2026-11-25)._ A new managed worktree's
 delivery branch is a configurable prefix (`octant/` unless changed in Settings ›
 Worktrees) and either a short id, the default, or words from the person's
-own prompt (`deriveDeliveryBranch` in the domain, derived on this computer). The
+own prompt (`deriveDeliveryBranch` in the domain, derived on this computer).
+**Semantic prefix (model)** has a model choose the words, and a prefix such as
+`feat/` in place of that one. The
 words are conservative, because a branch name is pushed: after a word that says
 a secret follows (password, passwd, pass, secret, token, key, credential,
 bearer, auth, pin, login code, compounds such as `DB_PASS` and `API_KEY`, and the
@@ -966,7 +968,8 @@ prefix's slashes then become dashes (`feature/` with a `feature` branch gives
 `feature-abc123`). The phone's start, which shows the
 name in its branch picker when the person asks to check the branch
 first, and the starts that show none (a paired browser, a worker) read the
-taken names too when the person chose a prefix; a
+taken names too when the person chose a prefix, as a paired browser does for a
+name with words from the prompt; a
 host that cannot say leaves the name to its own check.
 
 A name is numbered (`-2`, `-3`) when a branch of that name, or one above or below
@@ -1014,9 +1017,9 @@ the host's start screen, a paired browser's thread start, the phone's thread
 start, and a worker approved from a paired browser or the phone or started by a
 coordinator on the host. Follow-up suggestion, checkpoint, automation,
 delegation and other host-made threads keep their own names
-(`octant/<short id>` and the like). The words of a prompt are used only on the
-host's start screen, where the taken names are known; the other starts use the
-prefix and an id. The `settings.worktrees` field is read by older clients as a
+(`octant/<short id>` and the like). The words of a prompt are used on the host's
+start screen and in a paired browser's thread start, where the taken names are
+known; the other starts use the prefix and an id. The `settings.worktrees` field is read by older clients as a
 host answer, which ignores a field it does not know, so they keep working
 without showing the choices.
 
