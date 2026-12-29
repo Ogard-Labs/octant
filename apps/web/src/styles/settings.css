@@ -281,9 +281,11 @@
   justify-self: start;
 }
 
-/* The page's own tabs stand where the shell's parts stand on every other page. */
-.settings-view__page-head:has(+ * .settings-section-stack > .settings-view__parts) {
-  margin-bottom: 0;
+/* The page's own tabs stand where the shell's parts stand on every other page:
+   12px under the description. The tabs' own wrapper stands between the stack
+   and the row of tabs. */
+.settings-view__page-head:has(+ * .settings-section-stack > * > .settings-view__parts) {
+  margin-bottom: var(--oct-space-3);
 }
 
 .settings-section-stack[hidden] {
