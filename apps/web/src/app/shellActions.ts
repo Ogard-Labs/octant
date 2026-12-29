@@ -277,6 +277,7 @@ export type ShellActions = {
   ) => Promise<void>;
   readonly openCodeWorkerBeside: ShellController["openCodeWorkerBeside"];
   /** A Draft row's kept draft, opened in New thread in the Project it was kept from. */
+  readonly moveDraftToProject: (mode: ThreadRoute, projectId: ProjectId) => Promise<void>;
   readonly openSavedNewThreadDraft: (entry: SavedComposerDraft) => void;
   readonly startBlankDraft: (mode: ThreadRoute) => void;
   readonly openSelectedProject: (

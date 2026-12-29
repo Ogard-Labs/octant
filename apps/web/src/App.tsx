@@ -8604,6 +8604,7 @@ function LaunchedShell(
     openReviewForThread,
     openCitedFileForThread,
     openRunningService,
+    moveDraftToProject,
     openSavedNewThreadDraft,
     startBlankDraft,
     openSelectedProject,
@@ -13549,7 +13550,7 @@ function LaunchedShell(
                           bindDraftProject={bindDraftProject}
                           {...(enabledProjectTypes.has(THREAD_ROUTE.checkout) &&
                           enabledProjectTypes.has(THREAD_ROUTE.folder)
-                            ? { moveDraftToProject }
+                            ? { moveDraftToProject: actions.moveDraftToProject }
                             : {})}
                           draftProjectSelection={draftProjectSelection}
                           draftProviderGroups={draftProviderGroups}
