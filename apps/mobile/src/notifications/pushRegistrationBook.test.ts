@@ -223,7 +223,14 @@ describe("the record of computers this phone registered notifications with", () 
     await expect(restarted.listPendingNativeForgets?.()).rejects.toThrow("storage locked");
 
     failRead = false;
-    for (const corrupted of ["not json", "{}", JSON.stringify([""]), JSON.stringify([123])]) {
+    for (const corrupted of [
+      "",
+      "   ",
+      "not json",
+      "{}",
+      JSON.stringify([""]),
+      JSON.stringify([123]),
+    ]) {
       values.set("octant.mobile.pending-native-forgets.v1", corrupted);
       await expect(restarted.listPendingNativeForgets?.()).rejects.toThrow();
     }
@@ -242,5 +249,43 @@ describe("the record of computers this phone registered notifications with", () 
     expect(await restarted.listPendingNativeForgets?.()).toEqual([
       { hostId: "one", generation: 0 },
     ]);
+  });
+
+  it("rejects zero-length persisted pending native-forget storage after restart while treating null as absent", async () => {
+    const values = new Map<string, string>();
+    const book = createPushRegistrationBook({
+      getItem: async (key) => values.get(key) ?? null,
+      setItem: async (key, value) => void values.set(key, value),
+      deleteItem: async (key) => void values.delete(key),
+    });
+
+    // Absent key (null) means no pending native forgets.
+    expect(await book.listPendingNativeForgets?.()).toEqual([]);
+
+    // Zero-length or whitespace-only persisted value after restart must fail closed.
+    values.set("octant.mobile.pending-native-forgets.v1", "");
+    const restartedEmpty = createPushRegistrationBook({
+      getItem: async (key) => values.get(key) ?? null,
+      setItem: async (key, value) => void values.set(key, value),
+      deleteItem: async (key) => void values.delete(key),
+    });
+    await expect(restartedEmpty.listPendingNativeForgets?.()).rejects.toThrow();
+
+    values.set("octant.mobile.pending-native-forgets.v1", "   ");
+    await expect(restartedEmpty.listPendingNativeForgets?.()).rejects.toThrow();
+  });
+
+  it("advances host generation on markHostOptedIn without clearing removal guards or epochs", async () => {
+    const book = createPushRegistrationBook(storage());
+    expect(book.getHostGeneration?.("one")).toBe(0);
+    expect(book.markHostOptedIn?.("one")).toBe(1);
+    expect(book.getHostGeneration?.("one")).toBe(1);
+
+    // While a host is being removed, markHostOptedIn refuses and leaves removal state untouched.
+    book.markHostRemoving?.("one");
+    expect(book.isHostRemoving?.("one")).toBe(true);
+    expect(book.markHostOptedIn?.("one")).toBeUndefined();
+    expect(book.isHostRemoving?.("one")).toBe(true);
+    expect(book.getHostGeneration?.("one")).toBe(1);
   });
 });

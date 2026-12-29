@@ -1522,4 +1522,130 @@ describe("toggling thread titles and new devices, and token rotation", () => {
     expect(forgottenHosts.has(hostId)).toBe(false);
     expect(await book.list()).toHaveLength(1);
   });
+
+  it("invalidates a suspended same-pairing rollback when enablePhoneNotifications acquires ordinary ownership and serializes rollback against active ordinary registrations", async () => {
+    const book = memoryBook();
+    const host = recordingHost();
+    const forgottenHosts = new Set<string>();
+    const forgetCalls: string[] = [];
+    let status: "granted" | "denied" = "denied";
+    const port = permission({
+      platform: "android",
+      getStatus: async () => status,
+      request: async () => status,
+      allowHost: async (id) => {
+        forgottenHosts.delete(id);
+      },
+      forgetHost: async (id) => {
+        forgetCalls.push(id);
+        forgottenHosts.add(id);
+      },
+    });
+    const pairedRecord: MobileHostRegistration = {
+      hostId,
+      origin: "https://host.example",
+      label: "Studio Mac",
+      keyId: "key-1",
+      credentialGeneration: 1,
+      hostKeyFingerprint: "fp-1",
+    };
+
+    const pendingRollbackLookup = Promise.withResolvers<MobileHostRegistration | undefined>();
+    let lookupEntered!: () => void;
+    const lookupStarted = new Promise<void>((resolve) => {
+      lookupEntered = resolve;
+    });
+    const initialGeneration = book.getHostGeneration?.(hostId);
+    const staleRollback = rollbackAndroidLiveStatusHost({
+      hostId,
+      permission: port,
+      book,
+      generation: initialGeneration,
+      registry: {
+        get: async () => {
+          lookupEntered();
+          return pendingRollbackLookup.promise;
+        },
+      },
+      expectedKeyId: "key-1",
+    });
+    await lookupStarted;
+
+    // Permission returns and the user opts into ordinary alerts on the SAME pairing.
+    status = "granted";
+    const enabled = await enablePhoneNotifications({
+      transport: host.transport,
+      deviceId,
+      permission: port,
+      book,
+    });
+    expect(enabled).toEqual({ status: "registered" });
+    expect(book.getHostGeneration?.(hostId)).toBe((initialGeneration ?? 0) + 1);
+
+    // Releasing the suspended rollback with the same keyId MUST skip forgetHost.
+    pendingRollbackLookup.resolve(pairedRecord);
+    expect(await staleRollback).toBe("superseded");
+    expect(forgetCalls).toEqual([]);
+    expect(forgottenHosts.has(hostId)).toBe(false);
+    expect(await book.listPendingNativeForgets?.()).toEqual([]);
+
+    // Even if a caller omits markHostOptedIn/generation bump, serialized rollback
+    // still sees the active ordinary registration while permission is granted.
+    const bookWithoutBump = {
+      lifecycle: book.lifecycle,
+      list: book.list,
+      ...(book.isHostRemoving === undefined ? {} : { isHostRemoving: book.isHostRemoving }),
+      getHostGeneration: () => 0,
+      ...(book.markPendingNativeForget === undefined
+        ? {}
+        : { markPendingNativeForget: book.markPendingNativeForget }),
+    };
+    expect(
+      await rollbackAndroidLiveStatusHost({
+        hostId,
+        permission: port,
+        book: bookWithoutBump,
+        generation: 0,
+        registry: { get: async () => pairedRecord },
+        expectedKeyId: "key-1",
+      }),
+    ).toBe("superseded");
+    expect(forgetCalls).toEqual([]);
+    expect(forgottenHosts.has(hostId)).toBe(false);
+  });
+
+  it("fails closed when persisted pending native-forget storage is zero-length after restart", async () => {
+    const values = new Map<string, string>([["octant.mobile.pending-native-forgets.v1", ""]]);
+    const restarted = createPushRegistrationBook({
+      getItem: async (key) => values.get(key) ?? null,
+      setItem: async (key, value) => void values.set(key, value),
+      deleteItem: async (key) => void values.delete(key),
+    });
+    const host = recordingHost();
+    const allowHost = vi.fn(async () => undefined);
+    const port = permission({
+      platform: "android",
+      getStatus: async () => "granted",
+      allowHost,
+    });
+
+    await expect(restarted.listPendingNativeForgets?.()).rejects.toThrow();
+    expect(
+      await allowAndroidLiveStatusHost({
+        hostId,
+        book: restarted,
+        permission: port,
+      }),
+    ).toBe("failed");
+    await expect(
+      enablePhoneNotifications({
+        transport: host.transport,
+        deviceId,
+        permission: port,
+        book: restarted,
+      }),
+    ).rejects.toThrow();
+    expect(allowHost).not.toHaveBeenCalled();
+    expect(host.requests).toEqual([]);
+  });
 });

@@ -1013,6 +1013,13 @@ export function useLiveStatusSync(input: {
           nativeAllowedHostsRef.current.has(hostId) &&
           transportForHostRef.current(hostId) === transport;
         const rollbackDenied = async (expectedKeyId?: string) => {
+          if (
+            hostGeneration !== undefined &&
+            registrations?.getHostGeneration !== undefined &&
+            registrations.getHostGeneration(hostId) !== hostGeneration
+          ) {
+            return;
+          }
           nativeAllowedHostsRef.current.delete(hostId);
           liveTokensByHostRef.current.delete(hostId);
           if (mountedRef.current) {

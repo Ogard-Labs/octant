@@ -2367,4 +2367,164 @@ describe("Android native eligibility with notification rotation", () => {
     expect(android.forgottenHosts.has(hostId)).toBe(false);
     expect(android.acceptsIncomingLiveStatus(hostId)).toBe(true);
   });
+
+  it("does not let a delayed live-status rollback forget a newer ordinary opt-in on the same pairing across foreground rotations", async () => {
+    let allowResolved = false;
+    let tokenResolved = false;
+    let permissionRevoked = false;
+    const pendingRollbackLookup =
+      Promise.withResolvers<Awaited<ReturnType<MobileHostRegistry["get"]>>>();
+    let rollbackLookupEntered!: () => void;
+    const rollbackLookupStarted = new Promise<void>((resolve) => {
+      rollbackLookupEntered = resolve;
+    });
+    let suspendedRollbackLookup = false;
+    const pairedRecord = {
+      hostId,
+      origin: "https://host.example",
+      label: "Studio Mac",
+      keyId: "key-1",
+      credentialGeneration: 1,
+      hostKeyFingerprint: "fp-1",
+    };
+
+    const android = nativeAndroidMock({
+      allowHost: async () => {
+        allowResolved = true;
+        return true;
+      },
+      devicePushToken: async () => {
+        tokenResolved = true;
+        return "fcm-device-token-1";
+      },
+    });
+    android.forgottenHosts.add(hostId);
+
+    const registry: Pick<MobileHostRegistry, "get"> = {
+      get: async (id) => {
+        if (id !== hostId) return undefined;
+        if (permissionRevoked && !suspendedRollbackLookup) {
+          suspendedRollbackLookup = true;
+          rollbackLookupEntered();
+          return pendingRollbackLookup.promise;
+        }
+        if (allowResolved && tokenResolved && !permissionRevoked) {
+          permissionRevoked = true;
+          // Revoke Android notification permission right before the post-lookup check
+          // in useLiveStatusSync so rollbackDenied -> rollbackAndroidLiveStatusHost runs.
+          android.setStatus("denied");
+        }
+        return pairedRecord;
+      },
+    };
+
+    const computer = fullConnection();
+    const book = createPushRegistrationBook(memoryStorage());
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(hostId, { liveStatus: true });
+
+    const mountPromise = mountBoth({
+      permission: android.permission,
+      book,
+      preferences,
+      registry,
+      transport: computer.transport,
+    });
+    await rollbackLookupStarted;
+    const { reopen } = await mountPromise;
+
+    // Rollback is now suspended on its registry.get lookup; no Live status PUT went out.
+    expect(computer.liveRegistrations).toEqual([]);
+    expect(android.forgetCalls).toEqual([]);
+
+    // Disable Live status, restore permission, and enable ordinary alerts on the SAME pairing.
+    await act(async () => {
+      await preferences.set(hostId, { liveStatus: false });
+    });
+    await settle();
+    android.setStatus("granted");
+
+    let enabled!: Awaited<ReturnType<typeof enablePhoneNotifications>>;
+    await act(async () => {
+      enabled = await enablePhoneNotifications({
+        transport: computer.transport,
+        deviceId,
+        permission: android.permission,
+        book,
+      });
+    });
+    await settle();
+    expect(enabled).toEqual({ status: "registered" });
+    expect(await book.list()).toHaveLength(1);
+    expect(android.forgottenHosts.has(hostId)).toBe(false);
+
+    // Release the stale suspended rollback lookup returning the same pairing record.
+    pendingRollbackLookup.resolve(pairedRecord);
+    await settle();
+
+    // Trigger 2 foreground rotations across both hooks.
+    await reopen();
+    await reopen();
+
+    expect(android.forgetCalls).toEqual([]);
+    expect(android.forgottenHosts.has(hostId)).toBe(false);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(true);
+    expect(await book.list()).toHaveLength(1);
+    expect((await book.list())[0]?.forgetPending).toBeUndefined();
+    expect(await book.listPendingNativeForgets?.()).toEqual([]);
+    expect(computer.liveRegistrations).toEqual([]);
+    expect(computer.pushRegistrations).toHaveLength(1);
+  });
+
+  it("fails closed with zero allowHost and zero Live status PUTs across both hooks when persisted rollback storage is empty string after restart", async () => {
+    const rawValues = new Map<string, string>([["octant.mobile.pending-native-forgets.v1", ""]]);
+    const restartedBook = createPushRegistrationBook({
+      getItem: async (key) => rawValues.get(key) ?? null,
+      setItem: async (key, value) => void rawValues.set(key, value),
+      deleteItem: async (key) => void rawValues.delete(key),
+    });
+
+    await expect(restartedBook.listPendingNativeForgets?.()).rejects.toThrow();
+
+    const android = nativeAndroidMock();
+    android.forgottenHosts.add(hostId);
+    const computer = fullConnection();
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(hostId, { liveStatus: true });
+
+    const { reopen } = await mountBoth({
+      permission: android.permission,
+      book: restartedBook,
+      preferences,
+      transport: computer.transport,
+    });
+
+    expect(android.allowCalls).toEqual([]);
+    expect(computer.liveRegistrations).toEqual([]);
+    expect(android.forgottenHosts.has(hostId)).toBe(true);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(false);
+
+    expect(
+      await allowAndroidLiveStatusHost({
+        hostId,
+        book: restartedBook,
+        permission: android.permission,
+      }),
+    ).toBe("failed");
+    await expect(
+      enablePhoneNotifications({
+        transport: computer.transport,
+        deviceId,
+        permission: android.permission,
+        book: restartedBook,
+      }),
+    ).rejects.toThrow();
+
+    await reopen();
+    expect(android.allowCalls).toEqual([]);
+    expect(computer.pushRegistrations).toEqual([]);
+    expect(computer.liveRegistrations).toEqual([]);
+    expect(android.forgottenHosts.has(hostId)).toBe(true);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(false);
+  });
 });

@@ -145,8 +145,18 @@ export interface PushRegistrationBook {
   readonly isHostRemoving?: (hostId: string) => boolean;
   /** Snapshot of computers currently marked as being removed. */
   readonly removingHosts?: () => ReadonlySet<string>;
-  /** Monotonic per-host ownership generation incremented when a host is freshly paired. */
+  /**
+   * Monotonic per-host ownership generation incremented when a host is freshly
+   * paired or acquires an explicit ordinary push opt-in.
+   */
   readonly getHostGeneration?: (hostId: string) => number;
+  /**
+   * Advances a computer's ownership generation when an explicit ordinary push
+   * opt-in acquires native notification eligibility, invalidating any earlier
+   * in-flight live-status rollback on the same pairing. Never clears removal
+   * guards or removal epochs, and returns undefined while the host is removing.
+   */
+  readonly markHostOptedIn?: (hostId: string) => number | undefined;
   /**
    * Marks a computer as freshly paired: clears any removal guard, advances its
    * pairing generation, and discards stale pending native forgets from older
@@ -213,7 +223,7 @@ export function createPushRegistrationBook(
   // registers again from the screen rather than rotate on a guess.
   const readAll = async (): Promise<ReadonlyArray<PushRegistrationRecord>> => {
     const raw = await storage.getItem(BOOK_KEY);
-    if (raw === null || raw.length === 0) return [];
+    if (raw === null || raw === undefined) return [];
     try {
       const parsed: unknown = JSON.parse(raw);
       return Array.isArray(parsed) && parsed.every(isRecord) ? parsed : [];
@@ -230,7 +240,7 @@ export function createPushRegistrationBook(
   };
   const readPendingNativeForgets = async (): Promise<ReadonlyArray<string>> => {
     const raw = await storage.getItem(PENDING_NATIVE_FORGET_KEY);
-    if (raw === null || raw.length === 0) return [];
+    if (raw === null || raw === undefined) return [];
     const parsed: unknown = JSON.parse(raw);
     if (
       !Array.isArray(parsed) ||
@@ -309,7 +319,11 @@ export function createPushRegistrationBook(
         notifySubscribers({ kind: "book", hostId: entry.hostId });
       });
     },
-    declined: () => serialized(async () => (await storage.getItem(DECLINED_KEY)) !== null),
+    declined: () =>
+      serialized(async () => {
+        const raw = await storage.getItem(DECLINED_KEY);
+        return raw !== null && raw !== undefined;
+      }),
     decline: () => serialized(() => storage.setItem(DECLINED_KEY, "yes")),
     onTurnedOn: (listener) => {
       listeners.add(listener);
@@ -332,6 +346,12 @@ export function createPushRegistrationBook(
     isHostRemoving: (hostId) => removing.has(hostId),
     removingHosts: () => new Set(removing),
     getHostGeneration: (hostId) => generationOf(hostId),
+    markHostOptedIn: (hostId) => {
+      if (removing.has(hostId)) return undefined;
+      const nextGeneration = generationOf(hostId) + 1;
+      hostGenerations.set(hostId, nextGeneration);
+      return nextGeneration;
+    },
     markHostPaired: (hostId) => {
       const nextGeneration = generationOf(hostId) + 1;
       hostGenerations.set(hostId, nextGeneration);

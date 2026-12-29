@@ -68,7 +68,9 @@ async function registerWithComputer(input: {
   readonly existing?: PushRegistrationRecord;
   /** What the computer just answered, when it was already asked. */
   readonly hostStatus?: MobilePushStatusResult;
-  readonly hostGeneration?: number | undefined;
+  readonly getHostGeneration?: () => number | undefined;
+  /** Claims native ownership on an explicit ordinary opt-in before unblocking the host. */
+  readonly claimHostOwnership?: () => boolean;
   /** True when an earlier pending native forget was already drained for this opt-in. */
   readonly mustAllowHost?: boolean;
   /** Drains any pending native forget immediately before unblocking the host. */
@@ -78,11 +80,12 @@ async function registerWithComputer(input: {
   const abortIfCancelled = async (): Promise<boolean> => {
     if (!input.isCancelled()) return false;
     if (allowedNativeHost) {
-      await rollbackAndroidLiveStatusHost({
+      await executeAndroidLiveStatusHostRollback({
         hostId: input.transport.hostId,
         permission: input.permission,
         book: input.book,
-        generation: input.hostGeneration,
+        generation: input.getHostGeneration?.(),
+        alreadyInLifecycle: true,
       });
     }
     return true;
@@ -135,6 +138,9 @@ async function registerWithComputer(input: {
       return { status: "refused", reason: "host-rejected" };
     }
     if (resolvedPendingNativeForget) {
+      if (input.claimHostOwnership !== undefined && !input.claimHostOwnership()) {
+        return { status: "cancelled" };
+      }
       await input.permission.allowHost?.(input.transport.hostId);
       allowedNativeHost = true;
     }
@@ -145,6 +151,9 @@ async function registerWithComputer(input: {
       await input.book.record({ ...input.existing, focus: "pending" });
     }
   } else {
+    if (input.claimHostOwnership !== undefined && !input.claimHostOwnership()) {
+      return { status: "cancelled" };
+    }
     await input.permission.allowHost?.(input.transport.hostId);
     allowedNativeHost = true;
   }
@@ -225,16 +234,24 @@ export async function enablePhoneNotifications(input: {
   if (input.deviceId === undefined) return { status: "refused", reason: "no-device-identity" };
   const hostId = input.transport.hostId;
   if (input.book.isHostRemoving?.(hostId) === true) return { status: "cancelled" };
-  const hostGeneration = input.book.getHostGeneration?.(hostId);
+  let activeGeneration = input.book.getHostGeneration?.(hostId);
   const deviceId = input.deviceId;
   return input.book.lifecycle.run<EnablePhoneNotificationsResult>(hostId, async (isCancelled) => {
     const isStopped = () =>
       isCancelled() ||
       input.book.isHostRemoving?.(hostId) === true ||
-      (hostGeneration !== undefined &&
+      (activeGeneration !== undefined &&
         input.book.getHostGeneration !== undefined &&
-        input.book.getHostGeneration(hostId) !== hostGeneration);
+        input.book.getHostGeneration(hostId) !== activeGeneration);
     if (isStopped()) return { status: "cancelled" };
+    const claimHostOwnership = (): boolean => {
+      if (isStopped()) return false;
+      if (input.book.markHostOptedIn === undefined) return true;
+      const nextGeneration = input.book.markHostOptedIn(hostId);
+      if (nextGeneration === undefined) return false;
+      activeGeneration = nextGeneration;
+      return true;
+    };
     const resolvePendingNativeForget = async (): Promise<"none" | "resolved" | "cancelled"> => {
       if (input.book.listPendingNativeForgets === undefined) return "none";
       const pendingForgets = await input.book.listPendingNativeForgets();
@@ -296,7 +313,8 @@ export async function enablePhoneNotifications(input: {
       token,
       book: input.book,
       isCancelled: isStopped,
-      hostGeneration,
+      getHostGeneration: () => activeGeneration,
+      claimHostOwnership,
       mustAllowHost: initialPending === "resolved",
       resolvePendingNativeForget,
     });
@@ -559,55 +577,102 @@ export async function forgetPhoneNotificationsForHost(input: ForgetPhoneNotifica
   );
 }
 
-/**
- * Rolls back a native Android `allowHost` call by re-applying `forgetHost`,
- * skipping the rollback if a newer genuine pairing generation has since taken
- * ownership of the host, and persisting a durable retry marker if `forgetHost`
- * fails so reopen/foreground/sync retries until native blocking is restored.
- */
-export async function rollbackAndroidLiveStatusHost(input: {
+export interface RollbackAndroidLiveStatusHostInput {
   readonly hostId: string;
-  readonly permission: Pick<MobileNotificationPermissionPort, "platform" | "forgetHost">;
+  readonly permission: Pick<MobileNotificationPermissionPort, "platform" | "forgetHost"> &
+    Partial<Pick<MobileNotificationPermissionPort, "getStatus">>;
   readonly book?:
-    | Partial<Pick<PushRegistrationBook, "getHostGeneration" | "markPendingNativeForget">>
+    | Partial<
+        Pick<
+          PushRegistrationBook,
+          "lifecycle" | "list" | "isHostRemoving" | "getHostGeneration" | "markPendingNativeForget"
+        >
+      >
     | undefined;
   readonly generation?: number | undefined;
   readonly registry?: Pick<MobileHostRegistry, "get"> | undefined;
   readonly expectedKeyId?: string | undefined;
-}): Promise<"rolled-back" | "superseded" | "retry-pending"> {
+}
+
+async function executeAndroidLiveStatusHostRollback(
+  input: RollbackAndroidLiveStatusHostInput & {
+    readonly alreadyInLifecycle?: boolean;
+  },
+): Promise<"rolled-back" | "superseded" | "retry-pending"> {
   if (input.permission.platform !== "android") return "rolled-back";
   const generationSuperseded = (): boolean =>
     input.generation !== undefined &&
     input.book?.getHostGeneration !== undefined &&
     input.book.getHostGeneration(input.hostId) !== input.generation;
-  const isSuperseded = async (): Promise<boolean> => {
-    if (generationSuperseded()) {
-      return true;
-    }
+  const isRegistrySuperseded = async (): Promise<boolean> => {
+    if (generationSuperseded()) return true;
     if (input.registry !== undefined && input.expectedKeyId !== undefined) {
       const current = await input.registry.get(input.hostId).catch(() => undefined);
-      if (generationSuperseded()) {
-        return true;
-      }
-      if (current !== undefined && current.keyId !== input.expectedKeyId) {
-        return true;
-      }
+      if (generationSuperseded()) return true;
+      if (current !== undefined && current.keyId !== input.expectedKeyId) return true;
     }
     return generationSuperseded();
   };
-  if (await isSuperseded()) return "superseded";
-  if (generationSuperseded()) return "superseded";
-  try {
-    await input.permission.forgetHost(input.hostId);
-    return "rolled-back";
-  } catch {
-    if (await isSuperseded()) return "superseded";
+  const ownedByActiveOrdinaryRegistration = async (): Promise<boolean> => {
+    if (
+      input.alreadyInLifecycle === true ||
+      input.book?.list === undefined ||
+      input.permission.getStatus === undefined ||
+      input.book.isHostRemoving?.(input.hostId) === true
+    ) {
+      return false;
+    }
+    const entries = await input.book.list().catch(() => undefined);
+    if (generationSuperseded()) return true;
+    if (
+      entries === undefined ||
+      !entries.some((entry) => entry.hostId === input.hostId && entry.forgetPending !== true)
+    ) {
+      return false;
+    }
+    if (input.book.isHostRemoving?.(input.hostId) === true) return false;
+    const status = await input.permission.getStatus().catch(() => "undetermined" as const);
+    return status === "granted" && input.book.isHostRemoving?.(input.hostId) !== true;
+  };
+
+  // Run the registry lookup outside the per-host lifecycle queue so a slow or
+  // suspended lookup cannot block an explicit ordinary opt-in or withdrawal.
+  if (await isRegistrySuperseded()) return "superseded";
+
+  const commitRollback = async (): Promise<"rolled-back" | "superseded" | "retry-pending"> => {
     if (generationSuperseded()) return "superseded";
-    await input.book
-      ?.markPendingNativeForget?.(input.hostId, input.generation)
-      .catch(() => undefined);
-    return "retry-pending";
-  }
+    if (await ownedByActiveOrdinaryRegistration()) return "superseded";
+    if (generationSuperseded()) return "superseded";
+    try {
+      await input.permission.forgetHost(input.hostId);
+      return "rolled-back";
+    } catch {
+      if (await isRegistrySuperseded()) return "superseded";
+      if (await ownedByActiveOrdinaryRegistration()) return "superseded";
+      if (generationSuperseded()) return "superseded";
+      const marked = await input.book
+        ?.markPendingNativeForget?.(input.hostId, input.generation)
+        .catch(() => undefined);
+      return marked === false ? "superseded" : "retry-pending";
+    }
+  };
+
+  return input.alreadyInLifecycle !== true && input.book?.lifecycle !== undefined
+    ? input.book.lifecycle.run(input.hostId, () => commitRollback())
+    : commitRollback();
+}
+
+/**
+ * Rolls back a native Android `allowHost` call by re-applying `forgetHost`,
+ * skipping the rollback if a newer pairing or explicit ordinary push opt-in
+ * has since taken ownership of the host, and persisting a durable retry marker
+ * if `forgetHost` fails so reopen/foreground/sync retries until native
+ * blocking is restored.
+ */
+export async function rollbackAndroidLiveStatusHost(
+  input: RollbackAndroidLiveStatusHostInput,
+): Promise<"rolled-back" | "superseded" | "retry-pending"> {
+  return executeAndroidLiveStatusHostRollback(input);
 }
 
 export interface DrainPendingNativeForgetsResult {
@@ -763,13 +828,14 @@ export async function allowAndroidLiveStatusHost(input: {
       return "failed";
     }
     const rollbackForget = async () => {
-      await rollbackAndroidLiveStatusHost({
+      await executeAndroidLiveStatusHostRollback({
         hostId: input.hostId,
         permission: input.permission,
         book: input.book,
         generation,
         registry: input.registry,
         expectedKeyId,
+        alreadyInLifecycle: input.book !== undefined,
       });
     };
     if ((await input.permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
