@@ -1173,6 +1173,7 @@ export function FolderlessPendingQuestions(props: FolderlessPendingQuestionsProp
       {waiting.map(({ attempt, question }) => (
         <ProviderQuestionCard
           key={folderlessQuestionDraftRequestId(attempt)}
+          requestId={question.requestId}
           draftIdentity={{ scope, requestId: folderlessQuestionDraftRequestId(attempt) }}
           questionnaire={question.questionnaire}
           fileTarget={

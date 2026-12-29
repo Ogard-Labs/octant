@@ -24,6 +24,7 @@ import {
   type IconComponent,
 } from "../icons";
 import { cn } from "../shadcn/utils";
+import type { ThreadFocusRequest } from "../../transcript/threadAsks";
 import { OctantButton, OctantIconButton } from "./OctantButton";
 import "../../styles/ask-cards.css";
 
@@ -84,6 +85,12 @@ export interface OctantApprovalCardProps {
   /** More of what is asked about, read after the context and before the foot. */
   readonly children?: ReactNode;
   readonly className?: string;
+  /** Optional underlying pending-request identifier so `AskStack` can select and focus this exact card. */
+  readonly requestId?: string | undefined;
+  /** Optional canonical pending-request kind (e.g. `lead-approval`, `child-approval`) for deep-link matching. */
+  readonly requestKind?: string | undefined;
+  /** Optional child subagent run identifier for matching child-run asks in `AskStack`. */
+  readonly childRunId?: string | undefined;
 }
 
 /**
@@ -102,6 +109,9 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
       className={cn("ask-card approval-card", props.className)}
       data-ask-kind={props.kind ?? "permission"}
       data-asked={props.asked}
+      {...(props.requestId === undefined ? {} : { "data-ask-request-id": props.requestId })}
+      {...(props.requestKind === undefined ? {} : { "data-ask-request-kind": props.requestKind })}
+      {...(props.childRunId === undefined ? {} : { "data-ask-child-run-id": props.childRunId })}
       hidden={place?.hidden}
       ref={root}
       role="group"
@@ -156,7 +166,7 @@ export function AskCardHead(props: {
   // repeated Enter grant the next request.
   useLayoutEffect(() => {
     if (place?.focus) head.current?.focus();
-  }, [place?.focus]);
+  }, [place?.focus, place?.focusRevision]);
   return (
     <div className="ask-card__head" ref={head} tabIndex={-1}>
       <Icon aria-hidden="true" className="ask-card__glyph" data-kind={props.kind} size={16} />
@@ -331,6 +341,8 @@ interface AskStackStore {
   readonly folded: () => FoldedAsk | undefined;
   /** Shows the cards again. The person's own press moves focus to the card. */
   readonly open: (focus: boolean) => void;
+  /** Selects, unfolds, and focuses the card matching a specific `requestId`, now or once mounted. */
+  readonly focusRequest: (request: ThreadFocusRequest | undefined) => void;
 }
 
 interface FoldedAsk {
@@ -340,6 +352,69 @@ interface FoldedAsk {
 }
 
 const AskStackContext = createContext<AskStackStore | undefined>(undefined);
+
+type CompositeAskRequest =
+  | {
+      readonly kind: "child-approval" | "child-question";
+      readonly childRunId: string;
+      readonly detail: string;
+    }
+  | {
+      readonly kind: "lead-approval" | "lead-question";
+      readonly detail: string;
+    };
+
+function parseCompositeAskRequest(requestId: string): CompositeAskRequest | undefined {
+  const parts = requestId.split(":");
+  const kind = parts[0];
+  if (kind === "child-approval" || kind === "child-question") {
+    const childRunId = parts[3];
+    if (childRunId === undefined || childRunId.length === 0) return undefined;
+    return { kind, childRunId, detail: parts.slice(4).join(":") };
+  }
+  if (kind === "lead-approval" || kind === "lead-question") {
+    return { kind, detail: parts.slice(3).join(":") };
+  }
+  return undefined;
+}
+
+function approvalLineOf(element: HTMLElement): string | undefined {
+  const well = element.querySelector(".approval-row__well code")?.textContent?.trim();
+  if (well === undefined || well.length === 0) return undefined;
+  const question = askOf(element).question;
+  return question.length === 0 ? undefined : `${question}: ${well}`;
+}
+
+function findMatchingAskCard(
+  list: ReadonlyArray<HTMLElement>,
+  requestId: string,
+): HTMLElement | undefined {
+  const direct = list.find((element) => element.dataset["askRequestId"] === requestId);
+  if (direct !== undefined) return direct;
+
+  const composite = parseCompositeAskRequest(requestId);
+  if (composite === undefined || composite.detail.length === 0) return undefined;
+
+  const scoped = list.filter((element) => {
+    if (element.dataset["askRequestKind"] !== composite.kind) return false;
+    if ("childRunId" in composite) {
+      return element.dataset["askChildRunId"] === composite.childRunId;
+    }
+    return true;
+  });
+  if (scoped.length === 0) return undefined;
+
+  const byDetailId = scoped.find((element) => element.dataset["askRequestId"] === composite.detail);
+  if (byDetailId !== undefined) return byDetailId;
+
+  const byQuestion = scoped.find((element) => askOf(element).question === composite.detail);
+  if (byQuestion !== undefined) return byQuestion;
+
+  if (composite.kind === "child-approval" || composite.kind === "lead-approval") {
+    return scoped.find((element) => approvalLineOf(element) === composite.detail);
+  }
+  return undefined;
+}
 
 function createAskStackStore(): AskStackStore {
   const elements = new Set<HTMLElement>();
@@ -351,16 +426,35 @@ function createAskStackStore(): AskStackStore {
   // in one is there when it opens. Only the person folds the stack.
   let folded: FoldedAsk | undefined;
   let isFolded = false;
+  let pendingFocus: ThreadFocusRequest | undefined;
+  let handledFocusSequence = 0;
+  let focusRevision = 0;
   const show = (index: number) => {
+    pendingFocus = undefined;
     const element = ordered[index - 1];
     if (element !== undefined && element !== selected) publish(element, true);
   };
   const fold = () => {
+    pendingFocus = undefined;
     isFolded = true;
     publish(selected);
   };
+  const tryConsumePendingFocus = (list: ReadonlyArray<HTMLElement>): HTMLElement | undefined => {
+    const currentFocus = pendingFocus;
+    if (currentFocus === undefined) return undefined;
+    const match = findMatchingAskCard(list, currentFocus.requestId);
+    if (match === undefined) return undefined;
+    handledFocusSequence = currentFocus.sequence;
+    pendingFocus = undefined;
+    isFolded = false;
+    if (currentFocus.onHandled !== undefined) {
+      queueMicrotask(currentFocus.onHandled);
+    }
+    return match;
+  };
   function publish(active: HTMLElement | undefined, focus = false) {
     selected = active;
+    if (focus) focusRevision += 1;
     // The last request settled: the next one to come is a card.
     if (active === undefined) isFolded = false;
     folded =
@@ -375,6 +469,7 @@ function createAskStackStore(): AskStackStore {
           total: ordered.length,
           hidden: isFolded || element !== active,
           focus: focus && element === active,
+          focusRevision,
           show,
           fold,
         },
@@ -386,7 +481,15 @@ function createAskStackStore(): AskStackStore {
     const next = Array.from(elements).sort((a, b) =>
       a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
     );
-    if (next.length === ordered.length && next.every((item, i) => item === ordered[i])) return;
+    const sameOrder =
+      next.length === ordered.length && next.every((item, i) => item === ordered[i]);
+    const matched = tryConsumePendingFocus(next);
+    if (matched !== undefined) {
+      ordered = next;
+      publish(matched, true);
+      return;
+    }
+    if (sameOrder) return;
     // A late arrival must not replace the request being read. When that
     // request settles, show its successor or the previous one at the end.
     const index = selected === undefined ? 0 : ordered.indexOf(selected);
@@ -420,6 +523,18 @@ function createAskStackStore(): AskStackStore {
       isFolded = false;
       publish(selected, focus);
     },
+    focusRequest(request) {
+      if (request === undefined) {
+        pendingFocus = undefined;
+        return;
+      }
+      if (request.sequence === handledFocusSequence) return;
+      pendingFocus = request;
+      const matched = tryConsumePendingFocus(ordered);
+      if (matched !== undefined) {
+        publish(matched, true);
+      }
+    },
   };
 }
 
@@ -432,6 +547,7 @@ export type AskPlace =
       readonly total: number;
       readonly hidden: boolean;
       readonly focus: boolean;
+      readonly focusRevision?: number;
       readonly show: (index: number) => void;
       /** Folds the stack to one line, with this request on it. */
       readonly fold: () => void;
@@ -472,6 +588,8 @@ export function AskStack(props: {
    * the card now, not for putting a request out of sight.
    */
   readonly opening?: string | undefined;
+  /** Optional one-shot request to select, unfold, and focus a specific ask card. */
+  readonly focusRequest?: ThreadFocusRequest | undefined;
 }) {
   const store = useRef<AskStackStore | null>(null);
   store.current ??= createAskStackStore();
@@ -479,6 +597,7 @@ export function AskStack(props: {
   const current = store.current;
   const folded = useSyncExternalStore(current.subscribe, current.folded, NOT_FOLDED);
   useLayoutEffect(() => current.open(false), [current, props.opening]);
+  useLayoutEffect(() => current.focusRequest(props.focusRequest), [current, props.focusRequest]);
   useLayoutEffect(() => {
     const element = root.current;
     if (element === null || typeof MutationObserver === "undefined") return;

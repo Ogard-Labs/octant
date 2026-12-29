@@ -4,11 +4,16 @@ import {
   type NavigatorAssistantClient,
 } from "@octant/client-runtime";
 import {
+  LOCAL_HOST_ID,
   decodeNavigatorFollowedThread,
+  decodeProjectId,
+  decodeUtcTimestamp,
   type NavigatorAssistantCommand,
   type NavigatorAssistantModelRef,
   type NavigatorAssistantSnapshot,
+  type NavigatorSavedFollowingState,
 } from "@octant/contracts";
+import { navigatorSavedSelectionId } from "@octant/domain";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -34,7 +39,7 @@ function Harness(props: {
   readonly enabled?: boolean;
   readonly onChooseModel?: (model: NavigatorAssistantModelRef) => void;
   readonly onOpenSettings?: (target: { readonly section: string }) => void;
-  readonly variant?: "dock";
+  readonly variant?: "workspace" | "dock";
 }) {
   const controller = useNavigatorAssistant(
     props.client,
@@ -311,5 +316,86 @@ describe("NavigatorPanel", () => {
     render(<Harness />);
 
     expect(await screen.findByText("Navigator is not available on this computer.")).toBeVisible();
+  });
+
+  it("renders Saved following in both workspace and dock without starting a provider turn or automatic briefing even before a model is chosen", async () => {
+    const projectId = decodeProjectId("dd000000-0000-4000-8000-000000000099");
+    const target = {
+      kind: "project-conversation" as const,
+      hostId: LOCAL_HOST_ID,
+      mode: "code" as const,
+      projectId,
+    };
+    const savedState: NavigatorSavedFollowingState = {
+      kind: "navigator-saved-following-state",
+      entries: [
+        {
+          access: "accessible",
+          selectionId: navigatorSavedSelectionId(target),
+          target,
+          savedAt: decodeUtcTimestamp("2026-12-29T10:00:00.000Z"),
+          role: "project-conversation",
+          hostId: LOCAL_HOST_ID,
+          hostName: "This Mac",
+          projectId,
+          projectName: "Octant Site",
+          title: "Project conversation",
+          state: "idle",
+          pendingDecisionCount: 0,
+          openTarget: {
+            kind: "project-conversation",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            projectId,
+          },
+        },
+      ],
+      uniqueDecisionCount: 0,
+      briefing: null,
+    };
+    const requestFollowingBriefing = vi.fn(async () => savedState);
+    const conversation = navigatorConversation();
+    const following = {
+      client: {
+        listFollowed: vi.fn(async () => []),
+        clearFollowed: vi.fn(async () => []),
+        readSavedFollowing: vi.fn(async () => savedState),
+        listSavedFollowingCandidates: vi.fn(async () => []),
+        saveFollowing: vi.fn(async () => savedState),
+        removeSavedFollowing: vi.fn(async () => savedState),
+        clearSavedFollowing: vi.fn(async () => savedState),
+        requestFollowingBriefing,
+        dismissFollowingBriefing: vi.fn(async () => savedState),
+      },
+      activeWork: {
+        read: vi.fn(async () => ({
+          status: "answered" as const,
+          work: { rows: [], truncated: false },
+        })),
+      },
+      openThread: vi.fn(),
+    };
+
+    const navigator = client({ snapshot: unconfigured });
+    const { rerender } = render(
+      <Harness
+        client={navigator}
+        conversation={{ ...conversation, following }}
+        variant="workspace"
+      />,
+    );
+
+    expect(await screen.findByText("Octant Site")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Report back" })).toBeEnabled();
+    expect(navigator.commands).toEqual([]);
+    expect(conversation.folderlessThreadClient.execute).not.toHaveBeenCalled();
+    expect(requestFollowingBriefing).not.toHaveBeenCalled();
+
+    rerender(
+      <Harness client={navigator} conversation={{ ...conversation, following }} variant="dock" />,
+    );
+    expect(await screen.findByText("Octant Site")).toBeVisible();
+    expect(document.querySelector(".navigator-following--narrow")).not.toBeNull();
+    expect(requestFollowingBriefing).not.toHaveBeenCalled();
   });
 });

@@ -176,6 +176,56 @@ export class PendingRequestService {
     readsDecisions = false,
     answeringKey?: string,
   ): Promise<PendingRequestList> {
+    return await this.#listInternal(
+      windowId,
+      readerKind,
+      principal,
+      imageOffersOnly,
+      threadId,
+      readsWorkflowQuestions,
+      readsDecisions,
+      answeringKey,
+      true,
+    );
+  }
+
+  /**
+   * Strictly read-only, side-effect-free pending-request listing for passive
+   * readers (such as Navigator Saved following, Browse, Recent, and on-demand
+   * briefings). Never calls `reviews.reviewFor`, never queues second-opinion
+   * model completions, and never reads or mutates decision history.
+   */
+  async listPassive(
+    windowId: WindowId,
+    readerKind: PendingRequestReader["kind"] = "local-window",
+    principal?: ClientPrincipal,
+    imageOffersOnly = false,
+    threadId?: string,
+  ): Promise<PendingRequestList> {
+    return await this.#listInternal(
+      windowId,
+      readerKind,
+      principal,
+      imageOffersOnly,
+      threadId,
+      false,
+      false,
+      undefined,
+      false,
+    );
+  }
+
+  async #listInternal(
+    windowId: WindowId,
+    readerKind: PendingRequestReader["kind"],
+    principal: ClientPrincipal | undefined,
+    imageOffersOnly: boolean,
+    threadId: string | undefined,
+    readsWorkflowQuestions: boolean,
+    readsDecisions: boolean,
+    answeringKey: string | undefined,
+    includeReviews: boolean,
+  ): Promise<PendingRequestList> {
     const modes = enabledModes(this.#sources.readSettings());
     const reader: PendingRequestReader = {
       kind: readerKind,
@@ -273,7 +323,7 @@ export class PendingRequestService {
     return decodePendingRequestList({
       requests: oldestFirst.slice(0, MAX_PENDING_REQUESTS).map((request) => {
         const review =
-          request.kind === "decision" && !request.historical
+          includeReviews && request.kind === "decision" && !request.historical
             ? this.#sources.reviews?.reviewFor(deferralKeyOf(request), request)
             : undefined;
         const reviewed = review === undefined ? request : { ...request, review };
@@ -311,9 +361,9 @@ function requestKey(request: PendingRequest): string {
     return `${request.mode}:${request.kind}:${String(request.runId)}:${request.requestId}:${request.attempt}`;
   const handle =
     request.kind === "child-approval" || request.kind === "child-question"
-      ? `${request.kind}:${String(request.child.runId)}:${request.text}`
+      ? `${request.kind}:${String(request.child.runId)}:${request.requestId ?? request.text}`
       : request.kind === "lead-approval" || request.kind === "lead-question"
-        ? `${request.kind}:${request.text}`
+        ? `${request.kind}:${request.requestId ?? request.text}`
         : JSON.stringify(request.answer);
   return `${request.mode}:${String(request.threadId)}:${handle}`;
 }

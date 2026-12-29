@@ -15,6 +15,7 @@ import {
   decodeFolderlessTurnId,
   decodeCodeOperationId,
   decodeFolderTurnId,
+  type NavigatorSavedTarget,
 } from "@octant/contracts";
 import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
 import { ThreadFindContext, type ThreadFindHost } from "../transcript/threadFind";
@@ -67,6 +68,7 @@ import type { useShellController } from "../shell/useShellController";
 import type { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import {
   WorkspaceView,
+  type RequestedThreadAsk,
   type RevealedThreadTurn,
   type WorkspaceViewProps,
 } from "../shell/WorkspaceView";
@@ -89,7 +91,12 @@ import {
 import { isScratchProject } from "../projects/scratchProject";
 import { useHostPlatform } from "../platform";
 import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
-import { FolderPlus, Monitor } from "../ui/icons";
+import { OctantButton } from "../ui/base/OctantButton";
+import { Bookmark, FolderPlus, Monitor } from "../ui/icons";
+import {
+  buildNavigatorSavedTarget,
+  useNavigatorSavedFollowingContext,
+} from "../navigator/useNavigatorSavedFollowing";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
 import { checkoutThreadCoordinatorActions } from "./checkoutThreadCoordinatorActions";
@@ -310,6 +317,10 @@ export interface ThreadPaneContainerProps {
   readonly revealTurn?: RevealedThreadTurn;
   /** Shows a turn of a thread that is already open, as a search hit does, and opens its Find. */
   readonly onRevealThreadTurn: (turn: RevealedThreadTurn) => void;
+  /** One-shot request to select and focus a specific pending ask card in the matching thread pane. */
+  readonly requestedThreadAsk?: RequestedThreadAsk;
+  /** Called once the matching thread pane's `AskStack` has handled `requestedThreadAsk`. */
+  readonly onRequestedThreadAskHandled?: (sequence: number) => void;
   /** Reads the host's index of one thread for Find; absent, Find counts the loaded rows only. */
   readonly threadSearchClient?: ThreadSearchClient;
   readonly serverUrl: string;
@@ -410,6 +421,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     providerController,
     revealTurn,
     onRevealThreadTurn,
+    requestedThreadAsk,
+    onRequestedThreadAskHandled,
     threadSearchClient,
     serverUrl,
     settings,
@@ -570,9 +583,50 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       ] === "off",
     readiness: nativeHarnessReadinessById(modelRoleProviderOptions(providerController)),
   });
+  const savedFollowing = useNavigatorSavedFollowingContext();
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
     if (surface.kind !== "thread") return undefined;
     const { mode } = surface;
+    const surfaceProjectId =
+      "projectId" in surface && surface.projectId !== undefined && surface.projectId !== null
+        ? String(surface.projectId)
+        : undefined;
+    const navTarget =
+      savedFollowing?.supported === true && workspace.contextByMode[mode].host === "local"
+        ? resolveThreadPaneNavigatorTarget({
+            mode,
+            threadId: String(surface.threadId),
+            surfaceProjectId,
+            checkoutThreads: checkoutThreadController.bootstrap?.threads,
+            checkoutProjectConversationIds:
+              checkoutThreadController.bootstrap?.projectConversationIds,
+            checkoutNavRows: navigation.checkoutProjectThreads,
+            folderThreads: folderThreadNavigation.bootstrap?.threads,
+            folderProjectConversationIds: folderThreadNavigation.bootstrap?.projectConversationIds,
+            folderNavRows: navigation.folderPaneThreads,
+            folderlessThreads: folderlessThreadController.navigation,
+          })
+        : undefined;
+    const followItem =
+      navTarget === undefined ? undefined : (
+        <OctantContextMenuGroup>
+          <OctantContextMenuItem
+            className="thread-row-context-menu__item"
+            label={
+              savedFollowing?.isSaved(navTarget) === true
+                ? "Unfollow in Navigator"
+                : "Follow in Navigator"
+            }
+            onClick={() => void savedFollowing?.toggle(navTarget)}
+          >
+            <MenuContent icon={Bookmark}>
+              {savedFollowing?.isSaved(navTarget) === true
+                ? "Unfollow in Navigator"
+                : "Follow in Navigator"}
+            </MenuContent>
+          </OctantContextMenuItem>
+        </OctantContextMenuGroup>
+      );
     const move =
       active && props.hostBridge && workspace.contextByMode[mode].host === "local" ? (
         <OctantContextMenuGroup>
@@ -585,6 +639,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           </OctantContextMenuItem>
         </OctantContextMenuGroup>
       ) : undefined;
+    const baseItems =
+      followItem === undefined && move === undefined ? undefined : (
+        <>
+          {followItem}
+          {move}
+        </>
+      );
     if (mode === THREAD_ROUTE.folder) {
       const folderThread = folderThreadNavigation.bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(surface.threadId),
@@ -597,33 +658,36 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                 String(candidate.id) === String(folderThread.projectId) &&
                 isScratchProject(candidate),
             );
-      if (scratchProject === undefined || folderThread === undefined) return move;
+      if (scratchProject === undefined || folderThread === undefined) return baseItems;
       return (
-        <OctantContextMenuGroup>
-          <OctantContextMenuItem
-            className="thread-row-context-menu__item"
-            label="Turn into Project…"
-            onClick={() =>
-              actions.requestPromoteScratchProject({
-                projectId: scratchProject.id,
-                threadTitle: folderThread.title,
-              })
-            }
-          >
-            <MenuContent icon={FolderPlus}>Turn into Project…</MenuContent>
-          </OctantContextMenuItem>
-        </OctantContextMenuGroup>
+        <>
+          {baseItems}
+          <OctantContextMenuGroup>
+            <OctantContextMenuItem
+              className="thread-row-context-menu__item"
+              label="Turn into Project…"
+              onClick={() =>
+                actions.requestPromoteScratchProject({
+                  projectId: scratchProject.id,
+                  threadTitle: folderThread.title,
+                })
+              }
+            >
+              <MenuContent icon={FolderPlus}>Turn into Project…</MenuContent>
+            </OctantContextMenuItem>
+          </OctantContextMenuGroup>
+        </>
       );
     }
-    if (mode === THREAD_ROUTE.text) return move;
+    if (mode === THREAD_ROUTE.text) return baseItems;
     const row = navigation.checkoutProjectThreads.find(
       (thread) => String(thread.threadId) === String(surface.threadId),
     );
     return row === undefined || !threadCoordinatorMenuOffers(row, coordinatorActions) ? (
-      move
+      baseItems
     ) : (
       <>
-        {move}
+        {baseItems}
         <ThreadCoordinatorMenuItems actions={coordinatorActions} thread={row} />
       </>
     );
@@ -637,6 +701,17 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       if (row === undefined) return undefined;
       if (row.coordinator === true) {
         const workers = rows.filter((thread) => thread.coordinatorThreadId === row.threadId);
+        const followTarget =
+          savedFollowing?.supported === true
+            ? buildNavigatorSavedTarget({
+                mode: THREAD_ROUTE.folder,
+                threadId: row.threadId,
+                projectId: row.projectId,
+                projectConversation: row.projectConversation,
+              })
+            : undefined;
+        const followed =
+          followTarget !== undefined && savedFollowing?.isSaved(followTarget) === true;
         return (
           <span className="coordinator-header-controls">
             <CoordinatorWorkersToggle
@@ -646,6 +721,19 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
               }
               workerCount={workers.length}
             />
+            {followTarget === undefined ? null : (
+              <OctantButton
+                aria-pressed={followed}
+                className="coordinator-workers-toggle window-no-drag"
+                onClick={() => void savedFollowing?.toggle(followTarget)}
+                onPointerDown={(event) => event.stopPropagation()}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {followed ? "Following" : "Follow"}
+              </OctantButton>
+            )}
           </span>
         );
       }
@@ -723,10 +811,18 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                 "project-conversation",
               )
             }
+            navigatorTarget={{
+              kind: "project-conversation",
+              hostId: LOCAL_HOST_ID,
+              mode: THREAD_ROUTE.checkout,
+              projectId: conversation.projectId,
+            }}
             routingOnly
             serverUrl={serverUrl}
             thread={{
               threadId: String(conversation.id),
+              projectId: String(conversation.projectId),
+              projectConversation: true,
               title: project?.name ?? conversation.title,
               coordinator: true,
             }}
@@ -1063,6 +1159,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
                       {...(revealTurn === undefined ? {} : { revealTurn })}
                       onTurnRevealed={spendRevealTurn}
+                      {...(requestedThreadAsk === undefined ? {} : { requestedThreadAsk })}
+                      {...(onRequestedThreadAskHandled === undefined
+                        ? {}
+                        : { onRequestedThreadAskHandled })}
                       {...(zen.enabled
                         ? {
                             onPinTerminal: (request: Parameters<typeof zen.pinTerminal>[0]) =>
@@ -1597,3 +1697,114 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     </ToolStepSettingsContext.Provider>
   );
 });
+
+/**
+ * Resolve the canonical Navigator saved target for a thread open inside a pane.
+ *
+ * `ThreadWorkspaceTab` carries only `{ mode, threadId }`, not `projectId`, so
+ * resolving `projectId` and `projectConversation` from live navigation metadata
+ * ensures permanent Project conversations use the same canonical
+ * `project-conversation` key as the server and Follow / Unfollow toggles cleanly.
+ */
+export function resolveThreadPaneNavigatorTarget(input: {
+  readonly mode: ThreadRoute;
+  readonly threadId: string;
+  readonly surfaceProjectId?: string | null | undefined;
+  readonly checkoutThreads?:
+    | ReadonlyArray<{ readonly id: string; readonly projectId: string }>
+    | undefined;
+  readonly checkoutProjectConversationIds?: ReadonlyArray<string> | undefined;
+  readonly checkoutNavRows?:
+    | ReadonlyArray<{
+        readonly threadId: string;
+        readonly navigationId?: string | undefined;
+        readonly projectId?: string | undefined;
+        readonly projectConversation?: boolean | undefined;
+      }>
+    | undefined;
+  readonly folderThreads?:
+    | ReadonlyArray<{ readonly id: string; readonly projectId: string }>
+    | undefined;
+  readonly folderProjectConversationIds?: ReadonlyArray<string> | undefined;
+  readonly folderNavRows?:
+    | ReadonlyArray<{
+        readonly threadId: string;
+        readonly navigationId?: string | undefined;
+        readonly projectId?: string | undefined;
+        readonly projectConversation?: boolean | undefined;
+      }>
+    | undefined;
+  readonly folderlessThreads?:
+    | ReadonlyArray<{
+        readonly id?: string | undefined;
+        readonly threadId?: string | undefined;
+        readonly projectId?: string | undefined;
+      }>
+    | undefined;
+}): NavigatorSavedTarget | undefined {
+  const { mode, threadId } = input;
+  const fallbackProjectId =
+    input.surfaceProjectId !== undefined && input.surfaceProjectId !== null
+      ? String(input.surfaceProjectId)
+      : undefined;
+
+  if (mode === THREAD_ROUTE.checkout) {
+    const bootstrapThread = input.checkoutThreads?.find(
+      (candidate) => String(candidate.id) === threadId,
+    );
+    const navRow = input.checkoutNavRows?.find(
+      (candidate) =>
+        String(candidate.threadId) === threadId ||
+        String(candidate.navigationId ?? "") === threadId,
+    );
+    const projectId =
+      bootstrapThread?.projectId !== undefined
+        ? String(bootstrapThread.projectId)
+        : (navRow?.projectId ?? fallbackProjectId);
+    const projectConversation =
+      input.checkoutProjectConversationIds?.some((id) => String(id) === threadId) === true ||
+      navRow?.projectConversation === true;
+    return buildNavigatorSavedTarget({
+      mode,
+      threadId,
+      projectId,
+      projectConversation,
+    });
+  }
+
+  if (mode === THREAD_ROUTE.folder) {
+    const bootstrapThread = input.folderThreads?.find(
+      (candidate) => String(candidate.id) === threadId,
+    );
+    const navRow = input.folderNavRows?.find(
+      (candidate) =>
+        String(candidate.threadId) === threadId ||
+        String(candidate.navigationId ?? "") === threadId,
+    );
+    const projectId =
+      bootstrapThread?.projectId !== undefined
+        ? String(bootstrapThread.projectId)
+        : (navRow?.projectId ?? fallbackProjectId);
+    const projectConversation =
+      input.folderProjectConversationIds?.some((id) => String(id) === threadId) === true ||
+      navRow?.projectConversation === true;
+    return buildNavigatorSavedTarget({
+      mode,
+      threadId,
+      projectId,
+      projectConversation,
+    });
+  }
+
+  const chatThread = input.folderlessThreads?.find(
+    (candidate) => String(candidate.threadId ?? candidate.id ?? "") === threadId,
+  );
+  const projectId =
+    chatThread?.projectId !== undefined ? String(chatThread.projectId) : fallbackProjectId;
+  return buildNavigatorSavedTarget({
+    mode,
+    threadId,
+    projectId,
+    projectConversation: false,
+  });
+}

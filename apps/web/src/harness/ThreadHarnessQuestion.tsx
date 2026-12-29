@@ -93,6 +93,8 @@ export function ThreadHarnessQuestion(props: ThreadHarnessQuestionProps) {
     <div className="thread-harness-question">
       <ProviderQuestionCard
         key={String(question.id)}
+        requestId={String(question.id)}
+        requestKind="lead-question"
         draftIdentity={{ scope: draftScope, requestId: String(question.id) }}
         fileTarget={
           question.secret === true || question.attachmentKinds === undefined

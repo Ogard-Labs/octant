@@ -3,15 +3,27 @@ import { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import { NavigatorProposalService } from "./navigatorProposalService";
 import {
+  NavigatorSavedFollowingService,
+  type NavigatorSavedFollowingDataPort,
+} from "./navigatorSavedFollowingService";
+import type {
+  NavigatorSavedFollowingStore,
+  NavigatorSavedSelectionRecord,
+} from "./navigatorSavedFollowingStore";
+import {
   NavigatorOpenRequestList,
   decodeHostAnswer,
+  decodeProjectId,
   decodeThreadId,
+  decodeUtcTimestamp,
   type ThreadId,
   decodeNavigatorAssistantModelRef,
   LOCAL_HOST_ID,
   type NavigatorAssistantSettings,
+  type NavigatorSavedSelectionId,
   type WindowId,
 } from "@octant/contracts";
+import { navigatorSavedSelectionId } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { NavigatorAssistantBindingStore } from "./navigatorAssistantBindingStore";
@@ -80,9 +92,34 @@ function folderlessThreadPort(): NavigatorAssistantThreadPort {
   };
 }
 
+function inMemorySavedStore(): NavigatorSavedFollowingStore {
+  const entries = new Map<string, NavigatorSavedSelectionRecord>();
+  return {
+    list: () => [...entries.values()],
+    has: (selectionId) => entries.has(String(selectionId)),
+    save: ({ target, savedAt }) => {
+      const selectionId = navigatorSavedSelectionId(target);
+      const record: NavigatorSavedSelectionRecord = {
+        selectionId,
+        target,
+        savedAt: decodeUtcTimestamp(savedAt),
+      };
+      entries.set(String(selectionId), record);
+      return record;
+    },
+    remove: ({ selectionId }) => entries.delete(String(selectionId)),
+    clear: () => {
+      if (entries.size === 0) return false;
+      entries.clear();
+      return true;
+    },
+  };
+}
+
 function handler(input: {
   readonly settings: NavigatorAssistantSettings;
   readonly authorized: boolean;
+  readonly savedData?: NavigatorSavedFollowingDataPort;
 }) {
   const authorizeWindow = vi.fn((_target: { readonly windowId: WindowId }) => input.authorized);
   const service = new NavigatorAssistantService({
@@ -97,16 +134,26 @@ function handler(input: {
   const proposals = new NavigatorProposalService({ uuid: randomUUID, now: () => 0 });
   const followed = new NavigatorFollowedThreads({ now: () => 0 });
   const opens = new NavigatorOpenRequests({ uuid: randomUUID, now: () => 0 });
+  const savedFollowing =
+    input.savedData === undefined
+      ? undefined
+      : new NavigatorSavedFollowingService({
+          store: inMemorySavedStore(),
+          data: () => input.savedData,
+          clock: () => "2026-12-29T10:00:00.000Z",
+        });
   return {
     opens,
     authorizeWindow,
     proposals,
     followed,
+    savedFollowing,
     handle: createNavigatorAssistantRouteHandler({
       service,
       proposals,
       opens,
       followed,
+      ...(savedFollowing === undefined ? {} : { savedFollowing }),
       windowAuthorityStore: authStore(),
       authorizeWindow,
     }),
@@ -343,5 +390,235 @@ describe("navigator assistant routes", () => {
     expect(await handle(new Request("http://127.0.0.1/api/zen", { headers: capability }))).toBe(
       undefined,
     );
+  });
+
+  it("serves saved following browse, save, on-demand briefing, dismiss, remove, and clear with strict auth and validation", async () => {
+    const projectId = decodeProjectId("9e000000-0000-4000-8000-0000000000e1");
+    const savedData: NavigatorSavedFollowingDataPort = {
+      localHostId: LOCAL_HOST_ID,
+      localHostName: () => "This Mac",
+      enabledModes: () => ["code"],
+      listProjects: () => [
+        { id: projectId, name: "Octant", type: "code", lifecycle: "active", accessible: true },
+      ],
+      listCodeThreads: () => [],
+      listWorkThreads: () => [],
+      listChatThreads: () => [],
+      projectConversationThreadId: () => undefined,
+      listActiveWork: () => [],
+      listPendingRequests: () => ({ requests: [], truncated: false }),
+    };
+
+    const refused = handler({ settings: {}, authorized: false, savedData });
+    expect(
+      (
+        await refused.handle(
+          new Request("http://127.0.0.1/api/navigator-assistant/saved-following", {
+            headers: capability,
+          }),
+        )
+      )?.status,
+    ).toBe(403);
+
+    // Note: works even when Navigator has no default model configured (and Bots are off)!
+    const { handle } = handler({ settings: {}, authorized: true, savedData });
+
+    const candidatesRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/candidates", {
+        headers: capability,
+      }),
+    );
+    expect(candidatesRes?.status).toBe(200);
+    const candidatesJson = (await candidatesRes?.json()) as {
+      readonly candidates: ReadonlyArray<{ readonly selectionId: NavigatorSavedSelectionId }>;
+    };
+    expect(candidatesJson.candidates).toHaveLength(1);
+
+    // Invalid body rejected with 400.
+    expect(
+      (
+        await handle(
+          new Request("http://127.0.0.1/api/navigator-assistant/saved-following/save", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...capability },
+            body: JSON.stringify({ target: { kind: "nope" } }),
+          }),
+        )
+      )?.status,
+    ).toBe(400);
+
+    // Save the untouched permanent Project conversation.
+    const saveRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/save", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...capability },
+        body: JSON.stringify({
+          target: {
+            kind: "project-conversation",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            projectId,
+          },
+        }),
+      }),
+    );
+    expect(saveRes?.status).toBe(200);
+    const savedState = (await saveRes?.json()) as {
+      readonly entries: ReadonlyArray<{ readonly selectionId: string }>;
+      readonly briefing: unknown;
+    };
+    expect(savedState.entries).toHaveLength(1);
+    expect(savedState.briefing).toBeNull();
+
+    // Explicit Report back generates briefing.
+    const briefingRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/briefing", {
+        method: "POST",
+        headers: capability,
+      }),
+    );
+    expect(briefingRes?.status).toBe(200);
+    const briefed = (await briefingRes?.json()) as { readonly briefing: { updates: unknown[] } };
+    expect(briefed.briefing.updates).toHaveLength(1);
+
+    // Dismiss briefing.
+    const dismissedRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/briefing/dismiss", {
+        method: "POST",
+        headers: capability,
+      }),
+    );
+    expect((await dismissedRes?.json()) as { readonly briefing: null }).toMatchObject({
+      briefing: null,
+    });
+
+    // Unfollow by selectionId.
+    const removeRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/remove", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...capability },
+        body: JSON.stringify({ selectionId: savedState.entries[0]?.selectionId }),
+      }),
+    );
+    expect(removeRes?.status).toBe(200);
+    expect(await removeRes?.json()).toMatchObject({ entries: [] });
+  });
+
+  it("enforces auth, validation, and live access recheck on saved-following/resolve-open", async () => {
+    const projectId = decodeProjectId("9e000000-0000-4000-8000-0000000000e2");
+    const targetThreadId = decodeThreadId("9e000000-0000-4000-8000-0000000000e3");
+    let accessible = true;
+    const savedData: NavigatorSavedFollowingDataPort = {
+      localHostId: LOCAL_HOST_ID,
+      localHostName: () => "This Mac",
+      enabledModes: () => ["code"],
+      listProjects: () => [
+        { id: projectId, name: "Octant", type: "code", lifecycle: "active", accessible },
+      ],
+      listCodeThreads: () => [
+        {
+          threadId: targetThreadId,
+          mode: "code",
+          projectId,
+          title: "Live thread",
+          lifecycle: "active",
+          coordinator: false,
+          projectConversation: false,
+        },
+      ],
+      listWorkThreads: () => [],
+      listChatThreads: () => [],
+      projectConversationThreadId: () => undefined,
+      listActiveWork: () => [],
+      listPendingRequests: () => ({ requests: [], truncated: false }),
+    };
+
+    const { handle } = handler({ settings: {}, authorized: true, savedData });
+    const refused = handler({ settings: {}, authorized: false, savedData });
+
+    // Unauthorized window rejected with 403.
+    expect(
+      (
+        await refused.handle(
+          new Request("http://127.0.0.1/api/navigator-assistant/saved-following/resolve-open", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...capability },
+            body: JSON.stringify({
+              target: {
+                kind: "thread",
+                hostId: LOCAL_HOST_ID,
+                mode: "code",
+                threadId: targetThreadId,
+                projectId,
+              },
+            }),
+          }),
+        )
+      )?.status,
+    ).toBe(403);
+
+    // Invalid body rejected with 400.
+    expect(
+      (
+        await handle(
+          new Request("http://127.0.0.1/api/navigator-assistant/saved-following/resolve-open", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...capability },
+            body: JSON.stringify({ target: { kind: "bogus" } }),
+          }),
+        )
+      )?.status,
+    ).toBe(400);
+
+    // Authorized when accessible.
+    const okRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/resolve-open", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...capability },
+        body: JSON.stringify({
+          target: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: targetThreadId,
+            projectId,
+            requestId: "req-99",
+          },
+        }),
+      }),
+    );
+    expect(okRes?.status).toBe(200);
+    expect(await okRes?.json()).toMatchObject({
+      kind: "navigator-saved-open-authorized",
+      openTarget: {
+        kind: "thread",
+        threadId: String(targetThreadId),
+        requestId: "req-99",
+      },
+    });
+
+    // Revoke access -> returns navigator-saved-open-unavailable with scrubbed snapshot.
+    accessible = false;
+    const blockedRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/resolve-open", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...capability },
+        body: JSON.stringify({
+          target: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: targetThreadId,
+            projectId,
+          },
+        }),
+      }),
+    );
+    expect(blockedRes?.status).toBe(200);
+    expect(await blockedRes?.json()).toMatchObject({
+      kind: "navigator-saved-open-unavailable",
+      state: "unavailable",
+      reason: "Access unavailable",
+    });
   });
 });

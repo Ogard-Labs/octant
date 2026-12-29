@@ -4210,6 +4210,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   request.kind === "approval" ? (
                     <ProviderApprovalPrompt
                       key={String(request.approvalId)}
+                      requestId={String(request.approvalId)}
                       onAnswer={(decision) =>
                         void props.controller.answerProviderRequest({
                           kind: "approval",
@@ -4268,6 +4269,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                   ) : (
                     <ProviderQuestionCard
                       key={request.requestId}
+                      requestId={request.requestId}
                       className="checkout-workspace__provider-request"
                       draftIdentity={{
                         scope: threadDraftScope(THREAD_ROUTE.checkout, String(thread.id)),

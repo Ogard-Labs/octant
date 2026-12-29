@@ -87,6 +87,20 @@ function withoutApprovalSubject(request: PendingRequest): PendingRequest {
   return rest;
 }
 
+function withoutHarnessRequestId(request: PendingRequest): PendingRequest {
+  if (
+    request.kind !== "child-approval" &&
+    request.kind !== "child-question" &&
+    request.kind !== "lead-approval" &&
+    request.kind !== "lead-question"
+  ) {
+    return request;
+  }
+  if (request.requestId === undefined) return request;
+  const { requestId: _requestId, ...rest } = request;
+  return rest;
+}
+
 export function createPendingRequestRouteHandler(dependencies: PendingRequestRouteDependencies) {
   const read = createLocalWindowReadRoute({
     path: PENDING_REQUESTS_PATH,
@@ -137,10 +151,17 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       const withSubjects = subjects
         ? listed
         : { ...listed, requests: listed.requests.map(withoutApprovalSubject) };
-      const list =
+      const withAnswers =
         words?.approvalAnswers === true && !agent
           ? withSubjects
           : withoutApprovalAnswers(withSubjects);
+      // Every existing HTTP representation predates internal harness
+      // `requestId` on child and lead rows; strict pre-change clients reject
+      // excess properties, so keep it off the wire across all five.
+      const list = {
+        ...withAnswers,
+        requests: withAnswers.requests.map(withoutHarnessRequestId),
+      };
       if (shared) {
         return decodePendingRequestList(list);
       }

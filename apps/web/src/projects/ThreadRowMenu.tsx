@@ -165,6 +165,11 @@ export interface ThreadRowActions {
   readonly onSetAutoSettle?: (threadId: string, autoSettle: "default" | "never") => void;
   /** The groups this thread can be put in without dragging it; absent while groups are off. */
   readonly grouping?: ThreadRowGrouping;
+  /** Follow or unfollow this thread in Navigator's Saved list without sending a message. */
+  readonly navigatorFollow?: {
+    readonly isFollowed: (thread: ThreadNavigationItem) => boolean;
+    readonly onToggle: (thread: ThreadNavigationItem) => void;
+  };
 }
 
 export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boolean {
@@ -197,7 +202,8 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onSetCoordinatorWake === undefined &&
     actions.onSetRestartContinuation === undefined &&
     actions.onSetAutoSettle === undefined &&
-    actions.grouping === undefined
+    actions.grouping === undefined &&
+    actions.navigatorFollow === undefined
   );
 }
 

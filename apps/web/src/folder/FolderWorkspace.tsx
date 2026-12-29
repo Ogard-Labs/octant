@@ -3724,6 +3724,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       return (
         <ProviderApprovalPrompt
           kind={toolKind(request.detail.action)}
+          requestId={String(request.requestId)}
           onAnswer={(decision) => {
             void answerWorkRequest(request, {
               kind: "approval",
@@ -3766,6 +3767,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     if (!readOnly && props.requestClient !== undefined && request.detail.kind === "user-input") {
       return (
         <ProviderQuestionCard
+          requestId={String(request.requestId)}
           onDismiss={
             request.detail.questionnaire === undefined
               ? undefined
@@ -3816,6 +3818,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           <OctantApprovalCard
             kind="permission"
             label="Approval required"
+            requestId={String(request.requestId)}
             summary={`Approval required — ${detail.action}: ${detail.description}`}
           />
         ) : (
@@ -3828,6 +3831,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                   : "question"
             }
             label="Input required"
+            requestId={String(request.requestId)}
             summary={`Input required — ${detail.prompt}`}
           />
         )}
@@ -4714,6 +4718,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
             ))}
             {readOnly || pendingBrowserApproval === undefined ? null : (
               <OctantApprovalCard
+                requestId={String(pendingBrowserApproval.approvalId)}
                 actions={
                   <>
                     <AskAnswer

@@ -2475,6 +2475,7 @@ function OrdinaryFolderlessWorkspace(
             )}
             {readOnly || pendingBrowserApproval === undefined ? null : (
               <OctantApprovalCard
+                requestId={String(pendingBrowserApproval.approvalId)}
                 actions={
                   <>
                     <AskAnswer

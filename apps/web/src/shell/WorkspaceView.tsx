@@ -226,7 +226,12 @@ const CoordinatorWorkerAskRows = lazy(() =>
 );
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
-import { ThreadAsksContext, ThreadOpeningContext } from "../transcript/threadAsks";
+import {
+  ThreadAsksContext,
+  ThreadFocusRequestContext,
+  ThreadOpeningContext,
+  type ThreadFocusRequest,
+} from "../transcript/threadAsks";
 import {
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
@@ -421,6 +426,13 @@ export type RevealedThreadTurn = (
   readonly message?: ContinuationMessage;
 };
 
+export interface RequestedThreadAsk {
+  readonly mode: ThreadRoute;
+  readonly threadId: string;
+  readonly requestId: string;
+  readonly sequence: number;
+}
+
 export interface WorkspaceViewProps {
   readonly onOpenCodeWorkerBeside?: (
     pane: PaneId,
@@ -456,6 +468,10 @@ export interface WorkspaceViewProps {
   readonly revealTurn?: RevealedThreadTurn;
   /** Called once the pane has shown `revealTurn`, or found its thread no longer holds it; the jump is spent. */
   readonly onTurnRevealed?: () => void;
+  /** One-shot request to select and focus a specific pending ask card in the matching thread pane. */
+  readonly requestedThreadAsk?: RequestedThreadAsk;
+  /** Called once the matching thread pane's `AskStack` has selected and focused `requestedThreadAsk`. */
+  readonly onRequestedThreadAskHandled?: (sequence: number) => void;
   readonly checkoutThreadController: CheckoutThreadController;
   /**
    * One controller per open checkout thread. Every Code surface reads the one for
@@ -1667,13 +1683,34 @@ function PaneThreadCards(props: {
     "threadId" in surface ? String(surface.threadId) : "",
     props.props.threadsCovered === true ? "covered" : "shown",
   ].join(":");
+  const requestedAsk = props.props.requestedThreadAsk;
+  const onRequestedAskHandled = props.props.onRequestedThreadAskHandled;
+  const focusRequest = useMemo<ThreadFocusRequest | undefined>(() => {
+    if (
+      requestedAsk === undefined ||
+      surface.kind !== "thread" ||
+      surface.mode !== requestedAsk.mode ||
+      String(surface.threadId) !== requestedAsk.threadId
+    ) {
+      return undefined;
+    }
+    return {
+      requestId: requestedAsk.requestId,
+      sequence: requestedAsk.sequence,
+      ...(onRequestedAskHandled === undefined
+        ? {}
+        : { onHandled: () => onRequestedAskHandled(requestedAsk.sequence) }),
+    };
+  }, [onRequestedAskHandled, requestedAsk, surface]);
   const cards = (
     <ThreadOpeningContext value={opening}>
-      <ThreadAsksContext value={threadAsksFor(surface, props.props, props.active)}>
-        <ComposerSubagentsContext value={subagentsTrayFor(surface, props.props)}>
-          {props.children}
-        </ComposerSubagentsContext>
-      </ThreadAsksContext>
+      <ThreadFocusRequestContext value={focusRequest}>
+        <ThreadAsksContext value={threadAsksFor(surface, props.props, props.active)}>
+          <ComposerSubagentsContext value={subagentsTrayFor(surface, props.props)}>
+            {props.children}
+          </ComposerSubagentsContext>
+        </ThreadAsksContext>
+      </ThreadFocusRequestContext>
     </ThreadOpeningContext>
   );
   if (!onOwnHost(surface))

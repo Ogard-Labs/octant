@@ -907,3 +907,38 @@ the same admission after the file read. Callers supply no path, bytes, digest or
 free-standing store reference. Responses are uncached, schema-checked available
 manifests or explicit unavailable results. Paired screens use the existing
 project-overview read action; no mutation is forwarded.
+
+## Navigator saved following and briefings
+
+Loopback, window-capability authenticated and window-authorized routes manage
+Navigator's durable explicit **Saved** selections separately from window-local
+**Recent** (`GET /api/navigator-assistant/followed` and
+`POST /api/navigator-assistant/followed/clear`):
+
+- `GET /api/navigator-assistant/saved-following` — rechecks live access for
+  every saved selection, returns verified states, coordinator progress lines,
+  deduplicated pending-decision counts, and any cached briefing already
+  scrubbed in place against current access. Never starts a provider turn or
+  generates a briefing.
+- `GET /api/navigator-assistant/saved-following/candidates` — lists currently
+  accessible eligible ordinary threads, workers, named coordinators, and
+  permanent Project conversations (including untouched permanent conversations
+  without a bound thread yet) for Navigator's **Browse** picker.
+- `POST /api/navigator-assistant/saved-following/save` — verifies eligibility
+  and live access for `{ target }`, canonicalizes bound permanent Project
+  conversation threads to their stable `project-conversation` identity, and
+  appends `navigator-assistant.selection-saved@1`.
+- `POST /api/navigator-assistant/saved-following/remove` — removes
+  `{ selectionId }` (permitted on accessible, stale, and revoked/unavailable
+  entries alike) without modifying underlying work or requesting another
+  report, and scrubs it from any cached briefing immediately.
+- `POST /api/navigator-assistant/saved-following/clear` — clears all explicit
+  saved selections and discards any cached briefing without affecting
+  window-local **Recent** activity.
+- `POST /api/navigator-assistant/saved-following/briefing` — explicit
+  **Report back** action that synthesizes a structured, host-verified briefing
+  (deduplicated decisions pointing to original requests, blockers, verified
+  changes and next-step owners, and honest stale/unavailable counts) with zero
+  provider or model calls.
+- `POST /api/navigator-assistant/saved-following/briefing/dismiss` — discards
+  the cached briefing without changing saved selections.

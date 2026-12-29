@@ -1,11 +1,15 @@
 import {
   encodeNavigatorOpenRequestList,
   decodeNavigatorProposalDecision,
+  decodeNavigatorRemoveFollowingInput,
+  decodeNavigatorResolveOpenInput,
+  decodeNavigatorSaveFollowingInput,
   type WindowId,
 } from "@octant/contracts";
 import type { NavigatorFollowedThreads } from "./navigatorFollowedThreads";
 import type { NavigatorOpenRequests } from "./navigatorOpenRequests";
 import type { NavigatorProposalService } from "./navigatorProposalService";
+import type { NavigatorSavedFollowingService } from "./navigatorSavedFollowingService";
 import { authenticateRouteWindowId } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -25,6 +29,15 @@ const DECIDE_PROPOSAL_PATH = "/api/navigator-assistant/proposals/decide";
 const TAKE_OPENS_PATH = "/api/navigator-assistant/opens/take";
 const FOLLOWED_PATH = "/api/navigator-assistant/followed";
 const CLEAR_FOLLOWED_PATH = "/api/navigator-assistant/followed/clear";
+const SAVED_FOLLOWING_PATH = "/api/navigator-assistant/saved-following";
+const SAVED_FOLLOWING_CANDIDATES_PATH = "/api/navigator-assistant/saved-following/candidates";
+const SAVED_FOLLOWING_SAVE_PATH = "/api/navigator-assistant/saved-following/save";
+const SAVED_FOLLOWING_REMOVE_PATH = "/api/navigator-assistant/saved-following/remove";
+const SAVED_FOLLOWING_CLEAR_PATH = "/api/navigator-assistant/saved-following/clear";
+const SAVED_FOLLOWING_BRIEFING_PATH = "/api/navigator-assistant/saved-following/briefing";
+const SAVED_FOLLOWING_BRIEFING_DISMISS_PATH =
+  "/api/navigator-assistant/saved-following/briefing/dismiss";
+const SAVED_FOLLOWING_RESOLVE_OPEN_PATH = "/api/navigator-assistant/saved-following/resolve-open";
 
 function corsHeaders(origin: string | null): Record<string, string> {
   return loopbackCorsHeaders(origin, METHODS, HEADERS);
@@ -45,6 +58,19 @@ export interface NavigatorAssistantRouteDependencies {
   readonly opens: Pick<NavigatorOpenRequests, "take">;
   /** The threads this window's confirmed cards started or messaged. */
   readonly followed: Pick<NavigatorFollowedThreads, "list" | "clear">;
+  /** Durable explicit Saved selections and on-demand briefings. */
+  readonly savedFollowing?: Pick<
+    NavigatorSavedFollowingService,
+    | "readState"
+    | "save"
+    | "remove"
+    | "clear"
+    | "requestBriefing"
+    | "dismissBriefing"
+    | "listCandidates"
+    | "resolveOpen"
+    | "filterAccessibleRecent"
+  >;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
    * Authorize the authenticated window for the host-owned Navigator surface.
@@ -111,7 +137,15 @@ export function createNavigatorAssistantRouteHandler(
       (request.method === "POST" && url.pathname === DECIDE_PROPOSAL_PATH) ||
       (request.method === "POST" && url.pathname === TAKE_OPENS_PATH) ||
       (request.method === "GET" && url.pathname === FOLLOWED_PATH) ||
-      (request.method === "POST" && url.pathname === CLEAR_FOLLOWED_PATH)
+      (request.method === "POST" && url.pathname === CLEAR_FOLLOWED_PATH) ||
+      (request.method === "GET" && url.pathname === SAVED_FOLLOWING_PATH) ||
+      (request.method === "GET" && url.pathname === SAVED_FOLLOWING_CANDIDATES_PATH) ||
+      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_SAVE_PATH) ||
+      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_REMOVE_PATH) ||
+      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_CLEAR_PATH) ||
+      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_BRIEFING_PATH) ||
+      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_BRIEFING_DISMISS_PATH) ||
+      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_RESOLVE_OPEN_PATH)
     ) {
       // Authorize before the service is reached, so an unauthorized caller
       // cannot create the Navigator conversation or spend a provider turn.
@@ -144,11 +178,102 @@ export function createNavigatorAssistantRouteHandler(
       (request.method === "POST" && url.pathname === CLEAR_FOLLOWED_PATH)
     ) {
       if (request.method === "POST") dependencies.followed.clear(windowId);
-      return json(
-        { kind: "navigator-followed-list", threads: dependencies.followed.list(windowId) },
-        200,
-        origin,
-      );
+      const raw = dependencies.followed.list(windowId);
+      const threads =
+        dependencies.savedFollowing === undefined
+          ? raw
+          : await dependencies.savedFollowing.filterAccessibleRecent(windowId, raw);
+      return json({ kind: "navigator-followed-list", threads }, 200, origin);
+    }
+
+    if (
+      url.pathname === SAVED_FOLLOWING_PATH ||
+      url.pathname === SAVED_FOLLOWING_CANDIDATES_PATH ||
+      url.pathname === SAVED_FOLLOWING_SAVE_PATH ||
+      url.pathname === SAVED_FOLLOWING_REMOVE_PATH ||
+      url.pathname === SAVED_FOLLOWING_CLEAR_PATH ||
+      url.pathname === SAVED_FOLLOWING_BRIEFING_PATH ||
+      url.pathname === SAVED_FOLLOWING_BRIEFING_DISMISS_PATH ||
+      url.pathname === SAVED_FOLLOWING_RESOLVE_OPEN_PATH
+    ) {
+      const saved = dependencies.savedFollowing;
+      if (saved === undefined) {
+        return json({ error: "Saved following is unavailable on this host." }, 503, origin);
+      }
+      try {
+        if (request.method === "GET" && url.pathname === SAVED_FOLLOWING_PATH) {
+          return json(await saved.readState(windowId), 200, origin);
+        }
+        if (request.method === "GET" && url.pathname === SAVED_FOLLOWING_CANDIDATES_PATH) {
+          return json(await saved.listCandidates(windowId), 200, origin);
+        }
+        if (request.method === "POST" && url.pathname === SAVED_FOLLOWING_SAVE_PATH) {
+          const body = await readJson(request);
+          if (body.kind === "too-large") {
+            return json({ error: "Request body is too large." }, 413, origin);
+          }
+          let parsed: ReturnType<typeof decodeNavigatorSaveFollowingInput>;
+          try {
+            if (body.kind === "invalid") throw new Error();
+            parsed = decodeNavigatorSaveFollowingInput(body.value);
+          } catch {
+            return json({ error: "The saved following target is invalid." }, 400, origin);
+          }
+          return json(await saved.save(windowId, parsed.target), 200, origin);
+        }
+        if (request.method === "POST" && url.pathname === SAVED_FOLLOWING_REMOVE_PATH) {
+          const body = await readJson(request);
+          if (body.kind === "too-large") {
+            return json({ error: "Request body is too large." }, 413, origin);
+          }
+          let parsed: ReturnType<typeof decodeNavigatorRemoveFollowingInput>;
+          try {
+            if (body.kind === "invalid") throw new Error();
+            parsed = decodeNavigatorRemoveFollowingInput(body.value);
+          } catch {
+            return json({ error: "The saved following selection ID is invalid." }, 400, origin);
+          }
+          return json(await saved.remove(windowId, parsed.selectionId), 200, origin);
+        }
+        if (request.method === "POST" && url.pathname === SAVED_FOLLOWING_CLEAR_PATH) {
+          return json(await saved.clear(windowId), 200, origin);
+        }
+        if (request.method === "POST" && url.pathname === SAVED_FOLLOWING_BRIEFING_PATH) {
+          return json(await saved.requestBriefing(windowId), 200, origin);
+        }
+        if (request.method === "POST" && url.pathname === SAVED_FOLLOWING_BRIEFING_DISMISS_PATH) {
+          return json(await saved.dismissBriefing(windowId), 200, origin);
+        }
+        if (request.method === "POST" && url.pathname === SAVED_FOLLOWING_RESOLVE_OPEN_PATH) {
+          const body = await readJson(request);
+          if (body.kind === "too-large") {
+            return json({ error: "Request body is too large." }, 413, origin);
+          }
+          let parsed: ReturnType<typeof decodeNavigatorResolveOpenInput>;
+          try {
+            if (body.kind === "invalid") throw new Error();
+            parsed = decodeNavigatorResolveOpenInput(body.value);
+          } catch {
+            return json({ error: "The saved following open target is invalid." }, 400, origin);
+          }
+          return json(await saved.resolveOpen(windowId, parsed), 200, origin);
+        }
+      } catch (error) {
+        if (error instanceof NavigatorAssistantServiceError) {
+          return json(
+            {
+              error: error.message,
+              category: error.category,
+              ...(error.settingsTarget === undefined
+                ? {}
+                : { settingsTarget: error.settingsTarget }),
+            },
+            statusFor(error.category),
+            origin,
+          );
+        }
+        return json({ error: "Navigator saved following request failed." }, 500, origin);
+      }
     }
 
     if (request.method === "GET" && url.pathname === PROPOSALS_PATH) {

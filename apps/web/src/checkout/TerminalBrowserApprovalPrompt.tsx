@@ -1,7 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserToolApproval } from "@octant/contracts/browser-automation-rpc";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useRequestRereadMs,
@@ -11,6 +11,7 @@ import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
 import { useSayInThread } from "../shell/threadNotices";
+import { ThreadFocusRequestContext } from "../transcript/threadAsks";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { browserApprovalDetail, browserApprovalSummary } from "../browser/browserProfileCopy";
 
@@ -81,7 +82,12 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
     useRequestRereadMs(revision === undefined ? POLL_MS : THREAD_ACTIVITY_RECOVERY_MS),
   );
 
-  const pending = approvals[0];
+  const focusRequestId = useContext(ThreadFocusRequestContext)?.requestId;
+  const pending =
+    (focusRequestId === undefined
+      ? undefined
+      : approvals.find((approval) => String(approval.approvalId) === focusRequestId)) ??
+    approvals[0];
   if (pending === undefined || props.client.decideApproval === undefined) return null;
 
   const decide = async (decision: "approved" | "denied", remember?: "site" | "profile") => {
@@ -183,6 +189,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
                 ? "Browser sign-in"
                 : "Browser script permission"
         }
+        requestId={String(pending.approvalId)}
         summary={browserApprovalSummary(pending)}
       />
     );
@@ -223,6 +230,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
         label={
           pending.download === undefined ? "Browser upload approval" : "Browser download approval"
         }
+        requestId={String(pending.approvalId)}
         summary={browserApprovalSummary(pending)}
       />
     );
@@ -280,6 +288,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
           ? "Browser request from a terminal"
           : "Browser origin approval"
       }
+      requestId={String(pending.approvalId)}
       summary={
         pending.profile === undefined
           ? `Let the terminal open ${pending.origin} in the Browser?`

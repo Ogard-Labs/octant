@@ -384,4 +384,173 @@ describe("the card every ask is drawn on", () => {
     expect(writeText).toHaveBeenCalledWith("git push -u origin feature/ask-card-material-match");
     expect(copy).toHaveAccessibleName("Copied");
   });
+
+  it("unfolds and selects a specific pending card by requestId when focusRequest is given, including late-mounting cards", async () => {
+    const user = userEvent.setup();
+    const onHandled = vi.fn();
+
+    function Stack(props: {
+      readonly includeThird?: boolean;
+      readonly focusRequest?: {
+        readonly requestId: string;
+        readonly sequence: number;
+        readonly onHandled?: () => void;
+      };
+    }) {
+      return (
+        <AskStack focusRequest={props.focusRequest}>
+          <OctantApprovalCard
+            label="First approval"
+            requestId="req-1"
+            summary="Allow first command?"
+          />
+          <OctantApprovalCard
+            label="Second approval"
+            requestId="req-2"
+            summary="Allow second command?"
+          />
+          {props.includeThird === true ? (
+            <OctantApprovalCard
+              label="Third approval"
+              requestId="req-3"
+              summary="Allow third command?"
+            />
+          ) : null}
+        </AskStack>
+      );
+    }
+
+    const { rerender } = render(<Stack />);
+    expect(screen.getByRole("group", { name: "First approval" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Second approval" })).toBeNull();
+
+    // Fold the stack first, then focus req-2 directly.
+    await user.click(screen.getByRole("button", { name: "Fold this request" }));
+    expect(screen.getByRole("button", { name: /Waiting for you, 1 of 2$/ })).toBeVisible();
+
+    rerender(<Stack focusRequest={{ requestId: "req-2", sequence: 1, onHandled }} />);
+    const second = screen.getByRole("group", { name: "Second approval" });
+    expect(second).toBeVisible();
+    expect(second).toHaveTextContent("2 of 2 waiting on you");
+    expect(second.contains(document.activeElement)).toBe(true);
+    await Promise.resolve();
+    expect(onHandled).toHaveBeenCalledTimes(1);
+
+    // Focusing a card that mounts slightly later selects and focuses it as soon as it arrives.
+    rerender(<Stack focusRequest={{ requestId: "req-3", sequence: 2, onHandled }} />);
+    expect(screen.getByRole("group", { name: "Second approval" })).toBeVisible();
+    rerender(<Stack includeThird focusRequest={{ requestId: "req-3", sequence: 2, onHandled }} />);
+    const third = screen.getByRole("group", { name: "Third approval" });
+    expect(third).toBeVisible();
+    expect(third).toHaveTextContent("3 of 3 waiting on you");
+    expect(third.contains(document.activeElement)).toBe(true);
+    await Promise.resolve();
+    expect(onHandled).toHaveBeenCalledTimes(2);
+  });
+
+  it("disambiguates multiple pending questions and approvals sharing the same childRunId", async () => {
+    const childRunId = "30000000-0000-4000-8000-000000000077";
+
+    function ChildStack(props: {
+      readonly focusRequest?: {
+        readonly requestId: string;
+        readonly sequence: number;
+      };
+    }) {
+      return (
+        <AskStack focusRequest={props.focusRequest}>
+          <OctantApprovalCard
+            childRunId={childRunId}
+            kind="question"
+            label="First child question"
+            requestId="child-q-1"
+            requestKind="child-question"
+            summary="Choose parser strictness"
+          />
+          <OctantApprovalCard
+            childRunId={childRunId}
+            kind="question"
+            label="Second child question"
+            requestId="child-q-2"
+            requestKind="child-question"
+            summary="Choose output format"
+          />
+          <OctantApprovalCard
+            childRunId={childRunId}
+            context={<AskWell label="The call it asks about" text="bun test" />}
+            kind="permission"
+            label="First child approval"
+            requestId="child-a-1"
+            requestKind="child-approval"
+            summary="Run a shell command"
+          />
+          <OctantApprovalCard
+            childRunId={childRunId}
+            context={<AskWell label="The call it asks about" text="bun run build" />}
+            kind="permission"
+            label="Second child approval"
+            requestId="child-a-2"
+            requestKind="child-approval"
+            summary="Run a shell command"
+          />
+        </AskStack>
+      );
+    }
+
+    const { rerender } = render(<ChildStack />);
+    expect(screen.getByRole("group", { name: "First child question" })).toBeVisible();
+
+    // Direct underlying requestId selects the second question on the same childRunId.
+    rerender(<ChildStack focusRequest={{ requestId: "child-q-2", sequence: 1 }} />);
+    const secondQuestion = screen.getByRole("group", { name: "Second child question" });
+    expect(secondQuestion).toBeVisible();
+    expect(secondQuestion).toHaveTextContent("2 of 4 waiting on you");
+    expect(secondQuestion.contains(document.activeElement)).toBe(true);
+
+    // Composite key with detail ID or prompt disambiguates cleanly instead of matching card 1.
+    rerender(
+      <ChildStack
+        focusRequest={{
+          requestId: `child-question:code:thread-1:${childRunId}:Choose parser strictness`,
+          sequence: 2,
+        }}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "First child question" })).toBeVisible();
+
+    rerender(
+      <ChildStack
+        focusRequest={{
+          requestId: `child-question:code:thread-1:${childRunId}:Choose output format`,
+          sequence: 3,
+        }}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Second child question" })).toBeVisible();
+
+    // Unrecognized detail on the same childRunId must NOT fall back to the first card.
+    rerender(
+      <ChildStack
+        focusRequest={{
+          requestId: `child-question:code:thread-1:${childRunId}:Unknown third question`,
+          sequence: 4,
+        }}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Second child question" })).toBeVisible();
+
+    // Two approvals on the same childRunId also disambiguate by exact ID and approval line.
+    rerender(
+      <ChildStack
+        focusRequest={{
+          requestId: `child-approval:code:thread-1:${childRunId}:Run a shell command: bun run build`,
+          sequence: 5,
+        }}
+      />,
+    );
+    const secondApproval = screen.getByRole("group", { name: "Second child approval" });
+    expect(secondApproval).toBeVisible();
+    expect(secondApproval).toHaveTextContent("4 of 4 waiting on you");
+    expect(secondApproval.contains(document.activeElement)).toBe(true);
+  });
 });

@@ -43,6 +43,12 @@ export interface ProviderQuestionCardProps {
    * person reveals it, and the host passes it on without recording it.
    */
   readonly secret?: boolean | undefined;
+  /** Underlying request identifier so `AskStack` can select and focus this exact card. */
+  readonly requestId?: string | undefined;
+  /** Optional canonical pending-request kind (e.g. `lead-question`, `child-question`). */
+  readonly requestKind?: string | undefined;
+  /** Optional child subagent run identifier for matching child-run questions. */
+  readonly childRunId?: string | undefined;
 }
 
 const CUSTOM = "octant-question-custom";
@@ -137,6 +143,9 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       className={`ask-card${props.className === undefined ? "" : ` ${props.className}`}`}
       hidden={place?.hidden}
       data-ask-kind={kind}
+      {...(props.requestId === undefined ? {} : { "data-ask-request-id": props.requestId })}
+      {...(props.requestKind === undefined ? {} : { "data-ask-request-kind": props.requestKind })}
+      {...(props.childRunId === undefined ? {} : { "data-ask-child-run-id": props.childRunId })}
       // Numbers pick from anywhere in the card, Submit included; arrows stay
       // on the choice group.
       onKeyDown={chooseByNumber}

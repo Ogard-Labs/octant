@@ -1,6 +1,6 @@
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ExtensionApproval, GoogleToolApprovalChoice } from "@octant/contracts/extension-rpc";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useRequestRereadMs,
@@ -9,6 +9,7 @@ import {
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
+import { ThreadFocusRequestContext } from "../transcript/threadAsks";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { pluginNameIn, UNNAMED_PLUGIN } from "./toolGrantLabels";
 
@@ -69,7 +70,12 @@ export function ExtensionToolApprovalPrompt(props: {
     ),
   );
 
-  const pending = approvals[0];
+  const focusRequestId = useContext(ThreadFocusRequestContext)?.requestId;
+  const pending =
+    (focusRequestId === undefined
+      ? undefined
+      : approvals.find((approval) => String(approval.approvalId) === focusRequestId)) ??
+    approvals[0];
   const pendingPackageId =
     pending === undefined || "kind" in pending ? undefined : String(pending.packageId);
   useEffect(() => {
@@ -140,6 +146,7 @@ export function ExtensionToolApprovalPrompt(props: {
         error={message}
         kind="permission"
         label="Connector data approval"
+        requestId={String(pending.approvalId)}
         summary={"Share earlier connector data with " + pending.providerLabel + "?"}
       />
     );
@@ -189,6 +196,7 @@ export function ExtensionToolApprovalPrompt(props: {
         error={message}
         kind="permission"
         label="Connector app tool approval"
+        requestId={String(pending.approvalId)}
         summary={
           pending.appAsks === "message"
             ? `The app from ${pluginName ?? UNNAMED_PLUGIN} asks to send a message`
@@ -291,6 +299,7 @@ export function ExtensionToolApprovalPrompt(props: {
       error={message}
       kind="permission"
       label="Extension tool approval"
+      requestId={String(pending.approvalId)}
       summary={
         googleApproval?.title ??
         `Allow ${pending.mcpToolName} from ${pluginName ?? UNNAMED_PLUGIN}?`

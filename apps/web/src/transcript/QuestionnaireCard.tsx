@@ -68,6 +68,12 @@ export interface QuestionnaireCardProps {
    * so it offers no way to step through them.
    */
   readonly page?: boolean | undefined;
+  /** Underlying request identifier so `AskStack` can select and focus this exact card. */
+  readonly requestId?: string | undefined;
+  /** Optional canonical pending-request kind (e.g. `lead-question`, `child-question`). */
+  readonly requestKind?: string | undefined;
+  /** Optional child subagent run identifier for matching child-run questions. */
+  readonly childRunId?: string | undefined;
 }
 
 type QuestionnaireResult =
@@ -415,6 +421,9 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
       hidden={place?.hidden}
       data-ask-kind="question"
       data-layout={paged ? "paged" : "all"}
+      {...(props.requestId === undefined ? {} : { "data-ask-request-id": props.requestId })}
+      {...(props.requestKind === undefined ? {} : { "data-ask-request-kind": props.requestKind })}
+      {...(props.childRunId === undefined ? {} : { "data-ask-child-run-id": props.childRunId })}
       noValidate
       onKeyDown={(event: KeyboardEvent<HTMLFormElement>) => {
         // One question at a time: its numbers answer it wherever in the card

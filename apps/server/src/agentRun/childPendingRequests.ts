@@ -207,6 +207,7 @@ export async function listChildPendingRequests(
             : { projectId: run.workspaceReceipt.projectId }),
           threadId: wait.threadId,
           threadTitle: title,
+          requestId: wait.id,
           child: {
             runId: run.id,
             role: run.role,

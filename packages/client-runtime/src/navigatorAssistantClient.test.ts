@@ -1,3 +1,10 @@
+import {
+  LOCAL_HOST_ID,
+  decodeAgentRunId,
+  decodeNavigatorSavedSelectionId,
+  decodeProjectId,
+  decodeThreadId,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   createNavigatorAssistantClient,
@@ -109,5 +116,75 @@ describe("navigatorAssistantClient", () => {
   it("rejects a host answer that is not a Navigator snapshot", async () => {
     const { client: navigatorAssistant } = client(() => json({ status: "definitely-ready" }));
     await expect(navigatorAssistant.snapshot()).rejects.toThrow();
+  });
+
+  it("calls saved following read, browse, save, remove, clear, briefing, and dismiss routes", async () => {
+    const projectId = decodeProjectId("9e000000-0000-4000-8000-0000000000f1");
+    const selectionId = decodeNavigatorSavedSelectionId(
+      `project-conversation:${String(LOCAL_HOST_ID)}:code:${String(projectId)}`,
+    );
+    const emptyState = {
+      kind: "navigator-saved-following-state",
+      entries: [],
+      uniqueDecisionCount: 0,
+      briefing: null,
+    };
+    const { client: navigatorAssistant, calls } = client((url) => {
+      if (url.endsWith("/saved-following/candidates")) {
+        return json({ kind: "navigator-saved-candidates", candidates: [] });
+      }
+      if (url.endsWith("/saved-following/resolve-open")) {
+        return json({
+          kind: "navigator-saved-open-authorized",
+          openTarget: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: "9e000000-0000-4000-8000-0000000000f2",
+            projectId,
+            requestId: "req-42",
+            childRunId: "9e000000-0000-4000-8000-0000000000f3",
+          },
+        });
+      }
+      return json(emptyState);
+    });
+
+    await navigatorAssistant.readSavedFollowing?.();
+    await navigatorAssistant.listSavedFollowingCandidates?.();
+    await navigatorAssistant.saveFollowing?.({
+      kind: "project-conversation",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId,
+    });
+    await navigatorAssistant.removeSavedFollowing?.(selectionId);
+    await navigatorAssistant.clearSavedFollowing?.();
+    await navigatorAssistant.requestFollowingBriefing?.();
+    await navigatorAssistant.dismissFollowingBriefing?.();
+    const resolved = await navigatorAssistant.resolveSavedFollowingOpen?.({
+      target: {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        threadId: decodeThreadId("9e000000-0000-4000-8000-0000000000f2"),
+        projectId,
+        requestId: "req-42",
+        childRunId: decodeAgentRunId("9e000000-0000-4000-8000-0000000000f3"),
+      },
+      decisionId: "child-approval:code:test",
+    });
+    expect(resolved?.kind).toBe("navigator-saved-open-authorized");
+
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual([
+      "/api/navigator-assistant/saved-following",
+      "/api/navigator-assistant/saved-following/candidates",
+      "/api/navigator-assistant/saved-following/save",
+      "/api/navigator-assistant/saved-following/remove",
+      "/api/navigator-assistant/saved-following/clear",
+      "/api/navigator-assistant/saved-following/briefing",
+      "/api/navigator-assistant/saved-following/briefing/dismiss",
+      "/api/navigator-assistant/saved-following/resolve-open",
+    ]);
   });
 });

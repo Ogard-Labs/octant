@@ -10,6 +10,7 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useState,
@@ -23,6 +24,7 @@ import {
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
+import { ThreadFocusRequestContext } from "../transcript/threadAsks";
 import type { ListedOfferCardProps } from "./strictOfferCard";
 
 const ACTIVE_OFFER_POLL_MS = 500;
@@ -135,14 +137,21 @@ export function ServiceOfferPrompt(props: {
     ),
   );
 
+  const focusRequestId = useContext(ThreadFocusRequestContext)?.requestId;
   // An offer this build cannot show waits for a build that can; the thread's
   // other offers are asked meanwhile.
-  const pending = listed?.offers.find(
-    (offer) =>
-      CARD_KINDS.has(offer.kind) &&
-      !refused.has(String(offer.offerId)) &&
-      (offer.kind !== "repo-lesson" || client?.repoLesson !== undefined),
-  );
+  const eligibleOffers =
+    listed?.offers.filter(
+      (offer) =>
+        CARD_KINDS.has(offer.kind) &&
+        !refused.has(String(offer.offerId)) &&
+        (offer.kind !== "repo-lesson" || client?.repoLesson !== undefined),
+    ) ?? [];
+  const pending =
+    (focusRequestId === undefined
+      ? undefined
+      : eligibleOffers.find((offer) => String(offer.offerId) === focusRequestId)) ??
+    eligibleOffers[0];
   const Card = pending === undefined ? undefined : CARD_KINDS.get(pending.kind)?.();
   if (
     pending === undefined ||

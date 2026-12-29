@@ -143,6 +143,9 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
       {...(props.error === undefined ? {} : { error: props.error })}
       kind="permission"
       label="Approval requested"
+      requestId={String(approval.id)}
+      requestKind={approval.source === undefined ? "lead-approval" : "child-approval"}
+      {...(approval.source === undefined ? {} : { childRunId: String(approval.source.runId) })}
       summary={nativeHarnessApprovalQuestion(approval)}
       {...(where === undefined ? {} : { where })}
     >
@@ -226,6 +229,9 @@ export function HarnessApprovalLostPanel(props: {
       {...(props.error === undefined ? {} : { error: props.error })}
       kind="permission"
       label="Approval was waiting at restart"
+      requestId={String(approval.id)}
+      requestKind={approval.source === undefined ? "lead-approval" : "child-approval"}
+      {...(approval.source === undefined ? {} : { childRunId: String(approval.source.runId) })}
       summary={nativeHarnessApprovalQuestion(approval)}
     />
   );

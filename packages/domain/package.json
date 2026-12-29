@@ -265,7 +265,8 @@
     "./connect-library-rights": "./src/connectLibraryRights.ts",
     "./connect-library-rows": "./src/connectLibraryRows.ts",
     "./connect-library-standing": "./src/connectLibraryStanding.ts",
-    "./connect-library-writing": "./src/connectLibraryWriting.ts"
+    "./connect-library-writing": "./src/connectLibraryWriting.ts",
+    "./navigator-following-policy": "./src/navigatorFollowingPolicy.ts"
   },
   "scripts": {
     "fmt": "oxfmt",
