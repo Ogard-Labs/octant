@@ -63,6 +63,7 @@ import {
 } from "@octant/domain";
 import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
 import { Schema } from "effect";
+import { WEBHOOK_KEY_LABELS } from "../automation/webhookRoutineInputs";
 import { publicKeyFingerprint, verifySignature } from "./hubCrypto";
 import {
   SPOKE_REPLACED_SECRETS_MAX,
@@ -910,25 +911,25 @@ export class SpokeWebhookService {
               })),
               {
                 id: AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER,
-                label: "Fold a burst into one run (seconds, up to seven days)",
+                label: `${WEBHOOK_KEY_LABELS[AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER]} (seconds, up to seven days)`,
                 required: false,
                 placeholder: "60",
               },
               {
                 id: AUTOMATION_WEBHOOK_FOLD_BY_FILTER,
-                label: "Fold only deliveries with the same",
+                label: WEBHOOK_KEY_LABELS[AUTOMATION_WEBHOOK_FOLD_BY_FILTER],
                 required: false,
                 placeholder: "body.pull_request.number",
               },
               {
                 id: AUTOMATION_WEBHOOK_MAX_AGE_FILTER,
-                label: "Skip deliveries older than (minutes, up to seven days)",
+                label: `${WEBHOOK_KEY_LABELS[AUTOMATION_WEBHOOK_MAX_AGE_FILTER]} (minutes, up to seven days)`,
                 required: false,
                 placeholder: "60",
               },
               {
                 id: AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER,
-                label: "Skip a delivery whose key was seen in the last seven days",
+                label: WEBHOOK_KEY_LABELS[AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER],
                 required: false,
                 placeholder: "{{body.id}}",
               },

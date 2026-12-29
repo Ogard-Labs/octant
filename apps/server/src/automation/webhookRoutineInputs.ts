@@ -23,6 +23,15 @@ import { cardLine } from "./agentEventTriggers";
 
 const FILTER_VALUE_MAX = 256;
 
+/** What the automation form and an approval card call each key that is no condition. */
+export const WEBHOOK_KEY_LABELS = {
+  [AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER]: "Fold a burst into one run",
+  [AUTOMATION_WEBHOOK_FOLD_BY_FILTER]: "Fold only deliveries with the same",
+  [AUTOMATION_WEBHOOK_MAX_AGE_FILTER]: "Skip deliveries older than",
+  [AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER]:
+    "Skip a delivery whose key was seen in the last seven days",
+} as const;
+
 const SCALAR_INPUTS = [
   { input: "webhookFoldSeconds", key: AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER, type: "integer" },
   { input: "webhookFoldBy", key: AUTOMATION_WEBHOOK_FOLD_BY_FILTER, type: "string" },
@@ -187,7 +196,23 @@ export function webhookRoutineSaveRefusal(
     ? `The Webhook source does not read ${reading.key}.`
     : reading.kind === "never-present"
       ? neverPresentText(reading.key, value, reading.reason)
-      : `"${value}" cannot be read. ${GRAMMAR}`;
+      : unreadableInForm(reading.key, value);
+}
+
+/** What a field of the form takes, for a value it cannot read. */
+function unreadableInForm(key: string, value: string): string {
+  switch (key) {
+    case AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER:
+      return `“${WEBHOOK_KEY_LABELS[key]}” takes a whole number of seconds from 1 to ${AUTOMATION_WEBHOOK_FOLD_SECONDS_MAX.toLocaleString("en-US")}.`;
+    case AUTOMATION_WEBHOOK_MAX_AGE_FILTER:
+      return `“${WEBHOOK_KEY_LABELS[key]}” takes a whole number of minutes from 1 to ${AUTOMATION_WEBHOOK_MAX_AGE_MINUTES_MAX.toLocaleString("en-US")}.`;
+    case AUTOMATION_WEBHOOK_FOLD_BY_FILTER:
+      return `“${WEBHOOK_KEY_LABELS[key]}” takes a field, like body.pull_request.number.`;
+    case AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER:
+      return `“${WEBHOOK_KEY_LABELS[key]}” takes a value from the delivery in double braces, like {{body.id}}.`;
+    default:
+      return `“${value}” is not a condition Octant can read. Choose its field, comparison and value again, or remove it.`;
+  }
 }
 
 /**
@@ -207,41 +232,73 @@ function conditionInWords(text: string): string {
   ].join(" ");
 }
 
+/** One rule of a webhook routine: as stored, and as an approval card says it. */
+interface WebhookRule {
+  readonly condition: boolean;
+  readonly stored: string;
+  readonly line: string;
+}
+
+function webhookRules(filters: Readonly<Record<string, string>>): ReadonlyArray<WebhookRule> {
+  const conditions = Object.entries(filters).flatMap(([key, value]) =>
+    key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX)
+      ? // Its number says only where it stands in the list.
+        [{ condition: true, stored: value, line: `Only when: ${conditionInWords(value)}` }]
+      : [],
+  );
+  const others = SCALAR_INPUTS.flatMap(({ key }) => {
+    const value = filters[key];
+    if (value === undefined) return [];
+    const unit =
+      key === AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER
+        ? " second"
+        : key === AUTOMATION_WEBHOOK_MAX_AGE_FILTER
+          ? " minute"
+          : "";
+    const amount = `${value}${unit}${unit === "" || value === "1" ? "" : "s"}`;
+    return [
+      {
+        condition: false,
+        stored: `${key}: ${value}`,
+        line: `${WEBHOOK_KEY_LABELS[key]}: ${amount}`,
+      },
+    ];
+  });
+  return [...conditions, ...others].map((rule) => ({ ...rule, line: cardLine(rule.line) }));
+}
+
 /** The lines a person's card shows for these keys, so it shows exactly what will run. */
 export function webhookRoutineKeysSummary(
   filters: Readonly<Record<string, string>>,
 ): ReadonlyArray<string> {
-  const lines: string[] = [];
-  for (const [key, value] of Object.entries(filters)) {
-    if (key.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX))
-      lines.push(`Only when: ${conditionInWords(value)}`);
-  }
-  const labels: ReadonlyArray<readonly [string, string]> = [
-    [AUTOMATION_WEBHOOK_FOLD_SECONDS_FILTER, "Fold deliveries within (seconds)"],
-    [AUTOMATION_WEBHOOK_FOLD_BY_FILTER, "Fold by"],
-    [AUTOMATION_WEBHOOK_MAX_AGE_FILTER, "Skip deliveries older than (minutes)"],
-    [AUTOMATION_WEBHOOK_REPLAY_KEY_FILTER, "Replay key"],
-  ];
-  for (const [key, label] of labels) {
-    const value = filters[key];
-    if (value !== undefined) lines.push(`${label}: ${value}`);
-  }
-  return lines.map(cardLine);
+  return webhookRules(filters).map((rule) => rule.line);
 }
 
-/** The card's lines for a change of these keys: what holds after it, then what no longer does. */
+/**
+ * The card's lines for a change of these keys: each rule it adds, each it
+ * takes away, and how many stay. None where the rules are the same.
+ */
 export function webhookRoutineKeysChange(
   before: Readonly<Record<string, string>>,
   after: Readonly<Record<string, string>>,
 ): ReadonlyArray<string> {
-  const holds = webhookRoutineKeysSummary(after);
-  const gone = webhookRoutineKeysSummary(before).filter((line) => !holds.includes(line));
+  const had = webhookRules(before);
+  const has = webhookRules(after);
+  const added = has.filter((rule) => !had.some((old) => old.stored === rule.stored));
+  const gone = had.filter((rule) => !has.some((next) => next.stored === rule.stored));
+  if (added.length === 0 && gone.length === 0) return [];
+  const kept = has.length - added.length;
+  const opened =
+    gone.some((rule) => rule.condition) && !has.some((rule) => rule.condition)
+      ? " After this, any delivery can start one."
+      : "";
   return [
-    holds.length === 0
-      ? "Which deliveries start a run changes. After this, every delivery can start one."
-      : "Which deliveries start a run changes. After this:",
-    ...holds,
-    ...(gone.length === 0 ? [] : ["Taken away:", ...gone]),
+    `Which deliveries start a run changes.${opened}`,
+    ...(added.length === 0 ? [] : ["New:", ...added.map((rule) => rule.line)]),
+    ...(gone.length === 0 ? [] : ["Taken away:", ...gone.map((rule) => rule.line)]),
+    ...(kept === 0
+      ? []
+      : [kept === 1 ? "1 other rule stays as it is." : `${kept} other rules stay as they are.`]),
   ];
 }
 

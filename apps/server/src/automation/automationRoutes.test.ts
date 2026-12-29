@@ -1241,6 +1241,62 @@ describe("automation routes", () => {
 
   it.each([
     [
+      "when-1",
+      "body.action equals opened",
+      "“body.action equals opened” is not a condition Octant can read. Choose its field, comparison and value again, or remove it.",
+    ],
+    [
+      "fold-seconds",
+      "ten",
+      "“Fold a burst into one run” takes a whole number of seconds from 1 to 604,800.",
+    ],
+    [
+      "fold-by",
+      "number",
+      "“Fold only deliveries with the same” takes a field, like body.pull_request.number.",
+    ],
+    [
+      "max-age-minutes",
+      "0",
+      "“Skip deliveries older than” takes a whole number of minutes from 1 to 10,080.",
+    ],
+    [
+      "replay-key",
+      "body.id",
+      "“Skip a delivery whose key was seen in the last seven days” takes a value from the delivery in double braces, like {{body.id}}.",
+    ],
+  ])(
+    "says which field of a webhook automation a save cannot read: %s",
+    async (key, value, words) => {
+      const harness = createHarness();
+      const result = decodeAutomationCommandResult(
+        await json(
+          await harness.handler(
+            postCommand({
+              kind: "create-automation",
+              automationId: automationId("af03"),
+              expectedVersion: 0,
+              definition: {
+                ...automationDefinitionDraftFixture(),
+                trigger: {
+                  kind: "integration-event",
+                  integrationId: "octant.webhooks",
+                  sourceId: "endpoint",
+                  filters: { endpoint: "AAAAAAAAAAAAAAAAAAAAAA", [key]: value },
+                  pollMinutes: 1,
+                  automaticStartLimit: 8,
+                },
+              },
+            }),
+          ),
+        ),
+      );
+      expect(result).toMatchObject({ kind: "automation-command-failed", message: words });
+    },
+  );
+
+  it.each([
+    [
       "a new automation",
       "create-automation",
       "repo-connector",

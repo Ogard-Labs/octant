@@ -36,10 +36,12 @@ import {
   decideEventTriggerFromAgent,
   decideRoutineChangeRequest,
   decideRoutineRunResultReport,
+  intervalCadence,
   isRoutineVisibleToTurn,
   routineRunLevels,
   routineRunLevelName,
   routineRunsAboveCaller,
+  routineScheduleLabel,
   triggerWithoutWebhookEndpoint,
   folderThreadAccessOfPosture,
   type RoutineAgentTurn,
@@ -1114,6 +1116,9 @@ export function createRoutineTools(input: {
               if (keysRefusal !== undefined) {
                 return refused(keysRefusal.reason, keysRefusal.message);
               }
+              // The rules it has already are no change to ask the person about.
+              if (webhookRoutineKeysChange(trigger.filters, filters).length === 0)
+                filters = undefined;
             }
             const rawSource = fields.get("source");
             const eventFilters = readAgentEventFilters(fields.get("filters"));
@@ -1133,6 +1138,16 @@ export function createRoutineTools(input: {
                     ...(typeof rawSource === "string" ? { source: rawSource.trim() } : {}),
                     ...(eventFilters === undefined ? {} : { filters: eventFilters }),
                   };
+            // An interval takes the trigger's place, so a card would name rules
+            // the save drops.
+            if (
+              rawEvery !== undefined &&
+              (webhookInputs.status === "read" || eventTrigger !== undefined)
+            )
+              return refused(
+                "invalid-input",
+                "Change the schedule or the event trigger, not both in one edit.",
+              );
             if (
               rawName === undefined &&
               rawPrompt === undefined &&
@@ -1142,6 +1157,8 @@ export function createRoutineTools(input: {
               filters === undefined &&
               eventTrigger === undefined
             ) {
+              if (webhookInputs.status === "read")
+                return refused("not-changed", "The routine already has these webhook rules.");
               return refused(
                 "invalid-input",
                 "update requires at least one of name, prompt, enabled, everyMinutes, inThread, a webhook field, source, or filters.",
@@ -1223,16 +1240,26 @@ export function createRoutineTools(input: {
                 "Human confirmation is required for this routine action.",
               );
             }
-            let summary: string;
-            if (op === "update" && updateFields !== undefined) {
-              const lines: string[] = [`Update automation "${cardLine(routine.displayName)}"?`];
+            const named = `automation "${cardLine(routine.displayName)}"`;
+            const lines: string[] = [
+              {
+                update: `Update ${named}?`,
+                resume: `Resume ${named}?`,
+                delete: `Archive ${named}?`,
+                "run-now": `Run ${named} now?`,
+              }[op],
+            ];
+            if (updateFields !== undefined) {
               if (updateFields.name !== undefined)
                 lines.push(`Name: ${cardLine(updateFields.name)}`);
               if (updateFields.enabled !== undefined) {
                 lines.push(`Enabled: ${updateFields.enabled ? "yes" : "no"}`);
               }
               if (updateFields.everyMinutes !== undefined) {
-                lines.push(`Interval: every ${updateFields.everyMinutes} minute(s)`);
+                lines.push(
+                  `What starts it: ${intervalCadence(updateFields.everyMinutes)}`,
+                  `Until now: ${cardLine(routineScheduleLabel(routine.trigger))}`,
+                );
               }
               if (updateFields.inThread !== undefined) {
                 lines.push(
@@ -1259,32 +1286,30 @@ export function createRoutineTools(input: {
                   ...webhookRoutineKeysChange(routine.trigger.filters, updateFields.filters),
                 );
               }
-              if (updateFields.prompt !== undefined) {
-                lines.push("Prompt:", updateFields.prompt);
-              }
-              summary = lines.join("\n");
-            } else {
-              summary = `Run "${op}" on automation "${cardLine(routine.displayName)}"?`;
             }
             if (aboveCaller) {
-              const named = [...new Set([...levelsNow, ...levelsAfter])]
+              const levels = [...new Set([...levelsNow, ...levelsAfter])]
                 .filter(
                   (level) =>
                     caller === undefined || routineRunsAboveCaller({ levels: [level], caller }),
                 )
                 .map(routineRunLevelName)
                 .join(" or ");
-              summary +=
+              lines.push(
                 caller === undefined
-                  ? `\nIts runs take ${named}; this turn's level cannot be read now.`
-                  : `\nIts runs take ${named}; this turn runs at ${routineRunLevelName(caller)}.`;
+                  ? `Its runs take ${levels}; this turn's level cannot be read now.`
+                  : `Its runs take ${levels}; this turn runs at ${routineRunLevelName(caller)}.`,
+              );
             }
+            // Last, so nothing an agent writes in it can pass for a line above.
+            if (updateFields?.prompt !== undefined) lines.push("Prompt:", updateFields.prompt);
+            const summary = lines.join("\n");
             if (
               new TextEncoder().encode(summary.trim()).byteLength > MAX_CODE_OPERATION_SUMMARY_BYTES
             ) {
               return refused(
                 "approval-too-large",
-                "The routine update is too long to show whole in the approval. Shorten the prompt or the conditions (about 1.5 KB together) and ask again.",
+                "The routine update is too long to show whole in the approval. Shorten the prompt or the conditions (about 1.5 KB together), or ask the person to change it in the automation itself.",
               );
             }
             const answer = await management.askConfirm(
@@ -1303,6 +1328,14 @@ export function createRoutineTools(input: {
             }
             if (input.readPosture?.() === "plan") {
               return refused("plan-mode-read-only", `Plan access cannot ${op} a routine.`);
+            }
+            // The answer is to the routine the card was about, not to one
+            // somebody edited, paused or resumed while it waited.
+            if (visible(fields.get("routineId"))?.version !== routine.version) {
+              return refused(
+                "routine-changed",
+                "The routine changed while the person was asked. Read it again and ask again.",
+              );
             }
           }
           if (op === "resume") {
