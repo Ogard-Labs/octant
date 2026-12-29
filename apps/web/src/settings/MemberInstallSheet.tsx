@@ -27,7 +27,7 @@ const STEP_LABELS: Readonly<Record<MemberInstallStep, string>> = {
   verify: "Verify it on the server",
   install: "Install",
   start: "Start the service",
-  listen: "Turn on the listener",
+  listen: "Turn on remote access",
   join: "Join the hub",
   identify: "Verify computer identity",
 };

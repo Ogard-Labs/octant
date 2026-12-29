@@ -8,6 +8,7 @@ import {
   useEffectEvent,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   type CSSProperties,
@@ -229,6 +230,9 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   // True while a following list has been scrolled away from its end; the
   // floating Jump to latest control shows only then.
   const [awayFromEnd, setAwayFromEnd] = useState(false);
+  const [, drawAgain] = useReducer((count: number) => count + 1, 0);
+  /** The line a press just opened or closed, held where it stood while the rows settle. */
+  const pressHoldRef = useRef<PressHold | undefined>(undefined);
   // What had focus when Find opened, so closing the bar returns there.
   const findReturnFocusRef = useRef<HTMLElement | null>(null);
   const items = props.items;
@@ -452,7 +456,68 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     setOutlineCurrent(currentOutlineMark(scroll, rows, virtualizerRef.current.measurementsCache));
   }
 
-  useLayoutEffect(() => () => outlineSettleRef.current?.stop("keep"), []);
+  useLayoutEffect(
+    () => () => {
+      outlineSettleRef.current?.stop("keep");
+      clearTimeout(pressHoldRef.current?.timer);
+    },
+    [],
+  );
+
+  /**
+   * Rows changed size under a reader who is not following. With the end in
+   * view there is nothing to jump to, and with nothing to scroll the list
+   * follows again: neither tells the frame by a scroll of its own.
+   */
+  function settleAway(scroll: HTMLElement): void {
+    if (!follows || followingRef.current || pressHoldRef.current !== undefined) return;
+    if (scroll.scrollHeight - scroll.clientHeight <= 4) {
+      followingRef.current = true;
+      userDetachedRef.current = false;
+    }
+    setAwayFromEnd(!isAtContentEnd(scroll));
+  }
+
+  /**
+   * A press that opens or closes something in the transcript is about that
+   * line, so the line stays where it is: a list that followed its end scrolled
+   * the pressed line off the top. If the end is still in view once the rows
+   * have settled, the list follows as before.
+   */
+  function onClickCapture(event: { readonly target: EventTarget }): void {
+    const scroll = scrollElementRef.current;
+    if (scroll === null || !followingRef.current || !(event.target instanceof Element)) return;
+    const pressed = event.target.closest("summary, [aria-expanded]:not([aria-haspopup])");
+    if (pressed === null || listRef.current?.contains(pressed) !== true) return;
+    clearProgrammaticScroll();
+    followingRef.current = false;
+    userDetachedRef.current = true;
+    // The virtualizer reads whether it follows when it draws.
+    drawAgain();
+    clearTimeout(pressHoldRef.current?.timer);
+    const timer = setTimeout(() => {
+      pressHoldRef.current = undefined;
+      if (followingRef.current) return;
+      if (isAtTrueEnd(scroll)) {
+        followingRef.current = true;
+        userDetachedRef.current = false;
+      }
+      setAwayFromEnd(!isAtContentEnd(scroll));
+    }, PRESS_SETTLE_MS);
+    pressHoldRef.current = { line: pressed, timer, top: pressed.getBoundingClientRect().top };
+  }
+
+  /** Puts the held line back where it was pressed; false when none is held. */
+  function holdPressedLine(scroll: HTMLElement): boolean {
+    const hold = pressHoldRef.current;
+    if (hold === undefined) return false;
+    if (hold.line.isConnected) {
+      const moved = hold.line.getBoundingClientRect().top - hold.top;
+      if (Math.abs(moved) > 1) scroll.scrollTop += moved;
+    }
+    lastScrollTopRef.current = scroll.scrollTop;
+    return true;
+  }
 
   const scrollEnd = (scroll: HTMLElement): void => {
     const beforeTop = scroll.scrollTop;
@@ -489,6 +554,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       // composer below it grows; the list stays at its end.
       if (restoreRef.current) restoreRef.current.place();
       else if (followingRef.current && align === "end") scrollEnd(scroll);
+      else settleAway(scroll);
     };
     updateChrome();
     if (typeof ResizeObserver === "undefined") return;
@@ -507,6 +573,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         updateChrome();
       } else {
         if (followingRef.current && align === "end") scrollEnd(scroll);
+        else if (!restoreRef.current && !holdPressedLine(scroll)) settleAway(scroll);
         refreshOutline(false);
       }
     });
@@ -641,11 +708,13 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       // The frame observer resumes placement once a hidden pane has size.
       if (scroll.clientHeight === 0 || scroll.clientWidth === 0) return;
       const offset = target();
-      followingRef.current = follows && offset === undefined;
-      userDetachedRef.current = offset !== undefined;
-      setAwayFromEnd(follows && offset !== undefined);
+      if (offset !== undefined || !follows) scroll.scrollTop = offset ?? 0;
+      // A place that is the end is no place to jump back from.
+      const away = offset !== undefined && !isAtTrueEnd(scroll);
+      followingRef.current = follows && !away;
+      userDetachedRef.current = away;
+      setAwayFromEnd(follows && away);
       if (followingRef.current) scrollEnd(scroll);
-      else scroll.scrollTop = offset ?? 0;
       // Position the cached page, but leave the mark for the first fresh
       // read. A reader's own movement still spends it immediately.
       if (awaitingRefresh || handle !== undefined) return;
@@ -681,6 +750,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (scroll === null) return;
     if (restoreRef.current) restoreRef.current.place();
     else if (align === "end" && followingRef.current) scrollEnd(scroll);
+    else holdPressedLine(scroll);
     if (!followingRef.current && !restoreRef.current) return;
     // A short thread can fit entirely in the frame and never emit a scroll.
     rememberPosition(scroll);
@@ -1176,8 +1246,12 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
 
   function onWheel(event: { readonly deltaY: number }): void {
     clearProgrammaticScroll();
+    clearTimeout(pressHoldRef.current?.timer);
+    pressHoldRef.current = undefined;
     if (!follows) return;
     if (event.deltaY < 0) {
+      // Nothing above to go to: a thread that fits its frame, or its top.
+      if ((scrollElementRef.current?.scrollTop ?? 0) <= 0) return;
       userDetachedRef.current = true;
       if (followingRef.current) {
         followingRef.current = false;
@@ -1192,6 +1266,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     const scroll = scrollElementRef.current;
     if (scroll === null) return;
     refreshOutline();
+    if (holdPressedLine(scroll)) return;
     const programmaticTarget = programmaticScrollTargetRef.current;
     if (programmaticTarget !== null && Math.abs(scroll.scrollTop - programmaticTarget) <= 2) {
       clearProgrammaticScroll();
@@ -1276,6 +1351,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         data-transcript-scroll-margin={String(scrollMargin)}
         data-transcript-window=""
         onBlur={onFocusOut}
+        onClickCapture={onClickCapture}
         onFocus={onFocusIn}
         onKeyDown={onKeyDown}
         onPointerDown={clearProgrammaticScroll}
@@ -1366,6 +1442,16 @@ interface RevealSettling {
   /** Ends the settling; `spend` reports the reveal done, `keep` does not. */
   readonly stop: (outcome: "spend" | "keep") => void;
 }
+
+interface PressHold {
+  readonly line: Element;
+  /** Where the line stood in the window when it was pressed. */
+  readonly top: number;
+  readonly timer: ReturnType<typeof setTimeout>;
+}
+
+/** How long the rows have to settle after a press that opens or closes one. */
+const PRESS_SETTLE_MS = 300;
 
 /** How long a reveal keeps correcting against the rendered rows. */
 const REVEAL_SETTLE_MS = 1_500;

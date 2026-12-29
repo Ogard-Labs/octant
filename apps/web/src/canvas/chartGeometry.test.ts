@@ -62,6 +62,8 @@ describe("value axis gridlines", () => {
     expect(formatTick(1_250_000)).toBe("1.25M");
     expect(formatTick(42_000)).toBe("42k");
     expect(formatTick(2500)).toBe("2500");
+    // A step of two and a half writes its halves, so no two lines look uneven.
+    expect([0, 2.5, 5, 7.5].map((tick) => formatTick(tick, 2.5))).toEqual(["0", "2.5", "5", "7.5"]);
   });
 });
 

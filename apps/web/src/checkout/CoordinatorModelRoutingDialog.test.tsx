@@ -372,11 +372,11 @@ describe("a coordinator's Model routing dialog", () => {
   it.each([
     [
       "project-conversation",
-      "The Project conversation uses the Project's models and review flows.",
+      "The Project conversation uses the Project's models and review flows. They are changed in Settings.",
     ],
     [
       "designated-planner",
-      "The thread that surveys the board uses the Project's models and review flows.",
+      "The thread that surveys the board uses the Project's models and review flows. They are changed in Settings.",
     ],
   ] as const)(
     "only shows what is in force and where it comes from on a thread that keeps none (%s)",
@@ -395,18 +395,15 @@ describe("a coordinator's Model routing dialog", () => {
       expect(within(dialog).getByRole("group", { name: "Reviewer" })).toHaveTextContent(
         "From Settings",
       );
-      // No role offers a choice of its own here.
-      expect(
-        within(dialog).queryByRole("combobox", {
-          name: /^(Builder|Reviewer) for this coordinator/,
-        }),
-      ).toBeNull();
+      // Nothing offers a choice of its own here, and nothing is held.
+      expect(within(dialog).queryByRole("combobox")).toBeNull();
       expect(within(dialog).queryByRole("button", { name: /Remove|Add a fallback/ })).toBeNull();
-      for (const name of ["Review flows", "Default flow"]) {
-        expect(
-          within(dialog).getByRole("combobox", { name: `${name} for this coordinator` }),
-        ).toBeDisabled();
-      }
+      expect(within(dialog).getByRole("group", { name: "Review flows" })).toHaveTextContent(
+        /On.*From the Project/,
+      );
+      expect(within(dialog).getByRole("group", { name: "Default flow" })).toHaveTextContent(
+        "From Settings",
+      );
       // A role that follows another list says it in words; it holds no form.
       expect(within(builder).queryByRole("checkbox")).toBeNull();
 

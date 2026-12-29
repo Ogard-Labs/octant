@@ -2,6 +2,7 @@ import { useSettingsDisplay } from "../privacy/displayMask";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type {
   ExtensionCommandFailure,
+  ExtensionCommandResult,
   UserAddedMcpServerRequest,
 } from "@octant/contracts/extension-rpc";
 import { Plus, X } from "../ui/icons";
@@ -16,6 +17,7 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import { NEW_THREAD_OFFER_OTHERWISE } from "./NewThreadOfferSwitch";
 
 type ServerKind = "stdio" | "streamable-http";
 
@@ -34,9 +36,18 @@ export interface AddMcpServerDialogProps {
   /** Whether this host keeps secrets; a browser-hosted Settings cannot. */
   readonly secretsAvailable: boolean;
   readonly onClose: () => void;
-  /** Told once the server's package is installed and switched on. */
-  readonly onAdded: () => void;
+  /** Whether this window may offer the server in every new thread. */
+  readonly canOffer?: boolean;
+  /**
+   * Told once the server's package is installed and switched on: which one it
+   * is, where the host said, and whether every new thread should start with it.
+   */
+  readonly onAdded: (added: AddedMcpServer | undefined, offerInNewThreads: boolean) => void;
 }
+
+export type AddedMcpServer = NonNullable<
+  Extract<ExtensionCommandResult, { kind: "extension-state-updated" }>["addedPackage"]
+>;
 
 /**
  * Add MCP server: a command Octant starts, or an address it connects to. A
@@ -56,6 +67,7 @@ export function AddMcpServerDialog(props: AddMcpServerDialogProps) {
     >
       <OctantDialogHeader title="Add an MCP server" titleId={titleId} />
       <AddMcpServerForm
+        canOffer={props.canOffer === true}
         client={props.client}
         onAdded={props.onAdded}
         onClose={props.onClose}
@@ -95,6 +107,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
   const [args, setArgs] = useState("");
   const [allowNetwork, setAllowNetwork] = useState(false);
   const [url, setUrl] = useState("");
+  const [offer, setOffer] = useState(false);
   // Environment variables and headers are separate lists. Sharing one list
   // made a variable typed for a local command reappear as a header after
   // switching to Address, so a value meant only for a process on this computer
@@ -178,7 +191,10 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
         setFailure(result.failure);
         return;
       }
-      props.onAdded();
+      props.onAdded(
+        result.kind === "extension-state-updated" ? result.addedPackage : undefined,
+        offer,
+      );
     } catch (error) {
       setFailure({
         category: "unavailable",
@@ -354,7 +370,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
             ))}
           </ul>
         )}
-        <OctantButton onClick={addRow} size="sm" type="button" variant="outline">
+        <OctantButton onClick={addRow} size="sm" type="button" variant="secondary">
           <Plus aria-hidden="true" size={16} />
           {kind === "stdio" ? "Add variable" : "Add header"}
         </OctantButton>
@@ -364,6 +380,22 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
             : "This browser can't keep secrets. Add secret values from the Octant window on that computer."}
         </span>
       </fieldset>
+      {props.canOffer === true ? (
+        <div className="endpoint-flow__field">
+          <label className="mcp-server-values__secret" htmlFor={`${ids}-offer`}>
+            <OctantCheckbox
+              aria-describedby={`${ids}-offer-hint`}
+              checked={offer}
+              id={`${ids}-offer`}
+              onChange={(event) => setOffer(event.currentTarget.checked)}
+            />
+            <span>Offer in every new thread</span>
+          </label>
+          <span className="endpoint-flow__hint" id={`${ids}-offer-hint`}>
+            {NEW_THREAD_OFFER_OTHERWISE}
+          </span>
+        </div>
+      ) : null}
       {problem === undefined ? null : (
         <OctantAlert className="provider-settings__alert" tone="warning">
           {problem}
@@ -384,7 +416,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
             installOnly.current = true;
           }}
           type="submit"
-          variant="outline"
+          variant="secondary"
         >
           Add only
         </OctantButton>

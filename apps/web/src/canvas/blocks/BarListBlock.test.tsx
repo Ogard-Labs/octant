@@ -88,7 +88,7 @@ describe("bar list block", () => {
 
     const hidden = "packages/contracts/src/canvasIdentity.ts";
     expect(visibleLabels()).not.toContain(hidden);
-    await user.click(screen.getByText("View bar list data"));
+    await user.click(screen.getByText("View chart data"));
     const region = screen.getByRole("region", { name: "Bar list data" });
     const table = within(region).getByRole("table", { name: "Bar list readings" });
     expect(within(table).getByText(hidden)).toBeVisible();
@@ -128,7 +128,7 @@ describe("bar list block", () => {
     expect(flipped).toHaveAttribute("aria-pressed", "true");
     expect(visibleLabels()[0]).toBe("packages/contracts/src/canvasIdentity.ts");
 
-    await user.click(screen.getByText("View bar list data"));
+    await user.click(screen.getByText("View chart data"));
     const table = screen.getByRole("table", { name: "Bar list readings" });
     expect(within(table).getAllByRole("rowheader")[0]).toHaveTextContent(
       "packages/contracts/src/canvasIdentity.ts",

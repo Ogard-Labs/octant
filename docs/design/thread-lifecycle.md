@@ -134,8 +134,26 @@ A preparing, running or finishing turn keeps its thread busy for queued
 messages. Only the owner of both the thread and the execution can release
 that turn. A late Stop or cleanup cannot take over its replacement.
 The runner honors Stop even if it arrives before the turn starts listening.
-A provider's waiting result ends the current turn. The next message starts
-another turn, which may reuse the same session.
+The next message after a turn ends starts another turn, which may reuse the
+same session.
+
+### When an agent goes away
+
+A turn whose agent ends without finishing it has nobody left to answer it, so
+it ends as failed and never as waiting: its program exited, its connection
+closed with no result, it finished without a file change Octant could confirm,
+or its program could not be confirmed closed. A Stop the person asked for first
+is a Stop. The thread is told in plain words what happened and how to go on. Its
+row, header, Inbox and Home show the failure as any other, Stop is gone, the
+next message starts a turn, and [the queue](thread-data.md) treats it as an
+ordinary failure. Rationale: recorded as waiting, the turn held the thread and
+its queue for good with nothing to answer and nothing that Stop could reach.
+
+Only three things keep a turn waiting: an open question or approval, a usage
+limit, and a refused resume, which is over but keeps its record so the thread
+can offer the way on. At each start the host ends a turn an earlier host left
+waiting for anything else as failed in the same way, so an old stuck thread
+says so and takes messages again.
 
 The folder route rechecks admission after asynchronous preparation. An exact retry
 returns the journaled turn. When a local scripted caller waits for dispatch,
@@ -559,7 +577,7 @@ original turn. Every message of a thread instead offers **Fork from here** and
 **Rewind to here**. Restoring a marked checkpoint still forks. A thread
 can also move back in place. See **Without a folder** below for text-only rewinds.
 
-A **checkpoint** is a marked point that copies no thread state, journaled on
+A **checkpoint** is a marked point (**Mark as checkpoint…** in a message's menu) that copies no thread state, journaled on
 its own aggregate (marked, forgotten, restored). Restoring a checkpoint in a thread without
 a folder branches through the marked turn. For a checkout, the host creates
 a thread on its own worktree at the recorded revision with a fresh delivery
@@ -596,7 +614,11 @@ Forgetting retires the marker and leaves it readable.
   stay in **Other edits**. **Restore the whole folder** is available even when
   every file matches. It starts off and explicitly warns that it also replaces
   other work. An empty selection never expands to the folder. Conversation
-  only remains available. A runtime
+  only remains available, and is what the desktop's dialog starts on when no
+  file matches. Each group's line ends with what happens to its files (Goes
+  back or Stays), and when the choice restores nothing the footer says why
+  beside its answers. The dialog mentions the provider's session only when the
+  next message starts a fresh one. A runtime
   that copies its session at an anchor is promised a copy only when the last
   kept turn journaled one ([native session anchors](provider-sessions.md#native-session-anchors)).
   Nothing changes until they answer.

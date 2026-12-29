@@ -1,7 +1,7 @@
 import { CommandCredentialJournalRecord } from "./commandCredentials";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 /**
- * Linked external secret stores: Settings › Secret stores, and the record the
+ * Linked external secret stores: Settings › Password manager, and the record the
  * journal keeps of them.
  *
  * A person links a secret store they already use (the 1Password CLI today) and

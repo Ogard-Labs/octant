@@ -57,9 +57,9 @@ export function canvasRecipeStarterBlocks(
             ...(entry.size === "desktop" ? { customSize: { width: 1200, height: 900 } } : {}),
             html: [
               '<section data-octant-id="root" style="min-height:100%;padding:56px;display:flex;flex-direction:column;justify-content:center;gap:16px;box-sizing:border-box">',
-              '<p data-octant-id="eyebrow" style="font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;font-size:13px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;opacity:0.6;margin:0">Design Studio</p>',
-              '<h1 data-octant-id="headline" style="font-family:\'Fraunces\',Georgia,serif;font-size:44px;font-weight:600;letter-spacing:-0.025em;line-height:1.12;margin:0;max-width:640px">Start with a prompt or edit right here.</h1>',
-              '<p data-octant-id="subcopy" style="font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;font-size:17px;line-height:1.55;opacity:0.75;margin:0;max-width:540px">Describe the UI, bento card, or layout in your thread on the left — or click any layer, press R to add a box, or T to add text.</p>',
+              '<p data-octant-id="eyebrow" style="font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;font-size:20px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;opacity:0.6;margin:0">Design Studio</p>',
+              '<h1 data-octant-id="headline" style="font-family:\'Fraunces\',Georgia,serif;font-size:56px;font-weight:600;letter-spacing:-0.025em;line-height:1.12;margin:0;max-width:820px">Start with a prompt or edit right here.</h1>',
+              '<p data-octant-id="subcopy" style="font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;font-size:28px;line-height:1.5;opacity:0.75;margin:0;max-width:820px">Describe what you want in the thread, or click anything here to change it. Press R to draw a box and T to add text.</p>',
               "</section>",
             ].join(""),
           },

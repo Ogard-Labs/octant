@@ -134,3 +134,26 @@ describe("Git history panel", () => {
     expect(screen.queryByRole("button", { name: /Save the first note/ })).toBeNull();
   });
 });
+
+describe("a commit's refs", () => {
+  it("lists the person's branches and leaves out the ones Octant makes for itself", async () => {
+    const read = vi.fn(async () =>
+      decodeGitHistoryResult({
+        ...page,
+        refs: [
+          { name: "refs/heads/main", oid: commit.oid, kind: "branch" },
+          { name: "refs/heads/octant/agent-run/3948673bd27", oid: commit.oid, kind: "branch" },
+          { name: "refs/heads/octant/search", oid: commit.oid, kind: "branch" },
+        ],
+      }),
+    );
+    render(
+      <GitHistoryPanel reader={{ read }} threadId={scope.threadId} checkoutId={scope.checkoutId} />,
+    );
+    const row = await screen.findByRole("button", { name: /Save the first note/ });
+    expect(row).toHaveTextContent("main");
+    expect(row).toHaveTextContent("octant/search");
+    expect(row).not.toHaveTextContent("agent-run");
+    expect(row).toHaveTextContent("Octant Test");
+  });
+});

@@ -43,7 +43,7 @@ const METRICS: ReadonlyArray<Metric> = [
   },
   {
     id: "request-p95",
-    label: "Request handling, slow (p95)",
+    label: "Request handling, slow",
     value: (sample) => sample.latency.find((entry) => entry.key === "rpc")?.p95Ms,
     words: (value) => `${value.toLocaleString("en")} ms`,
     note: "How long the slowest 5% of requests took.",

@@ -48,8 +48,8 @@ describe("CreateFromTerminalSessionPicker", () => {
     );
     const { container, rerender } = render(picker(true));
     const selected = screen.getByRole("button", { pressed: true });
-    expect(selected).toHaveAccessibleName(/Review •••• at ••••\s*Codex · .* · \/Users\/••••\/app/);
-    expect(selected).toHaveAttribute("title", "Review •••• at ••••");
+    expect(selected).toHaveAccessibleName(/Review •••• at ••••\s*Codex · .* · app$/);
+    expect(selected).toHaveAttribute("title", "Review •••• at ••••\n/Users/••••/app");
     expect(container.innerHTML).not.toMatch(
       /Demo|Person|internal|private-login|original-session|other-session/,
     );
@@ -57,9 +57,8 @@ describe("CreateFromTerminalSessionPicker", () => {
     await user.click(other);
     expect(onSelect.mock.calls[0]?.[0]).toBe(second);
     rerender(picker(false));
-    expect(selected).toHaveAttribute("title", first.title);
-    expect(selected).toHaveTextContent(first.workingDirectory);
-    expect(other).toHaveAttribute("title", second.title);
+    expect(selected).toHaveAttribute("title", `${first.title}\n${first.workingDirectory}`);
+    expect(other).toHaveAttribute("title", `${second.title}\n${second.workingDirectory}`);
     expect(client.list).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(sessions)).toBe(original);
   });

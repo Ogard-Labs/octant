@@ -151,6 +151,7 @@ import type { PersistenceService } from "../persistence/persistenceService";
 import { ProjectionApplicationFailed } from "../persistence/projection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { snapshotClaudeHostEnvironment } from "./claudeAccountDirectory";
+import { claudeCheckFailureSentence } from "./claudeAgentSdkDecoder";
 import { claudeNativeArtifactsSupport } from "./claudeNativeArtifacts";
 import { PROVIDER_DEFAULTS_AGGREGATE_ID } from "./providerProjection";
 import {
@@ -2308,7 +2309,9 @@ export class ProviderService implements ProviderServiceApi {
         (driverKind === "acp-agent" &&
           failure.message === ACP_PACKAGE_NEEDS_INSTALL_SCRIPT_MESSAGE))
         ? failure.message
-        : undefined;
+        : failure !== undefined && driverKind === "claude" && readiness === "degraded"
+          ? claudeCheckFailureSentence(failure)
+          : undefined;
     return decodeProviderObservedState({
       instanceId,
       readiness,

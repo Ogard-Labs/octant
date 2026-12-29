@@ -21,6 +21,9 @@
 .octant-instructions-field textarea {
   width: 100%;
   min-height: 120px;
+  /* A long text scrolls inside: grown without end it pushed the count, the
+     error and Save out of the window. */
+  max-height: 40vh;
   resize: vertical;
 }
 .octant-instructions-field__foot {

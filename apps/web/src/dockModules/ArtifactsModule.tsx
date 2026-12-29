@@ -97,6 +97,21 @@ export function ArtifactDockList(props: {
   const fromThread = props.threadCanvasIds ?? NO_CANVASES;
   const own = props.entries.filter((entry) => fromThread.has(String(entry.canvasId)));
   const rest = props.entries.filter((entry) => !fromThread.has(String(entry.canvasId)));
+  const rows = (
+    <div className="artifact-table artifact-table--dock">
+      <ul aria-label="In this Project" className="surface-table__rows">
+        {rest.map((entry) => (
+          <ArtifactTableRow
+            key={String(entry.canvasId)}
+            entry={entry}
+            observedAt={props.observedAt}
+            onOpen={props.onOpen}
+            withoutProject
+          />
+        ))}
+      </ul>
+    </div>
+  );
   return (
     <>
       {own.length === 0 ? null : (
@@ -113,24 +128,12 @@ export function ArtifactDockList(props: {
           ))}
         </ul>
       )}
-      {rest.length === 0 ? null : (
-        <ToolPart
-          count={rest.length}
-          label={own.length === 0 ? "In this Project" : "Elsewhere in this Project"}
-        >
-          <div className="artifact-table artifact-table--dock">
-            <ul className="surface-table__rows">
-              {rest.map((entry) => (
-                <ArtifactTableRow
-                  key={String(entry.canvasId)}
-                  entry={entry}
-                  observedAt={props.observedAt}
-                  onOpen={props.onOpen}
-                  withoutProject
-                />
-              ))}
-            </ul>
-          </div>
+      {rest.length === 0 ? null : own.length === 0 ? (
+        // Nor does the whole list take a heading that counts it again.
+        rows
+      ) : (
+        <ToolPart count={rest.length} label="Elsewhere in this Project">
+          {rows}
         </ToolPart>
       )}
     </>

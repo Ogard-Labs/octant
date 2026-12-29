@@ -250,6 +250,8 @@ export interface DraftThreadWorkspaceProps {
    * hands it back through `projectId` when the draft remounts.
    */
   readonly onSelectProject?: (projectId: ProjectId) => void;
+  /** Takes the draft to a Project of the other kind, whose threads need a draft of their own. */
+  readonly onMoveToProject?: (projectId: ProjectId) => void;
   readonly onCreateProject?: (
     mode: ThreadRoute,
     name: string,
@@ -629,6 +631,27 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       ),
     [props.availabilityByProject, props.mode, props.projects],
   );
+  // A Project of the other kind needs a draft of its own kind, so it is listed
+  // only where the window can move the draft there. A coordinator and a named
+  // branch belong to their Code Project and stay with it.
+  const movesToOtherKinds =
+    props.onMoveToProject !== undefined &&
+    props.startFromOpen !== true &&
+    props.coordinator === undefined;
+  const otherKindProjects = useMemo(
+    () =>
+      !movesToOtherKinds
+        ? []
+        : (props.projects ?? []).filter(
+            (project) =>
+              ((props.mode === THREAD_ROUTE.checkout && project.type === THREAD_ROUTE.folder) ||
+                (props.mode === THREAD_ROUTE.folder && project.type === THREAD_ROUTE.checkout)) &&
+              project.lifecycle === "active" &&
+              !isScratchProject(project) &&
+              props.availabilityByProject?.get(project.id)?.status !== "unavailable",
+          ),
+    [movesToOtherKinds, props.availabilityByProject, props.mode, props.projects],
+  );
   const selectedProject = compatibleProjects.find(
     (project) => String(project.id) === String(selectedProjectId),
   );
@@ -692,7 +715,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       (props.mode === THREAD_ROUTE.checkout && props.checkoutDefaultFolderThreads === true));
   const projectEntries: ReadonlyArray<ComposerProjectEntry> = [
     ...serverProjectEntries(offeredServerProjects),
-    ...compatibleProjects.map((project): ComposerProjectEntry => ({
+    ...[...compatibleProjects, ...otherKindProjects].map((project): ComposerProjectEntry => ({
       kind: "saved-project",
       projectId: project.id,
       displayName: project.name,
@@ -703,7 +726,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       : [
           ...(scratchFolderEntry === undefined ? [] : [scratchFolderEntry]),
           ...(canClearProject
-            ? [{ kind: "unfiled" as const, clearSelection: true }]
+            ? [{ kind: "unfiled" as const }]
             : defaultFolderEntry === undefined
               ? []
               : [defaultFolderEntry]),
@@ -885,7 +908,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         ? { onOpenCheckoutSettings: props.onOpenCheckoutSettings }
         : {})}
       onSelect={(entry) => {
-        if (entry.kind === "saved-project" || entry.kind === "server-project") {
+        if (
+          entry.kind === "saved-project" &&
+          otherKindProjects.some((project) => project.id === entry.projectId)
+        ) {
+          props.onMoveToProject?.(entry.projectId);
+        } else if (entry.kind === "saved-project" || entry.kind === "server-project") {
           selectProject(entry.projectId);
           setSelectedProjectLabel(entry.displayName);
         } else if (entry.kind === "unfiled" || entry.kind === "scratch-folder") {

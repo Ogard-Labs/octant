@@ -2709,6 +2709,7 @@ function foldTurnFrame(
   if (frame.event.kind === "provider-content" && frame.event.channel === "message") {
     if (builder.assistant.length < MAX_CHECKOUT_CONVERSATION_ASSISTANT_PARTS) {
       builder.assistant.push(frame.event.content);
+      builder.replyBytes += frame.event.content.byteLength;
     } else {
       // A reply cut here would otherwise read as whole.
       builder.assistantTruncated = true;
@@ -2757,6 +2758,12 @@ function foldTurnFrame(
       ...(canvasPreview === undefined ? {} : { canvasPreview }),
       ...(connectorApp === undefined ? {} : { connectorApp }),
       ...(timing === undefined ? {} : { timing }),
+      // The call keeps the place it began at, however late it ends.
+      ...(previous?.kind === "tool"
+        ? previous.replyBytes === undefined
+          ? {}
+          : { replyBytes: previous.replyBytes }
+        : placeInReply(builder)),
     };
     if (existing === -1) appendStep(builder, step);
     else builder.steps[existing] = step;
@@ -2769,6 +2776,7 @@ function foldTurnFrame(
       kind: "review",
       summary: frame.event.summary,
       decision: frame.event.decision,
+      ...placeInReply(builder),
     });
   } else if (frame.event.kind === "usage") {
     // A provider may report usage more than once in a turn; the last
@@ -2901,6 +2909,7 @@ function startTurn(
         }),
     assistant: [],
     forkMergeBacks: [],
+    replyBytes: 0,
     steps: [],
     stepsTruncated: false,
     status: "incomplete",
@@ -2943,6 +2952,7 @@ function finishTurn({
   steps,
   stepsTruncated,
   stepLimit: _stepLimit,
+  replyBytes: _replyBytes,
   forkMergeBacks,
   ...turn
 }: CheckoutConversationBuilder): CheckoutConversationTurn {
@@ -3052,6 +3062,8 @@ type CheckoutConversationBuilder = {
   stallNotice?: CheckoutConversationTurn["stallNotice"];
   forkMergeBacks: Array<CodeForkMergeBack>;
   assistant: Array<CheckoutConversationTurn["assistant"][number]>;
+  /** The size of the reply folded so far, which each new step is placed by. */
+  replyBytes: number;
   steps: Array<CheckoutConversationStep>;
   stepsTruncated: boolean;
   assistantTruncated?: true;
@@ -3068,6 +3080,11 @@ type CheckoutConversationBuilder = {
   startedAt: CheckoutConversationTurn["startedAt"];
   updatedAt: CheckoutConversationTurn["updatedAt"];
 };
+
+/** Where a step that begins now stands in the reply; nothing while none is written. */
+function placeInReply(builder: CheckoutConversationBuilder): { readonly replyBytes?: number } {
+  return builder.replyBytes === 0 ? {} : { replyBytes: builder.replyBytes };
+}
 
 function appendStep(builder: CheckoutConversationBuilder, step: CheckoutConversationStep): void {
   if (builder.steps.length >= (builder.stepLimit ?? MAX_CHECKOUT_CONVERSATION_TURN_STEPS)) {

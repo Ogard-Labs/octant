@@ -11,6 +11,7 @@ import {
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
+import { CopyButton } from "../../settings/CopyCommand";
 import { SettingRow } from "../../settings/primitives";
 import { CLAUDE_ACCOUNT_ACCENT_LABELS } from "./claudeAccountValues";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadioGroup";
@@ -271,7 +272,7 @@ function ProviderAccountSettingsFields(props: {
         ) : null}
       </SettingRow>
       <SettingRow
-        description="Shown as a colour on this account in the model picker."
+        description="Shown as a color on this account in the model picker."
         label="Account accent"
         scope="host"
         settingId={`${props.settingPrefix}-accent`}
@@ -286,7 +287,7 @@ function ProviderAccountSettingsFields(props: {
       </SettingRow>
       {signInCommand === undefined ? null : (
         <SettingRow
-          description="Choose Sign in on the account or run this command on the computer running the CLI."
+          description="Choose Sign in on the account, or run this command where the program runs."
           more={props.signInDescription}
           label="Sign-in command"
           scope="host"
@@ -298,12 +299,13 @@ function ProviderAccountSettingsFields(props: {
             readOnly
             value={signInCommand}
           />
+          <CopyButton label="Copy sign-in command" text={signInCommand} />
         </SettingRow>
       )}
       {statusCommand === undefined ? null : (
         <SettingRow
-          description="Check this account's sign-in with the unmodified CLI."
-          label="Status"
+          description="A command that says whether this account is signed in."
+          label="Sign-in check"
           scope="host"
           settingId={`${props.settingPrefix}-auth-status`}
         >
@@ -313,6 +315,7 @@ function ProviderAccountSettingsFields(props: {
             readOnly
             value={statusCommand}
           />
+          <CopyButton label="Copy sign-in check command" text={statusCommand} />
         </SettingRow>
       )}
     </>

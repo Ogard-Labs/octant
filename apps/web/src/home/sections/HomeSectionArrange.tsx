@@ -1,6 +1,6 @@
 import type { ActivityCardSource } from "@octant/contracts/code-home-activity";
 import type { HomeSectionColumn } from "@octant/contracts/shell";
-import type { DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import { IconButton } from "../../shell/IconButton";
 import { OctantButton } from "../../ui/base/OctantButton";
 import {
@@ -59,7 +59,8 @@ const SOURCES: ReadonlyArray<{ readonly id: ActivityCardSource; readonly label: 
  * The section's grip: the same moves a drag makes, for a keyboard or a person
  * who would rather not drag, as a pane's bar offers its moves in a menu. Where
  * the activity counts come from lives here too, since it is a choice about the
- * section.
+ * section. A press may be the start of a drag, so the menu waits for the
+ * release; opened on the press, it held the pointer and the drag moved nothing.
  */
 export function HomeSectionGrip(props: {
   readonly name: string | undefined;
@@ -67,9 +68,20 @@ export function HomeSectionGrip(props: {
 }) {
   const { arrange } = props;
   const label = `Arrange ${props.name ?? "this widget"}`;
+  const [open, setOpen] = useState(false);
+  /** What letting go of the mouse does to the menu, decided as it is pressed. */
+  const release = useRef<"open" | "close" | undefined>(undefined);
   return (
-    <OctantMenuRoot>
+    <OctantMenuRoot onOpenChange={setOpen} open={open}>
       <OctantMenuTrigger
+        onClick={() => {
+          if (release.current !== undefined) setOpen(release.current === "open");
+          release.current = undefined;
+        }}
+        onMouseDown={(event) => {
+          event.preventBaseUIHandler();
+          release.current = open ? "close" : "open";
+        }}
         render={
           <IconButton
             className="home-section__grip"

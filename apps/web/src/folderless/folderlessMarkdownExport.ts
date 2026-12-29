@@ -3,7 +3,10 @@ import type {
   FolderlessContentBody,
   FolderlessThreadView,
 } from "@octant/contracts/folderless-threads";
-import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
+import {
+  activeFolderlessTurns,
+  standingAttemptOutcome,
+} from "@octant/domain/folderless-thread-policy";
 import { MESSAGE_SENDER_KIND_LABELS } from "@octant/domain/message-sender-policy";
 import type { FolderlessTurnSender } from "./folderlessTurnSender";
 
@@ -95,6 +98,7 @@ export function buildFolderlessMarkdownExport(
       lines.push(`*Attachments (files, not included in this export): ${names.join(", ")}*`, "");
     }
     for (const attempt of turn.attempts) {
+      const outcome = standingAttemptOutcome(attempt);
       const body = attemptBody(attempt, contentById);
       if (body === "unreadable") {
         unreadable += 1;
@@ -106,23 +110,23 @@ export function buildFolderlessMarkdownExport(
         );
         continue;
       }
-      if (IN_PROGRESS_OUTCOMES.has(attempt.outcome)) {
+      if (IN_PROGRESS_OUTCOMES.has(outcome)) {
         inProgress += 1;
         lines.push("## Assistant", "");
         if (body.length > 0) lines.push(body, "");
-        lines.push(`*This response was still ${attempt.outcome} when the export was taken.*`, "");
+        lines.push(`*This response was still ${outcome} when the export was taken.*`, "");
         continue;
       }
       if (body.length === 0) {
         // A failed or cancelled attempt that produced no text is part of the
         // thread's history but not of the conversation; naming it is honest
         // and cheap, inventing content for it would not be.
-        lines.push("## Assistant", "", `*No response — the attempt ${attempt.outcome}.*`, "");
+        lines.push("## Assistant", "", `*No response — the attempt ${outcome}.*`, "");
         continue;
       }
       lines.push("## Assistant", "", body, "");
-      if (attempt.outcome !== "completed") {
-        lines.push(`*This response ${attempt.outcome} before it finished.*`, "");
+      if (outcome !== "completed") {
+        lines.push(`*This response ${outcome} before it finished.*`, "");
       }
     }
   }

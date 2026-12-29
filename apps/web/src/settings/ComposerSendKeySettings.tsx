@@ -5,6 +5,7 @@ import {
   writeComposerSendKey,
   type ComposerSendKey,
 } from "../composer/composerSendKey";
+import { useTurnSendPreference } from "../messageQueue/turnSendPreference";
 import { isApplePlatform } from "../platform";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingRow } from "./primitives";
@@ -17,13 +18,17 @@ export function ComposerSendKeySettings(props: { readonly focused: boolean }) {
   const sendKey = useComposerSendKey();
   const { keybindings } = useKeybindings();
   const apple = isApplePlatform();
-  const enter = apple ? "↩" : "Enter";
+  // The word beside the sign: a choice that was the sign alone, next to two
+  // with words, read as a blank.
+  const enter = apple ? "Return" : "Enter";
+  const enterKey = apple ? "↩ Return" : "Enter";
   const modEnter = apple ? "⌘↩" : "Ctrl+Enter";
   // Named for ⌘↩ always on a prompt of two lines: the person's own chord.
   const other = composerSendHints("mod-enter", "\n", apple, keybindings).other;
+  const instead = useTurnSendPreference() === "steer" ? "queues" : "steers";
   return (
     <SettingRow
-      description={`With ${modEnter}, ${enter} starts a new line${other === undefined ? "" : ` and ${other} sends the other way`}.`}
+      description={`With ${modEnter}, ${enter} starts a new line${other === undefined ? "" : ` and ${other} ${instead} one message`}.`}
       focused={props.focused}
       label="Send with"
       scope="app"
@@ -37,8 +42,8 @@ export function ComposerSendKeySettings(props: { readonly focused: boolean }) {
         }}
         value={[sendKey]}
       >
-        <OctantToggleGroupItem aria-label="Enter" value="enter">
-          {enter}
+        <OctantToggleGroupItem aria-label={enter} value="enter">
+          {enterKey}
         </OctantToggleGroupItem>
         <OctantToggleGroupItem value="mod-enter-multiline">
           {modEnter} for multi-line prompts

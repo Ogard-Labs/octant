@@ -91,12 +91,12 @@ export function ClaudeConfigurationForm(props: ClaudeConfigurationFormProps) {
       }}
     >
       <SettingRow
-        label="Claude binary path"
+        label="Claude Code program"
         scope="host"
         settingId={`provider-${props.instance.id}-binary-path`}
       >
         <OctantInput
-          aria-label={`Claude binary for ${props.instance.displayName}`}
+          aria-label={`Claude program for ${props.instance.displayName}`}
           className="settings-view__text-input"
           name="binaryPath"
           onChange={(event) => setBinaryPath(event.currentTarget.value)}
@@ -107,7 +107,7 @@ export function ClaudeConfigurationForm(props: ClaudeConfigurationFormProps) {
       <SettingRow
         description={
           authentication === "subscription"
-            ? "Sign in with the official Claude Code CLI using the unmodified command shown below, then check the connection."
+            ? "Sign in with the official Claude Code command shown below, then check the connection."
             : undefined
         }
         label="Authentication"

@@ -1,3 +1,4 @@
+import { promptTitle } from "@octant/domain/thread-title-policy";
 import { randomUUID } from "node:crypto";
 import {
   NAVIGATOR_TOOL_NAME,
@@ -349,7 +350,7 @@ describe("Navigator's tool", () => {
           projectId: project.projectId,
           projectTitle: "Octant",
           mode: "code",
-          title: `${prompt.slice(0, 57)}…`,
+          title: promptTitle(prompt),
           message: prompt,
         },
       ],
@@ -361,7 +362,7 @@ describe("Navigator's tool", () => {
       {
         windowId: String(windowId),
         projectId: project.projectId,
-        title: `${prompt.slice(0, 57)}…`,
+        title: promptTitle(prompt),
         prompt,
         sender: { kind: "navigator", confirmedByPerson: true },
       },

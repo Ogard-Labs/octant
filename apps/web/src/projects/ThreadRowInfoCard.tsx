@@ -129,12 +129,14 @@ function threadStateFact(thread: ThreadNavigationItem):
         }
       : undefined;
   }
-  const step =
+  const line =
     thread.liveStep !== undefined
-      ? liveStepLine(thread.liveStep).text
+      ? liveStepLine(thread.liveStep)
       : thread.awaitingKind !== undefined
-        ? liveStepLine({ kind: "waiting", reason: thread.awaitingKind }).text
+        ? liveStepLine({ kind: "waiting", reason: thread.awaitingKind })
         : undefined;
+  // "Needs you: input" already says what a waiting step would say again.
+  const step = state.status === "attention" && line?.kind === "status" ? undefined : line?.text;
   return {
     mark: <StatusGlyph glyph={state.glyph} size={16} />,
     status: state.status,

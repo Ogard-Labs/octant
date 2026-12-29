@@ -149,12 +149,14 @@
   contain: layout style;
 }
 
-.unified-diff--virtualized .unified-diff__number {
-  width: 5.5ch;
+/* Two line numbers, the sign, and the code, which takes the rest. Each width
+   counts the cell's own padding. */
+.unified-diff--virtualized col:nth-child(-n + 2) {
+  width: calc(5.5ch + 2 * var(--oct-space-2));
 }
 
-.unified-diff--virtualized .unified-diff__marker {
-  width: 3ch;
+.unified-diff--virtualized col:nth-child(3) {
+  width: calc(3ch + var(--oct-space-2) + 2px);
 }
 
 .unified-diff--virtualized .unified-diff__code {
@@ -290,4 +292,34 @@
   .unified-diff__meta > .unified-diff__number[data-side="old"] {
     display: none;
   }
+
+  /* With one number to a row the sign and the code move a column over, and
+     the fourth column holds nothing. */
+  .unified-diff--virtualized col:nth-child(2) {
+    width: calc(3ch + var(--oct-space-2) + 2px);
+  }
+
+  .unified-diff--virtualized col:nth-child(3) {
+    width: auto;
+  }
+
+  .unified-diff--virtualized col:nth-child(4) {
+    width: 0;
+  }
+}
+
+/* A comment is written under its line, in the app's words and type rather than
+   the code's, and stays in view however far long lines scroll sideways. */
+.unified-diff__comment td {
+  padding: 0;
+  border-block: 1px solid var(--oct-border);
+  font-family: var(--oct-font-body);
+  line-height: normal;
+  white-space: normal;
+}
+
+.unified-diff__comment td > div {
+  position: sticky;
+  left: 0;
+  max-width: 100cqw;
 }

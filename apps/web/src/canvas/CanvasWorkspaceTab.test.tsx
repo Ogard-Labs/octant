@@ -223,6 +223,16 @@ describe("CanvasWorkspaceTab in a bar", () => {
   });
 });
 
+/** No place on the web stands chosen, so a review starts by picking one. */
+async function chooseExportDestination(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("combobox", { name: "Destination" }));
+  const ready = (await screen.findAllByRole("option")).find(
+    (option) => option.getAttribute("aria-disabled") !== "true",
+  );
+  if (ready === undefined) throw new Error("Expected a destination that can be used.");
+  await user.click(ready);
+}
+
 describe("CanvasWorkspaceTab", () => {
   it("renders the authorized canvas definition when get returns ready", async () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={createCanvasClient(readyVersion)} />);
@@ -826,7 +836,9 @@ describe("CanvasWorkspaceTab", () => {
         expect(client.decideExport).not.toHaveBeenCalled();
         return;
       }
-      await userEvent.setup().click(review);
+      const user = userEvent.setup();
+      await chooseExportDestination(user);
+      await user.click(review);
       expect(client.prepareExport).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           versionId: pinned ? earlierVersionId : head.versionId,
@@ -1113,7 +1125,7 @@ describe("CanvasWorkspaceTab", () => {
     marker.focus();
     fireEvent.click(marker);
     const close = screen.getByRole("button", { name: "Close comments" });
-    await waitFor(() => expect(close).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("New comment")).toHaveFocus());
 
     fireEvent.keyDown(close, { key: "Escape" });
     expect(screen.queryByRole("complementary", { name: "Comments" })).toBeNull();
@@ -1216,7 +1228,7 @@ describe("CanvasWorkspaceTab", () => {
     fireEvent.click(tool);
     fireEvent.click(await boardNode("b"), { detail: 1 });
     const close = screen.getByRole("button", { name: "Close comments" });
-    await waitFor(() => expect(close).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("New comment")).toHaveFocus());
     fireEvent.click(await boardNode("a"), { detail: 1 });
     expect(screen.getByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
       "Board · Ingest",
@@ -1514,7 +1526,7 @@ describe("CanvasWorkspaceTab", () => {
     marker.focus();
     fireEvent.click(marker);
     const close = screen.getByRole("button", { name: "Close comments" });
-    await waitFor(() => expect(close).toHaveFocus());
+    await waitFor(() => expect(screen.getByLabelText("New comment")).toHaveFocus());
     expect(screen.getByText("Globex is cheaper")).toBeInTheDocument();
     expect(screen.queryByText("Hooli dropped out")).toBeNull();
 
@@ -1778,6 +1790,7 @@ describe("CanvasWorkspaceTab", () => {
         />,
       );
       await openCanvasTool("Export…");
+      await chooseExportDestination(userEvent.setup());
       fireEvent.click(await screen.findByRole("button", { name: "Review export" }));
       await waitFor(() => expect(prepareExport).toHaveBeenCalledTimes(1));
       view.unmount();
@@ -2058,6 +2071,7 @@ describe("CanvasWorkspaceTab", () => {
       expect(screen.queryByRole("dialog", { name: "Refine artifact" })).toBeNull(),
     );
     await openCanvasTool("Export…");
+    await chooseExportDestination(user);
     await user.click(await screen.findByRole("button", { name: "Review export" }));
     expect(await screen.findByText("Export to Reading copy")).toBeInTheDocument();
 
@@ -5198,10 +5212,15 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     const preview = dialog.getByRole("region", { name: "Word preview" });
     await waitFor(() => expect(preview).toHaveFocus());
     expect(preview).toHaveTextContent("Image: A bounded diagram");
-    expect(preview).toHaveTextContent("Approved text [redacted]");
+    expect(preview).toHaveTextContent(/Approved text\s*\[redacted\]/);
     expect(preview).not.toHaveTextContent(/private|Signed Q3|Discarded budget|Volume|Requests/);
-    expect(dialog.getByText(/Captions or alt text only/)).toHaveTextContent("image");
-    expect(dialog.getByText(/Left out/)).toHaveTextContent("metric, chart");
+    expect(
+      dialog.getByText(
+        "The key figure and the chart are not in the file. Only a caption stands in for the image.",
+      ),
+    ).toBeInTheDocument();
+    const table = within(preview).getByRole("table");
+    expect(within(table).getAllByRole("columnheader").length).toBeGreaterThan(0);
     expect(dialog.getByText(/discarded/)).toBeInTheDocument();
     expect(dialog.getByText(/Print \/ Save PDF/)).toBeInTheDocument();
     expect(htmlFile).not.toHaveBeenCalled();
@@ -5414,7 +5433,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
         const dialog = within(await screen.findByRole("dialog", { name: "Save as Word" }));
         expect(dialog.getByText(/Version 3/)).toBeInTheDocument();
         expect(dialog.getByRole("region")).toHaveTextContent(
-          "Shipment volumes grew this quarter. Q3 Overview",
+          /Shipment volumes grew this quarter\.\s*Q3 Overview/,
         );
         await user.click(dialog.getByRole("button", { name: "Cancel" }));
         expect(reviseDocument).toHaveBeenCalledOnce();

@@ -405,7 +405,7 @@ describe("EnvironmentRoutines", () => {
     const form = screen.getByRole("form", { name: "New automation" });
     await userEvent.type(within(form).getByLabelText("Name"), "Heartbeat");
     await userEvent.type(within(form).getByLabelText("Task for each run"), "Check the build.");
-    await userEvent.click(within(form).getByLabelText("Schedule"));
+    await userEvent.click(within(form).getByLabelText("Starts"));
     await userEvent.click(await screen.findByRole("option", { name: "Repeat on an interval" }));
     fireEvent.change(within(form).getByLabelText("Starts at"), {
       target: { value: "2026-09-01T09:00" },
@@ -641,7 +641,7 @@ describe("EnvironmentRoutines", () => {
     expect(
       within(form).getByText(/in this Project with this task, asking first\./),
     ).toBeInTheDocument();
-    await userEvent.click(within(form).getByLabelText("Schedule"));
+    await userEvent.click(within(form).getByLabelText("Starts"));
     await userEvent.click(await screen.findByRole("option", { name: "Run once" }));
     expect(within(form).getByLabelText("Run at")).toBeInTheDocument();
 
@@ -649,7 +649,7 @@ describe("EnvironmentRoutines", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Continues in this thread" }));
 
     expect(within(form).queryByLabelText("Run at")).not.toBeInTheDocument();
-    await userEvent.click(within(form).getByLabelText("Schedule"));
+    await userEvent.click(within(form).getByLabelText("Starts"));
     expect(await screen.findByRole("option", { name: /Run once/ })).toHaveAttribute(
       "aria-disabled",
       "true",

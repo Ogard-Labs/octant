@@ -27,11 +27,11 @@ import type {
   CanvasShareSnapshotRevokeRequest,
   CanvasShareSnapshotSummary,
 } from "@octant/contracts/canvas-share-snapshot";
-import { Ban, Check, Eye, Share2, TriangleAlert } from "../ui/icons";
+import { Ban, Check, Eye, TriangleAlert } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -128,6 +128,10 @@ export interface CanvasSharePanelProps {
    * run here.
    */
   readonly resolveDesignPage?: (path: string) => string;
+  /** Closes the dialog the panel stands in; absent, the panel offers no Cancel. */
+  readonly onClose?: () => void;
+  /** What else the dialog lists over its answers: this artifact's public links. */
+  readonly children?: ReactNode;
   /** Mint snapshot/export ids; defaults to `crypto.randomUUID`. Injectable for tests. */
   readonly newId?: () => string;
   /** Current time for expiry and consent stamps; the server stamps its own. */
@@ -338,41 +342,43 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
 
   return (
     <section className="canvas-share" aria-label="Artifact sharing">
-      <OctantDialogHeader title="Share" titleId="canvas-share-title" />
-      <p className="canvas-share__description" id="canvas-share-description">
-        A share is a read-only snapshot of this artifact version with credentials, file paths, and
-        live sources stripped out. It stays on {computer}: nothing is uploaded, and there is no
-        link. Only someone {computer} can sign in may open it, until it expires or you revoke it.
-      </p>
+      <OctantDialogHeader
+        description={`Keeps a read-only snapshot of this version on ${computer}. Nothing is uploaded, and there is no link.`}
+        descriptionId="canvas-share-description"
+        title="Share"
+        titleId="canvas-share-title"
+      />
       {props.overview.sharingEnabled ? (
         <div className="canvas-share__form">
-          <label className="canvas-share__field">
-            <span>Audience label</span>
-            <OctantInput
-              data-testid="canvas-share-label"
-              disabled={working}
-              maxLength={128}
-              onChange={(event) => setLabel(event.target.value)}
-              type="text"
-              value={label}
-            />
-          </label>
-          <label className="canvas-share__field">
-            <span>Expires after</span>
-            <OctantSelectField
-              data-testid="canvas-share-expiry"
-              disabled={working}
-              onValueChange={(value) => setExpiry(value)}
-              options={EXPIRY_CHOICES.map((choice) => ({
-                id: choice.id,
-                label: choice.label,
-              }))}
-              value={expiry}
-            />
-          </label>
+          <div className="canvas-share__terms">
+            <label className="canvas-share__field">
+              <span>Name</span>
+              <OctantInput
+                data-testid="canvas-share-label"
+                disabled={working}
+                maxLength={128}
+                onChange={(event) => setLabel(event.target.value)}
+                type="text"
+                value={label}
+              />
+            </label>
+            <label className="canvas-share__field">
+              <span>Expires after</span>
+              <OctantSelectField
+                data-testid="canvas-share-expiry"
+                disabled={working}
+                onValueChange={(value) => setExpiry(value)}
+                options={EXPIRY_CHOICES.map((choice) => ({
+                  id: choice.id,
+                  label: choice.label,
+                }))}
+                value={expiry}
+              />
+            </label>
+          </div>
           <p className="canvas-share__note">
-            This computer can only authenticate you right now, so this snapshot is addressed to you
-            on this device.
+            Only you, signed in on {computer}, can open it. Passwords, file paths and live sources
+            are left out.
           </p>
           <label className="canvas-share__consent">
             <OctantCheckbox
@@ -380,9 +386,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
               data-testid="canvas-share-consent-snapshot"
               onChange={(event) => setAcknowledgedSnapshot(event.target.checked)}
             />
-            <span>
-              This copies this artifact version into a snapshot that outlives the artifact.
-            </span>
+            <span>Keep the snapshot even if the artifact is deleted.</span>
           </label>
           <label className="canvas-share__consent">
             <OctantCheckbox
@@ -390,7 +394,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
               data-testid="canvas-share-consent-audience"
               onChange={(event) => setAcknowledgedAudience(event.target.checked)}
             />
-            <span>Everyone in the audience above can open it until it expires or I revoke it.</span>
+            <span>Let it be opened until it expires or I revoke it.</span>
           </label>
           {holdsDesign ? (
             <label className="canvas-share__consent">
@@ -400,8 +404,8 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
                 onChange={(event) => setAcknowledgedMarkup(event.target.checked)}
               />
               <span>
-                This artifact holds a design. Its markup is shared exactly as written, and Octant
-                does not check markup for secrets.
+                This artifact holds a design. Its code is copied exactly as written, and Octant does
+                not check it for secrets.
               </span>
             </label>
           ) : null}
@@ -425,21 +429,6 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
               </ul>
             </figure>
           )}
-          <OctantButton
-            type="button"
-            size="sm"
-            variant="secondary"
-            aria-describedby="canvas-share-description"
-            aria-disabled={!consented || working ? true : undefined}
-            data-testid="canvas-share-submit"
-            onClick={() => {
-              if (!consented || working) return;
-              void share();
-            }}
-          >
-            <Share2 aria-hidden="true" size={16} />
-            <span>Share snapshot</span>
-          </OctantButton>
         </div>
       ) : (
         <p className="canvas-share__note" data-testid="canvas-share-disabled">
@@ -464,6 +453,37 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
         working={working}
       />
       <AccessLog overview={props.overview} />
+      {props.children}
+      <OctantDialogFooter
+        reason={
+          props.overview.sharingEnabled && !consented ? "Tick the boxes to share." : undefined
+        }
+        reasonId="canvas-share-reason"
+      >
+        {props.onClose === undefined ? null : (
+          <OctantButton onClick={props.onClose} type="button" variant="outline">
+            {props.overview.sharingEnabled ? "Cancel" : "Close"}
+          </OctantButton>
+        )}
+        {props.overview.sharingEnabled ? (
+          <OctantButton
+            type="button"
+            aria-describedby={
+              consented
+                ? "canvas-share-description"
+                : "canvas-share-description canvas-share-reason"
+            }
+            aria-disabled={!consented || working ? true : undefined}
+            data-testid="canvas-share-submit"
+            onClick={() => {
+              if (!consented || working) return;
+              void share();
+            }}
+          >
+            Share snapshot
+          </OctantButton>
+        ) : null}
+      </OctantDialogFooter>
     </section>
   );
 }

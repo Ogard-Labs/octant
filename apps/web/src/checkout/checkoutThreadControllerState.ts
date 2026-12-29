@@ -106,6 +106,8 @@ export interface CheckoutConversationMessage {
   readonly status?: "waiting" | "completed" | "interrupted" | "failed" | "incomplete";
   /** On a reply: the person ended its turn with Stop, whatever it had said by then. */
   readonly stoppedByPerson?: true;
+  /** On a reply that said something before its turn failed: why the turn ended. */
+  readonly failureReason?: string;
   readonly startedAt?: string;
   /**
    * When this message happened, as the journal recorded its turn: the turn's
@@ -765,6 +767,7 @@ async function projectConversationTurns(
       ...(turn.sender === undefined ? {} : { sender: turn.sender }),
     });
     const parts: string[] = [];
+    const stopped = stoppedByPerson({ ...turn, text: turn.failure?.message ?? "" });
     for (const reference of turn.assistant) {
       const part = await readConversationText(
         client,
@@ -788,9 +791,14 @@ async function projectConversationTurns(
       providerInstanceId: turn.providerInstanceId,
       modelId: turn.modelId,
       status: turn.status,
-      ...(stoppedByPerson({ ...turn, text: turn.failure?.message ?? "" })
-        ? { stoppedByPerson: true as const }
-        : {}),
+      ...(stopped ? { stoppedByPerson: true as const } : {}),
+      // Without this the half reply stood alone and nothing said why it ended.
+      ...(parts.join("") === "" ||
+      turn.failure === undefined ||
+      stopped ||
+      (turn.status !== "failed" && turn.status !== "interrupted")
+        ? {}
+        : { failureReason: turn.failure.message }),
       ...(turn.assistantTruncated === true ? { assistantTruncated: true as const } : {}),
       startedAt: String(turn.startedAt),
       at: String(turn.updatedAt),
@@ -843,15 +851,16 @@ async function replayConversationSteps(
   for (const step of steps) {
     if (step.kind === "tool") {
       // A recorded tool step carries exactly the fields of the event that made it.
-      replayed = applyActivityEvent(replayed, { ...step, kind: "tool-activity" });
+      const { replyBytes, ...event } = step;
+      replayed = applyActivityEvent(replayed, { ...event, kind: "tool-activity" }, replyBytes);
       continue;
     }
     if (step.kind === "review") {
-      replayed = applyActivityEvent(replayed, {
-        kind: "approval-reviewed",
-        summary: step.summary,
-        decision: step.decision,
-      });
+      replayed = applyActivityEvent(
+        replayed,
+        { kind: "approval-reviewed", summary: step.summary, decision: step.decision },
+        step.replyBytes,
+      );
       continue;
     }
     const text = await readConversationText(

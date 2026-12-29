@@ -6,6 +6,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { FolderlessThreadServiceError } from "../folderless/folderlessThreadService";
+import { FolderTurnServiceError } from "../folder/folderTurnService";
 import {
   createFolderlessSideTaskReportDeliveryPort,
   createWorkSideTaskReportDeliveryPort,
@@ -117,12 +118,45 @@ describe("a parent that cannot take a side task's report", () => {
     );
   });
 
+  it("does not call a Work parent that refuses the turn for another reason mid-turn", async () => {
+    let busy = false;
+    const port = createWorkSideTaskReportDeliveryPort({
+      uuid: () => "00000000-0000-4000-8000-0000000000b2",
+      isEnabled: () => true,
+      busy: () => busy,
+      readThread: () =>
+        ({
+          id: parent,
+          lifecycle: "active",
+          bindingRevisionId: "binding-1",
+          version: 1,
+        }) as unknown as ThreadWithFolderGrant,
+      listTurns: () => [],
+      startFirstTurn: async () => {
+        throw new FolderTurnServiceError({
+          category: "stale",
+          message: "The working folder changed.",
+        });
+      },
+    });
+    // Called mid-turn, it would hold back a settle that nothing would ever let through.
+    await expect(port.dispatch(parent, [report("work")])).resolves.toEqual({
+      kind: "deferred",
+      detail: "The working folder changed.",
+    });
+    busy = true;
+    await expect(port.dispatch(parent, [report("work")])).resolves.toMatchObject({
+      parentRunning: true,
+    });
+  });
+
   it("settles the report for good when the Work parent is deleted", async () => {
     const startFirstTurn = vi.fn();
     const port = createWorkSideTaskReportDeliveryPort({
       uuid: () => "00000000-0000-4000-8000-0000000000b2",
       isEnabled: () => true,
       readThread: () => ({ id: parent, lifecycle: "deleted" }) as unknown as ThreadWithFolderGrant,
+      busy: () => false,
       listTurns: () => [],
       startFirstTurn,
     });

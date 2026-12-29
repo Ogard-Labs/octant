@@ -34,7 +34,6 @@ import {
 import { SideTaskProvider } from "./SideTaskCards";
 import { FinishedReceiptProvider } from "../finishedReceipts/FinishedReceiptProvider";
 import "./follow-up-suggestions.css";
-import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface FollowUpSuggestionChipsProps {
   readonly client: Pick<
@@ -53,12 +52,6 @@ export interface FollowUpSuggestionChipsProps {
     readonly prompt: string;
   }) => void;
   readonly refreshIntervalMs?: number;
-  /**
-   * Wraps the cards when there are any, for a surface that frames them
-   * (Environment's "Suggested tasks" card). Nothing is framed when the latest
-   * reply offered nothing.
-   */
-  readonly frame?: (cards: ReactNode) => ReactNode;
 }
 
 export interface ComposerOffers extends FollowUpSuggestionChipsProps {
@@ -554,41 +547,26 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
   currentThread.current = threadId;
   const load = useCallback(() => refreshThreadFollowUps(threadId), [threadId]);
 
-  // In a composer what went wrong is the pill's to say; in the Environment
-  // panel, which has no composer around it, it stands under the cards.
-  const said =
-    props.frame === undefined ? (
-      <FollowUpNotices
-        error={error}
-        notice={notice}
-        onDismissError={() => setError(undefined)}
-        onDismissNotice={() => setNotice(undefined)}
-        unconfirmed={unconfirmedNewThread}
-        onDismissUnconfirmed={() => clearUnconfirmedNewThread(threadId)}
-        onPutPrompt={(prompt) => {
-          clearUnconfirmedNewThread(threadId);
-          props.onCreated({
-            mode: props.mode,
-            created: { kind: "same-thread", threadId },
-            prompt,
-          });
-        }}
-        threadId={threadId}
-      />
-    ) : notice === undefined && error === undefined ? null : (
-      <>
-        {notice === undefined ? null : (
-          <OctantAlert className="follow-up-cards__error" tone={notice.tone}>
-            {notice.message}
-          </OctantAlert>
-        )}
-        {error === undefined ? null : (
-          <OctantAlert className="follow-up-cards__error" tone="danger">
-            {error}
-          </OctantAlert>
-        )}
-      </>
-    );
+  // What went wrong is the composer pill's to say.
+  const said = (
+    <FollowUpNotices
+      error={error}
+      notice={notice}
+      onDismissError={() => setError(undefined)}
+      onDismissNotice={() => setNotice(undefined)}
+      unconfirmed={unconfirmedNewThread}
+      onDismissUnconfirmed={() => clearUnconfirmedNewThread(threadId)}
+      onPutPrompt={(prompt) => {
+        clearUnconfirmedNewThread(threadId);
+        props.onCreated({
+          mode: props.mode,
+          created: { kind: "same-thread", threadId },
+          prompt,
+        });
+      }}
+      threadId={threadId}
+    />
+  );
 
   const skippedLocally =
     suggestions !== null && localDismissal?.turnId === String(suggestions.followUps.turnId)
@@ -606,14 +584,7 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
             !skippedLocally?.has(String(suggestion.id)),
         );
 
-  if (open.length === 0) {
-    if (props.frame === undefined || said === null) return said;
-    return props.frame(
-      <section aria-label="Suggested follow-ups" className="follow-up-cards">
-        {said}
-      </section>,
-    );
-  }
+  if (open.length === 0) return said;
   if (suggestions === null) return said;
   const turnId = suggestions.followUps.turnId;
 
@@ -736,7 +707,7 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
     }
   };
 
-  const cards = (
+  return (
     <section aria-label="Suggested follow-ups" className="follow-up-cards">
       {open.map((suggestion) => {
         const id = String(suggestion.id);
@@ -804,7 +775,6 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
       {said}
     </section>
   );
-  return props.frame === undefined ? cards : props.frame(cards);
 }
 
 /** What became of a follow-up, handed to the pill of the composer around it. */
@@ -867,32 +837,6 @@ function FollowUpNotices(props: {
     props.threadId,
   );
   return null;
-}
-
-/**
- * The same open suggestions in the Environment panel, so an offer the
- * conversation has scrolled past stays in reach. It reads the thread the
- * pane shows, through the composer's context.
- */
-export function EnvironmentSuggestedTasks() {
-  const context = useContext(FollowUpSuggestionContext);
-  if (context === undefined) return null;
-  const {
-    sideTaskClient: _sideTasks,
-    finishedReceiptClient: _finishedReceipts,
-    ...chips
-  } = context;
-  return (
-    <FollowUpSuggestionChips
-      {...chips}
-      frame={(cards) => (
-        <div aria-label="Suggested threads" className="environment-suggested-tasks" role="group">
-          <p className="environment-subagents__subheading">Suggested threads</p>
-          {cards}
-        </div>
-      )}
-    />
-  );
 }
 
 /** Where a suggestion would run, as the card's small heading. */

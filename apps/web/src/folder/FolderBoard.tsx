@@ -53,7 +53,7 @@ import {
   type BoardPendingRequestSource,
 } from "../threadBoard/useBoardPendingRequests";
 import {
-  activityLabel,
+  activityFact,
   defaultBoardStorage,
   firstOrEmpty,
   lastUsefulView,
@@ -539,7 +539,8 @@ function cardFacts(
       icon: <ProjectMark name={projectName} projectId={String(card.projectId)} />,
     });
   }
-  if (card.binding.kind === "bound") {
+  // The Project's own folder is "." here, and the Project is already named.
+  if (card.binding.kind === "bound" && card.binding.workingDirectory !== ".") {
     facts.push({
       key: "binding",
       text: card.binding.workingDirectory,
@@ -597,7 +598,7 @@ function cardFacts(
   if (card.staleEvidence) {
     facts.push({ key: "stale", text: "Stale evidence" });
   }
-  if (at !== undefined) facts.push({ key: "activity", text: activityLabel(at) });
+  if (at !== undefined) facts.push({ key: "activity", ...activityFact(at) });
   return facts;
 }
 

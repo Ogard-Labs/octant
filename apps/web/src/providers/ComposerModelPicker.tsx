@@ -105,6 +105,8 @@ const DEFAULT_LEVEL_ID = "__default__";
  * The row, its menu and the composer's trigger all say this word.
  */
 const DEFAULT_LEVEL_LABEL = "Default";
+/** The same word on the composer's button, which has no label before it. */
+const DEFAULT_LEVEL_TRIGGER = "Default reasoning";
 const STANDARD_TIER_ID = "__standard__";
 
 export interface ComposerModelPickerProps {
@@ -666,8 +668,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     levelOption.values.includes(levelOption.value)
       ? levelOption.value
       : DEFAULT_LEVEL_ID;
-  // The level is a control of its own wherever the footer offers it, in the
-  // footer's own word, so "Default" reads the same in both places. A picker
+  // The level is a control of its own wherever the footer offers it. Beside a
+  // model's name a bare "Default" did not say what is at its default, so the
+  // button names it; the footer's row already has the name before it. A picker
   // that cannot set options (Settings, a helper's role) names only a level
   // someone chose, on its trigger.
   const triggerLevel =
@@ -675,8 +678,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     (props.onModelOptionChange === undefined && levelValue === DEFAULT_LEVEL_ID)
       ? undefined
       : levelValue === DEFAULT_LEVEL_ID
-        ? DEFAULT_LEVEL_LABEL
+        ? DEFAULT_LEVEL_TRIGGER
         : levelLabel(levelValue);
+  const levelTitle = `Reasoning: ${triggerLevel === DEFAULT_LEVEL_TRIGGER ? DEFAULT_LEVEL_LABEL : (triggerLevel ?? "")}`;
   const levelHasButton = triggerLevel !== undefined && props.onModelOptionChange !== undefined;
   // The providers in the rail's order, Octant where it is drawn: the provider
   // chords step through these, never Favorites or Recent.
@@ -1776,7 +1780,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         <OctantButton
           aria-expanded={open && fromLevel}
           aria-haspopup="dialog"
-          aria-label={`Reasoning: ${triggerLevel}`}
+          aria-label={levelTitle}
           className="composer-model-picker__level window-no-drag"
           disabled={controlsDisabled}
           onClick={() => {
@@ -1784,12 +1788,22 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           }}
           ref={levelButton}
           size="sm"
-          title={`Reasoning: ${triggerLevel}`}
+          title={levelTitle}
           type="button"
           variant="ghost"
         >
           <EffortBars filled={effortBarsFilled(levelValue, levelOption?.values ?? [])} />
-          {triggerLevel}
+          {triggerLevel === DEFAULT_LEVEL_TRIGGER ? (
+            <span>
+              {DEFAULT_LEVEL_LABEL}
+              {/* Gives way first in a narrow composer, before the model's name is cut. */}
+              <span className="composer-model-picker__level-what">
+                {DEFAULT_LEVEL_TRIGGER.slice(DEFAULT_LEVEL_LABEL.length)}
+              </span>
+            </span>
+          ) : (
+            triggerLevel
+          )}
         </OctantButton>
       ) : null}
     </div>

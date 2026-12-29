@@ -163,13 +163,13 @@ export function glassOffNote(
   navigatorLike: PlatformNavigator | undefined = globalThis.navigator,
 ): string {
   if (!hostPresent) {
-    return "Transparency is off because a browser window has no translucent material.";
+    return "Transparency is off because a browser window cannot be see-through.";
   }
   const apple = isApplePlatform(navigatorLike);
   const windows = !apple && isWindowsPlatform(navigatorLike);
   switch (refusal) {
     case "unsupported-platform":
-      return "Transparency is off because this system has no translucent window material.";
+      return "Transparency is off because this system cannot make windows see-through.";
     case "reduced-transparency":
       return apple
         ? "Transparency is off because macOS Reduce transparency is on."

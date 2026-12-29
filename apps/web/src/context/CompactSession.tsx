@@ -1,7 +1,7 @@
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
 import { useId, type RefObject } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { ChevronRight, ChevronsDownUp } from "../ui/icons";
+import { ChevronRight, CompactLog } from "../ui/icons";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import type { ComposerCompaction } from "./composerContextMeterScope";
@@ -51,18 +51,18 @@ export function CompactSessionButton(props: {
       {props.icon === true ? (
         <OctantTooltip
           align="end"
-          label={reason === undefined ? "Compact session" : `Compact session. ${reason}`}
+          label={reason === undefined ? "Compact session…" : `Compact session. ${reason}`}
         >
           <OctantIconButton
             aria-describedby={reason === undefined ? undefined : reasonId}
             className="compact-session-button"
             disabled={reason !== undefined || props.starting}
             focusableWhenDisabled
-            label="Compact session"
+            label="Compact session…"
             onClick={props.onRequest}
             title=""
           >
-            <ChevronsDownUp aria-hidden="true" size={16} />
+            <CompactLog aria-hidden="true" size={16} />
           </OctantIconButton>
         </OctantTooltip>
       ) : (
@@ -86,11 +86,11 @@ export function CompactSessionButton(props: {
             // chevron as View usage and Turn details, since it opens the
             // confirmation rather than acting at once.
             <>
-              <span>Compact session</span>
+              <span>Compact session…</span>
               <ChevronRight aria-hidden="true" size={16} />
             </>
           ) : (
-            "Compact session"
+            "Compact session…"
           )}
         </OctantButton>
       )}

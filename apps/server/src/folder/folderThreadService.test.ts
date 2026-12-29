@@ -5063,6 +5063,32 @@ describe("scheduling a folder thread's usage-limit resume", () => {
     expect((await fixture.service.bootstrap(ids.window)).runtime).toEqual(navigation.runtime);
   });
 
+  it("lets the person settle or snooze a thread only a usage limit holds, not one that asks", async () => {
+    const until = "2027-07-20T09:00:00.000Z" as never;
+    const commands = [
+      { kind: THREAD_COMMAND.folder.complete, threadId: ids.thread, expectedVersion: 1 },
+      { kind: THREAD_COMMAND.folder.snooze, threadId: ids.thread, expectedVersion: 1, until },
+    ] as const;
+    for (const command of commands) {
+      const held = (waitsOnTurnAlone: boolean) =>
+        serviceFixture({
+          threads: [thread()],
+          turns: [usageLimitTurn()],
+          observeRuntime: () => ({
+            executing: false,
+            awaitingInput: true,
+            ...(waitsOnTurnAlone ? { waitsOnTurnAlone } : {}),
+          }),
+        });
+      await expect(held(true).service.execute(ids.window, command)).resolves.toMatchObject({
+        kind: "thread-updated",
+      });
+      await expect(held(false).service.execute(ids.window, command)).rejects.toMatchObject({
+        failure: { category: "invalid", message: /waiting on you/ },
+      });
+    }
+  });
+
   it("keeps Needs you on a limited thread that also waits on the person", async () => {
     const fixture = serviceFixture({
       threads: [thread()],

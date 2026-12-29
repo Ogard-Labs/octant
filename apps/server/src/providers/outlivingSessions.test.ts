@@ -182,6 +182,58 @@ describe("OutlivingSessions", () => {
     expect(keeper.liveTasks(key)).toBeUndefined();
   });
 
+  it("keeps the connection of a session that died under a turn until the turn has read how it ended", async () => {
+    const runtime = fakeRuntime();
+    const keeper = keeperFor();
+    await turn(keeper, runtime, () => {
+      runtime.report({ ended: true });
+      expect(runtime.counts().closed).toBe(0);
+    });
+    await vi.waitFor(() => expect(runtime.counts().closed).toBe(1));
+  });
+
+  it("closes the connection of a dead session by itself when the turn never stops it", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = fakeRuntime();
+      const keeper = keeperFor({ endedReadMs: 100 });
+      const scope = Effect.runSync(Scope.make());
+      const connection = await Effect.runPromise(
+        Scope.provide(keeper.acquire(key, "same-folder", runtime.open), scope),
+      );
+      await Effect.runPromise(connection.start(start()));
+      runtime.report({ ended: true });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(runtime.counts().closed).toBe(0);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(runtime.counts().closed).toBe(1);
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the connection of a new session open when the one before it had died", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = fakeRuntime();
+      const keeper = keeperFor({ endedReadMs: 100 });
+      const scope = Effect.runSync(Scope.make());
+      const connection = await Effect.runPromise(
+        Scope.provide(keeper.acquire(key, "same-folder", runtime.open), scope),
+      );
+      await Effect.runPromise(connection.start(start()));
+      runtime.report({ ended: true });
+      await Effect.runPromise(connection.start(start()));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(runtime.counts().closed).toBe(0);
+      await Effect.runPromise(connection.stop(sessionId));
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops a session with no background work when its turn ends, as before", async () => {
     const runtime = fakeRuntime();
     const keeper = keeperFor();
@@ -238,6 +290,45 @@ describe("OutlivingSessions", () => {
     expect(runtime.started).toHaveLength(1);
     expect(runtime.stopped).toEqual([]);
     expect(keeper.liveTasks(key)?.tasks[0]?.taskId).toBe("watch");
+    await keeper.close();
+  });
+
+  it("reattaches to the runtime's turn when a tool is offered only to a person's turn, and not at another level", async () => {
+    const personsTool = {
+      name: "octant_remember_person",
+      description: "Remember what the person said.",
+      inputSchema: { type: "object" },
+    } as const;
+    for (const [change, sessions] of [
+      [{}, 1],
+      [{ executionPolicy: "plan" }, 2],
+    ] as const) {
+      const runtime = fakeRuntime();
+      const keeper = keeperFor();
+      await turn(
+        keeper,
+        runtime,
+        () => runtime.report({ tasks: [{ taskId: "watch" }] }),
+        start({ tools: [personsTool] }),
+      );
+      runtime.report({ turnRunning: true, runtimeTurnWaiting: true });
+      await turn(keeper, runtime, () => undefined, start(change), undefined, undefined, true);
+      expect(runtime.started).toHaveLength(sessions);
+      await keeper.close();
+    }
+  });
+
+  it("starts a session anew when a person's turn is offered other tools", async () => {
+    const runtime = fakeRuntime();
+    const keeper = keeperFor();
+    await turn(keeper, runtime, () => runtime.report({ tasks: [{ taskId: "watch" }] }));
+    await turn(
+      keeper,
+      runtime,
+      () => undefined,
+      start({ tools: [{ name: "octant_html", description: "Show.", inputSchema: {} }] }),
+    );
+    expect(runtime.started).toHaveLength(2);
     await keeper.close();
   });
 

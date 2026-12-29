@@ -178,8 +178,13 @@ function openJournal(): Journal {
 
 let counter = 0;
 
-function importsOn(journal: Journal, roots: TerminalSessionRoots): TerminalSessionImports {
+function importsOn(
+  journal: Journal,
+  roots: TerminalSessionRoots,
+  heldByOctant: ReadonlyArray<string> = [],
+): TerminalSessionImports {
   return new TerminalSessionImports({
+    heldByOctant: () => new Set(heldByOctant),
     journal,
     roots: () => roots,
     clock: () => now,
@@ -208,6 +213,44 @@ describe("terminal session imports", () => {
       { provider: "claude", sessionId: claudeSession, title: "Upload test flake" },
       { provider: "codex", sessionId: codexSession, title: "Changelog" },
     ]);
+  });
+
+  it("leaves out the sessions Octant ran itself, by its own record and by what their file says", async () => {
+    const folder = temporaryDirectory("octant-terminal-folder-");
+    const roots = sessionsOnDisk(folder, temporaryDirectory("octant-terminal-elsewhere-"));
+    const ownSession = "0b4c1f2e-3333-4333-8333-333333333333";
+    writeFileSync(
+      join(roots.claudeProjects, claudeFolderName(folder), `${ownSession}.jsonl`),
+      jsonl([
+        claudeRecord(
+          "user",
+          '<octant-context kind="instructions">\nName this thread.\n</octant-context>',
+          folder,
+        ),
+        claudeRecord("user", "Fix the flaky upload test", folder),
+      ]),
+    );
+
+    const codexDay = join(roots.codexSessions, "2026", "10", "31");
+    mkdirSync(codexDay, { recursive: true });
+    writeFileSync(
+      join(codexDay, "rollout-2026-10-31T09-00-00-019f6f43-f063-7df2-8216-515b7f7bfe9b.jsonl"),
+      jsonl([
+        { type: "session_meta", payload: { cwd: folder, originator: "Octant" } },
+        {
+          type: "response_item",
+          payload: {
+            type: "message",
+            role: "user",
+            content: [{ type: "input_text", text: "Add a changelog entry" }],
+          },
+        },
+      ]),
+    );
+
+    const listed = await importsOn(openJournal(), roots, [codexSession]).list(folder);
+
+    expect(listed.map(({ sessionId }) => sessionId)).toEqual([claudeSession]);
   });
 
   it("discovers subfolder sessions with their exact canonical provenance and excludes symlink escapes", async () => {

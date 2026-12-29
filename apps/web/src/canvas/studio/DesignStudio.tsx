@@ -84,9 +84,11 @@ import { printStudioFrames } from "./studioPrintFrames";
 import {
   STUDIO_DEFAULT_BOX_HTML,
   STUDIO_DEFAULT_TEXT_HTML,
+  studioDrawnBoxHtml,
   STUDIO_FRAME_PRESETS,
   STUDIO_PRESET_GROUP_LABEL,
   STUDIO_RESPONSIVE_WIDTHS,
+  type StudioElementRect,
   type StudioFramePreset,
   type StudioMark,
   type StudioMarkKind,
@@ -143,6 +145,8 @@ export interface DesignStudioProps {
 const MAX_STUDIO_PICKS = 12;
 const MAX_STUDIO_MARKS = 12;
 
+/** The gap the stage keeps between frames (`--oct-space-12`). */
+const STAGE_GAP = 48;
 const NO_WIDTHS: ReadonlyArray<number> = [];
 const RESPONSIVE_PIXELS: ReadonlyArray<number> = STUDIO_RESPONSIVE_WIDTHS.map(
   (entry) => entry.width,
@@ -182,7 +186,7 @@ function uniqueFrameId(block: CanvasDesignBlock, base: string): string {
 }
 
 /** The smallest zoom the Studio reaches, by fitting or by zooming out. */
-const MIN_STUDIO_ZOOM = 0.15;
+const MIN_STUDIO_ZOOM = 0.1;
 const MAX_STUDIO_ZOOM = 3;
 
 /** Height kept free under the frame for the floating tool bar. */
@@ -192,6 +196,7 @@ export function computeFitView(
   viewport: { readonly width: number; readonly height: number } | undefined,
   frameDims: { readonly width: number; readonly height: number },
   frameOffsetX = 0,
+  hasNeighbours = false,
 ): { readonly zoom: number; readonly pan: { readonly x: number; readonly y: number } } {
   if (viewport === undefined || viewport.width <= 0 || viewport.height <= 0) {
     return { zoom: 0.6, pan: { x: 48, y: 36 } };
@@ -207,8 +212,12 @@ export function computeFitView(
   const availH = Math.max(120, viewport.height - padY * 2 - FLOATING_BAR_ROOM);
   const widthFit = availW / frameDims.width;
   const heightFit = availH / frameDims.height;
-  const rawZoom = heightFit < widthFit * 0.6 ? widthFit : Math.min(widthFit, heightFit);
-  const zoom = Math.max(MIN_STUDIO_ZOOM, Math.min(1, Math.floor(rawZoom * 100) / 100));
+  // Where the width decides, a frame among others leaves a little less than
+  // the gap between them at its sides: with more, a strip of the next one showed.
+  const besideFit = viewport.width / (frameDims.width + STAGE_GAP * 1.8);
+  const byWidth = hasNeighbours ? Math.max(widthFit, besideFit) : widthFit;
+  const rawZoom = heightFit < byWidth * 0.6 ? byWidth : Math.min(byWidth, heightFit);
+  const zoom = Math.max(MIN_STUDIO_ZOOM, Math.min(1, Math.floor(rawZoom * 1000) / 1000));
   const scaledW = frameDims.width * zoom;
   const scaledH = frameDims.height * zoom;
   const x = Math.round(
@@ -389,11 +398,22 @@ function computePositionDeltaStyles(
   return styles;
 }
 
+/** The open frame and its responsive copies as the row the stage lays them in. */
+function withResponsiveCopies(frame: { readonly width: number; readonly height: number }): {
+  readonly width: number;
+  readonly height: number;
+} {
+  return {
+    width: RESPONSIVE_PIXELS.reduce((total, width) => total + STAGE_GAP + width, frame.width),
+    height: frame.height,
+  };
+}
+
 function frameStageOffsetX(block: CanvasDesignBlock, targetFrameId: string): number {
   let offset = 0;
   for (const frame of block.frames) {
     if (String(frame.frameId) === targetFrameId) return offset;
-    offset += designFrameDimensions(block, frame).width + 48;
+    offset += designFrameDimensions(block, frame).width + STAGE_GAP;
   }
   return 0;
 }
@@ -500,6 +520,13 @@ export function DesignStudio({
     [activeFrame, block],
   );
 
+  // What a fit brings into view: the open frame, and beside it the copies
+  // Widths draws of it.
+  const fitDims = useMemo(
+    () => (responsive ? withResponsiveCopies(activeFrameDims) : activeFrameDims),
+    [activeFrameDims, responsive],
+  );
+
   const handleViewportSize = useCallback(
     (size: { readonly width: number; readonly height: number }) => {
       viewportSizeRef.current = size;
@@ -513,14 +540,15 @@ export function DesignStudio({
       if (!untouched) return;
       const fitted = computeFitView(
         size,
-        activeFrameDims,
+        fitDims,
         lastFit === undefined ? 0 : frameStageOffsetX(block, activeFrameId),
+        block.frames.length > 1,
       );
       autoFitRef.current = fitted;
       setZoom(fitted.zoom);
       setPan(fitted.pan);
     },
-    [activeFrameDims, activeFrameId, block],
+    [activeFrameId, block, fitDims],
   );
 
   const normalizedFrameHtml = useMemo(
@@ -748,8 +776,18 @@ export function DesignStudio({
   );
 
   const handleInsertElementAt = useCallback(
-    (frameId: string, parentId: string | undefined, kind: "box" | "text") => {
-      const html = kind === "box" ? STUDIO_DEFAULT_BOX_HTML : STUDIO_DEFAULT_TEXT_HTML;
+    (
+      frameId: string,
+      parentId: string | undefined,
+      kind: "box" | "text",
+      drawn?: StudioElementRect,
+    ) => {
+      const html =
+        kind === "text"
+          ? STUDIO_DEFAULT_TEXT_HTML
+          : drawn === undefined
+            ? STUDIO_DEFAULT_BOX_HTML
+            : studioDrawnBoxHtml(drawn);
       const outcome = commitFrameOps(frameId, [
         {
           op: "insert-html",
@@ -986,6 +1024,7 @@ export function DesignStudio({
         viewportSizeRef.current,
         designFrameDimensions(block, target),
         frameStageOffsetX(block, frameId),
+        block.frames.length > 1,
       );
       setZoom(fitted.zoom);
       setPan(fitted.pan);
@@ -996,13 +1035,24 @@ export function DesignStudio({
   const handleResetView = useCallback(() => {
     const fitted = computeFitView(
       viewportSizeRef.current,
-      activeFrameDims,
+      fitDims,
       frameStageOffsetX(block, activeFrameId),
+      block.frames.length > 1,
     );
     autoFitRef.current = fitted;
     setZoom(fitted.zoom);
     setPan(fitted.pan);
-  }, [activeFrameDims, activeFrameId, block]);
+  }, [activeFrameId, block, fitDims]);
+
+  // Turning Widths on or off brings what it draws, or the frame alone, into view.
+  const resetViewRef = useRef(handleResetView);
+  resetViewRef.current = handleResetView;
+  const fittedResponsiveRef = useRef(responsive);
+  useEffect(() => {
+    if (fittedResponsiveRef.current === responsive) return;
+    fittedResponsiveRef.current = responsive;
+    resetViewRef.current();
+  }, [responsive]);
 
   const toggleLayers = useCallback(() => {
     setLayersOpen((open) => {
@@ -1792,7 +1842,8 @@ export function DesignStudio({
               value=""
             />
           )}
-          {stage === "run" ? null : (
+          {/* A slide has one size, so it has no other widths to show. */}
+          {stage === "run" || block.size === "slide" ? null : (
             <OctantTooltip
               label={
                 responsive ? "Hide the phone and tablet widths" : "Show phone and tablet widths"
@@ -1809,6 +1860,11 @@ export function DesignStudio({
                       frameId: selection.frameId,
                       ...(selection.layerId === undefined ? {} : { layerId: selection.layerId }),
                     });
+                  }
+                  // A floating panel would stand over the copies this draws.
+                  if (compact && !responsive) {
+                    setLayersOpen(false);
+                    setInspectorOpen(false);
                   }
                   setResponsive((value) => !value);
                 }}
@@ -2055,7 +2111,7 @@ export function DesignStudio({
                     triggerLabel="Add frame preset (F)"
                     value=""
                   />
-                  <OctantTooltip label="Insert box (R)" side="top">
+                  <OctantTooltip label="Draw a box (R)" side="top">
                     <OctantButton
                       aria-label="Box tool"
                       aria-pressed={tool === "box"}

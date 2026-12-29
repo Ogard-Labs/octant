@@ -7,6 +7,7 @@ import {
   type AgentMcpErrorCategory,
   type ProjectSummary,
   ProjectBootstrap,
+  ProjectCommandResult,
   decodeHostAnswer,
 } from "@octant/contracts";
 import { refusalCategoryFromResponse } from "./agentHost";
@@ -78,7 +79,8 @@ export function resolveProjectCliCommand(
 /**
  * Binds a folder and creates the Project on it, the two commands the app's
  * "Add Project" sends: the host checks the folder when it issues the binding
- * receipt, so a folder it refuses never becomes a Project.
+ * receipt, so a folder it refuses never becomes a Project. A folder an active
+ * Project of the same type already holds is answered with that Project.
  */
 export async function addProject(
   session: OpenedLocalControlSession,
@@ -92,7 +94,7 @@ export async function addProject(
   },
 ): Promise<
   | {
-      readonly kind: "added";
+      readonly kind: "added" | "already-added";
       readonly projectId: string;
       readonly name: string;
       readonly path: string;
@@ -138,6 +140,7 @@ export async function addProject(
       name,
       receiptId,
       hostId: LOCAL_HOST_ID,
+      skipIfAlreadyAProject: true,
     },
   });
   if (executed.status !== 200) {
@@ -147,7 +150,31 @@ export async function addProject(
       category: refusalCategoryFromResponse(executed),
     };
   }
+  const held = alreadyAddedProject(executed.body);
+  if (held !== undefined && String(held.id) !== projectId) {
+    return {
+      kind: "already-added",
+      projectId: String(held.id),
+      name: held.name,
+      path: held.binding.canonicalRoot,
+    };
+  }
   return { kind: "added", projectId, name, path: input.path };
+}
+
+function alreadyAddedProject(body: unknown) {
+  const kind = typeof body === "object" && body !== null && "kind" in body ? body.kind : undefined;
+  if (
+    kind !== PROJECT_CREATION.folderAlreadyAdded &&
+    kind !== PROJECT_CREATION.checkoutAlreadyAdded
+  ) {
+    return undefined;
+  }
+  const result = decodeHostAnswer(ProjectCommandResult)(body);
+  return result.kind === PROJECT_CREATION.folderAlreadyAdded ||
+    result.kind === PROJECT_CREATION.checkoutAlreadyAdded
+    ? result.project
+    : undefined;
 }
 
 export interface RunProjectCliCommandInput {
@@ -170,7 +197,11 @@ export async function runProjectCliCommand(input: RunProjectCliCommandInput): Pr
       input.stderr.write(`${added.message}\n`);
       return 1;
     }
-    input.stdout.write(`Project ${added.name}\n`);
+    input.stdout.write(
+      added.kind === "already-added"
+        ? `This folder is already Project ${added.name}. Nothing was added.\n`
+        : `Project ${added.name}\n`,
+    );
     input.stdout.write(`${added.path}\n`);
     return 0;
   }

@@ -22,6 +22,33 @@ describe("OctantToast", () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
+  it("waits behind an open dialog without spending its time in sight", () => {
+    vi.useFakeTimers();
+    try {
+      const onDismiss = vi.fn();
+      const backdrop = document.createElement("div");
+      backdrop.className = "octant-dialog__backdrop";
+      document.body.append(backdrop);
+      render(
+        <OctantToast
+          detail="Nothing was running."
+          leavesAfterMs={10_000}
+          onDismiss={onDismiss}
+          title="Octant restarted"
+          waitsForDialog
+        />,
+      );
+      expect(screen.getByRole("status")).toHaveAttribute("data-waits-for-dialog", "true");
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(onDismiss).not.toHaveBeenCalled();
+      backdrop.remove();
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(onDismiss).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("announces a danger notice immediately while keeping its message visible", () => {
     render(
       <OctantToast

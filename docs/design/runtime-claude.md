@@ -28,13 +28,16 @@ kept for 5 minutes per account, runtime file and a digest of the environment
 the check receives (`HOME` and `CLAUDE_CONFIG_DIR` among it); "signed out", a
 failed check and Plan's check inside its own sandbox are never kept. Both are
 dropped when the file changes, when a turn fails as signed out, when a runtime
-exits before it initializes, when the runtime reports another version at
+exits by itself, when the runtime reports another version at
 initialize (the turn fails with "Claude Code changed version while this turn
 started. Send the message again."), and when the account is checked in
 Settings, including the check after a sign-in; a check still running when they
 are dropped keeps nothing. After a sign-out outside Octant, a person sees one
 failed turn; the failure also clears the account's reading, so the next send
-checks the account first and is refused before anything starts.
+checks the account first and is refused before anything starts. A session that
+dies takes only itself: the account's reading stays, because every other session
+on it and the next turn take their tools from it. Only a runtime that exits
+before it initializes, with no other session running on the account, clears it.
 
 Claude Code's result `total_cost_usd` is cumulative for the session, including
 cost restored on resume (observed with 2.1.301). Before each prompt, the adapter
@@ -180,7 +183,11 @@ normalized JSON input, no other tool call in between; pure policy in
     an `Edit`, `Write`, or `NotebookEdit` start the checkout-relative path; a
     start streamed before its input names it instead on one `tool-progress`
     once the whole input arrives
-    ([Octant Shield](shield.md#octant-shield-1)). They are loop-checked except
+    ([Octant Shield](shield.md#octant-shield-1)). A read or a search says what
+    it looks at (a checkout-relative path, a pattern, a query or a page,
+    redacted to one line) in the text of its progress and its result, never as
+    an `argument`, which Shield reads as a command; a path outside the
+    Project's folders is not named. They are loop-checked except
     `Edit`, `Write`, and `NotebookEdit` (whose `tool-call-content` intentionally
     omits file contents and keeps only the path, marked `partial: true`, so
     each call resets the consecutive streak instead of falsely matching on path
@@ -461,7 +468,8 @@ Claude's own permissions that would read no person's settings, so the rule
 fails closed at both ends. Such a launch in Work or Code outside Plan carries
 no sandbox settings either (maintainer decision, 2026-11-21; built,
 `claudeOctantConfiguresSandbox` on the shared
-`providerHoldsLevelWithoutSandbox`): as on Windows, Claude's own permission
+`providerHoldsLevelWithoutSandbox`, which the SDK port reads for the same
+launch, so a launch that owes a sandbox and carries none is refused): as on Windows, Claude's own permission
 mode and the gate hold the level, and the gate keeps every per-call rule (the
 secret guard's protected paths, the folders the session holds, its own ask
 for a command, a publish, a workflow start or a level change). Chat, Plan, a
@@ -551,7 +559,17 @@ they did.
 ## Native plan capture
 
 A Plan session runs in Claude Code's own `plan` permission mode, which ends a
-plan by calling `ExitPlanMode` with the plan's text. Plan holds that tool and
+plan by calling `ExitPlanMode`. Claude Code 2.1.358 tells the model to write
+the plan to a file in the account's `plans/` folder first, and refuses a plan
+in the call itself. Plan writes nothing, that file included: no tool that
+writes is offered, and the launch may still write only its own session in the
+account folder. The plan is therefore the call's text where a version sends
+it, and otherwise what Claude wrote to the person since its last tool step.
+Nothing, or a reply of one line, names no steps: that call is refused, once a
+turn, with a message asking Claude to write the whole plan as its reply and
+call again. A second one goes to the person with a card that says no plan was
+written down.
+Plan holds that tool and
 nothing that changes mode: `EnterPlanMode` stays withheld, and so does
 `ExitPlanMode` outside Plan (maintainer decision, 2026-11-14). When the call's
 transcript block arrives, its `plan` becomes the reply's own paragraph under a
@@ -821,11 +839,16 @@ its events held, and is read whole on attach; a second turn the runtime
 starts before the first was attached stops the session, because one attach
 reads one turn. A person's send is refused while such a turn waits to be
 opened, and a turn needing a session started differently (another level,
-model, or tool set) stops the kept one, and its tasks, first. Between turns the runtime's
+model, or tool set) stops the kept one, and its tasks, first. The runtime's own
+turn takes the session up even where its tool list is another (no person wrote
+it, so it is not offered what only a person's turn is), and a call to a tool it
+is not offered is refused. Between turns the runtime's
 own task frames are not shown in any turn; a task's end only changes the
 live tasks.
 
-The kept session is always stopped, never orphaned: when its last task has
+A session that ends by itself while a turn holds it stays open until that turn
+has read how it ended, ten seconds at most: closed at once, it took the reason
+with it. The kept session is always stopped, never orphaned: when its last task has
 ended and no turn runs (after up to 5 seconds for the turn the runtime
 starts for that task's end, which reaches the host first), when the person
 stops the thread (Stop on the live tasks, or in Code a Stop with no turn

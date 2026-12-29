@@ -183,6 +183,8 @@ export interface OctantMenuItem {
 export interface OctantMenuAction {
   /** The quiet heading this action stands under, said once over the actions that share it. */
   readonly caption?: string;
+  /** A line under the label: what the action does, or why it waits. */
+  readonly description?: string;
   /** The danger ink, as on an item. */
   readonly destructive?: boolean;
   readonly disabled?: boolean;
@@ -207,6 +209,7 @@ export interface OctantMenuActionChoices {
 function ActionRow(props: { readonly action: OctantMenuAction; readonly hasIcons: boolean }) {
   const { action } = props;
   const { choices } = action;
+  const id = useId();
   const disabled = action.disabled === true ? { disabled: true } : {};
   const words = (
     <>
@@ -215,7 +218,18 @@ function ActionRow(props: { readonly action: OctantMenuAction; readonly hasIcons
           {action.icon}
         </span>
       ) : null}
-      <span className="truncate">{action.label}</span>
+      {action.description === undefined ? (
+        <span className="truncate">{action.label}</span>
+      ) : (
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate" id={`${id}-label`}>
+            {action.label}
+          </span>
+          <span className="oct-menu-detail" id={`${id}-description`}>
+            {action.description}
+          </span>
+        </span>
+      )}
     </>
   );
   if (action.rows !== undefined) {
@@ -258,6 +272,9 @@ function ActionRow(props: { readonly action: OctantMenuAction; readonly hasIcons
   }
   return (
     <DropdownMenuItem
+      {...(action.description === undefined
+        ? {}
+        : { "aria-labelledby": `${id}-label`, "aria-describedby": `${id}-description` })}
       {...(action.destructive === true ? { destructive: true } : {})}
       {...disabled}
       onClick={action.onSelect}

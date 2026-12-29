@@ -175,6 +175,14 @@ describe("the totals line", () => {
     ).toBe("25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded");
   });
 
+  it("takes the share of the runs that ended, so one still going does not lower it", () => {
+    const totals = { automations: 1, enabled: 1, windowDays: 30, runs: 1, succeeded: 0 };
+    expect(automationTotalsLine({ ...totals, ended: 0 })).toBe("1 of 1 enabled · 1 run in 30 days");
+    expect(automationTotalsLine({ ...totals, runs: 3, succeeded: 2, ended: 2 })).toBe(
+      "1 of 1 enabled · 3 runs in 30 days · 100% succeeded",
+    );
+  });
+
   it("leaves out the share when nothing ran", () => {
     expect(
       automationTotalsLine({ automations: 2, enabled: 1, windowDays: 30, runs: 0, succeeded: 0 }),

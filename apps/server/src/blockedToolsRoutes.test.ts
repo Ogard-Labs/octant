@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect";
 import { EventActor, decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
 import {
   BLOCKED_TOOLS_AGGREGATE_TYPE,
+  PROVIDER_SERVER_OFF_SET,
   PROVIDER_TOOL_BLOCKED_SET,
 } from "@octant/contracts/blocked-tools";
 import type {
@@ -194,8 +195,59 @@ describe("blocked provider tools in Settings", () => {
     expect(malformed?.status).toBe(400);
   });
 
+  it("turns one of a provider's own servers off for Octant from a window, journals it, and keeps it after a restart", async () => {
+    const connection = openConnection();
+    const { handler, service } = host(connection);
+    const server = (version: number, off: boolean, serverName = "docs", provider = "claude") => ({
+      kind: "set-provider-server-off",
+      provider,
+      serverName,
+      off,
+      expectedVersion: version,
+    });
+    expect((await handler(fromDevice(server(0, true), "hub-roster")))?.status).toBe(403);
+    expect(service.serversOffFor("claude")).toEqual([]);
+    expect(
+      (await handler(fromWindow(BLOCKED_TOOLS_COMMAND_PATH, "POST", server(0, true))))?.status,
+    ).toBe(200);
+    expect(service.serversOffFor("claude")).toEqual(["docs"]);
+    // The same name in the other tool is another server.
+    expect(service.serversOffFor("codex")).toEqual([]);
+    expect(service.toolsFor("claude")).toEqual([]);
+
+    const restarted = host(connection);
+    expect(restarted.service.settings()).toMatchObject({
+      tools: [],
+      serversOff: [{ provider: "claude", serverName: "docs" }],
+      version: 1,
+    });
+    const [event] = [
+      ...restarted.journal.replayAggregateType({
+        aggregateType: BLOCKED_TOOLS_AGGREGATE_TYPE,
+        afterSequence: 0,
+        limit: 100,
+      }),
+    ];
+    expect([event?.eventName, event?.actor]).toEqual([PROVIDER_SERVER_OFF_SET, actor]);
+
+    const post = async (body: unknown) => {
+      const response = await restarted.handler(
+        fromWindow(BLOCKED_TOOLS_COMMAND_PATH, "POST", body),
+      );
+      return [response?.status, await response?.json()] as const;
+    };
+    // Octant's own tools reach Claude Code under this name.
+    expect((await post(server(1, true, "octant")))[1]).toMatchObject({ reason: "unsupported" });
+    expect((await post(server(0, false)))[1]).toMatchObject({ reason: "stale-version" });
+    expect((await post(server(1, true, "docs__search")))[0]).toBe(400);
+    expect((await post(server(1, true, "docs", "opencode")))[0]).toBe(400);
+    expect((await post(server(1, false)))[0]).toBe(200);
+    expect(restarted.service.serversOffFor("claude")).toEqual([]);
+  });
+
   it("hands every session start and resume the provider's list as it is at that launch", async () => {
     let current: ReadonlyArray<string> = ["Bash"];
+    let serversOff: ReadonlyArray<string> = [];
     const starts: Array<ProviderSessionStart> = [];
     const resumes: Array<ProviderSessionResume> = [];
     const connection = {
@@ -211,6 +263,7 @@ describe("blocked provider tools in Settings", () => {
     const driver = withBlockedTools(
       { acquire: () => Effect.succeed(connection) } as unknown as ProviderDriver,
       () => current,
+      () => serversOff,
     );
     const acquired = await Effect.runPromise(Effect.scoped(driver.acquire({} as never)));
     const start = { sessionId: "s-1", modelId: "m", executionPolicy: "full-access" } as never;
@@ -218,10 +271,13 @@ describe("blocked provider tools in Settings", () => {
     current = [];
     await Effect.runPromise(acquired.start(start));
     current = ["WebFetch"];
+    serversOff = ["docs"];
     await Effect.runPromise(
       acquired.resume({ sessionId: "s-1", executionPolicy: "plan", resumeCursor: {} } as never),
     );
     expect(starts.map((input) => input.blockedTools)).toEqual([["Bash"], undefined]);
     expect(resumes.map((input) => input.blockedTools)).toEqual([["WebFetch"]]);
+    expect(starts.map((input) => input.ownServersOff)).toEqual([undefined, undefined]);
+    expect(resumes.map((input) => input.ownServersOff)).toEqual([["docs"]]);
   });
 });

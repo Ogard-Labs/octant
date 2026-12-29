@@ -85,7 +85,7 @@ export interface ShellSettingsSurfaceProps {
   readonly visit?: number;
   readonly lastPage?: RefObject<SettingsSectionId | undefined>;
   readonly onDeepLinkApplied: () => void;
-  readonly onResetLayout: () => void;
+  readonly onResetLayout: () => void | Promise<boolean>;
   readonly onResetNativeBounds: () => void;
   readonly onSearchChange: (value: string) => void;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | void;
@@ -316,6 +316,12 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             : { hostFederationTransports: props.hostFederationTransports })}
           githubClient={props.githubClient}
           {...(props.gitlabClient === undefined ? {} : { gitlabClient: props.gitlabClient })}
+          {...(props.githubIssuesReadAvailable === undefined
+            ? {}
+            : { githubIssuesReadAvailable: props.githubIssuesReadAvailable })}
+          {...(props.linearIssuesRead === undefined
+            ? {}
+            : { linearIssuesRead: props.linearIssuesRead })}
           {...(props.integrationClient === undefined
             ? {}
             : { integrationClient: props.integrationClient })}

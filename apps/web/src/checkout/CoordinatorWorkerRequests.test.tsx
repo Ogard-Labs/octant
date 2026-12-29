@@ -113,7 +113,7 @@ describe("the card above a coordinator's composer listing its workers' requests"
       title: "Fix the parser",
     });
 
-    await user.click(within(region).getByRole("button", { name: "Approve" }));
+    await user.click(within(region).getByRole("button", { name: "Allow once" }));
     expect(answerClients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
@@ -163,7 +163,7 @@ describe("the card above a coordinator's composer listing its workers' requests"
       />,
     );
     const region = await screen.findByRole("group", { name: "Worker requests" });
-    await user.click(within(region).getByRole("button", { name: "Approve" }));
+    await user.click(within(region).getByRole("button", { name: "Allow once" }));
     expect(await within(region).findByRole("status")).toHaveTextContent(
       "The answer was not delivered. The turn changed since it asked.",
     );
@@ -183,7 +183,7 @@ describe("the card above a coordinator's composer listing its workers' requests"
     );
     const region = await screen.findByRole("group", { name: "Worker requests" });
     expect(within(region).getByText("Reconnect to answer this request.")).toBeInTheDocument();
-    expect(within(region).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(region).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(region).getByRole("button", { name: "Open worker" })).toBeEnabled();
   });
 
@@ -226,7 +226,7 @@ describe("a coordinator's thread view showing its workers' requests as rows", ()
     ).toBeInTheDocument();
     expect(within(rows).queryByText(/approval-9/)).toBeNull();
 
-    await user.click(within(approvalRow).getByRole("button", { name: "Approve" }));
+    await user.click(within(approvalRow).getByRole("button", { name: "Allow once" }));
     expect(answerClients.checkoutThreadClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
@@ -236,7 +236,7 @@ describe("a coordinator's thread view showing its workers' requests as rows", ()
       decision: "approved",
     });
     expect(await within(approvalRow).findByRole("status")).toHaveTextContent("Allowed here");
-    expect(within(approvalRow).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(approvalRow).queryByRole("button", { name: "Allow once" })).toBeNull();
   });
 
   it("keeps only the 12 most recent settled requests once 20 have settled, on screen and in storage", async () => {

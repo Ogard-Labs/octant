@@ -465,18 +465,20 @@ function AutomationForm(props: {
           testID="mobile-automation-agent"
           title={AUTOMATIONS_COPY.runsWith}
         >
-          <ChoiceRow
-            divider
-            label={AUTOMATIONS_COPY.profile}
-            onSelect={(executionProfileId) => set({ executionProfileId, model: undefined })}
-            options={offer.profiles.map((option) => ({
-              id: String(option.receipt.profileId),
-              label: option.label,
-            }))}
-            selected={String(offer.profile?.receipt.profileId ?? "")}
-            testID="mobile-automation-profile"
-            title={AUTOMATIONS_COPY.chooseProfile}
-          />
+          {offer.profiles.length > 1 ? (
+            <ChoiceRow
+              divider
+              label={AUTOMATIONS_COPY.profile}
+              onSelect={(executionProfileId) => set({ executionProfileId, model: undefined })}
+              options={offer.profiles.map((option) => ({
+                id: String(option.receipt.profileId),
+                label: option.label,
+              }))}
+              selected={String(offer.profile?.receipt.profileId ?? "")}
+              testID="mobile-automation-profile"
+              title={AUTOMATIONS_COPY.chooseProfile}
+            />
+          ) : null}
           <ListRow
             disabled={offer.models.length === 0}
             label={AUTOMATIONS_COPY.model}
@@ -491,17 +493,19 @@ function AutomationForm(props: {
                 }
               : { detail: AUTOMATIONS_COPY.modelNamed(listedModel.label, listedModel.provider) })}
           />
-          <ChoiceRow
-            label={AUTOMATIONS_COPY.authorityProfile}
-            onSelect={(authorityProfileId) => set({ authorityProfileId })}
-            options={offer.authorities.map((option) => ({
-              id: String(option.receipt.profileId),
-              label: option.label,
-            }))}
-            selected={String(offer.authority?.receipt.profileId ?? "")}
-            testID="mobile-automation-authority"
-            title={AUTOMATIONS_COPY.chooseAuthority}
-          />
+          {offer.authorities.length > 1 ? (
+            <ChoiceRow
+              label={AUTOMATIONS_COPY.authorityProfile}
+              onSelect={(authorityProfileId) => set({ authorityProfileId })}
+              options={offer.authorities.map((option) => ({
+                id: String(option.receipt.profileId),
+                label: option.label,
+              }))}
+              selected={String(offer.authority?.receipt.profileId ?? "")}
+              testID="mobile-automation-authority"
+              title={AUTOMATIONS_COPY.chooseAuthority}
+            />
+          ) : null}
         </ListSection>
       )}
       <ModelPickerSheet

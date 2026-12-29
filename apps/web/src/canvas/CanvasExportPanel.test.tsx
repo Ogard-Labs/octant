@@ -51,6 +51,16 @@ function offerFor(targetId: string, format: string) {
   });
 }
 
+/** Takes the first destination that can be used: only a ready folder is chosen beforehand. */
+async function chooseDestination(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("combobox", { name: "Destination" }));
+  const ready = (await screen.findAllByRole("option")).find(
+    (option) => option.getAttribute("aria-disabled") !== "true",
+  );
+  if (ready === undefined) throw new Error("Expected a destination that can be used.");
+  await user.click(ready);
+}
+
 describe("CanvasExportPanel", () => {
   it("names each choice, says once why a destination cannot be used, and offers Cancel", async () => {
     const user = userEvent.setup();
@@ -65,15 +75,13 @@ describe("CanvasExportPanel", () => {
     );
     // A label a person can see over each select, not only a spoken name.
     expect(screen.getByText("Destination", { selector: "span" })).toBeVisible();
-    expect(screen.getByText("Format", { selector: "span" })).toBeVisible();
-    // The name, its state and the reason are three parts of one row.
+    // Nothing outside this computer is chosen for the person, so no format is
+    // asked for and nothing can be reviewed until they pick a place.
+    expect(screen.queryByText("Format", { selector: "span" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
+    // The name and why it cannot be used, said once.
     const row = screen.getByText("Archive copy", { selector: "li > span" }).closest("li");
-    expect(row?.querySelector(".canvas-export__destination-state")).toHaveTextContent(
-      "Not connected",
-    );
-    expect(row?.querySelector(".canvas-export__destination-reason")).toHaveTextContent(
-      "This destination is not connected.",
-    );
+    expect(row).toHaveTextContent("Archive copyThis destination is not connected.");
     // The ready ones are named in the menu alone.
     expect(row?.parentElement?.children).toHaveLength(1);
     // The answers stand together: the way out first, the one that acts last.
@@ -82,6 +90,8 @@ describe("CanvasExportPanel", () => {
     expect(
       Array.from(answers?.querySelectorAll("button") ?? [], (button) => button.textContent),
     ).toEqual(["Cancel", "Review export"]);
+    await chooseDestination(user);
+    expect(screen.getByText("Format", { selector: "span" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(onClose).toHaveBeenCalledOnce();
   });
@@ -128,7 +138,8 @@ describe("CanvasExportPanel", () => {
       />,
     );
 
-    expect(screen.getByText("Not connected")).toBeInTheDocument();
+    expect(screen.getByText("This destination is not connected.")).toBeInTheDocument();
+    await chooseDestination(user);
     await user.click(screen.getByRole("button", { name: "Review export" }));
 
     expect(onDecide).not.toHaveBeenCalled();
@@ -187,6 +198,7 @@ describe("CanvasExportPanel", () => {
       />,
     );
 
+    await chooseDestination(user);
     await user.click(screen.getByRole("button", { name: "Review export" }));
     const images = await screen.findByTestId("canvas-export-images");
     expect(images).toHaveTextContent("Sends this image with the document:");
@@ -233,6 +245,7 @@ describe("CanvasExportPanel", () => {
       />,
     );
 
+    await chooseDestination(user);
     await user.click(screen.getByRole("button", { name: "Review export" }));
     await user.click(await screen.findByRole("button", { name: "Approve export" }));
 
@@ -344,6 +357,7 @@ describe("CanvasExportPanel", () => {
     );
     expect(screen.getByTestId("canvas-export-unconfirmed")).toBeInTheDocument();
 
+    await chooseDestination(user);
     await user.click(screen.getByRole("button", { name: "Review export" }));
     await user.click(await screen.findByRole("button", { name: "Approve export" }));
 
@@ -1777,6 +1791,7 @@ describe("CanvasExportPanel", () => {
       />,
     );
 
+    await chooseDestination(user);
     await user.click(screen.getByRole("button", { name: "Review export" }));
 
     expect(await screen.findByTestId("canvas-export-account")).toHaveTextContent(
@@ -1848,6 +1863,7 @@ describe("CanvasExportPanel", () => {
           )}
         />,
       );
+      await chooseDestination(user);
       await user.click(screen.getByRole("button", { name: "Review export" }));
 
       expect(await screen.findByText("The link opens for anyone who has it.")).toBeVisible();
@@ -1869,6 +1885,7 @@ describe("CanvasExportPanel", () => {
           onPrepare={vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true }))}
         />,
       );
+      await chooseDestination(user);
       await user.click(screen.getByRole("button", { name: "Review export" }));
       await user.click(await screen.findByRole("combobox", { name: "Link expires" }));
       await user.click(await screen.findByRole("option", { name: "7 days" }));
@@ -1895,6 +1912,7 @@ describe("CanvasExportPanel", () => {
             )}
           />,
         );
+        await chooseDestination(user);
         await user.click(screen.getByRole("button", { name: "Review export" }));
         await user.click(await screen.findByRole("combobox", { name: "Link expires" }));
         const options = await screen.findAllByRole("option");
@@ -1928,6 +1946,7 @@ describe("CanvasExportPanel", () => {
           onPrepare={vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true }))}
         />,
       );
+      await chooseDestination(user);
       await user.click(screen.getByRole("button", { name: "Review export" }));
       await user.click(await screen.findByRole("button", { name: "Approve export" }));
 
@@ -1946,6 +1965,7 @@ describe("CanvasExportPanel", () => {
           onPrepare={vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true }))}
         />,
       );
+      await chooseDestination(user);
       await user.click(screen.getByRole("button", { name: "Review export" }));
       await user.type(await screen.findByTestId("canvas-export-link-password"), "short");
       await user.click(screen.getByRole("button", { name: "Approve export" }));

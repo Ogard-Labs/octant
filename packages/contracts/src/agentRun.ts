@@ -898,6 +898,10 @@ export const AgentRunCenterSummary = Schema.Struct({
   usage: Schema.optional(AgentRunTokenUsage),
   usageLimit: Schema.optional(ProviderUsageLimit),
   usageResume: Schema.optional(UsageResumeThreadState),
+  /** The host holds the run before it starts, so it has no session to resume or message. */
+  heldBeforeStart: Schema.optional(Schema.Literal(true)),
+  /** The host starts or resumes this waiting run by itself; nobody has to do anything. */
+  startsByItself: Schema.optional(Schema.Literal(true)),
   version: AggregateVersion,
   createdAt: UtcTimestamp,
   updatedAt: UtcTimestamp,

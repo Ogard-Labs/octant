@@ -196,6 +196,20 @@ html[data-octant-host-vibrancy="active"]:not(
   --octant-text-muted: var(--octant-text-muted-glass-strong);
 }
 
+/* A light page over a dark desktop goes grey, so a field's hint lifts with the
+   quiet inks there, a step on for the field's own wash. In dark the hint keeps
+   the page's own ink, which already leans that way. */
+html[data-octant-host-vibrancy="active"][data-octant-theme-mode="light"]:not(
+    [data-octant-increased-contrast="true"],
+    [data-octant-reduced-transparency="true"]
+  )
+  :is(
+    .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
+    .shell.shell--sidebar-translucent:not(.shell--sidebar-collapsed) :is(.sidebar-rail, .sidebar)
+  ) {
+  --oct-field-hint: color-mix(in srgb, var(--octant-text-muted) 70%, var(--octant-text-secondary));
+}
+
 /* The material class already carries the host's contrast and
    reduced-transparency gates; these cover the person's own Reduced
    transparency switch and the system setting, which a page can see first.
@@ -1578,7 +1592,7 @@ html[data-octant-density="compact"]
    name's column is a grid track whose floor is fixed, which is what lets the
    chip shrink to that floor and no further; a flex child's floor would be its
    whole text. A name that fits its floor whole asks for none, so it leaves no
-   gap after it. On a quiet line a name starts at its floor (its basis is
+   gap after it, and is never cut: "main" stands whole or leaves the line. On a quiet line a name starts at its floor (its basis is
    zero and its floor is its minimum) and grows toward its whole text far
    faster than a spacer grows, so the names fill out before a spacer takes
    what is left, and a chip leaves the line only once every name is at its
@@ -1611,7 +1625,8 @@ html[data-octant-density="compact"]
   .sidebar-navigation__thread-checkout,
   .sidebar-navigation__thread-environment[data-display="name-only"]
 )[data-floor="none"] {
-  grid-template-columns: auto;
+  grid-auto-columns: max-content;
+  grid-template-columns: max-content;
 }
 
 /* The computer's name is whole or not there: cut to "This …" beside linked work
@@ -2168,7 +2183,9 @@ html[data-octant-density="compact"]
 .project-threads__more {
   border-radius: var(--oct-radius-sm);
   min-height: var(--oct-space-6);
-  padding: 0 var(--oct-space-1);
+  /* Its words start where the titles above it start. */
+  border-width: 0;
+  padding: 0 var(--oct-nav-inset);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
 }
@@ -2274,7 +2291,19 @@ html[data-octant-density="compact"]
     );
   }
 
-  /* A worded action stands over a quiet line: Snooze's 24px and "✓ Settle". */
+  /* A worded action stands over a quiet line: Snooze's 24px and "✓ Settle".
+     The state and the time under it leave whole, where the fade left a sliver
+     of a wide state's mark standing before the actions. */
+  .sidebar-navigation__thread-row:has([data-over="quiet-line"]):is(
+      :hover,
+      :focus-within,
+      :has([aria-expanded="true"]),
+      :has([data-popup-open])
+    )
+    .sidebar-navigation__thread-end {
+    opacity: 0;
+  }
+
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions[data-over="quiet-line"]) {
     --thread-actions-room: calc(38px + 5.5 * var(--oct-type-meta));
   }
@@ -3404,10 +3433,7 @@ form > .attachment-strip.folder-composer-adapter__attachments {
 .create-from__note {
   flex: 0 0 auto;
   margin: 0;
-  padding: 0 var(--oct-menu-row-inset);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding: var(--oct-space-1) var(--oct-menu-row-inset);
 }
 
 /* The popup's list states (rows, skeleton, "none", an error) all stand in the

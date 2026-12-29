@@ -67,6 +67,12 @@ const SECTION_KINDS: ReadonlyArray<{
 const ZOOM_MIN = 0.1;
 const ZOOM_MAX = 4;
 const ZOOM_STEP = 1.2;
+/**
+ * The least of the board a fitted view shows, in board points: four notes
+ * across and nearly three down. A board of one note is drawn as a note on a
+ * board, never blown up to fill the block.
+ */
+const LEAST_VIEW = { width: 720, height: 480 } as const;
 const KEYBOARD_NUDGE = 10;
 const KEYBOARD_NUDGE_LARGE = 50;
 
@@ -427,7 +433,21 @@ export function WhiteboardBlock(props: {
     () => (shown === block ? committedLayout : layoutCanvasWhiteboard(shown)),
     [block, committedLayout, shown],
   );
-  const bounds = committedLayout.bounds;
+  const bounds = useMemo(() => {
+    const drawn = committedLayout.bounds;
+    const width = Math.max(drawn.width, LEAST_VIEW.width);
+    const height = Math.max(drawn.height, LEAST_VIEW.height);
+    // A board to work on keeps its first corner where it is as notes join it;
+    // one that is only read stands in the middle of its frame.
+    return editable
+      ? { x: drawn.x, y: drawn.y, width, height }
+      : {
+          x: drawn.x - (width - drawn.width) / 2,
+          y: drawn.y - (height - drawn.height) / 2,
+          width,
+          height,
+        };
+  }, [committedLayout, editable]);
   const fitViewport = useCallback(
     (): Viewport => ({ x: bounds.x, y: bounds.y, zoom: 1 }),
     [bounds.x, bounds.y],
@@ -512,6 +532,25 @@ export function WhiteboardBlock(props: {
     },
     [],
   );
+
+  // A note takes the nearest free place, which a board zoomed in may not show:
+  // it is brought into view once the board holds it.
+  const addedRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const added = committedLayout.items.find(
+      (placed) => String(placed.item.itemId) === addedRef.current,
+    )?.box;
+    if (added === undefined) return;
+    addedRef.current = undefined;
+    setViewport((current) =>
+      added.x >= current.x &&
+      added.y >= current.y &&
+      added.x + added.width <= current.x + viewWidth / current.zoom &&
+      added.y + added.height <= current.y + viewHeight / current.zoom
+        ? current
+        : fitViewport(),
+    );
+  }, [committedLayout, fitViewport, viewHeight, viewWidth]);
 
   const save = (next: CanvasWhiteboardBlock, coalesce: string) => {
     if (editRuntime === undefined) return;
@@ -722,6 +761,7 @@ export function WhiteboardBlock(props: {
       setMessage("This board holds as many items as it can. Remove one to add a note.");
       return;
     }
+    addedRef.current = added.itemId;
     save(added.block, "add");
     setSelection({ kind: "item", id: added.itemId });
     setWriting(added.itemId);

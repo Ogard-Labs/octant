@@ -34,12 +34,7 @@ import {
   accessLevelReceiptName,
   receiptCapabilitiesText,
 } from "./accessLevelNames";
-import {
-  intervalCadence,
-  routineScheduleLabel,
-  threadWaitPhrase,
-  weekdayList,
-} from "./routineSchedule";
+import { intervalCadence, routineScheduleLabel, threadWaitPhrase } from "./routineSchedule";
 import { inEnglish, type LabelLanguage, type Say } from "./say";
 import { THREAD_SCOPE_LABELS } from "./threadScopeLabels";
 
@@ -179,6 +174,7 @@ export function formatAutomationInstant(
   instant: string,
   options: AutomationFormatOptions = {},
 ): string {
+  // One clock everywhere: a schedule says 9:00, so its next run does too.
   return new Intl.DateTimeFormat(options.locale ?? "en-US", {
     ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
     year: "numeric",
@@ -187,7 +183,10 @@ export function formatAutomationInstant(
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  }).format(new Date(instant));
+  })
+    .formatToParts(new Date(instant))
+    .map((part) => (part.type === "hour" ? part.value.replace(/^0(?=\d)/, "") : part.value))
+    .join("");
 }
 
 export function automationNextRunLabel(
@@ -225,13 +224,10 @@ export function automationTriggerSummary(
         trigger.anchorAt,
         options,
       )}`;
-    case "weekly-local": {
-      const days = weekdayList(
-        [...trigger.weekdays].sort((left, right) => left - right),
-        say,
-      );
-      return say`Weekly on ${days} at ${trigger.localTime} (${trigger.timeZone})`;
-    }
+    case "weekly-local":
+      // The zone is named here and nowhere on the row: this is where a person
+      // checks what the times mean.
+      return `${routineScheduleLabel(trigger, options)} (${trigger.timeZone})`;
     case "thread-finished":
       return routineScheduleLabel(trigger, options);
   }
@@ -317,6 +313,18 @@ export interface AutomationProjectOption {
 export interface AutomationExecutionProfileOption {
   readonly label: string;
   readonly receipt: AutomationExecutionProfileReceipt;
+  /** The models the profile is held to; absent when it takes any. */
+  readonly modelConstraints?: ReadonlyArray<string>;
+}
+
+/** A model a run may take, named as the model menu of a new thread names it. */
+export interface AutomationModelOption {
+  readonly mode: AutomationMode;
+  /** For a Project on one of the person's servers, whose runs take other models. */
+  readonly onServer: boolean;
+  readonly providerInstanceId: string;
+  readonly modelId: string;
+  readonly label: string;
 }
 
 export interface AutomationAuthorityProfileOption {
@@ -446,6 +454,11 @@ export interface AutomationEditorCatalog {
   }>;
   readonly executionProfiles: readonly AutomationExecutionProfileOption[];
   readonly authorityProfiles: readonly AutomationAuthorityProfileOption[];
+  readonly models?: ReadonlyArray<AutomationModelOption>;
+  /** The model a new thread of each kind starts on, offered first to a new automation. */
+  readonly defaultModels?: Readonly<
+    Partial<Record<AutomationMode, Pick<AutomationModelOption, "providerInstanceId" | "modelId">>>
+  >;
   readonly actorId: string;
 }
 
@@ -527,7 +540,26 @@ export interface AutomationDraftFormInput {
 
 export type AutomationDraftBuildResult =
   | { readonly kind: "valid"; readonly draft: AutomationThreadDefinitionDraft }
-  | { readonly kind: "invalid"; readonly issues: readonly string[] };
+  | {
+      readonly kind: "invalid";
+      readonly issues: readonly string[];
+      /** The same problems by the field each belongs to, for a form that marks its fields. */
+      readonly fields: ReadonlyArray<AutomationDraftFieldIssue>;
+    };
+
+export type AutomationDraftField =
+  | "name"
+  | "task"
+  | "project"
+  | "model"
+  | "schedule"
+  | "confirmation";
+
+export interface AutomationDraftFieldIssue {
+  /** Absent when the choices disagree and no one field is wrong. */
+  readonly field?: AutomationDraftField;
+  readonly message: string;
+}
 
 export const MAX_AUTOMATION_NAME_LENGTH = 255;
 export const MAX_AUTOMATION_PROMPT_LENGTH = 8_192;
@@ -549,53 +581,87 @@ export function isValidAutomationTimeZone(timeZone: string): boolean {
   }
 }
 
-/** What is wrong with a schedule as entered, in the editor's words; empty when it is valid. */
-export function automationTriggerIssues(trigger: AutomationTriggerFormValue): readonly string[] {
+export type AutomationTriggerField =
+  | "events"
+  | "files"
+  | "start"
+  | "interval"
+  | "weekdays"
+  | "time"
+  | "zone";
+
+export interface AutomationTriggerIssue {
+  readonly field: AutomationTriggerField;
+  readonly message: string;
+}
+
+/** What is wrong with a schedule as entered, by the field each belongs to; empty when it is valid. */
+export function automationTriggerFieldIssues(
+  trigger: AutomationTriggerFormValue,
+): ReadonlyArray<AutomationTriggerIssue> {
+  const decodes = () => {
+    try {
+      decodeAutomationTrigger(trigger);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const start = (instant: string): ReadonlyArray<AutomationTriggerIssue> =>
+    isStrictUtcInstant(instant) ? [] : [{ field: "start", message: "Choose a valid start time." }];
   switch (trigger.kind) {
     case "integration-event":
-      try {
-        decodeAutomationTrigger(trigger);
-        return [];
-      } catch {
-        return [
-          "Choose a connected event source, valid filters, a 1–60 minute polling interval and whole-number limits.",
-        ];
-      }
+      return decodes()
+        ? []
+        : [
+            {
+              field: "events",
+              message:
+                "Choose a connected event source, valid filters, a 1–60 minute polling interval and whole-number limits.",
+            },
+          ];
     case "file-arrival":
-      try {
-        decodeAutomationTrigger(trigger);
-        return [];
-      } catch {
-        return [
-          "Choose an existing Project-relative input folder, valid comma-separated suffixes and exclusions, 2–60 settling seconds and a stop after 1–32 runs.",
-        ];
-      }
+      return decodes()
+        ? []
+        : [
+            {
+              field: "files",
+              message:
+                "Choose an existing Project-relative input folder, valid comma-separated suffixes and exclusions, 2–60 settling seconds and a stop after 1–32 runs.",
+            },
+          ];
     case "once":
-      return isStrictUtcInstant(trigger.scheduledAt) ? [] : ["Choose a valid start time."];
-    case "interval": {
-      const issues: string[] = [];
-      if (!isStrictUtcInstant(trigger.anchorAt)) issues.push("Choose a valid start time.");
-      if (
-        !Number.isInteger(trigger.intervalMinutes) ||
+      return start(trigger.scheduledAt);
+    case "interval":
+      return [
+        ...start(trigger.anchorAt),
+        ...(!Number.isInteger(trigger.intervalMinutes) ||
         trigger.intervalMinutes < MIN_AUTOMATION_INTERVAL_MINUTES ||
         trigger.intervalMinutes > MAX_AUTOMATION_INTERVAL_MINUTES
-      ) {
-        issues.push("Repeat intervals run from 1 minute to 30 days.");
-      }
-      return issues;
-    }
+          ? [
+              {
+                field: "interval",
+                message: "Repeat intervals run from 1 minute to 30 days.",
+              } as const,
+            ]
+          : []),
+      ];
     case "weekly-local": {
-      const issues: string[] = [];
-      if (trigger.weekdays.length === 0) issues.push("Choose at least one weekday.");
-      if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(trigger.localTime)) {
-        issues.push("Choose a valid time of day.");
-      }
-      if (!isValidAutomationTimeZone(trigger.timeZone)) {
-        issues.push("Choose a valid IANA timezone.");
-      }
+      const issues: AutomationTriggerIssue[] = [];
+      if (trigger.weekdays.length === 0)
+        issues.push({ field: "weekdays", message: "Choose at least one weekday." });
+      if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(trigger.localTime))
+        issues.push({ field: "time", message: "Choose a valid time of day." });
+      if (!isValidAutomationTimeZone(trigger.timeZone))
+        issues.push({ field: "zone", message: "Choose a valid IANA timezone." });
       return issues;
     }
   }
+}
+
+/** The same problems as plain sentences, for a form that lists them together. */
+export function automationTriggerIssues(trigger: AutomationTriggerFormValue): readonly string[] {
+  return automationTriggerFieldIssues(trigger).map((issue) => issue.message);
 }
 
 function normalizedTrigger(trigger: AutomationDraftFormInput["trigger"]): unknown {
@@ -615,30 +681,31 @@ function normalizedTrigger(trigger: AutomationDraftFormInput["trigger"]): unknow
 }
 
 export function buildAutomationDraft(input: AutomationDraftFormInput): AutomationDraftBuildResult {
-  const issues: string[] = [];
+  const found: AutomationDraftFieldIssue[] = [];
+  const add = (field: AutomationDraftField, message: string) => found.push({ field, message });
   const displayName = input.displayName.trim();
   const taskPrompt = input.taskPrompt.trim();
 
-  if (displayName.length === 0) issues.push("Name the automation.");
+  if (displayName.length === 0) add("name", "Name the automation.");
   if (displayName.length > MAX_AUTOMATION_NAME_LENGTH) {
-    issues.push(`Keep the name under ${MAX_AUTOMATION_NAME_LENGTH} characters.`);
+    add("name", `Keep the name under ${MAX_AUTOMATION_NAME_LENGTH} characters.`);
   }
-  if (taskPrompt.length === 0) issues.push("Describe the task for each run.");
+  if (taskPrompt.length === 0) add("task", "Describe the task for each run.");
   if (taskPrompt.length > MAX_AUTOMATION_PROMPT_LENGTH) {
-    issues.push(`Keep the task under ${MAX_AUTOMATION_PROMPT_LENGTH} characters.`);
+    add("task", `Keep the task under ${MAX_AUTOMATION_PROMPT_LENGTH} characters.`);
   }
-  if (input.project === undefined) issues.push("Choose the exact Project.");
-  if (input.executionProfile === undefined) issues.push("Choose an execution profile.");
-  if (input.authorityProfile === undefined) issues.push("Choose an authority profile.");
-  issues.push(...crossConsistencyIssues(input));
+  if (input.project === undefined) add("project", "Choose the exact Project.");
+  if (input.executionProfile === undefined) add("model", "Choose an execution profile.");
+  if (input.authorityProfile === undefined) add("model", "Choose an authority profile.");
+  found.push(...crossConsistencyIssues(input).map((message) => ({ message })));
   if (input.trigger.kind !== "thread-finished") {
-    issues.push(...automationTriggerIssues(input.trigger));
+    for (const message of automationTriggerIssues(input.trigger)) add("schedule", message);
   }
   if (input.trigger.kind === "file-arrival" && input.mode === THREAD_ROUTE.text)
-    issues.push("File arrivals require a Project with a folder.");
-  if (!input.runConfirmed) issues.push("Confirm the run settings before saving.");
+    add("schedule", "File arrivals require a Project with a folder.");
+  if (!input.runConfirmed) add("confirmation", "Confirm the run settings before saving.");
 
-  if (issues.length > 0) return { kind: "invalid", issues: dedupe(issues) };
+  if (found.length > 0) return invalidDraft(found);
 
   const targetPolicy = input.targetPolicy ?? "new-thread";
   // A one-time routine that runs in its thread is a follow-up, which runs once
@@ -697,12 +764,14 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
   try {
     return { kind: "valid", draft: decodeAutomationThreadDefinitionDraft(candidate) };
   } catch {
-    return { kind: "invalid", issues: [CONTRACT_ISSUE] };
+    return invalidDraft([{ message: CONTRACT_ISSUE }]);
   }
 }
 
-function dedupe(issues: readonly string[]): readonly string[] {
-  return [...new Set(issues)];
+function invalidDraft(
+  fields: ReadonlyArray<AutomationDraftFieldIssue>,
+): Extract<AutomationDraftBuildResult, { kind: "invalid" }> {
+  return { kind: "invalid", issues: [...new Set(fields.map((issue) => issue.message))], fields };
 }
 
 /**

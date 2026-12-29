@@ -1478,7 +1478,7 @@ function reportResult(
       return {
         result: {
           status: "reported",
-          message: "Recorded. The person sees it with this run in Automation Center.",
+          message: "Recorded. The person sees it with this run in Automations.",
         },
       };
     } catch (error) {

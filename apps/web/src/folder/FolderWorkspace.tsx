@@ -1,3 +1,6 @@
+import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
+import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
+import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -326,7 +329,7 @@ import {
 import { ThreadTasksPanel, type ThreadTaskRow } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
-import { TurnActivityRows } from "../transcript/TurnActivityRows";
+import { TurnActivityRows, type TurnReply } from "../transcript/TurnActivityRows";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
@@ -353,6 +356,7 @@ import { TurnActions } from "../transcript/TurnActions";
 import {
   TurnHeader,
   TurnLiveLine,
+  TurnResendAction,
   TurnTime,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
@@ -818,6 +822,8 @@ function WorkToolGroup(props: {
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   readonly heldOn?: AskPresentationState | undefined;
+  readonly reply?: TurnReply;
+  readonly made?: ReactNode;
 }) {
   const activity = toolStepsActivity(
     props.turn.toolSteps,
@@ -843,6 +849,8 @@ function WorkToolGroup(props: {
     <TurnActivityRows
       // A turn whose subagents left no tool row still lists them, at its level.
       activity={activity ?? NO_TURN_ACTIVITY}
+      reply={props.reply}
+      made={props.made}
       publishedSnapshotRuntime={(toolCallId) =>
         publishedSnapshotRunRuntimeFor(canvasClient, {
           mode: THREAD_ROUTE.folder,
@@ -975,6 +983,8 @@ export interface FolderWorkspaceProps {
   readonly automationClient?: AutomationClient;
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
+  /** Its hand-off was written, from the thread's own menu. */
+  readonly onThreadHandedOff?: (outcome: ThreadHandOffOutcome) => void;
   /** Opens the dock's Canvas tool on this Canvas; a Canvas drawn in the thread offers it. */
   readonly onOpenCanvasInSidebar?: (card: CanvasThreadReferenceCard) => void;
   /** The remote reader opens the same Canvas without a local sidebar. */
@@ -1266,6 +1276,8 @@ function withoutHostTools(props: FolderWorkspaceProps): FolderWorkspaceProps {
 
 export function FolderWorkspace(given: FolderWorkspaceProps) {
   const replyDetailLevel = useContext(ReplyDetailContext);
+  // The pane header's place for the thread's own menu, as a text thread has.
+  const headerActionsPlace = useContext(ThreadHeaderActionsContext);
   const [projectId, setProjectId] = useState<ProjectId | undefined>(given.initialThread?.projectId);
   const serverFolderProject = serverCodeProjectFor(
     useServerCodeProjects().folderProjects,
@@ -1800,6 +1812,29 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   }
 
   /** The foot line that ends a turn's reply, the same one Chat and Code draw. */
+  /** Only what the person wrote comes back to their composer. */
+  function mayResend(turn: FolderTurnState): boolean {
+    return !readOnly && turn.delivery === undefined && turnSender(turn) === undefined;
+  }
+
+  /** Puts a turn's prompt back in the composer, before anything already written there. */
+  function restorePrompt(prompt: string) {
+    const next = composerAfterRewind(prompt, textareaRef.current?.value ?? composerDraft.text);
+    composerDraft.setDraft(next, next.length);
+    textareaRef.current?.focus();
+  }
+
+  /** Under the reply, where a thread opened at its end shows it. */
+  function folderTurnResend(turn: FolderTurnState) {
+    const outcome = turnHeaderOutcome(turn);
+    return turn === latestTurn &&
+      mayResend(turn) &&
+      turn.failure?.usageLimit === undefined &&
+      (outcome === "failed" || outcome === "interrupted") ? (
+      <TurnResendAction onResend={() => restorePrompt(turn.prompt)} />
+    ) : null;
+  }
+
   function folderTurnActions(turn: FolderTurnState, copyValue: string | undefined) {
     const canFork = turnActionsFor("assistant", turn).actions.some(
       (action) => action.value === "fork",
@@ -3954,6 +3989,25 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
           <h1 className="sr-only">{props.title}</h1>
+          {/* In the pane's header where one is drawn, as in a text thread. */}
+          {readOnly ? null : (
+            <div className="conversation-workspace__thread-actions thread-column">
+              <ThreadHeaderActionsMenu
+                mode={THREAD_ROUTE.folder}
+                threadId={String(props.threadId)}
+                title={props.title}
+                {...(headerActionsPlace === undefined ? {} : { triggerPlace: headerActionsPlace })}
+                {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+                {...(props.windowCapability === undefined
+                  ? {}
+                  : { windowCapability: props.windowCapability })}
+                {...(props.onOpenCanvas === undefined ? {} : { onOpenCanvas: props.onOpenCanvas })}
+                {...(props.onThreadHandedOff === undefined
+                  ? {}
+                  : { onHandedOff: props.onThreadHandedOff })}
+              />
+            </div>
+          )}
           <OctantDialogPresence>
             {!readOnly && confirmArtifacts ? (
               <ThreadArtifactsConfirm
@@ -4254,8 +4308,36 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           </MessageArticle>,
                         );
                       }
+                      // The turn's Canvases stand under the call that made them, before
+                      // the words that follow, so a summary reads first and the
+                      // reply adds to it.
+                      const made =
+                        canvasClient === undefined ? null : (
+                          <ThreadCanvases
+                            cards={canvasPlacement.beforeReply.get(row.key)}
+                            client={canvasClient}
+                            {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
+                            {...(props.canvasOpenLabel === undefined
+                              ? {}
+                              : { openLabel: props.canvasOpenLabel })}
+                            {...(messageQueue.client === undefined
+                              ? {}
+                              : {
+                                  thread: {
+                                    mode: THREAD_ROUTE.folder,
+                                    threadId: String(props.threadId),
+                                    queueClient: messageQueue.client,
+                                  },
+                                })}
+                          />
+                        );
                       // A reply is markdown, as it is in Chat and Code: the same headings,
                       // lists, and code blocks render the same way here.
+                      const drawReply = (text: string) => (
+                        <MarkdownFileActionsContext.Provider value={fileActions}>
+                          <AssistantMessageBody body={text} streaming={row.streaming} />
+                        </MarkdownFileActionsContext.Provider>
+                      );
                       return withRowHandoff(
                         row.handoff,
                         <article aria-label="Assistant message" className="turn-agent">
@@ -4288,9 +4370,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 <FolderTurnHeader
                                   serverUrl={props.serverUrl}
                                   windowCapability={props.windowCapability}
-                                  {...(readOnly || turnSender(row.head) !== undefined
-                                    ? {}
-                                    : { onRestorePrompt: composerDraft.setDraft })}
+                                  {...(mayResend(row.head)
+                                    ? { onRestorePrompt: restorePrompt }
+                                    : {})}
                                   providerGroups={props.providerGroups ?? []}
                                   turn={row.head}
                                   heldOn={heldOn}
@@ -4313,6 +4395,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 <WorkToolGroup
                                   serverUrl={props.serverUrl}
                                   turn={row.head}
+                                  made={made}
+                                  reply={{ text: row.entry.text, draw: drawReply }}
                                   heldOn={heldOn}
                                   {...subagentsUntil(nextTurnStart.get(folderTurnKey(row.head)))}
                                   windowCapability={props.windowCapability}
@@ -4322,72 +4406,53 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 />
                               </>
                             )}
-                            {/* The turn's Canvases sit between its steps and its last
-                      reply, so a summary reads first and the reply adds to it. */}
-                            {canvasClient === undefined ? null : (
-                              <ThreadCanvases
-                                cards={canvasPlacement.beforeReply.get(row.key)}
-                                client={canvasClient}
-                                {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
-                                {...(props.canvasOpenLabel === undefined
-                                  ? {}
-                                  : { openLabel: props.canvasOpenLabel })}
-                                {...(messageQueue.client === undefined
-                                  ? {}
-                                  : {
-                                      thread: {
-                                        mode: THREAD_ROUTE.folder,
-                                        threadId: String(props.threadId),
-                                        queueClient: messageQueue.client,
-                                      },
-                                    })}
-                              />
-                            )}
-                            {row.entry.text === "" ? (
-                              (() => {
-                                const status =
-                                  row.turn.status === "completed"
-                                    ? "completed"
-                                    : row.turn.status === "failed"
-                                      ? "failed"
-                                      : row.turn.status === "cancelled"
-                                        ? "interrupted"
-                                        : row.turn.status === "waiting"
-                                          ? "waiting"
-                                          : "incomplete";
-                                const unanswered = unansweredUserTurnNotice({
-                                  isCoordinator: isCoordinatorConversation,
-                                  sender: turnSender(row.turn),
-                                  status,
-                                  stoppedByPerson: row.turn.status === "cancelled",
-                                  answerText: row.entry.text,
-                                  hasPendingWork:
-                                    status === "incomplete" ||
-                                    status === "waiting" ||
-                                    heldOn !== undefined ||
-                                    (row.turn.tasks?.some((task) => task.state !== "completed") ??
-                                      false),
-                                  hasDeliverables:
-                                    turnsWithRowDeliverable.has(String(row.turn.turnId)) ||
-                                    extractFolderTurnMaterialOutcome(row.turn).hasDeliverable ===
-                                      true,
-                                });
-                                return unanswered === undefined ? null : (
-                                  <UnansweredTurnNotice notice={unanswered} />
-                                );
-                              })()
-                            ) : (
-                              <MarkdownFileActionsContext.Provider value={fileActions}>
-                                <AssistantMessageBody
-                                  body={row.entry.text}
-                                  streaming={row.streaming}
-                                />
-                              </MarkdownFileActionsContext.Provider>
-                            )}
-                            {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
-                            row.entry
-                              ? folderTurnActions(row.turn, row.entry.text)
+                            {row.head === undefined ? (
+                              <>
+                                {made}
+                                {row.entry.text === "" ? null : drawReply(row.entry.text)}
+                              </>
+                            ) : null}
+                            {row.entry.text === ""
+                              ? (() => {
+                                  const status =
+                                    row.turn.status === "completed"
+                                      ? "completed"
+                                      : row.turn.status === "failed"
+                                        ? "failed"
+                                        : row.turn.status === "cancelled"
+                                          ? "interrupted"
+                                          : row.turn.status === "waiting"
+                                            ? "waiting"
+                                            : "incomplete";
+                                  const unanswered = unansweredUserTurnNotice({
+                                    isCoordinator: isCoordinatorConversation,
+                                    sender: turnSender(row.turn),
+                                    status,
+                                    stoppedByPerson: row.turn.status === "cancelled",
+                                    answerText: row.entry.text,
+                                    hasPendingWork:
+                                      status === "incomplete" ||
+                                      status === "waiting" ||
+                                      heldOn !== undefined ||
+                                      (row.turn.tasks?.some((task) => task.state !== "completed") ??
+                                        false),
+                                    hasDeliverables:
+                                      turnsWithRowDeliverable.has(String(row.turn.turnId)) ||
+                                      extractFolderTurnMaterialOutcome(row.turn).hasDeliverable ===
+                                        true,
+                                  });
+                                  return unanswered === undefined ? null : (
+                                    <UnansweredTurnNotice notice={unanswered} />
+                                  );
+                                })()
                               : null}
+                            {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
+                            row.entry ? (
+                              <>
+                                {folderTurnResend(row.turn)}
+                                {folderTurnActions(row.turn, row.entry.text)}
+                              </>
+                            ) : null}
                           </TurnActionMenu>
                         </article>,
                       );
@@ -4399,9 +4464,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           <FolderTurnHeader
                             serverUrl={props.serverUrl}
                             windowCapability={props.windowCapability}
-                            {...(readOnly || turnSender(row.turn) !== undefined
-                              ? {}
-                              : { onRestorePrompt: composerDraft.setDraft })}
+                            {...(mayResend(row.turn) ? { onRestorePrompt: restorePrompt } : {})}
                             providerGroups={props.providerGroups ?? []}
                             turn={row.turn}
                             heldOn={heldOn}
@@ -4461,6 +4524,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               <UnansweredTurnNotice notice={unanswered} />
                             );
                           })()}
+                          {folderTurnResend(row.turn)}
                           {folderTurnActions(row.turn, undefined)}
                         </div>,
                       );

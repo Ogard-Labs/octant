@@ -296,6 +296,8 @@ export interface DesignArtboardProps {
     frameId: string,
     parentId: string | undefined,
     kind: "box" | "text",
+    /** Where the person drew the box, in the frame's own pixels. */
+    drawn?: StudioElementRect,
   ) => void;
   readonly onCommentAt?: (frameId: string, layerId: string | undefined, label: string) => void;
   readonly registerDraftCommitter?: (commit: () => void) => () => void;
@@ -969,6 +971,8 @@ function StudioFrameCanvas({
     frameId: string,
     parentId: string | undefined,
     kind: "box" | "text",
+    /** Where the person drew the box, in the frame's own pixels. */
+    drawn?: StudioElementRect,
   ) => void;
   readonly onCommentAt?: (frameId: string, layerId: string | undefined, label: string) => void;
   readonly registerDraftCommitter?: (commit: () => void) => () => void;
@@ -1002,7 +1006,10 @@ function StudioFrameCanvas({
   const dims =
     widthOverride === undefined ? ownDims : { width: widthOverride, height: ownDims.height };
   const [stroke, setStroke] = useState<
-    | { readonly kind: "lasso" | StudioMarkKind; readonly points: ReadonlyArray<StudioPoint> }
+    | {
+        readonly kind: "lasso" | "box" | StudioMarkKind;
+        readonly points: ReadonlyArray<StudioPoint>;
+      }
     | undefined
   >(undefined);
   const strokeRef = useRef(stroke);
@@ -1181,7 +1188,9 @@ function StudioFrameCanvas({
 
   const drawing =
     !panningMode &&
-    ((tool === "lasso" && onPick !== undefined) || (tool === "mark" && onMark !== undefined));
+    ((tool === "lasso" && onPick !== undefined) ||
+      (tool === "mark" && onMark !== undefined) ||
+      (tool === "box" && !readOnly));
 
   const beginStroke = (event: PointerEvent<HTMLDivElement>): boolean => {
     if (!drawing || event.button !== 0) return false;
@@ -1196,7 +1205,10 @@ function StudioFrameCanvas({
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
-    const next = { kind: tool === "lasso" ? ("lasso" as const) : markKind, points: [start] };
+    const next = {
+      kind: tool === "lasso" || tool === "box" ? tool : markKind,
+      points: [start],
+    };
     strokeRef.current = next;
     setStroke(next);
     return true;
@@ -1225,9 +1237,20 @@ function StudioFrameCanvas({
     if (active === undefined) return false;
     strokeRef.current = undefined;
     setStroke(undefined);
-    suppressNextClickRef.current = true;
     const box = boundsOf(active.points);
+    // A press that went nowhere is a click, which adds a box of the usual size.
+    if (active.kind === "box" && box.width < 4 && box.height < 4) return true;
+    suppressNextClickRef.current = true;
     const doc = iframeRef.current?.contentDocument;
+    if (active.kind === "box") {
+      onInsertElementAt(frameId, undefined, "box", {
+        left: Math.round(box.left),
+        top: Math.round(box.top),
+        width: Math.max(1, Math.round(box.width)),
+        height: Math.max(1, Math.round(box.height)),
+      });
+      return true;
+    }
     if (active.kind === "lasso") {
       if (box.width < 4 && box.height < 4) return true;
       const rect = {
@@ -1904,7 +1927,7 @@ function StudioMarkShape({
   points,
   markerId,
 }: {
-  readonly kind: "lasso" | StudioMarkKind;
+  readonly kind: "lasso" | "box" | StudioMarkKind;
   readonly points: ReadonlyArray<StudioPoint>;
   readonly markerId: string;
 }) {
@@ -1912,6 +1935,7 @@ function StudioMarkShape({
   const last = points[points.length - 1];
   if (first === undefined || last === undefined) return null;
   switch (kind) {
+    case "box":
     case "lasso": {
       const box = boundsOf(points);
       return (

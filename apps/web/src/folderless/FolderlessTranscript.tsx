@@ -28,6 +28,7 @@ import type { ThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import {
   activeFolderlessTurns,
   folderlessTurnAnsweredAttempt,
+  standingAttemptOutcome,
 } from "@octant/domain/folderless-thread-policy";
 import { folderlessAttemptFailureSentence, turnWorkedFor } from "@octant/domain/turn-outcome-words";
 import {
@@ -860,7 +861,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                       readOnly={props.readOnly === true}
                       serverUrl={props.serverUrl}
                       windowCapability={props.windowCapability}
-                      attempt={attempt}
+                      attempt={standingAttempt(attempt)}
                       replyRef={
                         props.revealTurnId === turn.id &&
                         continuedMessage?.role === "assistant" &&
@@ -930,7 +931,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
               loadedTurnIds={loadedTurnIds}
               // A Chat branch waits for every reply in flight in the thread, not
               // only the offering turn's, so the card holds the fork choice too.
-              running={folderlessReplyInFlight || turn.attempts.at(-1)?.outcome === "waiting"}
+              running={folderlessReplyInFlight || turnStillWaits(turn)}
               turnId={String(turn.id)}
             />
           </div>
@@ -1055,7 +1056,7 @@ function folderlessTurnActions(input: {
       });
     } else {
       actions.push({
-        label: "Checkpoint",
+        label: "Mark as checkpoint…",
         value: "checkpoint-mark",
         ...(checkpointDisabled ? { disabled: true } : {}),
       });
@@ -1276,7 +1277,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   /** This attempt is the conversation's tail — the only stop a resume can continue. */
   readonly tailAttempt: boolean;
   readonly threadUsageResume: FolderlessThreadView["thread"]["usageResume"];
-  /** Drawn between the attempt's steps and its reply text: the turn's Canvases. */
+  /** Drawn under the call that made them, before the words that follow: the turn's Canvases. */
   readonly beforeReply?: ReactNode;
   readonly canvasPreview: FolderlessTranscriptProps["canvasPreview"];
   readonly connectorAppClient: FolderlessTranscriptProps["connectorAppClient"];
@@ -1445,7 +1446,27 @@ const AttemptBlock = memo(function AttemptBlock(props: {
             from: props.subagentsFrom,
             ...(props.subagentsUntil === undefined ? {} : { until: props.subagentsUntil }),
           }}
+          made={props.beforeReply}
+          reply={
+            responseBody === undefined
+              ? undefined
+              : {
+                  text: responseBody,
+                  draw: (text, section) => (
+                    <AssistantResponse
+                      attempt={props.attempt}
+                      canQuote={canQuote}
+                      onQuoteSelection={props.onQuoteSelection}
+                      responseBody={text}
+                      section={section}
+                    />
+                  ),
+                }
+          }
         />
+        {props.attempt.responseRefs.length > 0 && responseBody === undefined ? (
+          <OctantAlert tone="warning">Response content is unavailable.</OctantAlert>
+        ) : null}
         {props.attempt.tasks === undefined || props.attempt.tasks.length === 0 ? null : (
           <ThreadTasksPanel
             tasks={{
@@ -1459,17 +1480,6 @@ const AttemptBlock = memo(function AttemptBlock(props: {
                   : { runningSummary: task.runningSummary }),
               })),
             }}
-          />
-        )}
-        {props.beforeReply}
-        {props.attempt.responseRefs.length === 0 ? null : responseBody === undefined ? (
-          <OctantAlert tone="warning">Response content is unavailable.</OctantAlert>
-        ) : (
-          <AssistantResponse
-            attempt={props.attempt}
-            canQuote={canQuote}
-            onQuoteSelection={props.onQuoteSelection}
-            responseBody={responseBody}
           />
         )}
         {usageLimit === undefined ? (
@@ -1492,7 +1502,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           />
         )}
         {props.attempt.outcome === "failed" || props.attempt.failure !== undefined ? (
-          <SupportCorrelationControl correlationId={String(props.attempt.id)} />
+          <SupportReferenceControl reference={String(props.attempt.id)} />
         ) : null}
         {props.citations.length > 0 ? <CitationList citations={props.citations} /> : null}
         {/* A viewer who cannot answer reads the question here; one who can
@@ -1570,8 +1580,10 @@ function AssistantResponse(props: {
   readonly canQuote: boolean;
   readonly onQuoteSelection: FolderlessTranscriptProps["onQuoteSelection"];
   readonly responseBody: string;
+  /** Which stretch of the reply this is, counted between the turn's steps. */
+  readonly section: number;
 }) {
-  const rootId = `text-quote-${String(props.attempt.id)}`;
+  const rootId = `text-quote-${String(props.attempt.id)}-${props.section}`;
   const rendered = (
     <AssistantMessageBody
       body={props.responseBody}
@@ -1672,21 +1684,19 @@ function QuoteableAssistantBody(props: {
   );
 }
 
-function SupportCorrelationControl({ correlationId }: { readonly correlationId: string }) {
+/** A failed answer's reference, to give to whoever helps; its value says nothing to the person. */
+function SupportReferenceControl({ reference }: { readonly reference: string }) {
   return (
-    <div aria-label="Support correlation" className="conversation-transcript__support-correlation">
-      <p>
-        Support correlation ID: <code>{correlationId}</code>
-      </p>
+    <div className="conversation-transcript__support-reference">
       <OctantButton
         onClick={() => {
-          void navigator.clipboard?.writeText(correlationId);
+          void navigator.clipboard?.writeText(reference);
         }}
         size="sm"
         type="button"
         variant="ghost"
       >
-        Copy support ID
+        Copy support reference
       </OctantButton>
     </div>
   );
@@ -1759,6 +1769,17 @@ function groupCitationsByAttempt(citations: FolderlessThreadView["citations"]) {
   return grouped;
 }
 
+/** The attempt as it stands: one parked with nothing left to come is drawn as failed. */
+function standingAttempt(attempt: FolderlessAttempt): FolderlessAttempt {
+  const outcome = standingAttemptOutcome(attempt);
+  return outcome === attempt.outcome ? attempt : { ...attempt, outcome };
+}
+
+function turnStillWaits(turn: FolderlessThreadView["turns"][number]): boolean {
+  const newest = turn.attempts.at(-1);
+  return newest !== undefined && standingAttemptOutcome(newest) === "waiting";
+}
+
 function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
   return turn.attempts.reduce((latest, attempt) => {
     // Active attempts advance `updatedAt` on every streaming delta and tool
@@ -1767,7 +1788,7 @@ function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
     const candidate =
       attempt.outcome === "queued" ||
       attempt.outcome === "streaming" ||
-      attempt.outcome === "waiting"
+      standingAttemptOutcome(attempt) === "waiting"
         ? attempt.createdAt
         : attempt.updatedAt;
     return candidate > latest ? candidate : latest;

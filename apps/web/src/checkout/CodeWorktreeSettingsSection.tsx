@@ -17,7 +17,12 @@ import {
 import { BACKGROUND_FETCH_DEFAULT_SECONDS } from "@octant/domain/code-checkout-fetch-policy";
 import { DEFAULT_BRANCH_PREFIX, isValidBranchPrefix } from "@octant/domain/code-worktree-naming";
 import { useEffect, useRef, useState } from "react";
-import { SettingRow, SettingsFold, SettingsSection } from "../settings/primitives";
+import {
+  SettingRow,
+  settingRowProblemId,
+  SettingsFold,
+  SettingsSection,
+} from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -50,6 +55,18 @@ const ADVANCED_CLEANUP_SETTINGS = new Set<string>([
   "code-worktree-cleanup-unchanged",
   "code-worktree-cleanup-ignored-files",
 ]);
+
+const SCOPE_ROW = "code-worktree-scope";
+const LOCATION_ROW = "code-worktree-location";
+const FETCH_ROW = "code-background-fetch";
+const PREFIX_ROW = "code-worktree-branch-prefix";
+const INACTIVITY_ROW = "code-worktree-cleanup-inactivity";
+const DAYS_ROW = "code-worktree-cleanup-days";
+const SETTLED_ROW = "code-worktree-cleanup-settled";
+const SETTLED_DAYS_ROW = "code-worktree-cleanup-settled-days";
+
+const LOCATION_PROBLEM =
+  "Use a full path or one that starts with ~/, not the top of a disk, and without “..”.";
 
 function isValidWorktreeLocation(value: string): boolean {
   if (value.length === 0 || value.length > 1_024) return false;
@@ -267,7 +284,21 @@ function WorktreeSettingsControls(
   const [settledDays, setSettledDays] = useState(
     String(policy.cleanup?.settledDays ?? DEFAULT_SETTLED_DAYS),
   );
-  const [message, setMessage] = useState<string>();
+  // What is wrong, by the row it is wrong in, so it is said under that row.
+  const [problems, setProblems] = useState<Readonly<Record<string, string>>>({});
+  function setProblem(row: string, text: string | undefined) {
+    setProblems((current) => {
+      if (current[row] === text) return current;
+      const { [row]: _cleared, ...rest } = current;
+      return text === undefined ? rest : { ...rest, [row]: text };
+    });
+  }
+  /** The props a field takes while its row has a problem. */
+  function marked(row: string) {
+    return problems[row] === undefined
+      ? {}
+      : { "aria-describedby": settingRowProblemId(row), "aria-invalid": true };
+  }
   const [pickingLocation, setPickingLocation] = useState(false);
   // The location reads as a value with Change…, as the default folder does;
   // the path field opens under the sentence only while it is being changed.
@@ -285,20 +316,27 @@ function WorktreeSettingsControls(
     };
   }, []);
 
+  // Each field follows its own saved value, so saving one row never throws
+  // away what a person is still fixing in another.
+  useEffect(() => {
+    setProblems({});
+  }, [selectedScope, hasOwnOverride]);
   useEffect(() => {
     setLocation(policy.location ?? "");
+    setProblem(LOCATION_ROW, undefined);
+  }, [selectedScope, hasOwnOverride, policy.location]);
+  useEffect(() => {
     setPrefix(policy.branchPrefix ?? DEFAULT_BRANCH_PREFIX);
+    setProblem(PREFIX_ROW, undefined);
+  }, [selectedScope, hasOwnOverride, policy.branchPrefix]);
+  useEffect(() => {
     setDays(String(policy.cleanup?.inactivityDays ?? DEFAULT_INACTIVITY_DAYS));
+    setProblem(DAYS_ROW, undefined);
+  }, [selectedScope, hasOwnOverride, policy.cleanup?.inactivityDays]);
+  useEffect(() => {
     setSettledDays(String(policy.cleanup?.settledDays ?? DEFAULT_SETTLED_DAYS));
-    setMessage(undefined);
-  }, [
-    selectedScope,
-    hasOwnOverride,
-    policy.location,
-    policy.branchPrefix,
-    policy.cleanup?.inactivityDays,
-    policy.cleanup?.settledDays,
-  ]);
+    setProblem(SETTLED_DAYS_ROW, undefined);
+  }, [selectedScope, hasOwnOverride, policy.cleanup?.settledDays]);
 
   const checkLocationRef = useRef(checkLocation);
   checkLocationRef.current = checkLocation;
@@ -343,6 +381,7 @@ function WorktreeSettingsControls(
     ADVANCED_CLEANUP_SETTINGS.has(String(props.focusedSetting));
 
   async function saveChange(
+    row: string,
     change:
       | { readonly worktrees: CodeWorktreeSettings }
       | { readonly cloneEnvFilesProjectIds: ReadonlyArray<ProjectId> },
@@ -361,7 +400,7 @@ function WorktreeSettingsControls(
     } catch {
       saved = false;
     }
-    setMessage(saved ? undefined : "Worktree settings could not be saved.");
+    setProblem(row, saved ? undefined : "This change did not save. Try again.");
     if (!saved) {
       setLocation(policy.location ?? "");
       setPrefix(policy.branchPrefix ?? DEFAULT_BRANCH_PREFIX);
@@ -371,8 +410,8 @@ function WorktreeSettingsControls(
     return saved;
   }
 
-  function save(next: CodeWorktreeSettings): Promise<boolean> {
-    return saveChange({ worktrees: next });
+  function save(row: string, next: CodeWorktreeSettings): Promise<boolean> {
+    return saveChange(row, { worktrees: next });
   }
 
   function updateGlobalOrProject(
@@ -427,7 +466,7 @@ function WorktreeSettingsControls(
         Object.keys(seed.cleanup).length === 0)
         ? { ...seed, startFromOrigin: policy.startFromOrigin !== false }
         : seed;
-    void save({
+    void save(SCOPE_ROW, {
       ...worktrees,
       byProject: {
         ...worktrees.byProject,
@@ -441,7 +480,10 @@ function WorktreeSettingsControls(
     const remaining = { ...worktrees.byProject };
     delete remaining[projectKey];
     const { byProject: _removed, ...rest } = worktrees;
-    void save(Object.keys(remaining).length === 0 ? rest : { ...rest, byProject: remaining });
+    void save(
+      SCOPE_ROW,
+      Object.keys(remaining).length === 0 ? rest : { ...rest, byProject: remaining },
+    );
   }
 
   function commitLocation(rawValue = location) {
@@ -450,6 +492,7 @@ function WorktreeSettingsControls(
     if (trimmed === (policy.location ?? "")) return;
     if (trimmed === "") {
       void save(
+        LOCATION_ROW,
         updateGlobalOrProject(
           (current) => {
             const { location: _cleared, ...rest } = current;
@@ -466,12 +509,11 @@ function WorktreeSettingsControls(
       return;
     }
     if (!isValidWorktreeLocation(trimmed)) {
-      setMessage(
-        "Use an absolute folder path or ~/path (not a filesystem root or parent-folder traversal).",
-      );
+      setProblem(LOCATION_ROW, LOCATION_PROBLEM);
       return;
     }
     void save(
+      LOCATION_ROW,
       updateGlobalOrProject(
         (current) => ({ ...current, location: trimmed }),
         (current) => ({ ...current, location: trimmed }),
@@ -482,7 +524,7 @@ function WorktreeSettingsControls(
   async function browseLocation() {
     if (readOnlyInherited || pickLocation === undefined || pickingLocation) return;
     setPickingLocation(true);
-    setMessage(undefined);
+    setProblem(LOCATION_ROW, undefined);
     try {
       const selected = await pickLocation();
       if (selected !== undefined) {
@@ -491,7 +533,7 @@ function WorktreeSettingsControls(
         setEditingLocation(false);
       }
     } catch {
-      setMessage("The folder picker is unavailable. You can still type the path.");
+      setProblem(LOCATION_ROW, "The folder picker could not open. Type the path instead.");
     } finally {
       setPickingLocation(false);
     }
@@ -527,12 +569,14 @@ function WorktreeSettingsControls(
   function commitFetchSeconds() {
     const parsed = Number(fetchSecondsText.trim());
     if (!Number.isSafeInteger(parsed) || parsed < 0 || parsed > 86_400) {
-      setMessage("Enter a whole number of seconds from 0 to 86,400.");
+      setProblem(FETCH_ROW, "Enter a whole number of seconds from 0 to 86,400.");
       return;
     }
+    setProblem(FETCH_ROW, undefined);
     if (parsed === fetchSeconds) return;
     const { backgroundFetchSeconds: _previous, ...rest } = worktrees;
     void save(
+      FETCH_ROW,
       parsed === BACKGROUND_FETCH_DEFAULT_SECONDS
         ? rest
         : { ...rest, backgroundFetchSeconds: parsed },
@@ -544,10 +588,12 @@ function WorktreeSettingsControls(
     const trimmed = prefix.trim();
     if (trimmed === (policy.branchPrefix ?? DEFAULT_BRANCH_PREFIX)) return;
     if (!isValidBranchPrefix(trimmed)) {
-      setMessage("Git or Windows cannot use that prefix in a branch name.");
+      setProblem(PREFIX_ROW, "A branch name cannot hold that. Leave out spaces and ~ ^ : ? *.");
       return;
     }
+    setProblem(PREFIX_ROW, undefined);
     void save(
+      PREFIX_ROW,
       updateGlobalOrProject(
         (current) => {
           const { branchPrefix: _previous, ...rest } = current;
@@ -576,22 +622,24 @@ function WorktreeSettingsControls(
     if (readOnlyInherited) return;
     const parsed = parseInactivityDays(days);
     if (parsed === undefined) {
-      setMessage("Inactivity is a whole number of days from 1 to 365.");
+      setProblem(DAYS_ROW, "Enter a whole number of days from 1 to 365.");
       return;
     }
+    setProblem(DAYS_ROW, undefined);
     if (parsed === cleanup?.inactivityDays) return;
-    void save(withCleanup({ inactivityDays: parsed }));
+    void save(DAYS_ROW, withCleanup({ inactivityDays: parsed }));
   }
 
   function commitSettledDays() {
     if (readOnlyInherited) return;
     const parsed = parseSettledDays(settledDays);
     if (parsed === undefined) {
-      setMessage("Days after settling is a whole number from 0 to 365.");
+      setProblem(SETTLED_DAYS_ROW, "Enter a whole number of days from 0 to 365.");
       return;
     }
+    setProblem(SETTLED_DAYS_ROW, undefined);
     if (parsed === cleanup?.settledDays) return;
-    void save(withCleanup({ settledDays: parsed }));
+    void save(SETTLED_DAYS_ROW, withCleanup({ settledDays: parsed }));
   }
 
   const overriddenProjects = projects.filter(
@@ -631,6 +679,7 @@ function WorktreeSettingsControls(
               label="Applies to"
               scope="app"
               settingId="code-worktree-scope"
+              problem={problems[SCOPE_ROW]}
             >
               {activeProject === undefined ? null : (
                 <OctantButton
@@ -681,13 +730,20 @@ function WorktreeSettingsControls(
                   }}
                 >
                   <OctantInput
+                    {...marked(LOCATION_ROW)}
                     aria-label="Worktree location"
                     autoFocus
                     className="settings-view__text-input"
                     disabled={readOnlyInherited || pickingLocation}
                     id="code-worktree-location"
                     onBlur={() => commitLocation()}
-                    onChange={(event) => setLocation(event.currentTarget.value)}
+                    onChange={(event) => {
+                      const next = event.currentTarget.value;
+                      setLocation(next);
+                      if (next.trim() === "" || isValidWorktreeLocation(next.trim())) {
+                        setProblem(LOCATION_ROW, undefined);
+                      }
+                    }}
                     placeholder="Default (beside each repository)"
                     type="text"
                     value={location}
@@ -724,6 +780,14 @@ function WorktreeSettingsControls(
                   </OctantButton>
                 </div>
               )}
+              {problems[LOCATION_ROW] === undefined ? null : (
+                <OctantFieldError
+                  className="worktree-location__status"
+                  id={settingRowProblemId(LOCATION_ROW)}
+                >
+                  {problems[LOCATION_ROW]}
+                </OctantFieldError>
+              )}
               {checkedCopy === undefined ? null : (
                 <p
                   aria-live="polite"
@@ -746,6 +810,7 @@ function WorktreeSettingsControls(
             label="Start from remote"
             scope="app"
             settingId="code-worktree-start-from-origin"
+            problem={problems["code-worktree-start-from-origin"]}
           >
             <OctantSwitch
               checked={policy.startFromOrigin !== false}
@@ -753,6 +818,7 @@ function WorktreeSettingsControls(
               label="Start from remote"
               onCheckedChange={(checked) =>
                 void save(
+                  "code-worktree-start-from-origin",
                   updateGlobalOrProject(
                     (current) => {
                       const { startFromOrigin: _previous, ...rest } = current;
@@ -771,6 +837,7 @@ function WorktreeSettingsControls(
             more="Copies the Git-ignored node_modules, Pods, .turbo and .next/cache when the worktree is on the Project's own APFS volume. Your setup command still runs afterwards."
             scope="app"
             settingId="code-worktree-clone-dependencies"
+            problem={problems["code-worktree-clone-dependencies"]}
           >
             <OctantSwitch
               checked={policy.cloneDependencies !== false}
@@ -778,6 +845,7 @@ function WorktreeSettingsControls(
               label="Clone dependencies into new worktrees"
               onCheckedChange={(checked) =>
                 void save(
+                  "code-worktree-clone-dependencies",
                   updateGlobalOrProject(
                     (current) => {
                       const { cloneDependencies: _previous, ...rest } = current;
@@ -796,12 +864,13 @@ function WorktreeSettingsControls(
               label="Also clone .env files"
               scope="project"
               settingId="code-worktree-clone-env-files"
+              problem={problems["code-worktree-clone-env-files"]}
             >
               <OctantSwitch
                 checked={cloneEnvFilesProjectIds.includes(projectKey)}
                 label="Also clone .env files"
                 onCheckedChange={(checked) =>
-                  void saveChange({
+                  void saveChange("code-worktree-clone-env-files", {
                     cloneEnvFilesProjectIds: checked
                       ? [...cloneEnvFilesProjectIds, projectKey]
                       : cloneEnvFilesProjectIds.filter((id) => String(id) !== String(projectKey)),
@@ -818,17 +887,25 @@ function WorktreeSettingsControls(
             label="Fetch in the background"
             scope="app"
             settingId="code-background-fetch"
+            problem={problems[FETCH_ROW]}
           >
             {/* The shared number field, its unit in the slot every Settings
                 number field keeps; it still saves when it loses focus. */}
             <span className="octant-number-field window-no-drag">
               <OctantInput
+                {...marked(FETCH_ROW)}
                 aria-label="Seconds between background fetches"
                 className="settings-view__text-input worktree-fetch-seconds"
                 id="code-background-fetch"
                 inputMode="numeric"
                 onBlur={commitFetchSeconds}
-                onChange={(event) => setFetchSecondsText(event.currentTarget.value)}
+                onChange={(event) => {
+                  const next = event.currentTarget.value;
+                  setFetchSecondsText(next);
+                  if (/^\d+$/.test(next.trim()) && Number(next) <= 86_400) {
+                    setProblem(FETCH_ROW, undefined);
+                  }
+                }}
                 type="text"
                 value={fetchSecondsText}
               />
@@ -844,6 +921,7 @@ function WorktreeSettingsControls(
             more="A folder on another branch, or one where a thread is working, is left alone."
             scope="app"
             settingId="code-auto-pull-default-branch"
+            problem={problems["code-auto-pull-default-branch"]}
           >
             <OctantSwitch
               checked={policy.autoPullDefaultBranch === true}
@@ -851,6 +929,7 @@ function WorktreeSettingsControls(
               label="Pull the default branch"
               onCheckedChange={(checked) =>
                 void save(
+                  "code-auto-pull-default-branch",
                   updateGlobalOrProject(
                     (current) => {
                       const { autoPullDefaultBranch: _previous, ...rest } = current;
@@ -874,14 +953,20 @@ function WorktreeSettingsControls(
             label="Branch prefix"
             scope="app"
             settingId="code-worktree-branch-prefix"
+            problem={problems[PREFIX_ROW]}
           >
             <OctantInput
+              {...marked(PREFIX_ROW)}
               aria-label="Branch prefix"
               className="settings-view__text-input"
               disabled={readOnlyInherited}
               id="code-worktree-branch-prefix"
               onBlur={commitPrefix}
-              onChange={(event) => setPrefix(event.currentTarget.value)}
+              onChange={(event) => {
+                const next = event.currentTarget.value;
+                setPrefix(next);
+                if (isValidBranchPrefix(next.trim())) setProblem(PREFIX_ROW, undefined);
+              }}
               type="text"
               value={prefix}
             />
@@ -893,6 +978,7 @@ function WorktreeSettingsControls(
             label="Branch name"
             scope="app"
             settingId="code-worktree-branch-naming"
+            problem={problems["code-worktree-branch-naming"]}
           >
             <OctantSelectField
               aria-label="Branch name"
@@ -902,6 +988,7 @@ function WorktreeSettingsControls(
                 const option = NAMING_OPTIONS.find((candidate) => candidate.id === value);
                 if (option === undefined || option.id === branchNamingOf(policy)) return;
                 void save(
+                  "code-worktree-branch-naming",
                   updateGlobalOrProject(
                     (current) => ({ ...current, branchNaming: option.id }),
                     (current) => ({ ...current, branchNaming: option.id }),
@@ -924,12 +1011,15 @@ function WorktreeSettingsControls(
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-archive"}
               settingId="code-worktree-cleanup-archive"
+              problem={problems["code-worktree-cleanup-archive"]}
             >
               <OctantSwitch
                 checked={cleanup?.onArchive !== false}
                 disabled={readOnlyInherited}
                 label="Clean up when a thread is archived"
-                onCheckedChange={(checked) => void save(withCleanup({ onArchive: checked }))}
+                onCheckedChange={(checked) =>
+                  void save("code-worktree-cleanup-archive", withCleanup({ onArchive: checked }))
+                }
               />
             </SettingRow>
             <SettingRow
@@ -939,12 +1029,15 @@ function WorktreeSettingsControls(
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-merged"}
               settingId="code-worktree-cleanup-merged"
+              problem={problems["code-worktree-cleanup-merged"]}
             >
               <OctantSwitch
                 checked={cleanup?.whenMerged === true}
                 disabled={readOnlyInherited}
                 label="Clean up merged worktrees"
-                onCheckedChange={(checked) => void save(withCleanup({ whenMerged: checked }))}
+                onCheckedChange={(checked) =>
+                  void save("code-worktree-cleanup-merged", withCleanup({ whenMerged: checked }))
+                }
               />
             </SettingRow>
             <SettingRow
@@ -954,6 +1047,7 @@ function WorktreeSettingsControls(
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-inactivity"}
               settingId="code-worktree-cleanup-inactivity"
+              problem={problems[INACTIVITY_ROW]}
             >
               <OctantSwitch
                 checked={inactivityOn}
@@ -962,6 +1056,7 @@ function WorktreeSettingsControls(
                 onCheckedChange={(checked) => {
                   if (checked) {
                     void save(
+                      INACTIVITY_ROW,
                       withCleanup({
                         inactivityDays: parseInactivityDays(days) ?? DEFAULT_INACTIVITY_DAYS,
                       }),
@@ -969,10 +1064,10 @@ function WorktreeSettingsControls(
                     return;
                   }
                   if (projectKey !== undefined && worktrees.cleanup?.inactivityDays !== undefined) {
-                    void save(withCleanup({ inactivityDays: null }));
+                    void save(INACTIVITY_ROW, withCleanup({ inactivityDays: null }));
                     return;
                   }
-                  void save(withCleanup({}, ["inactivityDays"]));
+                  void save(INACTIVITY_ROW, withCleanup({}, ["inactivityDays"]));
                 }}
               />
             </SettingRow>
@@ -982,15 +1077,21 @@ function WorktreeSettingsControls(
                 scope="app"
                 focused={props.focusedSetting === "code-worktree-cleanup-days"}
                 settingId="code-worktree-cleanup-days"
+                problem={problems[DAYS_ROW]}
               >
                 <OctantInput
+                  {...marked(DAYS_ROW)}
                   aria-label="Days of inactivity"
                   className="settings-view__text-input"
                   disabled={readOnlyInherited}
                   id="code-worktree-cleanup-days"
                   inputMode="numeric"
                   onBlur={commitDays}
-                  onChange={(event) => setDays(event.currentTarget.value)}
+                  onChange={(event) => {
+                    const next = event.currentTarget.value;
+                    setDays(next);
+                    if (parseInactivityDays(next) !== undefined) setProblem(DAYS_ROW, undefined);
+                  }}
                   type="text"
                   value={days}
                 />
@@ -1013,6 +1114,7 @@ function WorktreeSettingsControls(
                   more="The thread and the branch stay, so you can restore the folder."
                   scope="app"
                   settingId="code-worktree-cleanup-settled"
+                  problem={problems[SETTLED_ROW]}
                 >
                   <OctantSwitch
                     checked={settledOn}
@@ -1021,17 +1123,17 @@ function WorktreeSettingsControls(
                     onCheckedChange={(checked) => {
                       if (checked) {
                         const initial = parseSettledDays(settledDays) ?? DEFAULT_SETTLED_DAYS;
-                        void save(withCleanup({ settledDays: initial }));
+                        void save(SETTLED_ROW, withCleanup({ settledDays: initial }));
                         return;
                       }
                       if (
                         projectKey !== undefined &&
                         worktrees.cleanup?.settledDays !== undefined
                       ) {
-                        void save(withCleanup({ settledDays: null }));
+                        void save(SETTLED_ROW, withCleanup({ settledDays: null }));
                         return;
                       }
-                      void save(withCleanup({}, ["settledDays"]));
+                      void save(SETTLED_ROW, withCleanup({}, ["settledDays"]));
                     }}
                   />
                 </SettingRow>
@@ -1042,15 +1144,23 @@ function WorktreeSettingsControls(
                     label="Days after settling"
                     scope="app"
                     settingId="code-worktree-cleanup-settled-days"
+                    problem={problems[SETTLED_DAYS_ROW]}
                   >
                     <OctantInput
+                      {...marked(SETTLED_DAYS_ROW)}
                       aria-label="Days after settling"
                       className="settings-view__text-input"
                       disabled={readOnlyInherited}
                       id="code-worktree-cleanup-settled-days"
                       inputMode="numeric"
                       onBlur={commitSettledDays}
-                      onChange={(event) => setSettledDays(event.currentTarget.value)}
+                      onChange={(event) => {
+                        const next = event.currentTarget.value;
+                        setSettledDays(next);
+                        if (parseSettledDays(next) !== undefined) {
+                          setProblem(SETTLED_DAYS_ROW, undefined);
+                        }
+                      }}
                       type="text"
                       value={settledDays}
                     />
@@ -1062,13 +1172,17 @@ function WorktreeSettingsControls(
                   label="Clean up unchanged worktrees"
                   scope="app"
                   settingId="code-worktree-cleanup-unchanged"
+                  problem={problems["code-worktree-cleanup-unchanged"]}
                 >
                   <OctantSwitch
                     checked={cleanup?.whenUnchanged === true}
                     disabled={readOnlyInherited}
                     label="Clean up unchanged worktrees"
                     onCheckedChange={(checked) =>
-                      void save(withCleanup({ whenUnchanged: checked }))
+                      void save(
+                        "code-worktree-cleanup-unchanged",
+                        withCleanup({ whenUnchanged: checked }),
+                      )
                     }
                   />
                 </SettingRow>
@@ -1079,6 +1193,7 @@ function WorktreeSettingsControls(
                   more="A worktree with uncommitted edits is never removed."
                   scope="app"
                   settingId="code-worktree-cleanup-ignored-files"
+                  problem={problems["code-worktree-cleanup-ignored-files"]}
                 >
                   <OctantSelectField
                     aria-label="Ignored files on automatic cleanup"
@@ -1089,7 +1204,10 @@ function WorktreeSettingsControls(
                         (candidate) => candidate.id === value,
                       );
                       if (option === undefined || option.id === ignoredFilesOf(cleanup)) return;
-                      void save(withCleanup({ ignoredFiles: option.id }));
+                      void save(
+                        "code-worktree-cleanup-ignored-files",
+                        withCleanup({ ignoredFiles: option.id }),
+                      );
                     }}
                     options={IGNORED_FILES_OPTIONS}
                     value={ignoredFilesOf(cleanup)}
@@ -1130,20 +1248,8 @@ function WorktreeSettingsControls(
               {cleanupNotice}
             </p>
           )}
-
-          <div className="settings-feedback-slot" aria-live="polite">
-            {message === undefined ? null : (
-              <OctantFieldError className="settings-section-line">{message}</OctantFieldError>
-            )}
-          </div>
         </SettingsSection>
-      ) : (
-        <div className="settings-feedback-slot" aria-live="polite">
-          {message === undefined ? null : (
-            <OctantFieldError className="settings-section-line">{message}</OctantFieldError>
-          )}
-        </div>
-      )}
+      ) : null}
     </>
   );
 }

@@ -67,7 +67,7 @@ function choiceFor(kind: AppBackground["kind"]): Choice {
 const ACCEPTED_TYPES = "image/png,image/jpeg,image/webp";
 const PHOTO_ADDED = "Photo added.";
 const PHOTO_REMOVED = "Photo removed.";
-const LIMITS = "PNG, JPEG or WebP, up to 8 MiB and 4096×4096.";
+const LIMITS = "PNG, JPEG or WebP, up to 8 MB and 4096×4096.";
 
 /** Every ground there is, in the order the tiles stand. */
 const SOURCES = [
@@ -592,7 +592,8 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
 
   const current = photos.find((photo) => String(photo.id) === selectedId);
   const fetcher = library?.fetch ?? NO_PHOTO;
-  const shownWhere = background.scope === "everywhere" ? "Everything" : "Start screens";
+  const shownWhere =
+    background.scope === "everywhere" ? "Shows on everything" : "Shows on start screens";
   const effectName = (field ? FIELD_EFFECTS : EFFECTS).find((option) => option.id === effect);
   const adjustState = [
     field ? SCENES.find((option) => option.id === scene)?.label : undefined,

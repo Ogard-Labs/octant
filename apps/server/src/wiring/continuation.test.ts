@@ -6,7 +6,7 @@ import {
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
-import { scriptedWorkflowStopOwnership } from "./continuation";
+import { scriptedWorkflowStopOwnership, settleStrandedCheckoutTurns } from "./continuation";
 
 const uuid = (n: number) => `92000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const DIGEST = `sha256:${"a".repeat(64)}`;
@@ -63,6 +63,54 @@ function projectionWithClaimedCheckoutTurn(): ScriptedWorkflowProjection {
   ]);
   return projection;
 }
+
+describe("turns an earlier host left waiting on a runtime that is gone", () => {
+  it("settles each one nobody can answer, and leaves a refused resume, a workflow's turn and this start's own", async () => {
+    const stranded = uuid(20);
+    const refused = uuid(21);
+    const cutOff = uuid(22);
+    const settled: string[] = [];
+    await settleStrandedCheckoutTurns({
+      codeOperationRuntime: {
+        settleCutOffOperation: async (_threadId: string, operationId: string) => {
+          settled.push(operationId);
+          return { status: "settled" };
+        },
+      },
+      persistence: {
+        checkoutTurnsCutOffByRestart: [{ threadId, operationId: cutOff }],
+        readWaitingCheckoutTurns: () =>
+          [stranded, refused, claimedOperation, cutOff].map((operationId) => ({
+            threadId,
+            operationId,
+          })),
+        readThreadWithCheckout: () => ({}),
+        scriptedWorkflowProjection: projectionWithClaimedCheckoutTurn(),
+        journal: {
+          replayAggregate: ({ aggregateId }: { readonly aggregateId: string }) => [
+            {
+              payload: {
+                threadId,
+                operationId: aggregateId,
+                cursor: 1,
+                occurredAt: AT,
+                event: {
+                  kind: "operation-state",
+                  state: "waiting",
+                  failure: {
+                    category: aggregateId === refused ? "stale" : "failed",
+                    message: "The runtime ended.",
+                  },
+                },
+              },
+            },
+          ],
+        },
+      },
+    } as never);
+    expect(settled).toEqual([stranded]);
+  });
+});
 
 describe("usage-limit continuation of a workflow's checkout turn", () => {
   it("the person's reset defaults and resume at reset leave a workflow-owned checkout turn alone", () => {

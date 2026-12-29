@@ -1,10 +1,11 @@
-import { cpus, freemem, totalmem } from "node:os";
+import { cpus } from "node:os";
 import { statfs as statfsVolume } from "node:fs/promises";
 import {
   decodeHostResourceSnapshot,
   decodeUtcTimestamp,
   type HostResourceSnapshot,
 } from "@octant/contracts";
+import { readMemoryUsage } from "./hostMemorySignal";
 import { createHostVitalsSampler, type HostVitals } from "./hostVitals";
 import { isLoopbackHostname } from "./shellRoutes";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
@@ -63,7 +64,7 @@ export interface HostResourceRouteDependencies {
   readonly read?: () => Promise<HostResourceSnapshot>;
   readonly cpuPercent?: () => Promise<number>;
   readonly statfs?: (path: string) => Promise<HostVolumeStats>;
-  readonly memory?: () => HostResourceMemoryReading;
+  readonly memory?: () => HostResourceMemoryReading | Promise<HostResourceMemoryReading>;
   readonly cores?: () => number;
   /** Network, disk throughput, GPU and battery; each part is omitted when unreadable. */
   readonly vitals?: () => Promise<HostVitals>;
@@ -150,11 +151,11 @@ export async function readHostResourceSnapshot(
 ): Promise<HostResourceSnapshot> {
   const cpuPercent =
     dependencies.cpuPercent ?? (() => averageCpuPercent(HOST_RESOURCE_CPU_WINDOW_MS));
-  const memory = dependencies.memory ?? readMemory;
+  const memory = dependencies.memory ?? readMemoryUsage;
   const cores = dependencies.cores ?? (() => cpus().length);
   const volume = dependencies.statfs ?? statfsVolume;
   const clock = dependencies.now ?? Date.now;
-  const [percent, usedMemory] = await Promise.all([cpuPercent(), Promise.resolve(memory())]);
+  const [percent, usedMemory] = await Promise.all([cpuPercent(), memory()]);
   const [disk, extra] = await Promise.all([
     readDisk(volume, dependencies.dataDirectory),
     (dependencies.vitals?.() ?? Promise.resolve({})).catch((): HostVitals => ({})),
@@ -218,12 +219,6 @@ async function readDisk(
   } catch {
     return undefined;
   }
-}
-
-function readMemory(): HostResourceMemoryReading {
-  const totalBytes = totalmem();
-  const freeBytes = freemem();
-  return { usedBytes: Math.max(0, totalBytes - freeBytes), totalBytes };
 }
 
 function safeProduct(left: number, right: number): number | undefined {

@@ -19,20 +19,13 @@ import {
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
 import { RoutineScheduleFields } from "../automation/RoutineScheduleFields";
+import { viewerTimeZone } from "../automation/viewerTimeZone";
 import { OctantButton } from "../ui/base/OctantButton";
 import { QuietRoutineSetting } from "../automation/QuietRoutineSetting";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-
-function localTimeZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
-  } catch {
-    return "";
-  }
-}
 
 /**
  * A new routine set up from the thread: what the Automation Center's editor
@@ -79,7 +72,7 @@ export function EnvironmentRoutineForm(props: {
     initialRoutineScheduleState(undefined, {
       kind: "weekly-local",
       weekdays: new Set([1, 2, 3, 4, 5]),
-      timeZone: localTimeZone(),
+      timeZone: viewerTimeZone(),
     }),
   );
   const [missedRunPolicy, setMissedRunPolicy] = useState<AutomationMissedRunPolicy>("skip");
@@ -146,7 +139,6 @@ export function EnvironmentRoutineForm(props: {
       <div className="automation-editor__field">
         <label htmlFor={ids.name}>Name</label>
         <OctantInput
-          className="input"
           id={ids.name}
           onChange={(event) => setDisplayName(event.target.value)}
           type="text"
@@ -156,7 +148,6 @@ export function EnvironmentRoutineForm(props: {
       <div className="automation-editor__field">
         <label htmlFor={ids.prompt}>Task for each run</label>
         <OctantTextarea
-          className="textarea"
           id={ids.prompt}
           onChange={(event) => setTaskPrompt(event.target.value)}
           rows={2}
@@ -166,7 +157,6 @@ export function EnvironmentRoutineForm(props: {
       <div className="automation-editor__field">
         <label htmlFor={ids.target}>Each run</label>
         <OctantSelectField
-          className="select"
           id={ids.target}
           onValueChange={(value) => {
             setTargetPolicy(value as AutomationThreadTargetPolicy);
@@ -208,7 +198,6 @@ export function EnvironmentRoutineForm(props: {
         <div className="automation-editor__field">
           <label htmlFor={ids.playbook}>Playbook to run (optional)</label>
           <OctantInput
-            className="input"
             id={ids.playbook}
             maxLength={60}
             onChange={(event) => setPlaybookName(event.target.value)}

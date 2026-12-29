@@ -14,6 +14,7 @@ import { OctantIconButton } from "../ui/base/OctantButton";
 import { PanelTab, PanelTabStrip } from "../shell/PanelTabs";
 import { File, ListTree } from "../ui/icons";
 import { pathBasename } from "../lib/fileName";
+import { ToolUnavailable } from "../shell/ToolUnavailable";
 import type { CodeFileChange } from "./CodeFileExplorer";
 import { CodeFileExplorerPanel, type CodeFileExplorerPanelProps } from "./CodeFileExplorerPanel";
 import { confirmFilesClose, modelUri } from "./filesCloseGuard";
@@ -558,10 +559,13 @@ function ActiveFile(props: {
     return editorFile.openError === undefined ? (
       placeholder
     ) : (
-      /* ui-boundary-exception: compact-status */
-      <p className="code-files-viewer__empty" role="alert">
-        {display.text(editorFile.openError)}
-      </p>
+      <ToolUnavailable
+        action={{ label: "Try again", onClick: refresh }}
+        failed
+        reason={display.text(editorFile.openError)}
+        title={`${pathBasename(display.text(props.path))} can't be opened`}
+        tool="files"
+      />
     );
   }
   return (

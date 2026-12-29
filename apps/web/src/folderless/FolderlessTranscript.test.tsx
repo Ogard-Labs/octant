@@ -937,6 +937,7 @@ describe("FolderlessTranscript", () => {
             ...baseAttempt,
             id: `00000000-0000-4000-8000-00000000090${index}`,
             outcome,
+            ...(outcome === "waiting" ? { usageLimit: { kind: "exhausted" as const } } : {}),
           })),
         },
       ],
@@ -948,7 +949,7 @@ describe("FolderlessTranscript", () => {
       "Queued",
       // A streaming attempt counts its time from when it started.
       "Working",
-      "Waiting",
+      "Usage exhausted",
       "Interrupted",
       "Failed",
       "You stopped this turn",
@@ -985,8 +986,8 @@ describe("FolderlessTranscript", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Support correlation")).toHaveTextContent(ids.firstAttempt);
-    expect(screen.getByRole("button", { name: "Copy support ID" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Copy support reference" })).toBeVisible();
+    expect(screen.queryByText(ids.firstAttempt, { exact: false })).not.toBeInTheDocument();
   });
 
   it.each([
@@ -1010,7 +1011,7 @@ describe("FolderlessTranscript", () => {
 
     expect(screen.getByText(sentence)).toBeVisible();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Support correlation")).toHaveTextContent(ids.firstAttempt);
+    expect(screen.getByRole("button", { name: "Copy support reference" })).toBeVisible();
   });
 
   it("states the timeout cause on an interrupted attempt too", () => {
@@ -2200,7 +2201,7 @@ describe("FolderlessTranscript", () => {
       />,
     );
 
-    await chooseTurnAction("Checkpoint");
+    await chooseTurnAction("Mark as checkpoint…");
     await user.click(screen.getByRole("button", { name: "Mark" }));
 
     expect(onMark).toHaveBeenCalledWith(ids.turn, "Message 1");
@@ -2231,7 +2232,7 @@ describe("FolderlessTranscript", () => {
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Restore from here" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Forget" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: "Checkpoint" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark as checkpoint…" })).not.toBeInTheDocument();
   });
 
   it("forgets a marked checkpoint from the turn's action menu", async () => {
@@ -2282,7 +2283,7 @@ describe("FolderlessTranscript", () => {
     render(<FolderlessTranscript view={viewFixture()} />);
 
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Checkpoint" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark as checkpoint…" })).not.toBeInTheDocument();
   });
 
   it("copies the turn's references from the action menu", async () => {
@@ -2383,7 +2384,7 @@ describe("FolderlessTranscript", () => {
     fireEvent.contextMenu(screen.getByText("User turn 1"));
     expect(await screen.findByRole("menuitem", { name: "Fork from here" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Rewind to here…" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Checkpoint" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Mark as checkpoint…" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Copy as Markdown" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Copy turn with sources" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
@@ -2391,7 +2392,7 @@ describe("FolderlessTranscript", () => {
     fireEvent.contextMenu(screen.getByText("Assistant turn 0"));
     expect(await screen.findByRole("menuitem", { name: "Fork from here" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Rewind to here…" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: "Checkpoint" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark as checkpoint…" })).not.toBeInTheDocument();
   });
 
   it("windows a 1000-turn conversation so only a bounded number of rows mount", () => {

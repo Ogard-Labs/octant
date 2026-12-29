@@ -51,6 +51,7 @@ import {
   CLAUDE_MEMORY_WRITE_REFUSAL,
   claudeMemoryWriteRefusal,
   CLAUDE_PLAN_CAPTURED_MESSAGE,
+  CLAUDE_PLAN_MISSING_MESSAGE,
   CLAUDE_PLAN_MCP_SERVER_REFUSAL,
   CLAUDE_IN_PLACE_PLAN_REFUSAL,
   claudeExecutionOptions,
@@ -64,6 +65,7 @@ import {
   claudeOctantConfiguresSandbox,
   claudeOffersArtifacts,
   claudeOwnPermissions,
+  claudeCallsServerOff,
   claudeWithheldTools,
   CLAUDE_LEVEL_CHANGE_REFUSAL,
   CLAUDE_WAKEUP_UNAVAILABLE,
@@ -655,6 +657,15 @@ describe("Claude file tools and the secret guard", () => {
       expect(claudeSearchesRunUnguarded("full-access")).toBe(true);
       expect(claudeSearchesRunUnguarded("plan")).toBe(false);
     });
+  });
+});
+
+describe("Claude Code's own servers turned off for Octant", () => {
+  it("recognizes a call by the name Claude Code gives the server's tools", () => {
+    expect(claudeCallsServerOff(["my.docs"], "mcp__my_docs__search")).toBe(true);
+    expect(claudeCallsServerOff(["docs"], "mcp__docs2__search")).toBe(false);
+    expect(claudeCallsServerOff(["docs"], "WebFetch")).toBe(false);
+    expect(claudeCallsServerOff(undefined, "mcp__docs__search")).toBe(false);
   });
 });
 
@@ -5341,7 +5352,7 @@ describe("Claude execution policy", () => {
     await f.queries[0]!.end();
     const terminalResult = await terminalEvent;
     expect(terminalResult._tag).toBe("Some");
-    if (terminalResult._tag === "Some") expect(terminalResult.value.kind).toBe("interrupted");
+    if (terminalResult._tag === "Some") expect(terminalResult.value.kind).toBe("failed");
     await expect(approval).resolves.toMatchObject({ behavior: "deny" });
     await expect(question).resolves.toMatchObject({ behavior: "deny" });
     for (const exit of await Promise.all([
@@ -7458,7 +7469,7 @@ describe("Claude session lifecycle", () => {
     await acquired.close();
   });
 
-  it("maps query death after accepted work to one interruption and stop is idempotent", async () => {
+  it("maps query death after accepted work to one failure and stop is idempotent", async () => {
     const f = harness();
     const clearObservedState = vi.spyOn(f.runtimeRegistry, "clearObservedState");
     const acquired = await acquire(f.driver);
@@ -7472,13 +7483,20 @@ describe("Claude session lifecycle", () => {
       acquired.connection.send({ sessionId, prompt: "accepted", attachments: [], tools: [] }),
     );
     await f.queries[0]!.end();
-    await expect(terminal).resolves.toMatchObject({ value: { kind: "interrupted" } });
+    await expect(terminal).resolves.toMatchObject({
+      value: {
+        kind: "failed",
+        failure: { message: expect.stringContaining("Claude Code stopped before it finished.") },
+      },
+    });
     await Effect.runPromise(acquired.connection.stop(sessionId));
     await Effect.runPromise(acquired.connection.stop(sessionId));
     expect(f.queries[0]?.close).toHaveBeenCalledOnce();
     expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(0);
-    expect(clearObservedState).toHaveBeenCalledOnce();
-    expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+    // The next turn takes its tools from the reading, so it stays.
+    expect(clearObservedState).not.toHaveBeenCalled();
+    expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
+    expect(f.process.forget).toHaveBeenCalledOnce();
     const subsequentStart = await Effect.runPromise(
       Effect.exit(
         acquired.connection.start({
@@ -7488,9 +7506,8 @@ describe("Claude session lifecycle", () => {
         }),
       ),
     );
-    // The cleared reading is taken again (one probe query), then the session opens.
     expect(Exit.isSuccess(subsequentStart)).toBe(true);
-    expect(f.opens).toHaveLength(3);
+    expect(f.opens).toHaveLength(2);
     expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
     await acquired.close();
   });
@@ -7507,8 +7524,10 @@ describe("Claude session lifecycle", () => {
     );
     await f.queries[0]!.end();
     await expect(terminal).resolves.toMatchObject({ value: { kind: "waiting" } });
-    expect(clearObservedState).toHaveBeenCalledOnce();
-    expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+    // The next turn takes its tools from the reading, so it stays.
+    expect(clearObservedState).not.toHaveBeenCalled();
+    expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
+    expect(f.process.forget).toHaveBeenCalledOnce();
     const subsequentStart = await Effect.runPromise(
       Effect.exit(
         acquired.connection.start({
@@ -7518,10 +7537,33 @@ describe("Claude session lifecycle", () => {
         }),
       ),
     );
-    // The cleared reading is taken again (one probe query), then the session opens.
     expect(Exit.isSuccess(subsequentStart)).toBe(true);
-    expect(f.opens).toHaveLength(3);
+    expect(f.opens).toHaveLength(2);
     expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
+    await acquired.close();
+  });
+
+  it("leaves the other sessions on an account their tools when one session dies", async () => {
+    const f = harness();
+    const acquired = await acquire(f.driver);
+    for (const id of [sessionId, otherSessionId]) {
+      await Effect.runPromise(
+        acquired.connection.start({ sessionId: id, modelId, executionPolicy: "approval-gated" }),
+      );
+    }
+    const tools = f.runtimeRegistry.observedState(instanceId)?.capabilities.appManagedTools;
+    expect(tools).toBe("supported");
+    const terminal = Effect.runPromise(
+      collectTerminal(Stream.unwrap(acquired.connection.subscribe)),
+    );
+    await f.queries[0]!.end();
+    await terminal;
+    await vi.waitFor(() => expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(1));
+    expect(f.runtimeRegistry.observedState(instanceId)).toMatchObject({
+      readiness: "ready",
+      processState: "running",
+      capabilities: { appManagedTools: tools },
+    });
     await acquired.close();
   });
 
@@ -7569,7 +7611,7 @@ describe("Claude session lifecycle", () => {
 
     await expect(terminal).resolves.toMatchObject({ value: { kind: "failed" } });
     await vi.waitFor(() => expect(query.close).toHaveBeenCalledOnce());
-    expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+    expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
     const sendExit = await Effect.runPromise(
       Effect.exit(
         acquired.connection.send({
@@ -7645,7 +7687,7 @@ describe("Claude session lifecycle", () => {
     expect(JSON.stringify(observed)).not.toContain("subagent");
     expect(f.resumeIdentities).toHaveLength(0);
     expect(f.resumeIdentityPort.put).not.toHaveBeenCalled();
-    expect(f.runtimeRegistry.observedState(instanceId)).toBeUndefined();
+    expect(f.runtimeRegistry.observedState(instanceId)?.readiness).toBe("ready");
     expect(f.runtimeRegistry.activeSessionCount(instanceId)).toBe(0);
     const sendExit = await Effect.runPromise(
       Effect.exit(
@@ -8083,7 +8125,11 @@ describe("Claude's own plan mode as level changes", () => {
       expect(open.tools).not.toContain(writer);
     }
     const request = seen.find((event) => event.kind === "approval-request");
-    expect(request).toMatchObject({ levelChange: { kind: "exit-plan", plan } });
+    expect(request).toMatchObject({
+      action: "Approve the plan",
+      description: "Start on this plan?",
+      levelChange: { kind: "exit-plan", plan },
+    });
     await Effect.runPromise(
       acquired.connection.answerApproval({
         sessionId,
@@ -8097,6 +8143,34 @@ describe("Claude's own plan mode as level changes", () => {
     });
     await Effect.runPromise(Scope.close(scope, Exit.void));
     await acquired.close();
+  });
+
+  it("asks Claude once a turn for a plan it handed over without its text, so the person never approves a plan they cannot read", async () => {
+    const { acquired, open, decision, seen, scope } = await askedLevelChange(
+      "plan",
+      "ExitPlanMode",
+      { plan: "1. Fix the race." },
+    );
+    const signal = new AbortController().signal;
+    const leave = (toolUseId: string, input: Readonly<Record<string, unknown>>) =>
+      open.preToolUse({
+        sessionId: "sdk-session-1",
+        projectRoot,
+        toolName: "ExitPlanMode",
+        input,
+        toolUseId,
+        signal,
+      });
+    await expect(leave("no-plan-1", {})).resolves.toEqual({
+      behavior: "deny",
+      message: CLAUDE_PLAN_MISSING_MESSAGE,
+    });
+    expect(seen.filter((event) => event.kind === "approval-request")).toHaveLength(1);
+    // A runtime that still gives none reaches the person rather than looping.
+    await expect(leave("no-plan-2", {})).resolves.toEqual({ behavior: "ask" });
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+    await acquired.close();
+    await decision.catch(() => undefined);
   });
 
   async function enteredPlanInPlace(failSwitch = false) {
@@ -9737,6 +9811,7 @@ describe("Claude background work", () => {
     options: {
       readonly executionPolicy?: "approval-gated" | "full-access";
       readonly runtimeTurnsPerTurn?: () => number;
+      readonly strict?: boolean;
     } = {},
   ) {
     const f = harness(
@@ -9752,6 +9827,7 @@ describe("Claude background work", () => {
         sessionId,
         modelId,
         executionPolicy: options.executionPolicy ?? "approval-gated",
+        strict: options.strict ?? false,
       }),
     );
     const seen: ProviderRuntimeEvent[] = [];
@@ -10208,6 +10284,57 @@ describe("Claude background work", () => {
     expect(seen.at(-1)).toMatchObject({ kind: "completed" });
     expect(query.close).toHaveBeenCalled();
     await acquired.close();
+  });
+
+  it("goes on when Claude announces itself again after a wake or a steer", async () => {
+    const { acquired, query, seen, collected } = await startTurn();
+    await query.emit(initialized(sdk));
+    await query.emit(backgroundStarted);
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await query.emit(backgroundEnded);
+    // The announcement comes before the runtime says it is running.
+    await query.emit(initialized(sdk));
+    await query.emit(state("running"));
+    await query.emit(text("The tests passed."));
+    await query.emit(completed(sdk));
+    await query.emit(state("idle"));
+    await collected;
+
+    expect(seen.filter((event) => event.kind === "runtime-turn-started")).toHaveLength(1);
+    expect(seen.at(-1)).toMatchObject({ kind: "completed" });
+    await acquired.close();
+  });
+
+  it.each([
+    ["another session", initialized("another-session")],
+    ["another version", initialized(sdk, projectRoot, modelId, "2.1.300")],
+  ])("ends the session when a later announcement names %s", async (_what, announcement) => {
+    const { acquired, query, seen, collected } = await startTurn();
+    await query.emit(announcement);
+    await collected;
+    expect(seen.at(-1)).toMatchObject({
+      kind: "failed",
+      failure: { category: "protocol", message: expect.stringContaining("Octant stopped it") },
+    });
+    await acquired.close();
+  });
+
+  it("accepts a later announcement from another folder only where the gate would let Claude work there", async () => {
+    const outside = initialized(sdk, "/somewhere/else");
+    const working = await startTurn({ executionPolicy: "full-access" });
+    await working.query.emit(outside);
+    await working.query.emit(completed(sdk));
+    await working.query.emit(state("idle"));
+    await working.collected;
+    expect(working.seen.at(-1)).toMatchObject({ kind: "completed" });
+    await working.acquired.close();
+
+    const strict = await startTurn({ strict: true });
+    await strict.query.emit(outside);
+    await strict.collected;
+    expect(strict.seen.at(-1)).toMatchObject({ kind: "failed" });
+    await strict.acquired.close();
   });
 
   it("counts no runtime turns at Full access", async () => {

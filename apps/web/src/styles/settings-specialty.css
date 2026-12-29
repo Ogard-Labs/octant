@@ -221,6 +221,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(4.75rem, 100%), 1fr));
   gap: var(--oct-space-1);
+  /* Five rows and the faces of a sixth: the edge falls through a face, which
+     reads as more to scroll to, and never through the foot of a name. */
+  max-height: calc(5 * (72px + var(--oct-space-1)) + 36px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -308,11 +311,6 @@
   border-bottom: 1px solid var(--oct-hairline);
   border-radius: 0;
   background: transparent;
-}
-
-.settings-view .extensions-settings__component {
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface-warm);
 }
 
 /* Host, integrations, and usage use the same fact/list grammar. */
@@ -764,4 +762,11 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
+}
+
+/* The line saying why the answer is held back wraps beside the answers: at its
+   own width it pushed the acting answer under Cancel in the narrow dialog. */
+.settings-form-dialog .octant-dialog__reason {
+  flex: 1 1 0;
+  min-width: 8rem;
 }

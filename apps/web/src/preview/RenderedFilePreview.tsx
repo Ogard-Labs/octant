@@ -56,7 +56,9 @@ export function RenderedMarkdownPreview(props: {
           {display.text(props.emptyMessage ?? "Nothing to preview.")}
         </p>
       ) : (
+        // Set as a reply is, which spaces the same kind of text.
         <Markdown
+          className="thread-rich-text"
           body={display.lines(props.text)}
           omitLinkTargets={display.enabled}
           still={display.enabled}

@@ -12,6 +12,7 @@ import {
 } from "@octant/plugin-host/first-party-plugins";
 import { useCallback, useEffect, useState } from "react";
 import { readSharedExtensionSnapshot } from "../shell/firstPartyPluginsEffective";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
@@ -205,10 +206,29 @@ function FeatureSwitchRow(props: {
 export function BuiltInIntegrationsSection(props: {
   readonly client: ExtensionClient | undefined;
   readonly focusedSetting: string | undefined;
+  /** Opens Settings › Connectors, where an agent gets the same services' tools. */
+  readonly onOpenConnectors?: () => void;
 }) {
   const { stateOf, toggle, problem } = useBuiltInFeatureSwitches(props.client);
   return (
-    <SettingsSection title="Built-in integrations">
+    <SettingsSection
+      {...(props.onOpenConnectors === undefined
+        ? {}
+        : {
+            actions: (
+              <OctantButton
+                onClick={props.onOpenConnectors}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Open Connectors
+              </OctantButton>
+            ),
+          })}
+      description="What Octant itself shows and does, such as its GitHub panels. To give agents tools for GitHub or Linear, use Connectors."
+      title="Built-in integrations"
+    >
       <div className="setgroup">
         {INTEGRATION_FEATURES.map((feature) => {
           const state = stateOf(feature.extensionId);

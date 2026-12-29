@@ -12862,6 +12862,54 @@ describe("scheduling a checkout thread's usage-limit resume", () => {
     expect(resumed.runtime[0]).not.toHaveProperty("limited");
   });
 
+  it("lets the person settle or snooze a thread that only its provider's limit holds", async () => {
+    const commands = [
+      { kind: THREAD_COMMAND.checkout.complete, threadId: ids.thread, expectedVersion: 1 },
+      {
+        kind: THREAD_COMMAND.checkout.snooze,
+        threadId: ids.thread,
+        expectedVersion: 1,
+        until: "2027-07-20T09:00:00.000Z" as never,
+      },
+    ] as const;
+    for (const command of commands) {
+      const fixture = serviceFixture({ threads: [thread()], events: [waitingLimitEnvelope()] });
+      fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
+      await expect(fixture.service.execute(ids.window, command)).resolves.toMatchObject({
+        kind: "thread-updated",
+      });
+    }
+  });
+
+  it("marks a thread whose provider refused to go on as failed, as any failed turn", async () => {
+    const [, stopped] = runningThenStoppedEnvelopes();
+    const refused = {
+      ...stopped!,
+      payload: {
+        ...(stopped!.payload as Record<string, unknown>),
+        event: {
+          kind: "operation-state",
+          state: "waiting",
+          failure: { category: "stale", message: "The saved session is gone." },
+        },
+      },
+    };
+    const fixture = serviceFixture({ threads: [thread()], events: [refused as never] });
+    fixture.persistence.readCheckoutRuntimeWorks.mockReturnValue(waitingProviderWork());
+
+    const row = (await fixture.service.navigation(ids.window)).runtime[0];
+    expect(row).toMatchObject({ latestTurnFailed: true, stoppedTurnId: operationId });
+    expect(row).not.toHaveProperty("limited");
+    // It asks nothing, so the person can put it away as they can any failed thread.
+    await expect(
+      fixture.service.execute(ids.window, {
+        kind: THREAD_COMMAND.checkout.complete,
+        threadId: ids.thread,
+        expectedVersion: 1,
+      }),
+    ).resolves.toMatchObject({ kind: "thread-updated", thread: { completedAt: now } });
+  });
+
   it("says a thread's latest turn failed until a retry or a later turn replaces it", async () => {
     const providerTurn = (index: number, state: string) => ({
       work: decodeCodeRuntimeWork({

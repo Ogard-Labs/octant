@@ -14,8 +14,25 @@ import {
 const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: true };
 
 describe("octantSettingsRegistry", () => {
+  it("says what a row needs where its page may not draw it", () => {
+    const need = (query: string, settingId: string) =>
+      searchSettings(
+        listAvailableSections(octantSettingsRegistry, capabilities),
+        capabilities,
+        query,
+      ).find((result) => result.kind === "setting" && String(result.settingId) === settingId);
+
+    expect(need("check item", "secret-store-check")).toMatchObject({
+      needs: "linked-password-manager",
+    });
+    expect(need("data folder", "data-folder")).toMatchObject({ needs: "desktop-app" });
+    expect(need("pause remote access", "remote-access-pause")).toMatchObject({
+      needs: "desktop-app",
+    });
+  });
+
   it.each(["Google Drive", "Outlook mail", "OneDrive", "Cloud documents"])(
-    "finds %s in MCP & Connectors only when document setup is available",
+    "finds %s in Connectors only when document setup is available",
     (query) => {
       const match = expect.objectContaining({
         sectionId: "connectors",
@@ -284,8 +301,10 @@ describe("octantSettingsRegistry", () => {
       "worktrees",
       "editor",
       "connectors",
+      "mcp-servers",
       "skills",
       "integrations",
+      "claude-codex",
       "browser",
       "computer-use",
       "permissions",
@@ -327,7 +346,15 @@ describe("octantSettingsRegistry", () => {
   // held one to three each (counted 2026-11-25). A row drawn only as part of
   // another setting's form or fold is not a row a person passes on the page.
   it("keeps a page between four and thirty settings, but for the pages that are one tool", () => {
-    const ONE_TOOL = new Set(["keybindings", "usage", "instructions"]);
+    const ONE_TOOL = new Set([
+      "keybindings",
+      "usage",
+      "instructions",
+      // Each is one list on its own tab of Skills & connectors.
+      "connectors",
+      "mcp-servers",
+      "claude-codex",
+    ]);
     const outside = octantSettingsRegistry.sections
       .filter((section) => !ONE_TOOL.has(section.id))
       .map((section) => ({
@@ -584,7 +611,7 @@ describe("octantSettingsRegistry", () => {
       "workflow-script-seconds",
       "tooling-command-confirm",
     ]);
-    expect(section("secret-stores")?.label).toBe("Secret stores");
+    expect(section("secret-stores")?.label).toBe("Password manager");
     expect(section("secret-stores")?.scope).toBe("host");
     expect(ids("secret-stores")).toEqual([
       "secret-store-link",
@@ -802,18 +829,28 @@ describe("octantSettingsRegistry", () => {
     );
   });
 
-  it("splits MCP & Connectors and Skills into two focused host-scoped Settings pages", () => {
+  it("gives connectors, MCP servers, skills, and Claude and Codex a host-scoped page each", () => {
     const connectors = octantSettingsRegistry.sections.find((s) => s.id === "connectors");
-    expect(connectors?.label).toBe("MCP & Connectors");
+    expect(connectors?.label).toBe("Connectors");
     expect(connectors?.scope).toBe("host");
     expect(connectors?.settings.map((s) => s.id)).toEqual([
       "connectors-catalog",
-      "mcp-servers",
-      "discovered-mcp-servers",
       "cloud-documents",
       "marketplace-fetches",
-      "provider-tooling-account",
-      "provider-tooling-configured",
+    ]);
+    const page = (id: string) => {
+      const section = octantSettingsRegistry.sections.find((s) => s.id === id);
+      return [section?.label, section?.scope, section?.settings.map((s) => String(s.id))];
+    };
+    expect(page("mcp-servers")).toEqual([
+      "MCP servers",
+      "host",
+      ["mcp-servers", "discovered-mcp-servers"],
+    ]);
+    expect(page("claude-codex")).toEqual([
+      "Claude and Codex",
+      "host",
+      ["provider-tooling-account", "provider-tooling-configured"],
     ]);
     expect(connectors?.settings.find((s) => s.id === "marketplace-fetches")).toEqual({
       id: "marketplace-fetches",
@@ -1244,6 +1281,11 @@ describe("octantSettingsRegistry", () => {
         .slice(0, 4)
         .map((result) => result.sectionId),
     ).toContain("connectors");
+    for (const query of ["mcp", "MCP servers", "mcp server"]) {
+      expect(searchSettings(available, capabilities, query)[0]?.sectionId, query).toBe(
+        "mcp-servers",
+      );
+    }
     expect(first("sign out github")).toBe("integrations/github-logout");
     expect(first("hide account emails")).toBe("general/hide-account-identities");
     expect(first("to-do")).toBe("data/todo-list-host");
@@ -1280,6 +1322,9 @@ describe("octantSettingsRegistry", () => {
  * Project's overview, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
+  // Update all computers, in a browser: search lands on the Updates row, whose
+  // keywords hold it.
+  "app-updates-all",
   // The sidebar background's parts: search lands on its Sidebar background row.
   "sidebar-background-preset",
   "sidebar-background-overlay-color",

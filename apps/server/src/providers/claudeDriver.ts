@@ -1,3 +1,4 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { managedToolAnswer } from "./managedToolAnswer";
 import { claudeSandboxToolchainReads } from "./claudeSandboxToolchain";
@@ -74,7 +75,12 @@ import {
   validateFolderlessTurnInput,
 } from "@octant/provider-sdk/thread-conformance";
 import { Cause, Effect, Exit, Fiber, Option, PubSub, Scope, Stream } from "effect";
-import { claudeOffersTool, isSanitizedFailure, permissionMode } from "./claudeAgentSdkDecoder";
+import {
+  CLAUDE_SESSION_CHANGED_MESSAGE,
+  claudeOffersTool,
+  isSanitizedFailure,
+  permissionMode,
+} from "./claudeAgentSdkDecoder";
 
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import { claudeAuthorityInputDigest, waitForClaudeAuthorityValue } from "./claudeAuthority";
@@ -107,6 +113,7 @@ import {
   mapClaudeToolRequest,
   redactClaudeSecrets,
   claudeToolUseStepId,
+  claudeHandedOverPlan,
   type ClaudeEventContext,
   type ClaudePendingApproval,
   type ClaudePendingQuestion,
@@ -188,6 +195,9 @@ export const CLAUDE_CODE_MODE_RELEASE = [2, 1, 330] as const;
  * releases (2.1.330–2.1.338) refuse that resume outright.
  */
 const CLAUDE_CODE_MODE_ORDINARY_RESUME_RELEASE = [2, 1, 339] as const;
+/** Said when the conversation Claude Code kept for this thread cannot be found or matched. */
+const CLAUDE_HISTORY_GONE_MESSAGE =
+  "Claude Code no longer has its copy of this thread, so it cannot go on with it. Switch to another provider to carry the history over, or start a new thread.";
 const CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE =
   "This Claude Code Mode session cannot be resumed while Code Mode is off (with Plan access, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
 /**
@@ -373,6 +383,14 @@ export const CLAUDE_LEVEL_CHANGE_REFUSAL =
 /** Why a wake-up tool is refused in a session the host keeps no schedule for. */
 export const CLAUDE_WAKEUP_UNAVAILABLE =
   "This session cannot schedule a later wake-up; finish the work in this turn.";
+/**
+ * What Claude hears when it leaves Plan without having written its plan. Claude
+ * Code 2.1.358 tells the model to write the plan to a file in the account
+ * folder and refuses one in the call; Plan writes no file, so the plan is what
+ * Claude writes to the person just before the call.
+ */
+export const CLAUDE_PLAN_MISSING_MESSAGE =
+  "The person has not seen the plan yet. This thread keeps no plan file and nothing can write one, so skip that step: write the whole plan as your reply, as Markdown, and then call ExitPlanMode again with no input.";
 export const CLAUDE_PLAN_CAPTURED_MESSAGE =
   "The plan was captured and shown to the person; wait for the person. Plan stays read-only until they move the thread out of Plan.";
 const CLAUDE_INCOMPATIBLE_FALLBACK = "Claude runtime policy is incompatible with Octant.";
@@ -665,6 +683,24 @@ export function claudeBlockedToolNames(
 ): ReadonlyArray<string> {
   return (blocked ?? []).map((tool) =>
     tool.startsWith("mcp__") || mcpServerTool(tool) === undefined ? tool : `mcp__${tool}`,
+  );
+}
+
+/** Claude's answer to a call of a server of its own the person turned off for Octant. */
+export const CLAUDE_SERVER_OFF_REFUSAL =
+  "This MCP server is turned off for Octant in Settings › MCP servers.";
+
+/**
+ * Whether a call reaches one of Claude Code's own servers the person turned
+ * off. Claude Code names a server's tools `mcp__server__tool`, with every
+ * character its tool names cannot hold written as an underscore.
+ */
+export function claudeCallsServerOff(
+  serversOff: ReadonlyArray<string> | undefined,
+  toolName: string,
+): boolean {
+  return (serversOff ?? []).some((server) =>
+    toolName.startsWith(`mcp__${server.replace(/[^A-Za-z0-9_-]/gu, "_")}__`),
   );
 }
 
@@ -1897,6 +1933,12 @@ interface SessionState {
    * switch was allowed, so calls in them are judged as the Project's are.
    */
   readonly worktrees: Set<string>;
+  /** A Stop was asked for, so a runtime that exits now was stopped and did not fail. */
+  interruptAsked?: boolean;
+  /** The turn already asked once to hand its plan over with the plan's text. */
+  planAskedFor?: ClaudeEventContext;
+  /** Whether the runtime may stand in a folder, by the rule every tool call passes. */
+  readonly mayWorkIn: (folder: string) => boolean;
   /** The tool uses the gate has seen, oldest first; settled ones are forgotten past a bound. */
   readonly observedToolUseIds: Set<string>;
   readonly settledToolUseIds: Set<string>;
@@ -2395,6 +2437,23 @@ function gateStillOpen(state: SessionState): boolean {
 /** Wakes every call waiting for a slot; each checks again whether one is free. */
 function freeAuthoritySlot(state: SessionState): void {
   for (const wake of state.authorityWaiters.splice(0)) wake();
+}
+
+/**
+ * The plan a hand-over carries. The hook can run a moment before the reply's
+ * last words are read off the same stream, so it waits briefly for the call's
+ * own transcript block, which follows them.
+ */
+async function claudePlanWritten(
+  context: ClaudeEventContext,
+  request: { readonly toolUseId: string; readonly signal: AbortSignal },
+  toolInput: Readonly<Record<string, unknown>>,
+): Promise<string | undefined> {
+  for (let waited = 0; waited < 500; waited += 25) {
+    if (context.toolStates.has(request.toolUseId) || request.signal.aborted) break;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+  return claudeHandedOverPlan(context, toolInput);
 }
 
 /**
@@ -4099,6 +4158,23 @@ function makeConnection(
         }
         return;
       }
+      // Claude announces itself again in a session that goes on: after a
+      // steer, a task that wakes it, or a change of level. The decoder has
+      // held its tools, connections, model and access to what was granted;
+      // the rest of its identity is held here.
+      if (message.kind === "initialized") {
+        if (
+          message.sessionId !== state.claudeSessionId ||
+          message.runtimeVersion !== state.expectedRuntimeVersion ||
+          !state.mayWorkIn(message.projectRoot)
+        ) {
+          terminal(state, {
+            kind: "failed",
+            failure: failure("protocol", CLAUDE_SESSION_CHANGED_MESSAGE),
+          });
+        }
+        return;
+      }
       const pendingCompaction = state.compaction;
       if (pendingCompaction !== undefined) {
         // `/compact` is answered by a boundary marking the cut and a status
@@ -4328,11 +4404,18 @@ function makeConnection(
     const collectorFinished = (state: SessionState, exit: Exit.Exit<void, ProviderFailure>) => {
       if (state.terminal || state.releasing || state.released) return;
       state.activeSession?.markProcessStopped();
-      options.runtimeRegistry.clearObservedState(options.instanceId);
+      // The version and the sign-in are checked again before the next launch.
+      // The reading itself is the account's, not this session's: every other
+      // session on it, and the next turn, takes its tools from it.
+      forgetLaunchChecks();
       if (state.context === undefined) {
         // A runtime that exits before it initializes may have been replaced
-        // or signed out since the checks this launch relied on.
-        forgetLaunchChecks();
+        // since the account was read, so with nobody else running on it the
+        // whole reading is taken again.
+        const others = [...sessions.values()].some(
+          (other) => other !== state && other.context !== undefined && !other.terminal,
+        );
+        if (!others) options.runtimeRegistry.clearObservedState(options.instanceId);
         const failed = failure("unavailable", "Claude session did not initialize.");
         state.initialized.reject(failed);
         terminal(state, { kind: "failed", failure: failed });
@@ -4341,23 +4424,28 @@ function makeConnection(
       if (Exit.isFailure(exit)) {
         // A failure the port's sanitizer wrote already names the cause in safe
         // words and is forwarded; a raw payload that arrived on the stream is
-        // still reduced to this sentence, which is the leak guard the tests pin.
+        // reduced to the sentence for a program that went away, so none of it leaks.
         terminal(state, {
           kind: "failed",
           failure: Option.getOrElse(
             Option.filter(Cause.findErrorOption(exit.cause), isSanitizedFailure),
-            () => failure("provider-failed", "Claude message stream failed."),
+            () => failure("provider-failed", agentStoppedEarly("Claude Code")),
           ),
         });
       } else if (state.pendingTurns > 0) {
-        terminal(state, {
-          kind: "interrupted",
-          message: "Claude runtime exited unexpectedly.",
-        });
+        terminal(
+          state,
+          state.interruptAsked === true
+            ? { kind: "interrupted", message: "Claude execution was interrupted." }
+            : {
+                kind: "failed",
+                failure: failure("provider-failed", agentStoppedEarly("Claude Code")),
+              },
+        );
       } else {
         terminal(state, {
           kind: "waiting",
-          message: "Claude runtime exited; resume must be verified.",
+          message: agentStoppedEarly("Claude Code"),
         });
       }
     };
@@ -4393,6 +4481,7 @@ function makeConnection(
         readonly outlivesTurn?: boolean;
         readonly levelChanges?: boolean;
         readonly blockedTools?: ReadonlyArray<string>;
+        readonly ownServersOff?: ReadonlyArray<string>;
       },
       signal: AbortSignal,
       resumeSessionId?: string,
@@ -4948,6 +5037,9 @@ function makeConnection(
           }
           expireClaudePreToolGrants(activeState, factories.authorityNow());
           if (blockedTools.includes(request.toolName)) return deny(CLAUDE_BLOCKED_TOOL_REFUSAL);
+          if (claudeCallsServerOff(input.ownServersOff, request.toolName)) {
+            return deny(CLAUDE_SERVER_OFF_REFUSAL);
+          }
           // The level this call is judged at: Plan once the thread moved
           // there inside the turn, whatever the session launched at. A call
           // whose grant the hook gave before that is refused here too.
@@ -5235,6 +5327,23 @@ function makeConnection(
           if (decision.behavior === "allow") holdAllowed(pending.keptByPerson === true);
           return decision;
         };
+        // The session's working directory is normally the Project root, a
+        // folder of the Project's a `cd` moved the session into, or a
+        // worktree it holds. Outside Strict, in Work and Code, Claude may
+        // work elsewhere as it does on its own (maintainer decision,
+        // 2026-11-25): refusing here left every call after a `cd` out of
+        // the Project refused for the rest of the session. Full access
+        // allows it as it allows any path; below it the first call asks and
+        // an allow the person keeps adds the directory to what the session
+        // holds; one that covers a single call leaves the next asking. Plan,
+        // Strict, Chat and a Full access thread that keeps its sandbox
+        // still refuse.
+        const refusesWorkingDirectory = (activeState: SessionState, folder: string): boolean =>
+          !sessionHolds(activeState, folder) &&
+          (strict ||
+            sandboxedFullAccess ||
+            (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout) ||
+            claudeGateLevel(activeState, input.executionPolicy) === "plan");
         const gatePreToolUse: ClaudeOpenQueryInput["preToolUse"] = async (request) => {
           const activeState = callbackState;
           const deny = (message: string) =>
@@ -5250,25 +5359,8 @@ function makeConnection(
           ) {
             return deny("Claude tool request is outside the Project.");
           }
-          // The session's working directory is normally the Project root, a
-          // folder of the Project's a `cd` moved the session into, or a
-          // worktree it holds. Outside Strict, in Work and Code, Claude may
-          // work elsewhere as it does on its own (maintainer decision,
-          // 2026-11-25): refusing here left every call after a `cd` out of
-          // the Project refused for the rest of the session. Full access
-          // allows it as it allows any path; below it the first call asks and
-          // an allow the person keeps adds the directory to what the session
-          // holds; one that covers a single call leaves the next asking. Plan,
-          // Strict, Chat and a Full access thread that keeps its sandbox
-          // still refuse.
           const outsideWorkingDirectory = !sessionHolds(activeState, request.projectRoot);
-          if (
-            outsideWorkingDirectory &&
-            (strict ||
-              sandboxedFullAccess ||
-              (mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout) ||
-              claudeGateLevel(activeState, input.executionPolicy) === "plan")
-          ) {
+          if (refusesWorkingDirectory(activeState, request.projectRoot)) {
             return deny("Claude tool request is outside the Project.");
           }
           if (!admitToolUse(activeState, request.toolUseId)) {
@@ -5276,6 +5368,9 @@ function makeConnection(
           }
           expireClaudePreToolGrants(activeState, factories.authorityNow());
           if (blockedTools.includes(request.toolName)) return deny(CLAUDE_BLOCKED_TOOL_REFUSAL);
+          if (claudeCallsServerOff(input.ownServersOff, request.toolName)) {
+            return deny(CLAUDE_SERVER_OFF_REFUSAL);
+          }
           // Plan once the thread moved there inside the turn, whatever the
           // session launched at.
           const executionPolicy = claudeGateLevel(activeState, input.executionPolicy);
@@ -5323,6 +5418,17 @@ function makeConnection(
               activeState.planMcpServers,
             );
             if (refusal !== undefined) return deny(refusal);
+          }
+          // Without its text there is no plan to put to the person. Asked for
+          // it once a turn, so a runtime that never gives it still ends.
+          if (
+            request.toolName === CLAUDE_PLAN_EXIT_TOOL &&
+            executionPolicy === "plan" &&
+            activeState.planAskedFor !== activeState.context &&
+            (await claudePlanWritten(activeState.context, request, requestInput)) === undefined
+          ) {
+            activeState.planAskedFor = activeState.context;
+            return deny(CLAUDE_PLAN_MISSING_MESSAGE);
           }
           // The plan already reached the thread as the reply's text from the
           // call's transcript block. Granting the call would let Claude Code
@@ -5902,6 +6008,7 @@ function makeConnection(
                 : {}),
               ...(effort === undefined ? {} : { effort }),
               executionPolicy: input.executionPolicy,
+              ...(mode === undefined ? {} : { mode }),
               ...(sandboxedFullAccess ? { fullAccessSandbox: true } : {}),
               ...(input.strict === undefined ? {} : { strict: input.strict }),
               ...(options.sandboxPolicy === undefined
@@ -5917,6 +6024,9 @@ function makeConnection(
               tools: executionOptions.tools,
               ...(withheldTools === undefined ? {} : { withheldTools }),
               ...(blockedTools.length === 0 ? {} : { blockedTools }),
+              ...(input.ownServersOff === undefined || input.ownServersOff.length === 0
+                ? {}
+                : { ownServersOff: input.ownServersOff }),
               ...(nativeSetup === undefined ? {} : { nativeSetup }),
               ...(instructions === undefined ? {} : { instructions }),
               ...claudeAutoCompactWindow(input.compactionPoint),
@@ -5981,6 +6091,8 @@ function makeConnection(
           artifactCalls: new Map(),
           subagentMessages: new Map(),
           worktrees: new Set(),
+          mayWorkIn: (folder) =>
+            callbackState !== undefined && !refusesWorkingDirectory(callbackState, folder),
           observedToolUseIds: new Set(),
           settledToolUseIds: new Set(),
           taskList,
@@ -6159,10 +6271,7 @@ function makeConnection(
             );
           } catch {
             if (signal.aborted) throw connectionClosingFailure();
-            throw failure(
-              "stale-resume",
-              "Claude session identity is unavailable for exact resume.",
-            );
+            throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
           }
           if (
             identity === undefined ||
@@ -6172,10 +6281,7 @@ function makeConnection(
             identity.projectRoot !== projectRoot ||
             identity.authentication !== options.authentication
           ) {
-            throw failure(
-              "stale-resume",
-              "Claude session identity is unavailable for exact resume.",
-            );
+            throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
           }
 
           let historyFound: boolean;
@@ -6208,7 +6314,7 @@ function makeConnection(
               );
             } catch {
               if (signal.aborted) throw connectionClosingFailure();
-              throw failure("stale-resume", "Claude session history is unavailable for resume.");
+              throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
             }
             historyFound =
               metadata !== undefined &&
@@ -6231,7 +6337,7 @@ function makeConnection(
               if (signal.aborted) throw connectionClosingFailure();
               // Missing history remains the authoritative resume failure.
             }
-            throw failure("stale-resume", "Claude session history is unavailable for resume.");
+            throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
           }
           return open(
             {
@@ -6261,6 +6367,7 @@ function makeConnection(
               ...(input.outlivesTurn === true ? { outlivesTurn: true } : {}),
               ...(input.levelChanges === true ? { levelChanges: true } : {}),
               ...(input.blockedTools === undefined ? {} : { blockedTools: input.blockedTools }),
+              ...(input.ownServersOff === undefined ? {} : { ownServersOff: input.ownServersOff }),
             },
             signal,
             input.resumeCursor.value,
@@ -6682,6 +6789,7 @@ function makeConnection(
             catch: () => failure("interrupted", "Claude interruption cleanup did not complete."),
           });
         }
+        state.interruptAsked = true;
         return state.query.interrupt().pipe(
           Effect.flatMap(() =>
             Effect.tryPromise({
@@ -6778,7 +6886,12 @@ function makeConnection(
             );
           }
           if (state === undefined || state.terminal || waiting === undefined || waiting.attached) {
-            return Effect.fail(failure("protocol", "No turn Claude started by itself is waiting."));
+            return Effect.fail(
+              failure(
+                "protocol",
+                "What Claude started by itself had ended before Octant could show it. Send a message to go on.",
+              ),
+            );
           }
           return Effect.sync(() => {
             waiting.attached = true;

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasVersionHistoryPanel, ReviseCanvasDraft } from "./CanvasRevisionPanel";
@@ -173,7 +173,37 @@ describe("Canvas revision UI", () => {
     );
     expect(screen.getByTestId("canvas-version-history")).toBeInTheDocument();
     expect(screen.getByText("Add a summary section")).toBeInTheDocument();
+    // The newest stands first, and each says what happened and when.
+    const rows = within(screen.getByTestId("canvas-version-history")).getAllByRole("listitem");
+    expect(rows[0]).toHaveTextContent(/The agent changed it|You changed it/);
+    expect(rows[0]).toHaveTextContent(/ago · Version 2 · Current/);
+    expect(rows[1]).toHaveTextContent(/ago · Version 1$/);
     await user.click(screen.getByTestId("canvas-version-1"));
     expect(onSelect).toHaveBeenCalledWith("22222222-2222-4222-8222-222222222222");
+  });
+
+  it("puts what can be done with a version at its row's end, under its own name", async () => {
+    const user = userEvent.setup();
+    const onRestore = vi.fn();
+    const onShowChange = vi.fn();
+    render(
+      <CanvasVersionHistoryPanel
+        entries={entries as never}
+        selectedVersionId="33333333-3333-4333-8333-333333333333"
+        currentVersionId="33333333-3333-4333-8333-333333333333"
+        onRestore={onRestore}
+        onSelect={vi.fn()}
+        onShowChange={onShowChange}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Show what changed in version 2" }));
+    expect(onShowChange).toHaveBeenCalledWith("33333333-3333-4333-8333-333333333333");
+    // The version already current offers no way back to itself.
+    expect(screen.queryByRole("button", { name: "Go back to version 2" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Go back to version 1" }));
+    expect(onRestore).toHaveBeenCalledWith({
+      targetVersionId: "22222222-2222-4222-8222-222222222222",
+      scope: { kind: "whole-version" },
+    });
   });
 });

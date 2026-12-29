@@ -133,6 +133,18 @@ describe("the library model", () => {
     }
   });
 
+  it("says who added a server, and not what kind of package holds it", () => {
+    const sourceOf = (addedInSettings: boolean) =>
+      buildLibrary({
+        snapshot: snapshot(
+          pkg("notes", { trusted: true, pluginDesired: true }, { slug: "notes", addedInSettings }),
+        ),
+        connectors: [],
+      }).find((item) => item.handoff === "installed")?.source;
+    expect(sourceOf(true)).toBe("Added by you");
+    expect(sourceOf(false)).not.toBe("Added by you");
+  });
+
   it("lists the bundled connectors with no snapshot and fetches nothing", () => {
     const items = buildLibrary({ snapshot: undefined });
     expect(items.length).toBeGreaterThan(10);

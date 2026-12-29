@@ -90,7 +90,7 @@ describe("the look and template generator", () => {
     expect(look).toContain(
       "References: the 2 pictures attached to this message, and this picture in this Project, which you can read: `brand/hero.png`.",
     );
-    expect(look).toContain("Take the look's colours, type, and character from them");
+    expect(look).toContain("Take the look's colors, type, and character from them");
     expect(look).toContain("rather than copying them into the artifact");
     const deck = canvasGeneratorPrompt("deck", "", { pictures: 1, files: [] });
     expect(deck).toContain("References: the picture attached to this message.");

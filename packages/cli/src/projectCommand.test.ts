@@ -151,6 +151,51 @@ describe("runProjectCliCommand", () => {
     expect(fixture.out.join("")).toContain("Project repo");
   });
 
+  it.each(["code", "work"] as const)(
+    "names the %s Project already on the folder instead of adding it twice",
+    async (type) => {
+      const held = {
+        id: "22222222-2222-4222-8222-222222222222",
+        name: "Harbor",
+        type,
+        lifecycle: "active",
+        pinned: false,
+        rank: "1/2",
+        version: 3,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        binding: { canonicalRoot: "/home/user/harbor" },
+        bindingHistory: [
+          {
+            revisionId: "66666666-6666-4666-8666-666666666666",
+            revision: 1,
+            currentBinding: { canonicalRoot: "/home/user/harbor" },
+            actor: { kind: "local-user", actorId: "77777777-7777-4777-8777-777777777777" },
+            changedAt: "2026-01-01T00:00:00.000Z",
+          },
+        ],
+        ...(type === "code" ? { codeAccessPersistence: "current-session" } : {}),
+      };
+      const fixture = session((request) =>
+        request.path === "/api/desktop/project-binding-receipts"
+          ? { status: 201, body: { receiptId, projectType: type, expiresAt: 1 } }
+          : { status: 200, body: { kind: `${type}-project-already-added`, project: held } },
+      );
+      const code = await runProjectCliCommand({
+        command: { action: "add", path: "harbor", projectType: type, name: "Second" },
+        session: fixture.session,
+        cwd: "/home/user",
+        stdout: { write: (chunk) => fixture.out.push(chunk) },
+        stderr: { write: (chunk) => fixture.err.push(chunk) },
+      });
+      expect(code).toBe(0);
+      expect(fixture.sent[1]?.body).toMatchObject({ skipIfAlreadyAProject: true });
+      expect(fixture.out.join("")).toBe(
+        "This folder is already Project Harbor. Nothing was added.\n/home/user/harbor\n",
+      );
+    },
+  );
+
   it("reports the reason Octant refused a Project root", async () => {
     const fixture = session(() => ({
       status: 400,

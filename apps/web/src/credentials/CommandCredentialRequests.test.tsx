@@ -155,7 +155,7 @@ describe("named command review", () => {
         truncated: false,
       }),
     );
-    await screen.findByText("Save a fixed binding in Settings → Secret stores.");
+    await screen.findByText("None saved yet. Add one in Settings → Password manager.");
     expect(screen.queryByText("old-task-output")).not.toBeInTheDocument();
   });
   it("recovers a completed run's outcome from the status read after the approval reply was lost", async () => {

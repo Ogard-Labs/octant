@@ -146,12 +146,19 @@ export interface MonacoAdapterRuntime {
   ) => MonacoAdapterSession;
 }
 
+/** The file's own number for each row of a comparison side; a gap between parts has none. */
+export interface MonacoDiffLineNumbers {
+  readonly original: ReadonlyArray<number | undefined>;
+  readonly modified: ReadonlyArray<number | undefined>;
+}
+
 export interface MonacoDiffSession {
   readonly dispose: () => void;
   readonly setRenderSideBySide: (sideBySide: boolean) => void;
   readonly setColors?: (colors: EditorColorProjection) => void;
   readonly setTypography?: (typography: EditorTypographyProjection) => void;
   readonly setValues: (values: { readonly original: string; readonly modified: string }) => void;
+  readonly setLineNumbers?: (numbers: MonacoDiffLineNumbers) => void;
   readonly setIgnoreTrimWhitespace?: (ignore: boolean) => void;
   readonly setLineAttribution?: (
     marks: ReadonlyArray<CodeReviewLineMark & { readonly line: number }>,

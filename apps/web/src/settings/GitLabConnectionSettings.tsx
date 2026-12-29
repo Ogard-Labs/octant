@@ -28,9 +28,11 @@ import {
 export interface GitLabConnectionSettingsProps {
   readonly client: GitlabClient;
   readonly focusedSetting?: string | undefined;
+  /** Told what was read, so the closed card can say it too. */
+  readonly onStatus?: (status: SnapshotState) => void;
 }
 
-type SnapshotState =
+export type SnapshotState =
   | { readonly kind: "loading" }
   | { readonly kind: "error"; readonly message: string }
   | { readonly kind: "ready"; readonly snapshot: GitlabConnectionSnapshot };
@@ -51,7 +53,7 @@ const STATE_TONES: Readonly<Record<GitlabHostConnection["state"], "ok" | "attent
   "too-old": "attention",
 };
 
-function glabLine(glab: GitlabCliState, minimum: string): string {
+export function glabLine(glab: GitlabCliState, minimum: string): string {
   const needed = `Install glab ${minimum.split(".").slice(0, 2).join(".")} or later`;
   switch (glab.status) {
     case "installed":
@@ -115,6 +117,7 @@ function HostRow(props: { readonly host: GitlabHostConnection; readonly hostName
 export function GitLabConnectionSettings({
   client,
   focusedSetting,
+  onStatus,
 }: GitLabConnectionSettingsProps) {
   const display = useSettingsDisplay();
   const [snapshotState, setSnapshotState] = useState<SnapshotState>({ kind: "loading" });
@@ -147,6 +150,8 @@ export function GitLabConnectionSettings({
       generationRef.current += 1;
     };
   }, [client, load]);
+
+  useEffect(() => onStatus?.(snapshotState), [onStatus, snapshotState]);
 
   const checkAgain = async () => {
     setChecking(true);

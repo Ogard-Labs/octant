@@ -75,6 +75,23 @@ describe("TurnActions", () => {
     expect(line([])).toHaveTextContent(/^Claude Opus 5\.5$/);
   });
 
+  it("names the model a Default entry stands for, as the composer does", () => {
+    const standing = {
+      ...ACCOUNT,
+      sections: [{ models: [{ model: { id: "default", displayName: "Default (Model one)" } }] }],
+    } as unknown as PickerGroup;
+    const { container } = render(
+      <TurnActions
+        answeredBy={{ providerInstanceId: "account-1", modelId: "default" }}
+        at={at}
+        latest
+        outcome="completed"
+        providerGroups={[standing]}
+      />,
+    );
+    expect(container.querySelector(".turn-actions__model")?.textContent).toBe("Model one");
+  });
+
   it("leaves out what the turn did not record", () => {
     const { container } = render(<TurnActions latest outcome="completed" />);
     expect(container.querySelector(".turn-actions__facts")).toBeEmptyDOMElement();

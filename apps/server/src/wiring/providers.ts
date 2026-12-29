@@ -159,7 +159,6 @@ import { resolvePersonSshAgent } from "../shield/sshHostDiscovery";
 import { makeServerSshKeysBrokerClient } from "../shield/sshKeyBrokerClient";
 import { resolveRuntimeProject } from "./runtimeNetwork";
 import { ClaudeResumeIdentityJournal } from "../providers/claudeResumeIdentityJournal";
-import { JournalProviderSessionOwnership } from "../providers/providerSessionHolds";
 import { ClaudeResumeIdentityStore } from "../providers/claudeResumeIdentityStore";
 import { type CodexProcessPort, makeCodexProcessLive } from "../providers/codexProcess";
 import { stopAccountSignIns } from "../providers/accountSignIn";
@@ -256,7 +255,7 @@ import { McpPlanReadOnlyService } from "../providers/mcpPlanReadOnlyService";
 import { ProviderToolingService } from "../providers/providerToolingService";
 import { runProviderToolingProcess } from "../providers/providerToolingRunner";
 import { makeProviderToolingJournalRecorder } from "../providers/providerToolingJournal";
-import { ExtensionApiService } from "../extensions/extensionApiService";
+import { ExtensionApiService, isExtensionInstalled } from "../extensions/extensionApiService";
 import { ExtensionActivationService } from "../extensions/extensionActivationService";
 import { createPersistedExtensionActivationPolicy } from "../extensions/persistedExtensionActivationPolicy";
 import { ExtensionLifecycleService } from "../extensions/extensionLifecycleService";
@@ -304,6 +303,7 @@ import type {
   McpServerSignInView,
 } from "@octant/contracts/extension-rpc";
 import { LocalPluginImportReceiptStore } from "../extensions/localPluginImportReceiptStore";
+import { trustedHostStdioLaunchAllowed } from "../extensions/trustedHostStdioLaunch";
 import {
   askForGoogleToolApproval,
   createConnectorAppToolCallAuthorizer,
@@ -393,6 +393,8 @@ export interface ConfiguredProviderDriverOptions {
   readonly planMcpServers?: (provider: McpPlanServerProvider) => ReadonlyArray<string>;
   /** The tools the person blocked for a provider in Settings, read at each launch. */
   readonly blockedTools?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
+  /** The provider's own MCP servers the person turned off for Octant, read at each launch. */
+  readonly ownServersOff?: (provider: BlockableToolProvider) => ReadonlyArray<string>;
   /**
    * The person's provider telemetry and self-update switches, and the host
    * credentials they let through to a provider of this driver kind, read at
@@ -688,7 +690,11 @@ export function makeConfiguredProviderDriver(
   const blockedTools = options.blockedTools;
   const blockable = blockableToolProvider(instance.driverKind);
   if (blockedTools !== undefined && blockable !== undefined) {
-    driver = withBlockedTools(driver, () => blockedTools(blockable));
+    driver = withBlockedTools(
+      driver,
+      () => blockedTools(blockable),
+      () => options.ownServersOff?.(blockable) ?? [],
+    );
   }
   // The person's telemetry and self-update switches, and the credentials
   // they let through to this provider, ride on every launch; each driver
@@ -818,7 +824,10 @@ export type ProvidersDependencies = Pick<
     | "capacityScheduler"
   > &
   Pick<HarnessStateWiring, "nativeHarnessSessions" | "serverProjectStore" | "serverRegistry"> &
-  Pick<IntegrationsWiring, "githubExtensionSnapshot" | "providerRuntimeNetwork"> &
+  Pick<
+    IntegrationsWiring,
+    "githubExtensionSnapshot" | "providerRuntimeNetwork" | "sessionOwnership"
+  > &
   Pick<ComputerUseWiring, "computerUseProcess"> &
   Pick<WorkRequestStateWiring, "workRequestRuntime"> &
   Pick<WorkspaceWiring, "spendCeilingService"> &
@@ -869,6 +878,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     processAuthorityNow,
     processAuthorityTime,
     providerRuntimeNetwork,
+    sessionOwnership,
     providerRuntimeRegistry,
     serverProjectStore,
     serverRegistry,
@@ -904,6 +914,8 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const blockedTools = (provider: BlockableToolProvider) =>
       blockedToolsService.toolsFor(provider);
+    const ownServersOff = (provider: BlockableToolProvider) =>
+      blockedToolsService.serversOffFor(provider);
     const providerOwnChannels = (driverKind: ProviderInstance["driverKind"]) =>
       providerOwnChannelsFromSettings(
         persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -1065,6 +1077,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         drain: (extensionId) => extensionSupervisor.drain(extensionId),
         unregister: (extensionId) => extensionSupervisor.unregister(extensionId),
         receipts: () => extensionSupervisor.receipts(),
+        forgetFailedStarts: (extensionId) => extensionSupervisor.forgetFailedStarts?.(extensionId),
         ...(extensionSupervisor.reconcile === undefined
           ? {}
           : { reconcile: async () => await extensionSupervisor.reconcile?.() }),
@@ -1220,28 +1233,14 @@ export function wireProviders(deps: ProvidersDependencies) {
             }),
           }),
     });
-    allowTrustedHostStdio = (input) => {
-      if (input.sandbox?.kind !== "trusted-host-stdio") return false;
-      const strict =
-        input.sandbox.scope.threadId === null
-          ? deps.resolveHostStrict()
-          : deps.resolveThreadStrict(String(input.sandbox.scope.threadId));
-      if (strict) return false;
-      const pkg = extensionLifecycleService
-        .snapshot()
-        .packages.find(
-          (candidate) =>
-            candidate.extensionId === input.extensionId &&
-            candidate.packageId === input.packageId &&
-            candidate.version === input.version &&
-            candidate.digest === input.digest,
-        );
-      if (pkg?.source.kind !== "user-added") return false;
-      const sourceRef = String(pkg.source.sourceRef);
-      if (!userAddedMcpServers.addedByHand(sourceRef)) return false;
-      if (input.sandbox.allowNetwork && !userAddedMcpServers.allowNetwork(sourceRef)) return false;
-      return true;
-    };
+    allowTrustedHostStdio = (launch) =>
+      trustedHostStdioLaunchAllowed({
+        launch,
+        packages: extensionLifecycleService.snapshot().packages,
+        strict: (threadId) =>
+          threadId === null ? deps.resolveHostStrict() : deps.resolveThreadStrict(threadId),
+        servers: userAddedMcpServers,
+      });
     // The address a user-added server's package names, read from the
     // installed package itself so a sign-in can only ever target the server
     // the person added.
@@ -1291,7 +1290,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         : {
             kind: "refused",
             reason: "unavailable",
-            message: "Signing in needs the credential broker.",
+            message: "Signing in needs the Octant app open on this computer.",
           };
     };
     // What Claude Code, Codex, other tools, and local Projects' `.mcp.json`
@@ -1315,7 +1314,6 @@ export function wireProviders(deps: ProvidersDependencies) {
       projectRoots: () => activeLocalProjects().map((entry) => entry.root),
       projectEntries: activeLocalProjects,
       env: process.env,
-      parseToml: (text) => Bun.TOML.parse(text),
       claudeFolders: async () =>
         claudeSettingsFolders(
           persistence.readProviderInstances(),
@@ -1406,6 +1404,19 @@ export function wireProviders(deps: ProvidersDependencies) {
       uuid: randomUUID,
       now: () => decodeUtcTimestamp(new Date().toISOString()),
       readConnection: readConnectorConnection,
+      offerable: ({ extensionId, componentId }) => {
+        const record = readExtensionRecord(persistence.connection, extensionId);
+        const manifest = record?.current;
+        return (
+          record?.tombstoned === false &&
+          manifest !== undefined &&
+          "sourceRef" in manifest.source &&
+          userAddedMcpServers.addedByHand(manifest.source.sourceRef) &&
+          manifest.components.some(
+            (component) => component.kind === "mcp-server" && String(component.id) === componentId,
+          )
+        );
+      },
       providerDestinations: () =>
         persistence
           .readProviderInstances()
@@ -1578,7 +1589,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         extensionToolGrantStore.revokeForLifecycleChange(command);
         if (
           command.kind === "uninstall-package" &&
-          !snapshot.packages.some((candidate) => candidate.extensionId === command.extensionId)
+          !isExtensionInstalled(snapshot, command.extensionId)
         ) {
           extensionProjectPinStore.forgetExtension(String(command.extensionId));
           extensionNewThreadOfferStore.forgetExtension(String(command.extensionId));
@@ -1873,7 +1884,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             return {
               kind: "refused",
               reason: "unavailable",
-              message: "Signing in needs the credential broker.",
+              message: "Signing in needs the Octant app open on this computer.",
             };
           }
           return mcpServerSignInHolder.current.relay(input);
@@ -1886,7 +1897,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       mcpServerConnections: {
         list: () => listServerConnections(),
         forThread: threadMcpSignIns,
-        reconnect: async (extensionId, componentId) => {
+        reconnect: async (extensionId, componentId, actor) => {
           const installed = extensionLifecycleService
             .snapshot()
             .packages.some(
@@ -1905,6 +1916,7 @@ export function wireProviders(deps: ProvidersDependencies) {
               message: "That server is not installed.",
             };
           await agentPluginMcpSessionManager.reconnect(extensionId, componentId);
+          await extensionLifecycleService.retryFailedStart(extensionId, actor);
           return { kind: "reconnecting" };
         },
       },
@@ -2283,7 +2295,6 @@ export function wireProviders(deps: ProvidersDependencies) {
           clock: () => new Date().toISOString(),
         }),
       });
-    const sessionOwnership = new JournalProviderSessionOwnership(persistence.connection);
     const nativeHarnessTranscripts = new JournalNativeHarnessTranscriptStore({
       journal: persistence.journal,
       uuid: randomUUID,
@@ -2547,6 +2558,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             protectedPaths: hostProtectedPaths,
             planMcpServers,
             blockedTools,
+            ownServersOff,
             providerOwnChannels,
             get claudeInstances() {
               return persistence.readProviderInstances();
@@ -2807,6 +2819,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       protectedPaths: hostProtectedPaths,
       planMcpServers,
       blockedTools,
+      ownServersOff,
       providerOwnChannels,
       runtimeRegistry: providerRuntimeRegistry,
       permissionPersistence: () => persistence.readProviderDefaults().permissionPersistence,

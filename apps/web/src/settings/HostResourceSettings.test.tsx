@@ -12,7 +12,7 @@ import { HostResourceSettings } from "./HostResourceSettings";
 
 describe("computer resource settings", () => {
   it.each([
-    { memory: { availableMemoryBytes: 8 * 2 ** 30 }, label: "8 GiB available" },
+    { memory: { availableMemoryBytes: 8 * 2 ** 30 }, label: "8 GB available" },
     { memory: { memoryPressure: "normal" as const }, label: "Memory pressure: normal" },
   ])(
     "shows $label and saves a pause without changing helper permissions",
@@ -72,7 +72,7 @@ describe("computer resource settings", () => {
           "New work is paused, and Resume starts it again with Automatic limits on.",
         ),
       ).toBeVisible();
-      expect(screen.queryByText(/your limits apply as set/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/instead of always using your limits/)).not.toBeInTheDocument();
       view.unmount();
     },
   );

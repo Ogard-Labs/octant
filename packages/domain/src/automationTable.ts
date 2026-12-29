@@ -195,20 +195,25 @@ export function routineStateCell(
   return result;
 }
 
-/** "25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded". */
+/**
+ * "25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded". The share is of
+ * the runs that ended: one still going has not failed.
+ */
 export function automationTotalsLine(totals: {
   readonly automations: number;
   readonly enabled: number;
   readonly windowDays: number;
   readonly runs: number;
   readonly succeeded: number;
+  readonly ended?: number | undefined;
 }): string {
   const parts = [`${String(totals.enabled)} of ${String(totals.automations)} enabled`];
   parts.push(
     `${String(totals.runs)} ${totals.runs === 1 ? "run" : "runs"} in ${String(totals.windowDays)} days`,
   );
-  if (totals.runs > 0) {
-    const share = Math.round((totals.succeeded / totals.runs) * 1000) / 10;
+  const ended = totals.ended ?? totals.runs;
+  if (ended > 0) {
+    const share = Math.round((totals.succeeded / ended) * 1000) / 10;
     parts.push(`${String(share)}% succeeded`);
   }
   return parts.join(" · ");

@@ -59,6 +59,7 @@ export function workflowQuestionCommands(
       id: `needs-you:workflow:${key}`,
       title: headline,
       group: "Needs you",
+      asks: "user-input",
       detail,
       keywords: ["waiting", "needs you", "workflow", "question", question.workflow, question.title],
       action: { kind: "run", run: () => sources.workflowRuns?.openRun(target) },

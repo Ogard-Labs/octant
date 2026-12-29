@@ -91,6 +91,10 @@ export interface WorkflowsViewProps {
     readonly mode: FolderBoundRoute;
     readonly prompt: string;
   }) => void;
+  /** The Projects this window holds: the computer reads no other's runs or files for it. */
+  readonly heldProjectIds?: ReadonlySet<string>;
+  /** Opens a Project in this window, which then holds it. */
+  readonly onOpenProject?: (projectId: string) => void;
   readonly narrow?: boolean;
   readonly now?: () => number;
   readonly generateId?: () => string;
@@ -148,7 +152,12 @@ export function WorkflowsView(props: WorkflowsViewProps) {
 function WorkflowsPage(props: WorkflowsViewProps) {
   const now = props.now?.() ?? Date.now();
   const [projectId, setProjectId] = useState<string | undefined>(
-    props.focusRun?.projectId ?? props.projects[0]?.projectId,
+    // Starts on a Project this window can read, not on the first by name.
+    props.focusRun?.projectId ??
+      (
+        props.projects.find((project) => props.heldProjectIds?.has(project.projectId)) ??
+        props.projects[0]
+      )?.projectId,
   );
   const [tab, setTab] = useState<Tab>("runs");
   const [query, setQuery] = useState("");
@@ -397,6 +406,13 @@ function WorkflowsPage(props: WorkflowsViewProps) {
             prompt: workflowDraftPrompt(task),
           });
 
+  // Runs and files are refused alike, so the page says it once and in place of
+  // both tabs' rows.
+  const notHeld =
+    (controller.runs.status === "refused" && controller.runs.reason === "not-held") ||
+    (controller.definitions.status === "refused" && controller.definitions.reason === "not-held");
+  const openProject = props.onOpenProject;
+
   const projectSelect = (
     <OctantSelectField
       aria-label="Project"
@@ -448,6 +464,32 @@ function WorkflowsPage(props: WorkflowsViewProps) {
             title="Workflows is not running yet."
           />
         </div>
+      ) : notHeld ? (
+        <>
+          {props.projects.length > 1 ? (
+            <div className="workflows__toolbar">{projectSelect}</div>
+          ) : null}
+          <div className="surface-page-empty">
+            <OctantEmpty
+              layout="line"
+              {...(openProject === undefined || project === undefined
+                ? {}
+                : {
+                    action: (
+                      <OctantButton
+                        onClick={() => openProject(project.projectId)}
+                        type="button"
+                        variant="outline"
+                      >
+                        {`Open ${project.name}`}
+                      </OctantButton>
+                    ),
+                  })}
+              detail="Workflows shows the runs and files of a Project that is open in this window. Open it, then come back here."
+              title={`${project?.name ?? "This Project"} is not open in this window.`}
+            />
+          </div>
+        </>
       ) : nothingYet ? (
         <>
           {props.projects.length > 1 ? (

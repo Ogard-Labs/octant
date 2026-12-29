@@ -4,6 +4,8 @@ import {
   automationAuthorityProfileChoices,
   automationDraftOfDefinition,
   automationExecutionProfileChoices,
+  automationModelChoices,
+  automationProfilesForModel,
   automationProjectChoices,
   automationRunLevelChoices,
   automationStoredRunLevel,
@@ -13,6 +15,7 @@ import {
   automationDefinitionFixture,
   automationFolderDraftFixture,
 } from "./automationFixtures";
+import { HOST_AUTOMATION_PROFILE } from "./automationProfile";
 
 const definition = automationDefinitionFixture();
 const empty = { projects: [], executionProfiles: [], authorityProfiles: [] };
@@ -76,5 +79,94 @@ describe("what the automation editor offers", () => {
     expect(decodeAutomationThreadDefinitionDraft(draft)).toEqual(draft);
     expect(draft).not.toHaveProperty("version");
     expect(draft).not.toHaveProperty("lifecycle");
+  });
+});
+
+describe("the profile behind a chosen model", () => {
+  const draft = automationFolderDraftFixture();
+  const place = {
+    hostId: String(draft.hostId),
+    mode: draft.mode,
+    projectId: String(draft.projectId),
+  };
+  const model = {
+    providerInstanceId: "bb000000-0000-4000-8000-0000000000c1",
+    modelId: "any-model",
+  };
+  const profile = (profileId: string, modelConstraints?: ReadonlyArray<string>) => ({
+    execution: {
+      label: profileId,
+      receipt: { ...draft.executionProfile, profileId: profileId as never },
+      ...(modelConstraints === undefined ? {} : { modelConstraints }),
+    },
+    authority: {
+      label: profileId,
+      receipt: { ...draft.authorityProfile, profileId: profileId as never },
+    },
+  });
+  const catalogOf = (...profiles: ReadonlyArray<ReturnType<typeof profile>>) => ({
+    executionProfiles: profiles.map((entry) => entry.execution),
+    authorityProfiles: profiles.map((entry) => entry.authority),
+  });
+  const saved = profile("aa000000-0000-4000-8000-0000000000e1");
+  const host = profile(String(HOST_AUTOMATION_PROFILE.id));
+
+  it("uses the host's own profile for a new automation, both receipts from the one profile", () => {
+    const picked = automationProfilesForModel(catalogOf(saved, host), undefined, {
+      ...place,
+      model,
+    });
+    expect(picked?.executionProfile).toMatchObject({
+      profileId: HOST_AUTOMATION_PROFILE.id,
+      ...model,
+    });
+    expect(picked?.authorityProfile.profileId).toBe(HOST_AUTOMATION_PROFILE.id);
+    expect(picked?.authorityProfile.effective.executionPolicy).toBe("approval-gated");
+  });
+
+  it("keeps an edited automation on its own profile while that allows the model", () => {
+    const own = profile(String(definition.executionProfile.profileId), ["any-model"]);
+    const pick = (modelId: string) =>
+      automationProfilesForModel(catalogOf(host, own), definition, {
+        ...place,
+        model: { ...model, modelId },
+      })?.executionProfile.profileId;
+    expect(pick("any-model")).toBe(definition.executionProfile.profileId);
+    expect(pick("another-model")).toBe(HOST_AUTOMATION_PROFILE.id);
+  });
+
+  it("keeps the saved model in view when the computer cannot offer it now", () => {
+    const own = {
+      providerInstanceId: String(definition.executionProfile.providerInstanceId),
+      modelId: String(definition.executionProfile.modelId),
+    };
+    const offered = automationModelChoices(
+      {
+        ...catalogOf(host),
+        models: [{ ...model, mode: draft.mode, onServer: false, label: "Any model" }],
+      },
+      definition,
+      { ...place, onServer: false, picked: undefined },
+    );
+    expect(offered.shown).toEqual(own);
+    expect(offered.options.map((option) => option.label)).toEqual([
+      `${own.modelId} · not available now`,
+      "Any model",
+    ]);
+  });
+
+  it("offers a server Project only the models a server can run", () => {
+    const models = [
+      { ...model, mode: draft.mode, onServer: false, label: "Here" },
+      { ...model, modelId: "far", mode: draft.mode, onServer: true, label: "There" },
+    ];
+    const labels = (onServer: boolean) =>
+      automationModelChoices({ ...catalogOf(host), models }, undefined, {
+        ...place,
+        onServer,
+        picked: undefined,
+      }).options.map((option) => option.label);
+    expect(labels(false)).toEqual(["Here"]);
+    expect(labels(true)).toEqual(["There"]);
   });
 });

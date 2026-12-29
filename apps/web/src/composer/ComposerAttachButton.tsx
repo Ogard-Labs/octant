@@ -39,6 +39,8 @@ export interface ComposerThreadAction {
   /** The danger ink, for a row that discards. */
   readonly destructive?: boolean | undefined;
   readonly icon?: ReactNode;
+  /** A line under the name: what the row does, or why it waits. */
+  readonly description?: string | undefined;
   readonly label: string;
   readonly onSelect: () => void;
   /**
@@ -52,12 +54,13 @@ export interface ComposerThreadAction {
 
 /** One action as a menu row; a row that discards stands under a line of its own. */
 function menuRow(
-  { about: _about, destructive, showing: _showing, ...action }: ComposerThreadAction,
+  { about: _about, description, destructive, showing: _showing, ...action }: ComposerThreadAction,
   startsGroup: boolean,
 ): OctantMenuAction {
   const danger = destructive === true;
   return {
     ...action,
+    ...(description === undefined ? {} : { description }),
     ...(danger ? { destructive: true } : {}),
     ...(startsGroup || danger ? { startsGroup: true } : {}),
   };

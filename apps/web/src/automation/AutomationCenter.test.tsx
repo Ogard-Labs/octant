@@ -8,6 +8,7 @@ import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { automationDraftKey, dropAutomationDraft } from "./automationEditorDraft";
 import { AutomationCenter, type AutomationCenterProps } from "./AutomationCenter";
 import type {
   AutomationCoordinatorOption,
@@ -54,7 +55,24 @@ function catalog(): AutomationEditorCatalog {
       },
     ],
     executionProfiles: [{ label: "Work default", receipt: folderDraft.executionProfile }],
-    authorityProfiles: [{ label: "Ask first Work", receipt: folderDraft.authorityProfile }],
+    authorityProfiles: [
+      {
+        label: "Ask first Work",
+        receipt: {
+          ...folderDraft.authorityProfile,
+          profileId: String(folderDraft.executionProfile.profileId) as never,
+        },
+      },
+    ],
+    models: [
+      {
+        mode: "work",
+        onServer: false,
+        providerInstanceId: String(folderDraft.executionProfile.providerInstanceId),
+        modelId: String(folderDraft.executionProfile.modelId),
+        label: "Approved model",
+      },
+    ],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
   };
 }
@@ -101,6 +119,8 @@ let consoleErrorSpy: ReturnType<typeof vi.spyOn>;
 let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+  // A form left open keeps its text, also between tests.
+  dropAutomationDraft(automationDraftKey(undefined));
   consoleErrorSpy = vi.spyOn(console, "error");
   consoleWarnSpy = vi.spyOn(console, "warn");
 });
@@ -327,13 +347,13 @@ describe("AutomationCenter detail disclosure", () => {
     renderCenter();
     const detail = await openDetail();
 
-    expect(within(detail).getByText("Once at Sep 1, 2026, 09:00")).toBeVisible();
+    expect(within(detail).getByText("Once at Sep 1, 2026, 9:00")).toBeVisible();
     expect(within(detail).getByText("Docs Project · This computer")).toBeVisible();
     expect(
       within(detail).getByText("A confirmed weekly summary document exists in the Project."),
     ).toBeVisible();
 
-    const authoritySummary = within(detail).getByText("Ask first · filesystem, shell, git, tools");
+    const authoritySummary = within(detail).getByText("filesystem, shell, git, tools");
     expect(authoritySummary).not.toBeVisible();
     await userEvent.click(within(detail).getByText("Advanced"));
     expect(authoritySummary).toBeVisible();
@@ -361,7 +381,7 @@ describe("AutomationCenter detail disclosure", () => {
     renderCenter({ client });
     const detail = await openDetail();
     await userEvent.click(within(detail).getByText("Advanced"));
-    expect(within(detail).getByText("Definition revision")).toBeVisible();
+    expect(within(detail).getByText("May use")).toBeVisible();
     expect(within(detail).queryAllByText("Missed runs")).toHaveLength(lines);
   });
 
@@ -824,7 +844,7 @@ describe("AutomationCenter creation and editing", () => {
     expect(within(form).getByLabelText("Task for each run")).toHaveValue(
       "summarize what changed in this Project overnight",
     );
-    expect(within(form).getByLabelText("Schedule")).toHaveTextContent("Weekly on chosen days");
+    expect(within(form).getByLabelText("Starts")).toHaveTextContent("Weekly on chosen days");
     expect(within(form).getByRole("checkbox", { name: "Mon" })).toBeChecked();
     expect(within(form).getByRole("checkbox", { name: "Fri" })).toBeChecked();
     expect(within(form).getByLabelText("Time of day")).toHaveValue("09:00");
@@ -854,10 +874,6 @@ describe("AutomationCenter creation and editing", () => {
     await userEvent.type(within(form).getByLabelText("Task for each run"), "Summarize work.");
     await userEvent.click(within(form).getByLabelText("Project"));
     await userEvent.click(await screen.findByRole("option", { name: "Docs Project" }));
-    await userEvent.click(within(form).getByLabelText("Execution profile"));
-    await userEvent.click(await screen.findByRole("option", { name: "Work default" }));
-    await userEvent.click(within(form).getByLabelText("Authority profile"));
-    await userEvent.click(await screen.findByRole("option", { name: "Ask first Work" }));
     fireEvent.change(within(form).getByLabelText("Run at"), {
       target: { value: "2026-09-01T09:00" },
     });

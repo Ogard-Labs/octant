@@ -2667,7 +2667,7 @@ describe("CodeOperationRuntime", () => {
     },
   );
 
-  it("answers a read at once once the turn ended waiting for a reply, while its session still stops", async () => {
+  it("answers a read at once once the runtime left the turn, while its session still stops", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const stopping = Promise.withResolvers<void>();
     const connection = {
@@ -2687,15 +2687,15 @@ describe("CodeOperationRuntime", () => {
         prompt: fixture.prompt,
       });
       await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
-      // The provider's waiting event ends the turn: the person's reply starts
-      // the next one under a new operation.
+      // The provider's waiting event ends the turn: the person's next message
+      // starts another under a new operation.
       await Effect.runPromise(
         Queue.offer(queue, providerEvent({ kind: "waiting", message: "Provider is waiting." })),
       );
       await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
       const journaled = await fixture.runtime.subscribe(windowId, threadId, start, 0, 100);
       expect(journaled.map((frame) => frame.event)).toContainEqual(
-        expect.objectContaining({ kind: "operation-state", state: "waiting" }),
+        expect.objectContaining({ kind: "operation-state", state: "failed" }),
       );
       expect(
         await settlesWithin(
@@ -6041,6 +6041,15 @@ describe("CodeOperationRuntime", () => {
       requestId: "question-2",
       answer: "A",
     });
+    // The card is gone, so the turn keeps what was asked and answered.
+    const kept = (await operationEvents(fixture.runtime, startOperation)).flatMap((event) =>
+      event.kind === "tool-activity" && event.toolName === "your-answer" ? [event] : [],
+    );
+    expect(kept).toHaveLength(2);
+    expect(kept[1]).toMatchObject({
+      state: "completed",
+      summary: expect.stringMatching(/x…:\tA$/),
+    });
     await fixture.runtime.execute(
       windowId,
       {
@@ -8062,7 +8071,13 @@ describe("CodeOperationRuntime", () => {
       await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
       expect(observe).toHaveBeenCalledOnce();
       await Effect.runPromise(
-        Queue.offer(queue, providerEvent({ kind: "waiting", message: "Provider is waiting." })),
+        Queue.offer(
+          queue,
+          providerEvent({
+            kind: "failed",
+            failure: { category: "rate-limited", message: "Usage limit reached." },
+          }),
+        ),
       );
       await vi.waitFor(async () =>
         expect(await lastOperationEvent(fixture.runtime, startOperation)).toMatchObject({
@@ -11765,13 +11780,26 @@ describe("CodeOperationRuntime", () => {
         ),
       );
       let approvalId: CodeApprovalId | undefined;
+      let plan: CodeEvidenceReference | undefined;
       await vi.waitFor(async () => {
         const asked = (await operationEvents(fixture.runtime, planning)).find(
           (event) => event.kind === "approval-requested",
         );
         expect(asked?.kind).toBe("approval-requested");
-        if (asked?.kind === "approval-requested") approvalId = asked.approvalId;
+        if (asked?.kind === "approval-requested") {
+          approvalId = asked.approvalId;
+          plan = asked.levelChange?.plan;
+          expect(asked.summary).toBe("Claude asks to leave Plan.");
+        }
       });
+      // The card reads the plan by its reference before the person approves it.
+      const read = await fixture.runtime.readEvidence(
+        windowId,
+        threadId,
+        planning,
+        plan!.contentId,
+      );
+      expect(new TextDecoder().decode(read.bytes)).toBe("1. Fix it.");
       expect(await fixture.runtime.pendingRequests?.(windowId)).toMatchObject([
         { kind: "approval", approves: "level-change" },
       ]);
@@ -20805,6 +20833,34 @@ describe("settling one operation a restart cut off", () => {
         fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn)),
       ).resolves.toEqual({ status: "ended" });
       expect(journaledEvents(fixture, turn)).toHaveLength(before.length + 3);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("ends a turn left waiting on an agent that had already gone as failed, with how to go on", async () => {
+    const fixture = runtimeFixture({});
+    try {
+      const turn = operationId(79);
+      journalTurn(fixture, turn, [
+        turnStarted(fixture),
+        runningResult(turn),
+        { kind: "operation-state", state: "waiting" },
+      ]);
+
+      await expect(
+        fixture.runtime.settleCutOffOperation?.(String(threadId), String(turn), {
+          agentGone: true,
+        }),
+      ).resolves.toEqual({ status: "settled" });
+
+      const last = journaledEvents(fixture, turn).at(-1);
+      expect(last).toMatchObject({
+        kind: "operation-state",
+        state: "failed",
+        failure: { message: expect.stringContaining("send a message to go on") },
+      });
+      expect(JSON.stringify(last)).not.toContain('"cause":"restart"');
     } finally {
       fixture.close();
     }

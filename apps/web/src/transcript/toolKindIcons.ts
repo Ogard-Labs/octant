@@ -2,6 +2,7 @@ import {
   Bot,
   FileText,
   Globe,
+  Layers,
   Pencil,
   Plug,
   Search,
@@ -24,5 +25,6 @@ export const TOOL_KIND_ICONS: Readonly<Record<ToolKind, IconComponent>> = {
   web: Globe,
   mcp: Plug,
   agent: Bot,
+  artifact: Layers,
   other: Wrench,
 };

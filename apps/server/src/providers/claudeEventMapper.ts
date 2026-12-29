@@ -161,6 +161,8 @@ export interface ClaudeToolState {
   noticed?: true;
   /** What the call was asked to do went out, on its start or on the progress after it. */
   argumentNamed?: true;
+  /** What a read or a search looks at, once its whole input arrived. */
+  looksAt?: string;
   /**
    * Octant answered this call itself in place of the runtime (a wake-up
    * call): the runtime reports the answer as a refused call, which is not a
@@ -232,8 +234,11 @@ export interface ClaudeEventContext {
    * cut the session there.
    */
   lastAssistantUuid?: string;
-  /** Where the agent's own text stands in this turn; unset until it writes any. */
-  agentText?: { toolStepSince: boolean; endsWithNewline: boolean };
+  /**
+   * Where the agent's own text stands in this turn; unset until it writes any.
+   * `latest` is what it wrote since its last tool step, bounded like a plan.
+   */
+  agentText?: { toolStepSince: boolean; endsWithNewline: boolean; latest: string };
   /**
    * Each model call's usage this turn, by Claude message id. An assistant
    * message reports only its own call, so the turn's usage so far is their
@@ -494,7 +499,14 @@ function agentText(context: ClaudeEventContext, text: string): ReadonlyArray<Cla
     previous?.toolStepSince === true && !previous.endsWithNewline && !text.startsWith("\n")
       ? "\n\n"
       : "";
-  context.agentText = { toolStepSince: false, endsWithNewline: text.endsWith("\n") };
+  context.agentText = {
+    toolStepSince: false,
+    endsWithNewline: text.endsWith("\n"),
+    latest: `${previous?.toolStepSince === false ? previous.latest : ""}${text}`.slice(
+      0,
+      MAX_PROVIDER_PLAN_CHARACTERS * 2,
+    ),
+  };
   return streamedEvents(context, "text-delta", `${separator}${text}`);
 }
 
@@ -677,6 +689,40 @@ function toolCallArgument(
   return path === undefined ? undefined : summarizeStepArgument(path);
 }
 
+/** Claude's own tools that only look, and the input that says at what. */
+const CLAUDE_LOOKING_TOOLS: ReadonlyMap<string, { readonly key: string; readonly path: boolean }> =
+  new Map([
+    ["Read", { key: "file_path", path: true }],
+    ["LS", { key: "path", path: true }],
+    ["Glob", { key: "pattern", path: false }],
+    ["Grep", { key: "pattern", path: false }],
+    ["WebSearch", { key: "query", path: false }],
+    ["WebFetch", { key: "url", path: false }],
+    ["ToolSearch", { key: "query", path: false }],
+    ["Skill", { key: "skill", path: false }],
+  ]);
+
+/**
+ * What a read or a search looks at, for its row: a checkout-relative path, the
+ * search's words or the page, reduced to one redacted, bounded line. It goes
+ * out as the call's text and never as its `argument`, which Octant Shield
+ * reads as a command: a search for `ssh web1` runs nothing on `web1`. A path
+ * outside the Project's folders is not named.
+ */
+function lookedAt(
+  context: ClaudeEventContext,
+  content: Extract<ClaudeAssistantContent, { readonly kind: "tool-use" }>,
+): string | undefined {
+  const looking =
+    content.disabled === true ? undefined : CLAUDE_LOOKING_TOOLS.get(content.toolName);
+  const value = looking === undefined ? undefined : jsonString(content.input, looking.key);
+  if (looking === undefined || value === undefined) return undefined;
+  if (!looking.path) return summarizeStepArgument(value);
+  const path = confinedRelativePath(context, value);
+  if (path === undefined) return "Outside the Project's folders";
+  return summarizeStepArgument(path);
+}
+
 function contentShape(value: string): string {
   const lines = value.split("\n").length;
   const characters = Array.from(value).length;
@@ -816,6 +862,11 @@ function mapToolUse(
   if (authoritativeInput && isClaudeTaskTool(content.toolName)) {
     resolved.state.taskInput = content.input;
   }
+  const lateLook =
+    authoritativeInput && resolved.state.looksAt === undefined
+      ? lookedAt(context, content)
+      : undefined;
+  if (lateLook !== undefined) resolved.state.looksAt = lateLook;
   if (authoritativeInput && mayTouchForge(content.toolName)) {
     resolved.state.forgeInput = content.input;
   }
@@ -853,7 +904,9 @@ function mapToolUse(
       authoritativeInput && resolved.state.argumentNamed !== true
         ? toolCallArgument(context, content, resolved.state.fileChange)
         : undefined;
-    if (late === undefined && lateArgument === undefined) return withoutIgnored(inputContent());
+    if (late === undefined && lateArgument === undefined && lateLook === undefined) {
+      return withoutIgnored(inputContent());
+    }
     if (late !== undefined) resolved.state.noticed = true;
     if (lateArgument !== undefined) resolved.state.argumentNamed = true;
     return [
@@ -861,7 +914,7 @@ function mapToolUse(
       event(context, {
         kind: "tool-progress",
         toolCallId: resolved.state.toolCallId,
-        message: late ?? "Tool is ready to run.",
+        message: late ?? lateLook ?? "Tool is ready to run.",
         ...(lateArgument === undefined ? {} : { argument: lateArgument }),
       }),
     ];
@@ -1284,7 +1337,7 @@ function mapToolResults(
             ? "Published to claude.ai."
             : state.answeredByOctant === true
               ? "Octant answered from this thread's wake-ups."
-              : "Tool completed.",
+              : (state.looksAt ?? "Tool completed."),
         ...(published === undefined ? {} : { published }),
       }),
     );
@@ -1797,7 +1850,7 @@ export function mapClaudeMessage(
           event(context, {
             kind: "tool-progress",
             toolCallId: state.toolCallId,
-            message: "Tool is running.",
+            message: state.looksAt ?? "Tool is running.",
           }),
         );
       }
@@ -2136,20 +2189,32 @@ function artifactApprovalDescription(
 }
 
 /**
- * Claude Code's own plan-mode calls, read as the level change they ask for.
- * `ExitPlanMode` carries the plan the person is asked to approve, bounded;
- * a plan that is not text is left out rather than refusing the ask.
+ * The plan an `ExitPlanMode` call hands over, bounded: the call's own text
+ * where the runtime puts it there, else what Claude wrote just before the
+ * call. A reply of one line ("The plan is ready.") names no steps, so it is
+ * no plan.
  */
+export function claudeHandedOverPlan(
+  context: ClaudeEventContext,
+  input: ClaudeToolRequest["input"],
+): string | undefined {
+  const given = typeof input.plan === "string" ? input.plan.trim() : "";
+  const written = context.agentText?.latest.trim() ?? "";
+  const plan = given.length > 0 ? given : written.includes("\n") ? written : "";
+  return plan.length === 0
+    ? undefined
+    : Array.from(plan).slice(0, MAX_PROVIDER_PLAN_CHARACTERS).join("");
+}
+
+/** Claude Code's own plan-mode calls, read as the level change they ask for. */
 function claudeLevelChangeRequest(
+  context: ClaudeEventContext,
   request: ClaudeToolRequest,
 ): ProviderLevelChangeRequest | undefined {
   if (request.toolName === "EnterPlanMode") return { kind: "enter-plan" };
-  if (request.toolName !== "ExitPlanMode") return undefined;
-  const plan =
-    typeof request.input.plan === "string"
-      ? Array.from(request.input.plan.trim()).slice(0, MAX_PROVIDER_PLAN_CHARACTERS).join("")
-      : "";
-  return plan.length === 0 ? { kind: "exit-plan" } : { kind: "exit-plan", plan };
+  if (request.toolName !== CLAUDE_PLAN_EXIT_TOOL) return undefined;
+  const plan = claudeHandedOverPlan(context, request.input);
+  return plan === undefined ? { kind: "exit-plan" } : { kind: "exit-plan", plan };
 }
 
 export function mapClaudeToolRequest(
@@ -2177,7 +2242,7 @@ export function mapClaudeToolRequest(
   // The same normalized id the tool's row carries, so the wait is billed to
   // that call alone; a request whose call never opened a row gets none.
   const stepId = claudeToolUseStepId(context, request.toolUseId, request.toolName);
-  const levelChange = claudeLevelChangeRequest(request);
+  const levelChange = claudeLevelChangeRequest(context, request);
   if (levelChange !== undefined) {
     return {
       kind: "approval",
@@ -2191,12 +2256,16 @@ export function mapClaudeToolRequest(
         event: mappedEvent(context, {
           kind: "approval-request",
           requestId: normalizedRequestId,
-          action: toolName,
+          // The person's words for the ask, never the runtime's tool name: a
+          // list that shows a request without its card shows these.
+          action: levelChange.kind === "enter-plan" ? "Plan first" : "Approve the plan",
           ...(stepId === undefined ? {} : { toolCallId: stepId }),
           description:
             levelChange.kind === "enter-plan"
-              ? "Claude asks to plan first: the thread moves to Plan, read-only, from its next turn."
-              : "Claude finished planning and asks to leave Plan to carry out its plan from the thread's next turn.",
+              ? "Claude wants to plan before it changes anything."
+              : levelChange.plan === undefined
+                ? "Claude is ready to start, but did not write its plan down. Keep planning to ask for it."
+                : "Start on this plan?",
           levelChange,
         }),
       },

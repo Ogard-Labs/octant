@@ -1,5 +1,5 @@
 /**
- * Settings › Secret stores: link a secret store, and point a provider's API
+ * Settings › Password manager: link a secret store, and point a provider's API
  * key at an item in it.
  *
  * The broker holds the pointer and fetches the value when it is used. This

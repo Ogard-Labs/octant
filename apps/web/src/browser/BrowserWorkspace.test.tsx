@@ -2591,6 +2591,37 @@ describe("BrowserWorkspace", () => {
     await waitFor(() => expect(vi.mocked(browser.create)).toHaveBeenCalledTimes(2));
   });
 
+  it("opens a headless page at the size of the pane that shows it", async () => {
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
+    const height = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(900);
+    try {
+      const browser = client();
+      render(
+        <BrowserWorkspace
+          client={browser}
+          tab={{
+            kind: "browser",
+            id: "90000000-0000-4000-8000-000000000016" as any,
+            mode: "work",
+            title: "Browser",
+            threadId: threadId as any,
+          }}
+        />,
+      );
+
+      enterAddress("http://127.0.0.1:9/");
+      fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+      await waitFor(() => expect(vi.mocked(browser.create)).toHaveBeenCalled());
+      expect(vi.mocked(browser.create).mock.calls[0]?.[0].viewport).toEqual({
+        width: 640,
+        height: 900,
+      });
+    } finally {
+      width.mockRestore();
+      height.mockRestore();
+    }
+  });
+
   it("takes the person to the address field when Start browser is pressed with no address", async () => {
     const browser = client();
     render(
@@ -4106,7 +4137,9 @@ describe("BrowserWorkspace", () => {
       await renderHeadless(browser);
       const preview = await screen.findByRole("img", { name: "Example browser preview" });
       await waitFor(() => expect(preview).toHaveAttribute("src", "data:image/jpeg;base64,BBBB"));
-      expect(watch).toHaveBeenCalledWith(expect.objectContaining({ threadId }));
+      expect(watch).toHaveBeenCalledWith(
+        expect.objectContaining({ threadId, contextId: context.contextId }),
+      );
       dropped.resolve({ status: "ended" });
       await waitFor(() => expect(preview).toHaveAttribute("src", "data:image/png;base64,AQID"));
     });

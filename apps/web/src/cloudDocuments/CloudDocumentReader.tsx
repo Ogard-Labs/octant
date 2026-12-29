@@ -93,7 +93,8 @@ interface ReaderProps {
   readonly documents: CloudDocuments;
   readonly root: CloudRoot;
   readonly entry: CloudDocumentEntry;
-  readonly detail: ReactNode;
+  /** The line over the document: the account and what it may do, or that a change becomes a copy. */
+  readonly detail: (copyOnly?: boolean) => ReactNode;
   readonly onChoose: (entry: CloudDocumentEntry) => void;
   readonly onBack: () => void;
 }
@@ -312,7 +313,7 @@ export function CloudDocumentReader(props: ReaderProps) {
   }
   return (
     <CloudPane title={entry.title} onBack={props.onBack}>
-      <p className="oct-meta">{props.detail}</p>
+      <p className="oct-meta">{props.detail()}</p>
       {request?.checked && <CheckedNotice notice={request.checked.notice} />}
       {!read ? (
         <OctantEmpty
@@ -732,11 +733,6 @@ function Selection(
                 : "Couldn't save your changes. Check your access."}
             </OctantAlert>
           )}
-          {editable && !canSave && !conflict && (
-            <p className="oct-meta">
-              Save changes as a copy. The original can't be safely replaced.
-            </p>
-          )}
           {copyForm ?? (
             <div className="flex flex-wrap items-center gap-2">
               {canSave && (
@@ -794,7 +790,7 @@ function Selection(
         ) : null
       }
     >
-      <p className="oct-meta">{props.detail}</p>
+      <p className="oct-meta">{props.detail(editable && !canSave && !conflict)}</p>
       {shown && (
         <p className="oct-meta">
           {edit.kind === "shape"

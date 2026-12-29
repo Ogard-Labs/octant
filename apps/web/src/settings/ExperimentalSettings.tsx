@@ -43,7 +43,7 @@ export function ExperimentalSettings(props: {
       <SettingsSection title="Browser and cloud">
         <div className="setgroup">
           <SettingRow
-            description="Lets agents use forms a website has prepared for them."
+            description="Lets agents use actions a website offers them, such as sending a form."
             focused={focusedSetting === settingId("browser-page-tools")}
             label="Browser page tools"
             more="This is WebMCP. A page can have a form sent as soon as an agent fills it in. Agents can still use Browser the ordinary way when this is off."

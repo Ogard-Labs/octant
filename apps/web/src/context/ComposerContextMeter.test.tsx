@@ -1570,7 +1570,7 @@ describe("Compact session", () => {
     render(<CompactionHarness controller={controller} />);
     await openPopover(user);
 
-    await user.click(screen.getByRole("button", { name: "Compact session" }));
+    await user.click(screen.getByRole("button", { name: /^Compact session/ }));
 
     expect(screen.queryByRole("dialog", { name: "Context window" })).not.toBeInTheDocument();
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
@@ -1578,7 +1578,7 @@ describe("Compact session", () => {
       "From the next message the model sees a summary and the latest messages; the full history stays in this thread. Compacting sends the conversation to GPT Test and uses tokens.",
     );
     expect(controller.compact).not.toHaveBeenCalled();
-    await user.click(within(confirm).getByRole("button", { name: "Compact session" }));
+    await user.click(within(confirm).getByRole("button", { name: /^Compact session/ }));
     expect(controller.compact).toHaveBeenCalledOnce();
     await waitFor(() =>
       expect(
@@ -1598,7 +1598,7 @@ describe("Compact session", () => {
       />,
     );
     await openPopover(user);
-    await user.click(screen.getByRole("button", { name: "Compact session" }));
+    await user.click(screen.getByRole("button", { name: /^Compact session/ }));
 
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).toHaveTextContent("to GPT Test and uses tokens.");
@@ -1613,7 +1613,7 @@ describe("Compact session", () => {
     render(<CompactionHarness controller={controller} />);
     await openPopover(user);
 
-    const button = screen.getByRole("button", { name: "Compact session" });
+    const button = screen.getByRole("button", { name: /^Compact session/ });
     expect(button).toHaveAttribute("aria-disabled", "true");
     expect(button).toHaveAttribute("title", "A reply is running.");
     expect(button).toHaveAccessibleDescription("A reply is running.");
@@ -1633,7 +1633,7 @@ describe("Compact session", () => {
       await openPopover(user);
 
       expect(screen.getByRole("button", { name: "Inspect context" })).toBeVisible();
-      expect(screen.queryByRole("button", { name: "Compact session" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Compact session/ })).not.toBeInTheDocument();
     },
   );
 
@@ -1703,7 +1703,7 @@ describe("Compact session", () => {
     await openPopover(user);
     const popover = screen.getByRole("dialog", { name: "Context window" });
     expect(popover).toHaveTextContent("Compacting…");
-    expect(within(popover).getByRole("button", { name: "Compact session" })).toHaveAttribute(
+    expect(within(popover).getByRole("button", { name: /^Compact session/ })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
@@ -1746,7 +1746,7 @@ describe("Compact session", () => {
     expect(document.querySelector(".composer-context-meter [aria-live]")).toHaveTextContent(
       "41.2K freed",
     );
-    await user.click(screen.getByRole("button", { name: "Compact session" }));
+    await user.click(screen.getByRole("button", { name: /^Compact session/ }));
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
     expect(confirm).not.toHaveTextContent("42.50");
     rerender(view(false));
@@ -2020,7 +2020,7 @@ describe("Compact session", () => {
     expect(screen.getByRole("dialog", { name: "Context window" })).toHaveTextContent(
       "This computer stopped answering, so compaction status is unknown.",
     );
-    expect(screen.queryByRole("button", { name: "Compact session" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Compact session/ })).not.toBeInTheDocument();
   });
 
   it("offers compaction on a thread the host never plans, beside View usage", async () => {
@@ -2040,7 +2040,7 @@ describe("Compact session", () => {
     const popover = screen.getByRole("dialog", { name: "Context window" });
     const footer = popover.querySelector(".context-window-popover__footer");
     expect(footer).toContainElement(
-      within(popover).getByRole("button", { name: "Compact session" }),
+      within(popover).getByRole("button", { name: /^Compact session/ }),
     );
     expect(footer).toContainElement(within(popover).getByRole("button", { name: "View usage" }));
   });
@@ -2065,7 +2065,7 @@ describe("Compact session", () => {
 
     const inspector = screen.getByRole("complementary", { name: "Context inspector" });
     const header = inspector.querySelector(".context-inspector__header-actions");
-    const [beside, remedy] = within(inspector).getAllByRole("button", { name: "Compact session" });
+    const [beside, remedy] = within(inspector).getAllByRole("button", { name: /^Compact session/ });
     if (beside === undefined || remedy === undefined) throw new Error("Both controls are offered");
     expect(header).toContainElement(beside);
     expect(header).toContainElement(
@@ -2074,7 +2074,7 @@ describe("Compact session", () => {
     expect(inspector.querySelector(".context-inspector__section ul")).toContainElement(remedy);
     await user.click(remedy);
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
-    await user.click(within(confirm).getByRole("button", { name: "Compact session" }));
+    await user.click(within(confirm).getByRole("button", { name: /^Compact session/ }));
     expect(controller.compact).toHaveBeenCalledOnce();
   });
 

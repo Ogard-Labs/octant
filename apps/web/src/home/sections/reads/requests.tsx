@@ -33,16 +33,25 @@ function slotMark(asks: AskPresentationState) {
   );
 }
 
-function openButton(label: string, onOpen: () => void) {
+/** Opens the thread. Where something is asked there it says Answer…, as the request rows do. */
+function openButton({
+  does,
+  what,
+  onOpen,
+}: {
+  readonly does: "Answer" | "Open";
+  readonly what: string;
+  readonly onOpen: () => void;
+}) {
   return (
     <OctantButton
-      aria-label={label}
+      aria-label={`${does} ${what}`}
       className="home-section__answer window-no-drag"
       onClick={onOpen}
       type="button"
       variant="secondary"
     >
-      Open
+      {does === "Answer" ? "Answer…" : "Open"}
     </OctantButton>
   );
 }
@@ -130,7 +139,14 @@ export function useWaitingRequestsReading(
         ],
         ...(openThread === undefined
           ? {}
-          : { onOpen: openThread, controls: openButton(`Open ${thread.title}`, openThread) }),
+          : {
+              onOpen: openThread,
+              controls: openButton(
+                thread.reason === "follow-up-due"
+                  ? { does: "Open", what: thread.title, onOpen: openThread }
+                  : { does: "Answer", what: thread.title, onOpen: openThread },
+              ),
+            }),
       };
     });
   if (source.shared?.read.status === "ready" && source.shared.read.unavailable === true) {
@@ -254,7 +270,11 @@ export function useWaitingRequestsReading(
         : {
             ...(input.at === undefined ? {} : { at: input.at }),
             onOpen: openThere,
-            controls: openButton(`Open ${input.title} on ${input.computer}`, openThere),
+            controls: openButton({
+              does: "Answer",
+              what: `${input.title} on ${input.computer}`,
+              onOpen: openThere,
+            }),
           }),
     };
   };

@@ -49,6 +49,8 @@ export interface ExtensionSupervisorPort {
   drain(extensionId: string): Promise<{ readonly state: "drained" | "waiting" | "broken" }>;
   unregister(extensionId: string): Promise<void>;
   receipts(): Promise<ReadonlyArray<ExtensionSupervisorReceipt>>;
+  /** Lets components whose own start failed be started again. */
+  forgetFailedStarts?(extensionId: string): void;
   reconcile?(): Promise<void>;
 }
 
@@ -445,10 +447,14 @@ export class ExtensionLifecycleService {
     if (command.desired) assertSupportedPackage(installedManifest(record));
     this.#append(
       command.extensionId,
-      { kind: "plugin-desired-state-changed", desired: command.desired },
+      [
+        { kind: "plugin-desired-state-changed", desired: command.desired },
+        ...(command.desired ? failedStartCleared(record) : []),
+      ],
       command.expectedStateVersion,
       actor,
     );
+    if (command.desired) this.#supervisor.forgetFailedStarts?.(command.extensionId);
     return this.snapshot();
   }
 
@@ -474,14 +480,30 @@ export class ExtensionLifecycleService {
     }
     this.#append(
       command.extensionId,
-      {
-        kind: "component-desired-state-changed",
-        componentId: command.componentId,
-        desired: command.desired,
-      },
+      [
+        {
+          kind: "component-desired-state-changed",
+          componentId: command.componentId,
+          desired: command.desired,
+        },
+        ...(command.desired ? failedStartCleared(record) : []),
+      ],
       command.expectedStateVersion,
       actor,
     );
+    if (command.desired) this.#supervisor.forgetFailedStarts?.(command.extensionId);
+    return this.snapshot();
+  }
+
+  /**
+   * A person's "Try again" on a server that failed to start: the next use
+   * starts it once more. A package held for its files, its owner, its trust or
+   * a review stays held, since only a failed start is ever lifted here.
+   */
+  async retryFailedStart(extensionId: string, actor?: EventActor): Promise<ExtensionSnapshot> {
+    const cleared = failedStartCleared(this.#installedRecord(extensionId));
+    if (cleared.length > 0) this.#append(extensionId, cleared, undefined, actor);
+    this.#supervisor.forgetFailedStarts?.(extensionId);
     return this.snapshot();
   }
 
@@ -894,6 +916,14 @@ export class ExtensionLifecycleService {
       },
     });
   }
+}
+
+function failedStartCleared(
+  record: ProjectedExtensionRecord,
+): ReadonlyArray<ExtensionLifecycleEvent["payload"]> {
+  return record.failedStart === undefined
+    ? []
+    : [{ kind: "failed-start-cleared", packageId: record.packageId as never }];
 }
 
 function assertSupportedPackage(manifest: ExtensionPackageManifest): void {

@@ -1,5 +1,5 @@
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import {
@@ -75,7 +75,9 @@ export function requestSlotAnswers(
  * thread over one line, and its answers at the row's end in a slot of fixed
  * width, so every row's words end at one edge. The line says what is asked;
  * a refusal or how the request left takes its place, so the row never grows
- * a line. Answers are full 28px buttons at least 72px wide.
+ * a line. Answers are full 28px buttons at least 72px wide. A line the row has
+ * to cut gets no answer here: what was cut off may be the part that decides it,
+ * so the row offers Answer… and the thread says the whole of it.
  */
 export function PendingRequestSlot(props: {
   readonly label: string;
@@ -90,6 +92,11 @@ export function PendingRequestSlot(props: {
   readonly answers: ReadonlyArray<SlotAnswer>;
   readonly busy: boolean;
 }) {
+  const { line, cut } = useCutLine(props.line, props.lineIsStatus);
+  const answers: ReadonlyArray<SlotAnswer> =
+    cut && props.answers.length > 0
+      ? [{ words: "Answer…", tone: "way-out", select: props.onOpenThread }]
+      : props.answers;
   return (
     <div
       aria-label={props.label}
@@ -111,6 +118,7 @@ export function PendingRequestSlot(props: {
         </OctantButton>
         <span
           className="oct-meta pending-request__slot-line"
+          ref={line}
           title={props.line}
           {...(props.lineIsStatus ? { role: "status" } : {})}
         >
@@ -118,7 +126,7 @@ export function PendingRequestSlot(props: {
         </span>
       </span>
       <span className="pending-request__slot-answers">
-        {props.answers.map((answer) => (
+        {answers.map((answer) => (
           <OctantButton
             disabled={props.busy}
             key={answer.words}
@@ -138,6 +146,27 @@ export function PendingRequestSlot(props: {
       </span>
     </div>
   );
+}
+
+/**
+ * Whether the row had to cut the line that says what is asked. The answers'
+ * slot has a fixed width, so changing them never changes the line's room. A
+ * status line leaves the last finding standing.
+ */
+function useCutLine(words: string, isStatus: boolean) {
+  const line = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const element = line.current;
+    if (element === null || isStatus) return;
+    const measure = () => setCut(element.scrollWidth > element.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [words, isStatus]);
+  return { line, cut };
 }
 
 /** What this row's own answer did, for the line once it is given. */

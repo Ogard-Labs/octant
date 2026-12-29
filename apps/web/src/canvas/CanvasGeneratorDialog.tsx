@@ -4,7 +4,7 @@ import type { ArtifactLibraryImageEntry } from "@octant/contracts/artifact-libra
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ModelPicker } from "../providers/ModelPicker";
+import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -12,6 +12,7 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { useKeptDraft } from "../ui/useKeptDraft";
 import { selectedModelReadsImages } from "../folder/composer/useFolderComposerImages";
 import {
   CANVAS_GENERATOR_KINDS,
@@ -121,7 +122,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
   const fieldId = useId();
   const { project, pictures: pictureSource } = props;
   const [kind, setKind] = useState<CanvasGeneratorKind>(props.initialKind);
-  const [description, setDescription] = useState("");
+  // A look and a template are asked for in different words, so each keeps its own.
+  const draftKey = `canvas-generator:${props.initialKind === "look" ? "look" : "template"}`;
+  const [description, setDescription, dropDescription] = useKeptDraft(draftKey, "");
   // The current Project is the default place: its files are what a person
   // starting there most likely means.
   const [inProject, setInProject] = useState(project !== undefined);
@@ -136,7 +139,15 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
   const [chosen, setChosen] = useState<ReadonlyArray<ChosenPicture>>([]);
   const [list, setList] = useState<PictureList>({ status: "closed" });
   const [fetching, setFetching] = useState<string | undefined>(undefined);
-  const [files, setFiles] = useState<ReadonlyArray<string>>([]);
+  // A path names a file only in its own Project, so each Project keeps its own.
+  const [files, setFiles, dropFiles] = useKeptDraft<ReadonlyArray<string>>(
+    `${draftKey}:files:${project === undefined ? "" : String(project.projectId)}`,
+    [],
+  );
+  const dropDrafts = () => {
+    dropDescription();
+    dropFiles();
+  };
   const [fileDraft, setFileDraft] = useState("");
   const [fileRefusal, setFileRefusal] = useState<string | undefined>(undefined);
   const previews = useRef(new Set<string>());
@@ -222,7 +233,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
       setFileRefusal("That picture is already a reference.");
       return;
     }
-    setFiles((current) => [...current, path]);
+    setFiles([...files, path]);
     setFileDraft("");
     setFileRefusal(undefined);
   }
@@ -258,8 +269,10 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
       failed = "The thread could not be started. Try again.";
     }
     setBusy(false);
-    if (failed === undefined) props.onClose();
-    else setRefusal(failed);
+    if (failed === undefined) {
+      dropDrafts();
+      props.onClose();
+    } else setRefusal(failed);
   }
 
   const placeName = project?.name;
@@ -375,9 +388,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                       <OctantButton
                         aria-label={`Remove ${path}`}
                         disabled={busy}
-                        onClick={() =>
-                          setFiles((current) => current.filter((file) => file !== path))
-                        }
+                        onClick={() => setFiles(files.filter((file) => file !== path))}
                         type="button"
                         variant="ghost"
                       >
@@ -485,16 +496,18 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
               No model here can make artifacts. Turn on one that can in Settings.
             </p>
           ) : (
-            <ModelPicker
+            <ComposerModelPicker
               ariaLabel="Model that makes it"
               disabled={busy}
               groups={groups}
+              menuSide="bottom"
               onSelect={(next) =>
                 setSelection({ providerInstanceId: next.providerInstanceId, modelId: next.modelId })
               }
               {...(props.onOpenProviderSettings === undefined
                 ? {}
-                : { onOpenProviderSettings: props.onOpenProviderSettings })}
+                : { onOpenSettings: props.onOpenProviderSettings })}
+              rememberChoice={false}
               {...(selection === undefined
                 ? {}
                 : {
@@ -515,7 +528,15 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           </OctantAlert>
         )}
         <OctantDialogFooter className="canvas-create__actions">
-          <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
+          <OctantButton
+            disabled={busy}
+            onClick={() => {
+              dropDrafts();
+              props.onClose();
+            }}
+            type="button"
+            variant="outline"
+          >
             Cancel
           </OctantButton>
           <OctantButton disabled={busy || selection === undefined || unreadable} type="submit">

@@ -384,7 +384,8 @@ running work stays legible across desktop, paired browser, and mobile.
 
 ## Tool calls in Chat and Work
 
-The transcript projects tool activity from the host's records. Chat and child
+The transcript projects tool activity from the host's records, each call where
+it happened in the reply. Chat and child
 runs fold runtime-started turns directly into the thread without maintaining a
 separate background-task origin marker (maintainer decision, 2026-12-11).
 

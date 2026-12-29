@@ -1275,6 +1275,21 @@ export interface CheckoutTurnCutOffByRestart {
   readonly operationId: string;
 }
 
+/** Every provider turn whose runtime work reads `waiting`, oldest first. */
+export function readWaitingCheckoutTurns(
+  connection: SqliteConnection,
+): ReadonlyArray<CheckoutTurnCutOffByRestart> {
+  const rows = connection
+    .prepare(
+      "SELECT * FROM checkout_runtime_projection WHERE work_kind = 'provider-turn' AND state = 'waiting'",
+    )
+    .all() as ReadonlyArray<CheckoutRuntimeProjectionRow>;
+  return rows.map((row) => {
+    const work = decodeRuntimeRow(row);
+    return { threadId: work.threadId, operationId: String(work.id) };
+  });
+}
+
 export function reconcileCheckoutThreadRestart(input: {
   readonly connection: SqliteConnection;
   readonly journal: Journal;

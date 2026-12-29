@@ -430,7 +430,7 @@ describe("ProviderSettingsView", () => {
     renderExpanded(<InlineCreateView {...props} />);
     expect(screen.getByLabelText("Provider type")).toHaveTextContent("OpenCode");
     await user.type(screen.getByLabelText("Provider name"), "OpenCode local");
-    await user.type(screen.getByLabelText("OpenCode binary"), "/opt/homebrew/bin/opencode");
+    await user.type(screen.getByLabelText("OpenCode program"), "/opt/homebrew/bin/opencode");
     await user.click(screen.getByRole("button", { name: "Add OpenCode" }));
     expect(props.onCreate).toHaveBeenCalledWith(
       "opencode",
@@ -441,12 +441,12 @@ describe("ProviderSettingsView", () => {
     await user.clear(screen.getByLabelText("Display name for Existing CLI"));
     await user.type(screen.getByLabelText("Display name for Existing CLI"), "Renamed CLI");
     await user.click(screen.getByRole("button", { name: "Save name for Existing CLI" }));
-    await user.clear(screen.getByLabelText("Binary path for Existing CLI"));
+    await user.clear(screen.getByLabelText("Program path for Existing CLI"));
     await user.type(
-      screen.getByLabelText("Binary path for Existing CLI"),
+      screen.getByLabelText("Program path for Existing CLI"),
       "/usr/local/bin/opencode",
     );
-    await user.click(screen.getByRole("button", { name: "Save binary path for Existing CLI" }));
+    await user.click(screen.getByRole("button", { name: "Save program path for Existing CLI" }));
     await user.click(screen.getByRole("switch", { name: "Enable Existing CLI" }));
     await user.click(screen.getByRole("button", { name: "Check connection for Existing CLI" }));
     await user.click(screen.getByRole("button", { name: "Remove Existing CLI…" }));
@@ -558,9 +558,9 @@ describe("ProviderSettingsView", () => {
   it("does not carry an OpenCode executable over to a different provider", async () => {
     const user = userEvent.setup();
     renderExpanded(<InlineCreateView {...fixture()} />);
-    await user.type(screen.getByLabelText("OpenCode binary"), "/opt/bin/opencode");
+    await user.type(screen.getByLabelText("OpenCode program"), "/opt/bin/opencode");
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Kimi Code ACP");
-    expect(screen.getByLabelText("Kimi Code binary")).toHaveValue("");
+    expect(screen.getByLabelText("Kimi Code program")).toHaveValue("");
   });
 
   it("creates Codex from the shared accessible provider form", async () => {
@@ -570,7 +570,7 @@ describe("ProviderSettingsView", () => {
 
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Codex");
     await user.type(screen.getByLabelText("Provider name"), "Codex local");
-    await user.type(screen.getByLabelText("Codex binary"), "/opt/homebrew/bin/codex");
+    await user.type(screen.getByLabelText("Codex program"), "/opt/homebrew/bin/codex");
     await user.click(screen.getByRole("button", { name: "Add Codex" }));
 
     expect(props.onCreate).toHaveBeenCalledWith("codex", "Codex local", "/opt/homebrew/bin/codex");
@@ -584,7 +584,7 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Kimi Code ACP");
     const form = screen.getByRole("form", { name: "Add Kimi Code provider" });
     await user.type(within(form).getByLabelText("Provider name"), "Kimi local");
-    await user.type(within(form).getByLabelText("Kimi Code binary"), "/opt/homebrew/bin/kimi");
+    await user.type(within(form).getByLabelText("Kimi Code program"), "/opt/homebrew/bin/kimi");
     expect(
       within(form).queryByLabelText(/api key|credential|authentication/i),
     ).not.toBeInTheDocument();
@@ -605,7 +605,10 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Devin ACP");
     const form = screen.getByRole("form", { name: "Add Devin provider" });
     await user.type(within(form).getByLabelText("Provider name"), "Devin local");
-    await user.type(within(form).getByLabelText("Devin binary"), "/Users/example/.local/bin/devin");
+    await user.type(
+      within(form).getByLabelText("Devin program"),
+      "/Users/example/.local/bin/devin",
+    );
     expect(within(form).getByText(/devin auth login/i)).toBeVisible();
     expect(within(form).queryByLabelText(/api key|credential/i)).not.toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "Add Devin" }));
@@ -629,7 +632,7 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Pi RPC");
     const form = screen.getByRole("form", { name: "Add provider" });
     await user.type(within(form).getByLabelText("Provider name"), "Pi local");
-    await user.type(within(form).getByLabelText("Pi binary"), "/opt/homebrew/bin/pi");
+    await user.type(within(form).getByLabelText("Pi program"), "/opt/homebrew/bin/pi");
     expect(within(form).getByText(/provider-owned authentication/i)).toBeVisible();
     expect(within(form).queryByLabelText(/api key|credential/i)).not.toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "Add Pi" }));
@@ -645,7 +648,7 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Oh My Pi");
     const form = screen.getByRole("form", { name: "Add provider" });
     await user.type(within(form).getByLabelText("Provider name"), "Oh My Pi local");
-    await user.type(within(form).getByLabelText("Oh My Pi binary"), "/Users/example/.bun/bin/omp");
+    await user.type(within(form).getByLabelText("Oh My Pi program"), "/Users/example/.bun/bin/omp");
     expect(within(form).getByText(/distinct from Pi/i)).toBeVisible();
     expect(within(form).queryByLabelText(/api key|credential/i)).not.toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "Add Oh My Pi" }));
@@ -665,7 +668,7 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Kilo ACP");
     const form = screen.getByRole("form", { name: "Add Kilo provider" });
     await user.type(within(form).getByLabelText("Provider name"), "Kilo local");
-    await user.type(within(form).getByLabelText("Kilo binary"), "/opt/homebrew/bin/kilo");
+    await user.type(within(form).getByLabelText("Kilo program"), "/opt/homebrew/bin/kilo");
     expect(within(form).getByText(/kilo auth login/i)).toBeVisible();
     expect(within(form).queryByLabelText(/api key|credential/i)).not.toBeInTheDocument();
     await user.click(within(form).getByRole("button", { name: "Add Kilo" }));
@@ -732,7 +735,9 @@ describe("ProviderSettingsView", () => {
     const create = screen.getByRole("form", { name: "Connect Local (Ollama)" });
     await user.clear(within(create).getByLabelText("Name"));
     await user.type(within(create).getByLabelText("Name"), "Ollama local");
-    expect(within(create).queryByLabelText(/binary|api key|credential/i)).not.toBeInTheDocument();
+    expect(
+      within(create).queryByLabelText(/binary|program|api key|credential/i),
+    ).not.toBeInTheDocument();
     expect(within(create).getByText(/doesn't install or start it/i)).toBeVisible();
     expect(within(create).getByLabelText("Ollama address")).toHaveValue("http://127.0.0.1:11434");
     // The step's actions stand in the dialog's fixed footer, and still submit its form.
@@ -783,7 +788,7 @@ describe("ProviderSettingsView", () => {
       within(fix).getByText("Nothing answered at 127.0.0.1:11434. Is Ollama running?"),
     ).toBeVisible();
     expect(within(fix).getByRole("button", { name: "Try again for Ollama local" })).toBeVisible();
-    expect(screen.queryByText(/binary path/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/program path/i)).not.toBeInTheDocument();
   });
 
   it("keeps an off historical provider unavailable regardless of its old crash hold", () => {
@@ -828,7 +833,7 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     await user.type(within(create).getByLabelText("Provider name"), "Claude local");
-    await user.type(within(create).getByLabelText("Claude binary"), "/opt/homebrew/bin/claude");
+    await user.type(within(create).getByLabelText("Claude program"), "/opt/homebrew/bin/claude");
     expect(within(create).getByLabelText("Claude authentication")).toHaveTextContent(
       "Claude subscription",
     );
@@ -846,7 +851,7 @@ describe("ProviderSettingsView", () => {
 
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     await user.type(within(create).getByLabelText("Provider name"), "Claude key");
-    await user.type(within(create).getByLabelText("Claude binary"), "/usr/local/bin/claude");
+    await user.type(within(create).getByLabelText("Claude program"), "/usr/local/bin/claude");
     await chooseSelectFieldOption(
       user,
       within(create).getByLabelText("Claude authentication"),
@@ -872,7 +877,7 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     await user.type(within(create).getByLabelText("Provider name"), "Work Claude");
-    await user.type(within(create).getByLabelText("Claude binary"), "/opt/homebrew/bin/claude");
+    await user.type(within(create).getByLabelText("Claude program"), "/opt/homebrew/bin/claude");
     const directory = within(create).getByLabelText("Account directory");
     expect(directory).toHaveAttribute("readonly");
     expect(directory).toHaveValue("~/.claude-accounts/<assigned on create>");
@@ -900,11 +905,11 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     await user.type(within(create).getByLabelText("Provider name"), "Work Claude");
-    await user.type(within(create).getByLabelText("Claude binary"), "/opt/homebrew/bin/claude");
+    await user.type(within(create).getByLabelText("Claude program"), "/opt/homebrew/bin/claude");
     await user.click(within(create).getByRole("radio", { name: "Teal" }));
     await user.click(within(create).getByRole("button", { name: "Add Claude" }));
     await waitFor(() => {
-      expect(within(create).getByLabelText("Claude binary")).toHaveValue("");
+      expect(within(create).getByLabelText("Claude program")).toHaveValue("");
     });
     expect(within(create).getByLabelText("Account directory")).toHaveValue(
       "~/.claude-accounts/<assigned on create>",
@@ -924,7 +929,7 @@ describe("ProviderSettingsView", () => {
     expect(directory).toHaveValue("~/.claude-accounts/<assigned on create>");
     expect(within(create).queryByLabelText("Claude config directory")).toBeNull();
     expect(within(create).queryByLabelText("Account sign-in command")).toBeNull();
-    await user.type(within(create).getByLabelText("Claude binary"), "/usr/local/bin/claude");
+    await user.type(within(create).getByLabelText("Claude program"), "/usr/local/bin/claude");
     expect(within(create).queryByLabelText("Account sign-in command")).toBeNull();
   });
 
@@ -1288,9 +1293,9 @@ describe("ProviderSettingsView", () => {
     await user.click(within(dialog).getByRole("button", { name: "Next" }));
     await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
     expect(within(dialog).getByRole("alert")).toHaveTextContent(
-      "Pi binary is required. Enter its path under Advanced.",
+      "Pi program is required. Enter its path under Advanced.",
     );
-    await user.type(within(dialog).getByLabelText("Pi binary"), "/usr/local/bin/pi");
+    await user.type(within(dialog).getByLabelText("Pi program"), "/usr/local/bin/pi");
     await user.click(within(dialog).getByRole("button", { name: "Add Pi" }));
     expect(props.onCreate).toHaveBeenCalledWith("pi", "Pi", "/usr/local/bin/pi");
   });
@@ -1474,10 +1479,10 @@ describe("ProviderSettingsView", () => {
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Claude Code");
     const create = screen.getByRole("form", { name: "Add Claude provider" });
     expect(within(create).queryByLabelText("Account sign-in command")).toBeNull();
-    await user.type(within(create).getByLabelText("Claude binary"), "claude");
+    await user.type(within(create).getByLabelText("Claude program"), "claude");
     expect(within(create).queryByLabelText("Account sign-in command")).toBeNull();
-    await user.clear(within(create).getByLabelText("Claude binary"));
-    await user.type(within(create).getByLabelText("Claude binary"), "/opt/homebrew/bin/claude");
+    await user.clear(within(create).getByLabelText("Claude program"));
+    await user.type(within(create).getByLabelText("Claude program"), "/opt/homebrew/bin/claude");
     expect(within(create).getByLabelText("Account sign-in command")).toHaveValue(
       "'/opt/homebrew/bin/claude' auth login",
     );
@@ -1492,10 +1497,10 @@ describe("ProviderSettingsView", () => {
     const create = screen.getByRole("form", { name: "Add Mistral Vibe provider" });
     await user.type(within(create).getByLabelText("Provider name"), "Mistral Vibe local");
     await user.type(
-      within(create).getByLabelText("Mistral Vibe binary"),
+      within(create).getByLabelText("Mistral Vibe program"),
       "/Users/example/.local/bin/vibe-acp",
     );
-    expect(within(create).getByLabelText("Mistral Vibe binary")).toHaveAttribute(
+    expect(within(create).getByLabelText("Mistral Vibe program")).toHaveAttribute(
       "placeholder",
       "/absolute/path/to/vibe-acp",
     );
@@ -1519,7 +1524,7 @@ describe("ProviderSettingsView", () => {
     renderExpanded(<ProviderSettingsView {...fixture({ instance: vibeProvider() })} />);
 
     const card = screen.getByRole("article", { name: "Mistral Vibe local" });
-    expect(within(card).getByLabelText("vibe-acp binary path")).toBeInTheDocument();
+    expect(within(card).getByLabelText("vibe-acp program path")).toBeInTheDocument();
     expect(
       within(card).getByLabelText("Mistral API key (leave blank to preserve)"),
     ).toBeInTheDocument();
@@ -1531,7 +1536,7 @@ describe("ProviderSettingsView", () => {
       typeLabel: "GLM Agent ACP",
       formName: "Add GLM Agent provider",
       submitName: "Add GLM Agent",
-      binaryLabel: "GLM Agent binary",
+      binaryLabel: "GLM Agent program",
       binaryPath: "/Users/example/.local/bin/glm-acp-agent",
       displayName: "GLM local",
       kind: "glm-acp",
@@ -1541,7 +1546,7 @@ describe("ProviderSettingsView", () => {
       typeLabel: "Gemini CLI ACP",
       formName: "Add Gemini CLI provider",
       submitName: "Add Gemini CLI",
-      binaryLabel: "Gemini CLI binary",
+      binaryLabel: "Gemini CLI program",
       binaryPath: "/Users/example/.local/bin/gemini",
       displayName: "Gemini local",
       kind: "gemini-acp",
@@ -1551,7 +1556,7 @@ describe("ProviderSettingsView", () => {
       typeLabel: "Cline ACP",
       formName: "Add Cline provider",
       submitName: "Add Cline",
-      binaryLabel: "Cline binary",
+      binaryLabel: "Cline program",
       binaryPath: "/Users/example/.local/bin/cline",
       displayName: "Cline local",
       kind: "cline-acp",
@@ -1561,7 +1566,7 @@ describe("ProviderSettingsView", () => {
       typeLabel: "Qwen Code ACP",
       formName: "Add Qwen Code provider",
       submitName: "Add Qwen Code",
-      binaryLabel: "Qwen Code binary",
+      binaryLabel: "Qwen Code program",
       binaryPath: "/Users/example/.local/bin/qwen",
       displayName: "Qwen local",
       kind: "qwen-acp",
@@ -1622,9 +1627,11 @@ describe("ProviderSettingsView", () => {
 
     expect(within(create).getByLabelText("Anthropic API key")).toBeDisabled();
     expect(submit).toBeEnabled();
-    expect(within(create).getByText(/On macOS, open this profile in Octant desktop/)).toBeVisible();
+    expect(
+      within(create).getByText(/On macOS, open this provider in Octant desktop/),
+    ).toBeVisible();
     await user.type(within(create).getByLabelText("Provider name"), "Claude API");
-    await user.type(within(create).getByLabelText("Claude binary"), "/usr/local/bin/claude");
+    await user.type(within(create).getByLabelText("Claude program"), "/usr/local/bin/claude");
     await user.click(submit);
     expect(props.onCreateClaude).toHaveBeenCalledWith(
       expect.any(String),
@@ -1655,7 +1662,7 @@ describe("ProviderSettingsView", () => {
       await user.clear(within(dialog).getByLabelText("Provider name"));
       await user.type(within(dialog).getByLabelText("Provider name"), "Claude key");
       await user.click(within(dialog).getByText("Advanced"));
-      await user.type(within(dialog).getByLabelText("Claude binary"), "/usr/local/bin/claude");
+      await user.type(within(dialog).getByLabelText("Claude program"), "/usr/local/bin/claude");
       await user.click(within(dialog).getByRole("button", { name: "Add Claude" }));
 
       await waitFor(() => expect(apiKey).toHaveValue(""));
@@ -1716,7 +1723,7 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Kimi local" });
     expect(within(card).getByText("Kimi Code ACP")).toBeVisible();
     expect(within(card).getByText(/kimi login/i)).toHaveTextContent(/in your terminal/i);
-    expect(within(card).getByLabelText("kimi binary path for Kimi local")).toHaveValue(
+    expect(within(card).getByLabelText("kimi program path for Kimi local")).toHaveValue(
       "/opt/homebrew/bin/kimi",
     );
     expect(
@@ -1841,7 +1848,7 @@ describe("ProviderSettingsView", () => {
     );
     expect(screen.queryByText(/Update CLI/)).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Verify the binary path and that .* can start, then check/),
+      screen.getByText(/Check the program path and that .* can start, then check/),
     ).toBeVisible();
   });
 
@@ -1882,7 +1889,7 @@ describe("ProviderSettingsView", () => {
     // One that only needs a sign-in keeps its connection facts folded.
     expect(fold("Connection details", card)).not.toHaveAttribute("open");
     fireEvent.click(within(card).getByText("Connection details"));
-    expect(within(card).getByLabelText("devin binary path for Devin local")).toHaveValue(
+    expect(within(card).getByLabelText("devin program path for Devin local")).toHaveValue(
       "/Users/example/.local/bin/devin",
     );
     expect(within(card).getByText(/Devin subscription/i)).toBeVisible();
@@ -1932,7 +1939,7 @@ describe("ProviderSettingsView", () => {
     expect(within(card).getByText("Pi RPC")).toBeVisible();
     await user.click(within(card).getByText("Connection details"));
     expect(within(card).getByText(/provider-owned/i)).toBeVisible();
-    expect(within(card).getByLabelText("Binary path for Pi local")).toHaveValue(
+    expect(within(card).getByLabelText("Program path for Pi local")).toHaveValue(
       "/opt/homebrew/bin/pi",
     );
     expect(within(card).queryByLabelText(/api key|credential/i)).not.toBeInTheDocument();
@@ -1960,7 +1967,7 @@ describe("ProviderSettingsView", () => {
     expect(fold("Connection details", card)).toHaveAttribute("open");
     expect(within(card).getByText(/provider-owned Oh My Pi credentials/i)).toBeVisible();
     expect(within(card).getByText(fact(/Minimum version 19\.5\.1/))).toBeVisible();
-    expect(within(card).getByLabelText("Binary path for Oh My Pi local")).toHaveValue(
+    expect(within(card).getByLabelText("Program path for Oh My Pi local")).toHaveValue(
       "/Users/example/.bun/bin/omp",
     );
     expect(within(card).queryByLabelText(/api key|credential/i)).not.toBeInTheDocument();
@@ -1980,7 +1987,7 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Kilo local" });
     expect(within(card).getByText("Kilo ACP")).toBeVisible();
     expect(within(card).getByText(/kilo auth login/i)).toBeVisible();
-    expect(within(card).getByLabelText("kilo binary path for Kilo local")).toHaveValue(
+    expect(within(card).getByLabelText("kilo program path for Kilo local")).toHaveValue(
       "/opt/homebrew/bin/kilo",
     );
     expect(within(card).queryByLabelText(/api key|credential/i)).not.toBeInTheDocument();
@@ -2099,7 +2106,7 @@ describe("ProviderSettingsView", () => {
         fact("System check Claude initialization version did not match the configured binary."),
       ),
     ).toBeVisible();
-    expect(within(details).getByText(fact("Binary /opt/homebrew/bin/claude"))).toBeVisible();
+    expect(within(details).getByText(fact("Program /opt/homebrew/bin/claude"))).toBeVisible();
     expect(within(details).getByText(fact("Version 2.1.211"))).toBeVisible();
     expect(within(details).getByText(fact("Authentication Claude subscription"))).toBeVisible();
     expect(within(details).getByText(fact("Capabilities Not confirmed"))).toBeVisible();
@@ -2145,7 +2152,9 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Claude local" });
-    expect(within(card).getByText(/replace.*Anthropic API key/i)).toHaveTextContent(/write-only/i);
+    expect(within(card).getByText(/replace.*Anthropic API key/i)).toHaveTextContent(
+      /never shows it again/i,
+    );
     expect(within(card).getByText(/replace.*Anthropic API key/i)).toHaveTextContent(/Keychain/i);
     expect(card.textContent).not.toMatch(/official Claude Code|Claude subscription login/i);
   });
@@ -2161,7 +2170,7 @@ describe("ProviderSettingsView", () => {
       />,
     );
     const card = screen.getByRole("article", { name: "Claude local" });
-    expect(within(card).getByText(/On macOS, open this profile in Octant desktop/)).toBeVisible();
+    expect(within(card).getByText(/On macOS, open this provider in Octant desktop/)).toBeVisible();
     expect(within(card).queryByText(/Manage API keys in the Octant host app/)).toBeNull();
     expect(within(card).getByLabelText("Anthropic API key for Claude local")).toBeDisabled();
   });
@@ -2177,7 +2186,7 @@ describe("ProviderSettingsView", () => {
       />,
     );
     const card = screen.getByRole("article", { name: "Claude local" });
-    expect(within(card).getByText(/On macOS, open this profile in Octant desktop/)).toBeVisible();
+    expect(within(card).getByText(/On macOS, open this provider in Octant desktop/)).toBeVisible();
     expect(within(card).getByLabelText("Incompatibility details")).toBeVisible();
   });
 
@@ -2197,7 +2206,7 @@ describe("ProviderSettingsView", () => {
     });
     renderExpanded(<ProviderSettingsView {...props} />);
     const card = screen.getByRole("article", { name: "Claude work" });
-    const binary = within(card).getByLabelText("Claude binary for Claude work");
+    const binary = within(card).getByLabelText("Claude program for Claude work");
     await user.clear(binary);
     await user.type(binary, "/usr/local/bin/claude");
     expect(within(card).getByLabelText("Account sign-in command")).toHaveValue(
@@ -2311,7 +2320,7 @@ describe("ProviderSettingsView", () => {
     card = screen.getByRole("article", { name: "Claude local" });
     expect(within(card).getByLabelText("Anthropic API key for Claude local")).toBeDisabled();
     expect(within(card).getByRole("button", { name: "Remove Claude local…" })).toBeDisabled();
-    expect(within(card).getByText(/On macOS, open this profile in Octant desktop/)).toBeVisible();
+    expect(within(card).getByText(/On macOS, open this provider in Octant desktop/)).toBeVisible();
   });
 
   it("shows semantic provider state and never renders runtime secrets or addresses", async () => {
@@ -2366,7 +2375,7 @@ describe("ProviderSettingsView", () => {
       within(diagnostics).getByText("Set to Automatic · no turn has used it yet"),
     ).toBeInTheDocument();
     expect(within(diagnostics).getByText("API key (bearer)")).toBeInTheDocument();
-    expect(within(page).queryByLabelText(/Binary path/)).not.toBeInTheDocument();
+    expect(within(page).queryByLabelText(/Program path/)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -3245,17 +3254,17 @@ describe("ProviderSettingsView", () => {
     renderImageProviderCreation(props);
 
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "OpenAI Image");
-    const create = screen.getByRole("form", { name: "Add OpenAI image profile" });
+    const create = screen.getByRole("form", { name: "Add OpenAI image provider" });
     expect(within(create).queryByLabelText("API base URL")).not.toBeInTheDocument();
-    expect(within(create).getByText(/Organization Verification/i)).toBeVisible();
+    expect(within(create).getByText(/organization to be verified/i)).toBeVisible();
     await user.type(within(create).getByLabelText("Provider name"), "Studio images");
-    await user.clear(within(create).getByLabelText("Model allowlist"));
-    await user.type(within(create).getByLabelText("Model allowlist"), "gpt-image-2, gpt-image-1");
+    await user.clear(within(create).getByLabelText("Models to offer"));
+    await user.type(within(create).getByLabelText("Models to offer"), "gpt-image-2, gpt-image-1");
     await user.clear(within(create).getByLabelText("Default model"));
     await user.type(within(create).getByLabelText("Default model"), "gpt-image-2");
     await chooseSelectFieldOption(user, within(create).getByLabelText("Quality"), "high");
     await user.type(within(create).getByLabelText("API key"), "image-secret");
-    await user.click(screen.getByRole("button", { name: "Add OpenAI image profile" }));
+    await user.click(screen.getByRole("button", { name: "Add OpenAI image provider" }));
 
     expect(props.onCreateOpenAiImage).toHaveBeenCalledOnce();
     const [name, configuration, credential] = vi.mocked(props.onCreateOpenAiImage).mock.calls[0]!;
@@ -3279,14 +3288,14 @@ describe("ProviderSettingsView", () => {
     renderImageProviderCreation(props);
 
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "OpenAI Image");
-    const create = screen.getByRole("form", { name: "Add OpenAI image profile" });
-    expect(within(create).getByLabelText("Model allowlist")).toHaveValue(
+    const create = screen.getByRole("form", { name: "Add OpenAI image provider" });
+    expect(within(create).getByLabelText("Models to offer")).toHaveValue(
       "gpt-image-2, gpt-image-1.5, gpt-image-1, gpt-image-1-mini",
     );
     expect(within(create).getByLabelText("Default model")).toHaveValue("gpt-image-2");
     await user.type(within(create).getByLabelText("Provider name"), "Studio images");
     await user.type(within(create).getByLabelText("API key"), "image-secret");
-    await user.click(screen.getByRole("button", { name: "Add OpenAI image profile" }));
+    await user.click(screen.getByRole("button", { name: "Add OpenAI image provider" }));
 
     expect(props.onCreateOpenAiImage).toHaveBeenCalledOnce();
     const [, configuration] = vi.mocked(props.onCreateOpenAiImage).mock.calls[0]!;
@@ -3303,16 +3312,16 @@ describe("ProviderSettingsView", () => {
     renderImageProviderCreation(props);
 
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "OpenAI Image");
-    const create = screen.getByRole("form", { name: "Add OpenAI image profile" });
+    const create = screen.getByRole("form", { name: "Add OpenAI image provider" });
     await user.type(within(create).getByLabelText("Provider name"), "Studio images");
-    await user.clear(within(create).getByLabelText("Model allowlist"));
+    await user.clear(within(create).getByLabelText("Models to offer"));
     await user.clear(within(create).getByLabelText("Default model"));
     await user.type(within(create).getByLabelText("API key"), "image-secret");
-    await user.click(screen.getByRole("button", { name: "Add OpenAI image profile" }));
+    await user.click(screen.getByRole("button", { name: "Add OpenAI image provider" }));
 
     expect(props.onCreateOpenAiImage).not.toHaveBeenCalled();
-    expect(within(create).getByRole("alert")).toHaveTextContent("Model allowlist is required.");
-    expect(within(create).getByLabelText("Model allowlist")).toHaveFocus();
+    expect(within(create).getByRole("alert")).toHaveTextContent("Models to offer is required.");
+    expect(within(create).getByLabelText("Models to offer")).toHaveFocus();
   });
 
   it("shows stored Keychain status and omits a connection check for an OpenAI image profile", async () => {
@@ -3368,8 +3377,8 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ instance: openAiImageProvider() });
     renderProviderListExpanded(props);
     const card = screen.getByRole("article", { name: "GPT Image" });
-    await user.clear(within(card).getByLabelText("Model allowlist for GPT Image"));
-    await user.type(within(card).getByLabelText("Model allowlist for GPT Image"), "gpt-image-1");
+    await user.clear(within(card).getByLabelText("Models to offer for GPT Image"));
+    await user.type(within(card).getByLabelText("Models to offer for GPT Image"), "gpt-image-1");
     await user.clear(within(card).getByLabelText("Default model for GPT Image"));
     await user.type(within(card).getByLabelText("Default model for GPT Image"), "gpt-image-1");
     await user.type(within(card).getByLabelText("API key for GPT Image"), "rotated-image");
@@ -3399,19 +3408,19 @@ describe("ProviderSettingsView", () => {
     renderImageProviderCreation(props);
 
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Gemini Image");
-    const create = screen.getByRole("form", { name: "Add Gemini image profile" });
+    const create = screen.getByRole("form", { name: "Add Gemini image provider" });
     expect(within(create).queryByLabelText("API base URL")).not.toBeInTheDocument();
     await user.type(within(create).getByLabelText("Provider name"), "Nano Banana");
-    await user.clear(within(create).getByLabelText("Model allowlist"));
+    await user.clear(within(create).getByLabelText("Models to offer"));
     await user.type(
-      within(create).getByLabelText("Model allowlist"),
+      within(create).getByLabelText("Models to offer"),
       "gemini-3.1-flash-image, gemini-2.5-flash-image",
     );
     await user.clear(within(create).getByLabelText("Default model"));
     await user.type(within(create).getByLabelText("Default model"), "gemini-3.1-flash-image");
     await chooseSelectFieldOption(user, within(create).getByLabelText("Aspect ratio"), "16:9");
     await user.type(within(create).getByLabelText("API key"), "gemini-secret");
-    await user.click(screen.getByRole("button", { name: "Add Gemini image profile" }));
+    await user.click(screen.getByRole("button", { name: "Add Gemini image provider" }));
 
     expect(props.onCreateGeminiImage).toHaveBeenCalledOnce();
     const [name, configuration, credential] = vi.mocked(props.onCreateGeminiImage).mock.calls[0]!;
@@ -3442,14 +3451,14 @@ describe("ProviderSettingsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add media provider" }));
 
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Gemini Video");
-    const create = screen.getByRole("form", { name: "Add Gemini video profile" });
+    const create = screen.getByRole("form", { name: "Add Gemini video provider" });
     expect(within(create).queryByLabelText("API base URL")).not.toBeInTheDocument();
     expect(within(create).queryByLabelText("Aspect ratio")).not.toBeInTheDocument();
     expect(within(create).queryByLabelText("Resolution")).not.toBeInTheDocument();
     expect(within(create).getByLabelText("Default model")).toHaveValue("gemini-omni-1.2-flash");
     await user.type(within(create).getByLabelText("Provider name"), "Omni");
     await user.type(within(create).getByLabelText("API key"), "video-secret");
-    await user.click(screen.getByRole("button", { name: "Add Gemini video profile" }));
+    await user.click(screen.getByRole("button", { name: "Add Gemini video provider" }));
 
     expect(props.onCreateVideo).toHaveBeenCalledOnce();
     const [name, configuration, credential] = vi.mocked(props.onCreateVideo).mock.calls[0]!;
@@ -3474,18 +3483,18 @@ describe("ProviderSettingsView", () => {
       screen.getByLabelText("Provider type"),
       "Black Forest Labs Image",
     );
-    const create = screen.getByRole("form", { name: "Add Black Forest Labs image profile" });
+    const create = screen.getByRole("form", { name: "Add Black Forest Labs image provider" });
     expect(within(create).queryByLabelText("API base URL")).not.toBeInTheDocument();
     expect(within(create).queryByLabelText("Quality")).not.toBeInTheDocument();
     expect(within(create).queryByLabelText("Size")).not.toBeInTheDocument();
     expect(within(create).queryByLabelText("Aspect ratio")).not.toBeInTheDocument();
     await user.type(within(create).getByLabelText("Provider name"), "FLUX");
-    await user.clear(within(create).getByLabelText("Model allowlist"));
-    await user.type(within(create).getByLabelText("Model allowlist"), "flux-pro-1.1, flux-dev");
+    await user.clear(within(create).getByLabelText("Models to offer"));
+    await user.type(within(create).getByLabelText("Models to offer"), "flux-pro-1.1, flux-dev");
     await user.clear(within(create).getByLabelText("Default model"));
     await user.type(within(create).getByLabelText("Default model"), "flux-pro-1.1");
     await user.type(within(create).getByLabelText("API key"), "bfl-secret");
-    await user.click(screen.getByRole("button", { name: "Add Black Forest Labs image profile" }));
+    await user.click(screen.getByRole("button", { name: "Add Black Forest Labs image provider" }));
 
     expect(props.onCreateBflImage).toHaveBeenCalledOnce();
     const [name, configuration, credential] = vi.mocked(props.onCreateBflImage).mock.calls[0]!;
@@ -3507,11 +3516,11 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ instance: bflImageProvider() });
     renderProviderListExpanded(props);
     const card = screen.getByRole("article", { name: "FLUX" });
-    await user.clear(within(card).getByLabelText("Model allowlist for FLUX"));
-    await user.type(within(card).getByLabelText("Model allowlist for FLUX"), "flux-dev");
+    await user.clear(within(card).getByLabelText("Models to offer for FLUX"));
+    await user.type(within(card).getByLabelText("Models to offer for FLUX"), "flux-dev");
     await user.clear(within(card).getByLabelText("Default model for FLUX"));
     await user.type(within(card).getByLabelText("Default model for FLUX"), "flux-dev");
-    const keyNote = /Saving a different address removes this profile's stored API key/;
+    const keyNote = /Saving a different address removes this provider's saved API key/;
     expect(within(card).queryByText(keyNote)).not.toBeInTheDocument();
     await user.type(
       within(card).getByLabelText("Base URL for FLUX"),
@@ -3546,18 +3555,18 @@ describe("ProviderSettingsView", () => {
     renderImageProviderCreation(props);
 
     await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), "Ideogram Image");
-    const create = screen.getByRole("form", { name: "Add Ideogram image profile" });
+    const create = screen.getByRole("form", { name: "Add Ideogram image provider" });
     expect(within(create).queryByLabelText("API base URL")).not.toBeInTheDocument();
     expect(within(create).queryByLabelText("Quality")).not.toBeInTheDocument();
     expect(within(create).queryByLabelText("Size")).not.toBeInTheDocument();
     expect(within(create).queryByLabelText("Aspect ratio")).not.toBeInTheDocument();
     await user.type(within(create).getByLabelText("Provider name"), "Ideogram");
-    await user.clear(within(create).getByLabelText("Model allowlist"));
-    await user.type(within(create).getByLabelText("Model allowlist"), "ideogram-v3, ideogram-v4");
+    await user.clear(within(create).getByLabelText("Models to offer"));
+    await user.type(within(create).getByLabelText("Models to offer"), "ideogram-v3, ideogram-v4");
     await user.clear(within(create).getByLabelText("Default model"));
     await user.type(within(create).getByLabelText("Default model"), "ideogram-v3");
     await user.type(within(create).getByLabelText("API key"), "ideogram-secret");
-    await user.click(screen.getByRole("button", { name: "Add Ideogram image profile" }));
+    await user.click(screen.getByRole("button", { name: "Add Ideogram image provider" }));
 
     expect(props.onCreateIdeogramImage).toHaveBeenCalledOnce();
     const [name, configuration, credential] = vi.mocked(props.onCreateIdeogramImage).mock.calls[0]!;
@@ -3579,8 +3588,8 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ instance: ideogramImageProvider() });
     renderProviderListExpanded(props);
     const card = screen.getByRole("article", { name: "Ideogram" });
-    await user.clear(within(card).getByLabelText("Model allowlist for Ideogram"));
-    await user.type(within(card).getByLabelText("Model allowlist for Ideogram"), "ideogram-v4");
+    await user.clear(within(card).getByLabelText("Models to offer for Ideogram"));
+    await user.type(within(card).getByLabelText("Models to offer for Ideogram"), "ideogram-v4");
     await user.clear(within(card).getByLabelText("Default model for Ideogram"));
     await user.type(within(card).getByLabelText("Default model for Ideogram"), "ideogram-v4");
     await user.type(within(card).getByLabelText("API key for Ideogram"), "rotated-ideogram");
@@ -3611,7 +3620,7 @@ describe("ProviderSettingsView", () => {
 
     expect(screen.getByLabelText("Provider type")).toHaveTextContent("OpenCode");
     await user.type(screen.getByLabelText("Provider name"), "OpenCode local");
-    await user.type(screen.getByLabelText("OpenCode binary"), "/opt/homebrew/bin/opencode");
+    await user.type(screen.getByLabelText("OpenCode program"), "/opt/homebrew/bin/opencode");
     await user.click(screen.getByRole("button", { name: "Add OpenCode" }));
 
     expect(props.onCreate).toHaveBeenCalledWith(
@@ -4231,12 +4240,12 @@ describe("ProviderSettingsView", () => {
     const filter = screen.getByRole("textbox", { name: /Search models for .*/ });
     expect(screen.getByText("1 model · 1 shown")).toBeVisible();
     await user.type(filter, "missing model");
-    expect(screen.queryByRole("switch", { name: "Hide Model One in model pickers" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Show Model One in model pickers" })).toBeNull();
     expect(screen.getByText("No models match.")).toBeVisible();
     expect(screen.queryByText(/0 matches|· 1 shown/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(filter).toHaveValue("");
-    const hide = screen.getByRole("switch", { name: "Hide Model One in model pickers" });
+    const hide = screen.getByRole("switch", { name: "Show Model One in model pickers" });
     expect(hide).toBeChecked();
     await user.click(hide);
     expect(props.onHiddenModelsChange).toHaveBeenCalledWith([
@@ -5512,7 +5521,7 @@ describe.each([
     store: "this Mac's Keychain",
     storeName: "Keychain",
     elsewhere: /credential store|this computer/,
-    keySetup: "On macOS, open this profile in Octant desktop",
+    keySetup: "On macOS, open this provider in Octant desktop",
     otherKeySetup: /Linux computer|octant provider key set/,
   },
 ] as const)("provider forms on a $host host", (platform) => {
@@ -5534,8 +5543,10 @@ describe.each([
       "Ideogram Image",
     ]) {
       await chooseSelectFieldOption(user, screen.getByLabelText("Provider type"), type);
-      const guidance = screen.getByText(/The API key is stored write-only in/);
-      expect(guidance).toHaveTextContent(`The API key is stored write-only in ${platform.store}.`);
+      const guidance = screen.getByText(/keeps the API key in/);
+      expect(guidance).toHaveTextContent(
+        `keeps the API key in ${platform.store} and never shows it again.`,
+      );
       if (type === "Black Forest Labs Image" || type === "Ideogram Image") {
         expect(guidance).toHaveTextContent(`(HTTPS, or HTTP on ${platform.computer})`);
       }
@@ -5549,10 +5560,10 @@ describe.each([
       platform.host,
     );
     const guidance = within(screen.getByLabelText("Foundry relay")).getByText(
-      /API keys are stored write-only in/,
+      /Octant keeps API keys in/,
     );
     expect(guidance).toHaveTextContent(
-      `API keys are stored write-only in ${platform.store} and sent as the api-key header.`,
+      `Octant keeps API keys in ${platform.store}, never shows them again, and sends them as the api-key header.`,
     );
     expect(guidance.textContent).not.toMatch(platform.elsewhere);
   });
@@ -5568,9 +5579,9 @@ describe.each([
       platform.host,
     );
     fireEvent.click(screen.getByRole("button", { name: "Add Foundry endpoint" }));
-    const guidance = screen.getByText(/API keys are stored write-only in/);
+    const guidance = screen.getByText(/Octant keeps API keys in/);
     expect(guidance).toHaveTextContent(
-      `API keys are stored write-only in ${platform.store} and sent as the api-key header.`,
+      `Octant keeps API keys in ${platform.store}, never shows them again, and sends them as the api-key header.`,
     );
     expect(guidance.textContent).not.toMatch(platform.elsewhere);
   });
@@ -5599,7 +5610,7 @@ describe.each([
       /replace.*Anthropic API key/i,
     );
     expect(guidance).toHaveTextContent(
-      `It remains write-only and is stored in ${platform.store}, then check the connection again.`,
+      `then check the connection again. Octant keeps it in ${platform.store} and never shows it again.`,
     );
     expect(guidance.textContent).not.toMatch(platform.elsewhere);
   });
@@ -5676,7 +5687,7 @@ describe("browser key setup before the host reports its platform", () => {
       /This browser cannot save or remove credentials\./,
     );
     expect(note).toHaveTextContent("On the Linux computer, run octant provider key set");
-    expect(note).toHaveTextContent("On macOS, open this profile in Octant desktop");
+    expect(note).toHaveTextContent("On macOS, open this provider in Octant desktop");
   });
 });
 

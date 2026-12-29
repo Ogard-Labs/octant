@@ -75,7 +75,9 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
         {loadFailed ? "Worktrees could not be read from this computer." : "Reading worktrees…"}
       </SettingsState>
     ) : worktrees.length === 0 ? (
-      <SettingsState kind="empty">No archived thread keeps a worktree.</SettingsState>
+      <div className="setgroup">
+        <SettingsState kind="empty">No archived thread keeps a worktree.</SettingsState>
+      </div>
     ) : (
       <>
         <div className="setgroup">

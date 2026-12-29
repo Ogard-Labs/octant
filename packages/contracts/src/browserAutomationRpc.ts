@@ -11,6 +11,7 @@ import {
   BrowserContextRecord,
   BrowserObservation,
   BrowserThreadId,
+  BrowserViewportSize,
   BrowserDownloadSource,
   BrowserRecordingEnding,
   MAX_BROWSER_THREAD_CONTEXTS,
@@ -181,6 +182,12 @@ export const BrowserContextCreateCommand = Schema.Struct({
    * successful Open then ends the old record as reopened.
    */
   reopenPageId: Schema.optional(BrowserContextId),
+  /**
+   * The size of the pane that will show the page. A headless page reaches the
+   * person as a picture, so it opens at this size to be read at full size. The
+   * desktop app sizes its own view and takes no notice of it.
+   */
+  viewport: Schema.optional(BrowserViewportSize),
 });
 export type BrowserContextCreateCommand = typeof BrowserContextCreateCommand.Type;
 

@@ -95,6 +95,27 @@ export function searchableCommands(
   return [...listed, ...rows.values()];
 }
 
+/** The row that searches messages: with nothing else left, the search itself found nothing. */
+export const MESSAGE_SEARCH_ID = "thread:search-messages";
+
+/** The threads that wait, as the keys their own rows carry. */
+function waitingThreadIds(needsYou: ReadonlyArray<OctantCommand>): ReadonlySet<string> {
+  return new Set(
+    needsYou
+      .filter((command) => command.id.startsWith("needs-you:thread:"))
+      .map((command) => command.id.slice("needs-you:".length)),
+  );
+}
+
+/** A thread that waits is said once, under Needs you, under a search as before one. */
+export function withoutWaitingThreads(
+  commands: ReadonlyArray<OctantCommand>,
+  needsYou: ReadonlyArray<OctantCommand>,
+): ReadonlyArray<OctantCommand> {
+  const waiting = waitingThreadIds(needsYou);
+  return waiting.size === 0 ? commands : commands.filter((command) => !waiting.has(command.id));
+}
+
 /**
  * The last row under any search: the same words in every message, in the full
  * search. The palette finds a thread by its name; this is the way on when the
@@ -110,7 +131,7 @@ export function messageSearchRow(
   if (words === "" || search === undefined) return [];
   return [
     {
-      id: "thread:search-messages",
+      id: MESSAGE_SEARCH_ID,
       title: `Search messages for “${words}”`,
       group: "Messages",
       action: { kind: "run", run: () => search(words) },
@@ -132,7 +153,7 @@ export function openingCommands(
 ): ReadonlyArray<OctantCommand> {
   // One row for each thread or workflow. Its answers are found by their words.
   const waiting = needsYou.filter((command) => /^needs-you:(thread|workflow):/.test(command.id));
-  const waitingIds = new Set(waiting.map((command) => command.id.slice("needs-you:".length)));
+  const waitingIds = waitingThreadIds(needsYou);
   const recent = (source?.read() ?? [])
     .filter(
       (thread) =>

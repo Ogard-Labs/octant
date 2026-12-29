@@ -1,3 +1,4 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
 import type { OpenCodeMessageParts } from "./openCodeMessageParts";
 import type {
   CorrelationId,
@@ -88,8 +89,7 @@ const OUTSIDE_CONTENT_TOOLS: ReadonlyMap<
   ["codesearch", { source: "web-search", targetKey: "query" }],
 ]);
 
-const OPENCODE_SHUTDOWN_MESSAGE =
-  "OpenCode shut down while this turn was running. Check what it did, then resume.";
+const OPENCODE_SHUTDOWN_MESSAGE = agentStoppedEarly("OpenCode");
 
 type RuntimeEventWithoutEnvelope = ProviderRuntimeEvent extends infer RuntimeEvent
   ? RuntimeEvent extends ProviderRuntimeEvent
@@ -371,8 +371,8 @@ export function mapOpenCodeEvent(
 ): ReadonlyArray<ProviderRuntimeEvent> {
   if (event.type === "session.execution.interrupted") {
     // Nobody asked for this stop, and the work the turn did up to it is
-    // unknown, so the turn is held for a person to check rather than reported
-    // as a Stop; nothing sends it again on its own.
+    // unknown, so the turn ends as failed rather than as a Stop; nothing sends
+    // it again on its own.
     return [mappedEvent(context, { kind: "waiting", message: OPENCODE_SHUTDOWN_MESSAGE })];
   }
   // The session tracks the native goal across executions, including idle periods.

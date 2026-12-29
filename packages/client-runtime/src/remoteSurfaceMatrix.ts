@@ -271,8 +271,8 @@ const REMOTE_SHELL_SURFACES: ReadonlyArray<RemoteShellSurfaceDescriptor> = [
   },
   {
     id: "listener-controls",
-    label: "Remote listener",
-    description: "Enable, disable, and configure the HTTPS listener locally.",
+    label: "Remote access",
+    description: "Turn remote access on or off and choose its address and certificate.",
     availability: "local-host-only",
     catalogAction: "desktop.enable-listener",
     keptOnHost: true,

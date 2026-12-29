@@ -509,7 +509,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         description={
           notSetUp
             ? caps.canCheck
-              ? `Octant can look for new versions, but not install them on ${whichComputer}.`
+              ? `Check for new versions here, and install them on ${whichComputer} yourself.`
               : `Updates are not set up on ${whichComputer}.`
             : display.text(summaryParts.join(" · "))
         }

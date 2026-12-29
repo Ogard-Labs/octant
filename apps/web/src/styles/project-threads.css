@@ -247,6 +247,10 @@
   padding-inline: var(--project-row-mark) var(--oct-nav-inset);
 }
 
+.project-block > .project-threads .project-threads__more {
+  padding-inline-start: var(--project-row-mark);
+}
+
 /* A Project whose threads run in more than one checkout nests them under a
    heading for each. The heading is quiet type on the ground, never a fill, so
    it cannot be mistaken for a row. Its branch glyph sits in the icon column
@@ -307,7 +311,10 @@
   padding-inline-start: var(--project-row-mark);
 }
 
-.project-block > .project-threads .project-checkout__threads .sidebar-navigation__thread {
+.project-block
+  > .project-threads
+  .project-checkout__threads
+  :is(.sidebar-navigation__thread, .project-threads__more) {
   padding-inline-start: calc(var(--project-row-mark) + var(--oct-icon-md) + var(--oct-space-2));
 }
 
@@ -723,7 +730,7 @@
   border: 1px solid;
 }
 
-.project-overview__name:hover {
+input.project-overview__name:hover {
   background: var(--oct-fill-3);
 }
 
@@ -758,6 +765,15 @@
 .octant-dialog__description {
   margin: 0;
   color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
+}
+
+/* A question over its one field, where a dialog asks a single thing. */
+.octant-dialog__field {
+  display: grid;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
 }
@@ -1041,7 +1057,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-overflow: ellipsis;
 }
 
-.project-overview__name:hover {
+input.project-overview__name:hover {
   border-color: var(--octant-border);
 }
 

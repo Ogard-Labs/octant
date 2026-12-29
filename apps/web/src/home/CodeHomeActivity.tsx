@@ -284,6 +284,7 @@ export function useHomeActivityReading(
   const open = {
     onOpenThread: source?.onOpenThread ?? ignoreThread,
     onOpenExternal: source?.onOpenExternal,
+    projectNames: source?.projectNames,
   };
   const counts = [
     useActivityCount(inputs.merged, epoch, open),
@@ -314,6 +315,8 @@ function ignoreThread(): void {}
 interface RecordsNavigation {
   readonly onOpenThread: (target: ActivityThreadTarget) => void;
   readonly onOpenExternal: ((url: string) => void) | undefined;
+  /** What a run's row names its Project with. */
+  readonly projectNames: ReadonlyMap<string, string> | undefined;
 }
 
 /** One count's read: whether it answered, what the strip says of it, and the records it opened. */
@@ -352,6 +355,7 @@ function useActivityCount(
           onOpenExternal={navigation.onOpenExternal}
           onOpenThread={navigation.onOpenThread}
           onStale={renewAfterStale}
+          projectNames={navigation.projectNames}
           view={drill.view}
         />
       ),
@@ -580,6 +584,7 @@ function ActivityRecordsDialog(props: {
   readonly onClose: () => void;
   readonly onOpenThread: RecordsNavigation["onOpenThread"];
   readonly onOpenExternal: RecordsNavigation["onOpenExternal"];
+  readonly projectNames: RecordsNavigation["projectNames"];
   /** A page answered `expired` or `authorization-changed`: the count re-reads so the next open retries. */
   readonly onStale: () => void;
 }) {
@@ -695,6 +700,7 @@ function ActivityRecordsDialog(props: {
               key={`${record.id}:${record.occurredAt}`}
               onOpenExternal={props.onOpenExternal}
               onOpenThread={props.onOpenThread}
+              projectNames={props.projectNames}
               record={record}
             />
           ))}
@@ -721,6 +727,7 @@ function ActivityRecordRow(props: {
   readonly record: ActivityRecord;
   readonly onOpenThread: RecordsNavigation["onOpenThread"];
   readonly onOpenExternal: RecordsNavigation["onOpenExternal"];
+  readonly projectNames: RecordsNavigation["projectNames"];
 }) {
   const record = props.record;
   return (
@@ -731,7 +738,7 @@ function ActivityRecordRow(props: {
       </span>
       <span className="oct-meta code-home-activity-record__meta">
         {absoluteTimeFormatter.format(new Date(record.occurredAt))}
-        {recordMeta(record)}
+        {recordMeta(record, props.projectNames)}
       </span>
     </li>
   );
@@ -868,12 +875,18 @@ function recordActions(
   }
 }
 
-function recordMeta(record: ActivityRecord): ReactNode {
+/** Where a run was, how it ended, and whether an agent did it: never its id. */
+function recordMeta(
+  record: ActivityRecord,
+  projectNames: RecordsNavigation["projectNames"],
+): ReactNode {
   if (record.kind !== "runs") return null;
-  return (
-    <>
-      {" · "}
-      {record.finish} · run {record.runId}
-    </>
-  );
+  const project =
+    record.projectId === undefined ? undefined : projectNames?.get(String(record.projectId));
+  return [
+    "",
+    ...(project === undefined ? [] : [project]),
+    ...(record.source === "agent-run" ? ["agent"] : []),
+    record.finish,
+  ].join(" · ");
 }

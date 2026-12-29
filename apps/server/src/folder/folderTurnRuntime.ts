@@ -1,3 +1,5 @@
+import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
+import { ANSWERED_QUESTION_STEP, answeredQuestionStepId } from "@octant/domain/answered-questions";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
@@ -27,6 +29,7 @@ import {
   markThreadToolStepSentMessages,
   outsideContentRecordedOnly,
   refusesFullAccessSandbox,
+  placeThreadToolSteps,
   recordThreadAppToolStep,
   recordThreadShieldReview,
   recordThreadToolStep,
@@ -117,6 +120,7 @@ export type FolderTurnRuntimeOutcome =
       readonly nativeNextMessages?: readonly string[] | undefined;
     }
   | { readonly kind: "cancelled" }
+  /** Stopped at a usage limit, until it resets. */
   | { readonly kind: "waiting"; readonly failure: FolderTurnFailure }
   | { readonly kind: "failed"; readonly failure: FolderTurnFailure };
 
@@ -375,6 +379,11 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
   }
   /** Each running turn's review rows, by thread: one folder thread runs one turn at a time. */
   readonly #shieldReviews = new Map<string, (review: WorkShieldReview) => void>();
+  /** Where each running turn keeps what the person answered, by thread, as its review rows are. */
+  readonly #answeredQuestions = new Map<
+    string,
+    (answered: { readonly requestId: string; readonly text: string }) => void
+  >();
   /** Each running turn's stop, by thread, read by a kept session's request reviews. */
   readonly #turnSignals = new Map<string, AbortSignal>();
   readonly #outlivingSessions: Pick<OutlivingSessions, "acquire"> | undefined;
@@ -482,10 +491,11 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       if (result.kind === "cancelled") return { kind: "cancelled" };
       if (result.kind === "timeout") {
         return {
-          kind: "waiting",
+          kind: "failed",
           failure: {
             category: "interrupted",
-            message: "Provider turn timed out with an ambiguous outcome.",
+            message:
+              "The agent was silent for too long, so Octant stopped it. Send a message to go on.",
           },
         };
       }
@@ -507,6 +517,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
   ): Effect.Effect<FolderTurnRuntimeOutcome, ProviderFailure, Scope.Scope> {
     const cleanupTimeoutMs = this.#cleanupTimeoutMs;
     const shieldReviews = this.#shieldReviews;
+    const answeredQuestions = this.#answeredQuestions;
     const turnSignals = this.#turnSignals;
     const keeper = this.#outlivingSessions;
     const forceStops = this.#forceStops;
@@ -532,6 +543,12 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
         });
       }
       let toolSteps: ThreadToolSteps | undefined;
+      let response = "";
+      const keepToolSteps = (next: ThreadToolSteps | undefined) => {
+        if (next === undefined || next === toolSteps) return;
+        toolSteps = placeThreadToolSteps(toolSteps, next, Buffer.byteLength(response, "utf8"));
+        input.onToolSteps?.(toolSteps);
+      };
       // One tracker per turn: reasoning spans and tool-call bounds fold from
       // the same provider stamps the journal keeps, so live and rebuilt
       // views show identical measurements.
@@ -558,15 +575,26 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       // the turn's tool rows, whether the runtime asked through its session
       // or the turn's own tools asked out of band.
       const showShieldReview = (review: WorkShieldReview) => {
-        toolSteps = recordThreadShieldReview(toolSteps, review, stepLimit);
-        input.onToolSteps?.(toolSteps);
+        keepToolSteps(recordThreadShieldReview(toolSteps, review, stepLimit));
+      };
+      // What the person answered stays in the turn beside its tool rows.
+      const showAnswer = (answered: { readonly requestId: string; readonly text: string }) => {
+        const step = {
+          toolCallId: answeredQuestionStepId(answered.requestId),
+          toolName: ANSWERED_QUESTION_STEP,
+          state: "completed" as const,
+          summary: answered.text,
+        };
+        keepToolSteps(recordThreadAppToolStep(toolSteps, step, stepLimit));
       };
       const threadKey = String(input.command.threadId);
       shieldReviews.set(threadKey, showShieldReview);
+      answeredQuestions.set(threadKey, showAnswer);
       turnSignals.set(threadKey, input.signal);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           if (shieldReviews.get(threadKey) === showShieldReview) shieldReviews.delete(threadKey);
+          if (answeredQuestions.get(threadKey) === showAnswer) answeredQuestions.delete(threadKey);
           if (turnSignals.get(threadKey) === input.signal) turnSignals.delete(threadKey);
         }),
       );
@@ -634,6 +662,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
             return turnSignals.get(threadKey);
           },
           onApprovalReviewed: (review) => shieldReviews.get(threadKey)?.(review),
+          onQuestionAnswered: (answered) => answeredQuestions.get(threadKey)?.(answered),
         },
       });
       // A kept connection is one session's: another session, folder or
@@ -749,7 +778,6 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
         return { kind: "cancelled" };
       }
       let handledEvents = 0;
-      let response = "";
       const appendResponse = makeBoundedResponse();
       let tasks: ThreadTaskProgressList | undefined;
       // New tasks a full plan turned away, kept until the restatement that
@@ -821,9 +849,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                     },
                     stepLimit,
                   );
-                  if (next === undefined || next === toolSteps) return;
-                  toolSteps = next;
-                  input.onToolSteps?.(next);
+                  keepToolSteps(next);
                 };
                 if (event.kind === "outside-content-result") {
                   const watched = outsideContentMarks.watch(String(input.command.threadId), event);
@@ -956,11 +982,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                         ...(provenance === undefined ? {} : { provenance }),
                       })
                     : undefined;
-                const nextToolSteps = recordThreadToolStep(toolSteps, event, stepLimit, callTiming);
-                if (nextToolSteps !== toolSteps && nextToolSteps !== undefined) {
-                  toolSteps = nextToolSteps;
-                  input.onToolSteps?.(nextToolSteps);
-                }
+                keepToolSteps(recordThreadToolStep(toolSteps, event, stepLimit, callTiming));
                 if (event.kind === "tool-request") {
                   if (!answeredToolRequests.answer(event.requestId)) return;
                   const loopCheck = observeTurnRuntimeEvent(loopState, event, {
@@ -1024,9 +1046,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       stepLimit,
                       timing,
                     );
-                    if (next === undefined || next === toolSteps) return;
-                    toolSteps = next;
-                    input.onToolSteps?.(next);
+                    keepToolSteps(next);
                   };
                   const appToolStartedAt = clock();
                   showAppTool("started");
@@ -1073,10 +1093,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       { toolCallId: event.requestId, toolName: event.toolName, connectorApp },
                       stepLimit,
                     );
-                    if (next !== undefined && next !== toolSteps) {
-                      toolSteps = next;
-                      input.onToolSteps?.(next);
-                    }
+                    keepToolSteps(next);
                   }
                   if (execution.isError !== true && execution.canvasPreview !== undefined) {
                     const next = markThreadToolStepCanvasPreview(
@@ -1088,10 +1105,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       },
                       stepLimit,
                     );
-                    if (next !== undefined && next !== toolSteps) {
-                      toolSteps = next;
-                      input.onToolSteps?.(next);
-                    }
+                    keepToolSteps(next);
                   }
                   if (execution.sentMessages !== undefined) {
                     const next = markThreadToolStepSentMessages(
@@ -1103,10 +1117,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       },
                       stepLimit,
                     );
-                    if (next !== undefined && next !== toolSteps) {
-                      toolSteps = next;
-                      input.onToolSteps?.(next);
-                    }
+                    keepToolSteps(next);
                   }
                   if (execution.isError !== true && execution.routine !== undefined) {
                     const next = markThreadToolStepRoutine(
@@ -1118,10 +1129,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       },
                       stepLimit,
                     );
-                    if (next !== undefined && next !== toolSteps) {
-                      toolSteps = next;
-                      input.onToolSteps?.(next);
-                    }
+                    keepToolSteps(next);
                   }
                   // The run time is the actual execute interval minus any
                   // person wait the recorded call measured inside it. Without
@@ -1312,10 +1320,11 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
 
       if (handledEvents > maxEvents) {
         return {
-          kind: "waiting",
+          kind: "failed",
           failure: {
-            category: "interrupted",
-            message: "Provider turn exceeded the bounded event budget.",
+            category: "failed",
+            message:
+              "The agent did more in one turn than Octant can follow, so it was stopped. Send a message to go on.",
           },
         };
       }
@@ -1373,18 +1382,14 @@ function outcomeFromEvents(
       ...(terminal.stopReason === "max-tokens" ? { outputLimited: true as const } : {}),
     };
   }
-  if (terminal?.kind === "waiting") {
+  // Either way the runtime answers to nobody afterwards. Recorded as waiting,
+  // the turn held the thread and its queue with nothing to answer.
+  if (terminal?.kind === "waiting" || terminal?.kind === "interrupted") {
     return {
-      kind: "waiting",
-      failure: { category: "interrupted", message: truncateMessage(terminal.message) },
-    };
-  }
-  if (terminal?.kind === "interrupted") {
-    return {
-      kind: "waiting",
+      kind: "failed",
       failure: {
-        category: "interrupted",
-        message: "Provider turn was interrupted.",
+        category: terminal.kind === "waiting" ? "failed" : "interrupted",
+        message: truncateMessage(terminal.message),
       },
     };
   }
@@ -1399,13 +1404,7 @@ function outcomeFromEvents(
       },
     };
   }
-  return {
-    kind: "waiting",
-    failure: {
-      category: "interrupted",
-      message: "Provider turn ended without a terminal receipt.",
-    },
-  };
+  return { kind: "failed", failure: { category: "failed", message: agentStoppedEarly() } };
 }
 
 function failureOutcome(error: unknown): FolderTurnRuntimeOutcome {
@@ -1423,7 +1422,7 @@ function failureOutcome(error: unknown): FolderTurnRuntimeOutcome {
                 ? "failed"
                 : "unavailable";
     return {
-      kind: category === "interrupted" ? "waiting" : "failed",
+      kind: category === "interrupted" && error.usageLimit !== undefined ? "waiting" : "failed",
       failure: {
         category,
         message: truncateMessage(error.message),

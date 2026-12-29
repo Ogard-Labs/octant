@@ -187,7 +187,7 @@ describe("Compact session at the end of the Context row", () => {
       },
     });
     render(<Context compaction={{ controller, names }} fallback={THIRD} />);
-    const compact = screen.getByRole("button", { name: "Compact session" });
+    const compact = screen.getByRole("button", { name: "Compact session…" });
     expect(compact.closest(".environment-item")).toContainElement(
       screen.getByRole("button", { name: "Context, 34 percent used" }),
     );
@@ -205,7 +205,7 @@ describe("Compact session at the end of the Context row", () => {
     const user = userEvent.setup();
     const controller = controllerFor({ compaction: { status: "refused", reason: "turn-running" } });
     render(<Context compaction={{ controller, names }} fallback={THIRD} />);
-    const compact = screen.getByRole("button", { name: "Compact session" });
+    const compact = screen.getByRole("button", { name: "Compact session…" });
     expect(compact).toHaveAttribute("aria-disabled", "true");
     expect(compact).toHaveAccessibleDescription("A reply is running.");
     await user.click(compact);

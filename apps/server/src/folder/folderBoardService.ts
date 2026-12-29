@@ -1,3 +1,4 @@
+import { turnStoppedShort } from "../checkout/checkoutBoardService";
 import {
   decodeThreadWorkingDirectory,
   decodeWorkBoardView,
@@ -58,6 +59,8 @@ export interface WorkBoardRuntimeActivity {
    */
   readonly waitsOnTurnAlone?: true;
   readonly blockingReason?: string;
+  /** Why the latest turn stopped short with nothing asked of the person, as on a checkout card. */
+  readonly stoppedShort?: string;
   /** The latest finished turn closed by asking the person to decide; absent means none. */
   readonly decisionPending?: boolean;
   /**
@@ -149,18 +152,25 @@ export function boardRuntimeActivityFromTurnsAndSignals(input: {
     latest.carriedFrom === undefined &&
     !interrupted;
   const waiting = awaitingInput || interrupted;
+  const stoppedShort =
+    latest === undefined || pendingRequest || input.childWaiting > 0 || interrupted
+      ? undefined
+      : turnStoppedShort(latest.status);
   // Most rows have no wait details. Keep this hot path to its few fields
   // without constructing optional records.
   if (!waiting) {
     return latestTurnEnded
       ? { executing, awaitingInput, interrupted, latestTurnEnded }
-      : { executing, awaitingInput, interrupted };
+      : stoppedShort === undefined
+        ? { executing, awaitingInput, interrupted }
+        : { executing, awaitingInput, interrupted, stoppedShort };
   }
   return {
     executing,
     awaitingInput,
     interrupted,
     ...(latestTurnEnded ? { latestTurnEnded } : {}),
+    ...(stoppedShort === undefined ? {} : { stoppedShort }),
     ...(turnWaiting && !pendingRequest && input.childWaiting === 0
       ? { waitsOnTurnAlone: true as const }
       : {}),
@@ -284,12 +294,17 @@ function buildCard(
   const derivation = deriveThreadBoardStatus({
     deliverySatisfaction,
     executing: activity.executing,
-    awaitingInput: activity.awaitingInput,
-    interrupted: activity.interrupted,
+    awaitingInput: activity.awaitingInput && activity.stoppedShort === undefined,
+    interrupted:
+      activity.interrupted ||
+      (activity.stoppedShort !== undefined && deliverySatisfaction !== "done"),
     decisionPending: activity.decisionPending === true,
     recovering: recovery.kind === "recovering",
   });
-  const blockingReason = activity.blockingReason ?? waitingReasonLabel(derivation.reason);
+  const blockingReason =
+    derivation.reason === "interrupted" && activity.stoppedShort !== undefined
+      ? activity.stoppedShort
+      : (activity.blockingReason ?? waitingReasonLabel(derivation.reason));
   // A pin, a rename, a snooze or an Undo of a Settle stamps `updatedAt` but is
   // not activity, so the card reads the thread's activity time as lists do.
   const lastActivity = latestTimestamp(

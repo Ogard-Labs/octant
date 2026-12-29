@@ -443,6 +443,21 @@ describe("the side panel's + menu", () => {
     );
   });
 
+  it("says in view why a tool in the empty panel is dimmed", () => {
+    render(
+      <SidePanelEmptyPicker
+        onChoose={vi.fn()}
+        tools={[
+          button("terminal", "Terminal", { disabledReason: "Available once the task starts" }),
+        ]}
+      />,
+    );
+    const terminal = screen.getByRole("button", { name: "Terminal" });
+    expect(terminal).toBeDisabled();
+    expect(within(terminal).getByText("Available once the task starts")).toBeVisible();
+    expect(terminal).toHaveAccessibleDescription("Available once the task starts");
+  });
+
   it("opens the tool whose letter is pressed and closes the menu", async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();

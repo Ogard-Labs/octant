@@ -5,6 +5,7 @@ import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import {
   StrictPreferenceControl,
   strictPreferenceValue,
+  type StrictPreferenceValue,
 } from "../settings/StrictPreferenceControl";
 import type {
   CodeDiffLayout,
@@ -32,7 +33,7 @@ import {
 import { permissionModeOf, threadAccessOf } from "@octant/domain/guardrail-policy";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useHostPlatform } from "../platform";
-import { SettingRow, SettingsSection } from "../settings/primitives";
+import { SettingRow, SettingsSection, settingRowProblemId } from "../settings/primitives";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
@@ -42,7 +43,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { ChooseBuilderFirst } from "./ChooseBuilderFirst";
-import { defaultAccessWords } from "./defaultAccessWords";
+import { defaultAccessChoiceDetail, defaultAccessWords } from "./defaultAccessWords";
 import { useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
@@ -259,12 +260,22 @@ type CheckoutSettingsSectionId =
 interface CheckoutSettingsFeedback {
   readonly section: CheckoutSettingsSectionId;
   readonly message: string;
+  /** The field the message is about, which then says it under itself. */
+  readonly field?: "executable" | "arguments";
 }
 
 const MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,
   label: option.label,
 }));
+
+/** Default access's choices, each saying what it does under the Strict set beside it. */
+function defaultAccessOptions(strict: StrictPreferenceValue) {
+  return MODE_OPTIONS.map((option) => {
+    const detail = defaultAccessChoiceDetail(option.id, strict);
+    return detail === undefined ? option : { ...option, choiceDetail: detail };
+  });
+}
 
 function permissionModeOfSettings(settings: CheckoutSettings): PermissionMode {
   return permissionModeOf({
@@ -516,6 +527,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       restoreUnsavedPicks(change);
       setFeedback({
         section: "external-editor",
+        field: "executable",
         message: "Enter the full path of the external editor, starting with /.",
       });
       return;
@@ -524,6 +536,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       restoreUnsavedPicks(change);
       setFeedback({
         section: "external-editor",
+        field: "arguments",
         message: "The external editor can have at most 32 arguments.",
       });
       return;
@@ -839,8 +852,15 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               label="External editor executable"
               scope="app"
               settingId="code-editor-executable"
+              problem={feedback?.field === "executable" ? feedback.message : undefined}
             >
               <OctantInput
+                {...(feedback?.field === "executable"
+                  ? {
+                      "aria-describedby": settingRowProblemId("code-editor-executable"),
+                      "aria-invalid": true,
+                    }
+                  : {})}
                 aria-label="External editor executable"
                 className="settings-view__text-input"
                 id="code-editor-executable"
@@ -860,8 +880,15 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               label="External editor arguments"
               scope="app"
               settingId="code-editor-arguments"
+              problem={feedback?.field === "arguments" ? feedback.message : undefined}
             >
               <OctantTextarea
+                {...(feedback?.field === "arguments"
+                  ? {
+                      "aria-describedby": settingRowProblemId("code-editor-arguments"),
+                      "aria-invalid": true,
+                    }
+                  : {})}
                 aria-label="External editor arguments"
                 className="settings-view__text-input"
                 id="code-editor-arguments"
@@ -902,7 +929,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
                   void commit("access", { permissionMode: option.id });
                 });
               }}
-              options={MODE_OPTIONS}
+              options={defaultAccessOptions(strictPreference)}
+              popupAlign="end"
               value={permissionMode}
             />
           </SettingRow>
@@ -1031,7 +1059,11 @@ function CheckoutSettingsFeedbackSlot(props: {
   readonly feedback: CheckoutSettingsFeedback | undefined;
   readonly section: CheckoutSettingsSectionId;
 }) {
-  const message = props.feedback?.section === props.section ? props.feedback.message : undefined;
+  // A message about one field is said under that field, not here as well.
+  const message =
+    props.feedback?.section === props.section && props.feedback.field === undefined
+      ? props.feedback.message
+      : undefined;
   return (
     <div className="settings-feedback-slot" aria-live="polite">
       {message === undefined ? null : (

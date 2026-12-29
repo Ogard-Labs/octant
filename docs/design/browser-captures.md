@@ -296,7 +296,7 @@ The marked-up picture is an attachment of that message, not a capture.
   it would no longer mark what the person saw.
 - **Tools.** A bar floats at the bottom centre of the page area
   (`role="toolbar"`, "Drawing tools"): **Select** (move a mark), **Pen**,
-  **Box**, **Arrow**, **Text**, one ink control ("Ink colour: Red") that opens
+  **Box**, **Arrow**, **Text**, one ink control ("Ink color: Red") that opens
   the six inks (red by default, then yellow, green, blue, white, black), one
   stroke toggle ("Thick stroke"), **Undo**, **Redo**, **Delete** (the selected
   mark; disabled with none), and, as the trailing pair, **Add to thread** and
@@ -367,7 +367,7 @@ canvas colour, and one floating bar sits at the bottom centre
 shadow of a menu, with no outline and no blur. Its controls are 28px icon
 buttons with a 16px glyph and a tooltip, one row down to a 500px dock: Select,
 Pen, Box, Arrow, Text (the chosen one pressed, `aria-pressed`); one ink control
-named for its colour ("Ink colour: Red") that opens a small popover of six named
+named for its colour ("Ink color: Red") that opens a small popover of six named
 swatches (Red, Yellow, Green, Blue, White, Black; arrows move, Enter picks,
 Escape closes and returns focus); one width toggle ("Thick stroke", pressed when
 thick); Undo, Redo and Delete; then **Add to thread**, the bar's one labelled

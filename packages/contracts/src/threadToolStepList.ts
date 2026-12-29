@@ -41,6 +41,14 @@ export const ThreadCallTiming = Schema.Struct({
 export type ThreadCallTiming = typeof ThreadCallTiming.Type;
 
 /**
+ * How many UTF-8 bytes of its reply the turn had written when a step began, so
+ * a reader draws the step between the words it came between. Absent when nothing
+ * was written yet, and on a step recorded before hosts counted it: a reader
+ * draws both above the reply.
+ */
+export const ReplyBytes = NonNegativeInt;
+
+/**
  * One tool call a folderless or folder turn made: its id, its name, how it stands, and
  * the provider's latest progress or result message. The same fields a Code
  * turn's tool step carries, and nothing more: the step holds no tool input
@@ -70,6 +78,8 @@ export const ThreadToolStep = Schema.Struct({
   connectorApp: Schema.optional(ThreadConnectorAppReceipt),
   /** Present only on a terminal state of a call whose bounds were trusted. */
   timing: Schema.optional(ThreadCallTiming),
+  /** Where the call stands in the reply; see `ReplyBytes`. */
+  replyBytes: Schema.optional(ReplyBytes),
 });
 export type ThreadToolStep = typeof ThreadToolStep.Type;
 

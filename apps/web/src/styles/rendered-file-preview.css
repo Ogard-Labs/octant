@@ -16,7 +16,7 @@
   padding: var(--oct-space-4) var(--oct-space-5);
 }
 
-.rendered-file-preview--markdown > .markdown-content {
+.rendered-file-preview--markdown > .thread-rich-text {
   max-width: 72ch;
 }
 

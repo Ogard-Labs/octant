@@ -226,14 +226,55 @@ describe("What a newer runtime adds", () => {
     expect(decodeMessage(status("default"), openInput, active)).toEqual({ kind: "ignored" });
   });
 
-  it("still ends the session on a second initialization", () => {
-    expect(() =>
-      decodeMessage(
-        { type: "system", subtype: "init", session_id: "session-1" },
-        openInput,
-        active,
-      ),
-    ).toThrow();
+  const announced = (overrides: Record<string, unknown> = {}) => ({
+    type: "system",
+    subtype: "init",
+    apiKeySource: "none",
+    claude_code_version: "2.1.358",
+    cwd: "/repo",
+    tools: ["Read"],
+    mcp_servers: [],
+    model: "claude-sonnet",
+    permissionMode: "default",
+    slash_commands: [],
+    output_style: "default",
+    skills: [],
+    plugins: [],
+    session_id: "session-1",
+    ...overrides,
+  });
+
+  it("goes on when a running session announces itself again with what it was granted", () => {
+    expect(decodeMessage(announced(), openInput, active)).toMatchObject({
+      kind: "initialized",
+      sessionId: "session-1",
+      projectRoot: "/repo",
+      tools: ["Read"],
+    });
+    // The host moved the session to Plan, and the driver judges a moved folder.
+    expect(
+      decodeMessage(announced({ permissionMode: "plan", cwd: "/repo/packages" }), openInput, {
+        ...active,
+        permissionModes: ["plan"],
+      }),
+    ).toMatchObject({ kind: "initialized", projectRoot: "/repo/packages" });
+    expect(
+      decodeMessage(announced({ model: "claude-sonnet-5" }), openInput, {
+        ...active,
+        acceptedModels: new Set(["claude-sonnet-5"]),
+      }),
+    ).toMatchObject({ kind: "initialized" });
+  });
+
+  it.each([
+    ["another session", { session_id: "session-2" }],
+    ["another model", { model: "claude-opus" }],
+    ["wider access", { permissionMode: "bypassPermissions" }],
+    ["a tool it was not offered", { tools: ["Read", "Bash"] }],
+    ["a connection it was not given", { mcp_servers: [{ name: "extra", status: "connected" }] }],
+    ["nothing readable", { tools: "Read" }],
+  ])("still ends a running session that announces %s", (_what, changed) => {
+    expect(() => decodeMessage(announced(changed), openInput, active)).toThrow();
   });
 });
 

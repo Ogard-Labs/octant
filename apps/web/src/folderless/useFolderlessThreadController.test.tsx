@@ -855,6 +855,7 @@ describe("useFolderlessThreadController", () => {
       observe: () => undefined,
       pendingMarkedUnread: () => false,
       readSinceHostMark: () => false,
+      subscribe: () => () => undefined,
       flush: async () => undefined,
     };
     const navigation = vi.fn(async () =>

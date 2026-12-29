@@ -153,6 +153,20 @@ describe("authoritative scoped extension activation", () => {
     expect(result.packages[0]).not.toHaveProperty("addedInSettings");
   });
 
+  it("still resolves a scope while one server is held by its own failed start", () => {
+    const service = new ExtensionActivationService({
+      policy: { resolve: () => allowedPolicy(1) },
+      catalogStatus: () => "available",
+    });
+
+    const result = service.resolve(withPackage(snapshot(), { failedStart: "did-not-start" }), {
+      scope,
+    } as never);
+
+    expect(result.packages).toHaveLength(1);
+    expect(result.packages[0]).not.toHaveProperty("failedStart");
+  });
+
   it("preserves the catalog epoch across unrelated global journal sequence drift", () => {
     const service = new ExtensionActivationService({
       policy: { resolve: () => allowedPolicy(1) },

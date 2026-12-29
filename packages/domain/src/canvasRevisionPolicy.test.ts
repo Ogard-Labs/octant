@@ -399,6 +399,9 @@ describe("canvasRevisionPolicy", () => {
     });
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0]?.modifiedAtSequence).toBe(3);
+    // Said by the name a reader knows, never by the block's id.
+    expect(conflicts[0]?.reason).toMatch(/, changed in version 3$/);
+    expect(conflicts[0]?.reason).not.toContain(String(conflicts[0]?.blockId));
 
     const refused = admitCanvasVersionRestore({
       command: {

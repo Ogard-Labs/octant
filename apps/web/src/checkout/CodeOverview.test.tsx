@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { CodeOverview } from "./CodeOverview";
 import { CoordinatorProposalCards } from "./CoordinatorProposalCards";
 import { reservePlannerAttempt, finishPlannerAttempt } from "./plannerProposalAttempt";
@@ -680,7 +681,7 @@ describe("CodeOverview", () => {
     expect(screen.getByText("Working")).toBeVisible();
     expect(screen.getByText("Follow-up")).toBeVisible();
     expect(screen.getByText(/^(now|\d+[mhdwy])$/)).toBeVisible();
-    const lastActivity = new Date("2026-08-10T00:00:00.000Z").toLocaleString();
+    const lastActivity = absoluteTimeFormatter.format(new Date("2026-08-10T00:00:00.000Z"));
     expect(screen.getByText(lastActivity)).not.toBeVisible();
     // The branch and the size of the change wait behind Details with the
     // staged and committed-ahead counts.

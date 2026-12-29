@@ -1101,6 +1101,9 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       threadId: string,
     ) => Parameters<NativeHarnessRouter["resolve"]>[0]["coordinator"];
   } = {};
+  // Result delivery is built after every mode's thread service; until it is,
+  // no result is known to be held.
+  const agentResultHolds: { read?: (run: AgentRun) => string | undefined } = {};
   // Read per call: the service is built after this wiring, before any child runs.
   const spendService = (): SpendCeilingService => {
     const service = spendCeilingHolder.service;
@@ -2403,6 +2406,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     // own paired device, the thread's active Project), never from a scope
     // the caller supplied.
     ...agentRunRouteAuthority,
+    resultHeldBecause: (run) => agentResultHolds.read?.(run),
     coordinatorWorkers: (coordinatorThreadId) =>
       coordinatorWorkersHolder.read?.(coordinatorThreadId),
     resolveCenterContext: ({ parentThreadId, mode, requestId, workspaceReceipt }) =>
@@ -2481,6 +2485,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       ),
     agentRunChildWorktree,
     agentRunLiveConversations,
+    agentResultHolds,
     agentRunOrchestration,
     agentRunProcessSupervisor,
     agentRunRouteDependencies,

@@ -213,7 +213,9 @@ a posture and not the sandbox choice. The level read is the lower of the level t
 thread's running turn holds and the level the thread stores now, and the
 helper is sandboxed when either keeps the sandbox, as a Code parent is
 clamped: a helper never keeps Full access after the person lowered the thread
-mid-turn. Under Strict a Work parent's helpers
+mid-turn. A parent's grant never lends its kept approvals (`project-default`):
+a helper keeps answers for its own session only, so a thread at Full access can
+start one. Under Strict a Work parent's helpers
 stay approval-gated with no shell, Git or network. Every answer
 to a helper's request covers that one action, a person's as a reviewer's
 (maintainer decision, 2026-12-29, replacing the one of 2026-11-25); a debug
@@ -293,6 +295,9 @@ on every runtime (provider-wide support, Verify tools, or `mixed` for a child
 at Full access) before it is advertised or admitted (`modelCanTakeDelegatedWork`).
 Rationale: an ACP agent without negotiated tools, or OpenCode below Full
 access, was advertised and then refused at start with `tools-unsupported`.
+At start a provider the host has no current reading of, such as after another
+session of it died, is not refused: the host reads it again while the child
+waits for a request slot and starts by itself, never without its tools.
 `capabilities` also lists every configured provider it leaves out, including
 disabled accounts (`disabled`, `not-ready`, `tools-unsupported`, `project-policy`,
 `helper-runs-refused`), accepts an optional case-insensitive `search` filter across
@@ -515,6 +520,14 @@ it neither identity nor Project binding. Admission still rechecks the parent's
 Project access (an inactive Code Project refuses and the delivery fails), mode,
 and posture as for any turn. A Work delivery waits while Work is turned off,
 since no window stands in for the mode switch, and lands once Work is back on.
+Every turn the host starts in a Work thread (a child's result, a side task's
+report, a helper's question, a usage resume, a goal's next round) names the
+thread's own working folder and directory, through `folderTurnAuthorityFor`, so
+admission does not take it for a changed folder. A refusal counts as mid-turn
+only while the parent is busy or has just changed. Any other refusal that a
+retry meets again is a hold: the summary carries it as `resultHeldBecause`, and
+the agent's row and page say that its result has not reached the thread, why,
+and that Octant keeps trying.
 A Work delivery turn is journaled as the host's `system` actor, and any
 approval it raises reaches the Project's local windows, and the person's paired
 devices once built, the way a routine's does. A child that ends without a reply

@@ -647,10 +647,10 @@ async function selectFinding(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByRole("button", { name: "Comment on src/app.ts original line 4" }),
   );
   await user.type(
-    await screen.findByRole("textbox", { name: "Finding summary" }),
+    await screen.findByRole("textbox", { name: /^Comment on / }),
     "Keep the original behavior.",
   );
-  await user.click(screen.getByRole("button", { name: "Add local finding" }));
+  await user.click(screen.getByRole("button", { name: "Add comment" }));
   await user.click(
     await screen.findByRole("checkbox", { name: "Select finding: Keep the original behavior." }),
   );

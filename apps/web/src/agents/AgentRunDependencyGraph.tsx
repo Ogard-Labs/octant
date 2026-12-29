@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { relativeTimeLabel } from "../lib/relativeTime";
+import { modelName, resolvedModelName } from "../providers/providerModelLabel";
 import { SubagentProviderMark } from "./subagentProviders";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { AgentRunGraphRow } from "./buildAgentHierarchyModel";
@@ -177,7 +178,7 @@ function GraphCard(props: {
             />
           )}
           <span className="agent-run-graph__model-name">
-            {provider?.models?.get(row.model) ?? row.model}
+            {resolvedModelName(modelName(row.model, provider?.models?.get(row.model)))}
           </span>
         </span>
       )}

@@ -107,8 +107,9 @@ export interface RecentWorkReadSource {
   readonly listedInSidebar: boolean;
 }
 
-/** The threads the sidebar counts as Finished. */
+/** The threads the sidebar counts as Finished, and those it says Failed on. */
 export interface FinishedThreadsReadSource {
+  readonly failed?: ReadonlyArray<WorkingNowThread>;
   readonly threads: ReadonlyArray<WorkingNowThread>;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (thread: WorkingNowThread) => void;
@@ -352,6 +353,8 @@ export interface ActivityReadSource {
    */
   readonly choice: HomeActivityCustomization;
   readonly onOpenThread: (target: ActivityThreadTarget) => void;
+  /** Names the Project a recorded run was in. */
+  readonly projectNames?: ReadonlyMap<string, string>;
   /** The shell's safe door for a link a record points at; absent leaves anchors. */
   readonly onOpenExternal?: ((url: string) => void) | undefined;
   /** Overrides the locale's week start; absent reads the client's own. */

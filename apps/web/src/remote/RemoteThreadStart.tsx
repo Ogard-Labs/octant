@@ -32,6 +32,7 @@ import {
 import { decodeThreadId } from "@octant/contracts/thread-id";
 import { type ThreadWithFolderGrant } from "@octant/contracts/folder-threads";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
+import { promptTitle } from "@octant/domain/thread-title-policy";
 import { promptForNameSuggestion } from "@octant/domain/code-worktree-naming";
 import {
   deriveDeliveryBranch,
@@ -320,7 +321,7 @@ async function startInWorkProject(
     kind: THREAD_COMMAND.folder.create,
     threadId: decodeThreadId(globalThis.crypto.randomUUID()),
     projectId: project.id,
-    title: title.length > 60 ? `${title.slice(0, 57)}…` : title,
+    title: promptTitle(title),
     providerInstanceId: model.providerInstanceId,
     modelId: model.modelId,
     hostId: LOCAL_HOST_ID,
@@ -1019,7 +1020,7 @@ export function RemoteCheckoutThreadStart(props: RemoteCheckoutThreadStartProps)
       providerInstanceId: model.providerInstanceId,
       threadId,
       timestamp,
-      title: text.length > 60 ? `${text.slice(0, 57)}…` : text,
+      title: promptTitle(text),
     });
     if (plan.kind === "rejected") return plan.message;
     const created = await controller.execute(plan.command);

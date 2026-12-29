@@ -54,6 +54,23 @@ describe("BrowserHubSection", () => {
     );
   });
 
+  it("marks an address it cannot use, once the person has finished typing it", async () => {
+    const user = userEvent.setup();
+    render(
+      <BrowserHubSection credentials={null} hubAdministration={undefined} store={memoryStore()} />,
+    );
+    const input = screen.getByRole("textbox", { name: "Computer address" });
+    await user.type(input, "hello");
+    expect(input).not.toHaveAttribute("aria-invalid");
+
+    await user.keyboard("{Enter}");
+
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(
+      "Use a private HTTPS address without a path, pairing link or code.",
+    );
+  });
+
   it("shows nothing in a desktop window, which administers its hub directly", () => {
     render(
       <BrowserHubSection

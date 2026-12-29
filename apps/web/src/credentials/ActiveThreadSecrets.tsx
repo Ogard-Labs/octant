@@ -55,7 +55,7 @@ export function ActiveThreadSecrets(props: {
     }
   };
   return (
-    <OctantCollapsible summary={<>Active secrets · {view.active.length}</>}>
+    <OctantCollapsible chevron="end" summary={<>Active secrets · {view.active.length}</>}>
       <ul className="active-thread-secrets">
         {view.active.map((secret) => (
           <li key={secret.id}>

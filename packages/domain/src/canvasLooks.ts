@@ -598,7 +598,7 @@ export function checkCanvasLook(
   distinct(["color-success", "color-warning", "color-danger"], "the status tones");
   distinct(
     Array.from({ length: 6 }, (_, index) => `color-chart-${String(index + 1)}`),
-    "the chart colours",
+    "the chart colors",
   );
   return findings;
 }

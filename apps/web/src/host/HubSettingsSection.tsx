@@ -122,12 +122,11 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "invalid-credential":
     "That is not a key Apple or Google issues. Check the file and try again; nothing was stored.",
   "credential-store-unavailable": "The credential store on this computer is unavailable.",
-  "listener-not-running":
-    "The remote listener is not running. Turn it on first under Remote listener.",
+  "listener-not-running": "Remote access is off. Turn it on first under Remote access.",
   "listener-not-private":
-    "The remote listener is not on a private network address, so the hub will not use it.",
+    "Remote access is not on a private network address, so the hub will not use it.",
   "listener-has-no-pin":
-    "The remote listener serves a certificate Octant cannot pin, so a join code cannot name it.",
+    "Remote access uses a certificate Octant cannot pin, so a join code cannot name it.",
   "pairing-unavailable": "Pairing is not available on this computer right now.",
   "not-a-join-code": "That is not a join code.",
   "damaged-join-code": "That join code is damaged. Copy it again.",
@@ -148,7 +147,7 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "not-a-spoke": "This computer has not joined a hub.",
   "hub-revoked": "The hub removed this computer.",
   "acknowledgement-required": "Read the certificate-transparency note and confirm it first.",
-  "not-a-tailnet-name": "The remote listener is not served at a Tailscale name (*.ts.net).",
+  "not-a-tailnet-name": "Remote access is not served at a Tailscale name (*.ts.net).",
   "turned-off": "The Tailscale certificate is off.",
   "daemon-not-reachable":
     "Octant could not reach Tailscale. Check that it is installed and signed in.",
@@ -158,7 +157,7 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "invalid-certificate":
     "The certificate Tailscale sent did not check out (bad key, expired, wrong name, or unreadable), so nothing was installed.",
   "could-not-apply":
-    "The remote listener could not restart with that certificate, so it was dropped and the listener is using its own again.",
+    "Remote access could not restart with that certificate, so it was dropped and its own is in use again.",
   "not-in-roster": "That device is not on the roster this computer holds.",
   "cannot-own-the-hub": "The hub cannot be an owner.",
   "cannot-own-itself": "A computer cannot list itself as an owner.",
@@ -173,7 +172,7 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "confirmation-invalid": "That confirmation did not check out, so the member stays as it was.",
   "no-such-alert": "That alert is already gone.",
   "could-not-remove":
-    "The remote listener could not restart without the Tailscale certificate, so it is still on. Try turning it off again.",
+    "Remote access could not restart without the Tailscale certificate, so it is still on. Try turning it off again.",
   "standby-not-granted":
     "That computer's person has not ticked Standby in its hub grant, so it cannot be a standby.",
   "member-unreachable": "Octant could not reach that computer to ask it. Nothing changed.",

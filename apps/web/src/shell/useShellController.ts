@@ -1402,8 +1402,8 @@ export function useShellController(options: ShellControllerOptions) {
     await enqueueMutation({ kind: "workspace", intent: { kind: "clear-focus" } });
   }
 
-  async function resetActiveLayout(): Promise<void> {
-    await enqueueMutation({ kind: "workspace", intent: { kind: "reset-layout" } });
+  function resetActiveLayout(): Promise<boolean> {
+    return enqueueMutation({ kind: "workspace", intent: { kind: "reset-layout" } });
   }
 
   async function resetNativeBounds(): Promise<void> {

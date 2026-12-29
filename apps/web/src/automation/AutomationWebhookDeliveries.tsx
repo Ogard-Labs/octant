@@ -53,12 +53,12 @@ const RESULT_COPY: Readonly<
     opened: "This delivery did not meet the conditions, so it started no run.",
   },
   repeated: {
-    row: "Skipped: its key was seen before",
-    opened: "The key of this delivery was seen in the seven days before it, so it started no run.",
+    row: "Skipped: a repeat",
+    opened: "This delivery repeats one from the seven days before it, so it started no run.",
   },
   folded: {
-    row: "Folded into a later one",
-    opened: "This delivery was folded into a later one, so it started no run of its own.",
+    row: "Run together with a later one",
+    opened: "This delivery ran together with a later one, so it started no run of its own.",
   },
   "too-old": {
     row: "Skipped: too old",

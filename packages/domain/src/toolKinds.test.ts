@@ -25,6 +25,11 @@ describe("tool kinds", () => {
     expect(toolKind("WebFetch")).toBe("web");
     expect(toolKind("mcp__github__create_issue")).toBe("mcp");
     expect(toolKind("provider-tool")).toBe("mcp");
+    // Octant's own tools call nothing outside the app, whatever server names them.
+    expect(toolKind("octant_canvas")).toBe("artifact");
+    expect(toolKind("mcp__octant__octant_html")).toBe("artifact");
+    expect(toolKind("Artifact")).toBe("artifact");
+    expect(toolKind("mcp__octant__octant_threads")).toBe("other");
     // As Codex has them: a connector's tool is one, whatever the tool's own
     // name would say.
     expect(toolKind("Command")).toBe("command");

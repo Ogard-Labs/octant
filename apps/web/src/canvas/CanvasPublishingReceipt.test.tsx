@@ -60,6 +60,10 @@ async function review(
     />
   );
   const { rerender } = render(panel(offers));
+  await user.click(screen.getByRole("combobox", { name: "Destination" }));
+  const [destination] = await screen.findAllByRole("option");
+  if (destination === undefined) throw new Error("Expected a destination.");
+  await user.click(destination);
   await user.click(screen.getByRole("button", { name: "Review export" }));
   const approve = () => user.click(screen.getByRole("button", { name: "Approve export" }));
   return {

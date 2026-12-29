@@ -15,6 +15,7 @@ import {
   type PullRequestReviewThreadView,
 } from "@octant/contracts";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -60,6 +61,9 @@ interface CodeLocalReviewProps {
   readonly scope: { readonly threadId: ThreadId; readonly checkoutId: CodeCheckoutId };
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly line?: CodeReviewLineSelection;
+  /** The element under the selected line, where its comment is written. */
+  readonly commentHost?: HTMLElement;
+  readonly onCloseComment?: () => void;
   readonly createUuid?: () => string;
   readonly onRefreshComparison?: () => void;
   /** Reports what the status row shows: the recorded checks and the finding count. */
@@ -259,7 +263,8 @@ function BoundCodeLocalReview(props: CodeLocalReviewProps) {
             "This captured line is unavailable. Refresh the comparison and select it again.",
           );
         setTarget(result.target);
-        setTargetNotice(result.explanation);
+        // A line that is still what the person read needs no sentence about it.
+        setTargetNotice(result.anchorState === "current" ? undefined : result.explanation);
       })
       .catch(() => {
         if (!controller.signal.aborted)
@@ -279,24 +284,28 @@ function BoundCodeLocalReview(props: CodeLocalReviewProps) {
         owner.current.signal,
       ),
   };
+  const targetAlert =
+    targetNotice === undefined ? null : (
+      <OctantAlert layout="row" tone="neutral">
+        {targetNotice}
+        <OctantButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            setRefresh((value) => value + 1);
+            props.onRefreshComparison?.();
+          }}
+        >
+          Try again
+        </OctantButton>
+      </OctantAlert>
+    );
   return (
     <section aria-label="Review findings and correction draft" className="code-local-review">
-      {targetNotice === undefined ? null : (
-        <OctantAlert layout="row" tone="neutral">
-          {targetNotice}
-          <OctantButton
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setRefresh((value) => value + 1);
-              props.onRefreshComparison?.();
-            }}
-          >
-            Try again
-          </OctantButton>
-        </OctantAlert>
-      )}
+      {props.commentHost === undefined || targetAlert === null
+        ? targetAlert
+        : createPortal(targetAlert, props.commentHost)}
       <CodeReviewPane
         client={boundedClient}
         {...(props.client.repoLessonNotes === undefined
@@ -310,6 +319,9 @@ function BoundCodeLocalReview(props: CodeLocalReviewProps) {
         latestPullRequestReview={pullRequestReview?.latestReview}
         createFindingId={() => decodeCodeReviewFindingId(uuid())}
         createOperationId={nextOperation}
+        {...(line === undefined ? {} : { comment: line })}
+        {...(props.commentHost === undefined ? {} : { commentHost: props.commentHost })}
+        {...(props.onCloseComment === undefined ? {} : { onCloseComment: props.onCloseComment })}
         {...(target === undefined ||
         line === undefined ||
         target.anchor.reviewOperationId !== line.reviewOperationId ||

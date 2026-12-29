@@ -332,6 +332,23 @@ describe("live child execution authority", () => {
     ).toBe("full-access");
   });
 
+  it("never lends a helper the approvals its Full access parent keeps, so it can start", () => {
+    const grant = scheduledAgentRunLiveAuthority({
+      persistence: {
+        readThreadWithCheckout: () => ({
+          ...checkoutThread(),
+          executionPolicy: "full-access" as const,
+          permissionPersistence: "project-default" as const,
+        }),
+      } as never,
+      run: { parentThreadId: parentId(ids.code), routingReceipt: { mode: "code" } } as never,
+    });
+    expect(grant).toMatchObject({
+      executionPolicy: "full-access",
+      permissionPersistence: "current-session",
+    });
+  });
+
   it("holds a helper at Accept edits within an Auto parent, and refuses it once the parent drops to Ask first", () => {
     const helper = {
       filesystem: true,

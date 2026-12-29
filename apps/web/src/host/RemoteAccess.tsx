@@ -55,6 +55,10 @@ import { PairingCodeQr } from "./PairingCodeQr";
 import { DeviceRows, PairingRequestRow } from "../remote/DeviceRows";
 import { relativeTimeLabel } from "../lib/relativeTime";
 
+/** What the listener is, under its name wherever the section stands. */
+export const REMOTE_LISTENER_NOTE =
+  "Lets the devices you pair reach this computer over your private network.";
+
 export interface RemoteAccessOptions {
   readonly bridge: RemoteAccessAdministrationBridge;
   readonly focusedSetting?: string | undefined;
@@ -148,12 +152,12 @@ const SOURCE_CLASS_LABELS: Readonly<Record<RemotePairingTicketSourceClass, strin
 };
 
 const LISTENER_FAILURE_COPY: Readonly<Record<string, string>> = {
-  "local-confirmation-required": "Enabling needs confirmation on this computer.",
+  "local-confirmation-required": "Turning it on needs confirmation on this computer.",
   "invalid-bind": "Octant refuses to bind that address. Use a private LAN or Tailscale address.",
   "invalid-origin": "The origin must be HTTPS and match the address and port.",
   "invalid-tls": "The certificate or private key could not be read.",
   "tls-key-exposed":
-    "The listener's certificate key can be read by other users on this computer, so Octant won't use it.",
+    "The certificate's key can be read by other users on this computer, so Octant won't use it.",
   "occupied-port": "Another process is already using that port.",
   "interface-unavailable": "That network interface is not available right now.",
   "bind-failed": "Octant could not start listening on that address. Try another address or port.",
@@ -234,7 +238,7 @@ export function RemoteAccess({
     } catch (error) {
       setListener({
         kind: "error",
-        message: failureMessage(error, "The remote listener status is unavailable."),
+        message: failureMessage(error, "Octant could not read whether remote access is on."),
       });
     }
   }, [bridge]);
@@ -349,13 +353,13 @@ export function RemoteAccess({
       setMintedCode(undefined);
       if (next.state === "failed") {
         setListenerMessage(
-          LISTENER_FAILURE_COPY[next.errorCode ?? ""] ?? "The remote listener could not start.",
+          LISTENER_FAILURE_COPY[next.errorCode ?? ""] ?? "Remote access could not be turned on.",
         );
       } else {
         setDraft(EMPTY_DRAFT);
       }
     } catch (error) {
-      setListenerMessage(failureMessage(error, "The remote listener could not be changed."));
+      setListenerMessage(failureMessage(error, "Remote access could not be changed."));
     } finally {
       // Key material is single-use here: it went to the host once and is not
       // kept for a retry, which re-reads it from the form.
@@ -372,7 +376,7 @@ export function RemoteAccess({
       setTicket(undefined);
       setMintedCode(undefined);
     } catch (error) {
-      setListenerMessage(failureMessage(error, "The remote listener could not be disabled."));
+      setListenerMessage(failureMessage(error, "Remote access could not be turned off."));
     } finally {
       setConfirmingDisable(false);
       setListenerBusy(false);
@@ -555,9 +559,7 @@ export function RemoteAccess({
       codeListener.pin !== mintedCode.pin
     ) {
       setMintedCode(undefined);
-      setPairingMessage(
-        "The listener changed, so that pairing code was dropped. Create a new one.",
-      );
+      setPairingMessage("The address changed, so that pairing code was dropped. Create a new one.");
     }
   }, [mintedCode, listener.kind, codeListener?.origin, codeListener?.pin]);
   const activeDevices = (inventory ?? []).filter((device) => device.state === "active");
@@ -799,9 +801,9 @@ export function RemoteAccess({
       </>
     ),
     listener: (
-      <SettingsSection title="Remote listener">
+      <SettingsSection description={REMOTE_LISTENER_NOTE} title="Remote access">
         {listener.kind === "loading" ? (
-          <SettingsState kind="loading">Reading the remote listener…</SettingsState>
+          <SettingsState kind="loading">Reading remote access…</SettingsState>
         ) : listener.kind === "error" ? (
           <SettingsState kind="error">{display.text(listener.message)}</SettingsState>
         ) : listenerNeverSet ? null : (
@@ -839,7 +841,7 @@ export function RemoteAccess({
         )}
         {status?.state === "failed" && listenerMessage === undefined ? (
           <SettingsState kind="error">
-            {LISTENER_FAILURE_COPY[status.errorCode ?? ""] ?? "The remote listener failed."}
+            {LISTENER_FAILURE_COPY[status.errorCode ?? ""] ?? "Remote access stopped working."}
           </SettingsState>
         ) : null}
         {/* The listener's fields are rows of one group, each control at the
@@ -855,8 +857,8 @@ export function RemoteAccess({
           )}
           {listenerNeverSet ? (
             <SettingsEmptyRow>
-              The remote listener is off. Enable it below to give paired devices an address to
-              connect to.
+              Remote access is off. Turn it on below to give paired devices an address to connect
+              to.
             </SettingsEmptyRow>
           ) : null}
           <SettingRow
@@ -969,7 +971,7 @@ export function RemoteAccess({
           <SettingRow
             description="The address paired devices connect to."
             more="Use a private network or Tailscale address. A certificate made by this computer pairs the Octant apps through a pairing code; to pair a browser, use your own certificate that browsers trust. Loopback and public addresses are refused."
-            label={status?.enabled === true ? "Move the listener" : "Enable the listener"}
+            label={status?.enabled === true ? "Change the address" : "Turn on remote access"}
             scope="host"
             settingId="remote-listener"
           >
@@ -984,7 +986,7 @@ export function RemoteAccess({
                 type="button"
                 variant={status?.enabled === true ? "secondary" : "default"}
               >
-                {status?.enabled === true ? "Move listener…" : "Enable listener…"}
+                {status?.enabled === true ? "Change address…" : "Turn on…"}
               </OctantButton>
               {status?.enabled === true ? (
                 <OctantButton
@@ -997,7 +999,7 @@ export function RemoteAccess({
                   type="button"
                   variant="destructive"
                 >
-                  Disable listener…
+                  Turn off…
                 </OctantButton>
               ) : null}
             </div>
@@ -1023,7 +1025,7 @@ export function RemoteAccess({
         <OctantDialogPresence>
           {confirming === undefined ? null : (
             <OctantConfirmDialog
-              confirmLabel={status?.enabled === true ? "Move listener" : "Enable listener"}
+              confirmLabel={status?.enabled === true ? "Change address" : "Turn on"}
               destructive={false}
               details={
                 <SettingsFactList
@@ -1065,8 +1067,8 @@ export function RemoteAccess({
               restoreFocus={listenerOpener}
               title={
                 status?.enabled === true
-                  ? "Move the remote listener?"
-                  : "Enable the remote listener?"
+                  ? "Change the remote access address?"
+                  : "Turn on remote access?"
               }
             >
               Other devices on this network will be able to reach this computer on each of its
@@ -1101,10 +1103,10 @@ export function RemoteAccess({
               description={
                 status?.state === "ready"
                   ? "Enter this code on the other device, then approve the request below."
-                  : "Enable the remote listener before pairing a device."
+                  : "Turn on remote access before pairing a device."
               }
               focused={focusedSetting === "remote-pairing"}
-              more="It works once, for five minutes, and lets the device confirm it reached this computer. A browser can't check this computer's own certificate, so there is no pairing link for it. To pair a browser, give the listener a Tailscale certificate or your own."
+              more="It works once, for five minutes, and lets the device confirm it reached this computer. A browser can't check this computer's own certificate, so there is no pairing link for it. To pair a browser, give remote access a Tailscale certificate or your own."
               label="Pairing code"
               scope="host"
               settingId="remote-pairing-code"
@@ -1154,7 +1156,7 @@ export function RemoteAccess({
                 description={
                   status?.state === "ready"
                     ? "Open the pairing link on the other device, then approve the request that appears below."
-                    : "Enable the remote listener before pairing a device."
+                    : "Turn on remote access before pairing a device."
                 }
                 more="A pairing link is single-use and expires in five minutes."
                 label="Pairing link"

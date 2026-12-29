@@ -596,17 +596,13 @@ function leaveHint(keybindings: OctantKeybindings): string {
   const next = working("terminal-focus-next");
   const previous = working("terminal-focus-previous");
   const palette = keybindings.bindings.get("command-palette");
-  const parts = [
-    next === undefined
-      ? `The chord that leaves the terminal is taken by another action${
-          palette === undefined
-            ? ""
-            : `; ${describeChord(palette, apple)} opens the command palette`
-        }`
-      : `${next} leaves the terminal`,
-    ...(previous === undefined ? [] : [`${previous} goes back`]),
-  ];
-  return parts.join(" · ");
+  if (next !== undefined) {
+    return `${previous === undefined ? next : `${next} or ${previous}`} leaves the terminal`;
+  }
+  const taken = `The chord that leaves the terminal is taken by another action${
+    palette === undefined ? "" : `; ${describeChord(palette, apple)} opens the command palette`
+  }`;
+  return previous === undefined ? taken : `${taken} · ${previous} still leaves it`;
 }
 
 function runTerminalAction(

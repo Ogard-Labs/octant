@@ -146,10 +146,12 @@ export function RememberedToolApprovalsPanel(props: {
         : {})}
       title="Remembered tool approvals"
     >
-      <p className="oct-meta">
-        Tools and servers you chose to always allow, in a Project or for text conversations outside
-        a Project. Revoking one makes Octant ask again the next time it runs.
-      </p>
+      {loaded.kind === "ready" && grantCount === 0 ? null : (
+        <p className="oct-meta">
+          Tools and servers you chose to always allow, in a Project or for text conversations
+          outside a Project. Revoking one makes Octant ask again the next time it runs.
+        </p>
+      )}
       {notice === undefined ? null : (
         <SettingsState kind={notice.kind}>{notice.text}</SettingsState>
       )}
@@ -161,9 +163,10 @@ export function RememberedToolApprovalsPanel(props: {
           retry.
         </SettingsState>
       ) : byProject.length === 0 ? (
+        // The closed line already says none are remembered.
         <SettingsState kind="empty">
-          No remembered tool approvals. Choose “Always allow” or “Allow all tools of this server” on
-          a tool request and it appears here.
+          Choose “Always allow” or “Allow all tools of this server” on a tool request and it is
+          listed here.
         </SettingsState>
       ) : (
         byProject.map((group, groupIndex) => (

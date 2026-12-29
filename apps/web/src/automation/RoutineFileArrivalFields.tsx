@@ -39,7 +39,6 @@ export function RoutineFileArrivalFields(props: {
       <div className="automation-editor__field">
         <label htmlFor={ids.directory}>Input folder in this Project</label>
         <OctantInput
-          className="input"
           id={ids.directory}
           aria-describedby={ids.directoryHelp}
           value={trigger.fileDirectory}
@@ -53,7 +52,6 @@ export function RoutineFileArrivalFields(props: {
       <div className="automation-editor__field">
         <label htmlFor={ids.extensions}>File suffixes</label>
         <OctantInput
-          className="input"
           id={ids.extensions}
           aria-describedby={ids.extensionsHelp}
           value={trigger.fileExtensions}
@@ -67,7 +65,6 @@ export function RoutineFileArrivalFields(props: {
       <div className="automation-editor__field">
         <label htmlFor={ids.exclusions}>Excluded folders</label>
         <OctantInput
-          className="input"
           id={ids.exclusions}
           aria-describedby={ids.exclusionsHelp}
           value={trigger.fileExclusions}
@@ -82,7 +79,6 @@ export function RoutineFileArrivalFields(props: {
       <div className="automation-editor__field">
         <label htmlFor={ids.settle}>Settling time (seconds)</label>
         <OctantInput
-          className="input"
           id={ids.settle}
           type="number"
           min={2}
@@ -94,7 +90,6 @@ export function RoutineFileArrivalFields(props: {
       <div className="automation-editor__field">
         <label htmlFor={ids.limit}>Stop after this many runs</label>
         <OctantInput
-          className="input"
           id={ids.limit}
           aria-describedby={ids.preview}
           type="number"

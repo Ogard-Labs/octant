@@ -191,6 +191,7 @@ function SideChatSidecarSurface(props: {
         controller={controller}
         emptyConversation={{ title: "Ask about this thread", detail: props.reach }}
         firstMessagePlaceholder="Ask something on the side…"
+        replyPlaceholder="Ask in Side Chat…"
         sideChat
         sideChatReturnPending={returnPending}
         {...(returnClient === undefined

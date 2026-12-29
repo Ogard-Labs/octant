@@ -17,8 +17,6 @@ import {
   type CodeDebugSessionCall,
   type CodeDebugSessionResult,
 } from "@octant/contracts/code-debug";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -541,34 +539,20 @@ describe("Run and debug panel", () => {
         threadId={threadId}
       />,
     );
-    const line = await screen.findByText(/^Add or switch one on in Editor & terminal, then/);
-    const state = line.closest<HTMLElement>("[role=status]") ?? line;
-    expect(state).toHaveTextContent("Add or switch one on in Editor & terminal, then check again.");
-    // One button, the place the sentence names; Check again is the sentence's link.
+    const title = await screen.findByText("No debugger switched on");
+    const state = title.closest<HTMLElement>("[role=status]") ?? title;
     expect(
       within(state)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["check again", "Open Editor & terminal"]);
+    ).toEqual(["Open Editor & terminal", "Check again"]);
     await user.click(screen.getByRole("button", { name: "Open Editor & terminal" }));
     expect(onOpenAdapterSettings).toHaveBeenCalledTimes(1);
     const before = vi.mocked(client.configurations).mock.calls.length;
-    await user.click(screen.getByRole("button", { name: "check again" }));
+    await user.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() =>
       expect(vi.mocked(client.configurations).mock.calls.length).toBeGreaterThan(before),
     );
-  });
-
-  it("draws check again as a word of its sentence, not a padded button", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/debug.css"), "utf8");
-    const selector =
-      '.run-debug__body > .shell-state [data-slot="empty-description"] > [data-variant="link"] {';
-    const rule = styles.slice(styles.indexOf(selector));
-    const body = rule.slice(0, rule.indexOf("}"));
-    expect(styles).toContain(selector);
-    expect(body).toContain("height: auto;");
-    expect(body).toContain("padding: 0;");
-    expect(body).toContain("font-size: inherit;");
   });
 
   it("says a checkout it cannot reach as every checkout tool does, with Try again", async () => {

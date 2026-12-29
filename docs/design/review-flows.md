@@ -515,7 +515,9 @@ open Model roles in Settings:
   holds no bounds of its own either
   ([Coordinator threads](coordinator-threads.md#what-a-coordinator-is)). On
   those two the menu item opens the same dialog with every role said in those
-  words and no control that would be held. _Why:_ a held select and two ticked
+  words and no control that would be held: its line at the top says the models are
+  changed in Settings, and Review flows and Default flow are words with their source
+  under them. _Why:_ a held select and two ticked
   boxes for each of eleven roles drew one form eleven times over, and hid the
   one row that differed.
 - **Edit in Settings** at the dialog's foot opens Model roles.

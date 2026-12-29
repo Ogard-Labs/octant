@@ -254,7 +254,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                     </Suspense>
                   );
                 }}
-                renderResearchDock={({ dock }) => {
+                renderResearchDock={({ dock, threadTitle }) => {
                   if ("project" in dock) {
                     // A Project's own browser: the person's page, in a context
                     // no thread shares. The host decides whether this window
@@ -301,6 +301,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                       <ZenResearchDock
                         client={browserAutomationClient}
                         dock={dock}
+                        {...(threadTitle === undefined ? {} : { threadTitle })}
                         {...(props.hostBridge === undefined
                           ? {}
                           : { hostBridge: props.hostBridge })}
@@ -341,6 +342,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 assistantOpen={zen.assistantOpen}
                 barCollapsed={zen.barCollapsed}
                 {...(zen.message === undefined ? {} : { message: zen.message })}
+                onDismissMessage={zen.dismissMessage}
                 panelBusy={zen.panelBusy}
                 threadEntries={zen.threadEntries}
                 waitingThreadAsks={waitingThreadAsks}

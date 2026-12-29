@@ -24,9 +24,16 @@ import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
 import { AgentRunResults } from "./AgentRunResults";
+import {
+  agentRunRecoveryLabel,
+  agentRunResultHeldLine,
+  agentRunWaitTakesResume,
+  agentRunWaitingLine,
+} from "./agentsCenterModel";
 import { ChildRunRequests, type ChildRunInteractionsClient } from "./ChildRunRequests";
 import { buildAgentHierarchyModel, isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 import { SubagentStatusIcon, subagentRoleWord, subagentStatusWord } from "./subagentStatus";
+import { useSubagentModelName } from "./subagentProviders";
 import { subagentTranscript } from "./subagentTranscript";
 import { useAgentRunControlCommands } from "./useAgentRunControlCommands";
 import { useAgentRunConversation } from "./useAgentRunConversation";
@@ -122,6 +129,7 @@ export function SubagentThread(props: {
     );
   }, [entries, props.runId]);
   const active = row !== undefined && isActiveAgentHierarchyStatus(row.lifecycleStatus);
+  const model = useSubagentModelName(row?.providerInstanceId, row?.model);
 
   useEffect(
     () =>
@@ -213,9 +221,14 @@ export function SubagentThread(props: {
   // A run held before it starts (for another subagent, or for room at its
   // provider) has no session yet; Resume would only release the hold and the
   // message would never reach it, so the composer waits until it runs.
-  const heldBeforeStart =
-    lifecycle === "waiting" &&
-    entries.some((entry) => String(entry.runId) === row.runId && entry.heldBeforeStart === true);
+  const heldBeforeStart = lifecycle === "waiting" && row.heldBeforeStart === true;
+  const why =
+    agentRunResultHeldLine(row) ??
+    (lifecycle === "waiting"
+      ? agentRunWaitingLine(row)
+      : lifecycle === "completed"
+        ? undefined
+        : agentRunRecoveryLabel(row.recoveryReason));
   const canResume =
     managed &&
     (lifecycle === "completed" ||
@@ -225,9 +238,10 @@ export function SubagentThread(props: {
   // Retry stays for any run that stopped, as on the Agents page: an
   // interruption before a provider session was saved has nothing to resume.
   const canRetry = managed && (lifecycle === "failed" || lifecycle === "interrupted");
+  const canRelease = managed && heldBeforeStart && agentRunWaitTakesResume(row);
   const command = { runId: row.runId, version: row.version };
   const message = draft.trim();
-  const facts = [subagentRoleWord(row.role), row.model, relativeTimeLabel(row.updatedAt)].filter(
+  const facts = [subagentRoleWord(row.role), model, relativeTimeLabel(row.updatedAt)].filter(
     (part): part is string => part !== undefined,
   );
 
@@ -327,6 +341,32 @@ export function SubagentThread(props: {
             text: tooLong,
           },
         ]),
+    ...(!canRelease || readOnly
+      ? []
+      : [
+          {
+            key: "on-hold",
+            tone: "neutral" as const,
+            role: "status" as const,
+            title: "This agent has not started",
+            text: "Resume it to let it start.",
+            holdsSend: true as const,
+            action: (
+              <OctantButton
+                onClick={() => {
+                  void controls.resume(command).then((refusal) => {
+                    if (refusal !== undefined) setErrorMessage(refusal);
+                  });
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Resume
+              </OctantButton>
+            ),
+          },
+        ]),
     ...(!canRetry || readOnly
       ? []
       : [
@@ -389,6 +429,9 @@ export function SubagentThread(props: {
           </span>
           {facts.length === 0 ? null : <span>· {facts.join(" · ")}</span>}
         </p>
+        {why === undefined || asks !== undefined ? null : (
+          <p className="subagent-thread__note">{why}</p>
+        )}
       </header>
       <div
         aria-busy={conversation.loading}
@@ -442,6 +485,10 @@ export function SubagentThread(props: {
             <li>
               <AgentRunResults
                 packets={row.resultPackets}
+                shown={{
+                  reason: why,
+                  reply: items.findLast((item) => item.kind === "reply")?.text,
+                }}
                 truncated={row.resultsTruncated === true}
                 {...(props.onReviewChanges === undefined
                   ? {}

@@ -174,7 +174,7 @@ describe("AgentHierarchyPanel", () => {
     expect(screen.queryByRole("region", { name: "Working" })).not.toBeInTheDocument();
     expect(within(graph).getAllByRole("button")).toHaveLength(3);
     const verify = within(graph).getByRole("button", { name: /Verify and open PR/ });
-    expect(verify).toHaveTextContent("gpt-6-astra");
+    expect(verify).toHaveTextContent("GPT 6 Astra");
     expect(verify).toHaveTextContent("high · Research");
     expect(verify).toHaveTextContent("Waiting on 1");
     expect(verify).toHaveTextContent("Runs after Color tokens, Theme toggle.");

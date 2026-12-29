@@ -13,6 +13,11 @@
   right: 5px;
 }
 
+/* After a word it follows the word: in the corner it lay on the last letter. */
+span + .work-list__active-dot {
+  position: static;
+}
+
 .work-list__groups {
   display: grid;
   min-width: 0;

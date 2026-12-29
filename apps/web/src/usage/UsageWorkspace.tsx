@@ -1,7 +1,7 @@
 import { isThreadStream } from "@octant/contracts/thread-route";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { UsageName, useUsageModelFilter } from "./UsageName";
+import { UsageName, usageKindLabel, useUsageModelFilter } from "./UsageName";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { displayModelName } from "../providers/providerModelLabel";
 import { UsageQualityLine } from "./UsageQualityLine";
@@ -97,7 +97,7 @@ const DIMENSION_WORDS: Readonly<Record<UsageAttributionDimension, string>> = {
   mode: "Thread scope",
   project: "Project",
   thread: "Thread",
-  "request-shape": "Request shape",
+  "request-shape": "Kind of request",
   "context-category": "Context category",
   component: "Skill, plugin, tool, and MCP component",
   cost: "Monetary cost",
@@ -781,7 +781,7 @@ function DetailSection(props: {
               <th scope="col">Thread scope</th>
               <th scope="col">Project</th>
               <th scope="col">Thread</th>
-              <th scope="col">Request shape</th>
+              <th scope="col">Kind of request</th>
               <th scope="col">Measurement</th>
               <th scope="col">Planned input</th>
               <th scope="col">Actual input</th>
@@ -831,7 +831,7 @@ function DetailSection(props: {
                     );
                   })()}
                 </td>
-                <td>{row.requestShape}</td>
+                <td>{usageKindLabel(row.requestShape)}</td>
                 <td>{QUALITY_WORDS[row.quality]}</td>
                 <td>{row.plannedInputTokens?.toLocaleString("en") ?? "Unavailable"}</td>
                 <td>{row.inputTokens.toLocaleString("en")}</td>

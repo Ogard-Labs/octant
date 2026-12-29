@@ -56,7 +56,7 @@ describe("a webhook routine's recent deliveries", () => {
       />,
     );
     expect(await screen.findAllByRole("listitem")).toHaveLength(5);
-    expect(screen.getByText("17 Aug 2026, 09:04")).toBeVisible();
+    expect(screen.getByText("17 Aug 2026, 9:04")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Show all 7" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(7);
@@ -113,8 +113,8 @@ describe("a webhook routine's recent deliveries", () => {
     ["waiting", "Waiting to run", "is waiting, so it has started no run yet"],
     ["held", "Held for review", "is held for review, so it has started no run"],
     ["conditions", "Did not meet the conditions", "did not meet the conditions"],
-    ["repeated", "Skipped: its key was seen before", "was seen in the seven days before it"],
-    ["folded", "Folded into a later one", "was folded into a later one"],
+    ["repeated", "Skipped: a repeat", "repeats one from the seven days before it"],
+    ["folded", "Run together with a later one", "ran together with a later one"],
     ["too-old", "Skipped: too old", "was too old when Octant checked"],
     ["before-first-check", "Came before the first check", "came before the first check"],
     ["left-out", "Started no run", "started no run of this automation"],
@@ -129,7 +129,7 @@ describe("a webhook routine's recent deliveries", () => {
         />,
       );
       const button = await screen.findByRole("button", {
-        name: `Open delivery: ${row}, 17 Aug 2026, 09:04`,
+        name: `Open delivery: ${row}, 17 Aug 2026, 9:04`,
       });
       expect(button).toHaveTextContent(row);
       await userEvent.click(button);

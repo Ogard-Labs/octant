@@ -264,6 +264,7 @@ describe("extension inspection and lifecycle API service", () => {
       expect((await service.execute(command)).kind).toBe("extension-state-updated");
       expect(state.uninstall).toHaveBeenCalledOnce();
       expect(state.snapshot().packages[0]?.activation.installed).toBe(false);
+      expect(remove).toHaveBeenCalledExactlyOnceWith("owned-server", extensionId);
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
@@ -617,24 +618,34 @@ describe("extension inspection and lifecycle API service", () => {
       const manifest = decodeExtensionPackageManifest(
         normalizeAgentPluginPackage(registered.packageInput).manifest,
       );
-      const installed = {
-        ...emptySnapshot,
-        packages: [{ extensionId: manifest.extensionId, source: manifest.source }],
-      } as unknown as ExtensionSnapshot;
+      const holding = (installed: boolean) =>
+        ({
+          ...emptySnapshot,
+          packages: [
+            {
+              extensionId: manifest.extensionId,
+              source: manifest.source,
+              activation: { installed },
+            },
+          ],
+        }) as unknown as ExtensionSnapshot;
       const state = lifecycle([]);
-      state.snapshot = () => installed;
-      state.uninstall = vi.fn(async () => emptySnapshot);
+      state.snapshot = () => holding(true);
+      // An uninstall that still waits keeps the package installed.
+      state.uninstall = vi.fn(async () => holding(true));
       const service = new ExtensionApiService({
         lifecycle: state,
         resolver: { resolve: async () => resolvedPackage() },
         userAddedMcpServers: servers,
       });
 
+      const uninstall = { kind: "uninstall-package", extensionId: manifest.extensionId } as never;
+      await service.execute(uninstall);
       expect(values.size).toBe(1);
-      await service.execute({
-        kind: "uninstall-package",
-        extensionId: manifest.extensionId,
-      } as never);
+
+      // The lifecycle keeps a removed package in its snapshot, marked as not installed.
+      state.uninstall = vi.fn(async () => holding(false));
+      await service.execute(uninstall);
 
       expect(values.size).toBe(0);
       await expect(stat(registered.absolutePath)).rejects.toThrow();

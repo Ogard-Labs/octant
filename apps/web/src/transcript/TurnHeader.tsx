@@ -12,7 +12,7 @@ import {
 } from "../theme/timestampFormat";
 import { Copy, GitFork, RotateCcw } from "../ui/icons";
 
-import { OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { StatusMark } from "../ui/StatusMark";
 import { copyText } from "./TurnActionMenu";
 import { ReplyDetailContext } from "./replyDetail";
@@ -117,6 +117,21 @@ export function TurnHeader(props: TurnHeaderProps) {
           failure every time its row scrolled back in. */}
       {props.reason === undefined ? null : <p className="turn-header__reason">{props.reason}</p>}
     </>
+  );
+}
+
+/**
+ * What to do about a turn that failed or was cut off: the person's message goes
+ * back to the composer, to change or send as it is. It never sends by itself,
+ * since the turn may have done part of the work.
+ */
+export function TurnResendAction(props: { readonly onResend: () => void }) {
+  return (
+    <p className="turn-header__resend">
+      <OctantButton onClick={props.onResend} size="sm" type="button" variant="secondary">
+        Edit and resend
+      </OctantButton>
+    </p>
   );
 }
 

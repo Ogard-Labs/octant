@@ -275,7 +275,7 @@ describe("the coordinator's Workers panel", () => {
       { timeout: 10_000 },
     );
     expect(dialog).toHaveAccessibleDescription(
-      "The Project conversation uses the Project's models and review flows.",
+      "The Project conversation uses the Project's models and review flows. They are changed in Settings.",
     );
     expect(await within(dialog).findByRole("group", { name: "Builder" })).toBeVisible();
     expect(

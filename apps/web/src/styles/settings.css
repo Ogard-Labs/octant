@@ -24,8 +24,8 @@
   font-family: var(--oct-font-display);
   --oct-settings-gutter: var(--oct-space-6);
   --oct-settings-reading-width: 760px;
-  --oct-settings-control: 180px;
-  --oct-settings-control-height: 28px;
+  --oct-settings-control: var(--oct-control-column);
+  --oct-settings-control-height: var(--oct-field-height);
   /* A box is the page with a 2% wash of ink over it and one hairline, so it
      reads as a quiet region of the page, not a raised object. */
   --oct-settings-card-fill: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
@@ -281,9 +281,11 @@
   justify-self: start;
 }
 
-/* The page's own tabs stand where the shell's parts stand on every other page. */
-.settings-view__page-head:has(+ * .settings-section-stack > .settings-view__parts) {
-  margin-bottom: 0;
+/* The page's own tabs stand where the shell's parts stand on every other page:
+   12px under the description. The tabs' own wrapper stands between the stack
+   and the row of tabs. */
+.settings-view__page-head:has(+ * .settings-section-stack > * > .settings-view__parts) {
+  margin-bottom: var(--oct-space-3);
 }
 
 .settings-section-stack[hidden] {
@@ -389,20 +391,20 @@
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ):not(.crow__line > *) {
+  ):not(.crow__line > *, .mcp-server-row__text > *) {
   background-color: var(--oct-fill-4);
 }
 
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ):not(.crow__line > *):hover {
+  ):not(.crow__line > *, .mcp-server-row__text > *):hover {
   background-color: var(--oct-fill-3);
 }
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ):not(.crow__line > *):active {
+  ):not(.crow__line > *, .mcp-server-row__text > *):active {
   background-color: var(--oct-wash-pressed);
 }
 
@@ -975,6 +977,35 @@
   display: none;
 }
 
+.settings-view .settings-link-missing {
+  margin-bottom: var(--oct-space-4);
+}
+
+/* A row's problem stands under its control, ending on the controls' edge. The
+   row's name and sentence stay at its top beside the control, and a third
+   track takes the height the reason adds. */
+.settings-view .setrow:has(> .setrow-control > :is(.setrow-problem, .setrow-result)) {
+  grid-template-rows: auto auto 1fr;
+}
+
+.settings-view
+  .setrow:has(> .setrow-control > :is(.setrow-problem, .setrow-result))
+  > .setrow-control {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  align-self: start;
+  gap: var(--oct-space-1);
+}
+
+/* Wide enough to read: held to the control's width, a number field's reason
+   ran one or two words to a line. */
+.settings-view .setrow-control > :is(.setrow-problem, .setrow-result) {
+  max-width: 280px;
+  margin: 0;
+  text-align: end;
+}
+
 /* A row's small add form (`SettingsAddField`): the field at the controls'
    width, a select sized to its longest choice, and the button, on one line at
    the row's end; a refused entry says why under them. A field stacked over a
@@ -1115,6 +1146,17 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
+}
+
+/* The button keeps its place at the row's end when a problem appears under it,
+   and the problem takes no more width than a row's other problems. */
+.voice-settings__test {
+  justify-items: end;
+  text-align: end;
+}
+
+.voice-settings__test > .provider-settings__field-guidance {
+  max-width: 280px;
 }
 
 .voice-settings__test-timer {
@@ -1294,6 +1336,13 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+  /* Text that has scrolled off the top fades out, as the page list beside it
+     does: cut hard by the box, a heading read as half printed. */
+  scroll-padding-block-start: var(--oct-space-6);
+  mask-image: linear-gradient(to bottom, transparent, var(--oct-fg) var(--settings-rail-fade-top));
+  animation: settings-rail-fade-top linear both;
+  animation-range: 0 var(--oct-space-6);
+  animation-timeline: scroll(self block);
 }
 
 /* Settings reads down a single control edge. Left to size itself, every
@@ -1303,8 +1352,8 @@
    whose right edge was already common to all of them. The column is declared
    once here and every value control in the surface takes it. */
 .settings-view {
-  --oct-settings-control: 180px;
-  --oct-settings-control-height: 28px;
+  --oct-settings-control: var(--oct-control-column);
+  --oct-settings-control-height: var(--oct-field-height);
 }
 
 /* One centered reading column keeps long Settings pages balanced at wide widths. */
@@ -2125,12 +2174,12 @@
    beside 28px fields. */
 .settings-view__select,
 .settings-view__text-input:not([type="color"], textarea) {
-  height: var(--oct-settings-control-height, 28px);
-  min-height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
+  min-height: var(--oct-settings-control-height, var(--oct-field-height));
 }
 
 textarea.settings-view__text-input {
-  min-height: calc(var(--oct-settings-control-height, 28px) * 2);
+  min-height: calc(var(--oct-settings-control-height, var(--oct-field-height)) * 2);
   padding-block: 8px;
   line-height: 1.5;
   resize: vertical;
@@ -3513,15 +3562,6 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-text-detail);
   color: var(--oct-muted);
   text-align: right;
-}
-
-/* An empty list inside a card takes the card's inset like a row would. */
-.sync-settings__note {
-  padding: var(--oct-space-3) var(--oct-space-4);
-}
-
-.sync-settings__note > .settings-state {
-  margin: 0;
 }
 
 .sync-settings__revoke {
@@ -5347,6 +5387,23 @@ html[data-octant-increased-contrast="true"]
   flex-shrink: 1;
 }
 
+/* A repository's path heads its worktrees: more room above than under, and no
+   rule between it and the first of them, so it reads as their heading and not
+   as one more row. */
+.settings-view .setgroup > .host-worktrees__repo {
+  margin: 0;
+  padding: var(--oct-space-4) var(--oct-settings-row-inset) var(--oct-space-1);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.settings-view .setgroup > .host-worktrees__repo + .setrow {
+  border-top: 0;
+  background-image: none;
+}
+
 .host-worktrees__actions {
   display: flex;
   flex-wrap: wrap;
@@ -5450,8 +5507,12 @@ html[data-octant-increased-contrast="true"]
   justify-items: start;
 }
 
-/* The checks' state word, emptied once the answer says it. Out of the flow
-   then, so it leaves no gap before the button. */
+/* The checks' state word, on the button's middle, and emptied once the answer
+   says it. Out of the flow then, so it leaves no gap before the button. */
+.remote-setup__phase {
+  align-self: center;
+}
+
 .remote-setup__phase:empty {
   position: absolute;
 }
@@ -5801,7 +5862,7 @@ html[data-octant-increased-contrast="true"]
   display: flex;
   align-items: center;
   width: var(--oct-number-unit-slot);
-  height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
   padding-inline: var(--oct-space-1);
   pointer-events: none;
 }
@@ -5816,7 +5877,7 @@ html[data-octant-increased-contrast="true"]
 .octant-number-field__input {
   width: 88px;
   min-width: 0;
-  height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
   padding: 0 var(--oct-space-2);
   appearance: textfield;
   color: var(--foreground);
@@ -6113,6 +6174,15 @@ html[data-octant-increased-contrast="true"]
   --oct-focus-edge-on-accent: color-mix(in srgb, var(--oct-accent-on) 62%, transparent);
 }
 
+/* An empty line that stands on its own in a section is a one-row group: it
+   keeps the group's hairline and the empty line's ink, not the quieter one of
+   a sentence a section says about itself. */
+.settings-view .settings-card-section--open > .settings-state.setempty {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-type-row-label);
+  border-top: 1px solid var(--oct-hairline);
+}
+
 /* The empty line (`SettingsEmptyRow`, or `SettingsState kind="empty"`): one
    grey line as the group's first row, at the row's inset, in the row label's
    size, with the one thing to do about it at the row's end. On its own in a
@@ -6291,6 +6361,22 @@ html[data-octant-increased-contrast="true"]
   contain: inline-size;
 }
 
+/* A row's own problem (`SettingRow problem`) does widen the column, up to its
+   limit: held to the control's width, a number field's reason ran a word to a
+   line. */
+.settings-view .setrow-control > [data-slot="field-error"].setrow-problem {
+  width: max-content;
+  contain: none;
+  text-align: end;
+}
+
+.settings-view .setrow-control > .setrow-result {
+  width: max-content;
+  contain: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
 /* The range the field takes, under it while a typed number is outside it. */
 .octant-number-field__note {
   grid-column: 1 / -1;
@@ -6350,9 +6436,10 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* A select's list is as wide as its select: grown to its longest choice, the
-   Default mode list stood 7px out of line under its 180px select. */
+   Default mode list stood 7px out of line under its 180px select. A list whose
+   choices say what they do keeps its own width. */
 body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
-  [data-slot="select-content"] {
+  [data-slot="select-content"]:not([data-choice-detail]) {
   width: var(--anchor-width);
   max-width: var(--anchor-width);
 }
@@ -6371,4 +6458,18 @@ body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
     :disabled
   ) {
   color: var(--oct-fg);
+}
+
+/* A line set in the face and size being chosen. It stays one line, so a large
+   size does not move the rows under it far. */
+.settings-font-sample {
+  display: block;
+  overflow: hidden;
+  color: var(--oct-fg);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.settings-font-sample--transcript {
+  font-size: var(--oct-transcript-font-size);
 }

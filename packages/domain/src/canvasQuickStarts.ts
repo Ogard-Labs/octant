@@ -79,8 +79,15 @@ const SLIDE_STYLES = [
 ].join("\n");
 
 /**
- * The blocks a quick start opens with. A document is its title and a line
- * to write over, a sheet is an empty grid named for the Canvas, and a
+ * The line a new document holds, since text is never stored empty. A document
+ * that still holds it is unwritten: the window draws it as a hint, and the
+ * first words typed stand in its place.
+ */
+export const CANVAS_DOCUMENT_STARTER_TEXT = "Start writing here.";
+
+/**
+ * The blocks a quick start opens with. A document is one line to write over,
+ * under the title the page itself draws, a sheet is an empty grid named for the Canvas, and a
  * presentation is a slide design whose two frames hold the title and a
  * first content slide.
  */
@@ -91,17 +98,10 @@ export function canvasQuickStartBlocks(
   if (kind === "document") {
     return [
       decodeCanvasBlock({
-        blockId: "create-heading",
-        schemaVersion: CANVAS_SCHEMA_VERSION,
-        kind: "heading",
-        level: 1,
-        text: title,
-      }),
-      decodeCanvasBlock({
         blockId: "text-1",
         schemaVersion: CANVAS_SCHEMA_VERSION,
         kind: "rich-text",
-        text: "Start writing here.",
+        text: CANVAS_DOCUMENT_STARTER_TEXT,
       }),
     ];
   }

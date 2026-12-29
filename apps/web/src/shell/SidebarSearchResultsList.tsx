@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { ProjectMark } from "../projects/ProjectMark";
 import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
 import { StatusMark } from "../ui/StatusMark";
 import { highlightedSnippet } from "./highlightedSnippet";
@@ -78,7 +79,24 @@ export function SidebarSearchResultsList(props: {
   return (
     <section aria-label="Search results" className="sidebar-search-results">
       <p aria-atomic="true" aria-live="polite" className="sidebar-search-results__count">
-        {status ?? (empty ? "No threads match" : countLine(results))}
+        {status ??
+          (empty ? (
+            <>
+              No threads match.{" "}
+              <OctantButton
+                onClick={() => {
+                  document.querySelector<HTMLInputElement>(".sidebar-search__field")?.focus();
+                  search.onQueryChange("");
+                }}
+                type="button"
+                variant="link"
+              >
+                Clear search
+              </OctantButton>
+            </>
+          ) : (
+            countLine(results)
+          ))}
       </p>
       <OctantListbox
         aria-busy={updating || search.contentStatus === "loading"}

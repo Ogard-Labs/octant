@@ -1,7 +1,7 @@
 .first-run-appearance {
   container: first-run-appearance / inline-size;
-  --oct-settings-control: 180px;
-  --oct-settings-control-height: 28px;
+  --oct-settings-control: var(--oct-control-column);
+  --oct-settings-control-height: var(--oct-field-height);
 }
 
 .first-run-appearance .setrow,

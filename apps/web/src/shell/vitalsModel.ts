@@ -2,6 +2,8 @@ import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 
 /** Five minutes at the host's five-second sample cache. */
 export const VITALS_HISTORY_LIMIT = 60;
+/** The same five minutes by the clock, for a window that read with a break in it. */
+export const VITALS_HISTORY_MS = 5 * 60_000;
 
 /**
  * Appends a sample to a rolling window. A sample at or before the newest one
@@ -14,7 +16,10 @@ export function appendVitalsSample(
 ): ReadonlyArray<HostResourceSnapshot> {
   const newest = history[history.length - 1];
   if (newest !== undefined && next.sampledAt <= newest.sampledAt) return history;
-  return [...history, next].slice(-VITALS_HISTORY_LIMIT);
+  const oldest = Date.parse(next.sampledAt) - VITALS_HISTORY_MS;
+  return [...history.filter((sample) => Date.parse(sample.sampledAt) >= oldest), next].slice(
+    -VITALS_HISTORY_LIMIT,
+  );
 }
 
 const UNITS = ["B", "KB", "MB", "GB", "TB"] as const;

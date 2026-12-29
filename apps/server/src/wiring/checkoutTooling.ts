@@ -1234,6 +1234,12 @@ export function wireCheckoutTooling(deps: CheckoutToolingDependencies) {
               windowAdmitsProject(workspace, THREAD_ROUTE.text, thread.projectId)))
         );
       },
+      threadTitle: ({ mode, threadId }) => {
+        const id = decodeThreadId(threadId);
+        if (mode === THREAD_ROUTE.checkout) return persistence.readThreadWithCheckout(id)?.title;
+        if (mode === THREAD_ROUTE.folder) return folderThreadProjection.read(id)?.title;
+        return persistence.readThreadWithoutFolder(id)?.title;
+      },
       readFacts: (input) => readActivityFacts(persistence.connection, input),
       projectionHeld: () => activityHistoryHeld(persistence.connection),
       listForgeScope: async (windowId) =>

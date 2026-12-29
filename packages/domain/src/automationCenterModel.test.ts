@@ -82,7 +82,7 @@ describe("automationCenterModel labels", () => {
   it("formats next run instants and names the unscheduled state", () => {
     expect(automationNextRunLabel(null)).toBe("Not scheduled");
     expect(automationNextRunLabel(AUTOMATION_UI_TEST_DUE, { timeZone: "UTC" })).toBe(
-      "Sep 1, 2026, 09:00",
+      "Sep 1, 2026, 9:00",
     );
   });
 
@@ -116,19 +116,19 @@ describe("automationCenterModel labels", () => {
       automationTriggerSummary({ kind: "once", scheduledAt: AUTOMATION_UI_TEST_DUE } as never, {
         timeZone: "UTC",
       }),
-    ).toBe("Once at Sep 1, 2026, 09:00");
+    ).toBe("Once at Sep 1, 2026, 9:00");
     expect(
       automationTriggerSummary(
         { kind: "interval", anchorAt: AUTOMATION_UI_TEST_DUE, intervalMinutes: 120 } as never,
         { timeZone: "UTC" },
       ),
-    ).toBe("Every 2 hours from Sep 1, 2026, 09:00");
+    ).toBe("Every 2 hours from Sep 1, 2026, 9:00");
     expect(
       automationTriggerSummary(
         { kind: "interval", anchorAt: AUTOMATION_UI_TEST_DUE, intervalMinutes: 1 } as never,
         { timeZone: "UTC" },
       ),
-    ).toBe("Every minute from Sep 1, 2026, 09:00");
+    ).toBe("Every minute from Sep 1, 2026, 9:00");
     expect(
       automationTriggerSummary(
         {
@@ -139,7 +139,7 @@ describe("automationCenterModel labels", () => {
         } as never,
         { timeZone: "UTC" },
       ),
-    ).toBe("Weekly on Mon, Wed at 09:30 (Europe/Oslo)");
+    ).toBe("Weekly on Mon, Wed at 9:30 (Europe/Oslo)");
   });
 
   it("says what starts an event or file automation, and when it stops, in one sentence", () => {

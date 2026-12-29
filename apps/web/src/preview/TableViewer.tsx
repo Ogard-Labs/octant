@@ -10,6 +10,25 @@ import { displayGrid } from "./structuredDisplay";
 const PREVIEW_TABLE_VIRTUALIZE_THRESHOLD = 50;
 const PREVIEW_TABLE_ROW_ESTIMATE_PX = 32;
 
+/** An amount, a count or a share, with its sign, currency or separators. */
+const NUMBER_CELL = /^[-+−]?(?:[$€£]\s?)?(?:\d{1,3}(?:[ ,.\u00a0]\d{3})+|\d+)(?:[.,]\d+)?\s?%?$/;
+
+/** A column reads as numbers when every filled cell under its name is one. */
+function holdsNumbers(rows: ReadonlyArray<ReadonlyArray<string>>, column: number): boolean {
+  let filled = false;
+  for (const row of rows) {
+    const cell = (row[column] ?? "").trim();
+    if (cell === "") continue;
+    if (!NUMBER_CELL.test(cell)) return false;
+    filled = true;
+  }
+  return filled;
+}
+
+function counted(count: number, noun: string): string {
+  return `${count.toLocaleString("en")} ${noun}${count === 1 ? "" : "s"}`;
+}
+
 const DELIMITER_LABEL: Record<string, string> = {
   ",": "CSV",
   "\t": "TSV",
@@ -42,6 +61,12 @@ export function TableViewer(props: {
   );
   const header = rows[0] ?? [];
   const body = useMemo(() => rows.slice(1), [rows]);
+  // The first row names the columns, so it is not one of the rows counted.
+  const size = `${counted(body.length, "row")}, ${counted(columnCount, "column")}`;
+  const numeric = useMemo(
+    () => Array.from({ length: columnCount }, (_, column) => holdsNumbers(body, column)),
+    [body, columnCount],
+  );
   const { activeCell, setActiveCell, pendingFocusRef } = usePreviewGridCell(
     body.length,
     columnCount,
@@ -141,6 +166,7 @@ export function TableViewer(props: {
     >
       {Array.from({ length: columnCount }, (_, c) => (
         <td
+          className={numeric[c] === true ? "preview-table__number" : undefined}
           data-cell-coord={`${String(r)}:${String(c)}`}
           key={c}
           onFocus={() => setActiveCell({ row: r, col: c })}
@@ -161,24 +187,25 @@ export function TableViewer(props: {
         </h2>
         <div className="preview-viewer__meta">
           <span>{DELIMITER_LABEL[model.delimiter] ?? "Delimited"}</span>
-          <span>{rowCount} rows</span>
-          <span>{columnCount} columns</span>
+          <span>{counted(body.length, "row")}</span>
+          <span>{counted(columnCount, "column")}</span>
         </div>
       </div>
       <div className="preview-viewer__body preview-viewer__body--flush" ref={scrollRef}>
         <table
           aria-label={title}
-          className="preview-table datatable"
+          className="preview-table preview-table--delimited datatable"
           onKeyDown={handleTableKeyDown}
         >
-          <caption>
-            {DELIMITER_LABEL[model.delimiter] ?? "Delimited"} preview of {title}: {rowCount} rows,{" "}
-            {columnCount} columns.
+          {/* The line above the table already says this to the eye. */}
+          <caption className="sr-only">
+            {DELIMITER_LABEL[model.delimiter] ?? "Delimited"} preview of {title}: {size}.
           </caption>
           <thead>
             <tr>
               {Array.from({ length: columnCount }, (_, c) => (
                 <th
+                  className={numeric[c] === true ? "preview-table__number" : undefined}
                   data-cell-coord={`-1:${String(c)}`}
                   key={c}
                   onFocus={() => setActiveCell({ row: -1, col: c })}

@@ -1333,8 +1333,13 @@ describe("ComposerModelPicker", () => {
     );
     const model = screen.getByRole("button", { name: "Provider and model" });
     expect(model.textContent).toBe("Model One");
-    // The menu's word for no level asked for, said the same on the button.
+    // No level asked for. A bare "Default" beside the model said not what of.
     const level = screen.getByRole("button", { name: "Reasoning: Default" });
+    expect(level.textContent).toBe("Default reasoning");
+    // The part a narrow composer drops, so the model's name is never cut for it.
+    expect(level.querySelector(".composer-model-picker__level-what")).toHaveTextContent(
+      "reasoning",
+    );
     expect(model.compareDocumentPosition(level) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     view.unmount();
 

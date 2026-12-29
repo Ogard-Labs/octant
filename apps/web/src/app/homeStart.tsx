@@ -197,6 +197,7 @@ export interface HomeStartInput {
   readonly workingNowProviders: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly workingNowThreads: ReadonlyArray<WorkingNowThread>;
   /** The threads the sidebar counts as Finished, of every kind. */
+  readonly failedThreads: ReadonlyArray<WorkingNowThread>;
   readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly workRequestClient: LaunchedShellClients["workRequestClient"];
   readonly folderTurnClient: FolderTurnClient;
@@ -227,6 +228,8 @@ export type HomeSources = Omit<
   | "workingNowBoardFacts"
   | "workingNowModes"
 > & {
+  /** Every Project of this computer, for saying which of them the numbers cover. */
+  readonly allProjects: ReadonlyArray<ProjectSummary>;
   /** Code's own navigation revision: Home reads the board again when it moves. */
   readonly checkoutThreadNavigationRevision: number;
   /** Work's, for the same read. */
@@ -644,6 +647,7 @@ function buildHomeReadSources(
     },
     board: { ...input.board, onOpenEntry: input.onOpenBoardEntry },
     finished: {
+      failed: input.failedThreads,
       threads: input.finishedThreads,
       projectNames: workingNowProjectNames,
       onOpenThread: openListed,
@@ -796,6 +800,7 @@ function buildHomeReadSources(
         ? undefined
         : {
             read: readHomeActivity,
+            projectNames: allProjectNames,
             choice: settings.homeCards?.activity ?? DEFAULT_HOME_ACTIVITY,
             onOpenThread: (target) => {
               actions.closeWorkspaceReaders();

@@ -172,6 +172,8 @@ export type PairedBrowserStreamRequest = typeof PairedBrowserStreamRequest.Type;
 /** A view-only live picture of the thread's headless page; it holds nothing. */
 export const PairedBrowserWatchRequest = Schema.Struct({
   threadId: BrowserThreadId,
+  /** The page of the thread to watch; absent, the thread's first one. */
+  contextId: Schema.optional(BrowserContextId),
 });
 export type PairedBrowserWatchRequest = typeof PairedBrowserWatchRequest.Type;
 

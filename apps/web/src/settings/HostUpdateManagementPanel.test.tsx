@@ -83,7 +83,7 @@ describe("HostUpdateManagementPanel", () => {
 
     expect(
       await screen.findByText(
-        "Octant can look for new versions, but not install them on this computer.",
+        "Check for new versions here, and install them on this computer yourself.",
       ),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Check for updates" })).toBeEnabled();
@@ -91,7 +91,7 @@ describe("HostUpdateManagementPanel", () => {
 
     view.unmount();
     render(<HostUpdateManagementPanel client={client} hostLabel="Hawthorn" />);
-    expect(await screen.findByText(/but not install them on that computer\.$/)).toBeVisible();
+    expect(await screen.findByText(/install them on that computer yourself\.$/)).toBeVisible();
   });
 
   it("masks host details across inspection, history and a refused update without changing requests", async () => {

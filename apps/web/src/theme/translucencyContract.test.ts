@@ -95,9 +95,11 @@ describe("the painted window", () => {
         // the coat, never so much that the window reads nearly opaque.
         const laid = glassCoat(mode, tint)[glass];
         expect(sidebar.percent, at(tint)).toBe(page.percent);
-        expect(page.percent, at(tint)).toBe(glassGround(mode, laid));
+        expect(page.percent, at(tint)).toBe(glassGround(mode, laid, tint !== undefined));
         expect(page.percent, at(tint)).toBeGreaterThanOrEqual(laid);
-        expect(page.percent, at(tint)).toBeLessThanOrEqual(mode === "dark" ? 90 : 92);
+        expect(page.percent, at(tint)).toBeLessThanOrEqual(
+          mode === "dark" ? 90 : tint === undefined ? 92 : 95.5,
+        );
         // Two colours, the sidebar's the darker, a step the eye can see.
         expect(hexToOklch(page.color).l - hexToOklch(sidebar.color).l).toBeGreaterThanOrEqual(
           0.026,
@@ -154,6 +156,34 @@ describe("the painted window", () => {
     },
   );
 
+  it("keeps a light page near white and a search field's hint readable over a black desktop, whatever the Tint", () => {
+    const lift = flatten(read("styles/shell.css")).match(
+      /data-octant-theme-mode="light"\][^{}]*\{ --oct-field-hint: color-mix\(in srgb, var\(--octant-text-muted\) (\d+)%, var\(--octant-text-secondary\)\); \}/,
+    );
+    const densities: number[] = [];
+    for (const tint of TINTS) {
+      const window = paintWindow({
+        mode: "light",
+        glass: "subtle",
+        ...(tint === undefined ? {} : { tint }),
+      });
+      const ink = (role: string) => parseHexColor(coat(window.token(role) ?? "").color);
+      const hint = blend(
+        ink("--octant-text-muted"),
+        Number(lift?.[1]),
+        ink("--octant-text-secondary"),
+      );
+      expect(over(window.page, 0).r, `the page at ${at(tint)}`).toBeGreaterThanOrEqual(227);
+      for (const ground of [window.page, window.sidebar]) {
+        const field = blend(ink("--octant-text-primary"), 4, over(ground, 0));
+        expect(contrast(hint, field), `the hint at ${at(tint)}`).toBeGreaterThanOrEqual(4.5);
+      }
+      if (tint !== undefined && tint >= 45) densities.push(window.page.percent);
+    }
+    // Every step of the slider lays more.
+    expect(densities).toEqual([...new Set(densities)].sort((a, b) => a - b));
+  });
+
   it.each(MODES)("lifts no ink where the window is closed, in %s", (mode) => {
     for (const asks of ["reduced transparency", "increased contrast"] as const) {
       const window = paintWindow({ mode, glass: "subtle", asks });
@@ -177,7 +207,7 @@ describe("the painted window", () => {
         expect(window.page, at(tint)).toEqual(solid.page);
         expect(window.sidebar, at(tint)).toEqual({
           color: solid.sidebar.color,
-          percent: glassGround(mode, glassCoat(mode, tint).subtle),
+          percent: glassGround(mode, glassCoat(mode, tint).subtle, tint !== undefined),
         });
         // Text on it holds what it holds on a whole window of glass.
         const score = (role: string) =>

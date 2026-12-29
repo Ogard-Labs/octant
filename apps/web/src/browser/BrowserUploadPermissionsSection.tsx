@@ -29,7 +29,7 @@ type Review = Extract<
   BrowserUploadPermissionsResult,
   { readonly kind: "upload-permission-review" }
 >;
-const mebibytes = (bytes: number) => `${Number((bytes / 1_048_576).toFixed(2))} MiB`;
+const mebibytes = (bytes: number) => `${Number((bytes / 1_048_576).toFixed(2))} MB`;
 
 export function BrowserUploadPermissionsSection(props: {
   readonly client: Pick<BrowserAutomationClient, "manageUploadPermissions">;
@@ -319,7 +319,7 @@ export function BrowserUploadPermissionsSection(props: {
                     />
                   </label>
                   <p>
-                    Choose up to five plain files, each at most 25 MiB. Paths are relative to the
+                    Choose up to five plain files, each at most 25 MB. Paths are relative to the
                     selected approved folder. Contents and file identity are checked again on every
                     upload.
                   </p>
@@ -335,9 +335,9 @@ export function BrowserUploadPermissionsSection(props: {
                     />
                   </label>
                   <label className="field">
-                    <span className="field__label">Total file contents, MiB</span>
+                    <span className="field__label">Total file contents, MB</span>
                     <OctantInput
-                      aria-label="Total upload MiB"
+                      aria-label="Total upload MB"
                       type="number"
                       min={1}
                       max={250}

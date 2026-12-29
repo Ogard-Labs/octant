@@ -782,6 +782,18 @@ describe("the shell's edges and gaps", () => {
     ).toMatch(/gap:\s*var\(--oct-space-3\)/);
   });
 
+  it("leaves a Review tile's code more than half the height, and scrolls the findings beside it", () => {
+    const review = readFileSync(
+      new URL("../checkout/code-review-pane.css", import.meta.url),
+      "utf8",
+    );
+    const tile = ".right-utility-dock__tool .git-history__list--changes";
+    expect(rule(review, `${tile} .code-local-review`)).toMatch(/max-height:\s*45%/);
+    expect(rule(review, `${tile} .code-review-pane__findings`)).toMatch(/flex:\s*0 1 auto/);
+    // A row keeps its own height when the list is shorter than its findings.
+    expect(rule(review, ".code-review-pane__findings")).toMatch(/grid-auto-rows:\s*max-content/);
+  });
+
   it("gives a details mark 24px at the least, so one that carries words keeps them on a line", () => {
     const summary = rule(settings, ".setrow-more__summary");
     expect(summary).toMatch(/(?<!-)min-width:\s*24px;/);

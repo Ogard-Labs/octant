@@ -1337,10 +1337,13 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* The two places: the shared described menu row, with the branch under the
    name and a check at the end of the one chosen, as the Access menu beside
    this one draws its levels. */
-.code-where__row--choice {
+.code-where__row--choice,
+.code-where__row--check {
   justify-content: flex-start;
   gap: var(--oct-menu-row-gap);
-  height: var(--oct-menu-row-two-h);
+  height: auto;
+  min-height: var(--oct-menu-row-two-h);
+  padding-block: var(--oct-space-1);
 }
 
 .code-where__choice-copy {
@@ -1349,13 +1352,15 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   min-width: 0;
 }
 
+/* A long branch goes on to a second line. The Branch row below ends in an
+   ellipsis, so this is where the whole name is read. */
 .code-where__choice-place {
-  overflow: hidden;
+  overflow-wrap: anywhere;
+  /* A button keeps its label on one line; this one may take two. */
+  white-space: normal;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .code-where__icon {
@@ -1587,7 +1592,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
   overflow: hidden;
 }
 
-.code-diff-pane__trail > .review-status-chip {
+.code-diff-pane__trail > .review-status-chip,
+.review-status-chip__words {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

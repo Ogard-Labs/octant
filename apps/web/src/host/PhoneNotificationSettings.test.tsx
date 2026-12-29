@@ -50,7 +50,7 @@ describe("PhoneNotificationSettings", () => {
     const { container } = render(<PhoneNotificationSettings hub={hub} />);
     expect(
       await screen.findByText(
-        /sends to no phones right now\. Only a trial group of phones may get them\. .*0 iOS, 0 Android/,
+        /sends to no phones right now\. Only a trial group of phones may get them\. No phone is set up to receive them yet\./,
       ),
     ).toBeTruthy();
     // The host's own term for a trial group is not a word a person knows.
@@ -71,9 +71,9 @@ describe("PhoneNotificationSettings", () => {
     });
     const { container } = render(<PhoneNotificationSettings hub={hub} />);
     expect(
-      await screen.findByText(/Trial group of 4 phones\. Set up to receive them/),
+      await screen.findByText(/Trial group of 4 phones\. 3 phones are set up to receive them/),
     ).toBeTruthy();
-    expect(container.textContent).toContain("2 iOS, 1 Android. The last try failed on 1 phone.");
+    expect(container.textContent).toContain("(2 iOS, 1 Android). The last try failed on 1 phone.");
     expect(container.textContent).not.toContain("private-device");
   });
 
@@ -81,7 +81,7 @@ describe("PhoneNotificationSettings", () => {
     [{ ...blocked, audience: "invalid" }, "not valid, so nothing is sent."],
     [
       { ...blocked, audience: "on", pilotRequired: false },
-      "Every phone you pair can get them. Set up to receive them",
+      "Every phone you pair can get them. No phone is set up to receive them yet.",
     ],
     [{ ...blocked, registrations: null }, "How many are set up to receive them is not known."],
     [
@@ -135,9 +135,7 @@ describe("PhoneNotificationSettings", () => {
       });
       render(<PhoneNotificationSettings hub={hub} />);
       expect(
-        await screen.findByText(
-          `${who} Set up to receive them: 2 iOS, 1 Android. None failed at the last try.`,
-        ),
+        await screen.findByText(`${who} 3 phones are set up to receive them (2 iOS, 1 Android).`),
       ).toBeVisible();
     },
   );

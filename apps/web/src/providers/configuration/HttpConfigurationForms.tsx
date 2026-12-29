@@ -638,7 +638,7 @@ export function FoundryConfigurationForm(props: FoundryConfigurationFormProps) {
         id={`endpoint-guidance-${props.instance.id}`}
       >
         {signIn === "api-key"
-          ? `The base URL must end with /openai/v1/. API keys are stored write-only in ${hostCredentialStore(hostPlatform)} and sent as the api-key header. List deployments in the order you want them to appear.`
+          ? `The base URL must end with /openai/v1/. Octant keeps API keys in ${hostCredentialStore(hostPlatform)}, never shows them again, and sends them as the api-key header. List deployments in the order you want them to appear.`
           : "The base URL must end with /openai/v1/ on an openai.azure.com, services.ai.azure.com, or cognitiveservices.azure.com address. Changing the tenant, client, or address signs this endpoint out. List deployments in the order you want them to appear."}
       </p>
       {problem === undefined ? null : (

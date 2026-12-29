@@ -1,9 +1,14 @@
 import type { CanvasDefinition, CanvasVersionId } from "@octant/contracts/canvas";
 import { CANVAS_HTML_FILE_MAX_BYTES } from "@octant/contracts/canvas-export";
-import { canvasDocxPreview, type CanvasDocxPreview } from "@octant/domain";
+import {
+  canvasDocxPreview,
+  type CanvasDocxPreview,
+  type CanvasDocxPreviewPart,
+} from "@octant/domain";
 import { useState } from "react";
 import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { formatBytes } from "../ui/formatBytes";
+import { blockKindsPhrase } from "./canvasBlockKindWords";
 import { CanvasDownloadNotes } from "./CanvasDownloadNotes";
 
 export interface CanvasWordDownload {
@@ -12,16 +17,48 @@ export interface CanvasWordDownload {
   readonly preview: Extract<CanvasDocxPreview, { kind: "ready" }>;
 }
 
-// Use only kinds and counts. The labels of omitted blocks can themselves be private.
-function blockSummary(kinds: ReadonlyArray<string>): string {
-  const counts = new Map<string, number>();
-  for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  return [...counts]
-    .map(([kind, count]) => {
-      const name = kind.replaceAll("-", " ");
-      return count === 1 ? name : `${name} (×${String(count)})`;
-    })
-    .join(", ");
+/** What the file does not hold, as one plain line. */
+function lossesLine(preview: CanvasWordDownload["preview"]): string | undefined {
+  const lines: string[] = [];
+  if (preview.omitted.length > 0) {
+    const { text, several } = blockKindsPhrase(preview.omitted);
+    lines.push(`${text} ${several ? "are" : "is"} not in the file.`);
+  }
+  if (preview.captionOnly.length > 0) {
+    const { text } = blockKindsPhrase(preview.captionOnly);
+    lines.push(`only a caption stands in for ${text}.`);
+  }
+  if (lines.length === 0) return undefined;
+  return lines.map((line) => `${line.charAt(0).toUpperCase()}${line.slice(1)}`).join(" ");
+}
+
+/** The file's text as it reads there: its headings, paragraphs and tables. */
+function WordPages(props: { readonly parts: ReadonlyArray<CanvasDocxPreviewPart> }) {
+  return props.parts.map((part, index) =>
+    part.kind === "paragraph" ? (
+      <p data-style={part.style} key={`${String(index)}`}>
+        {part.text}
+      </p>
+    ) : (
+      <table key={`${String(index)}`}>
+        <tbody>
+          {part.rows.map((row, rowIndex) => (
+            <tr key={`${String(rowIndex)}`}>
+              {row.map((cell, cellIndex) =>
+                rowIndex === 0 ? (
+                  <th key={`${String(cellIndex)}`} scope="col">
+                    {cell}
+                  </th>
+                ) : (
+                  <td key={`${String(cellIndex)}`}>{cell}</td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    ),
+  );
 }
 
 export function CanvasWordDownloadDialog(props: {
@@ -42,6 +79,7 @@ export function CanvasWordDownloadDialog(props: {
     preview.kind === "too-large"
       ? `This file exceeds the ${formatBytes(CANVAS_HTML_FILE_MAX_BYTES)} limit.`
       : undefined;
+  const losses = preview.kind === "ready" ? lossesLine(preview) : undefined;
   return (
     <OctantFormDialog
       title="Save as Word"
@@ -62,19 +100,12 @@ export function CanvasWordDownloadDialog(props: {
                 role="region"
                 tabIndex={0}
               >
-                {preview.text}
+                <WordPages parts={preview.parts} />
               </div>
               <p className="canvas-export__file">
                 {preview.fileName} · {formatBytes(preview.byteLength)}
               </p>
-              {preview.captionOnly.length > 0 ? (
-                <p className="canvas-export__note">
-                  Captions or alt text only · {blockSummary(preview.captionOnly)}
-                </p>
-              ) : null}
-              {preview.omitted.length > 0 ? (
-                <p className="canvas-export__note">Left out · {blockSummary(preview.omitted)}</p>
-              ) : null}
+              {losses === undefined ? null : <p className="canvas-export__file">{losses}</p>}
             </>
           ) : null}
           <CanvasDownloadNotes
