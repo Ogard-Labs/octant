@@ -1336,6 +1336,17 @@
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-gutter: stable;
+  /* Text that has scrolled off the top fades out, as the page list beside it
+     does: cut hard by the box, a heading read as half printed. */
+  scroll-padding-block-start: var(--oct-space-6);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    var(--oct-fg) var(--settings-rail-fade-top)
+  );
+  animation: settings-rail-fade-top linear both;
+  animation-range: 0 var(--oct-space-6);
+  animation-timeline: scroll(self block);
 }
 
 /* Settings reads down a single control edge. Left to size itself, every

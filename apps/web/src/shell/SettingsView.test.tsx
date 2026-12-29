@@ -2749,6 +2749,10 @@ describe("SettingsView", () => {
     expect(settings).toMatch(
       /\.settings-view__content\s*\{[^}]*container:\s*settings-content \/ inline-size;/,
     );
+    // The top edge fades once the page has moved, as the page list's does.
+    expect(settings).toMatch(
+      /\.settings-view__content\s*\{[^}]*mask-image:[^}]*animation-timeline:\s*scroll\(self block\);/,
+    );
   });
 
   it("starts its list under the window's controls while the sidebar is hidden", () => {
