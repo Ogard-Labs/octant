@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadToolStep, UtcTimestamp } from "@octant/contracts";
 import {
+  fileEditsIn,
   settledActivityRuns,
   groupActivityRows,
   runningStepTitle,
@@ -40,6 +41,26 @@ describe("turn activity", () => {
         rows: [{ kind: "tool", id: "1", toolName: "Write", state: "failed" }],
       }),
     ).toBe("1 tool call");
+  });
+
+  it("knows an edit by whatever name the provider gives it", () => {
+    const edits = (...toolNames: ReadonlyArray<string>) =>
+      fileEditsIn({
+        reasoning: "",
+        rows: toolNames.map((toolName, index) => ({
+          kind: "tool",
+          id: String(index),
+          toolName,
+          state: "completed",
+        })),
+      });
+    // Claude Code's names, Codex's, and those of an agent that speaks ACP.
+    expect(edits("Write", "MultiEdit", "NotebookEdit", "str_replace")).toBe(4);
+    expect(edits("File change", "apply_patch")).toBe(2);
+    expect(edits("edit", "delete", "move")).toBe(3);
+    // A connector's tool, by its own name.
+    expect(edits("mcp__files__write_file", "MCP files/edit_file")).toBe(2);
+    expect(edits("Read", "Bash", "Command", "Grep", "mcp__github__get_issue")).toBe(0);
   });
 
   it("keeps waiting rows outside the settled fold", () => {
