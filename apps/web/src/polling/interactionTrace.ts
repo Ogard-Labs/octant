@@ -16,11 +16,14 @@ export interface InteractionMark {
   readonly layer: InteractionLayer;
   readonly name: string;
   readonly at: number;
+  readonly threadId?: string;
 }
 
 interface InteractionTraceHolder {
   __OCTANT_PERF_TRACE?: boolean;
   __OCTANT_PERF_MARKS?: InteractionMark[];
+  __OCTANT_THREAD_SWITCH_GEN?: number;
+  __OCTANT_THREAD_SWITCH_CANCEL?: () => void;
 }
 
 function holder(): InteractionTraceHolder {
@@ -36,10 +39,11 @@ function isEnabled(): boolean {
   }
 }
 
-export function markInteraction(layer: InteractionLayer, name: string): void {
+export function markInteraction(layer: InteractionLayer, name: string, threadId?: string): void {
   if (!isEnabled()) return;
   const at = performance.now();
-  const mark: InteractionMark = { layer, name, at };
+  const mark: InteractionMark =
+    threadId === undefined ? { layer, name, at } : { layer, name, at, threadId };
   const current = holder();
   const marks = current.__OCTANT_PERF_MARKS ?? [];
   marks.push(mark);
@@ -47,7 +51,8 @@ export function markInteraction(layer: InteractionLayer, name: string): void {
   if (typeof performance.mark === "function") {
     performance.mark(`octant:${layer}:${name}`);
   }
-  console.debug(`octant-perf ${layer}:${name} ${Math.round(performance.timeOrigin + at)}`);
+  const suffix = threadId === undefined ? "" : ` thread=${threadId}`;
+  console.debug(`octant-perf ${layer}:${name} ${Math.round(performance.timeOrigin + at)}${suffix}`);
 }
 
 export function markInteractionAfterPaint(name: string): void {
@@ -121,5 +126,97 @@ export function traceFirstThreadRows(): void {
 }
 
 export function clearInteractionMarks(): void {
-  holder().__OCTANT_PERF_MARKS = [];
+  const current = holder();
+  current.__OCTANT_THREAD_SWITCH_CANCEL?.();
+  current.__OCTANT_THREAD_SWITCH_CANCEL = undefined;
+  current.__OCTANT_THREAD_SWITCH_GEN = 0;
+  current.__OCTANT_PERF_MARKS = [];
+}
+
+/**
+ * Marks `thread-switch-ready` only when the latest requested thread is active
+ * in a visible pane, its transcript is rendered, and its composer input can
+ * accept input. A newer switch cancels the previous watch so a delayed answer
+ * for an earlier thread cannot count as a completed switch.
+ */
+export function traceThreadSwitchReady(
+  requestedThreadId: string,
+  options?: { readonly timeoutMs?: number },
+): () => void {
+  if (!isEnabled() || typeof document === "undefined") return () => {};
+  const current = holder();
+  current.__OCTANT_THREAD_SWITCH_CANCEL?.();
+  const generation = (current.__OCTANT_THREAD_SWITCH_GEN ?? 0) + 1;
+  current.__OCTANT_THREAD_SWITCH_GEN = generation;
+  const deadline = performance.now() + (options?.timeoutMs ?? 15_000);
+  let cancelled = false;
+  let frameId: number | undefined;
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+
+  const stop = () => {
+    cancelled = true;
+    if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(frameId);
+      frameId = undefined;
+    }
+    if (timerId !== undefined) {
+      clearTimeout(timerId);
+      timerId = undefined;
+    }
+    if (current.__OCTANT_THREAD_SWITCH_CANCEL === stop) {
+      current.__OCTANT_THREAD_SWITCH_CANCEL = undefined;
+    }
+  };
+  current.__OCTANT_THREAD_SWITCH_CANCEL = stop;
+
+  const isVisibleActivePaneReady = (): boolean => {
+    const panes = Array.from(
+      document.querySelectorAll<HTMLElement>('.workspace-pane[data-active="true"]'),
+    );
+    const pane = panes.find(
+      (candidate) =>
+        candidate.getAttribute("data-pane-thread-id") === requestedThreadId &&
+        candidate.closest("[inert], [aria-hidden='true']") === null,
+    );
+    if (pane === undefined || pane.querySelector('[aria-busy="true"]') !== null) return false;
+    const transcript = pane.querySelector("[data-transcript-row]");
+    if (transcript === null || transcript.closest("[inert], [aria-hidden='true']") !== null) {
+      return false;
+    }
+    const composer = pane.querySelector<HTMLElement>(
+      ".composer-input:not([disabled]):not([readonly])",
+    );
+    if (composer === null || composer.closest("[inert], [aria-hidden='true']") !== null) {
+      return false;
+    }
+    return true;
+  };
+
+  const scheduleNext = () => {
+    if (cancelled || current.__OCTANT_THREAD_SWITCH_GEN !== generation) return;
+    if (typeof requestAnimationFrame === "function") {
+      frameId = requestAnimationFrame(check);
+    } else {
+      timerId = setTimeout(check, 4);
+    }
+  };
+
+  const check = () => {
+    frameId = undefined;
+    timerId = undefined;
+    if (cancelled || current.__OCTANT_THREAD_SWITCH_GEN !== generation) return;
+    if (isVisibleActivePaneReady()) {
+      markInteraction("renderer", "thread-switch-ready", requestedThreadId);
+      stop();
+      return;
+    }
+    if (performance.now() >= deadline) {
+      stop();
+      return;
+    }
+    scheduleNext();
+  };
+
+  scheduleNext();
+  return stop;
 }

@@ -689,3 +689,159 @@ it("uses a newer command refresh that arrives while the sidebar waits for Inbox"
   expect(result.current.items[0]?.title).toBe("Updated by command");
   expect(host.read).toHaveBeenCalledTimes(3);
 });
+
+it("distinguishes optional reads, live monitoring, bytes and reconnect traffic for one vs three simulated computers across visible, covered/hidden and restored states", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+
+  async function measureFleet(computerCount: 1 | 3) {
+    const hosts = Array.from({ length: computerCount }, (_, index) => computer(index + 1));
+    await serveUnchangedNavigation(hosts, 4);
+    const counters = new Map<
+      string,
+      {
+        liveMonitoringRequests: number;
+        liveMonitoringBytes: number;
+        optionalProjectRequests: number;
+        optionalProjectBytes: number;
+      }
+    >();
+    const byteLength = async (response: Response): Promise<number> =>
+      (await response.clone().arrayBuffer()).byteLength;
+    for (const host of hosts) {
+      const entry = {
+        liveMonitoringRequests: 0,
+        liveMonitoringBytes: 0,
+        optionalProjectRequests: 0,
+        optionalProjectBytes: 0,
+      };
+      counters.set(host.hostId, entry);
+      const originalFetch = host.connection.authenticatedFetch;
+      host.connection.authenticatedFetch = async (input) => {
+        const response = await originalFetch(input);
+        const bytes = await byteLength(response);
+        if (input.path === "/api/projects/bootstrap") {
+          entry.optionalProjectRequests += 1;
+          entry.optionalProjectBytes += bytes;
+        } else {
+          entry.liveMonitoringRequests += 1;
+          entry.liveMonitoringBytes += bytes;
+        }
+        return response;
+      };
+    }
+
+    const { result, changed, unmount } = mount(...hosts);
+    await advance();
+    expect(result.current.items).toHaveLength(computerCount * 4);
+
+    // 1. Visible idle minute: bounded incremental monitoring, zero optional project reads.
+    const afterMount = [...counters.values()].map((c) => ({ ...c }));
+    await advance(60_000);
+    const visibleIdleRequests =
+      [...counters.values()].reduce((sum, c) => sum + c.liveMonitoringRequests, 0) -
+      afterMount.reduce((sum, c) => sum + c.liveMonitoringRequests, 0);
+    const visibleIdleBytes =
+      [...counters.values()].reduce((sum, c) => sum + c.liveMonitoringBytes, 0) -
+      afterMount.reduce((sum, c) => sum + c.liveMonitoringBytes, 0);
+    const visibleOptionalRequests = [...counters.values()].reduce(
+      (sum, c) => sum + c.optionalProjectRequests,
+      0,
+    );
+
+    // 2. Repeated switches + optional To-dos project discovery on the first computer.
+    const beforeOptional = [...counters.values()].reduce(
+      (sum, c) => sum + c.optionalProjectRequests,
+      0,
+    );
+    const primary = hosts[0];
+    if (!primary) throw new Error("Expected at least one simulated computer");
+    const reader = pairedComputerNavigation(primary.bridge);
+    await reader.listProjects();
+    await reader.forSidebar();
+    await reader.forTodos();
+    const afterOptional = [...counters.values()].reduce(
+      (sum, c) => sum + c.optionalProjectRequests,
+      0,
+    );
+
+    // 3. Covered / hidden window for one minute: zero monitoring traffic while hidden.
+    const beforeHiddenRequests = [...counters.values()].reduce(
+      (sum, c) => sum + c.liveMonitoringRequests,
+      0,
+    );
+    visibility.mockReturnValue("hidden");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await advance(60_000);
+    const hiddenRequests =
+      [...counters.values()].reduce((sum, c) => sum + c.liveMonitoringRequests, 0) -
+      beforeHiddenRequests;
+
+    // 4. Restored window + reconnect on primary computer: fresh read on reconnect, bounded recovery.
+    const beforeRestoreRequests = [...counters.values()].reduce(
+      (sum, c) => sum + c.liveMonitoringRequests,
+      0,
+    );
+    visibility.mockReturnValue("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await advance();
+    primary.state.kind = "stale";
+    changed();
+    expect(
+      result.current.items
+        .filter((row) => row.ref.hostId === primary.hostId)
+        .every((row) => row.readOnly),
+    ).toBe(true);
+    primary.state.kind = "ready";
+    primary.connection.session.mockReturnValue({});
+    changed();
+    await advance();
+    expect(
+      result.current.items
+        .filter((row) => row.ref.hostId === primary.hostId)
+        .every((row) => !row.readOnly),
+    ).toBe(true);
+    const restoreAndReconnectRequests =
+      [...counters.values()].reduce((sum, c) => sum + c.liveMonitoringRequests, 0) -
+      beforeRestoreRequests;
+
+    unmount();
+    return {
+      computerCount,
+      visibleIdleRequests,
+      visibleIdleBytes,
+      visibleOptionalRequests,
+      optionalDelta: afterOptional - beforeOptional,
+      hiddenRequests,
+      restoreAndReconnectRequests,
+      perClient: [...counters.entries()].map(([hostId, counts]) => ({ hostId, ...counts })),
+    };
+  }
+
+  const single = await measureFleet(1);
+  const triple = await measureFleet(3);
+
+  // Idle monitoring scales linearly with connected computers; optional reads stay zero during idle.
+  expect(single.visibleIdleRequests).toBe(8);
+  expect(triple.visibleIdleRequests).toBe(24);
+  expect(single.visibleOptionalRequests).toBe(0);
+  expect(triple.visibleOptionalRequests).toBe(0);
+  expect(single.optionalDelta).toBe(1);
+  expect(triple.optionalDelta).toBe(1);
+  expect(triple.visibleIdleBytes).toBeGreaterThan(single.visibleIdleBytes);
+
+  // Hidden/covered windows send zero live monitoring requests regardless of fleet size.
+  expect(single.hiddenRequests).toBe(0);
+  expect(triple.hiddenRequests).toBe(0);
+
+  // Restoring visibility and reconnecting triggers fresh reads and clears stale markers.
+  expect(single.restoreAndReconnectRequests).toBeGreaterThanOrEqual(4);
+  expect(triple.restoreAndReconnectRequests).toBeGreaterThan(single.restoreAndReconnectRequests);
+  for (const client of triple.perClient) {
+    expect(client.liveMonitoringBytes).toBeGreaterThan(0);
+  }
+});

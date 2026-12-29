@@ -900,6 +900,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
         data-header={showHeader ? "true" : "false"}
         data-top-left-pane={props.isTopLeft === true ? "true" : undefined}
         data-surface-kind={surface.kind}
+        data-pane-thread-id={surface.kind === "thread" ? String(surface.threadId) : undefined}
         data-pane-title={title}
         data-workspace-can-split={canSplit ? "true" : "false"}
         data-workspace-pane-id={pane.paneId}

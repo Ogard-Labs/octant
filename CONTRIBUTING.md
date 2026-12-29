@@ -97,6 +97,23 @@ bun scripts/benchmark-server-start.ts 5 --idle --data-folder "$output/data"
 bun scripts/benchmark-server-start.ts 5 --primed --idle --data-folder "$output/data"
 ```
 
+To run the opt-in comparison harness and emit one redacted JSON and Markdown
+report into a disposable directory outside the repository (explicitly naming
+any omitted phases on partial runs), use:
+
+```sh
+output="$(mktemp -d)"
+bun scripts/benchmark-workspace-evidence.ts --out "$output" --size small --runs 3
+# Full 120- vs 6,000-thread and primed idle comparison:
+bun scripts/benchmark-workspace-evidence.ts --out "$output" --size both --runs 5 --primed
+```
+
+Keep machine-specific benchmark outputs out of Git. `threadLists.benchmark.test.ts`
+reports local and simulated paired switches both at rest and while other agents
+stream scripted replies, keeping host reads separate from renderer switch
+readiness (`OCTANT_PERF_TRACE=1` records `thread-switch-ready` only once the
+latest requested thread's transcript and usable composer are visible).
+
 Readiness runs from process launch to storage reporting ready. On the last
 cached empty start or the last seeded start, `--idle` allows five seconds
 to settle, then measures host CPU as a percentage of one core and resident
