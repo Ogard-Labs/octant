@@ -572,7 +572,7 @@ describe("AutomationCenter detail disclosure", () => {
     await userEvent.click(within(detail).getByRole("button", { name: "Refresh event status" }));
     await waitFor(() => expect(webhookDeliveries).toHaveBeenCalledTimes(2));
     const deliveries = await screen.findByRole("list", { name: "Recent deliveries" });
-    expect(within(deliveries).getByText(/Refused: bad signature/)).toBeVisible();
+    expect(within(deliveries).getByText("Refused: the signature did not match")).toBeVisible();
     await userEvent.click(within(deliveries).getByRole("button", { name: /Open delivery/ }));
     const dialog = await screen.findByRole("dialog", { name: "Webhook delivery" });
     expect(webhookDeliveries).toHaveBeenLastCalledWith(webhookRoutine.id, "d-7", expect.anything());

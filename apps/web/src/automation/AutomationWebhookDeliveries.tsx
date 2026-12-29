@@ -4,11 +4,13 @@ import type {
   AutomationWebhookDeliveryLogEntry,
   AutomationWebhookDeliveryQueryResponse,
   AutomationWebhookDeliveryResponse,
+  AutomationWebhookDeliveryResult,
 } from "@octant/contracts";
 import {
   formatAutomationInstant,
   type AutomationFormatOptions,
 } from "@octant/domain/automation-center-model";
+import { webhookOutcomeText } from "../host/webhookOutcomes";
 import { ChevronRight } from "../ui/icons";
 import "../styles/page-list.css";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -25,10 +27,61 @@ export type LoadWebhookDeliveries = (
   signal?: AbortSignal,
 ) => Promise<AutomationWebhookDeliveryQueryResponse>;
 
-function outcomeText(outcome: string): string {
-  if (outcome === "accepted") return "Accepted";
-  if (outcome === "duplicate") return "Already received";
-  return `Refused: ${outcome.replaceAll("-", " ")}`;
+/**
+ * What came of an accepted delivery: on its row, and in the opened delivery
+ * where the run's prompt would stand. The words are those of the automation's
+ * own fields: Condition, Fold, Skip and key.
+ */
+const RESULT_COPY: Readonly<
+  Record<AutomationWebhookDeliveryResult, { readonly row: string; readonly opened: string }>
+> = {
+  started: {
+    row: "Started a run",
+    opened: "This delivery started a run that is no longer in this automation’s history.",
+  },
+  waiting: {
+    row: "Waiting to run",
+    opened: "This delivery is waiting, so it has started no run yet.",
+  },
+  held: {
+    row: "Waiting for your review",
+    opened: "This delivery waits for your review, so it has started no run.",
+  },
+  conditions: {
+    row: "Did not meet the conditions",
+    opened: "This delivery did not meet the conditions, so it started no run.",
+  },
+  repeated: {
+    row: "Skipped: its key was seen before",
+    opened: "The key of this delivery was seen in the seven days before it, so it started no run.",
+  },
+  folded: {
+    row: "Folded into a later one",
+    opened: "This delivery was folded into a later one, so it started no run of its own.",
+  },
+  "too-old": {
+    row: "Skipped: too old",
+    opened: "This delivery was too old when Octant checked, so it started no run.",
+  },
+  "before-first-check": {
+    row: "Came before the first check",
+    opened: "This delivery came before the first check, so it started no run.",
+  },
+  "left-out": {
+    row: "Started no run",
+    opened: "This delivery started no run of this automation.",
+  },
+};
+
+/** The words for a result, or none for a row without one and for a word from a newer host. */
+function resultCopy(result: string | undefined) {
+  return result !== undefined && Object.hasOwn(RESULT_COPY, result)
+    ? RESULT_COPY[result as AutomationWebhookDeliveryResult]
+    : undefined;
+}
+
+function rowTitle(entry: AutomationWebhookDeliveryLogEntry): string {
+  return resultCopy(entry.result)?.row ?? webhookOutcomeText(entry.outcome);
 }
 
 function headerLines(values: Readonly<Record<string, string>>): string {
@@ -39,7 +92,7 @@ function headerLines(values: Readonly<Record<string, string>>): string {
 
 /**
  * A webhook routine's recent deliveries, newest first, from the spoke's log
- * of the latest fifty. Opening one shows the request as the spoke kept it,
+ * of the latest fifty, each with what came of it. Opening one shows the request as the spoke kept it,
  * shown as plain text since it is a stranger's words, and the prompt the
  * routine's run received when that delivery started one.
  */
@@ -52,7 +105,9 @@ export function AutomationWebhookDeliveries(props: {
   const titleId = useId();
   const [entries, setEntries] = useState<ReadonlyArray<AutomationWebhookDeliveryLogEntry>>();
   const [failed, setFailed] = useState(false);
-  const [opened, setOpened] = useState<AutomationWebhookDeliveryResponse>();
+  const [opened, setOpened] = useState<
+    AutomationWebhookDeliveryResponse & { readonly result?: string | undefined }
+  >();
   const [openFailed, setOpenFailed] = useState<string>();
   const [showsAll, setShowsAll] = useState(false);
   const { automationId, load } = props;
@@ -78,12 +133,12 @@ export function AutomationWebhookDeliveries(props: {
     return () => controller.abort();
   }, [automationId, load]);
 
-  async function open(deliveryId: string) {
+  async function open(deliveryId: string, result: string | undefined) {
     setOpenFailed(undefined);
     try {
       const answer = await load(automationId, deliveryId, new AbortController().signal);
       if (shown.current !== automationId) return;
-      if (answer.kind === "automation-webhook-delivery") setOpened(answer);
+      if (answer.kind === "automation-webhook-delivery") setOpened({ ...answer, result });
     } catch {
       if (shown.current === automationId) setOpenFailed("This delivery is no longer kept.");
     }
@@ -97,42 +152,46 @@ export function AutomationWebhookDeliveries(props: {
         <p className="page-list__empty">No deliveries yet.</p>
       ) : (
         <ul aria-label="Recent deliveries" className="page-list">
-          {(showsAll ? entries : entries.slice(0, SHOWN_AT_FIRST)).map((entry, index) => (
-            <li key={`${entry.at}-${entry.deliveryId ?? index}`}>
-              <div className="page-row">
-                {/* The request opens from its line, where the host kept one. */}
-                {entry.deliveryId === undefined ? (
-                  <span className="page-row__title automation-delivery">
-                    {outcomeText(entry.outcome)}
-                  </span>
-                ) : (
-                  <OctantButton
-                    aria-label={`Open delivery ${entry.deliveryId}`}
-                    className="page-row__open"
-                    onClick={() => {
-                      if (entry.deliveryId !== undefined) void open(entry.deliveryId);
-                    }}
-                    type="button"
-                    variant="bare"
+          {(showsAll ? entries : entries.slice(0, SHOWN_AT_FIRST)).map((entry, index) => {
+            const title = rowTitle(entry);
+            const when = formatAutomationInstant(new Date(entry.at).toISOString(), props.format);
+            return (
+              <li key={`${entry.at}-${entry.deliveryId ?? index}`}>
+                <div className="page-row">
+                  {/* The request opens from its line, where the host kept one. */}
+                  {entry.deliveryId === undefined ? (
+                    <span className="page-row__title automation-delivery">{title}</span>
+                  ) : (
+                    <OctantButton
+                      aria-label={`Open delivery: ${title}, ${when}`}
+                      className="page-row__open"
+                      onClick={() => {
+                        if (entry.deliveryId !== undefined)
+                          void open(entry.deliveryId, entry.result);
+                      }}
+                      type="button"
+                      variant="bare"
+                    >
+                      <span className="page-row__title automation-delivery">{title}</span>
+                    </OctantButton>
+                  )}
+                  <time
+                    className="page-row__age"
+                    dateTime={new Date(entry.at).toJSON() ?? undefined}
                   >
-                    <span className="page-row__title automation-delivery">
-                      {outcomeText(entry.outcome)}
-                    </span>
-                  </OctantButton>
-                )}
-                <time className="page-row__age" dateTime={new Date(entry.at).toJSON() ?? undefined}>
-                  {formatAutomationInstant(new Date(entry.at).toISOString(), props.format)}
-                </time>
-                {entry.deliveryId === undefined ? null : (
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="automation-delivery__open"
-                    size={16}
-                  />
-                )}
-              </div>
-            </li>
-          ))}
+                    {when}
+                  </time>
+                  {entry.deliveryId === undefined ? null : (
+                    <ChevronRight
+                      aria-hidden="true"
+                      className="automation-delivery__open"
+                      size={16}
+                    />
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
       {showsAll || entries.length <= SHOWN_AT_FIRST ? null : (
@@ -192,7 +251,7 @@ export function AutomationWebhookDeliveries(props: {
               Prompt the run received
             </h3>
             {opened.prompt === undefined ? (
-              <p>This delivery started no run of this automation.</p>
+              <p>{(resultCopy(opened.result) ?? RESULT_COPY["left-out"]).opened}</p>
             ) : (
               <pre tabIndex={0} role="region" aria-labelledby={`${titleId}-prompt`}>
                 {opened.prompt}

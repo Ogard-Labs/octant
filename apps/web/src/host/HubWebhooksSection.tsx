@@ -19,6 +19,7 @@ import {
   useHubEntranceAction,
   type HubRequest,
 } from "./hubEntranceAction";
+import { webhookOutcomeText } from "./webhookOutcomes";
 import "../styles/hub-entrance.css";
 
 /**
@@ -133,18 +134,6 @@ export function schemeName(scheme: string): string {
       .join(" ")
   );
 }
-
-const OUTCOME_COPY: Readonly<Record<string, string>> = {
-  accepted: "Accepted",
-  duplicate: "Already taken; nothing ran again",
-  "bad-signature": "Refused: the signature did not match",
-  "missing-signature": "Refused: no signature",
-  "stale-timestamp": "Refused: too old",
-  "unknown-endpoint": "Refused: no such endpoint",
-  "public-not-granted": "Refused: Public is not ticked",
-  busy: "Held on the hub: the automation has not caught up",
-  paused: "Held on the hub: remote access is paused",
-};
 
 const REFUSALS: Readonly<Record<string, string>> = {
   "public-not-granted": "Tick Public in this computer's hub grant first.",
@@ -711,7 +700,7 @@ export default function HubWebhooksSection(props: {
                   <li className="setrow" key={`${entry.at}-${entry.endpointId}-${index}`}>
                     <span className="setrow-label">{labelOf(entry.endpointId)}</span>
                     <p className="setrow-hint">
-                      {`${OUTCOME_COPY[entry.outcome] ?? `Refused: ${entry.outcome}`} · ${formatWhen(entry.at, now)}`}
+                      {`${webhookOutcomeText(entry.outcome)} · ${formatWhen(entry.at, now)}`}
                     </p>
                   </li>
                 ))}
