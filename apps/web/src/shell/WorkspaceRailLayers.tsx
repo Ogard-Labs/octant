@@ -447,7 +447,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           </LazyRailSurface>
         </div>
       ) : null}
-      {props.artifactLibraryOpen ? (
+      {props.artifactLibraryOpen && props.openedSharedTarget === undefined ? (
         <div className="artifact-library-layer">
           <LazyRailSurface label="Artifacts">
             <ArtifactLibrarySurface
@@ -475,7 +475,9 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           </LazyRailSurface>
         </div>
       ) : null}
-      {props.openedSharedTarget !== undefined && props.connectHub !== undefined ? (
+      {props.artifactLibraryOpen &&
+      props.openedSharedTarget !== undefined &&
+      props.connectHub !== undefined ? (
         <div className="artifact-library-layer">
           <LazyRailSurface label="Shared artifact">
             <SharedArtifactPage

@@ -16,7 +16,7 @@ import {
   type ThreadWithFolderGrant,
 } from "@octant/contracts";
 import { LOCAL_HOST_ID, type HostPlatform } from "@octant/contracts/host";
-import { memo, useMemo, useState, useSyncExternalStore } from "react";
+import { memo, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { RefreshTicks } from "../host/usePairedComputerReads";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
@@ -1027,6 +1027,11 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
     );
   };
 
+  useEffect(() => {
+    if (!artifactLibraryOpen) setOpenedSharedTarget(undefined);
+  }, [artifactLibraryOpen]);
+  const activeSharedTarget = artifactLibraryOpen ? openedSharedTarget : undefined;
+
   return (
     <>
       {projectsListOpen ? (
@@ -1297,14 +1302,12 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         onRestoreArchivedThread={actions.restoreArchivedThread}
         artifactLibraryOpen={artifactLibraryOpen}
         {...(connectHub === undefined ? {} : { connectHub })}
-        {...(openedSharedTarget === undefined ? {} : { openedSharedTarget })}
+        {...(activeSharedTarget === undefined ? {} : { openedSharedTarget: activeSharedTarget })}
         onOpenShared={(target) => {
-          actions.setArtifactLibraryOpen(false);
           setOpenedSharedTarget(target);
         }}
         onCloseShared={() => {
           setOpenedSharedTarget(undefined);
-          actions.setArtifactLibraryOpen(true);
         }}
         onOpenCopiedShared={(copied) => {
           setOpenedSharedTarget(undefined);
