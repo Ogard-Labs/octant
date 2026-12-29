@@ -11,3 +11,12 @@ import type { ConnectAddress } from "@octant/contracts/octant-connect";
  * one, and contacts nobody by itself.
  */
 export const PUBLIC_OCTANT_CONNECT = "https://connect.octant.sh" as ConnectAddress | undefined;
+
+/**
+ * What signing in there accepts, and what it says it keeps about people. Known
+ * here, so that they are shown before the person has it asked for anything.
+ */
+export const PUBLIC_OCTANT_CONNECT_PAGES = {
+  terms: "https://octant.sh/connect-terms.html",
+  privacy: "https://octant.sh/website-privacy.html#connect",
+} as const;

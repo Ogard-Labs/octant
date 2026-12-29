@@ -35,12 +35,12 @@ interface Facts {
  * somebody in their mail may have started it, let their computers in on it and
  * taken them off again. `begun` names all in the order they first came.
  */
-export function libraryListsThatCount(
-  lists: ReadonlyArray<LibraryList>,
+export function libraryListsThatCount<List extends Pick<LibraryList, "id">>(
+  lists: ReadonlyArray<List>,
   begun: ReadonlyArray<string>,
-): ReadonlyArray<LibraryList> {
+): ReadonlyArray<List> {
   const at = new Map(begun.map((id, index) => [id, index]));
-  const counts: LibraryList[] = [];
+  const counts: List[] = [];
   let earliest = Infinity;
   for (const list of lists.toReversed()) {
     const its = at.get(list.id) ?? Infinity;

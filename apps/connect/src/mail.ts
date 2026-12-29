@@ -1,5 +1,6 @@
 import { connect as connectTcp, type Socket } from "node:net";
 import { connect as connectTls } from "node:tls";
+import type { ConnectTerms } from "@octant/contracts/octant-connect";
 import type { SmtpConfig } from "./config.ts";
 
 const TIMEOUT_MS = 20_000;
@@ -180,12 +181,27 @@ export async function sendSmtpMail(
 export const time = (at: number) =>
   `${new Date(at).toISOString().replace("T", " ").slice(0, 16)} UTC`;
 
-/** The code mail. It has no link and nothing the asker wrote, so it cannot be made to say anything else. */
+const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+
+/** What signing in accepts, for a mail and for a command that prints a code. */
+export const termsSentences = (
+  { privacy, terms }: ConnectTerms,
+  whose: string,
+): ReadonlyArray<string> => [
+  `By signing in you accept the terms of ${whose}: ${terms}`,
+  `Its privacy notice says what it keeps about you: ${privacy}`,
+];
+
+/**
+ * The code mail. It has nothing the asker wrote, so it cannot be made to say
+ * anything else. Its only links are the two pages that whoever runs this set.
+ */
 export function codeMail(input: {
   readonly to: string;
   readonly code: string;
   readonly address: string;
   readonly at: number;
+  readonly terms?: ConnectTerms | undefined;
 }): Mail {
   return {
     to: input.to,
@@ -195,6 +211,9 @@ export function codeMail(input: {
       "",
       "Type it in the Octant app that asked for it. It works once, for ten minutes. If a computer asks for the code on a new device's screen, it is not this one.",
       "",
+      ...(input.terms === undefined
+        ? []
+        : [...termsSentences(input.terms, new URL(input.address).host), ""]),
       `Asked for at ${time(input.at)}, for the Octant Connect at ${new URL(input.address).host}.`,
       "Give it to nobody. If you did not ask for it, someone else typed your address, and you can ignore this mail.",
       "",
@@ -210,7 +229,7 @@ export function signUpMail(input: Parameters<typeof codeMail>[0]): Mail {
   return { ...mail, text: [code, empty, makes, ...rest].join("\r\n") };
 }
 
-/** Sent once to an address that has to wait until whoever runs this lets it in. */
+/** Sent once to an address that has to wait until whoever runs this lets it in. It accepted nothing. */
 export function waitingMail(input: Omit<Parameters<typeof codeMail>[0], "code">): Mail {
   const host = new URL(input.address).host;
   return {
@@ -221,6 +240,9 @@ export function waitingMail(input: Omit<Parameters<typeof codeMail>[0], "code">)
       "",
       "It is on the waiting list now. You get one more mail if whoever runs it lets you in, and nothing before that. After 90 days without an answer the address is forgotten.",
       "",
+      ...(input.terms === undefined
+        ? []
+        : [`What it keeps about you is in its privacy notice: ${input.terms.privacy}`, ""]),
       "If it was not you, someone else typed your address, and you can ignore this mail.",
       "",
     ].join("\r\n"),
@@ -310,6 +332,117 @@ export function libraryGoesMail(input: {
       `At ${time(input.at)}, somebody signed in to your Octant Connect at ${new URL(input.address).host} and asked for every artifact it keeps for you to be deleted. It happens at ${time(input.goesAt)}. What is on your computers stays there.`,
       "",
       "If it was not you, open Octant on one of your computers, go to Settings › Computers & devices › Sync, and stop it. Then remove the passkeys you do not know.",
+      "",
+    ].join("\r\n"),
+  };
+}
+
+const WHERE = "Settings › Computers & devices";
+const GOES = "with all that it keeps for you there. What is on your computers stays there.";
+
+/** That there are terms, or new ones, to somebody who has not accepted them yet. */
+export function termsMail(input: {
+  readonly to: string;
+  readonly address: string;
+  readonly terms: ConnectTerms;
+  /** It accepted earlier ones. */
+  readonly areNew: boolean;
+}): Mail {
+  const { from, privacy, terms } = input.terms;
+  const { host } = new URL(input.address);
+  return {
+    to: input.to,
+    subject: input.areNew ? "New terms for Octant Connect" : "Terms for Octant Connect",
+    text: [
+      `You have an account on the Octant Connect at ${host}, which has ${input.areNew ? "new terms" : "terms now"}. They hold from ${from}.`,
+      "",
+      `Terms: ${terms}`,
+      `Privacy notice: ${privacy}`,
+      "",
+      `You can accept them in Octant now, in ${WHERE}. Using the service after that day means that you accept them.`,
+      "",
+      `If you do not want to, choose Delete my account… there. It deletes the account ${GOES}`,
+      "",
+    ].join("\r\n"),
+  };
+}
+
+/** That somebody who may not delete the account at once ordered it to go. */
+export function accountGoesMail(input: {
+  readonly to: string;
+  readonly address: string;
+  readonly at: number;
+  readonly goesAt: number;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "Your Octant Connect account will be deleted",
+    text: [
+      `At ${time(input.at)}, somebody signed in to your account on the Octant Connect at ${new URL(input.address).host} and asked for it to be deleted, ${GOES} It happens at ${time(input.goesAt)}.`,
+      "",
+      `If it was you, there is nothing more to do. If it was not, open Octant on one of your computers, go to ${WHERE}, and choose Keep my account. Then sign out what you do not know there, and check who can read this mailbox.`,
+      "",
+    ].join("\r\n"),
+  };
+}
+
+/** That it stays after all, since another one took off what had ordered that. */
+export function accountStaysMail(input: {
+  readonly to: string;
+  readonly address: string;
+  readonly at: number;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "Your Octant Connect account is not deleted",
+    text: [
+      `At ${time(input.at)}, one of your computers signed out the phone or computer that had asked for your account on the Octant Connect at ${new URL(input.address).host} to be deleted. So the account stays, with all that is kept for you there.`,
+      "",
+      `If you want it deleted all the same, open Octant on one of your computers, go to ${WHERE}, and choose Delete my account.`,
+      "",
+    ].join("\r\n"),
+  };
+}
+
+const GONE = {
+  asked: "was deleted, as it was asked for",
+  unused: "was deleted, since nobody had used it for long",
+} as const;
+
+/** The last thing that an address hears, once nothing is kept for it. */
+export function accountGoneMail(input: {
+  readonly to: string;
+  readonly address: string;
+  readonly at: number;
+  readonly why: keyof typeof GONE;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "Your Octant Connect account is deleted",
+    text: [
+      `Your account on the Octant Connect at ${new URL(input.address).host} ${GONE[input.why]}. It went at ${time(input.at)}, with every sign-in, the profile, the artifacts and all else that was kept for you there. Links that you published through it end too.`,
+      "",
+      "What is on your computers stays there. This is the last mail you get about that account.",
+      "",
+    ].join("\r\n"),
+  };
+}
+
+/** That an account goes soon which nobody has used for as long as whoever runs this allows. */
+export function accountUnusedMail(input: {
+  readonly to: string;
+  readonly address: string;
+  readonly usedAt: number;
+  readonly goesAt: number;
+}): Mail {
+  const { host } = new URL(input.address);
+  return {
+    to: input.to,
+    subject: "Your unused Octant Connect account will be deleted",
+    text: [
+      `Nobody has used your account on the Octant Connect at ${host} since ${day(input.usedAt)}. It will be deleted after ${day(input.goesAt)}, ${GOES}`,
+      "",
+      `To keep it, sign in once before then: in Octant, open ${WHERE}, enter ${host} and use this address. If you do not need it any more, there is nothing to do.`,
       "",
     ].join("\r\n"),
   };

@@ -6,8 +6,10 @@ import {
   CONNECT_PROOF_HEADER,
   type ConnectAbout,
   type ConnectHostRefusalKind,
+  type ConnectTerms,
   CONNECT_ROUTES,
   decodeConnectAbout,
+  decodeConnectTermsAnswer,
 } from "@octant/contracts/octant-connect";
 import { CONNECT_MAX_ANSWER_BYTES, readConnectAnswer, type ConnectReply } from "@octant/domain";
 import { connectBodyDigest, type ConnectKey } from "./connectKey";
@@ -25,6 +27,18 @@ export class ConnectClient {
   constructor(options: { readonly fetch: ConnectFetch; readonly now: () => number }) {
     this.#fetch = options.fetch;
     this.#now = options.now;
+  }
+
+  /** What signing in there accepts; undefined where there are no terms, and at an older service. */
+  async terms(address: string): Promise<ConnectTerms | undefined> {
+    const path = CONNECT_ROUTES.terms;
+    const reply = await this.ask({
+      address,
+      method: "GET",
+      path,
+      decode: decodeConnectTermsAnswer,
+    });
+    return reply.status === "ok" ? reply.value.terms : undefined;
   }
 
   /** What answers at an address the person typed. A service set up with another one could check no signature. */
@@ -46,6 +60,7 @@ export class ConnectClient {
     readonly body?: unknown;
     readonly key?: ConnectKey;
     readonly timeoutMs?: number;
+    readonly mostBytes?: number;
     readonly decode: (value: unknown) => A;
   }): Promise<ConnectReply<A>> {
     const { address, method, path, key } = request;
@@ -53,7 +68,7 @@ export class ConnectClient {
     const answer = await this.#exchange(`${address}${path}`, {
       method,
       timeoutMs: request.timeoutMs ?? TIMEOUT_MS,
-      mostBytes: CONNECT_MAX_ANSWER_BYTES,
+      mostBytes: request.mostBytes ?? CONNECT_MAX_ANSWER_BYTES,
       headers: {
         accept: "application/json",
         ...(body === "" ? {} : { "content-type": "application/json" }),

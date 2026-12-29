@@ -156,3 +156,35 @@ it(
   },
   TEST_MS,
 );
+
+it(
+  "ends with the account, and leaves every artifact on each computer",
+  async () => {
+    const at = await service();
+    at.admin("library", "on");
+    const studio = withLibrary("Studio");
+    const laptop = withLibrary("Laptop");
+    await signIn(studio.host, at);
+    await signIn(laptop.host, at);
+    await acceptComputer(studio.host, laptop.host);
+    await connected(laptop.host);
+    await studio.library.write("Lighthouse");
+    for (const { library } of [studio, laptop]) {
+      await library.does({ kind: "turn-on", send: "everything" });
+    }
+    await inStep(laptop, "Lighthouse");
+    await laptop.library.write("Orchard");
+    await inStep(studio, "Lighthouse", "Orchard");
+    const asked = await studio.host.connect.command({ kind: "look-at-leaving" });
+    expect(asked).toMatchObject({ status: "ok", leaving: "now" });
+
+    await run(studio.host, { kind: "delete-account", when: "now" });
+    expect(studio.library.library.isOn).toBe(false);
+    await vi.waitFor(() => expect(laptop.library.standing()).toBe("signed-out"), 10_000);
+    for (const { library } of [studio, laptop]) {
+      expect(library.synced()).toEqual(["Lighthouse", "Orchard"]);
+    }
+    expect(at.admin("library")).toContain("0 accounts keep 0 ");
+  },
+  TEST_MS,
+);

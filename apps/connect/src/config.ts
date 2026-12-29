@@ -24,6 +24,8 @@ export interface ProviderConfig {
 
 export interface ShareServiceConfig {
   readonly origin: string;
+  /** Where this service finds it, which can be closer than its public address. */
+  readonly reachedAt: string;
   /** Shared with the share service only; it signs one pass for one link. */
   readonly passKey: string;
 }
@@ -242,7 +244,13 @@ function share(
   if (passKey.length < MIN_PASS_KEY_LENGTH) {
     throw new Refused("OCTANT_CONNECT_SHARE_PASS_KEY must be at least 32 characters.");
   }
-  return { origin, passKey };
+  const reachedAt = value(env, "OCTANT_CONNECT_SHARE_REACHED_AT") ?? origin;
+  if (!/^https?:\/\/[^/?#@\s]+$/.test(reachedAt)) {
+    throw new Refused(
+      "OCTANT_CONNECT_SHARE_REACHED_AT is an address without a path, such as http://share:4100.",
+    );
+  }
+  return { origin, reachedAt, passKey };
 }
 
 function panel(

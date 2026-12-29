@@ -55,6 +55,8 @@ services:
       OCTANT_CONNECT_FIRST_EMAIL: ${FIRST_EMAIL:?Set the first address that may sign in}
       OCTANT_CONNECT_TRUST_PROXY: "1"
       OCTANT_CONNECT_SHARE_ORIGIN: https://${SHARE_DOMAIN:-share.${CONNECT_DOMAIN}}
+      # Connect ends the links of a deleted account from in here, and not by way of the proxy.
+      OCTANT_CONNECT_SHARE_REACHED_AT: http://share:4100
       OCTANT_CONNECT_SHARE_PASS_KEY_FILE: /keys/share-pass.key
       OCTANT_CONNECT_SMTP_HOST: ${SMTP_HOST:-}
       OCTANT_CONNECT_SMTP_PORT: ${SMTP_PORT:-}
