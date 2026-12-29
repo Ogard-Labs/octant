@@ -1,7 +1,22 @@
 import type { ActiveWorkAnswer } from "@octant/client-runtime/active-work-client";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
-import { decodeNavigatorFollowedThread, type NavigatorFollowedThread } from "@octant/contracts";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  LOCAL_HOST_ID,
+  decodeHostId,
+  decodeNavigatorFollowedThread,
+  decodeProjectId,
+  decodeThreadId,
+  decodeUtcTimestamp,
+  type NavigatorBriefing,
+  type NavigatorFollowedThread,
+  type NavigatorSavedCandidate,
+  type NavigatorSavedFollowingState,
+  type NavigatorSavedOpenTarget,
+  type NavigatorSavedSelectionId,
+  type NavigatorSavedTarget,
+} from "@octant/contracts";
+import { navigatorSavedSelectionId, scrubNavigatorBriefing } from "@octant/domain";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NavigatorFollowing, type NavigatorFollowingClients } from "./NavigatorFollowing";
@@ -155,5 +170,607 @@ describe("Navigator's Following list", () => {
     expect(lent.client.clearFollowed).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Clear" })).toBeNull());
     expect(screen.queryByText("Flaky upload test")).toBeNull();
+  });
+});
+
+describe("Navigator Saved following and on-demand briefings", () => {
+  const PROJECT_OCTANT = decodeProjectId("10000000-0000-4000-8000-000000000001");
+  const PROJECT_SITE = decodeProjectId("10000000-0000-4000-8000-000000000002");
+  const REMOTE_HOST = decodeHostId("99999999-9999-4999-8999-999999999999");
+  const THREAD_RELEASE = decodeThreadId("20000000-0000-4000-8000-000000000001");
+  const THREAD_NOTES = decodeThreadId("20000000-0000-4000-8000-000000000002");
+  const THREAD_SEARCH = decodeThreadId("20000000-0000-4000-8000-000000000003");
+  const THREAD_DUPE_A = decodeThreadId("20000000-0000-4000-8000-000000000005");
+  const THREAD_DUPE_B = decodeThreadId("20000000-0000-4000-8000-000000000006");
+  const TS = decodeUtcTimestamp("2026-12-29T10:00:00.000Z");
+
+  function section11Targets() {
+    const release: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_OCTANT,
+      threadId: THREAD_RELEASE,
+    };
+    const notes: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_OCTANT,
+      threadId: THREAD_NOTES,
+    };
+    const search: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_OCTANT,
+      threadId: THREAD_SEARCH,
+    };
+    const siteConv: NavigatorSavedTarget = {
+      kind: "project-conversation",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_SITE,
+    };
+    return { release, notes, search, siteConv };
+  }
+
+  it("supports Browse follow/unfollow without sending a message, keeps Saved separate from >8 Recent actions, and never requests a briefing automatically on open", async () => {
+    const user = userEvent.setup();
+    const { release, siteConv } = section11Targets();
+    const savedTargets: NavigatorSavedTarget[] = [];
+    const recentList: NavigatorFollowedThread[] = Array.from({ length: 8 }, (_, index) =>
+      decodeNavigatorFollowedThread({
+        mode: "code",
+        threadId: `dd000000-0000-4000-8000-0000000000${String(index + 10)}`,
+        title: `Recent task ${String(index + 1)}`,
+        act: "started",
+        actedAt: TS,
+      }),
+    );
+
+    const candidates: NavigatorSavedCandidate[] = [
+      {
+        selectionId: navigatorSavedSelectionId(siteConv),
+        target: siteConv,
+        role: "project-conversation",
+        hostId: LOCAL_HOST_ID,
+        hostName: "This Mac",
+        projectId: PROJECT_SITE,
+        projectName: "Octant Site",
+        title: "Project conversation",
+        state: "idle",
+        saved: false,
+      },
+      {
+        selectionId: navigatorSavedSelectionId(release),
+        target: release,
+        role: "coordinator",
+        hostId: LOCAL_HOST_ID,
+        hostName: "This Mac",
+        projectId: PROJECT_OCTANT,
+        projectName: "Octant",
+        title: "Release 2.0",
+        state: "working",
+        saved: false,
+      },
+    ];
+
+    const buildState = (): NavigatorSavedFollowingState => ({
+      kind: "navigator-saved-following-state",
+      entries: savedTargets.map((target) => {
+        const candidate = candidates.find(
+          (item) => String(item.selectionId) === String(navigatorSavedSelectionId(target)),
+        )!;
+        return {
+          access: "accessible" as const,
+          selectionId: candidate.selectionId,
+          target,
+          savedAt: TS,
+          role: candidate.role,
+          hostId: candidate.hostId,
+          hostName: candidate.hostName,
+          projectId: candidate.projectId,
+          ...(candidate.projectName === undefined ? {} : { projectName: candidate.projectName }),
+          title: candidate.title,
+          state: candidate.state,
+          pendingDecisionCount: 0,
+          openTarget:
+            target.kind === "project-conversation"
+              ? {
+                  kind: "project-conversation" as const,
+                  hostId: target.hostId,
+                  mode: target.mode,
+                  projectId: target.projectId,
+                }
+              : {
+                  kind: "thread" as const,
+                  hostId: target.hostId,
+                  mode: target.mode,
+                  threadId: target.threadId,
+                  projectId: target.projectId,
+                },
+        };
+      }),
+      uniqueDecisionCount: 0,
+      briefing: null,
+    });
+
+    const requestBriefing = vi.fn(async () => buildState());
+    const onReport = vi.fn(async () => true);
+    const openSaved = vi.fn<(target: NavigatorSavedOpenTarget) => void>();
+
+    const lent: NavigatorFollowingClients = {
+      client: {
+        listFollowed: vi.fn(async () => recentList),
+        clearFollowed: vi.fn(async () => {
+          recentList.splice(0);
+          return [];
+        }),
+        readSavedFollowing: vi.fn(async () => buildState()),
+        listSavedFollowingCandidates: vi.fn(async () => candidates),
+        saveFollowing: vi.fn(async (target) => {
+          savedTargets.push(target);
+          return buildState();
+        }),
+        removeSavedFollowing: vi.fn(async (id) => {
+          const idx = savedTargets.findIndex(
+            (t) => String(navigatorSavedSelectionId(t)) === String(id),
+          );
+          if (idx >= 0) savedTargets.splice(idx, 1);
+          return buildState();
+        }),
+        clearSavedFollowing: vi.fn(async () => {
+          savedTargets.splice(0);
+          return buildState();
+        }),
+        requestFollowingBriefing: requestBriefing,
+        dismissFollowingBriefing: vi.fn(async () => buildState()),
+      },
+      activeWork: {
+        read: vi.fn(async () => ({
+          status: "answered" as const,
+          work: { rows: [], truncated: false },
+        })),
+      },
+      openThread: vi.fn(),
+      openSaved,
+    };
+
+    render(<NavigatorFollowing following={lent} onReport={onReport} turnActive={false} />);
+
+    // Reopening alone starts NO automatic briefing and NO provider turn.
+    await screen.findByRole("tab", { name: /Saved/ });
+    expect(requestBriefing).not.toHaveBeenCalled();
+    expect(onReport).not.toHaveBeenCalled();
+
+    // Switch to Saved and open Browse to follow an untouched permanent Project conversation.
+    await user.click(screen.getByRole("tab", { name: /Saved/ }));
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+
+    const browse = await screen.findByLabelText("Browse conversations to follow");
+    const followButtons = within(browse).getAllByRole("button", { name: "Follow" });
+    await user.click(followButtons[0]!);
+
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Saved (1)" })).toBeVisible());
+    // Close Browse via Escape.
+    await user.keyboard("{Escape}");
+    expect(screen.queryByLabelText("Browse conversations to follow")).toBeNull();
+
+    // Clicking the saved permanent Project conversation opens it via openSaved.
+    await user.click(screen.getByRole("button", { name: /^Project conversation/ }));
+    expect(openSaved).toHaveBeenCalledWith({
+      kind: "project-conversation",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_SITE,
+    });
+
+    // Clearing Recent leaves Saved completely intact!
+    await user.click(screen.getByRole("tab", { name: "Recent (8)" }));
+    await user.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Recent" })).toBeVisible());
+    expect(screen.getByRole("tab", { name: "Saved (1)" })).toBeVisible();
+    expect(requestBriefing).not.toHaveBeenCalled();
+    expect(onReport).not.toHaveBeenCalled();
+  });
+
+  it("deduplicates a shared coordinator and worker decision, opens the original worker request, scrubs a revoked Project from open view and saved briefing immediately, and allows Unfollow without another report", async () => {
+    const user = userEvent.setup();
+    const { release, notes, search, siteConv } = section11Targets();
+    const releaseId = navigatorSavedSelectionId(release);
+    const notesId = navigatorSavedSelectionId(notes);
+    const searchId = navigatorSavedSelectionId(search);
+    const siteId = navigatorSavedSelectionId(siteConv);
+
+    let siteAccessible = true;
+    let siteSaved = true;
+    let cachedBriefing: NavigatorBriefing | null = null;
+
+    const currentEntries = () => [
+      {
+        access: "accessible" as const,
+        selectionId: releaseId,
+        target: release,
+        savedAt: TS,
+        role: "coordinator" as const,
+        hostId: LOCAL_HOST_ID,
+        hostName: "This Mac",
+        projectId: PROJECT_OCTANT,
+        projectName: "Octant",
+        title: "Release 2.0",
+        state: "needs-you" as const,
+        progress: {
+          text: "Draft release notes is waiting for your answer",
+          kind: "blocked" as const,
+          updatedAt: TS,
+        },
+        pendingDecisionCount: 1,
+        openTarget: {
+          kind: "thread" as const,
+          hostId: LOCAL_HOST_ID,
+          mode: "code" as const,
+          threadId: THREAD_RELEASE,
+          projectId: PROJECT_OCTANT,
+        },
+        updatedAt: TS,
+      },
+      {
+        access: "accessible" as const,
+        selectionId: notesId,
+        target: notes,
+        savedAt: TS,
+        role: "worker" as const,
+        hostId: LOCAL_HOST_ID,
+        hostName: "This Mac",
+        projectId: PROJECT_OCTANT,
+        projectName: "Octant",
+        title: "Draft release notes",
+        state: "needs-you" as const,
+        pendingDecisionCount: 1,
+        ownerCoordinator: { threadId: THREAD_RELEASE, title: "Release 2.0" },
+        openTarget: {
+          kind: "thread" as const,
+          hostId: LOCAL_HOST_ID,
+          mode: "code" as const,
+          threadId: THREAD_NOTES,
+          projectId: PROJECT_OCTANT,
+        },
+        updatedAt: TS,
+      },
+      {
+        access: "accessible" as const,
+        selectionId: searchId,
+        target: search,
+        savedAt: TS,
+        role: "coordinator" as const,
+        hostId: LOCAL_HOST_ID,
+        hostName: "This Mac",
+        projectId: PROJECT_OCTANT,
+        projectName: "Octant",
+        title: "Search redesign",
+        state: "working" as const,
+        pendingDecisionCount: 0,
+        openTarget: {
+          kind: "thread" as const,
+          hostId: LOCAL_HOST_ID,
+          mode: "code" as const,
+          threadId: THREAD_SEARCH,
+          projectId: PROJECT_OCTANT,
+        },
+        updatedAt: TS,
+      },
+      ...(siteSaved
+        ? [
+            siteAccessible
+              ? {
+                  access: "accessible" as const,
+                  selectionId: siteId,
+                  target: siteConv,
+                  savedAt: TS,
+                  role: "project-conversation" as const,
+                  hostId: LOCAL_HOST_ID,
+                  hostName: "This Mac",
+                  projectId: PROJECT_SITE,
+                  projectName: "Octant Site",
+                  title: "Project conversation",
+                  state: "working" as const,
+                  pendingDecisionCount: 0,
+                  openTarget: {
+                    kind: "project-conversation" as const,
+                    hostId: LOCAL_HOST_ID,
+                    mode: "code" as const,
+                    projectId: PROJECT_SITE,
+                  },
+                  updatedAt: TS,
+                }
+              : {
+                  access: "unavailable" as const,
+                  selectionId: siteId,
+                  target: siteConv,
+                  savedAt: TS,
+                  state: "unavailable" as const,
+                  reason: "Access unavailable",
+                },
+          ]
+        : []),
+    ];
+
+    const readState = (): NavigatorSavedFollowingState => {
+      const entries = currentEntries();
+      if (cachedBriefing !== null) {
+        const scrubbed = scrubNavigatorBriefing({
+          briefing: cachedBriefing,
+          currentEntries: entries,
+        });
+        if (scrubbed.changed) cachedBriefing = scrubbed.briefing;
+      }
+      return {
+        kind: "navigator-saved-following-state",
+        entries,
+        uniqueDecisionCount: 1,
+        briefing: cachedBriefing,
+      };
+    };
+
+    const requestFollowingBriefing = vi.fn(async () => {
+      cachedBriefing = {
+        generatedAt: TS,
+        decisions: [
+          {
+            decisionId: "question:code:beta",
+            kind: "question",
+            prompt: "Should the Octant release notes mention the beta feature?",
+            requestedAt: TS,
+            origin: {
+              hostId: LOCAL_HOST_ID,
+              hostName: "This Mac",
+              mode: "code",
+              projectId: PROJECT_OCTANT,
+              projectName: "Octant",
+              threadId: THREAD_NOTES,
+              threadTitle: "Draft release notes",
+            },
+            ownerCoordinator: { threadId: THREAD_RELEASE, title: "Release 2.0" },
+            sourceSelectionIds: [releaseId, notesId],
+          },
+        ],
+        blockers: [],
+        updates: [
+          {
+            selectionId: releaseId,
+            target: release,
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            projectId: PROJECT_OCTANT,
+            projectName: "Octant",
+            role: "coordinator",
+            title: "Release 2.0",
+            state: "needs-you",
+            whatChanged: "Draft release notes is waiting for your answer",
+            nextStepOwner: "You (Draft release notes)",
+            openTarget: {
+              kind: "thread",
+              hostId: LOCAL_HOST_ID,
+              mode: "code",
+              threadId: THREAD_RELEASE,
+              projectId: PROJECT_OCTANT,
+            },
+            pullRequests: [],
+            issues: [],
+          },
+          {
+            selectionId: siteId,
+            target: siteConv,
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            projectId: PROJECT_SITE,
+            projectName: "Octant Site",
+            role: "project-conversation",
+            title: "Project conversation",
+            state: "working",
+            whatChanged: "Updating Octant Site download links",
+            nextStepOwner: "Project conversation (Octant Site)",
+            openTarget: {
+              kind: "project-conversation",
+              hostId: LOCAL_HOST_ID,
+              mode: "code",
+              projectId: PROJECT_SITE,
+            },
+            pullRequests: [],
+            issues: [],
+          },
+        ],
+        unavailableCount: 0,
+        staleCount: 0,
+      };
+      return readState();
+    });
+
+    const removeSavedFollowing = vi.fn(async (id: NavigatorSavedSelectionId) => {
+      if (String(id) === String(siteId)) siteSaved = false;
+      return readState();
+    });
+
+    const openSaved = vi.fn<(target: NavigatorSavedOpenTarget) => void>();
+    const makeClients = (accessRevision: number): NavigatorFollowingClients => ({
+      client: {
+        listFollowed: vi.fn(async () => []),
+        clearFollowed: vi.fn(async () => []),
+        readSavedFollowing: vi.fn(async () => readState()),
+        listSavedFollowingCandidates: vi.fn(async () => []),
+        saveFollowing: vi.fn(async () => readState()),
+        removeSavedFollowing,
+        clearSavedFollowing: vi.fn(async () => readState()),
+        requestFollowingBriefing,
+        dismissFollowingBriefing: vi.fn(async () => {
+          cachedBriefing = null;
+          return readState();
+        }),
+      },
+      activeWork: {
+        read: vi.fn(async () => ({
+          status: "answered" as const,
+          work: { rows: [], truncated: false },
+        })),
+      },
+      openThread: vi.fn(),
+      openSaved,
+      accessRevision,
+    });
+
+    const { rerender } = render(
+      <NavigatorFollowing
+        following={makeClients(1)}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    // Saved list shows 4 entries and 1 shared decision (NOT 2), with NO briefing yet.
+    expect(await screen.findByRole("tab", { name: "Saved (4)" })).toBeVisible();
+    expect(screen.getByText("1 decision")).toBeVisible();
+    expect(screen.queryByLabelText("Briefing")).toBeNull();
+    expect(requestFollowingBriefing).not.toHaveBeenCalled();
+
+    // Explicitly press Report back.
+    await user.click(screen.getByRole("button", { name: "Report back" }));
+    const briefingRegion = await screen.findByRole("region", { name: "Briefing" });
+    expect(within(briefingRegion).getByText("1 decision needs you")).toBeVisible();
+    expect(
+      within(briefingRegion).getByText("Should the Octant release notes mention the beta feature?"),
+    ).toBeVisible();
+    expect(
+      within(briefingRegion).getAllByRole("button", { name: "Open original request" }),
+    ).toHaveLength(1);
+    expect(within(briefingRegion).getByText(/Updating Octant Site download links/)).toBeVisible();
+
+    // Open original request opens the worker (Draft release notes), not the coordinator.
+    await user.click(within(briefingRegion).getByRole("button", { name: "Open original request" }));
+    expect(openSaved).toHaveBeenCalledWith({
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      threadId: THREAD_NOTES,
+      projectId: PROJECT_OCTANT,
+    });
+
+    // Now revoke access to Octant Site while the briefing is open!
+    siteAccessible = false;
+    rerender(
+      <NavigatorFollowing
+        following={makeClients(2)}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    // Octant Site title, details, and briefing text MUST disappear IMMEDIATELY without another Report back!
+    await waitFor(() => {
+      expect(screen.queryByText(/Octant Site/)).toBeNull();
+      expect(screen.queryByText(/Updating Octant Site download links/)).toBeNull();
+    });
+    expect(requestFollowingBriefing).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("1 unavailable selection omitted.")).toBeVisible();
+    expect(screen.getByText("Access unavailable")).toBeVisible();
+
+    // Unfollow the unavailable entry directly WITHOUT requesting another report!
+    await user.click(screen.getByRole("button", { name: "Unfollow unavailable selection" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Saved (3)" })).toBeVisible());
+    expect(removeSavedFollowing).toHaveBeenCalledWith(siteId);
+    expect(requestFollowingBriefing).toHaveBeenCalledTimes(1);
+  });
+
+  it("identifies computers when remote selections exist, separates identical thread titles by Project, and renders cleanly in narrow/dock mode", async () => {
+    const dupeA: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_OCTANT,
+      threadId: THREAD_DUPE_A,
+    };
+    const dupeB: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: REMOTE_HOST,
+      mode: "code",
+      projectId: PROJECT_SITE,
+      threadId: THREAD_DUPE_B,
+    };
+    const state: NavigatorSavedFollowingState = {
+      kind: "navigator-saved-following-state",
+      entries: [
+        {
+          access: "accessible",
+          selectionId: navigatorSavedSelectionId(dupeA),
+          target: dupeA,
+          savedAt: TS,
+          role: "thread",
+          hostId: LOCAL_HOST_ID,
+          hostName: "This Mac",
+          projectId: PROJECT_OCTANT,
+          projectName: "Octant",
+          title: "Release checklist",
+          state: "failed",
+          pendingDecisionCount: 0,
+          openTarget: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: THREAD_DUPE_A,
+            projectId: PROJECT_OCTANT,
+          },
+          updatedAt: TS,
+        },
+        {
+          access: "unavailable",
+          selectionId: navigatorSavedSelectionId(dupeB),
+          target: dupeB,
+          savedAt: TS,
+          state: "stale",
+          reason: "Computer unreachable",
+        },
+      ],
+      uniqueDecisionCount: 0,
+      briefing: null,
+    };
+
+    const lent: NavigatorFollowingClients = {
+      client: {
+        listFollowed: vi.fn(async () => []),
+        clearFollowed: vi.fn(async () => []),
+        readSavedFollowing: vi.fn(async () => state),
+        listSavedFollowingCandidates: vi.fn(async () => []),
+        saveFollowing: vi.fn(async () => state),
+        removeSavedFollowing: vi.fn(async () => state),
+        clearSavedFollowing: vi.fn(async () => state),
+        requestFollowingBriefing: vi.fn(async () => state),
+        dismissFollowingBriefing: vi.fn(async () => state),
+      },
+      activeWork: {
+        read: vi.fn(async () => ({
+          status: "answered" as const,
+          work: { rows: [], truncated: false },
+        })),
+      },
+      openThread: vi.fn(),
+    };
+
+    const { container } = render(
+      <NavigatorFollowing
+        following={lent}
+        narrow
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    expect(await screen.findByText("This Mac")).toBeVisible();
+    expect(screen.getByText("Release checklist")).toBeVisible();
+    expect(screen.getByText("Failed")).toBeVisible();
+    // Stale entry is clearly marked Stale, NEVER Finished!
+    expect(screen.getByText("Stale")).toBeVisible();
+    expect(screen.getByText("Computer unreachable")).toBeVisible();
+    expect(screen.queryByText("Finished")).toBeNull();
+    expect(container.querySelector(".navigator-following--narrow")).not.toBeNull();
   });
 });

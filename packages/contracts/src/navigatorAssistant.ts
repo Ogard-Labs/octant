@@ -1,12 +1,20 @@
-import { FolderBoundRoute } from "./threadRoute";
+import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
-import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import {
+  GuidString,
+  NonEmptyTrimmedString,
+  NonNegativeInt,
+  STRICT_DECODE_OPTIONS,
+} from "./schemaPrimitives";
 import { ThreadId } from "./threadId";
 import { ApprovalOutsideContent } from "./contentProvenance";
 import { UtcTimestamp } from "./events";
+import { HostId } from "./host";
 import { ImageInputCapability, ProviderInstanceId, ProviderModelId } from "./providers";
-import { ProjectColor } from "./projects";
+import { ProjectColor, ProjectId } from "./projects";
 import { SettingsDeepLink } from "./settings";
+import { CoordinatorProgressLine } from "./threadLiveTurn";
+import { ActiveWorkIssue, ActiveWorkPullRequest, MAX_ACTIVE_WORK_LINKS } from "./activeWork";
 
 /**
  * One provider/model pair a Navigator role is pinned to. Selecting a pair
@@ -177,6 +185,9 @@ export type NavigatorAssistantThreadBound = typeof NavigatorAssistantThreadBound
 /** Journaled Navigator event names. Append-only wire facts; never renamed. */
 export const NAVIGATOR_ASSISTANT_EVENT_NAMES = {
   threadBound: "navigator-assistant.thread-bound@1",
+  selectionSaved: "navigator-assistant.selection-saved@1",
+  selectionRemoved: "navigator-assistant.selection-removed@1",
+  selectionsCleared: "navigator-assistant.selections-cleared@1",
 } as const;
 
 export const decodeNavigatorAssistantThreadBound = Schema.decodeUnknownSync(
@@ -390,5 +401,347 @@ export const decodeNavigatorProposal = Schema.decodeUnknownSync(
 export const decodeNavigatorProposalId = Schema.decodeUnknownSync(NavigatorProposalId);
 export const decodeNavigatorProposalDecision = Schema.decodeUnknownSync(
   NavigatorProposalDecision,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** Maximum explicit saved selections remembered across restarts. Separate from Recent's 8-entry cap. */
+export const MAX_NAVIGATOR_SAVED_SELECTIONS = 64;
+
+/** Maximum candidates returned by Navigator's Browse picker. */
+export const MAX_NAVIGATOR_SAVED_CANDIDATES = 400;
+
+/** Maximum deduplicated decisions carried in one on-demand briefing. */
+export const MAX_NAVIGATOR_BRIEFING_DECISIONS = 128;
+
+/**
+ * Stable canonical key for an explicit saved selection, derived strictly from
+ * immutable identity (never titles), so identical titles across Projects never
+ * collide and unavailable entries can be unfollowed by opaque id alone.
+ */
+export const NavigatorSavedSelectionId = NonEmptyTrimmedString.check(Schema.isMaxLength(160)).pipe(
+  Schema.brand("NavigatorSavedSelectionId"),
+);
+export type NavigatorSavedSelectionId = typeof NavigatorSavedSelectionId.Type;
+
+/**
+ * Durable identity of one explicitly followed work stream in Navigator.
+ *
+ * Permanent Project conversations are identified by `(hostId, mode, projectId)`
+ * so they can be followed before any message is sent or conversation thread is
+ * lazily bound. Ordinary threads, workers, and named coordinators carry their
+ * stable `threadId` alongside `hostId`, `mode`, and `projectId`.
+ */
+export const NavigatorSavedTarget = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("thread"),
+    hostId: HostId,
+    mode: ThreadRoute,
+    projectId: Schema.NullOr(ProjectId),
+    threadId: ThreadId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("project-conversation"),
+    hostId: HostId,
+    mode: FolderBoundRoute,
+    projectId: ProjectId,
+  }),
+]);
+export type NavigatorSavedTarget = typeof NavigatorSavedTarget.Type;
+
+/**
+ * Append-only journal event payloads for explicit saved selections.
+ *
+ * Only opaque identities and timestamps enter the journal — never thread
+ * titles, Project names, summaries, progress lines, or decisions — so revoking
+ * access leaves no private details behind in replayable history.
+ */
+export const NavigatorSavedSelectionSaved = Schema.Struct({
+  selectionId: NavigatorSavedSelectionId,
+  target: NavigatorSavedTarget,
+  savedAt: UtcTimestamp,
+});
+export type NavigatorSavedSelectionSaved = typeof NavigatorSavedSelectionSaved.Type;
+
+export const NavigatorSavedSelectionRemoved = Schema.Struct({
+  selectionId: NavigatorSavedSelectionId,
+  removedAt: UtcTimestamp,
+});
+export type NavigatorSavedSelectionRemoved = typeof NavigatorSavedSelectionRemoved.Type;
+
+export const NavigatorSavedSelectionsCleared = Schema.Struct({
+  clearedAt: UtcTimestamp,
+});
+export type NavigatorSavedSelectionsCleared = typeof NavigatorSavedSelectionsCleared.Type;
+
+export const NavigatorSavedEntryRole = Schema.Literals([
+  "thread",
+  "worker",
+  "coordinator",
+  "project-conversation",
+]);
+export type NavigatorSavedEntryRole = typeof NavigatorSavedEntryRole.Type;
+
+/**
+ * Verified live states for an accessible saved selection.
+ *
+ * `idle` represents an active thread or untouched permanent Project
+ * conversation with no turn under way and no settled mark — distinct from
+ * `finished` / `settled`. Stale and unavailable work live on the separate
+ * unavailable arm so they are never confused with completion.
+ */
+export const NavigatorSavedAccessibleState = Schema.Literals([
+  "needs-you",
+  "failed",
+  "blocked",
+  "working",
+  "waiting",
+  "paused",
+  "finished",
+  "idle",
+  "settled",
+]);
+export type NavigatorSavedAccessibleState = typeof NavigatorSavedAccessibleState.Type;
+
+export const NavigatorSavedUnavailableState = Schema.Literals(["stale", "unavailable"]);
+export type NavigatorSavedUnavailableState = typeof NavigatorSavedUnavailableState.Type;
+
+export const NavigatorSavedEntryState = Schema.Union([
+  NavigatorSavedAccessibleState,
+  NavigatorSavedUnavailableState,
+]);
+export type NavigatorSavedEntryState = typeof NavigatorSavedEntryState.Type;
+
+/** Where opening a saved entry or briefing evidence link takes the person. */
+export const NavigatorSavedOpenTarget = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("thread"),
+    hostId: HostId,
+    mode: ThreadRoute,
+    threadId: ThreadId,
+    projectId: Schema.NullOr(ProjectId),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("project-conversation"),
+    hostId: HostId,
+    mode: FolderBoundRoute,
+    projectId: ProjectId,
+    threadId: Schema.optional(ThreadId),
+  }),
+]);
+export type NavigatorSavedOpenTarget = typeof NavigatorSavedOpenTarget.Type;
+
+export const NavigatorSavedOwnerCoordinator = Schema.Struct({
+  threadId: ThreadId,
+  title: NonEmptyTrimmedString,
+});
+export type NavigatorSavedOwnerCoordinator = typeof NavigatorSavedOwnerCoordinator.Type;
+
+/**
+ * One explicit saved selection as resolved live for the requesting window.
+ *
+ * When access is revoked or the selection cannot be reached, the `unavailable`
+ * arm omits title, Project name, progress line, owner, and pending decisions
+ * by schema construction so no restricted text can leak across the wire.
+ */
+export const NavigatorSavedEntry = Schema.Union([
+  Schema.Struct({
+    access: Schema.Literal("accessible"),
+    selectionId: NavigatorSavedSelectionId,
+    target: NavigatorSavedTarget,
+    savedAt: UtcTimestamp,
+    role: NavigatorSavedEntryRole,
+    hostId: HostId,
+    hostName: NonEmptyTrimmedString,
+    projectId: Schema.NullOr(ProjectId),
+    projectName: Schema.optional(NonEmptyTrimmedString),
+    title: NonEmptyTrimmedString,
+    state: NavigatorSavedAccessibleState,
+    progress: Schema.optional(CoordinatorProgressLine),
+    pendingDecisionCount: NonNegativeInt,
+    ownerCoordinator: Schema.optional(NavigatorSavedOwnerCoordinator),
+    openTarget: NavigatorSavedOpenTarget,
+    updatedAt: Schema.optional(UtcTimestamp),
+  }),
+  Schema.Struct({
+    access: Schema.Literal("unavailable"),
+    selectionId: NavigatorSavedSelectionId,
+    target: NavigatorSavedTarget,
+    savedAt: UtcTimestamp,
+    state: NavigatorSavedUnavailableState,
+    reason: NonEmptyTrimmedString,
+  }),
+]);
+export type NavigatorSavedEntry = typeof NavigatorSavedEntry.Type;
+
+/** One eligible ordinary thread, worker, coordinator, or permanent Project conversation in Browse. */
+export const NavigatorSavedCandidate = Schema.Struct({
+  selectionId: NavigatorSavedSelectionId,
+  target: NavigatorSavedTarget,
+  role: NavigatorSavedEntryRole,
+  hostId: HostId,
+  hostName: NonEmptyTrimmedString,
+  projectId: Schema.NullOr(ProjectId),
+  projectName: Schema.optional(NonEmptyTrimmedString),
+  title: NonEmptyTrimmedString,
+  state: NavigatorSavedAccessibleState,
+  progress: Schema.optional(CoordinatorProgressLine),
+  ownerCoordinator: Schema.optional(NavigatorSavedOwnerCoordinator),
+  saved: Schema.Boolean,
+  updatedAt: Schema.optional(UtcTimestamp),
+});
+export type NavigatorSavedCandidate = typeof NavigatorSavedCandidate.Type;
+
+export const NavigatorSavedCandidateList = Schema.Struct({
+  kind: Schema.Literal("navigator-saved-candidates"),
+  candidates: Schema.Array(NavigatorSavedCandidate).check(
+    Schema.isMaxLength(MAX_NAVIGATOR_SAVED_CANDIDATES),
+  ),
+});
+export type NavigatorSavedCandidateList = typeof NavigatorSavedCandidateList.Type;
+
+export const NavigatorBriefingDecisionKind = Schema.Literals([
+  "approval",
+  "question",
+  "decision",
+  "ask",
+]);
+export type NavigatorBriefingDecisionKind = typeof NavigatorBriefingDecisionKind.Type;
+
+/**
+ * One deduplicated decision needing the person across followed selections.
+ *
+ * `origin` always names the original worker or thread that owns the request so
+ * opening it takes the person straight to the source decision, even when both
+ * a coordinator and its worker are followed.
+ */
+export const NavigatorBriefingDecision = Schema.Struct({
+  decisionId: NonEmptyTrimmedString,
+  kind: NavigatorBriefingDecisionKind,
+  prompt: NonEmptyTrimmedString,
+  requestedAt: UtcTimestamp,
+  origin: Schema.Struct({
+    hostId: HostId,
+    hostName: NonEmptyTrimmedString,
+    mode: ThreadRoute,
+    projectId: Schema.NullOr(ProjectId),
+    projectName: Schema.optional(NonEmptyTrimmedString),
+    threadId: ThreadId,
+    threadTitle: NonEmptyTrimmedString,
+  }),
+  ownerCoordinator: Schema.optional(NavigatorSavedOwnerCoordinator),
+  sourceSelectionIds: Schema.Array(NavigatorSavedSelectionId).check(Schema.isMinLength(1)),
+});
+export type NavigatorBriefingDecision = typeof NavigatorBriefingDecision.Type;
+
+/** One verified per-selection item inside an on-demand briefing. */
+export const NavigatorBriefingItem = Schema.Struct({
+  selectionId: NavigatorSavedSelectionId,
+  target: NavigatorSavedTarget,
+  hostId: HostId,
+  hostName: NonEmptyTrimmedString,
+  projectId: Schema.NullOr(ProjectId),
+  projectName: Schema.optional(NonEmptyTrimmedString),
+  role: NavigatorSavedEntryRole,
+  title: NonEmptyTrimmedString,
+  state: NavigatorSavedAccessibleState,
+  whatChanged: NonEmptyTrimmedString,
+  blockedBy: Schema.optional(NonEmptyTrimmedString),
+  nextStepOwner: NonEmptyTrimmedString,
+  progress: Schema.optional(CoordinatorProgressLine),
+  openTarget: NavigatorSavedOpenTarget,
+  pullRequests: Schema.Array(ActiveWorkPullRequest).check(
+    Schema.isMaxLength(MAX_ACTIVE_WORK_LINKS),
+  ),
+  issues: Schema.Array(ActiveWorkIssue).check(Schema.isMaxLength(MAX_ACTIVE_WORK_LINKS)),
+  updatedAt: Schema.optional(UtcTimestamp),
+});
+export type NavigatorBriefingItem = typeof NavigatorBriefingItem.Type;
+
+/**
+ * On-demand briefing produced only when the person explicitly triggers
+ * **Report back**. Scrubbed in place whenever access to any Project or thread
+ * is revoked so restricted details leave both the open view and the saved
+ * briefing immediately without waiting for another report.
+ */
+export const NavigatorBriefing = Schema.Struct({
+  generatedAt: UtcTimestamp,
+  decisions: Schema.Array(NavigatorBriefingDecision).check(
+    Schema.isMaxLength(MAX_NAVIGATOR_BRIEFING_DECISIONS),
+  ),
+  blockers: Schema.Array(NavigatorBriefingItem).check(
+    Schema.isMaxLength(MAX_NAVIGATOR_SAVED_SELECTIONS),
+  ),
+  updates: Schema.Array(NavigatorBriefingItem).check(
+    Schema.isMaxLength(MAX_NAVIGATOR_SAVED_SELECTIONS),
+  ),
+  unavailableCount: NonNegativeInt,
+  staleCount: NonNegativeInt,
+  scrubbedForAccessChange: Schema.optional(Schema.Literal(true)),
+});
+export type NavigatorBriefing = typeof NavigatorBriefing.Type;
+
+export const NavigatorSavedFollowingState = Schema.Struct({
+  kind: Schema.Literal("navigator-saved-following-state"),
+  entries: Schema.Array(NavigatorSavedEntry).check(
+    Schema.isMaxLength(MAX_NAVIGATOR_SAVED_SELECTIONS),
+  ),
+  uniqueDecisionCount: NonNegativeInt,
+  briefing: Schema.NullOr(NavigatorBriefing),
+});
+export type NavigatorSavedFollowingState = typeof NavigatorSavedFollowingState.Type;
+
+export const NavigatorSaveFollowingInput = Schema.Struct({
+  target: NavigatorSavedTarget,
+});
+export type NavigatorSaveFollowingInput = typeof NavigatorSaveFollowingInput.Type;
+
+export const NavigatorRemoveFollowingInput = Schema.Struct({
+  selectionId: NavigatorSavedSelectionId,
+});
+export type NavigatorRemoveFollowingInput = typeof NavigatorRemoveFollowingInput.Type;
+
+export const decodeNavigatorSavedSelectionId = Schema.decodeUnknownSync(NavigatorSavedSelectionId);
+export const decodeNavigatorSavedTarget = Schema.decodeUnknownSync(
+  NavigatorSavedTarget,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorSavedSelectionSaved = Schema.decodeUnknownSync(
+  NavigatorSavedSelectionSaved,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorSavedSelectionRemoved = Schema.decodeUnknownSync(
+  NavigatorSavedSelectionRemoved,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorSavedSelectionsCleared = Schema.decodeUnknownSync(
+  NavigatorSavedSelectionsCleared,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorSavedEntry = Schema.decodeUnknownSync(
+  NavigatorSavedEntry,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorSavedCandidate = Schema.decodeUnknownSync(
+  NavigatorSavedCandidate,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorSavedCandidateList = Schema.decodeUnknownSync(
+  NavigatorSavedCandidateList,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorBriefing = Schema.decodeUnknownSync(
+  NavigatorBriefing,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorSavedFollowingState = Schema.decodeUnknownSync(
+  NavigatorSavedFollowingState,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorSaveFollowingInput = Schema.decodeUnknownSync(
+  NavigatorSaveFollowingInput,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorRemoveFollowingInput = Schema.decodeUnknownSync(
+  NavigatorRemoveFollowingInput,
   STRICT_DECODE_OPTIONS,
 );

@@ -10,6 +10,12 @@ import {
   type NavigatorProposalDecision,
   NavigatorProposalDecisionResult,
   NavigatorProposalList,
+  type NavigatorSavedCandidate,
+  NavigatorSavedCandidateList,
+  type NavigatorSavedFollowingState,
+  NavigatorSavedFollowingState as NavigatorSavedFollowingStateSchema,
+  type NavigatorSavedSelectionId,
+  type NavigatorSavedTarget,
   SettingsDeepLink,
   decodeHostAnswer,
 } from "@octant/contracts";
@@ -37,6 +43,24 @@ export interface NavigatorAssistantClient {
   listFollowed(signal?: AbortSignal): Promise<ReadonlyArray<NavigatorFollowedThread>>;
   /** Forgets that list for this window. The threads themselves are untouched. */
   clearFollowed(): Promise<ReadonlyArray<NavigatorFollowedThread>>;
+  /** Explicit durable Saved selections (with live access checks) and any cached briefing. */
+  readSavedFollowing?(signal?: AbortSignal): Promise<NavigatorSavedFollowingState>;
+  /** Eligible ordinary threads, coordinators, workers, and permanent Project conversations for Browse. */
+  listSavedFollowingCandidates?(
+    signal?: AbortSignal,
+  ): Promise<ReadonlyArray<NavigatorSavedCandidate>>;
+  /** Explicitly follow a thread, coordinator, worker, or permanent Project conversation. */
+  saveFollowing?(target: NavigatorSavedTarget): Promise<NavigatorSavedFollowingState>;
+  /** Explicitly unfollow a saved selection (including unavailable entries) without touching underlying work. */
+  removeSavedFollowing?(
+    selectionId: NavigatorSavedSelectionId,
+  ): Promise<NavigatorSavedFollowingState>;
+  /** Clear all explicit saved selections without touching window-local Recent activity. */
+  clearSavedFollowing?(): Promise<NavigatorSavedFollowingState>;
+  /** Explicitly generate a fresh on-demand briefing for saved selections. Never called automatically. */
+  requestFollowingBriefing?(): Promise<NavigatorSavedFollowingState>;
+  /** Dismiss the currently displayed briefing without removing saved selections. */
+  dismissFollowingBriefing?(): Promise<NavigatorSavedFollowingState>;
 }
 
 /**
@@ -180,6 +204,110 @@ export function createNavigatorAssistantClient(
         "Navigator is unavailable.",
       );
       return decodeHostAnswer(NavigatorFollowedThreadList)(body).threads;
+    },
+
+    async readSavedFollowing(signal) {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/saved-following", options.baseUrl).toString(),
+        {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+          ...(signal === undefined ? {} : { signal }),
+        },
+        "Navigator is unavailable.",
+      );
+      return decodeHostAnswer(NavigatorSavedFollowingStateSchema)(body);
+    },
+
+    async listSavedFollowingCandidates(signal) {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/saved-following/candidates", options.baseUrl).toString(),
+        {
+          method: "GET",
+          headers: { "x-octant-window-capability": options.windowCapability },
+          ...(signal === undefined ? {} : { signal }),
+        },
+        "Navigator is unavailable.",
+      );
+      return decodeHostAnswer(NavigatorSavedCandidateList)(body).candidates;
+    },
+
+    async saveFollowing(target) {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/saved-following/save", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-octant-window-capability": options.windowCapability,
+          },
+          body: JSON.stringify({ target }),
+        },
+        "Could not save following selection.",
+      );
+      return decodeHostAnswer(NavigatorSavedFollowingStateSchema)(body);
+    },
+
+    async removeSavedFollowing(selectionId) {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/saved-following/remove", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-octant-window-capability": options.windowCapability,
+          },
+          body: JSON.stringify({ selectionId }),
+        },
+        "Could not unfollow selection.",
+      );
+      return decodeHostAnswer(NavigatorSavedFollowingStateSchema)(body);
+    },
+
+    async clearSavedFollowing() {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/saved-following/clear", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        },
+        "Could not clear saved selections.",
+      );
+      return decodeHostAnswer(NavigatorSavedFollowingStateSchema)(body);
+    },
+
+    async requestFollowingBriefing() {
+      const body = await send(
+        fetch,
+        new URL("/api/navigator-assistant/saved-following/briefing", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        },
+        "Could not request briefing.",
+      );
+      return decodeHostAnswer(NavigatorSavedFollowingStateSchema)(body);
+    },
+
+    async dismissFollowingBriefing() {
+      const body = await send(
+        fetch,
+        new URL(
+          "/api/navigator-assistant/saved-following/briefing/dismiss",
+          options.baseUrl,
+        ).toString(),
+        {
+          method: "POST",
+          headers: { "x-octant-window-capability": options.windowCapability },
+        },
+        "Could not dismiss briefing.",
+      );
+      return decodeHostAnswer(NavigatorSavedFollowingStateSchema)(body);
     },
   };
 }

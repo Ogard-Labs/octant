@@ -210,6 +210,22 @@ creation commit atomically. Window access to the Project guards resolution.
 [Coordinator threads](coordinator-threads.md#project-owned-conversation)
 owns dispatch, reporting, and lifecycle.
 
+Navigator's explicit **Saved** following selections are journaled on the
+host-wide singleton `navigator-saved-following` aggregate
+(`00000000-0000-4000-8000-000000000932`) using
+`navigator-assistant.selection-saved@1`,
+`navigator-assistant.selection-removed@1`, and
+`navigator-assistant.selections-cleared@1`. Event payloads store only opaque
+stable identities (`selectionId`, `hostId`, kind, mode, `projectId`, optional
+`threadId`) and timestamps — never thread titles, Project names, summaries,
+progress lines, or decisions — so replay rebuilds selections idempotently
+across restarts without retaining restricted text in append-only history.
+Every read, browse, briefing, and open rechecks live access on the host; any
+on-demand briefing cache is held outside the append-only journal and scrubbed
+in place immediately when access to a Project or thread is revoked or an entry
+is unfollowed. Window-local **Recent** activity stays ephemeral in memory per
+window and never writes to this stream.
+
 Durable caller retry keys for external and local MCP mutations
 ([Agent access: Durable caller retry keys](agent-access.md#durable-caller-retry-keys))
 append `agent-access.mutation-claimed@1` and `agent-access.mutation-settled@1`

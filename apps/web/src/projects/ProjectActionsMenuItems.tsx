@@ -1,5 +1,9 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
+import type { NavigatorSavedTarget } from "@octant/contracts";
 import type { ReactNode } from "react";
+import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
+import { isScratchProject } from "./scratchProject";
 import type { OpenRepositoryBootstrap } from "./addRepositoryToComputerContext";
 import type { ProjectColor, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -61,11 +65,27 @@ export function ProjectActionsMenuItems(
   },
 ) {
   const { project } = props;
+  const savedFollowing = useNavigatorSavedFollowingContext();
   // An archived Project has no rail tile to pin.
   const railPins = project.lifecycle === "archived" ? undefined : props.railPins;
   const railPinned = railPins?.pinnedIds.has(String(project.id)) === true;
   const railFull = !railPinned && (railPins?.pinnedIds.size ?? 0) >= props.railLimit;
   const archived = project.lifecycle === "archived";
+  const projectConversationFollowTarget: NavigatorSavedTarget | undefined =
+    savedFollowing?.supported === true &&
+    !archived &&
+    !isScratchProject(project) &&
+    (project.type === THREAD_ROUTE.checkout || project.type === THREAD_ROUTE.folder)
+      ? {
+          kind: "project-conversation",
+          hostId: LOCAL_HOST_ID,
+          mode: project.type,
+          projectId: project.id,
+        }
+      : undefined;
+  const followingProjectConversation =
+    projectConversationFollowTarget !== undefined &&
+    savedFollowing?.isSaved(projectConversationFollowTarget) === true;
   // An archived Project is read-only, so its colour is as fixed as its name.
   const onColorChange = archived ? undefined : props.onColorChange;
   // Coordinators are Code only: folder turns carry no messages for one to follow
@@ -80,6 +100,15 @@ export function ProjectActionsMenuItems(
           <OctantMenuActionItem onClick={() => props.onOpen(project)}>
             Open Project
           </OctantMenuActionItem>
+          {projectConversationFollowTarget === undefined ? null : (
+            <OctantMenuActionItem
+              onClick={() => void savedFollowing?.toggle(projectConversationFollowTarget)}
+            >
+              {followingProjectConversation
+                ? "Unfollow Project conversation in Navigator"
+                : "Follow Project conversation in Navigator"}
+            </OctantMenuActionItem>
+          )}
           {onNewCoordinator === undefined ? null : (
             <OctantMenuActionItem onClick={() => onNewCoordinator(project.id)}>
               New coordinator

@@ -4516,65 +4516,111 @@ thread or a Settings page, Navigator opens it in the window at once, with no
 card, stepping out of Navigator's workspace view to show it. The window
 follows the host's tool approval notices for both proposals and open requests.
 While visible, it checks every 30 seconds to recover a missed notice.
-Above the composer a **Following** list names the threads this window's
-confirmed cards started or messaged, the newest eight, each with its state from
-this computer's active work in the Board's groups and words (or Finished once
-it is no longer listed) and opening on a click. **Report back** sends, as the person's
-own turn, a fixed request for a report on them; **Clear** forgets the list,
-which a host restart also forgets. Navigator takes no turn of its own to
-report (maintainer decision, 2026-12-01: a following list and a report the
-person asks for).
-The command palette opens on Zen's desk as it does in the workspace; a
-command that acts on the workspace, such as opening a thread or a page, leaves
-Zen first, as Navigator showing a thread does (maintainer request, 2026-12-01).
-Inside Zen the chord and the palette entry open Zen's Navigator panel, which
-shows the same conversation once Zen has bound it to the space (maintainer
-decision, 2026-11-30). Rationale: the row was hidden until a model was set in
-Settings, so the popover's own "choose a model" state could not be reached from
-it, and a reply arrived only after its turn ended, as plain text behind a
-Refresh button. Zen is a separate
-presentation aggregate inside the same window, not a split-tree tab and not a
-fourth authority mode. Zen is a bundled plugin that is on by default. While it
-is off, the Zen keyboard chord does nothing, the account menu has no Zen row,
-the command palette has no Zen entry, no Pin in Zen or Add to Zen action is
-offered, the recovery banner is hidden, and a Zen that was open closes back to
-the workspace; the host refuses the Zen routes and the assistant gets no Zen
-tool. Turning it off deletes no layout, background, focus zone, or event, and
-app backgrounds keep working because the built-in background catalog is shared
-with them. Zen's Add terminal offers the window's Code Project as
-"This Project" ahead of the Code threads that can open one; choosing it starts
-a Project terminal and pins a card that names the Project and the terminal,
-never a thread. Under "This Project" the same list names the Project's running
-terminals this space does not already show, each a "Running terminal" row
-that says where it was opened ("opened in another window", "opened on" a
-paired device's name, or "opened in this window"); choosing one pins a card
-onto that shell and starts nothing. The card is a window onto the shell and
-grants nothing: a card naming a terminal this window cannot reach is refused.
-Closing a card never stops its shell; the card's Stop terminal does. A card whose shell a
-host restart ended says so, to a window that may still use the Project's
-terminals, with a **Restart terminal** button: one click starts a new shell at
-the Project's root through the ordinary start and pins it in the ended card's
-place; a refused start leaves the card as it was. Authority, lifecycle,
-and the journal record follow the
-[Project terminal rule](#project-and-provider-terminals). A Code
-Project's saved actions (Run, Test, Dev) are buttons in the active thread's header and on
-the Project's own page, up to three inline (fewer when the header is
-narrow) and the rest under More (see [Shell grid and thread header](workspace-presentation.md#shell-grid-and-thread-header)), and entries in the command palette's Actions
-group. More is the one menu for this group: it also holds where the
-actions run ("Run in") and the task's Worktrees setup, which used to be text
-controls of their own beside it. Where to run is offered only when there
-is an action to run; with none, no control stands there (Worktrees setup is also an entry of **More Git actions** on Environment's branch row, the one place it is always found); the Project overview's Actions section edits them and offers suggestions
-the person confirms. Choosing one previews its actual folder and branch,
-then starts a dedicated run beside the task. A Code thread defaults to its
-active checkout; the Project folder and approved extra folders remain explicit
-choices. Output, exit status and Stop stay in the action dialog; Open terminal
-explicitly opens Zen. A run a host restart ended offers **Review and run
-again**, which reads the action's preview afresh; Run action stays the
-person's to press. A lost reply is never retried automatically (see
-[Project actions](code-worktrees.md#project-actions-hooks-and-worktree-setup)). Add browser
-likewise offers the window's Work or Code Project as "This Project": the dock
-names the Project, never a thread, and shows that Project's own page under the
-Project browsing context rule in the same section.
+Navigator's **Following** panel (shown in both the main workspace and the
+thread side dock, at wide and narrow widths, with experimental Bots off as well
+as on) separates explicit **Saved** selections from window-local **Recent**
+activity:
+
+- **Saved selections.** A person can explicitly follow and unfollow eligible
+  ordinary threads, workers, named coordinators, and permanent Project
+  conversations across Projects from **Browse** inside Navigator or from their
+  source (sidebar thread menu, thread header actions menu, pane context menu,
+  coordinator menu, Work coordinator header, or Project menu) without first
+  sending a message or starting work. Saved selections are keyed by stable
+  identity (`hostId`, kind, mode, Project ID, and thread ID — or Project ID
+  alone for a permanent Project conversation before its thread exists), never
+  by title, so identical thread titles in different Projects stay distinct and
+  a bound permanent conversation never duplicates. Selections survive closing
+  the window, reconnecting, and restarting this computer, and are never
+  evicted by Recent activity. Unfollowing removes only the selection without
+  changing, stopping, or settling the underlying work.
+- **Grouping, ordering, and honest status.** Accessible Saved selections are
+  grouped by Project, identifying the computer beside each group whenever
+  selections include another computer or span multiple computers. Groups and
+  rows put decisions (`Needs you`) and actionable failures (`Failed`,
+  `Blocked`) first, ahead of `Working`, `Waiting`, `Paused`, `Finished`,
+  `Idle`, and `Settled`, showing verified state and a current coordinator
+  progress line when available. Stale (computer unreachable) and unavailable
+  selections are kept outside accessible Project groups and are never reported
+  as finished or completed. Rows use flat neutral selection and hover fills
+  with no left accent stripe or per-row callout.
+- **On-demand Report back briefing and deduplication.** Reopening Navigator or
+  the Following list never starts a provider turn, calls a model, or requests
+  a briefing automatically. Only an explicit press of **Report back** on Saved
+  synthesizes a host-verified briefing covering what changed, what is blocked,
+  who owns the next step, and which decisions need the person, linking each
+  item directly to its original conversation or request. A worker followed
+  directly and also owned by a followed coordinator contributes one decision
+  pointing to the original worker request (**Open original request**).
+  Following grants Navigator no new authority over any Project, coordinator,
+  or worker; existing confirmations remain required for starting, steering, or
+  stopping work, and coordinators continue to own execution.
+- **Live access recheck and revocation scrubbing.** The host rechecks access
+  whenever a Saved selection is restored, displayed, reported on, or opened.
+  When access to a Project or thread is revoked, its title, Project name,
+  summary, progress line, pending decisions, and any earlier briefing text
+  revealing them are removed immediately from both the open view and the
+  cached briefing without waiting for another report. The person can
+  **Unfollow** an unavailable entry directly by its opaque selection identity
+  without requesting another report.
+- **Recent activity.** **Recent** preserves the window-local list of the newest
+  eight threads this window's confirmed Navigator cards started or messaged,
+  private to that window and cleared by **Clear** or a host restart without
+  affecting Saved selections. A person can save a Recent entry into Saved, or
+  press **Report back** on Recent to send a fixed report request as their own
+  turn. Navigator takes no turn of its own to report (maintainer decision,
+  2026-12-01: a following list and a report the person asks for).
+  The command palette opens on Zen's desk as it does in the workspace; a
+  command that acts on the workspace, such as opening a thread or a page, leaves
+  Zen first, as Navigator showing a thread does (maintainer request, 2026-12-01).
+  Inside Zen the chord and the palette entry open Zen's Navigator panel, which
+  shows the same conversation once Zen has bound it to the space (maintainer
+  decision, 2026-11-30). Rationale: the row was hidden until a model was set in
+  Settings, so the popover's own "choose a model" state could not be reached from
+  it, and a reply arrived only after its turn ended, as plain text behind a
+  Refresh button. Zen is a separate
+  presentation aggregate inside the same window, not a split-tree tab and not a
+  fourth authority mode. Zen is a bundled plugin that is on by default. While it
+  is off, the Zen keyboard chord does nothing, the account menu has no Zen row,
+  the command palette has no Zen entry, no Pin in Zen or Add to Zen action is
+  offered, the recovery banner is hidden, and a Zen that was open closes back to
+  the workspace; the host refuses the Zen routes and the assistant gets no Zen
+  tool. Turning it off deletes no layout, background, focus zone, or event, and
+  app backgrounds keep working because the built-in background catalog is shared
+  with them. Zen's Add terminal offers the window's Code Project as
+  "This Project" ahead of the Code threads that can open one; choosing it starts
+  a Project terminal and pins a card that names the Project and the terminal,
+  never a thread. Under "This Project" the same list names the Project's running
+  terminals this space does not already show, each a "Running terminal" row
+  that says where it was opened ("opened in another window", "opened on" a
+  paired device's name, or "opened in this window"); choosing one pins a card
+  onto that shell and starts nothing. The card is a window onto the shell and
+  grants nothing: a card naming a terminal this window cannot reach is refused.
+  Closing a card never stops its shell; the card's Stop terminal does. A card whose shell a
+  host restart ended says so, to a window that may still use the Project's
+  terminals, with a **Restart terminal** button: one click starts a new shell at
+  the Project's root through the ordinary start and pins it in the ended card's
+  place; a refused start leaves the card as it was. Authority, lifecycle,
+  and the journal record follow the
+  [Project terminal rule](#project-and-provider-terminals). A Code
+  Project's saved actions (Run, Test, Dev) are buttons in the active thread's header and on
+  the Project's own page, up to three inline (fewer when the header is
+  narrow) and the rest under More (see [Shell grid and thread header](workspace-presentation.md#shell-grid-and-thread-header)), and entries in the command palette's Actions
+  group. More is the one menu for this group: it also holds where the
+  actions run ("Run in") and the task's Worktrees setup, which used to be text
+  controls of their own beside it. Where to run is offered only when there
+  is an action to run; with none, no control stands there (Worktrees setup is also an entry of **More Git actions** on Environment's branch row, the one place it is always found); the Project overview's Actions section edits them and offers suggestions
+  the person confirms. Choosing one previews its actual folder and branch,
+  then starts a dedicated run beside the task. A Code thread defaults to its
+  active checkout; the Project folder and approved extra folders remain explicit
+  choices. Output, exit status and Stop stay in the action dialog; Open terminal
+  explicitly opens Zen. A run a host restart ended offers **Review and run
+  again**, which reads the action's preview afresh; Run action stays the
+  person's to press. A lost reply is never retried automatically (see
+  [Project actions](code-worktrees.md#project-actions-hooks-and-worktree-setup)). Add browser
+  likewise offers the window's Work or Code Project as "This Project": the dock
+  names the Project, never a thread, and shows that Project's own page under the
+  Project browsing context rule in the same section.
 
 ## Project hooks
 

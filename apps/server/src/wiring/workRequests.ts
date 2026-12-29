@@ -746,55 +746,56 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     );
   // Every mode's own sidebar list with the board's own state, for a window or
   // a paired device to see what is going on here.
+  const activeWorkService = new ActiveWorkService({
+    readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+    [THREAD_ROUTE.checkout]: codeActiveWorkForWindow,
+    [THREAD_ROUTE.folder]: workActiveWorkForWindow,
+    [THREAD_ROUTE.text]: (visibility) =>
+      folderlessThreadService.navigation(visibility).threads.map((thread) => {
+        const named =
+          thread.projectId === undefined ? undefined : persistence.readProject(thread.projectId);
+        const project =
+          named === undefined ? {} : { project: { id: String(named.id), name: named.name } };
+        return {
+          threadId: String(thread.id),
+          title: thread.title,
+          ...project,
+          facts: folderlessActiveWork(thread, project.project),
+        };
+      }),
+    subagents: () => {
+      // One judgement per read: siblings share prerequisites and a parent.
+      const startsWithoutPerson = agentRunOrchestration.waitsOnItsOwn();
+      return agentRunPersistence
+        .listCenterCandidates({ status: "active", mode: "all" })
+        .map(({ run }) => ({
+          runId: String(run.id),
+          parentThreadId: String(run.parentThreadId),
+          mode: run.routingReceipt.mode,
+          task: run.task,
+          lifecycleStatus: run.lifecycleStatus,
+          startsWithoutPerson: startsWithoutPerson(run),
+          updatedAt: run.updatedAt,
+          readableBy: (windowId) =>
+            authorizeAgentRunCancellation({
+              persistence,
+              readWindowReach,
+              run,
+              windowId,
+            }) &&
+            authorizeAgentRunParentThread({
+              persistence,
+              readWindowReach,
+              parentThreadId: run.parentThreadId,
+              windowId,
+            }),
+        }));
+    },
+    routineThreadIds,
+    hubActScope: hubActScopeSlot.current,
+  });
   const activeWorkRoutes = createActiveWorkRouteHandler({
-    service: new ActiveWorkService({
-      readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-      [THREAD_ROUTE.checkout]: codeActiveWorkForWindow,
-      [THREAD_ROUTE.folder]: workActiveWorkForWindow,
-      [THREAD_ROUTE.text]: (visibility) =>
-        folderlessThreadService.navigation(visibility).threads.map((thread) => {
-          const named =
-            thread.projectId === undefined ? undefined : persistence.readProject(thread.projectId);
-          const project =
-            named === undefined ? {} : { project: { id: String(named.id), name: named.name } };
-          return {
-            threadId: String(thread.id),
-            title: thread.title,
-            ...project,
-            facts: folderlessActiveWork(thread, project.project),
-          };
-        }),
-      subagents: () => {
-        // One judgement per read: siblings share prerequisites and a parent.
-        const startsWithoutPerson = agentRunOrchestration.waitsOnItsOwn();
-        return agentRunPersistence
-          .listCenterCandidates({ status: "active", mode: "all" })
-          .map(({ run }) => ({
-            runId: String(run.id),
-            parentThreadId: String(run.parentThreadId),
-            mode: run.routingReceipt.mode,
-            task: run.task,
-            lifecycleStatus: run.lifecycleStatus,
-            startsWithoutPerson: startsWithoutPerson(run),
-            updatedAt: run.updatedAt,
-            readableBy: (windowId) =>
-              authorizeAgentRunCancellation({
-                persistence,
-                readWindowReach,
-                run,
-                windowId,
-              }) &&
-              authorizeAgentRunParentThread({
-                persistence,
-                readWindowReach,
-                parentThreadId: run.parentThreadId,
-                windowId,
-              }),
-          }));
-      },
-      routineThreadIds,
-      hubActScope: hubActScopeSlot.current,
-    }),
+    service: activeWorkService,
     windowAuthorityStore,
   });
   const archivedFolderThreads = folderThreadServiceWithWorkflows.archivedThreads?.bind(
@@ -935,9 +936,11 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   });
   return {
     activeWorkRoutes,
+    activeWorkService,
     designSystemRoutes,
     fleetActivityRoutes,
     pendingRequestRoutes,
+    pendingRequestService,
     routineThreadIds,
     sidebarBackgroundRoutes,
     workActiveWorkForWindow,

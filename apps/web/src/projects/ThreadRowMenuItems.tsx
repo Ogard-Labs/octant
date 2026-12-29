@@ -9,6 +9,7 @@ import {
   Archive,
   Ban,
   BellRing,
+  Bookmark,
   Check,
   Copy,
   Download,
@@ -91,9 +92,13 @@ export function ThreadRowMenu(props: {
   const { grouping } = props.actions;
   const heldBy = grouping?.groups.groupOf(grouping.thread);
   const pullRequestDestinations = threadRowPullRequestDestinations(props.thread, props.actions);
+  const { navigatorFollow } = props.actions;
+  const followedInNavigator =
+    navigatorFollow !== undefined && navigatorFollow.isFollowed(props.thread);
   const hasPlacementActions =
     props.actions.onPinInPane !== undefined ||
     props.actions.onPinThread !== undefined ||
+    navigatorFollow !== undefined ||
     props.actions.onStartRenameThread !== undefined ||
     grouping !== undefined;
   const hasCoordinatorActions = props.coordinatorItems !== undefined;
@@ -157,6 +162,17 @@ export function ThreadRowMenu(props: {
             >
               <MenuContent icon={pinned ? PinOff : Pin}>
                 {pinned ? "Unpin from sidebar" : "Pin to sidebar"}
+              </MenuContent>
+            </OctantContextMenuItem>
+          )}
+          {navigatorFollow === undefined ? null : (
+            <OctantContextMenuItem
+              className="thread-row-context-menu__item"
+              label={followedInNavigator ? "Unfollow in Navigator" : "Follow in Navigator"}
+              onClick={() => navigatorFollow.onToggle(props.thread)}
+            >
+              <MenuContent icon={Bookmark}>
+                {followedInNavigator ? "Unfollow in Navigator" : "Follow in Navigator"}
               </MenuContent>
             </OctantContextMenuItem>
           )}

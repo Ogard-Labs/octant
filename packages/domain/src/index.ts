@@ -379,4 +379,5 @@ export * from "./subagentModelTag";
 export * from "./repoLessonPolicy";
 export * from "./threadFolderPolicy";
 export * from "./homeArrangementPolicy";
+export * from "./navigatorFollowingPolicy";
 export * from "./sshHostSessionPolicy";

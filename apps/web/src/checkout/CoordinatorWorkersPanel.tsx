@@ -1,7 +1,10 @@
 import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
+import type { NavigatorSavedTarget } from "@octant/contracts";
 import { ChevronDown, Network } from "../ui/icons";
 import { Suspense, useContext, useId, useReducer, useRef, useState } from "react";
 import { placeByTurn, type ThreadTurnSpan } from "../canvas/threadCanvasPlacement";
+import { buildNavigatorSavedTarget } from "../navigator/NavigatorFollowing";
+import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { coordinatorMenuChoices, type ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -331,15 +334,30 @@ export function CoordinatorMenu(props: {
   readonly routingOnly?: boolean;
   /** The host takes limits and Done when on this Project conversation. */
   readonly allowWatches?: boolean;
+  /** Stable target for Follow / Unfollow in Navigator. */
+  readonly navigatorTarget?: NavigatorSavedTarget;
   readonly serverUrl: string;
   readonly windowCapability: string;
 }) {
   const [playbooksOpen, setPlaybooksOpen] = useState(false);
   const [modelRoutingOpen, setModelRoutingOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
+  const savedFollowing = useNavigatorSavedFollowingContext();
   const { bounds, messageWake } = coordinatorMenuChoices(props.thread, props.actions);
   const threadId = props.thread.navigationId ?? props.thread.threadId;
   const routingOnly = props.routingOnly === true;
+  const resolvedNavigatorTarget =
+    props.navigatorTarget ??
+    buildNavigatorSavedTarget({
+      mode: "code",
+      threadId: props.thread.threadId,
+      projectId: props.thread.projectId,
+      projectConversation: props.thread.projectConversation,
+    });
+  const followedInNavigator =
+    savedFollowing?.supported === true &&
+    resolvedNavigatorTarget !== undefined &&
+    savedFollowing.isSaved(resolvedNavigatorTarget);
   return (
     <>
       <OctantMenuRoot>
@@ -370,6 +388,16 @@ export function CoordinatorMenu(props: {
               <OctantMenuItem onClick={() => setModelRoutingOpen(true)}>
                 Model routing…
               </OctantMenuItem>
+              {savedFollowing?.supported === true && resolvedNavigatorTarget !== undefined ? (
+                <>
+                  <OctantMenuSeparator />
+                  <OctantMenuItem
+                    onClick={() => void savedFollowing.toggle(resolvedNavigatorTarget)}
+                  >
+                    {followedInNavigator ? "Unfollow in Navigator" : "Follow in Navigator"}
+                  </OctantMenuItem>
+                </>
+              ) : null}
               {messageWake === undefined || routingOnly ? null : (
                 <>
                   <OctantMenuSeparator />

@@ -89,7 +89,10 @@ import {
 import { isScratchProject } from "../projects/scratchProject";
 import { useHostPlatform } from "../platform";
 import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
-import { FolderPlus, Monitor } from "../ui/icons";
+import { OctantButton } from "../ui/base/OctantButton";
+import { Bookmark, FolderPlus, Monitor } from "../ui/icons";
+import { buildNavigatorSavedTarget } from "../navigator/NavigatorFollowing";
+import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
 import { checkoutThreadCoordinatorActions } from "./checkoutThreadCoordinatorActions";
@@ -570,9 +573,53 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       ] === "off",
     readiness: nativeHarnessReadinessById(modelRoleProviderOptions(providerController)),
   });
+  const savedFollowing = useNavigatorSavedFollowingContext();
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
     if (surface.kind !== "thread") return undefined;
     const { mode } = surface;
+    const isCodeProjectConv =
+      mode === THREAD_ROUTE.checkout &&
+      checkoutThreadController.bootstrap?.projectConversationIds?.some(
+        (id) => String(id) === String(surface.threadId),
+      ) === true;
+    const isWorkProjectConv =
+      mode === THREAD_ROUTE.folder &&
+      folderThreadNavigation.bootstrap?.projectConversationIds?.some(
+        (id) => String(id) === String(surface.threadId),
+      ) === true;
+    const surfaceProjectId =
+      "projectId" in surface && surface.projectId !== undefined && surface.projectId !== null
+        ? String(surface.projectId)
+        : undefined;
+    const navTarget =
+      savedFollowing?.supported === true && workspace.contextByMode[mode].host === "local"
+        ? buildNavigatorSavedTarget({
+            mode,
+            threadId: String(surface.threadId),
+            projectId: surfaceProjectId,
+            projectConversation: isCodeProjectConv || isWorkProjectConv,
+          })
+        : undefined;
+    const followItem =
+      navTarget === undefined ? undefined : (
+        <OctantContextMenuGroup>
+          <OctantContextMenuItem
+            className="thread-row-context-menu__item"
+            label={
+              savedFollowing?.isSaved(navTarget) === true
+                ? "Unfollow in Navigator"
+                : "Follow in Navigator"
+            }
+            onClick={() => void savedFollowing?.toggle(navTarget)}
+          >
+            <MenuContent icon={Bookmark}>
+              {savedFollowing?.isSaved(navTarget) === true
+                ? "Unfollow in Navigator"
+                : "Follow in Navigator"}
+            </MenuContent>
+          </OctantContextMenuItem>
+        </OctantContextMenuGroup>
+      );
     const move =
       active && props.hostBridge && workspace.contextByMode[mode].host === "local" ? (
         <OctantContextMenuGroup>
@@ -585,6 +632,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
           </OctantContextMenuItem>
         </OctantContextMenuGroup>
       ) : undefined;
+    const baseItems =
+      followItem === undefined && move === undefined ? undefined : (
+        <>
+          {followItem}
+          {move}
+        </>
+      );
     if (mode === THREAD_ROUTE.folder) {
       const folderThread = folderThreadNavigation.bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(surface.threadId),
@@ -597,33 +651,36 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                 String(candidate.id) === String(folderThread.projectId) &&
                 isScratchProject(candidate),
             );
-      if (scratchProject === undefined || folderThread === undefined) return move;
+      if (scratchProject === undefined || folderThread === undefined) return baseItems;
       return (
-        <OctantContextMenuGroup>
-          <OctantContextMenuItem
-            className="thread-row-context-menu__item"
-            label="Turn into Project…"
-            onClick={() =>
-              actions.requestPromoteScratchProject({
-                projectId: scratchProject.id,
-                threadTitle: folderThread.title,
-              })
-            }
-          >
-            <MenuContent icon={FolderPlus}>Turn into Project…</MenuContent>
-          </OctantContextMenuItem>
-        </OctantContextMenuGroup>
+        <>
+          {baseItems}
+          <OctantContextMenuGroup>
+            <OctantContextMenuItem
+              className="thread-row-context-menu__item"
+              label="Turn into Project…"
+              onClick={() =>
+                actions.requestPromoteScratchProject({
+                  projectId: scratchProject.id,
+                  threadTitle: folderThread.title,
+                })
+              }
+            >
+              <MenuContent icon={FolderPlus}>Turn into Project…</MenuContent>
+            </OctantContextMenuItem>
+          </OctantContextMenuGroup>
+        </>
       );
     }
-    if (mode === THREAD_ROUTE.text) return move;
+    if (mode === THREAD_ROUTE.text) return baseItems;
     const row = navigation.checkoutProjectThreads.find(
       (thread) => String(thread.threadId) === String(surface.threadId),
     );
     return row === undefined || !threadCoordinatorMenuOffers(row, coordinatorActions) ? (
-      move
+      baseItems
     ) : (
       <>
-        {move}
+        {baseItems}
         <ThreadCoordinatorMenuItems actions={coordinatorActions} thread={row} />
       </>
     );
@@ -637,6 +694,17 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       if (row === undefined) return undefined;
       if (row.coordinator === true) {
         const workers = rows.filter((thread) => thread.coordinatorThreadId === row.threadId);
+        const followTarget =
+          savedFollowing?.supported === true
+            ? buildNavigatorSavedTarget({
+                mode: THREAD_ROUTE.folder,
+                threadId: row.threadId,
+                projectId: row.projectId,
+                projectConversation: row.projectConversation,
+              })
+            : undefined;
+        const followed =
+          followTarget !== undefined && savedFollowing?.isSaved(followTarget) === true;
         return (
           <span className="coordinator-header-controls">
             <CoordinatorWorkersToggle
@@ -646,6 +714,19 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
               }
               workerCount={workers.length}
             />
+            {followTarget === undefined ? null : (
+              <OctantButton
+                aria-pressed={followed}
+                className="coordinator-workers-toggle window-no-drag"
+                onClick={() => void savedFollowing?.toggle(followTarget)}
+                onPointerDown={(event) => event.stopPropagation()}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {followed ? "Following" : "Follow"}
+              </OctantButton>
+            )}
           </span>
         );
       }
@@ -723,10 +804,18 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                 "project-conversation",
               )
             }
+            navigatorTarget={{
+              kind: "project-conversation",
+              hostId: LOCAL_HOST_ID,
+              mode: THREAD_ROUTE.checkout,
+              projectId: conversation.projectId,
+            }}
             routingOnly
             serverUrl={serverUrl}
             thread={{
               threadId: String(conversation.id),
+              projectId: String(conversation.projectId),
+              projectConversation: true,
               title: project?.name ?? conversation.title,
               coordinator: true,
             }}

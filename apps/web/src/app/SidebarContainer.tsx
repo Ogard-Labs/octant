@@ -67,6 +67,8 @@ import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import type { FederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
+import { buildNavigatorSavedTarget } from "../navigator/NavigatorFollowing";
+import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
 import type { useProjectController } from "../projects/useProjectController";
 import { resolveSidebarDestinationContributions } from "../shell/contributionRegistry";
 import { describeChord } from "@octant/domain";
@@ -472,7 +474,33 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     [actions, archiveReaders],
   );
 
+  const savedFollowing = useNavigatorSavedFollowingContext();
   const rowActions = useMemo(() => {
+    const navigatorFollowFor = (mode: ThreadRoute): Pick<ThreadRowActions, "navigatorFollow"> => {
+      if (savedFollowing?.supported !== true) return {};
+      return {
+        navigatorFollow: {
+          isFollowed: (thread) => {
+            const target = buildNavigatorSavedTarget({
+              mode,
+              threadId: thread.threadId,
+              projectId: thread.projectId,
+              projectConversation: thread.projectConversation,
+            });
+            return target !== undefined && savedFollowing.isSaved(target);
+          },
+          onToggle: (thread) => {
+            const target = buildNavigatorSavedTarget({
+              mode,
+              threadId: thread.threadId,
+              projectId: thread.projectId,
+              projectConversation: thread.projectConversation,
+            });
+            if (target !== undefined) void savedFollowing.toggle(target);
+          },
+        },
+      };
+    };
     const exportThreadFromRow = (
       mode: ThreadRoute,
     ): ((threadId: string, title: string) => void) | undefined => {
@@ -591,6 +619,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     const checkoutActions: ThreadRowActions = {
       ...promotion,
+      ...navigatorFollowFor(THREAD_ROUTE.checkout),
       ...shareThreadFromRow(THREAD_ROUTE.checkout),
       ...leaveNoTraceFromRow(THREAD_ROUTE.checkout),
       ...(exportCheckoutThread === undefined ? {} : { onExportThread: exportCheckoutThread }),
@@ -624,6 +653,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // own mode's command. A row has nowhere of its own to report a refusal,
     // so one the host refuses reads where thread notices appear.
     const textActions: ThreadRowActions = {
+      ...navigatorFollowFor(THREAD_ROUTE.text),
       ...shareThreadFromRow(THREAD_ROUTE.text),
       ...leaveNoTraceFromRow(THREAD_ROUTE.text),
       ...(exportFolderlessThread === undefined ? {} : { onExportThread: exportFolderlessThread }),
@@ -651,6 +681,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // goes straight to the client with the version the sidebar last saw.
     const folderActions: ThreadRowActions = {
       ...promotion,
+      ...navigatorFollowFor(THREAD_ROUTE.folder),
       ...shareThreadFromRow(THREAD_ROUTE.folder),
       ...leaveNoTraceFromRow(THREAD_ROUTE.folder),
       ...(exportFolderThread === undefined ? {} : { onExportThread: exportFolderThread }),
@@ -707,6 +738,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     folderlessThreadReadCursorStore,
     checkoutThreadReadCursorStore,
     hostBridge,
+    savedFollowing,
     threadExportClient,
     threadHandOffClient,
     personMemoryClient,

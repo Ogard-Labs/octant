@@ -277,6 +277,8 @@ import { createHostSiblingThreadsSlot } from "./siblingThreads/hostSiblingThread
 import type { ThreadReadToolPort } from "./siblingThreads/threadLifecyclePort";
 import type { FolderThreadActionsSlot } from "./siblingThreads/crossProjectLaunch";
 import type { NavigatorStopSlot } from "./navigatorAssistant/navigatorTools";
+import { createNavigatorSavedFollowingDataSlot } from "./navigatorAssistant/navigatorSavedFollowingService";
+import { createHostNavigatorSavedFollowingPort } from "./navigatorAssistant/hostNavigatorSavedFollowingPort";
 import { createThreadFolderHostPort } from "./threadFolders/threadFolderTools";
 import { wireReplica } from "./wiring/replica";
 import { createPrefixRouteDispatcher } from "./wiring/routeDispatch";
@@ -443,6 +445,7 @@ export function startOctantServer(
     const hubActScopeSlot = createHubActScopeSlot();
     const hostSiblingThreadsSlot = createHostSiblingThreadsSlot();
     const navigatorStopSlot: NavigatorStopSlot = {};
+    const navigatorSavedFollowingDataSlot = createNavigatorSavedFollowingDataSlot();
     // A connector app's calls read the thread as its page is found; the
     // Canvas wiring below binds the reads.
     const connectorAppReads: ConnectorAppReadsSlot = {};
@@ -2700,6 +2703,7 @@ export function startOctantServer(
       liveTurns,
       machineChangeFeed,
       navigatorStopSlot,
+      navigatorSavedFollowingDataSlot,
       onWindowRevoked,
       resolveThreadStrict,
       sendThreadTurn,
@@ -2950,8 +2954,10 @@ export function startOctantServer(
     const {
       designSystemRoutes,
       activeWorkRoutes,
+      activeWorkService,
       fleetActivityRoutes,
       pendingRequestRoutes,
+      pendingRequestService,
       routineThreadIds,
       sidebarBackgroundRoutes,
       workActiveWorkForWindow,
@@ -3040,6 +3046,30 @@ export function startOctantServer(
         threadMessageQueue.hasQueued(decodeThreadMessageQueueScope({ mode, threadId })),
       readCapabilities: readHostCapabilities,
     });
+    navigatorSavedFollowingDataSlot.bind(
+      createHostNavigatorSavedFollowingPort({
+        journal: persistence.journal,
+        localHostName: localHostDisplayName,
+        readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
+        readProjects: () => persistence.readProjects(),
+        windowCanReachProject: (windowId, project) => {
+          const host = hostSiblingThreadsSlot.currentHost();
+          return host !== undefined && host.windowCanReachProject(windowId, project);
+        },
+        codeNavigation: (windowId) => baseRouteCheckoutThreadService.navigation(windowId),
+        workNavigation: (windowId) => folderThreadServiceWithWorkflows.navigation(windowId),
+        chatNavigation: () => folderlessThreadService.navigation(),
+        listActiveWork: async (windowId) =>
+          (
+            await activeWorkService.list(windowId, {
+              kind: "local-window",
+              windowId,
+              capabilityGeneration: 0,
+            })
+          ).rows,
+        listPendingRequests: (windowId) => pendingRequestService.list(windowId, "local-window"),
+      }),
+    );
     const {
       artifactSyncService,
       connectLibrary,

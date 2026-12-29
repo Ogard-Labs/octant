@@ -599,6 +599,13 @@ describe("isAllowedRendererOrigin", () => {
         "/api/navigator-assistant/opens/take",
         "/api/navigator-assistant/followed",
         "/api/navigator-assistant/followed/clear",
+        "/api/navigator-assistant/saved-following",
+        "/api/navigator-assistant/saved-following/candidates",
+        "/api/navigator-assistant/saved-following/save",
+        "/api/navigator-assistant/saved-following/remove",
+        "/api/navigator-assistant/saved-following/clear",
+        "/api/navigator-assistant/saved-following/briefing",
+        "/api/navigator-assistant/saved-following/briefing/dismiss",
       ].map((path) => ({
         path,
         handle: createNavigatorAssistantRouteHandler({

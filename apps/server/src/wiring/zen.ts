@@ -41,6 +41,11 @@ import {
 import { NavigatorFollowedThreads } from "../navigatorAssistant/navigatorFollowedThreads";
 import { NavigatorOpenRequests } from "../navigatorAssistant/navigatorOpenRequests";
 import { NavigatorProposalService } from "../navigatorAssistant/navigatorProposalService";
+import {
+  NavigatorSavedFollowingService,
+  type NavigatorSavedFollowingDataSlot,
+} from "../navigatorAssistant/navigatorSavedFollowingService";
+import { JournalNavigatorSavedFollowingStore } from "../navigatorAssistant/navigatorSavedFollowingStore";
 import { createNavigatorTools, type NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
 import { readApprovalOutsideContent } from "../context/externalContentTaintProjection";
 import type { SiblingThreadSource } from "../siblingThreads/siblingThreadTools";
@@ -88,6 +93,8 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
     readonly hostSiblingThreadsSlot: HostSiblingThreadsSlot;
     /** The host's Stop for a thread, bound after this is built. */
     readonly navigatorStopSlot: NavigatorStopSlot;
+    /** Authoritative live data for Navigator's saved following and briefings, bound after Work/Code wire. */
+    readonly navigatorSavedFollowingDataSlot?: NavigatorSavedFollowingDataSlot;
     /** The member's Act item for its hub, bound by the hub side after this is built. */
     readonly hubActScopeSlot: HubActScopeSlot;
   };
@@ -451,6 +458,18 @@ export function wireZen(deps: ZenDependencies) {
     now: Date.now,
     onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
   });
+  // Explicit Saved selections persisted in the journal, separate from Recent.
+  const navigatorSavedFollowingStore = new JournalNavigatorSavedFollowingStore({
+    journal: persistence.journal,
+    uuid: randomUUID,
+    onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+  });
+  const navigatorSavedFollowing = new NavigatorSavedFollowingService({
+    store: navigatorSavedFollowingStore,
+    data: () => deps.navigatorSavedFollowingDataSlot?.current(),
+    clock: () => new Date().toISOString(),
+    onChanged: () => machineChangeFeed.publish(["tool-approvals"]),
+  });
   onWindowRevoked((windowId) => {
     navigatorProposals.revokeWindow(windowId);
     navigatorOpens.revokeWindow(windowId);
@@ -524,6 +543,7 @@ export function wireZen(deps: ZenDependencies) {
     proposals: navigatorProposals,
     opens: navigatorOpens,
     followed: navigatorFollowed,
+    savedFollowing: navigatorSavedFollowing,
     windowAuthorityStore,
     // Navigator is host-owned, so there is no thread or Project target to
     // authorize; what must be proven is that the authenticated window is a

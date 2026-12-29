@@ -1,5 +1,7 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useContext } from "react";
+import { buildNavigatorSavedTarget } from "../navigator/NavigatorFollowing";
+import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
 import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
 import { useSnoozeDialog } from "../projects/ThreadSnooze";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
@@ -7,6 +9,7 @@ import type { OctantMenuAction, OctantMenuItem } from "../ui/base/OctantMenu";
 import {
   Archive,
   BellRing,
+  Bookmark,
   Clock,
   CircleCheck,
   Pin,
@@ -36,6 +39,7 @@ export function useThreadRestMenu(
   readonly run: (value: string) => boolean;
 } {
   const rest = useContext(ThreadRestMenuContext);
+  const savedFollowing = useNavigatorSavedFollowingContext();
   const openSnooze = useSnoozeDialog();
   const row = rest?.row(mode, threadId);
   if (rest === undefined || row === undefined) return NO_REST_MENU;
@@ -64,6 +68,22 @@ export function useThreadRestMenu(
     pinned ? "Unpin from sidebar" : "Pin to sidebar",
     onPinThread && (() => onPinThread(threadId, !pinned)),
   );
+  if (savedFollowing?.supported === true) {
+    const navigatorTarget = buildNavigatorSavedTarget({
+      mode,
+      threadId,
+      projectId: row.projectId,
+      projectConversation: row.projectConversation,
+    });
+    if (navigatorTarget !== undefined) {
+      const followed = savedFollowing.isSaved(navigatorTarget);
+      add(
+        Bookmark,
+        followed ? "Unfollow in Navigator" : "Follow in Navigator",
+        () => void savedFollowing.toggle(navigatorTarget),
+      );
+    }
+  }
   if (closed) add(RotateCcw, reopenLabel, onReopenThread && (() => onReopenThread(threadId)));
   else add(CircleCheck, "Settle", onCompleteThread && (() => onCompleteThread(threadId)));
   if (snoozed) add(BellRing, "Wake", onWakeThread && (() => onWakeThread(threadId)));

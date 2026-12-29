@@ -228,6 +228,9 @@ import {
   MemoryEntryTransferred,
   NAVIGATOR_ASSISTANT_EVENT_NAMES,
   NavigatorAssistantThreadBound,
+  NavigatorSavedSelectionRemoved,
+  NavigatorSavedSelectionSaved,
+  NavigatorSavedSelectionsCleared,
   OllamaHistoryRecorded,
   ClaudeResumeIdentityRecorded,
   NATIVE_SESSION_HISTORY_IMPORTED_EVENT,
@@ -957,6 +960,9 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(PLAYBOOK_EVENT_NAMES.runSettled, 1, PlaybookRunSettled)
     .register(PLAYBOOK_EVENT_NAMES.limitsSet, 1, PlaybookLimitsSet)
     .register(NAVIGATOR_ASSISTANT_EVENT_NAMES.threadBound, 1, NavigatorAssistantThreadBound)
+    .register(NAVIGATOR_ASSISTANT_EVENT_NAMES.selectionSaved, 1, NavigatorSavedSelectionSaved)
+    .register(NAVIGATOR_ASSISTANT_EVENT_NAMES.selectionRemoved, 1, NavigatorSavedSelectionRemoved)
+    .register(NAVIGATOR_ASSISTANT_EVENT_NAMES.selectionsCleared, 1, NavigatorSavedSelectionsCleared)
     .register("thread.text.deletion-requested@1", 1, FolderlessThreadDeletionRequested)
     .register("thread.text.deleted@1", 1, FolderlessThreadDeleted)
     .register("checkout.settings-updated@1", 1, CheckoutSettingsUpdated)

@@ -1,3 +1,4 @@
+import { LOCAL_HOST_ID, decodeNavigatorSavedSelectionId, decodeProjectId } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   createNavigatorAssistantClient,
@@ -109,5 +110,47 @@ describe("navigatorAssistantClient", () => {
   it("rejects a host answer that is not a Navigator snapshot", async () => {
     const { client: navigatorAssistant } = client(() => json({ status: "definitely-ready" }));
     await expect(navigatorAssistant.snapshot()).rejects.toThrow();
+  });
+
+  it("calls saved following read, browse, save, remove, clear, briefing, and dismiss routes", async () => {
+    const projectId = decodeProjectId("9e000000-0000-4000-8000-0000000000f1");
+    const selectionId = decodeNavigatorSavedSelectionId(
+      `project-conversation:${String(LOCAL_HOST_ID)}:code:${String(projectId)}`,
+    );
+    const emptyState = {
+      kind: "navigator-saved-following-state",
+      entries: [],
+      uniqueDecisionCount: 0,
+      briefing: null,
+    };
+    const { client: navigatorAssistant, calls } = client((url) => {
+      if (url.endsWith("/saved-following/candidates")) {
+        return json({ kind: "navigator-saved-candidates", candidates: [] });
+      }
+      return json(emptyState);
+    });
+
+    await navigatorAssistant.readSavedFollowing?.();
+    await navigatorAssistant.listSavedFollowingCandidates?.();
+    await navigatorAssistant.saveFollowing?.({
+      kind: "project-conversation",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId,
+    });
+    await navigatorAssistant.removeSavedFollowing?.(selectionId);
+    await navigatorAssistant.clearSavedFollowing?.();
+    await navigatorAssistant.requestFollowingBriefing?.();
+    await navigatorAssistant.dismissFollowingBriefing?.();
+
+    expect(calls.map((c) => new URL(c.url).pathname)).toEqual([
+      "/api/navigator-assistant/saved-following",
+      "/api/navigator-assistant/saved-following/candidates",
+      "/api/navigator-assistant/saved-following/save",
+      "/api/navigator-assistant/saved-following/remove",
+      "/api/navigator-assistant/saved-following/clear",
+      "/api/navigator-assistant/saved-following/briefing",
+      "/api/navigator-assistant/saved-following/briefing/dismiss",
+    ]);
   });
 });

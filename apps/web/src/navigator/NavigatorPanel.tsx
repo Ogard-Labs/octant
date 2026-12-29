@@ -223,6 +223,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
   // conversation knows before the host's own reading of it is fetched again.
   const [begun, setBegun] = useState(false);
   const conversation = props.conversation;
+  const recentReportRef = useRef<(prompt: string) => Promise<boolean>>(async () => false);
   // The head says who is answering and whether it is: the name, the model the
   // host has it on, and a word while a reply is on its way.
   const [replying, setReplying] = useState(false);
@@ -268,6 +269,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
         narrow={variant !== "workspace"}
         onActivity={reportActivity}
         onBegun={setBegun}
+        onRegisterRecentReport={recentReportRef}
         takeFocus={props.takeFocus === true}
         onTurnSettled={turnSettled}
         {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
@@ -419,6 +421,15 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
 
       <NavigatorStartContext value={start}>{props.children}</NavigatorStartContext>
 
+      {conversation?.following === undefined ? null : (
+        <NavigatorFollowing
+          following={conversation.following}
+          narrow={variant !== "workspace"}
+          onReport={(prompt) => recentReportRef.current(prompt)}
+          turnActive={answering}
+        />
+      )}
+
       {state.kind === "unsupported" ? (
         <p className="navigator-panel__notice" role="status">
           Navigator is not available on this computer.
@@ -502,6 +513,9 @@ function NavigatorConversation(props: {
   readonly onActivity: (activity: NavigatorConversationActivity | undefined) => void;
   /** Told whether the conversation holds a turn. */
   readonly onBegun: (begun: boolean) => void;
+  readonly onRegisterRecentReport: {
+    current: (prompt: string) => Promise<boolean>;
+  };
   readonly takeFocus: boolean;
   readonly onTurnSettled: { readonly current: () => void };
   readonly pageThread?: FolderlessWorkspacePageThread;
@@ -516,6 +530,11 @@ function NavigatorConversation(props: {
     readCursorStore: props.clients.readCursorStore,
   });
   const view = controller.activeView;
+
+  props.onRegisterRecentReport.current = (prompt) =>
+    controller.sendTurn(prompt, [], [], [], [], [], undefined, {
+      composerDraft: "keep",
+    });
 
   const running = view !== undefined && hasRunningAttempt(view);
   const failed = view !== undefined && newestReplyFailed(view);
@@ -589,26 +608,12 @@ function NavigatorConversation(props: {
         <FolderlessWorkspace
           controller={controller}
           hostPrompt={({ turnActive, className }) => (
-            <>
-              <NavigatorFollowing
-                className={className}
-                following={props.clients.following}
-                // The report is the person's press with fixed words: it is
-                // not marked as typed, and leaves their unsent draft alone.
-                onReport={(prompt) =>
-                  controller.sendTurn(prompt, [], [], [], [], [], undefined, {
-                    composerDraft: "keep",
-                  })
-                }
-                turnActive={turnActive}
-              />
-              <NavigatorProposalPrompt
-                className={className}
-                client={props.clients.proposalClient}
-                threadId={String(props.threadId)}
-                turnActive={turnActive}
-              />
-            </>
+            <NavigatorProposalPrompt
+              className={className}
+              client={props.clients.proposalClient}
+              threadId={String(props.threadId)}
+              turnActive={turnActive}
+            />
           )}
           {...(props.narrow ? { narrow: true } : {})}
           providerGroups={ownModelGroups}

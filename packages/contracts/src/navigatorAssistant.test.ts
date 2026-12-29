@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LOCAL_HOST_ID } from "./host";
 import {
   BOT_AVATAR_COLORS,
   decodeNavigatorAssistantCommand,
@@ -6,6 +7,10 @@ import {
   decodeNavigatorAssistantFailure,
   decodeNavigatorAssistantSettings,
   decodeNavigatorAssistantSnapshot,
+  decodeNavigatorSavedEntry,
+  decodeNavigatorSavedFollowingState,
+  decodeNavigatorSavedSelectionSaved,
+  decodeNavigatorSavedTarget,
 } from "./navigatorAssistant";
 
 const modelRef = {
@@ -154,5 +159,82 @@ describe("NavigatorAssistantCommandResult and failures", () => {
     expect(() =>
       decodeNavigatorAssistantFailure({ category: "mystery", message: "nope" }),
     ).toThrow();
+  });
+});
+
+describe("Navigator saved following contracts", () => {
+  const projectId = "00000000-0000-4000-8000-00000000b010";
+  const threadId = "00000000-0000-4000-8000-00000000b011";
+
+  it("decodes thread and permanent Project conversation targets and ID-only journal events", () => {
+    const threadTarget = decodeNavigatorSavedTarget({
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId,
+      threadId,
+    });
+    const projectConvTarget = decodeNavigatorSavedTarget({
+      kind: "project-conversation",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId,
+    });
+    expect(threadTarget.kind).toBe("thread");
+    expect(projectConvTarget.kind).toBe("project-conversation");
+
+    const savedEvent = decodeNavigatorSavedSelectionSaved({
+      selectionId: `project-conversation:${String(LOCAL_HOST_ID)}:code:${projectId}`,
+      target: projectConvTarget,
+      savedAt: TIMESTAMP,
+    });
+    expect(savedEvent.target.kind).toBe("project-conversation");
+    // Excess properties like titles or project names are strictly refused on journal events.
+    expect(() =>
+      decodeNavigatorSavedSelectionSaved({
+        selectionId: `project-conversation:${String(LOCAL_HOST_ID)}:code:${projectId}`,
+        target: projectConvTarget,
+        savedAt: TIMESTAMP,
+        title: "Leaked title",
+      }),
+    ).toThrow();
+  });
+
+  it("forbids title, Project name, and progress fields on unavailable entries", () => {
+    const target = decodeNavigatorSavedTarget({
+      kind: "project-conversation",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId,
+    });
+    const unavailable = decodeNavigatorSavedEntry({
+      access: "unavailable",
+      selectionId: `project-conversation:${String(LOCAL_HOST_ID)}:code:${projectId}`,
+      target,
+      savedAt: TIMESTAMP,
+      state: "unavailable",
+      reason: "Access unavailable",
+    });
+    expect(unavailable.access).toBe("unavailable");
+
+    expect(() =>
+      decodeNavigatorSavedEntry({
+        access: "unavailable",
+        selectionId: `project-conversation:${String(LOCAL_HOST_ID)}:code:${projectId}`,
+        target,
+        savedAt: TIMESTAMP,
+        state: "unavailable",
+        reason: "Access unavailable",
+        projectName: "Secret Project",
+      }),
+    ).toThrow();
+
+    const emptyState = decodeNavigatorSavedFollowingState({
+      kind: "navigator-saved-following-state",
+      entries: [unavailable],
+      uniqueDecisionCount: 0,
+      briefing: null,
+    });
+    expect(emptyState.entries).toHaveLength(1);
   });
 });
