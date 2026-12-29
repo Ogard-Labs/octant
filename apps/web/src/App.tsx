@@ -7992,14 +7992,15 @@ function LaunchedShell(
     const folderPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
     // Workers the person has not asked to see in the sidebar stay out of the
     // list but still count on their coordinator's row, consistently across
-    // Code and Work. Permanent Project conversation rows stay in the sidebar
-    // pipeline so the independent Project conversations visibility toggle
-    // controls them in Projects, Activity, and Groups. Everything else that
-    // reads threads (Needs you, search, Inbox, the Agents dock) keeps the
-    // non-sidebar lists.
+    // Code and Work. Permanent Project conversations remain outside thread lists
+    // per the workspace specification (their Project row represents them until a
+    // dedicated shortcut layout lists them), while the independent Project
+    // conversations visibility toggle hides both any listed Project conversation
+    // rows and the Project-row progress summary. Everything else that reads
+    // threads (Needs you, search, Inbox, the Agents dock) keeps the full lists.
     const { threads: checkoutSidebarThreads, hiddenProjectWorkers: checkoutHiddenWorkers } =
       sidebarThreadsWithWorkers(
-        allCheckoutNavigationThreads,
+        checkoutProjectThreads,
         checkoutThreadController.bootstrap?.settings,
         checkoutThreadController.bootstrap?.projectConversationIds,
       );
@@ -8008,7 +8009,7 @@ function LaunchedShell(
       .map((thread) => thread.threadId);
     const { threads: folderSidebarThreads, hiddenProjectWorkers: folderHiddenWorkers } =
       sidebarThreadsWithWorkers(
-        folderPaneThreads,
+        folderProjectThreads,
         checkoutThreadController.bootstrap?.settings,
         folderProjectConversationIds,
       );
@@ -12823,12 +12824,7 @@ function LaunchedShell(
     read: () =>
       (
         [
-          [
-            THREAD_ROUTE.checkout,
-            navigationModel.checkoutSidebarThreads.filter(
-              (thread) => thread.projectConversation !== true,
-            ),
-          ],
+          [THREAD_ROUTE.checkout, navigationModel.checkoutSidebarThreads],
           [THREAD_ROUTE.text, navigationModel.markedFolderlessThreadNavigation],
           [THREAD_ROUTE.folder, navigationModel.folderProjectThreads],
         ] as const

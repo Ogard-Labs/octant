@@ -2938,7 +2938,17 @@ export class CheckoutThreadService {
     });
     const plannerSet = new Set((plannerThreadIds ?? []).map(String));
     const conversationSet = new Set((projectConversationIds ?? []).map(String));
-    const checkoutSettings = this.#persistence.readCheckoutSettings?.()?.settings;
+    // Avoid reading checkout settings during list reads when no coordinator or
+    // worker is present so large non-coordinator thread lists execute zero extra SQL.
+    const hasCoordinatorOrWorker =
+      plannerSet.size > 0 ||
+      conversationSet.size > 0 ||
+      threads.some(
+        (thread) => thread.coordinator === true || thread.coordinatorThreadId !== undefined,
+      );
+    const checkoutSettings = hasCoordinatorOrWorker
+      ? this.#persistence.readCheckoutSettings?.()?.settings
+      : undefined;
     const workerTitlesAllowedFor = (projectId: string): boolean => {
       const own = (
         checkoutSettings?.coordinatorWorkerListingByProject as
