@@ -197,6 +197,7 @@ How long is right depends on the service, so it has no number until somebody cho
   computer that waits to be accepted has the last of them alone.
 - **The phone's Connect page** has the terms, the notice and **Delete my account…**.
 - **`octant connect status`** says what is waiting for an answer, on a computer without a window.
+  `octant connect accept-terms` and `octant connect keep-account` give it.
 - **The panel** has the terms and accounts nobody uses under **People**.
 
 A service that has no terms, or is too old to know of any, shows nothing of the first two. One

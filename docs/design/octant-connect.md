@@ -1276,7 +1276,8 @@ own clock.
   where the address can be left out once [Octant comes with
   one](#the-address-octant-comes-with), with `--email <address>` or
   `--provider`, `accept [<code>]`, `decline`,
-  `start-over`, `put-back`, `status`, `reach on|off` and `sign-out`. The code
+  `start-over`, `put-back`, `status`, `reach on|off`, `accept-terms`,
+  `keep-account` and `sign-out`. The code
   from the mail is typed there. `sign-in` then shows this computer's own code
   and waits until another computer accepts it. On a computer that is in,
   `accept` says who asks and when, and asks for the code on its screen.
@@ -1284,7 +1285,11 @@ own clock.
   of a stranger's device is one the person does not have. Neither prints a code
   of another device. On a computer that is not in, `accept` picks up the
   questions `sign-in` left. `put-back` puts this computer's own list back after
-  another was started.
+  another was started. `accept-terms` shows [the service's
+  terms](connect-terms-and-data.md#terms) and asks, and `keep-account` stops [a
+  deletion that waits](connect-terms-and-data.md#deleting-the-account). `status`
+  says when either is wanted. The copy of what is kept is saved in a window, and
+  the account is deleted there or on the phone.
   `octant connect thread-settings on` selects Settle rules and archive timing.
   With `on --groups` supply the full comma-separated selection from `settle`,
   `archive`, `limits` and `compaction`. Use `off` to stop. When
