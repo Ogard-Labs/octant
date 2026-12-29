@@ -2134,6 +2134,12 @@ without moving anything, while a save runs or is unconfirmed, a copy form is
 open, another address is typed, names are hidden or the access goes away. A cell
 being typed in is written first, the first change too.
 
+When a copy of a sheet is refused, say that it wasn't created and that Octant
+can't copy a sheet with parts such as merged cells, charts, filters, dropdowns
+or protected ranges, and that access may be the reason too: the host names no
+reason, and "Check your access" alone sent people to look for a fault that was
+not there (2026-12-29). Every other format keeps its own words.
+
 Keep one text field for a single cell, and for a range whose text does not have
 its exact shape, with the reason over it: "The range may be incomplete. Showing
 the available text without cell addresses." Decide between the table and the

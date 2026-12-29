@@ -1539,6 +1539,56 @@ describe("cloud documents in the Document tool", () => {
     expect(client.save).not.toHaveBeenCalled();
   });
 
+  it.each(["refused", "unconfirmed"] as const)(
+    "says what Octant cannot copy when a sheet's copy comes back %s, and keeps the change",
+    async (outcome) => {
+      const { user, client, open } = setup();
+      client.open.mockResolvedValue({
+        ...opened,
+        content: { kind: "formula", anchor: "Budget!A1", text: "Draft" },
+        canSave: false,
+        copyFormat: "sheets",
+      });
+      client.saveCopy.mockResolvedValueOnce({ outcome });
+      client.reconcile.mockResolvedValueOnce({ outcome: "write-refused", operation: "copy" });
+      await open();
+      fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "=B1+B2" } });
+      await user.click(button("Save a copy…"));
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Budget");
+      await user.click(button("Create copy"));
+      if (outcome === "unconfirmed")
+        await user.click(await screen.findByRole("button", { name: "Check result" }));
+      expect(await screen.findByDisplayValue("=B1+B2")).toBeVisible();
+      expect(
+        screen.getByText(
+          "The earlier copy wasn't created. Octant can't copy a sheet with parts such as merged cells, charts, filters, dropdowns or protected ranges, and your access may be the reason too.",
+        ),
+      ).toBeVisible();
+      expect(screen.queryByText(/Check your access/)).toBeNull();
+    },
+  );
+
+  it("says the same of a refused copy that the sheet reopens with", async () => {
+    const { client, open } = setup();
+    const content = { kind: "formula", anchor: "Budget!A1", text: "Draft" };
+    client.open.mockResolvedValue({
+      ...opened,
+      content,
+      canSave: false,
+      copyFormat: "sheets",
+      draft: { operationId: next, revision, edit: content, outcome: "refused" },
+    });
+    await open();
+    expect(
+      await screen.findByText(
+        "No copy was created. Octant can't copy a sheet with parts such as merged cells, charts, filters, dropdowns or protected ranges, and your access may be the reason too.",
+      ),
+    ).toBeVisible();
+    expect(screen.queryByText(/Check your access/)).toBeNull();
+  });
+
   it("does not apply an edit to an anchor that was typed but never opened", async () => {
     const { user, client, open } = setup();
     await open();

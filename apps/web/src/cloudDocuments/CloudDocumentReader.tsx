@@ -47,6 +47,11 @@ const conflictNotice = "The original changed. The earlier change wasn't saved.";
 const fileConflictNotice =
   "The earlier copy wasn't created. Check the original file and the destination name.";
 const refusedNotice = "Couldn't save the earlier change. Check your access.";
+// A refusal names no reason. For a Google sheet, the one kind that opens as
+// cells, it is most often something in the sheet that a copy would lose.
+const sheetLimits =
+  "Octant can't copy a sheet with parts such as merged cells, charts, filters, dropdowns or protected ranges, and your access may be the reason too.";
+const refusedSheetNotice = `The earlier copy wasn't created. ${sheetLimits}` as const;
 type Success = "Saved" | "Copy saved";
 interface CheckedSave {
   readonly operationId: string;
@@ -54,7 +59,14 @@ interface CheckedSave {
     | Success
     | typeof conflictNotice
     | typeof fileConflictNotice
-    | typeof refusedNotice;
+    | typeof refusedNotice
+    | typeof refusedSheetNotice;
+}
+function refusalNotice(kind: CloudDocumentEdit["kind"], isCopy: boolean) {
+  return isCopy && kind === "formula" ? refusedSheetNotice : refusedNotice;
+}
+function isRefusedNotice(notice: CheckedSave["notice"]) {
+  return notice === refusedNotice || notice === refusedSheetNotice;
 }
 function isConflictNotice(notice: CheckedSave["notice"]) {
   return notice === conflictNotice || notice === fileConflictNotice;
@@ -108,7 +120,9 @@ function checkedResult(
         checked: { operationId, notice: kind === "bytes" ? fileConflictNotice : conflictNotice },
       };
     case "write-refused":
-      return { checked: { operationId, notice: refusedNotice } };
+      return {
+        checked: { operationId, notice: refusalNotice(kind, result.operation === "copy") },
+      };
     default:
       return {};
   }
@@ -173,9 +187,9 @@ function CheckedNotice(props: {
   readonly earlier?: boolean;
 }) {
   const { notice } = props;
-  if (isConflictNotice(notice) || notice === refusedNotice) {
+  if (isConflictNotice(notice) || isRefusedNotice(notice)) {
     return (
-      <OctantAlert layout="row" tone={notice === refusedNotice ? "danger" : "warning"}>
+      <OctantAlert layout="row" tone={isRefusedNotice(notice) ? "danger" : "warning"}>
         {notice}
       </OctantAlert>
     );
@@ -405,7 +419,7 @@ function Selection(
   const describedByDraft =
     matchingDraft &&
     ((conflict && isConflictNotice(checked.notice)) ||
-      (outcome === "refused" && checked.notice === refusedNotice));
+      (outcome === "refused" && isRefusedNotice(checked.notice)));
   const locked = busy || pending || copy;
   const dirty =
     edit.kind !== "bytes" && base.content.kind !== "bytes" && edit.text !== base.content.text;
@@ -500,7 +514,7 @@ function Selection(
     if (next.outcome === "refused" && isCopy) {
       props.onReload({
         draft: refusedCopy(next),
-        checked: { operationId, notice: refusedNotice },
+        checked: { operationId, notice: refusalNotice(edit.kind, true) },
         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
       });
     } else if (next.outcome === "conflict" || next.outcome === "refused") {
@@ -713,7 +727,9 @@ function Selection(
           )}
           {outcome === "refused" && (
             <OctantAlert layout="row" tone="danger">
-              Couldn't save your changes. Check your access.
+              {edit.kind === "formula"
+                ? `No copy was created. ${sheetLimits}`
+                : "Couldn't save your changes. Check your access."}
             </OctantAlert>
           )}
           {editable && !canSave && !conflict && (
