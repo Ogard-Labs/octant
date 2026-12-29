@@ -411,6 +411,18 @@ function sameAnchor(left: CanvasCommentAnchor, right: CanvasCommentAnchor): bool
 
 const OUTDATED_ANCHOR_LABEL = "No longer on the artifact";
 
+/** How many comments a drawer opened on one part leaves out; nothing when it leaves out none. */
+function heldBackLabel(count: number): string | undefined {
+  if (count === 0) return undefined;
+  return count === 1 ? "1 comment on another part" : `${String(count)} comments on other parts`;
+}
+
+/** The line in place of an empty list; "here" is the part the drawer was opened on. */
+function emptyLabel(filter: CommentFilter, focused: boolean): string {
+  if (filter === "all") return "No comments here yet.";
+  return `No ${filter} comments${focused ? " here" : ""}.`;
+}
+
 /** A choice's anchor when it is a named part another comment can stand beside. */
 function partOf(anchor: CanvasCommentAnchor): CanvasCommentPartAnchor | undefined {
   return anchor.kind === "region" || anchor.kind === "stroke" || anchor.kind === "parts"
@@ -716,10 +728,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
       thread.comment.resolvedAt === undefined &&
       canvasCommentAgentState(thread.comment, props.history ?? []).kind !== "sent",
   );
-  const visible = outcome.threads.filter((thread) => {
+  const inFilter = outcome.threads.filter((thread) => {
     const resolved = thread.comment.resolvedAt !== undefined;
-    if (filter === "open" && resolved) return false;
-    if (filter === "resolved" && !resolved) return false;
+    return filter === "all" || resolved === (filter === "resolved");
+  });
+  const visible = inFilter.filter((thread) => {
     if (props.focusedBlockId === undefined) return true;
     // A comment on several parts is shown on each of them.
     return canvasCommentAnchorParts(thread.comment.anchor).some((anchor) => {
@@ -734,6 +747,14 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
         : anchor.kind === "edge" && String(anchor.edgeId) === part.id;
     });
   });
+  const focused = props.focusedBlockId !== undefined;
+  // Each comment and the box say what they are on, so a drawer opened on one
+  // part says only what it holds back, or that the part itself has gone.
+  const heldBack = !focused
+    ? undefined
+    : focusedLabel === undefined
+      ? "This part is no longer on the artifact."
+      : heldBackLabel(inFilter.length - visible.length);
 
   return (
     <section aria-label="Artifact comments" className="canvas-comments">
@@ -764,22 +785,10 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           </OctantButton>
         </div>
       )}
-      {props.focusedBlockId === undefined ? null : (
-        <p className="canvas-comments__scope">
-          <span>On {focusedLabel ?? OUTDATED_ANCHOR_LABEL}</span>
-          {props.onShowAllBlocks === undefined ? null : (
-            <OctantButton onClick={props.onShowAllBlocks} size="sm" type="button" variant="ghost">
-              Show all
-            </OctantButton>
-          )}
-        </p>
-      )}
       {outcome.threads.length === 0 ? (
         <p className="canvas-comments__note">No comments yet.</p>
       ) : visible.length === 0 ? (
-        <p className="canvas-comments__note">
-          {filter === "resolved" ? "No resolved comments." : "No open comments."}
-        </p>
+        <p className="canvas-comments__note">{emptyLabel(filter, focused)}</p>
       ) : (
         <ul aria-label="Comment threads" className="canvas-comments__list">
           {visible.map((thread) => {
@@ -943,6 +952,16 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           })}
         </ul>
       )}
+      {heldBack === undefined ? null : (
+        <p className="canvas-comments__scope">
+          <span>{heldBack}</span>
+          {props.onShowAllBlocks === undefined ? null : (
+            <OctantButton onClick={props.onShowAllBlocks} size="sm" type="button" variant="ghost">
+              Show all
+            </OctantButton>
+          )}
+        </p>
+      )}
       {selectedAnchor === undefined ? null : (
         <form
           className="canvas-comments__compose"
@@ -1000,7 +1019,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               <ul aria-label="Also on" className="canvas-comments__part-list">
                 {alsoChoices.map((choice) => (
                   <li className="canvas-comments__part" key={choice.id}>
-                    <span>{choice.label}</span>
+                    <span title={choice.label}>{choice.label}</span>
                     <OctantIconButton
                       disabled={working}
                       label={`Remove ${choice.label}`}
@@ -1018,7 +1037,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
             {firstPart === undefined ||
             1 + alsoChoices.length >= CANVAS_COMMENT_MAX_PARTS ? null : (
               <OctantSelectField
-                aria-label="Also on another part"
+                aria-label="Add a part"
                 disabled={working}
                 onValueChange={(id) => {
                   if (id === "") return;
@@ -1032,7 +1051,8 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                       partOf(choice.anchor) !== undefined,
                   )
                   .map((choice) => ({ id: choice.id, label: choice.label }))}
-                placeholder="Add a part"
+                placeholder={alsoChoices.length === 0 ? "Add a part" : "Add"}
+                triggerClassName="canvas-comments__add-part"
                 value=""
                 variant="bare"
               />

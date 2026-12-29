@@ -203,7 +203,63 @@ describe("CanvasCommentsPanel", () => {
     const threads = await screen.findByRole("list", { name: "Comment threads" });
     expect(within(threads).getByText("Should Report be a queue?")).toBeInTheDocument();
     expect(within(threads).queryByText("Is Ingest batched?")).toBeNull();
-    expect(screen.getByText("On Board · Report")).toBeInTheDocument();
+    expect(screen.getByText("1 comment on another part")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
+      "Board · Report",
+    );
+  });
+
+  it("names the part once on its comment and once in the box, and offers nothing more when nothing is held back", async () => {
+    render(
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={canvasFixture}
+        focusedBlockId="diagram-1"
+        focusedPart={{ kind: "node", id: "b" }}
+        load={async () => ready([existing])}
+        onShowAllBlocks={vi.fn()}
+        send={vi.fn()}
+      />,
+    );
+    await screen.findByRole("list", { name: "Comment threads" });
+    expect(screen.getAllByText("Board · Report")).toHaveLength(2);
+    expect(screen.queryByText(/^On Board/)).toBeNull();
+    expect(screen.queryByText(/other part/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
+  });
+
+  it("says under a part without comments how many stand on other parts, and shows them all", async () => {
+    const user = userEvent.setup();
+    const onShowAllBlocks = vi.fn();
+    render(
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={canvasFixture}
+        focusedBlockId="heading-1"
+        load={async () => ready([existing])}
+        onShowAllBlocks={onShowAllBlocks}
+        send={vi.fn()}
+      />,
+    );
+    const empty = await screen.findByText("No open comments here.");
+    const heldBack = screen.getByText("1 comment on another part");
+    // After the list, before the box a new comment is written in.
+    expect(empty.compareDocumentPosition(heldBack)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(heldBack.compareDocumentPosition(screen.getByLabelText("New comment"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    expect(onShowAllBlocks).toHaveBeenCalledTimes(1);
+
+    // What is held back is counted in the filter the person chose.
+    await user.click(screen.getByRole("button", { name: "Resolved" }));
+    expect(screen.getByText("No resolved comments here.")).toBeInTheDocument();
+    expect(screen.queryByText("1 comment on another part")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "All" }));
+    expect(screen.getByText("No comments here yet.")).toBeInTheDocument();
+    expect(screen.getByText("1 comment on another part")).toBeInTheDocument();
   });
 
   it("names the computer a synced comment or reply was written on", async () => {
@@ -385,7 +441,10 @@ describe("CanvasCommentsPanel", () => {
         send={send}
       />,
     );
-    expect(screen.getByText("On Row · Globex")).toBeInTheDocument();
+    expect(screen.getByText("2 comments on other parts")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Comment anchor" })).toHaveTextContent(
+      "Row · Globex",
+    );
     expect(screen.getByText("Globex is cheaper")).toBeInTheDocument();
     expect(screen.queryByText("Is this the list price?")).toBeNull();
     await user.type(screen.getByLabelText("New comment"), "Ask for a quote");
@@ -418,11 +477,14 @@ describe("CanvasCommentsPanel", () => {
         focusedBlockId="vendors"
         focusedRowId="hooli"
         load={async () => ready()}
+        onShowAllBlocks={vi.fn()}
         send={vi.fn()}
       />,
     );
     await screen.findByText("No comments yet.");
-    expect(screen.getByText("On No longer on the artifact")).toBeInTheDocument();
+    expect(screen.getByText("This part is no longer on the artifact.")).toBeInTheDocument();
+    // The box is held back, so this is the way back to writing.
+    expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
     expect(screen.queryByLabelText("New comment")).toBeNull();
 
     rerender(
@@ -487,10 +549,14 @@ describe("CanvasCommentsPanel", () => {
     );
     await screen.findByText("No comments yet.");
     const addPart = async (label: string) => {
-      await user.click(screen.getByRole("combobox", { name: "Also on another part" }));
+      await user.click(screen.getByRole("combobox", { name: "Add a part" }));
       await user.click(await screen.findByRole("option", { name: label }));
     };
+    const adding = screen.getByRole("combobox", { name: "Add a part" });
+    expect(adding).toHaveTextContent(/^Add a part$/);
     await addPart("Q3 Overview");
+    // Shorter beside a part, so the two names and it stand on one line.
+    expect(adding).toHaveTextContent(/^Add$/);
     const also = screen.getByRole("list", { name: "Also on" });
     expect(within(also).getByText("Q3 Overview")).toBeInTheDocument();
     await user.click(within(also).getByRole("button", { name: "Remove Q3 Overview" }));

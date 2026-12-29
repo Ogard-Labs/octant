@@ -3405,11 +3405,23 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The parts share one line while each name keeps 12rem or its whole length;
+   with less room than that the line wraps, so a person always sees what the
+   comment will be on. The picker that adds another never gives way. */
+.canvas-comments__targets > span[aria-hidden] + span > button,
+.canvas-comments__part {
+  flex: 1 1 12rem;
+  max-width: max-content;
+}
+
+.canvas-comments__add-part {
+  flex: none;
+}
+
 /* The parts chosen are the box's facts and stand on one ground each; the
    picker that adds another stays quiet beside them. */
 .canvas-comments__targets > span[aria-hidden] + span > button {
   min-width: 0;
-  max-width: calc(100% - var(--oct-space-8));
   background: var(--octant-control);
   color: var(--oct-fg);
 }

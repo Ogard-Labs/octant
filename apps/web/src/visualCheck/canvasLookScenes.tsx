@@ -1179,8 +1179,9 @@ async function facesLoaded() {
 
 /**
  * The comments drawer at its width beside a wide Canvas: a comment on a
- * heading and a board node together, and a new comment on the node that has
- * gained the heading as a further part.
+ * heading and a board node together, one on another node the drawer holds
+ * back, and a new comment on the node that has gained the heading as a further
+ * part.
  */
 function CommentPartsScene() {
   const author = {
@@ -1195,6 +1196,7 @@ function CommentPartsScene() {
         definition={canvasFixture}
         focusedBlockId="diagram-1"
         focusedPart={{ kind: "node", id: "b" }}
+        onShowAllBlocks={() => undefined}
         load={async () => ({
           kind: "ready",
           canvasId: "11111111-1111-4111-8111-111111111111" as never,
@@ -1227,6 +1229,16 @@ function CommentPartsScene() {
                   createdAt: "2026-12-01T10:00:00.000Z" as never,
                 },
               ],
+            },
+            {
+              comment: {
+                commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2" as never,
+                anchor: { kind: "node", blockId: "diagram-1" as never, nodeId: "a" as never },
+                author,
+                body: "Is Ingest batched?",
+                createdAt: "2026-12-01T09:30:00.000Z" as never,
+              },
+              replies: [],
             },
           ],
         })}
@@ -1662,7 +1674,7 @@ export const CANVAS_LOOK_RENDERERS = [
       await drawn('[aria-label="Comment threads"]')();
       // A person adds the heading as a further part, as from the picker.
       await actOnce(document.querySelector('[aria-label="Comment threads"]'), async () => {
-        document.querySelector<HTMLElement>('[aria-label="Also on another part"]')?.click();
+        document.querySelector<HTMLElement>('[aria-label="Add a part"]')?.click();
         await drawn('[role="option"]')();
         const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
           (candidate) => candidate.textContent?.trim() === "Q3 Overview",

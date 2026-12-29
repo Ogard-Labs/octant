@@ -2892,6 +2892,17 @@ describe("shared recipes against the global stylesheets", () => {
     expect(rule("browser-capture__thumb")).toMatch(/box-sizing:\s*border-box;/);
   });
 
+  it("wraps a new comment's parts before it cuts their names short", () => {
+    const css = readFileSync(join(webRoot, "styles/canvas.css"), "utf8").replace(/\s+/g, " ");
+    // One name keeps 12rem, or its whole length, and never pushes out the
+    // picker that adds another part.
+    expect(css).toContain(
+      ".canvas-comments__targets > span[aria-hidden] + span > button, .canvas-comments__part { flex: 1 1 12rem; max-width: max-content; }",
+    );
+    expect(css).toContain(".canvas-comments__add-part { flex: none; }");
+    expect(/\.canvas-comments__targets \{([^}]*)\}/.exec(css)?.[1]).toContain("flex-wrap: wrap;");
+  });
+
   it("draws every in-page card with shared depth, edge and corner settings", () => {
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
     const components = strip(readFileSync(join(webRoot, "styles/components.css"), "utf8"));

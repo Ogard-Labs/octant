@@ -3438,8 +3438,13 @@ narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
 over it as a sheet, and the board keeps its size and can be panned out from
 under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
 words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
-segmented control, and its groups (the filter, the list or its empty line, the
-comment box) stand 12px apart.
+segmented control, and its groups (the filter, the list or its empty line, what
+is held back, the comment box) stand 12px apart. Opened on one part, the drawer
+does not name that part over the list, since each comment and the box already do
+(2026-12-29). Under the list one line says how many comments the filter finds on
+other parts ("3 comments on other parts") with **Show all**, and is absent when
+there are none. When the part has left the artifact the line says that instead
+and always offers **Show all**, because the comment box waits for it.
 
 A thread is a short conversation on a card of its own (the surface fill, a 12px
 corner and 12px of padding, no outline or edge line). Its first line says what
@@ -3537,8 +3542,11 @@ mark is not a part, since its area or line is drawn over one block. The
 anchor's `blockId` is its first part's, so anything that places a comment by
 its block places this one where its first part is. In the comment box's first
 line, after the **On** picker, each further part is a chip with **Remove**, and
-**Add a part** adds one at a time; the picked anchor stays the first part, and a drawn mark
-waiting for its comment offers no further parts. The thread reads every part
+**Add a part** adds one at a time; the picked anchor stays the first part, and a
+drawn mark waiting for its comment offers no further parts. Beside a further
+part the control reads **Add**, so two short names and it share one line. Each
+name keeps 12rem or its whole length, and a line with less room than that wraps,
+so a person always sees what the comment will be on. The thread reads every part
 it names ("Revenue, Board · Report, and a part no longer on the canvas"),
 counts once on each block it names in the margin, and is listed when the
 drawer is opened on any of its parts. Send to agent names each part as it
