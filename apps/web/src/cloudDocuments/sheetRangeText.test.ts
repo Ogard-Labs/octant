@@ -87,7 +87,9 @@ describe("cells from the clipboard", () => {
       "-5",
       "'=A1",
     ]);
-    expect(copiedCells("'-5\t'+1e3\t'note")).toEqual([["'-5", "'+1e3", "'note"]]);
+    expect(copiedCells("'-5\t'-1.50\t'+4791234567\t'note")).toEqual([
+      ["'-5", "-1.50", "+4791234567", "'note"],
+    ]);
   });
 
   it.each([

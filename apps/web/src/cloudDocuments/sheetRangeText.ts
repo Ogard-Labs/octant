@@ -61,7 +61,9 @@ export function copiedCells(text: string): SheetRows | undefined {
  */
 function withoutTextMark(cell: string): string {
   const text = cell.slice(1);
-  return /^'[-+@']/.test(cell) && Number.isNaN(Number(text)) ? text : cell;
+  // The host takes only a number written plainly as one: -1.5, not -1.50 or +15.
+  const number = Number.isFinite(Number(text)) && String(Number(text)) === text;
+  return /^'[-+@']/.test(cell) && !number ? text : cell;
 }
 
 /** A blank last row ends in one more line break, so pasting it clears that row too. */
