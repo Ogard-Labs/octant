@@ -1,4 +1,5 @@
 import type { ConnectLeaving, ConnectRefusalKind } from "@octant/contracts/octant-connect";
+import type { ConnectLeaveRequest } from "@octant/contracts/octant-connect-circle";
 import { libraryListsThatCount } from "@octant/domain/connect-library-rights";
 import { connectMemberLeft, connectStoredMembers } from "@octant/domain/octant-connect-circle";
 import {
@@ -111,12 +112,23 @@ export class Leaving {
   // What they ask.
 
   /** Deletes it at once or orders it to go, and never sooner than was asked for. */
-  leave(asking: StoredEntry, when: "now" | "later"): ConnectRefusalKind | undefined {
-    const { clock, signIn, store } = this.#on;
+  async leave(
+    asking: StoredEntry,
+    { close, when }: ConnectLeaveRequest,
+  ): Promise<ConnectRefusalKind | undefined> {
+    const { circles, clock, signIn, store } = this.#on;
     const may = this.may(asking);
     if (may === "no" || (when === "now" && may === "later")) return "not-allowed";
     const { accountId, email } = asking;
     if (when === "now") {
+      if (close !== undefined) {
+        const refused = await circles.write(asking, close);
+        if (refused !== undefined) return refused;
+        const list = store.circlesOf(accountId).find((each) => each.replacedAt === undefined);
+        // Gone when somebody else deleted it while that was checked.
+        if (list === undefined) return "not-signed-in";
+        store.departures.noteEndedList(list.id, list.entries);
+      }
       this.#forget(asking, "asked");
       void this.#endLinks();
       return undefined;
@@ -155,6 +167,7 @@ export class Leaving {
   async sweep(): Promise<void> {
     const { clock, store } = this.#on;
     const { departures } = store;
+    departures.dropEndedLists();
     for (const account of departures.dueOrders()) this.#forget(account, "asked");
     const months = departures.unusedMonths();
     if (months !== undefined) {

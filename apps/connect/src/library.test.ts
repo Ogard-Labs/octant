@@ -804,12 +804,12 @@ describe("the account itself", () => {
     expect([may(third), may(mobile)]).toEqual(["later", "later"]);
     expect([may(windowless), may(waits)]).toEqual(["no", "no"]);
     // Nobody is given more than was asked for, or sooner.
-    expect(leaving.leave(entryOf(third), "now")).toBe("not-allowed");
-    expect(leaving.leave(entryOf(waits), "later")).toBe("not-allowed");
+    expect(await leaving.leave(entryOf(third), { when: "now" })).toBe("not-allowed");
+    expect(await leaving.leave(entryOf(waits), { when: "later" })).toBe("not-allowed");
     expect(theStore().hasAccount(ME)).toBe(true);
     expect(mails).toEqual([]);
 
-    expect(leaving.leave(entryOf(one), "now")).toBeUndefined();
+    expect(await leaving.leave(entryOf(one), { when: "now" })).toBeUndefined();
     expect(theStore().hasAccount(ME)).toBe(false);
     expect(theStore().isListed(ME)).toBe(false);
     expect(theStore().entry(one.entryId)).toBeUndefined();
@@ -852,7 +852,7 @@ describe("the account itself", () => {
     const third = computer();
     list.accept(one, third);
     proofs.set(phone().entryId, "server");
-    expect(leaving.leave(entryOf(third), "later")).toBeUndefined();
+    expect(await leaving.leave(entryOf(third), { when: "later" })).toBeUndefined();
     // One that signed itself out goes on having it, also while its next sign-in waits.
     list.remove(other, other);
     expect(leaving.may(entryOf(other))).toBe("no");
@@ -876,15 +876,15 @@ describe("the account itself", () => {
     proofs.set(asks.entryId, { passkeyAddedBy: one.identity.fingerprint });
     expect(leaving.may(entryOf(asks))).toBe("later");
     proofs.set(asks.entryId, "server");
-    expect(leaving.leave(entryOf(asks), "now")).toBe("not-allowed");
-    expect(leaving.leave(entryOf(asks), "later")).toBeUndefined();
+    expect(await leaving.leave(entryOf(asks), { when: "now" })).toBe("not-allowed");
+    expect(await leaving.leave(entryOf(asks), { when: "later" })).toBeUndefined();
     const { accountId } = entryOf(asks);
     const { departures } = theStore();
     const goesAt = now + CONNECT_LEAVING_MS;
     expect(departures.order(accountId)?.dueAt).toBe(goesAt);
     // Asking again neither puts it off nor mails the person again.
     now += 1000;
-    expect(leaving.leave(entryOf(asks), "later")).toBeUndefined();
+    expect(await leaving.leave(entryOf(asks), { when: "later" })).toBeUndefined();
     expect(departures.order(accountId)?.dueAt).toBe(goesAt);
     expect(mails.map(({ subject }) => subject)).toEqual([
       "Your Octant Connect account will be deleted",
@@ -896,7 +896,7 @@ describe("the account itself", () => {
     await leaving.sweep();
     expect(theStore().hasAccount(ME)).toBe(true);
 
-    expect(leaving.leave(entryOf(asks), "later")).toBeUndefined();
+    expect(await leaving.leave(entryOf(asks), { when: "later" })).toBeUndefined();
     now += CONNECT_LEAVING_MS - 1;
     await leaving.sweep();
     expect(theStore().hasAccount(ME)).toBe(true);
@@ -912,7 +912,7 @@ describe("the account itself", () => {
     const { accountId } = entryOf(one);
     const mark = hmacBase64Url(SHARE.passKey, connectShareMarkPayload(accountId));
     isShareThere = false;
-    expect(leaving.leave(entryOf(one), "now")).toBeUndefined();
+    expect(await leaving.leave(entryOf(one), { when: "now" })).toBeUndefined();
     await leaving.sweep();
     expect(tally.problems().map(({ what }) => what)).toEqual([
       "The share service did not end the links of a deleted account yet.",
@@ -938,7 +938,7 @@ describe("the account itself", () => {
   test("has them ended again once nobody can hold a pass for one more", async () => {
     const { library, one } = await two();
     const leaving = leavingFrom(library);
-    expect(leaving.leave(entryOf(one), "now")).toBeUndefined();
+    expect(await leaving.leave(entryOf(one), { when: "now" })).toBeUndefined();
     // It was asked for at once, and the answer comes when such a pass is over.
     expect(asked).toHaveLength(1);
     now += 5 * 60_000 + 1;

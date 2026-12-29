@@ -1,4 +1,6 @@
 import type { Database } from "bun:sqlite";
+import { CONNECT_ENTRY_IDLE_MS } from "@octant/contracts/octant-connect";
+import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
 import {
   CONNECT_LEAVING_MS,
   CONNECT_SHARE_PASS_LIFETIME_MS,
@@ -23,6 +25,9 @@ export const DEPARTURE_TABLES = `
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS deleted_accounts (
     account_id TEXT PRIMARY KEY, at INTEGER NOT NULL, links_ended INTEGER NOT NULL
+  ) STRICT, WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS ended_lists (
+    circle_id TEXT PRIMARY KEY, entries TEXT NOT NULL, until INTEGER NOT NULL
   ) STRICT, WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS account_use (
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
@@ -163,6 +168,30 @@ export class Departures {
     return (
       this.#db.query("SELECT 1 FROM deleted_accounts WHERE account_id = ?").get(accountId) !== null
     );
+  }
+
+  /**
+   * How the list ended that a computer closed with its account, for those that
+   * were away. It names keys and nobody, and stays as long as a sign-in could
+   * have waited for its computer to come back.
+   */
+  noteEndedList(circleId: string, entries: ReadonlyArray<ConnectCircleEntry>): void {
+    this.#db
+      .query("INSERT OR REPLACE INTO ended_lists (circle_id, entries, until) VALUES (?, ?, ?)")
+      .run(circleId, JSON.stringify(entries), this.#clock() + CONNECT_ENTRY_IDLE_MS);
+  }
+
+  endedList(circleId: string): ReadonlyArray<ConnectCircleEntry> | undefined {
+    const row = this.#db
+      .query<{ entries: string }, [string, number]>(
+        "SELECT entries FROM ended_lists WHERE circle_id = ? AND until > ?",
+      )
+      .get(circleId, this.#clock());
+    return row === null ? undefined : (JSON.parse(row.entries) as ConnectCircleEntry[]);
+  }
+
+  dropEndedLists(): void {
+    this.#db.query("DELETE FROM ended_lists WHERE until <= ?").run(this.#clock());
   }
 
   /** Those whose links may not all have been ended yet, the last to go first. */
@@ -344,6 +373,9 @@ export class Departures {
           this.#db.exec(
             "INSERT OR IGNORE INTO main.deleted_accounts SELECT * FROM backup.deleted_accounts",
           );
+        }
+        if (backup.has("ended_lists")) {
+          this.#db.exec("INSERT OR IGNORE INTO main.ended_lists SELECT * FROM backup.ended_lists");
         }
         // Whoever keeps the links may have been put back to an earlier day too.
         this.#db.exec("UPDATE main.deleted_accounts SET links_ended = 0");

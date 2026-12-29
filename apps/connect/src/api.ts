@@ -23,7 +23,6 @@ import {
   type ConnectThreadGroup,
   decodeConnectCompleteRequest,
   decodeConnectEmailSignInRequest,
-  decodeConnectLeaveRequest,
   decodeConnectOwnEntryUpdate,
   decodeConnectPasskeyRemoveRequest,
   decodeConnectProfileCopy,
@@ -45,6 +44,7 @@ import {
   decodeConnectComputerClaim,
   decodeConnectIntroductionRequest,
   decodeConnectJoinStep,
+  decodeConnectLeaveRequest,
 } from "@octant/contracts/octant-connect-circle";
 import {
   CONNECT_SHARE_PASS_LIFETIME_MS,
@@ -267,8 +267,8 @@ async function route(
       } satisfies ConnectLeavingAnswer);
 
     case `POST ${CONNECT_ROUTES.leave}`: {
-      const { when } = read(decodeConnectLeaveRequest, body);
-      const refused = context.leaving.leave(await leaves(), when);
+      const asked = read(decodeConnectLeaveRequest, body);
+      const refused = await context.leaving.leave(await leaves(), asked);
       if (refused !== undefined) throw new Refused(refused);
       return answer(DONE);
     }

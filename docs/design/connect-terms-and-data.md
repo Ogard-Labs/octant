@@ -90,7 +90,8 @@ phone's Connect page.
    every computer, and pairings made with a code.
 2. It says so when the library holds something this computer does not have, or may not.
 3. The person types the account's address.
-4. The service deletes the account, ends its links by their
+4. A computer on the signed list takes everyone off it and sends that with the request. The
+   service writes it down, deletes the account, ends its links by their
    [mark](connect-allowances.md#what-counts), and mails the address. This app then forgets its
    sign-in as if it had signed out.
 
@@ -115,7 +116,18 @@ phone's Connect page.
 - **It deletes everything of the account,** the address on the list included, so whoever wants
   back in signs up or is added again, and gets nothing back. The address stays when it is the
   last one there is, since a service that nobody may sign in to does not start.
-- **What is left** is the random number the account had and when it was deleted. The panel's log
+- **The signed list ends with the account** when a computer on it deletes that at once. Every
+  other computer then stops letting in what it accepted by the list, as after [signing out
+  everywhere](octant-connect.md#signing-out-losing-a-device-and-starting-over). The service
+  keeps the ended list for 90 days, so that one that was away can still ask how it ended, and
+  takes it from nobody again.
+- **It does not end by itself** when the account goes in seven days, by whoever runs the
+  service, or since nobody used it. No computer of the person's takes part then, and [the
+  service's word alone](octant-connect.md#signing-out-losing-a-device-and-starting-over) takes
+  nobody off. Each computer goes on accepting the others on networks they share, until its
+  person signs out there. Octant says so before it asks for the seven days.
+- **What is left** is the random number the account had, when it was deleted, and for 90 days the
+  ended list, which has keys, roles, host ids and times, and no name or address. The panel's log
   keeps its lines, with _a deleted address_ where the address was.
 - **Its links are ended** by a request to the share service that names the mark and is signed with
   the key the two have in common. It is made until it was answered, and once more when no pass
@@ -220,8 +232,11 @@ already](canvas-public-links.md).
   computer, with the server's code and a passkey, by somebody who started the list over from the
   person's mail, by a computer that was taken off, stopped within the seven days by a computer that
   waits, and with the service stopped between the steps.
-- Nothing of a deleted account is left in the database or on the disk but its number, and a restore
-  from the day before brings back neither it nor its address, unless the address was listed again.
+- Nothing of a deleted account is left in the database or on the disk but its number and the list
+  that ended with it, and that one goes after 90 days. A restore from the day before brings back
+  neither the account nor its address, unless the address was listed again.
+- A computer that was away when another deleted the account learns it from the signed list and
+  stops letting in what it had accepted. It does not after a deletion that no computer signed.
 - Its links are ended also when the share service was away, once and with the right key alone, and
   no other account's are.
 - An account that is used in its last days is not deleted, nor one that could not be mailed, nor

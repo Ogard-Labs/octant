@@ -102,6 +102,9 @@ export interface ConnectCircleKeeperOptions {
 }
 
 type Refusal = ConnectHostRefusalKind | undefined;
+type SendCircle = (
+  write: ConnectCircleWrite,
+) => Promise<{ readonly status: "refused"; readonly kind: ConnectHostRefusalKind } | undefined>;
 type Change = Parameters<typeof nextConnectCircleEntry>[0]["change"];
 type Request =
   | { readonly method: "GET"; readonly path: string }
@@ -329,8 +332,9 @@ export class ConnectCircleKeeper {
   /**
    * Takes everyone out, this computer last, in one write. A computer may read
    * no further than its own removal, so the devices go before any of them.
+   * `send` hands it over with something else that ends there at the same time.
    */
-  async removeEveryone(): Promise<Refusal> {
+  async removeEveryone(send?: SendCircle): Promise<Refusal> {
     this.#asks = 0;
     const own = this.#options.identity().identityFingerprint;
     let refusal: Refusal;
@@ -340,7 +344,10 @@ export class ConnectCircleKeeper {
       const place = (member: string): number =>
         member === own ? 2 : circle.members.get(member)?.role === "computer" ? 1 : 0;
       const out = [...circle.members.keys()].sort((one, other) => place(one) - place(other));
-      refusal = await this.#sign(out.map((member) => ({ kind: "remove", member })));
+      refusal = await this.#sign(
+        out.map((member) => ({ kind: "remove", member })),
+        send,
+      );
       if (refusal !== "circle-changed") return refusal;
       await this.#look();
     }
@@ -630,19 +637,20 @@ export class ConnectCircleKeeper {
     this.#standing = { kind: "waiting", ...how, ...(ownList ? { ownList } : {}) };
   }
 
-  async #sign(changes: ReadonlyArray<Change>): Promise<Refusal> {
+  async #sign(changes: ReadonlyArray<Change>, send?: SendCircle): Promise<Refusal> {
     const circle = await this.held();
     // Nothing can be added to a list while another stands in its place.
     if (circle === undefined || this.#options.kept().other !== undefined) return "not-allowed";
-    return await this.#push({ circle, changes });
+    return await this.#push({ circle, changes, ...(send === undefined ? {} : { send }) });
   }
 
   async #push(input: {
     readonly circle?: ConnectCircle;
     readonly changes: ReadonlyArray<Change>;
     readonly startOver?: true;
+    readonly send?: SendCircle;
   }): Promise<Refusal> {
-    const { changes, circle, startOver } = input;
+    const { changes, circle, send, startOver } = input;
     const { identityFingerprint, sign } = this.#options.identity();
     const at = decodeUtcTimestamp(new Date(this.#options.now()).toISOString());
     const digests = [...(circle?.digests ?? [])];
@@ -659,16 +667,16 @@ export class ConnectCircleKeeper {
       digests.push(await connectCircleCrypto.digest({ text }));
     }
     if (circle === undefined) this.#began = digests[0];
-    const written = await this.#ask({
-      method: "POST",
-      path: CONNECT_CIRCLE_ROUTES.circle,
-      body: {
-        after: circle?.entries.length ?? 0,
-        entries: added,
-        ...(startOver === undefined ? {} : { startOver }),
-      },
-    });
-    if (written.status === "refused") {
+    const body: ConnectCircleWrite = {
+      after: circle?.entries.length ?? 0,
+      entries: added,
+      ...(startOver === undefined ? {} : { startOver }),
+    };
+    const written =
+      send === undefined
+        ? await this.#ask({ method: "POST", path: CONNECT_CIRCLE_ROUTES.circle, body })
+        : await send(body);
+    if (written !== undefined && written.status === "refused") {
       // Refused, it was not begun: a service that shows it later as the one that stands is asked about.
       if (!NO_ANSWER.has(written.kind)) this.#began = undefined;
       return written.kind;
@@ -684,7 +692,7 @@ export class ConnectCircleKeeper {
       return undefined;
     }
     this.#hold(read);
-    return await this.#follow(written);
+    return written === undefined ? undefined : await this.#follow(written);
   }
 
   async #step(step: ConnectJoinStep): Promise<Refusal> {

@@ -19,6 +19,8 @@ import {
   type ConnectHostRefusalKind,
   type ConnectHostSignIn,
   type ConnectHostStatus,
+  type ConnectLeaveWhen,
+  type ConnectLeaving,
   type ConnectName,
   type ConnectOpenRequest,
   type ConnectOwnEntryUpdate,
@@ -39,8 +41,11 @@ import {
   CONNECT_ROUTES,
   decodeConnectAccount,
   decodeConnectAllowance,
+  decodeConnectCopyAnswer,
   decodeConnectDone,
   decodeConnectEmailSignInStarted,
+  decodeConnectLeavingAnswer,
+  decodeConnectNotices,
   decodeConnectPasskeys,
   decodeConnectPasskeysOffered,
   decodeConnectProfileCopy,
@@ -51,6 +56,7 @@ import {
 import {
   CONNECT_CIRCLE_ROUTES,
   decodeConnectCircleLast,
+  type ConnectCircleWrite,
   type ConnectHostAddAnswer,
   type ConnectHostAddRequest,
 } from "@octant/contracts/octant-connect-circle";
@@ -132,6 +138,9 @@ const CONNECT_PROFILE_RETRY_MS = 60_000;
 const CONNECT_LAST_LOOK_MS = 10 * 60_000;
 /** Connect waits fifteen seconds for the other computer. */
 const CONNECT_INTRODUCTION_WAIT_MS = 20_000;
+/** A copy of all that is kept has a line for each part of the artifact library. */
+const CONNECT_MAX_COPY_BYTES = 32 * 1024 * 1024;
+const CONNECT_COPY_WAIT_MS = 60_000;
 
 /** The key made for a sign-in that waits for its code, and the service it was made for. */
 interface MadeKey {
@@ -188,6 +197,9 @@ const isSameAccount = (one: SignedInAs, other: SignedInAs): boolean =>
 type Refusal = ConnectHostRefusalKind | undefined;
 type Refused = { readonly status: "refused"; readonly kind: ConnectHostRefusalKind };
 const refused = (kind: ConnectHostRefusalKind): Refused => ({ status: "refused", kind });
+/** For what a service has always known since it knew it at all. */
+const olderThanThis = (kind: ConnectHostRefusalKind): ConnectHostRefusalKind =>
+  kind === "not-found" ? "service-older" : kind;
 
 export class ConnectHostService {
   readonly #options: ConnectHostServiceOptions;
@@ -211,6 +223,9 @@ export class ConnectHostService {
   /** What the account's links may be, as Connect last said; undefined without a limit. */
   #links: NonNullable<ConnectHostStatus["signedIn"]>["links"];
   #linksDueAt = 0;
+  /** The service's terms, and whether the account is about to go, as Connect last said. */
+  #notices: Pick<NonNullable<ConnectHostStatus["signedIn"]>, "terms" | "goesAt"> = {};
+  #noticesDueAt = 0;
   #lastDueAt = 0;
   /** Something changed in the circle that has not been read yet. */
   #unread = false;
@@ -328,6 +343,7 @@ export class ConnectHostService {
                 ? {}
                 : { shareAddress: signedIn.shareAddress }),
               ...(this.#links === undefined ? {} : { links: this.#links }),
+              ...this.#notices,
               ...(signedIn.providerName === undefined
                 ? {}
                 : { provider: { name: signedIn.providerName } }),
@@ -403,15 +419,23 @@ export class ConnectHostService {
   async lookAt(address: string): Promise<ConnectHostLookAnswer> {
     const reply = await this.#client.about(address);
     if (reply.status === "refused") return reply;
-    // An older service has never heard of the question, and offers none.
-    const offered = await this.#client.ask({
-      address,
-      method: "GET",
-      path: CONNECT_ROUTES.passkeysOffered,
-      decode: decodeConnectPasskeysOffered,
-    });
+    // An older service has never heard of either question, and offers none.
+    const [offered, terms] = await Promise.all([
+      this.#client.ask({
+        address,
+        method: "GET",
+        path: CONNECT_ROUTES.passkeysOffered,
+        decode: decodeConnectPasskeysOffered,
+      }),
+      this.#client.terms(address),
+    ]);
     const passkeys = offered.status === "ok" && offered.value.signIn;
-    return { status: "ok", about: reply.value, ...(passkeys ? { passkeys } : {}) };
+    return {
+      status: "ok",
+      about: reply.value,
+      ...(passkeys ? { passkeys } : {}),
+      ...(terms === undefined ? {} : { terms }),
+    };
   }
 
   async account(): Promise<ConnectHostAccountAnswer> {
@@ -527,9 +551,12 @@ export class ConnectHostService {
     return this.#links?.mostDays;
   }
 
-  #forgetLinks(): void {
+  /** What was read of one account says nothing about the next. */
+  #forgetRead(): void {
     this.#links = undefined;
     this.#linksDueAt = 0;
+    this.#notices = {};
+    this.#noticesDueAt = 0;
   }
 
   /** What the account's links may be. An older service does not say, and limits none. */
@@ -554,6 +581,100 @@ export class ConnectHostService {
             ...(most === undefined ? {} : { most }),
             ...(mostDays === undefined ? {} : { mostDays }),
           };
+  }
+
+  /** Also while it waits to be accepted, since what it says is for whoever signed in. */
+  async #readNotices(): Promise<void> {
+    const every = this.#options.timing?.profileLookMs ?? CONNECT_PROFILE_LOOK_MS;
+    this.#noticesDueAt = this.#now() + every;
+    const reply = await this.#signed({
+      method: "GET",
+      path: CONNECT_ROUTES.notices,
+      decode: decodeConnectNotices,
+    });
+    if (reply.status === "refused" && reply.kind !== "not-found") {
+      this.#noticesDueAt = this.#now() + Math.min(every, CONNECT_PROFILE_RETRY_MS);
+      return;
+    }
+    const { goesAt, terms } = reply.status === "ok" ? reply.value : {};
+    this.#notices = {
+      ...(terms === undefined ? {} : { terms }),
+      ...(goesAt === undefined ? {} : { goesAt }),
+    };
+  }
+
+  async #acceptTerms(from: string): Promise<Refusal> {
+    const refusal = await this.#asked(CONNECT_ROUTES.terms, { from });
+    await this.#readNotices();
+    if (refusal !== "not-found") return refusal;
+    // Others stand there by now, which the person has not seen.
+    return this.#notices.terms === undefined ? undefined : "terms-changed";
+  }
+
+  /** All that the service keeps, as a file that the person can read. */
+  async #takeCopy(): Promise<ConnectHostRefusalKind | { readonly copy: string }> {
+    const reply = await this.#signed({
+      method: "GET",
+      path: CONNECT_ROUTES.copy,
+      timeoutMs: CONNECT_COPY_WAIT_MS,
+      mostBytes: CONNECT_MAX_COPY_BYTES,
+      decode: decodeConnectCopyAnswer,
+    });
+    if (reply.status === "refused") return olderThanThis(reply.kind);
+    return { copy: `${JSON.stringify(reply.value.copy, undefined, 2)}\n` };
+  }
+
+  async #lookAtLeaving(): Promise<ConnectHostRefusalKind | { readonly leaving: ConnectLeaving }> {
+    const reply = await this.#signed({
+      method: "GET",
+      path: CONNECT_ROUTES.leave,
+      decode: decodeConnectLeavingAnswer,
+    });
+    return reply.status === "ok" ? { leaving: reply.value.may } : olderThanThis(reply.kind);
+  }
+
+  /**
+   * At once, it closes the person's list with the account, so that computers
+   * that are away learn it too, and forgets this sign-in as when it signs out.
+   */
+  async #deleteAccount(when: ConnectLeaveWhen): Promise<Refusal> {
+    const ask = async (close?: ConnectCircleWrite) => {
+      const reply = await this.#signed({
+        method: "POST",
+        path: CONNECT_ROUTES.leave,
+        body: { when, ...(close === undefined ? {} : { close }) },
+        decode: decodeConnectDone,
+      });
+      return reply.status === "ok" ? undefined : refused(olderThanThis(reply.kind));
+    };
+    if (when === "later") {
+      const refusal = (await ask())?.kind;
+      await this.#readNotices();
+      return refusal;
+    }
+    // One that cannot be read here is no list that this computer could close.
+    const held = this.#isOnList() ? await this.#circle.held() : undefined;
+    const refusal =
+      held === undefined ? (await ask())?.kind : await this.#circle.removeEveryone(ask);
+    if (refusal !== undefined) return refusal;
+    const { signedIn } = this.#state;
+    // Nothing is there any more to tell that this computer goes, so it only stops here.
+    if (signedIn !== undefined) this.#save({ signedIn: { ...signedIn, ended: true } });
+    await this.#options.library?.leaving();
+    await this.#forgetSignIn();
+    return undefined;
+  }
+
+  async #keepAccount(): Promise<Refusal> {
+    const reply = await this.#signed({
+      method: "DELETE",
+      path: CONNECT_ROUTES.leave,
+      decode: decodeConnectDone,
+    });
+    await this.#readNotices();
+    // Another computer may have stopped it a moment before.
+    if (reply.status === "ok" || this.#notices.goesAt === undefined) return undefined;
+    return olderThanThis(reply.kind);
   }
 
   /** A pass to publish one link on Connect's own share service; undefined for any other service. */
@@ -605,7 +726,12 @@ export class ConnectHostService {
   /** Why it did not run, or what came of it besides the state it left. */
   async #run(
     command: ConnectHostCommand,
-  ): Promise<Refusal | Extract<ConnectAccepted, { readonly accepted: unknown }>> {
+  ): Promise<
+    | Refusal
+    | Extract<ConnectAccepted, { readonly accepted: unknown }>
+    | { readonly copy: string }
+    | { readonly leaving: ConnectLeaving }
+  > {
     switch (command.kind) {
       case "ask-email-code":
       case "ask-provider":
@@ -747,6 +873,16 @@ export class ConnectHostService {
       }
       case "remove-passkey":
         return await this.#asked(CONNECT_ROUTES.passkeyRemove, { passkeyId: command.passkeyId });
+      case "accept-terms":
+        return await this.#acceptTerms(command.from);
+      case "take-copy":
+        return await this.#takeCopy();
+      case "look-at-leaving":
+        return await this.#lookAtLeaving();
+      case "delete-account":
+        return await this.#deleteAccount(command.when);
+      case "keep-account":
+        return await this.#keepAccount();
     }
   }
 
@@ -1036,7 +1172,7 @@ export class ConnectHostService {
     this.#endContact();
     this.#circle.reset({ justSignedIn: true });
     this.#threadSettings?.reset();
-    this.#forgetLinks();
+    this.#forgetRead();
     this.#key = { ref: keyRef, key };
     this.#suggestedName =
       this.#options.profile.read().displayName === undefined ? answer.suggestedName : undefined;
@@ -1139,7 +1275,7 @@ export class ConnectHostService {
     this.#endContact();
     this.#circle.reset();
     this.#threadSettings?.reset();
-    this.#forgetLinks();
+    this.#forgetRead();
     this.#key = undefined;
     this.#choice = undefined;
     this.#suggestedName = undefined;
@@ -1208,6 +1344,7 @@ export class ConnectHostService {
     readonly path: string;
     readonly body?: unknown;
     readonly timeoutMs?: number;
+    readonly mostBytes?: number;
     readonly decode: (value: unknown) => A;
   }): Promise<ConnectReply<A>> {
     const { signedIn } = this.#state;
@@ -1336,6 +1473,7 @@ export class ConnectHostService {
     }
     if (this.#now() >= this.#profileDueAt) await this.#syncProfile();
     if (this.#now() >= this.#linksDueAt) await this.#readLinks();
+    if (this.#now() >= this.#noticesDueAt) await this.#readNotices();
     this.#options.library?.look();
     await this.#threadSettings?.look();
   }

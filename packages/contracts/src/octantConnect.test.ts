@@ -3,7 +3,6 @@ import {
   ConnectName,
   decodeConnectAbout,
   decodeConnectBrowserAddRequest,
-  decodeConnectLeaveRequest,
   decodeConnectNotices,
   decodeConnectShareEndRequest,
   decodeConnectTermsAnswer,
@@ -18,6 +17,7 @@ import {
   decodeConnectThreadSettingsCopy,
   decodeConnectThreadSettingsWrite,
 } from "./octantConnect";
+import { decodeConnectLeaveRequest } from "./octantConnectCircle";
 import { Schema } from "effect";
 
 describe("a Connect address", () => {
@@ -100,6 +100,7 @@ describe("what a service says about itself", () => {
   it("is asked in words that leave nothing to guess", () => {
     expect(() => decodeConnectLeaveRequest({})).toThrow();
     expect(() => decodeConnectLeaveRequest({ when: "no" })).toThrow();
+    expect(() => decodeConnectLeaveRequest({ when: "now", close: {} })).toThrow();
     const end = { mark: "m".repeat(43), expiresAt: 5, signature: "s".repeat(43) };
     expect(decodeConnectShareEndRequest(end)).toEqual(end);
     expect(() => decodeConnectShareEndRequest({ ...end, account: "all" })).toThrow();

@@ -4,6 +4,10 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConnectRole } from "@octant/contracts/octant-connect";
+import {
+  connectCircleEntryText,
+  connectCircleLastText,
+} from "@octant/domain/octant-connect-circle";
 import { runAdmin } from "./adminCli.ts";
 import { Circles } from "./circles.ts";
 import {
@@ -13,11 +17,13 @@ import {
   proofFor,
   registration,
   signedList,
+  signText,
   testKey,
   type TestKey,
 } from "./connect.test-support.ts";
 import { copyOf } from "./copy.ts";
 import { monthsFrom, UNUSED_TOLD_MS } from "./departures.ts";
+import { sha256Hex } from "./keys.ts";
 import { Leaving } from "./leaving.ts";
 import { Library } from "./library.ts";
 import type { Mail } from "./mail.ts";
@@ -156,18 +162,24 @@ const finish = async ({ key, mail, requestId }: Awaited<ReturnType<typeof begin>
 const signIn = async (role?: ConnectRole, email?: string) => finish(await begin(role, email));
 const notices = (key: TestKey) => ask("GET", "/v1/account/notices", undefined, key);
 
-/** A computer that is in, and the list that it started. */
-async function computerIn(): Promise<TestKey> {
-  const key = await signIn();
-  const identity = testKey();
+/** A computer that is in, by a list that it starts with the others that are on it. */
+async function startList(...others: ReadonlyArray<TestKey>) {
+  const [key, identity] = [await signIn(), testKey()];
   const claim = computerClaim(key, identity, HOST_ID);
   expect((await ask("PUT", "/v1/circle/computer", claim, key)).status).toBe("ok");
-  const member = computerMember(identity, HOST_ID);
-  const entries = signedList(identity, [{ kind: "start", member }], now);
+  const list: Parameters<typeof signedList>[1] = [
+    { kind: "start", member: computerMember(identity, HOST_ID) },
+    ...others.map((each) => ({
+      kind: "accept" as const,
+      member: computerMember(each, HOST_ID),
+    })),
+  ];
+  const entries = signedList(identity, list, now);
   const write = { after: 0, entries, startOver: true };
   expect((await ask("POST", "/v1/circle", write, key)).status).toBe("ok");
-  return key;
+  return { key, identity, entries, list };
 }
+const computerIn = async (): Promise<TestKey> => (await startList()).key;
 
 describe("terms", () => {
   test("are nowhere until somebody sets them, and nowhere again without them", async () => {
@@ -828,6 +840,46 @@ describe("deleting the account", () => {
     const before = mails.length;
     await begin();
     expect(mails).toHaveLength(before);
+  });
+
+  test("closes the list with it, which computers that were away learn from their own keys", async () => {
+    start();
+    const [away, stranger] = [testKey(), testKey()];
+    const { entries, identity, key, list } = await startList(away);
+    const out = [away, identity].map((each) => ({
+      kind: "remove" as const,
+      member: each.fingerprint,
+    }));
+    const added = signedList(identity, [...list, ...out], now).slice(entries.length);
+    const [close, closed] = [{ after: entries.length, entries: added }, [...entries, ...added]];
+    // One that was written on top of another list than the one that stands closes nothing.
+    const refused = await leave(key, "POST", { when: "now", close: { ...close, after: 1 } });
+    expect([refused.kind, (await notices(key)).status]).toEqual(["circle-changed", "ok"]);
+    const [begun] = entries;
+    if (begun === undefined) throw new Error("No list.");
+    const circleId = sha256Hex(connectCircleEntryText(begun));
+    const lastFor = (asks: TestKey) => {
+      const asked = { circleId, at: now };
+      const text = connectCircleLastText({ ...asked, address: service?.address ?? "" });
+      const request = { ...asked, publicKey: asks.spki, signature: signText(asks, text) };
+      return ask("POST", "/v1/circle/last", request);
+    };
+    expect((await lastFor(away)).entries).toHaveLength(entries.length);
+
+    expect((await leave(key, "POST", { when: "now", close })).status).toBe("done");
+    expect((await notices(key)).kind).toBe("not-signed-in");
+    // Each reads as far as its own end, and nobody else reads anything.
+    expect((await lastFor(away)).entries).toEqual(closed.slice(0, -1));
+    expect((await lastFor(identity)).entries).toEqual(closed);
+    expect((await lastFor(stranger)).kind).toBe("not-found");
+    // Nor does it stand again in another account of the same person.
+    admin("add", ME);
+    const again = await signIn();
+    const claim = computerClaim(again, away, HOST_ID);
+    expect((await ask("PUT", "/v1/circle/computer", claim, again)).status).toBe("ok");
+    expect((await ask("POST", "/v1/circle", { after: 0, entries }, again)).kind).toBe("not-found");
+    now += 90 * DAY;
+    expect((await lastFor(away)).kind).toBe("not-found");
   });
 
   test("later is shown on every app, and stopped on any that was in", async () => {

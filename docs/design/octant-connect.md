@@ -1193,6 +1193,7 @@ decide.
 | Under which lists an account got passes for public links, and the last day such a link can have                                                      | The account is removed                                                                            |
 | That an account was asked to be deleted, and when it goes                                                                                            | It is taken back, or the account is removed                                                       |
 | Of an account that was removed: its random number, when, and whether its links were ended                                                            | For good, since a backup of any age may be put back                                               |
+| The signed list that a computer [ended together with its account](connect-terms-and-data.md#deleting-the-account)                                    | 90 days                                                                                           |
 | Which rows of a library are over, and the signature that says so                                                                                     | The account is removed                                                                            |
 
 It keeps no relayed content and writes no access log, network address or user

@@ -58,6 +58,7 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "still-accepted": "Your other computers may still accept it. Take it off on one of them.",
   "service-older":
     "This Octant Connect is older than this app and cannot do that yet. Update it where it runs.",
+  "terms-changed": "The terms changed just now. Read them again before you accept.",
   "library-no-end":
     "This computer cannot check what that one sent last. Another of your computers that syncs artifacts can.",
   "library-last":

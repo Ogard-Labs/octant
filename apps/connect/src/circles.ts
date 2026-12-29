@@ -170,8 +170,9 @@ export class Circles {
       return { status: "refused", kind: "bad-proof" };
     }
     const fingerprint = keyFingerprint(publicKey);
-    const entries = this.#store.circleNamed(circleId)?.entries ?? [];
-    const seen = connectCircleUntil(entries, { publicKey, fingerprint });
+    const { departures } = this.#store;
+    const entries = this.#store.circleNamed(circleId)?.entries ?? departures.endedList(circleId);
+    const seen = connectCircleUntil(entries ?? [], { publicKey, fingerprint });
     return seen === undefined
       ? { status: "refused", kind: "not-found" }
       : { status: "ok", entries: [...seen] };
@@ -197,6 +198,8 @@ export class Circles {
     if (startOver || stored === undefined) {
       const own = asking.memberKey;
       if (own === undefined) return "invalid";
+      // It ended with the account it was of, and its computers are to learn that.
+      if (this.#store.departures.endedList(circle.id) !== undefined) return "not-found";
       const proven = this.#proves(asking.entryId);
       if (known?.accountId === accountId) {
         const list = connectListPutUpAgain({

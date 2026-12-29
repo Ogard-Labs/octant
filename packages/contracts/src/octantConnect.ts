@@ -241,13 +241,9 @@ export const ConnectLeavingAnswer = Schema.Struct({
 export type ConnectLeavingAnswer = typeof ConnectLeavingAnswer.Type;
 export const decodeConnectLeavingAnswer = Schema.decodeUnknownSync(ConnectLeavingAnswer);
 
-/** It names which of the two the person was told, and nothing sooner than that is done. */
-export const ConnectLeaveRequest = Schema.Struct({ when: Schema.Literals(["now", "later"]) });
-export type ConnectLeaveRequest = typeof ConnectLeaveRequest.Type;
-export const decodeConnectLeaveRequest = Schema.decodeUnknownSync(
-  ConnectLeaveRequest,
-  STRICT_DECODE_OPTIONS,
-);
+/** Which of the two the person was told, and nothing sooner than that is done. */
+export const ConnectLeaveWhen = Schema.Literals(["now", "later"]);
+export type ConnectLeaveWhen = typeof ConnectLeaveWhen.Type;
 
 /** The app or computer asking to sign in, with the key it made for this service. */
 export const ConnectRegistration = Schema.Struct({
@@ -946,6 +942,8 @@ export const ConnectHostRefusalKind = Schema.Union([
     "still-accepted",
     /** The service does not know this yet. */
     "service-older",
+    /** Other terms stand there by now than those the person had before them. */
+    "terms-changed",
     /** The artifact library cannot be told where that computer's part of it ends. */
     "library-no-end",
     /** It can, but without what this computer was not given the keys to yet. */
@@ -1174,7 +1172,7 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("take-copy") }),
   /** Answers whether this computer may delete the account, and changes nothing. */
   Schema.Struct({ kind: Schema.Literal("look-at-leaving") }),
-  Schema.Struct({ kind: Schema.Literal("delete-account"), ...ConnectLeaveRequest.fields }),
+  Schema.Struct({ kind: Schema.Literal("delete-account"), when: ConnectLeaveWhen }),
   /** Stops a deletion that waits. */
   Schema.Struct({ kind: Schema.Literal("keep-account") }),
 ]);
