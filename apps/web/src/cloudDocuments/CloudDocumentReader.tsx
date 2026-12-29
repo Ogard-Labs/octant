@@ -442,6 +442,10 @@ function Selection(
         }
       : undefined,
   );
+  // Access that goes away under a person who is typing holds the table. It stays
+  // the one that takes edits, or the open cell would close without being written.
+  const [wasEditable, setWasEditable] = useState(editable);
+  if (editable && !wasEditable) setWasEditable(true);
   // An account that can only read says so in the line over the page.
   const rangeNote =
     (writable && !editable && !dirty ? "These cells can only be read here. " : "") +
@@ -829,7 +833,7 @@ function Selection(
               asTable || (isRange && !editable && !dirty) ? (
                 <CloudSheetRange
                   anchor={edit.anchor}
-                  editing={editable || dirty ? sheet.editing : undefined}
+                  editing={wasEditable || dirty ? sheet.editing : undefined}
                   note={rangeNote}
                   text={edit.text}
                   title={compare ? "Your changes" : undefined}

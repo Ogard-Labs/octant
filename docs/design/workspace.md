@@ -2123,7 +2123,8 @@ changes. After a conflict the proposal stays editable as **Your changes** over
 the alert and the **Current version**, and its marks, its bar ("Now 140") and
 its count compare it with the current version. Hold the table, without moving
 anything, while a save runs or is unconfirmed, a copy form is open, another
-address is typed or names are hidden. A cell being typed in is written first.
+address is typed, names are hidden or the access goes away. A cell being typed
+in is written first, the first change too.
 
 Keep one text field for a single cell, and for a range whose text does not have
 its exact shape, with the reason over it: "The range may be incomplete. Showing

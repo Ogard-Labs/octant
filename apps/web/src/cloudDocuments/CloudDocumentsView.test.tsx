@@ -651,11 +651,11 @@ describe("cloud documents in the Document tool", () => {
     const parts = setup();
     const { user, client, dock, documents } = parts;
     client.open.mockResolvedValue({ ...opened, content, canSave: false, copyFormat: "sheets" });
-    render(dock(documents));
+    const view = render(dock(documents));
     await user.click(button(/^Drive/));
     await user.click(await screen.findByRole("button", { name: /Forecast/ }));
     await screen.findByRole("textbox", { name: "Cell or range" });
-    return parts;
+    return { ...parts, view };
   }
   const costs = {
     kind: "formula",
@@ -729,6 +729,36 @@ describe("cloud documents in the Document tool", () => {
     await user.type(screen.getByRole("textbox", { name: "Cell or range" }), "0");
     await refusesTyping();
     expect(cell).toHaveAccessibleName("C8 a");
+  });
+
+  it.each([
+    ["the account can only read", "cell"],
+    ["the account can only read", "bar"],
+    ["no destination is left", "cell"],
+    ["no destination is left", "bar"],
+  ])("keeps the first change being typed when %s (in the %s)", async (lost, place) => {
+    const { user, dock, documents, view } = await openRange(costs);
+    const cell = screen.getByRole("gridcell", { name: "C8 a" });
+    await user.click(cell);
+    if (place === "bar")
+      await user.clear(screen.getByRole("textbox", { name: "Cell C8 contents" }));
+    await user.keyboard("Typed words");
+    view.rerender(
+      dock(
+        lost === "no destination is left"
+          ? { ...documents, destinations: [] }
+          : {
+              ...documents,
+              roots: documents.roots.map((root) => ({ ...root, access: "read-only" as const })),
+            },
+      ),
+    );
+    expect(cell).toHaveAccessibleName("C8 Typed words, was a");
+    expect(screen.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
+    expect(screen.getByRole("status")).toHaveTextContent(/^1 unsaved change$/);
+    view.rerender(dock(documents));
+    expect(cell).toHaveAccessibleName("C8 Typed words, was a");
+    expect(button("Save a copy…")).toBeEnabled();
   });
 
   it("shows a range whose cells are uncertain once, as text that can be edited", async () => {
