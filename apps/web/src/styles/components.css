@@ -2232,14 +2232,14 @@ html[data-octant-increased-contrast="true"] .turn-actions__buttons {
    fields. */
 .octant-number-stepper__button {
   width: 30px;
-  height: calc(var(--oct-settings-control-height, 28px) - 2px);
-  min-height: calc(var(--oct-settings-control-height, 28px) - 2px);
+  height: calc(var(--oct-settings-control-height, var(--oct-field-height)) - 2px);
+  min-height: calc(var(--oct-settings-control-height, var(--oct-field-height)) - 2px);
   padding: 0;
 }
 
 .octant-number-stepper__input {
   width: 100%;
-  height: calc(var(--oct-settings-control-height, 28px) - 2px);
+  height: calc(var(--oct-settings-control-height, var(--oct-field-height)) - 2px);
   padding: 0 2px;
   min-width: 0;
   appearance: textfield;

@@ -242,7 +242,7 @@ function Layout(
                     {servers.rows("Server")}
                     {remote.pairedDevices === undefined && remote.status?.enabled === false ? (
                       <SettingsEmptyRow>
-                        Devices paired earlier show here once the remote listener is on.
+                        Devices paired earlier show here once remote access is on.
                       </SettingsEmptyRow>
                     ) : known && paired + listed + (servers.count ?? 0) === 0 ? (
                       <SettingsEmptyRow>Nothing is paired with this computer yet.</SettingsEmptyRow>
@@ -443,9 +443,9 @@ function FromElsewhere(props: PageProps) {
                             focused={isListenerLink(props.focusedSetting)}
                             settingId="remote-listener"
                           >
-                            <SettingsSection title="Remote listener">
+                            <SettingsSection title="Remote access">
                               <p className="settings-section-line">
-                                Turn on the remote listener and pair devices on the computer running
+                                Turn on remote access and pair devices on the computer running
                                 Octant, in the Octant desktop app or with the{" "}
                                 <code>octant pair</code> and <code>octant auth</code> commands.
                               </p>

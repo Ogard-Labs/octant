@@ -1738,7 +1738,7 @@ describe("SettingsView", () => {
     expect(section).toHaveTextContent(/^Managed in Octant\./);
     expect(within(section).getAllByText(/Managed in Octant\./)).toHaveLength(1);
     // Nothing here pairs, listens or signs in, and no part repeats why not.
-    for (const name of ["Remote listener", "Pair a device", "Octant Connect", "Access activity"]) {
+    for (const name of ["Remote access", "Pair a device", "Octant Connect", "Access activity"]) {
       expect(within(section).queryByRole("heading", { name })).toBeNull();
     }
     expect(section).not.toHaveTextContent(/on the host computer/);

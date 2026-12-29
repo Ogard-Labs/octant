@@ -2174,12 +2174,12 @@
    beside 28px fields. */
 .settings-view__select,
 .settings-view__text-input:not([type="color"], textarea) {
-  height: var(--oct-settings-control-height, 28px);
-  min-height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
+  min-height: var(--oct-settings-control-height, var(--oct-field-height));
 }
 
 textarea.settings-view__text-input {
-  min-height: calc(var(--oct-settings-control-height, 28px) * 2);
+  min-height: calc(var(--oct-settings-control-height, var(--oct-field-height)) * 2);
   padding-block: 8px;
   line-height: 1.5;
   resize: vertical;
@@ -5858,7 +5858,7 @@ html[data-octant-increased-contrast="true"]
   display: flex;
   align-items: center;
   width: var(--oct-number-unit-slot);
-  height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
   padding-inline: var(--oct-space-1);
   pointer-events: none;
 }
@@ -5873,7 +5873,7 @@ html[data-octant-increased-contrast="true"]
 .octant-number-field__input {
   width: 88px;
   min-width: 0;
-  height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
   padding: 0 var(--oct-space-2);
   appearance: textfield;
   color: var(--foreground);

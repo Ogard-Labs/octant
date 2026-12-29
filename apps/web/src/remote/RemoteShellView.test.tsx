@@ -1189,7 +1189,7 @@ describe("RemoteShellView", () => {
     expect(within(localOnly).queryByText("Provider credentials")).toBeNull();
     expect(within(localOnly).queryByText("Host controls")).toBeNull();
     expect(within(localOnly).queryByText("Paired devices")).toBeNull();
-    expect(within(localOnly).getByText("Remote listener")).toBeInTheDocument();
+    expect(within(localOnly).getByText("Remote access")).toBeInTheDocument();
     expect(within(localOnly).queryByText(/cannot bind folders, approve tool use/)).toBeNull();
 
     const defaults = await screen.findByRole("region", { name: "Default access" });

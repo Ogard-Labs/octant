@@ -903,7 +903,7 @@ describe("MachineConnectionsMap", () => {
 
     const diagram = screen.getByRole("region", { name: "Computer connections diagram" });
     expect(within(diagram).getByLabelText("Mac mini map node")).toHaveTextContent(
-      "Listener · Tailscale",
+      "Remote access · Tailscale",
     );
     const office = within(diagram).getByLabelText("Office Mac map node");
     expect(office).toHaveTextContent("Connected over LAN");

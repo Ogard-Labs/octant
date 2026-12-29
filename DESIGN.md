@@ -2172,7 +2172,7 @@ is costly to render mounts only while open.
   GitHub's sign-out, which keeps a second word of its own
   ([Settings](docs/design/settings.md)). The way out is Cancel, or **Keep
   changes** beside **Discard changes**. The same act asks in the same words
-  wherever it can be started: turning the remote listener off and rotating a
+  wherever it can be started: turning remote access off and rotating a
   device's key share one component between Settings and the thread's overview
   (`host/deviceConfirms.tsx`).
 - **Tokens.** Title in the dialog title role (18/600 at the 14px default,

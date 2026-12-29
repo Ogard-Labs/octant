@@ -2626,10 +2626,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("remote-listener"),
-          label: "Remote listener",
+          label: "Remote access",
           scope: "host",
           keywords:
-            "remote listener enable disable restart hostname port origin certificate tls https lan tailscale exposure",
+            "remote access listener turn on off enable disable restart hostname port origin certificate tls https lan tailscale exposure",
         },
         {
           id: settingId("connect-address"),
@@ -3158,7 +3158,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("host-restore"),
           label: "Restore",
           scope: "host",
-          keywords: "restore from backup recovery snapshot replace live data stopped",
+          keywords: "restore from backup recovery snapshot replace live data stopped desktop app",
         },
         {
           id: settingId("host-export"),

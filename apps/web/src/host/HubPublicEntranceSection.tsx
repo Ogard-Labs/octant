@@ -46,8 +46,7 @@ export const PUBLIC_ENTRANCE_REFUSALS: Readonly<Record<string, string>> = {
   "not-in-a-hub": "Turn the hub role on, or join a hub, first.",
   "entrance-off": "Turn the public entrance on first.",
   "remote-access-paused": "Remote access is paused. Resume it first.",
-  "port-shadows-private-listener":
-    "The private listener serves on that port, and Funnel would hide it.",
+  "port-shadows-private-listener": "Remote access uses that port, and Funnel would hide it.",
   "funnel-not-allowed":
     "Tailscale refused Funnel. Turn on HTTPS and MagicDNS, and add the funnel node attribute in your tailnet policy.",
   "daemon-not-reachable": "Octant could not reach Tailscale on this computer.",

@@ -679,8 +679,8 @@ export function MachineConnectionsMap({
           ) : null}
           {node.kind === "this-computer"
             ? node.origin !== undefined
-              ? `Listener · ${node.pathLabel}`
-              : "Remote listener off"
+              ? `Remote access · ${node.pathLabel}`
+              : "Remote access off"
             : connectionWords(node)}
         </p>
         {node.status === "offline" ? recoveryFor(node) : null}
@@ -1028,7 +1028,7 @@ export function MachineConnectionsMap({
                         {computerSelection(node)}
                         <span className="connections-map__node-meta">
                           {node.kind === "this-computer"
-                            ? `This computer · ${node.origin !== undefined ? node.pathLabel : "Listener off"}`
+                            ? `This computer · ${node.origin !== undefined ? node.pathLabel : "Remote access off"}`
                             : `${edge?.label ?? node.trustLabel ?? "Unknown"} · ${node.statusLabel}${standbyWords(node)}`}
                         </span>
                         {node.origin && (

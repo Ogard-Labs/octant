@@ -1930,11 +1930,17 @@ describe("the public-block visual language", () => {
     // The stepper is a primitive, so its rules load with the app.
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");
     expect(components).toMatch(
-      /\.octant-number-stepper__input \{[^}]*height: calc\(var\(--oct-settings-control-height, 28px\) - 2px\);/,
+      /\.octant-number-stepper__input \{[^}]*height: calc\(var\(--oct-settings-control-height, var\(--oct-field-height\)\) - 2px\);/,
     );
     expect(runtime).toMatch(
-      /\.settings-view__text-input\[type="color"\] \{[^}]*height: var\(--oct-settings-control-height, 28px\);/,
+      /\.settings-view__text-input\[type="color"\] \{[^}]*height: var\(--oct-settings-control-height, var\(--oct-field-height\)\);/,
     );
+    // A dialog stands outside the page that names the height, so a field in it
+    // falls back to the same growing one: at a fixed 28px the letters of the
+    // largest size were taller than their field.
+    for (const sheet of [settings, runtime, components]) {
+      expect(sheet).not.toMatch(/var\(--oct-settings-control-height, *[0-9]/);
+    }
   });
 
   describe("categorical colour in the context window", () => {

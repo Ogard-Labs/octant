@@ -30,6 +30,7 @@ import { ListFilter } from "./ListFilter";
 import { buildLibrary } from "./libraryModel";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { formatBytes } from "../ui/formatBytes";
 
 /**
  * Human-readable labels for the deterministic {@link ExtensionBlockReason}
@@ -84,12 +85,6 @@ function sourceLabel(source: ExtensionSnapshot["packages"][number]["source"]): s
     case "user-added":
       return "Added by you";
   }
-}
-
-function skillContentSize(bytes: number): string {
-  if (bytes < 1000) return `${bytes} B`;
-  if (bytes < 1000 * 1000) return `${(bytes / 1000).toFixed(1)} KB`;
-  return `${(bytes / (1000 * 1000)).toFixed(1)} MB`;
 }
 
 function standaloneSkillSourceLabel(skill: StandaloneSkillRecord): string {
@@ -827,7 +822,7 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
               facts={[
                 { label: "Reviewed by you", value: skill.reviewed ? "Yes" : "No" },
                 { label: "Trusted by you", value: skill.provenance.reviewed ? "Yes" : "No" },
-                { label: "Size", value: skillContentSize(skill.contentBytes) },
+                { label: "Size", value: formatBytes(skill.contentBytes) },
                 {
                   label: "Identifier",
                   value: (

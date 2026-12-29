@@ -2458,7 +2458,7 @@ html[data-octant-native-host="true"]
 .settings-view__text-input[type="color"] {
   min-width: 46px;
   width: 46px;
-  height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
   padding: 2px;
 }
 
@@ -3699,7 +3699,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
 
 .model-picker__search {
   width: 100%;
-  height: var(--oct-settings-control-height, 28px);
+  height: var(--oct-settings-control-height, var(--oct-field-height));
   margin-bottom: var(--oct-space-2);
 }
 

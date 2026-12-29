@@ -143,7 +143,7 @@ function idWords(id: string): string {
 /** A capability in words; its id stays in the row's tooltip for support. */
 export function capabilityLabel(capability: string): string {
   if (capability === "local-loopback") return "Local loopback";
-  if (capability === "private-listener") return "Private remote listener";
+  if (capability === "private-listener") return "Remote access on a private network";
   if (capability.startsWith("provider:")) {
     const kind = capability.slice("provider:".length);
     return `Provider: ${isDriverKind(kind) ? driverLabel(kind) : idWords(kind)}`;
@@ -643,7 +643,7 @@ export function HostDataSettingsSection({
               is open only while it runs, so the row says where the restore is
               rather than offering a button that can only refuse. */}
           <SettingRow
-            description="If damaged data stops the desktop app from starting, it offers to restore a backup."
+            description="Only the desktop app can put a backup back. It offers to when damaged data stops it from starting."
             label="Restore"
             scope="host"
             settingId="host-restore"

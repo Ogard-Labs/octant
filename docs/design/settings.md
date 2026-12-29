@@ -552,8 +552,8 @@ the rail listed pages a person rarely needed alone; links to those pages open
 the page that holds them now. Data & storage holds what the host keeps
 (caches, backup, recovery, export, retention, purge, the to-do list's place),
 with room for a setting of what Canvas mirrors. A backup is put back only while Octant is stopped, so the
-**Restore** row draws no button: it says that the desktop app offers to restore
-on its recovery screen when damaged data stops it from starting. What
+**Restore** row draws no button: it says that only the desktop app can do it, and
+that it offers to on its recovery screen when damaged data stops it from starting. What
 **Create backup** and **Export my data** did is said in their own rows, under
 the button. The purge row names what the
 scope chosen above it covers ("Expired threads on this computer", the
@@ -1028,7 +1028,7 @@ the list empty.
 
 Below the list, still on Devices, come the set-up guide, **Pair a device**,
 **Other computers**, **Your servers** and **Projects on your servers**.
-Connections holds **Remote listener**, **Octant Connect**, **Public entrance**,
+Connections holds **Remote access**, **Octant Connect**, **Public entrance**,
 **Public links**, the map of **Connections** and the hub. Sync & activity holds
 **Sync**, where new work runs, **Access activity**, **Phones receiving
 notifications** and **Agent access**. When Sync goes [through Octant
@@ -1105,13 +1105,15 @@ In the desktop app the section's card ends on **Prepare to shut down**, an
 ordinary row with a **Prepare…** button (it was a button the width of the
 page); without load balancing the row stands in a section of its own.
 
-The page says plainly what is not set up: while the remote listener is off
-and has no address, its facts are the listener group's first row, the one
-grey line "The remote listener is off. Enable it below to give paired devices
-an address to connect to.", not a table of dashes. While it is on, **Disable
-listener…** is `destructive` and asks first, "Disable the remote listener?": the paired
+The page says plainly what is not set up: while remote access is off
+and has no address, its facts are the group's first row, the one
+grey line "Remote access is off. Turn it on below to give paired devices
+an address to connect to.", not a table of dashes. While it is on, **Turn
+off…** is `destructive` and asks first, "Turn off remote access?": the paired
 devices, counted once the list has been read, stay paired but cannot reach this
-computer until the listener is enabled again, and work on this computer goes on.
+computer until it is turned on again, and work on this computer goes on. Settings
+never says "listener": it is the name of the part that answers, not of what a
+person turns on, and only the command line keeps it, for `octant listener`.
 Every empty line on the page
 is that one line ending on a period (the list, Access activity, Connections,
 Agent access): a bold title over a sentence, a box with and
@@ -1151,10 +1153,10 @@ A row's action is the Settings secondary button and a destructive one the
 destructive button, whose label rests in the reading ink and turns to the danger ink
 under the pointer, on focus and while its question is open (a red word on every row
 read before the names did; a destructive group of its own keeps the ink at rest); the solid one is kept for **Approve** where a request waits
-and for **Enable listener…** while the listener is off, so the page never shows
-two. The listener's Hostname, Port and Certificate (and the two PEM fields for
+and for **Turn on…** while remote access is off, so the page never shows
+two. Remote access's Hostname, Port and Certificate (and the two PEM fields for
 your own certificate) are rows of one group with their fields at the trailing
-edge, and the last row, Enable the listener, holds its buttons: labels over
+edge, and the last row, Turn on remote access, holds its buttons: labels over
 full-width fields read as a second form style. Hostname and the PEM fields are
 the wide 288px field, as Sync's addresses are, since an address does not fit
 180 and at twice a select's width they were a third field width. Port is the
@@ -1164,8 +1166,8 @@ two ragged edges. An address Octant will not listen on (loopback, public, or
 not an address) is said in red under Hostname, with the field
 `aria-invalid`, once the person leaves the field, and goes as soon as the
 address is private; it was a neutral row three rows below the field. A link to
-the listener lands on Hostname. **Pair a device** is one group: **Pairing network** (while the
-listener runs), **Pairing link** (or **Pairing code** for a listener serving
+Remote access lands on Hostname. **Pair a device** is one group: **Pairing network** (while
+remote access is on), **Pairing link** (or **Pairing code** for one serving
 its own certificate) with its Create button at the row's end, and **Keep
 devices paired for**, which was a section of its own; the network was a select
 the card's width over an empty band. With no other computer, **Connections**
@@ -1226,7 +1228,7 @@ one of these controls, and a link to one that is not drawn lands on the
 switch. Links from the former Public entrance page and its later location with
 remote access open Experimental. The section loads as its own chunk.
 
-**Pause remote access** is the listener group's last row. While paused, the page
+**Pause remote access** is that group's last row. While paused, the page
 leads with **Remote access is paused** and **Resume**, above the list. A paired
 device's row leads with its name, then Paired, its host address and last seen
 time. The full access level stays visible, taking a row above the actions when
@@ -1309,7 +1311,7 @@ rule is in [Architecture: Security and authority](../architecture.md#security-an
 ## Octant Connect
 
 **Octant Connect** is a section of [Computers & devices](#computers--devices),
-after the remote listener. The rules are in [Octant Connect](octant-connect.md) and
+after Remote access. The rules are in [Octant Connect](octant-connect.md) and
 [Connect terms and personal data](connect-terms-and-data.md);
 the section works only in a window on the computer itself, and a paired browser
 shows one line saying so.
@@ -2334,7 +2336,7 @@ version and signature check, install location, user service, the boot
 command with a quiet Copy, a **Listens on** select of the server's private
 addresses and how to pair directly), with **Install and verify** and Cancel. Once
 confirmed it lists the six steps (Copy the build, Verify it on the server,
-Install, Start the service, Turn on the listener, Verify computer identity), each with
+Install, Start the service, Turn on remote access, Verify computer identity), each with
 Waiting, Running…, Done, Failed with what to fix, or Not run. A refusal shows
 in the alert role, with **Open the private network guide** for a server with
 no private address

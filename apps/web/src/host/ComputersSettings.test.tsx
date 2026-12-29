@@ -340,10 +340,10 @@ describe("Settings › Computers & devices", () => {
         .map((id) => (id === null ? undefined : document.getElementById(id)?.textContent))
         .filter((title) => title !== undefined);
     expect(shown()[0]).toBe("Your computers and devices");
-    expect(shown()).not.toContain("Remote listener");
+    expect(shown()).not.toContain("Remote access");
     openTab("Connections");
     const ways = shown();
-    expect(ways[0]).toBe("Remote listener");
+    expect(ways[0]).toBe("Remote access");
     expect(ways.indexOf("Octant Connect")).toBeGreaterThan(0);
     expect(ways.indexOf("Octant Connect")).toBeLessThan(ways.indexOf("Public entrance"));
   });
@@ -444,7 +444,7 @@ describe("Settings › Computers & devices", () => {
     );
     render(<ComputersSettingsWith administration={host} />);
     expect(
-      await screen.findByText("Devices paired earlier show here once the remote listener is on."),
+      await screen.findByText("Devices paired earlier show here once remote access is on."),
     ).toBeVisible();
     expect(screen.queryByText("Nothing is paired with this computer yet.")).toBeNull();
   });
@@ -554,7 +554,7 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
 
     expect(
-      await screen.findByText(/Enable the remote listener before pairing a device/i),
+      await screen.findByText(/Turn on remote access before pairing a device/i),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/could not apply the local device controls/i),
@@ -593,14 +593,14 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
     openTab("Connections");
 
-    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Remote access is off\./)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Pause remote access" })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "-----BEGIN CERTIFICATE-----");
     await user.type(screen.getByLabelText("Private key (PEM)"), "-----BEGIN PRIVATE KEY-----");
-    await user.click(screen.getByRole("button", { name: "Enable listener…" }));
-    await user.click(screen.getByRole("button", { name: "Enable listener" }));
+    await user.click(screen.getByRole("button", { name: "Turn on…" }));
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
 
     expect(await screen.findByRole("switch", { name: "Pause remote access" })).not.toBeChecked();
   });
@@ -611,16 +611,16 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
     openTab("Connections");
 
-    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Remote access is off\./)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Certificate" })).toHaveTextContent(
       "Made by Octant",
     );
     expect(screen.queryByLabelText("Certificate (PEM)")).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "100.101.102.103");
-    await user.click(screen.getByRole("button", { name: "Enable listener…" }));
-    const confirm = screen.getByRole("dialog", { name: "Enable the remote listener?" });
+    await user.click(screen.getByRole("button", { name: "Turn on…" }));
+    const confirm = screen.getByRole("dialog", { name: "Turn on remote access?" });
     expect(confirm).toHaveTextContent("Made by Octant; apps pair with a pairing code.");
-    await user.click(within(confirm).getByRole("button", { name: "Enable listener" }));
+    await user.click(within(confirm).getByRole("button", { name: "Turn on" }));
 
     await waitFor(() =>
       expect(host.enablePrivateListener).toHaveBeenCalledWith({
@@ -650,14 +650,14 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
     openTab("Connections");
 
-    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Remote access is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "-----BEGIN CERTIFICATE-----");
     await user.type(screen.getByLabelText("Private key (PEM)"), "-----BEGIN PRIVATE KEY-----");
-    const opener = screen.getByRole("button", { name: "Enable listener…" });
+    const opener = screen.getByRole("button", { name: "Turn on…" });
     await user.click(opener);
-    const confirm = screen.getByRole("dialog", { name: "Enable the remote listener?" });
+    const confirm = screen.getByRole("dialog", { name: "Turn on remote access?" });
     expect(within(confirm).getByText("192.168.1.20:13774")).toBeInTheDocument();
     expect(within(confirm).getByText("https://192.168.1.20:13774")).toBeInTheDocument();
     expect(within(confirm).getByText("Private LAN")).toBeInTheDocument();
@@ -685,7 +685,7 @@ describe("Settings › Computers & devices", () => {
     expect(host.enablePrivateListener).not.toHaveBeenCalled();
 
     await user.click(opener);
-    await user.click(screen.getByRole("button", { name: "Enable listener" }));
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
     await waitFor(() => expect(host.enablePrivateListener).toHaveBeenCalledTimes(1));
     expect(host.enablePrivateListener).toHaveBeenCalledWith({
       hostname: "192.168.1.20",
@@ -709,13 +709,13 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
     openTab("Connections");
 
-    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Remote access is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), hostname);
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "certificate");
     await user.type(screen.getByLabelText("Private key (PEM)"), "private-key");
-    await user.click(screen.getByRole("button", { name: "Enable listener…" }));
-    await user.click(screen.getByRole("button", { name: "Enable listener" }));
+    await user.click(screen.getByRole("button", { name: "Turn on…" }));
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
 
     await waitFor(() =>
       expect(host.enablePrivateListener).toHaveBeenCalledWith(
@@ -784,10 +784,10 @@ describe("Settings › Computers & devices", () => {
     });
     render(<ComputersSettingsWith administration={host} />);
     openTab("Connections");
-    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Remote access is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
-    await user.click(screen.getByRole("button", { name: "Enable listener…" }));
-    const confirm = screen.getByRole("dialog", { name: "Enable the remote listener?" });
+    await user.click(screen.getByRole("button", { name: "Turn on…" }));
+    const confirm = screen.getByRole("dialog", { name: "Turn on remote access?" });
     expect(
       within(confirm).getByText("100.101.102.103, any private address found later"),
     ).toBeInTheDocument();
@@ -804,16 +804,16 @@ describe("Settings › Computers & devices", () => {
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "certificate");
     await user.type(screen.getByLabelText("Private key (PEM)"), "private-key");
-    await user.click(screen.getByRole("button", { name: "Move listener…" }));
+    await user.click(screen.getByRole("button", { name: "Change address…" }));
 
-    const confirm = screen.getByRole("dialog", { name: "Move the remote listener?" });
+    const confirm = screen.getByRole("dialog", { name: "Change the remote access address?" });
     expect(within(confirm).getByText("Tailscale")).toBeInTheDocument();
     expect(confirm.textContent).not.toContain("private-key");
     await waitFor(() =>
       expect(within(confirm).getByRole("button", { name: "Cancel" })).toHaveFocus(),
     );
 
-    await user.click(within(confirm).getByRole("button", { name: "Move listener" }));
+    await user.click(within(confirm).getByRole("button", { name: "Change address" }));
     await waitFor(() =>
       expect(host.restartPrivateListener).toHaveBeenCalledWith({
         hostname: "mac.tailnet.ts.net",
@@ -834,20 +834,20 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
     openTab("Connections");
 
-    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Remote access is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "certificate");
     await user.type(screen.getByLabelText("Private key (PEM)"), "private-key");
-    await user.click(screen.getByRole("button", { name: "Enable listener…" }));
-    await user.click(screen.getByRole("button", { name: "Enable listener" }));
+    await user.click(screen.getByRole("button", { name: "Turn on…" }));
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
 
-    const confirm = screen.getByRole("dialog", { name: "Enable the remote listener?" });
+    const confirm = screen.getByRole("dialog", { name: "Turn on remote access?" });
     expect(within(confirm).getByRole("button", { name: "Cancel" })).toBeDisabled();
-    expect(within(confirm).getByRole("button", { name: "Enable listener" })).toBeDisabled();
+    expect(within(confirm).getByRole("button", { name: "Turn on" })).toBeDisabled();
     await user.keyboard("{Escape}");
     await user.click(screen.getByTestId("octant-dialog-backdrop"));
-    expect(screen.getByRole("dialog", { name: "Enable the remote listener?" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Turn on remote access?" })).toBeInTheDocument();
     expect(host.enablePrivateListener).toHaveBeenCalledTimes(1);
 
     resolve(listening);
@@ -862,12 +862,12 @@ describe("Settings › Computers & devices", () => {
 
     await screen.findByText("Phone");
     openTab("Connections");
-    const disable = screen.getByRole("button", { name: "Disable listener…" });
+    const disable = screen.getByRole("button", { name: "Turn off…" });
     expect(disable).toHaveAttribute("data-variant", "destructive");
     await user.click(disable);
-    const confirm = screen.getByRole("dialog", { name: "Disable the remote listener?" });
+    const confirm = screen.getByRole("dialog", { name: "Turn off remote access?" });
     expect(confirm).toHaveTextContent(
-      "2 paired devices stay paired but cannot reach this computer until you enable the listener again. Work on this computer goes on.",
+      "2 paired devices stay paired but cannot reach this computer until you turn remote access on again. Work on this computer goes on.",
     );
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -875,10 +875,8 @@ describe("Settings › Computers & devices", () => {
     expect(host.calls()).not.toContain("disable");
 
     await user.click(disable);
-    await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Disable listener" }),
-    );
-    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText(/^Remote access is off\./)).toBeInTheDocument();
     expect(host.calls().filter((call) => call === "disable")).toHaveLength(1);
   });
 
@@ -892,9 +890,9 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={host} />);
     openTab("Connections");
 
-    await user.click(await screen.findByRole("button", { name: "Disable listener…" }));
+    await user.click(await screen.findByRole("button", { name: "Turn off…" }));
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Paired devices stay paired but cannot reach this computer until you enable the listener again.",
+      "Paired devices stay paired but cannot reach this computer until you turn remote access on again.",
     );
   });
 
@@ -1008,7 +1006,7 @@ describe("Settings › Computers & devices", () => {
     render(<ComputersSettingsWith administration={bridge(off)} />);
     openTab("Connections");
 
-    await screen.findByText(/^The remote listener is off\./);
+    await screen.findByText(/^Remote access is off\./);
     const hostname = screen.getByLabelText("Hostname");
     await user.type(hostname, "127.0.0.1");
     // Still typing: nothing is said yet.
@@ -1021,12 +1019,12 @@ describe("Settings › Computers & devices", () => {
     await user.type(screen.getByLabelText("Certificate (PEM)"), "c");
     await user.type(screen.getByLabelText("Private key (PEM)"), "k");
     expect(screen.getByRole("alert")).toHaveTextContent(/loopback address/i);
-    expect(screen.getByRole("button", { name: "Enable listener…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Turn on…" })).toBeDisabled();
 
     await user.clear(screen.getByLabelText("Hostname"));
     await user.type(screen.getByLabelText("Hostname"), "example.com");
     expect(screen.getByRole("alert")).toHaveTextContent(/public addresses/i);
-    expect(screen.getByRole("button", { name: "Enable listener…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Turn on…" })).toBeDisabled();
 
     await user.clear(screen.getByLabelText("Hostname"));
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
@@ -1222,12 +1220,12 @@ describe("Settings › Computers & devices", () => {
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "certificate");
     await user.type(screen.getByLabelText("Private key (PEM)"), "private-key");
-    await user.click(screen.getByRole("button", { name: "Move listener…" }));
+    await user.click(screen.getByRole("button", { name: "Change address…" }));
     await user.click(
-      within(screen.getByRole("dialog", { name: "Move the remote listener?" })).getByRole(
+      within(screen.getByRole("dialog", { name: "Change the remote access address?" })).getByRole(
         "button",
         {
-          name: "Move listener",
+          name: "Change address",
         },
       ),
     );
@@ -1243,7 +1241,7 @@ describe("Settings › Computers & devices", () => {
     window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(screen.queryByLabelText("Pairing code")).not.toBeInTheDocument());
     expect(
-      screen.getByText(/The listener changed, so that pairing code was dropped/),
+      screen.getByText(/The address changed, so that pairing code was dropped/),
     ).toBeInTheDocument();
   });
 
@@ -1277,11 +1275,11 @@ describe("Settings › Computers & devices", () => {
 
   it("does not offer pairing while the listener is off", async () => {
     render(<ComputersSettingsWith administration={bridge(off)} />);
-    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
+    expect(await screen.findByText(/^Remote access is off\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing link" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing code" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Disable listener…" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Enable the remote listener before pairing/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn off…" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Turn on remote access before pairing/i)).toBeInTheDocument();
   });
 
   it("keeps standalone computers independent even when the window supports old memberships", async () => {
@@ -1294,7 +1292,7 @@ describe("Settings › Computers & devices", () => {
     };
     const { unmount } = render(<ComputersSettingsWith administration={host} />);
     openTab("Connections");
-    await screen.findByText("Remote listener");
+    await screen.findByText("Remote access");
     expect(screen.queryByRole("switch", { name: "Act as hub" })).not.toBeInTheDocument();
     unmount();
 

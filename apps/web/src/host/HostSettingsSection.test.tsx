@@ -823,7 +823,7 @@ describe("HostSettingsSection", () => {
     await screen.findByLabelText("Name (optional)");
 
     expect(screen.getByRole("group", { name: "Restore setting" })).toHaveTextContent(
-      "If damaged data stops the desktop app from starting, it offers to restore a backup.",
+      "Only the desktop app can put a backup back. It offers to when damaged data stops it from starting.",
     );
     expect(screen.queryByRole("button", { name: /restore/i })).not.toBeInTheDocument();
   });
