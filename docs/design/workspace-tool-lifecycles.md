@@ -488,9 +488,11 @@ command, its folder and the time it took, with **Run** at the end and a bar of
 the two shares under it. Each failure stands first with the place it failed and
 the two values it compared; **Ask the agent to fix it** adds the failure to the
 thread's unsent message for the person to read and send, and **Open file** opens
-its line. The files that passed follow, then the artifacts and the whole output,
-folded. The reader (`testOutputReading.ts`) knows the plain reports of the
-common JavaScript and Python runners and never guesses: output it cannot read
+its line. A pass carries a green check before the head, and no second sentence
+repeats it. The files that passed follow, then the artifacts and the whole
+output, folded. The reader (`testOutputReading.ts`) knows the plain reports of
+the common JavaScript and Python runners, Node's own among them, and never
+guesses: output it cannot read
 leaves the runner's verdict and the output open.
 
 Side

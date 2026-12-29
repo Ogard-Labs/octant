@@ -3,7 +3,7 @@
  *
  * The host's verdict is what decides a run; this only finds the words in the
  * output a person would look for first. It knows the summaries of the common
- * JavaScript runners and pytest, and answers nothing for output it does not
+ * JavaScript runners, Node's own among them, and pytest, and answers nothing for output it does not
  * recognise, which is then shown as it was printed.
  */
 export interface TestFailureReading {
@@ -66,7 +66,20 @@ function countLines(lines: ReadonlyArray<string>, word: string): number | undefi
   return line === undefined ? undefined : Number.parseInt(line, 10);
 }
 
+/**
+ * Node's own runner ends with one count to a line, as "ℹ pass 5" or, when its
+ * output goes to a pipe, "# pass 5".
+ */
+function nodeCount(lines: ReadonlyArray<string>, word: string): number | undefined {
+  const found = lines.findLast((line) =>
+    new RegExp(String.raw`^(?:ℹ|#) ${word} \d+`, "u").test(line),
+  );
+  return found === undefined ? undefined : Number.parseInt(found.split(" ")[2] ?? "", 10);
+}
+
 function readDuration(lines: ReadonlyArray<string>): string | undefined {
+  const node = nodeCount(lines, "duration_ms");
+  if (node !== undefined) return node < 1000 ? `${node}ms` : `${(node / 1000).toFixed(2)}s`;
   for (const line of lines.toReversed()) {
     const found =
       /^\s*Duration\s+([\d.]+\s*m?s)/u.exec(line) ??
@@ -87,6 +100,9 @@ interface Heading {
 /** Where each failure's own text starts, and what it is called. */
 function failureHeadings(lines: ReadonlyArray<string>): ReadonlyArray<Heading> {
   const headings: Heading[] = [];
+  // Node names a failure where it happens and again, with its place and its
+  // error, in the recap at the end. Where there is a recap, only it is read.
+  const recap = lines.findIndex((line) => line.trim() === "✖ failing tests:");
   for (const [index, line] of lines.entries()) {
     // Vitest: " FAIL  src/total.test.ts > total > rounds seven lines once".
     const vitest = new RegExp(
@@ -97,12 +113,26 @@ function failureHeadings(lines: ReadonlyArray<string>): ReadonlyArray<Heading> {
     const jest = /^\s*●\s+(.+)$/u.exec(line);
     // Bun: "(fail) total > rounds seven lines once [8.00ms]".
     const bun = /^\s*(?:\(fail\)|✗)\s+(.+?)(?:\s+\[[\d.]+m?s\])?$/u.exec(line);
+    // Node: "✖ rounds seven lines once (1.2ms)", or "not ok 2 - rounds …" to a
+    // pipe. The line above may name its place: "test at src/total.test.js:4:1".
+    const node =
+      index < recap
+        ? null
+        : (/^\s*✖\s+(.+?)\s+\([\d.]+ms\)$/u.exec(line) ??
+          /^not ok \d+ - (.+?)(?:\s+#.*)?$/u.exec(line));
+    const nodePlace = /^test at (.+?):\d+:\d+$/u.exec(lines[index - 1] ?? "");
     // pytest: "FAILED tests/test_total.py::test_rounds - AssertionError: …".
     const pytest = /^FAILED\s+([^\s:]+)::(\S+)(?:\s+-\s+(.+))?$/u.exec(line);
     if (vitest?.[1] !== undefined && vitest[2] !== undefined) {
       headings.push({ index, name: lastPart(vitest[2], ">"), file: vitest[1] });
     } else if (jest?.[1] !== undefined && !/^(?:Console|Test suite failed)/u.test(jest[1])) {
       headings.push({ index, name: lastPart(jest[1], "›") });
+    } else if (node?.[1] !== undefined) {
+      headings.push({
+        index,
+        name: node[1],
+        ...(nodePlace?.[1] === undefined ? {} : { file: nodePlace[1] }),
+      });
     } else if (bun?.[1] !== undefined) {
       headings.push({ index, name: lastPart(bun[1], ">") });
     } else if (pytest?.[1] !== undefined && pytest[2] !== undefined) {
@@ -157,7 +187,7 @@ function readFailure(heading: Heading, body: ReadonlyArray<string>): TestFailure
   const compared = comparedValues(body);
   const message = body
     .map((line) => line.trim())
-    .find((line) => /^\w*(?:Error|error):/u.test(line));
+    .find((line) => /^\w*(?:Error|error)(?: \[\w+\])?:/u.test(line));
   return {
     name: heading.name,
     ...(file === undefined ? {} : { file }),
@@ -171,9 +201,9 @@ function readFailure(heading: Heading, body: ReadonlyArray<string>): TestFailure
 export function readTestOutput(output: string): TestOutputReading | undefined {
   const lines = output.replace(COLOUR_CODES, "").split(/\r?\n/u);
   const summary = countLine(lines);
-  const passed = summary === undefined ? countLines(lines, "pass") : countBefore(summary, "passed");
-  const failed =
-    summary === undefined ? (countLines(lines, "fail") ?? 0) : countBefore(summary, "failed");
+  const counted = (word: string) => countLines(lines, word) ?? nodeCount(lines, word);
+  const passed = summary === undefined ? counted("pass") : countBefore(summary, "passed");
+  const failed = summary === undefined ? (counted("fail") ?? 0) : countBefore(summary, "failed");
   if (passed === undefined) return undefined;
   if (passed + failed === 0) return undefined;
   const headings = failureHeadings(lines);
@@ -205,7 +235,9 @@ export function readTestOutput(output: string): TestOutputReading | undefined {
     passed,
     failed,
     skipped:
-      summary === undefined ? (countLines(lines, "skip") ?? 0) : countBefore(summary, "skipped"),
+      summary === undefined
+        ? (countLines(lines, "skip") ?? nodeCount(lines, "skipped") ?? 0)
+        : countBefore(summary, "skipped"),
     ...(duration === undefined ? {} : { duration }),
     failures: failed === 0 ? [] : [...failures.values()].slice(0, FAILURE_LIMIT),
     passedFiles: files.slice(0, FILE_LIMIT),
