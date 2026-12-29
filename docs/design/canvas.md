@@ -1953,7 +1953,7 @@ screens — and which marks the flow `layout: "manual"` with the screen's
 `x`, `y`, `positioned`. The route is host-window only; a paired browser reads
 the board but does not move screens. Comments anchor to a flow's screens and
 edges through the existing node and edge anchors, so a comment on a screen
-stays on it through a revision and reads as no longer on the canvas when the
+stays on it through a revision and reads as no longer on the artifact when the
 screen is gone. A flow may also carry up to twelve numbered `annotations`
 (Canvas schema version 26, share version 15) pinned to its screens, drawn as
 callouts on the board nodes and listed with the screen's label under the
@@ -3418,7 +3418,7 @@ stays on its row through the reader's sort, filter, and grouping (all view
 state, never journaled; a table stores no default grouping) and through a revision
 that inserts, removes, or edits rows. A row without an id cannot be anchored
 and the renderer offers it no marker. A comment whose row is gone from the
-version on screen is shown as no longer on the canvas and is never dropped; the
+version on screen is shown as no longer on the artifact and is never dropped; the
 comment service does not check anchors against a version, because comments
 belong to the Canvas rather than one version. A comparison matrix does not use
 the table row model; its criteria already anchor through node ids. Shared
@@ -3552,7 +3552,7 @@ part the control reads **Add**, so two short names and it share one line. No
 name is cut, since two parts may differ only in their last words: the line wraps
 before a name does, and a name longer than the line wraps too, so a person always
 sees what the comment will be on. The thread reads every part
-it names ("Revenue, Board · Report, and a part no longer on the canvas"),
+it names ("Revenue, Board · Report, and a part no longer on the artifact"),
 counts once on each block it names in the margin, and is listed when the
 drawer is opened on any of its parts. Send to agent names each part as it
 would alone and asks for those to change together, and the turn points at
