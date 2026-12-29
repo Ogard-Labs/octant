@@ -388,7 +388,10 @@
 /* Reading view: the tab's own view of a long document, at a wider measure and
    a larger size. Nothing stored changes. */
 .canvas-workspace-tab__body[data-reading="true"] .canvas-view {
-  font-size: var(--oct-text-base);
+  --oct-transcript-font-size: var(--oct-text-lg);
+  --oct-leading-body: var(--oct-leading-reading);
+  --oct-thread-prose: 54rem;
+  font-size: var(--oct-text-lg);
   line-height: var(--oct-leading-reading);
 }
 
@@ -436,6 +439,12 @@
 
 .canvas-block__rich-text {
   margin: var(--oct-space-1) 0;
+}
+
+/* A new document's first line is a hint until something is written. */
+.canvas-block__rich-text[data-unwritten] {
+  color: var(--oct-muted);
+  cursor: text;
 }
 
 /* A saved conversation names each speaker on a small line of its own above
@@ -3859,13 +3868,33 @@
   > .canvas-deck__title,
 .canvas-block[data-title-repeats="true"] .canvas-design__header .canvas-design__title,
 .canvas-block[data-title-repeats="true"] > .canvas-dashboard > .canvas-dashboard__title,
-.canvas-block[data-title-repeats="true"] > .canvas-whiteboard > .canvas-whiteboard__title {
+.canvas-block[data-title-repeats="true"] > .canvas-whiteboard > .canvas-whiteboard__title,
+.canvas-block[data-title-repeats="true"] > .canvas-spreadsheet .canvas-spreadsheet__title {
   display: none;
 }
 
 .canvas-block[data-title-repeats="true"]
   .canvas-design__header:not(:has(button, .canvas-design__meta)) {
   display: none;
+}
+
+/* A page's one action stands on the title's own line: under it, it was a
+   button alone in a band of its own. */
+.canvas-view__header:has(> h1:only-child):has(
+    + .canvas-view__body
+      > .canvas-block[data-title-repeats="true"]:first-child
+      .canvas-design__header:not(:has(.canvas-design__meta))
+  )
+  h1 {
+  min-height: 28px;
+  padding-inline-end: 9rem;
+}
+
+.canvas-view__header:has(> h1:only-child)
+  + .canvas-view__body
+  > .canvas-block[data-title-repeats="true"]:first-child
+  .canvas-design__header:not(:has(.canvas-design__meta)) {
+  margin-block: calc(-1 * (28px + var(--oct-space-5))) var(--oct-space-5);
 }
 
 /* A deck shows its slides as a grid of pictures in order: each the slide drawn
@@ -5297,6 +5326,11 @@
   color: var(--oct-meta);
 }
 
+.canvas-workspace-tab__compare {
+  justify-self: start;
+  margin-inline-start: var(--oct-menu-row-inset);
+}
+
 .canvas-workspace-tab__versions {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -5441,7 +5475,12 @@
    it scrolls past, and without this it also rose over the drawer and covered
    its Comment button. */
 
+/* The document takes the whole pane, however short it is: a menu opened in a
+   new document's one line was cut off where that line's box ended. */
 .canvas-workspace-tab__document {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -5576,7 +5615,7 @@
 
 .canvas-tool-surface {
   position: relative;
-  flex: 1 1 0;
+  flex: 1 0 auto;
   min-width: 0;
   min-height: 0;
   overflow: auto;
@@ -6182,6 +6221,7 @@
 .canvas-version-history__title {
   font-size: var(--oct-text-sm);
   margin: 0 0 var(--oct-space-2);
+  padding-inline: var(--oct-menu-row-inset);
 }
 
 .canvas-version-history__list {
@@ -6193,10 +6233,18 @@
   gap: var(--oct-space-1);
 }
 
-/* Each version is a row in the shared menu's look: the name in the ordinary
-   face, the number and "Current" in the meta ink under it, a wash on hover
-   and on the version shown. A title wraps inside the row: on one line, a long
-   one widened the popover's column past the popup. */
+/* Each version is a row in the shared menu's look: what happened in the
+   ordinary face, when and which version in the meta ink under it, a wash on
+   hover and on the version shown, and what can be done with it as icons at the
+   row's end. A long name wraps inside the row: on one line it widened the
+   popover's column past the popup. */
+
+.canvas-version-history__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--oct-space-1);
+}
 
 .canvas-version-history__item {
   display: flex;
@@ -6222,6 +6270,20 @@
   color: var(--oct-fg);
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-regular);
+}
+
+.canvas-version-history__actions {
+  display: flex;
+  padding-block-start: var(--oct-space-1);
+}
+
+.canvas-version-history__replaced {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding-inline-start: var(--oct-space-5);
+  list-style: disc;
+  overflow-wrap: anywhere;
 }
 
 /* Canvas typed actions (D3). Availability and state are conveyed with text and
@@ -6376,13 +6438,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-}
-
-/* The form's one action stands at its trailing edge at the button's own
-   width, as a dialog's answers do: stretched across the form it was a grey
-   bar. */
-.canvas-share__form > [data-slot="button"] {
-  align-self: flex-end;
 }
 
 .canvas-share__field {
@@ -7347,23 +7402,17 @@
   gap: var(--oct-space-1);
 }
 
-/* The destinations and what each can do now: the name, its state at the
-   trailing edge, and the reason under the name. Three spans on one wrapping
-   line read as one run of words ("GitHub Gist Not connected This destination
-   is not connected."). */
+/* The destinations that cannot be used yet: the name, why, and what the
+   person can do about it at the trailing edge. */
 .canvas-export__destinations li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 30%) minmax(0, 1fr) auto;
+  align-items: center;
   column-gap: var(--oct-space-3);
-  row-gap: 0;
 }
 
 .canvas-export__destination-name {
   color: var(--oct-fg);
-}
-
-.canvas-export__destination-reason {
-  grid-column: 1 / -1;
 }
 
 .canvas-export__link {
@@ -7453,6 +7502,73 @@
   font-size: var(--oct-text-xs);
   line-height: 1.6;
   white-space: pre-wrap;
+}
+
+/* The paragraph styles and table the Word file names, at the preview's size. */
+.canvas-export__pages--text > p {
+  margin: 0 0 var(--oct-space-2);
+}
+
+.canvas-export__pages--text > p:is([data-style^="Heading"], [data-style="TOCHeading"]) {
+  margin-block-start: var(--oct-space-3);
+  font-size: var(--oct-text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.canvas-export__pages--text > p[data-style="Title"] {
+  font-size: var(--oct-text-xl);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.canvas-export__pages--text > p[data-style="Heading1"] {
+  font-size: var(--oct-text-lg);
+}
+
+.canvas-export__pages--text > p[data-style="Heading2"] {
+  font-size: var(--oct-text-base);
+}
+
+.canvas-export__pages--text > p:is([data-style="Quote"], [data-style="Caption"]) {
+  font-style: italic;
+}
+
+.canvas-export__pages--text > p[data-style="Quote"] {
+  padding-inline-start: var(--oct-space-4);
+}
+
+.canvas-export__pages--text > p[data-style="Code"] {
+  font-family: var(--oct-font-mono);
+}
+
+.canvas-export__pages--text > p[data-style="TOC2"] {
+  padding-inline-start: var(--oct-space-3);
+}
+
+.canvas-export__pages--text > p[data-style="TOC3"] {
+  padding-inline-start: var(--oct-space-6);
+}
+
+.canvas-export__pages--text > p[data-style="TOC4"] {
+  padding-inline-start: var(--oct-space-8);
+}
+
+.canvas-export__pages--text > table {
+  width: 100%;
+  margin: 0 0 var(--oct-space-3);
+  border-collapse: collapse;
+}
+
+.canvas-export__pages--text :is(th, td) {
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border: 1px solid color-mix(in srgb, black 20%, white);
+  text-align: start;
+  vertical-align: top;
+}
+
+.canvas-export__pages--text th {
+  font-weight: 600;
 }
 
 .canvas-slide-preview {
@@ -8820,10 +8936,29 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 /* The filter is a compact field at the formula bar's right, as narrow as the
    name box beside it is at the left. */
 .canvas-spreadsheet__filter {
-  flex: 0 1 auto;
-  width: 16ch;
-  min-width: 10ch;
+  flex: none;
+  width: 17ch;
   font-size: var(--oct-text-xs);
+}
+
+/* A narrow sheet gives the formula the rest of the name box's row and the
+   filter a row of its own: with all three on one row the formula had room for
+   five letters. */
+.canvas-spreadsheet[data-narrow] > .canvas-spreadsheet__formula-bar {
+  flex-wrap: wrap;
+}
+
+.canvas-spreadsheet[data-narrow] .canvas-spreadsheet__name-box {
+  width: 10ch;
+}
+
+.canvas-spreadsheet[data-narrow] .canvas-spreadsheet__formula-input {
+  flex: 1 1 0;
+  width: 0;
+}
+
+.canvas-spreadsheet[data-narrow] .canvas-spreadsheet__filter {
+  width: 100%;
 }
 
 /* A sorted or filtered view says what it shows and how to leave it. */
@@ -8951,8 +9086,14 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   font-variant-numeric: tabular-nums;
 }
 
-.canvas-spreadsheet__grid[data-dragging] {
+/* The grid marks the cells chosen and copies them itself, so the words in them
+   are never marked as text too, by a drag or by Shift and a click. */
+.canvas-spreadsheet__grid {
   user-select: none;
+}
+
+.canvas-spreadsheet__grid input {
+  user-select: text;
 }
 
 .canvas-spreadsheet__row-number-col {

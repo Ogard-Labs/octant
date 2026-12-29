@@ -4,7 +4,7 @@ import type { ArtifactLibraryImageEntry } from "@octant/contracts/artifact-libra
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ModelPicker } from "../providers/ModelPicker";
+import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -485,16 +485,18 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
               No model here can make artifacts. Turn on one that can in Settings.
             </p>
           ) : (
-            <ModelPicker
+            <ComposerModelPicker
               ariaLabel="Model that makes it"
               disabled={busy}
               groups={groups}
+              menuSide="bottom"
               onSelect={(next) =>
                 setSelection({ providerInstanceId: next.providerInstanceId, modelId: next.modelId })
               }
               {...(props.onOpenProviderSettings === undefined
                 ? {}
-                : { onOpenProviderSettings: props.onOpenProviderSettings })}
+                : { onOpenSettings: props.onOpenProviderSettings })}
+              rememberChoice={false}
               {...(selection === undefined
                 ? {}
                 : {

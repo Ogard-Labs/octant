@@ -935,7 +935,7 @@ interface size.
   Canvas documents use `--oct-canvas-measure` (62ch). A Canvas wearing a look
   sets its typed text on the frame kit's article ladder at 72ch instead
   ([Canvas visuals](docs/design/canvas-visuals.md#design-frame-kit)). A
-  Canvas tab's **Reading view** sets typed text at `--oct-text-base` on
+  Canvas tab's **Reading view** sets typed text at `--oct-text-lg` on
   `--oct-leading-reading` and widens prose to 54rem; it is view state.
 - **A finished document's header** is its title, then a subtitle in secondary
   ink at the base size, then the byline and date in meta ink at the extra-small
@@ -954,7 +954,8 @@ interface size.
   Canvas or a thread named in text is an inline reference
   ([Canvas](docs/design/canvas.md#the-document-editor-and-inline-references)).
 - **A sheet** reads like the Canvas's tables: the header row on the Canvas
-  ground over a rule, each column's letter in meta ink before its name, row
+  ground over a rule, each column's letter in meta ink before its name (once, where the name is
+  only the letter), row
   numbers in meta mono, and figures on the right edge in tabular numerals. The
   selection is the accent at 12% over the ground and the active cell an accent
   frame, with the shared focus edge over it under the keyboard. A band is the

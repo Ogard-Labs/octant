@@ -812,4 +812,32 @@ describe("useCanvasEditSession", () => {
     expect(latestDraft).toEqual({ title: "Loaded Edited" });
     expect(latestDirty).toBe(false);
   });
+
+  it("keeps what stood before the host's own-click version one Undo away", () => {
+    const { result, rerender } = renderHook(
+      (base: { readonly value: string; readonly sequence: number }) =>
+        useCanvasEditSession({
+          baseValue: base.value,
+          baseSequence: base.sequence,
+          editable: true,
+          onCommit: async (_draft: string, expectedSequence: number) => ({
+            kind: "accepted" as const,
+            nextSequence: expectedSequence + 1,
+          }),
+        }),
+      { initialProps: { value: "Figures", sequence: 1 } },
+    );
+    act(() => result.current.takeOwnStep(2));
+    rerender({ value: "Slides", sequence: 2 });
+    expect(result.current.draft).toBe("Slides");
+    expect(result.current.canUndo).toBe(true);
+    act(() => result.current.undo());
+    expect(result.current.draft).toBe("Figures");
+    expect(result.current.dirty).toBe(true);
+
+    // Anyone else's version still clears the steps, since they are not the person's.
+    act(() => result.current.discard());
+    rerender({ value: "Someone else's", sequence: 3 });
+    expect(result.current.canUndo).toBe(false);
+  });
 });

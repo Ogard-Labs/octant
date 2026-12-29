@@ -3,10 +3,20 @@ import type { ArtifactMirrorSettings } from "@octant/contracts/artifact-mirror";
 import type { CanvasTagCommandResult } from "@octant/contracts/canvas-tags";
 import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
 import { decodeCanvasVersionId } from "@octant/contracts/canvas";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { CanvasClientFailure } from "@octant/client-runtime/canvas-client";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_ARTIFACT_FILTERS } from "./useArtifactLibrary";
+import { askForExportOnOpen, useExportOnOpen } from "../canvas/canvasExportOnOpen";
 import { copyPath, folderCopyFixture, savedCopyHistory } from "../canvas/folderCopyFixture";
 
 const exportOffers = vi.fn<(canvasId: string) => Promise<CanvasExportOfferList>>();
@@ -22,7 +32,10 @@ const refreshLibrary = vi.fn();
 /** What the host answers in place of the filled listing and the mirror it never sent. */
 const shown = vi.hoisted((): { listing?: unknown; mirror?: unknown } => ({}));
 
-vi.mock("@octant/client-runtime/canvas-client", () => ({
+vi.mock("@octant/client-runtime/canvas-client", async (importOriginal) => ({
+  CanvasClientFailure: (
+    await importOriginal<typeof import("@octant/client-runtime/canvas-client")>()
+  ).CanvasClientFailure,
   createCanvasClient: () => ({
     ...folderCopyFixture(),
     exportOffers,
@@ -173,6 +186,8 @@ describe("ArtifactLibrarySurface export", () => {
       screen.getAllByRole("button", { name: /^More actions for / })[0] as HTMLElement,
     );
     await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
+    await user.click(await screen.findByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /^Pictures/ }));
     await user.click(await screen.findByRole("button", { name: "Review export" }));
 
     await waitFor(() => expect(prepareExport).toHaveBeenCalledTimes(1));
@@ -181,6 +196,52 @@ describe("ArtifactLibrarySurface export", () => {
       format: "png",
       frameTheme: { scheme: expect.stringMatching(/^(light|dark)$/) },
     });
+  });
+
+  it("opens an artifact of a Project that is not in front, to export it there", async () => {
+    exportOffers.mockRejectedValue(new CanvasClientFailure("Not available.", 403));
+    const onOpen = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ArtifactLibrarySurface
+        onOpen={onOpen}
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="capability"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "More actions for Launch plan" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
+    await waitFor(() =>
+      expect(onOpen).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ canvasId: firstCanvasId }),
+      ),
+    );
+    expect(renderHook(() => useExportOnOpen(firstCanvasId)).result.current).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    act(() => askForExportOnOpen(undefined));
+  });
+
+  it("says what went wrong when the destinations cannot be read, and tries again", async () => {
+    exportOffers
+      .mockRejectedValueOnce(new CanvasClientFailure("Down.", 500))
+      .mockResolvedValue(offersFor(firstCanvasId, "Pictures", ["png"]));
+    const onOpen = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ArtifactLibrarySurface
+        onOpen={onOpen}
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="capability"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "More actions for Launch plan" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Export" });
+    expect(dialog).toHaveTextContent("Octant couldn’t read where this artifact can go.");
+    expect(within(dialog).getByRole("button", { name: "Close" })).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("combobox", { name: "Destination" })).toBeVisible();
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it("refreshes only the open artifact's export history and keeps the reviewed selection", async () => {
@@ -208,6 +269,8 @@ describe("ArtifactLibrarySurface export", () => {
     expect(await screen.findByText(/Last saved locally.*Version 1/)).toBeVisible();
     await user.click(screen.getByText("Export history"));
     expect(screen.getByText(copyPath)).toBeVisible();
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /^Reading copy/ }));
     await user.click(screen.getByRole("combobox", { name: "Format" }));
     await user.click(await screen.findByRole("option", { name: "HTML" }));
 

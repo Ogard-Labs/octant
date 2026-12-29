@@ -422,10 +422,6 @@ export const DIALOG_HEADER_EXCEPTIONS: Readonly<
   Record<string, { readonly count: number; readonly reason: string }>
 > = {
   [`${WEB_SOURCE}/App.tsx`]: { count: 1, reason: "a paired computer's thread, whole page" },
-  [`${WEB_SOURCE}/artifacts/ArtifactLibrarySurface.tsx`]: {
-    count: 1,
-    reason: "the export panel inside draws it",
-  },
   [`${WEB_SOURCE}/canvas/CanvasWorkspaceTab.tsx`]: {
     count: 7,
     reason: "each panel inside draws it",

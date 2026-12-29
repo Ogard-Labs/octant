@@ -35,8 +35,8 @@ vi.mock("../ui/base/OctantSelect", () => ({
 }));
 
 // The picker has its own tests; here it stands in as one button that picks a second model.
-vi.mock("../providers/ModelPicker", () => ({
-  ModelPicker: (props: {
+vi.mock("../providers/ComposerModelPicker", () => ({
+  ComposerModelPicker: (props: {
     readonly ariaLabel?: string;
     readonly selectedModelId?: string;
     readonly onSelect: (selection: { providerInstanceId: string; modelId: string }) => void;

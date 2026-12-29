@@ -731,7 +731,7 @@ library stays on this host, and a Canvas made from it holds its own copy.
 and **New template…** in the footer of the New dialog and of From a template, open
 the same dialog. It asks what to make (a look, or a deck, document,
 dashboard, or sheet template), a description, where the thread opens,
-references, and the model, from the picker a new thread uses. It offers only
+references, and the model, from the picker a new thread uses, on one line. It offers only
 models that can call tools and that are set up and available. It adds no tool
 and no authority: the thread runs under its own ordinary authority.
 
@@ -870,7 +870,8 @@ exports, and the public link number and resolve the same way.
   page. Word writes it as a contents field whose result is the headings, so
   Word fills in page numbers when it updates the field.
 - **Reading view.** A Canvas with a `rich-text` block has **Reading view** in
-  its bar, an icon button that stays pressed while it is on, which sets typed text larger and on a wider measure. It
+  its bar, an icon button that stays pressed while it is on, which sets typed text
+  larger, at 16px, and on a wider measure where no look sets one. It
   is view state and changes nothing stored.
 - **Page setup.** `page` takes a `size` (`a4` or `letter`), `margins`
   (`narrow` 12 mm, `normal` 20 mm, the default, or `wide` 28 mm),
@@ -935,7 +936,9 @@ and every export are unchanged.
   and subheading, lists, a checklist, a quote, a code block, a table in the
   text, undo, redo, **Markdown**, and **Done**. There is one bar, floating over
   the text, and the text has no frame: it stands where the reader has it, so
-  opening the editor changes nothing but the bar. What a tool needs opens under it as a
+  opening the editor changes nothing but the bar, and the text under it does not
+  move. A text nobody has written yet shows its hint in the muted ink, and one
+  click opens it empty with the hint in place until something is typed. What a tool needs opens under it as a
   small panel: the link's address, and while the caret is in a table, **Table**
   with Add row, Add column, Delete row and Delete column. The
   bar's tools wrap a group at a time, never a lone button; where the editor is
@@ -952,7 +955,8 @@ and every export are unchanged.
   change made elsewhere while the editor is open, such as an agent's revision
   or an undo, opens it again on the new text.
 - **Inserting a block.** `/` opens a menu of the text's own forms and of typed
-  blocks: a callout or a table is added as a block after the text, never as
+  blocks, whole under the caret, or over it where there is too little room
+  under it in the pane: a callout or a table is added as a block after the text, never as
   markup inside it. A table starts with two text columns and an empty row,
   and a callout with a placeholder; nothing is made up. **Chart of** each
   sheet of the Canvas whose columns after the first hold numbers adds a chart
@@ -1229,7 +1233,10 @@ and the envelope, refused every sheet with a cell.
   names that row by its number in the sheet ("Delete row 3") (2026-12-29). The
   actions take the sheet's own ink and size, and only the title is muted
   (2026-12-29: a delete stood between the two adds, and the row read as small
-  grey words). **Add sheet** after the tabs has the same look.
+  grey words). In a sheet under 448px wide what works on the selected cells stands in one **…**
+  menu after **Add column**, the formula takes the rest of the name box's row and
+  **Filter rows** a row of its own: the words took three rows there, with
+  **Delete row** alone on the last. **Add sheet** after the tabs has the same look.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
   ascending and then descending, and **Filter rows**, a compact field at the
   right of the formula bar's row, keeps the rows any of whose cells holds the
@@ -1500,7 +1507,8 @@ width on the same value axis as a bar chart, with labelled gridlines, and so
 do stacked bars and bars with a line: a stack's axis runs from zero to its
 tallest total, and bars with a line share one axis with the line, with the
 categories along the bottom in the label face at the interface size, in a
-look as in the app.
+look as in the app. A category's name is cut only where it would run into the
+next one or past the figure.
 A `dashboard` block is a KPI layout: a title that names its region, an
 optional `columns` of 1 to 4 (four when absent), and 1 to 24 `cells`, each
 naming the `blockId` of a metric, progress, status, chart, or table block in the
@@ -2107,7 +2115,8 @@ their notes, then every mockup at each of its variants, then the data blocks,
 skipping anything another block already places, at most 24 slides — and says
 how many it left out past the budget, and its deck passes this policy. The Canvas surface offers that one click
 (**Propose a deck** in its More menu, on the settled head, absent once the
-document holds a deck): the host-window route `/api/canvas/deck-propose`
+document holds a deck), says that the figures, charts, tables and screens moved
+into slides at the end, and leaves the page as it was one **Undo** away: the host-window route `/api/canvas/deck-propose`
 journals the derived deck as a new version with the host's `local-user`
 actor, admitted by the pure `admitCanvasDeckProposal` policy, which mints a
 block id the document has not taken and refuses a Canvas with too little to
@@ -3489,9 +3498,15 @@ A new comment is one box, as a message is everywhere else in the app: what it is
 on in the first line, the words under it without a field of their own, and
 Comment, a solid 28px button, at the end inside the box, held back while the box
 is empty. A labelled picker, a list, a second picker, a field and a button on
-five rows read as a form to fill in. The version popover lists each version
-as a menu row: its name in the ordinary face, its number, "Current" and any
-checkpoint in the meta ink under it, washed on the version shown.
+five rows read as a form to fill in. The version popover lists the versions
+newest first, each a menu row: what made it in the ordinary face ("You changed
+it", "The agent changed it", "Went back to version 2"), then when, its number
+and "Current" in the meta ink, with the agent's request or a new name under
+them, washed on the version shown. The artifact's name is not repeated on every
+row. What can be done with a version stands as icons at its row's end: show what
+changed, undo the agent's change, go back to it. Going back over later changes
+asks first in the standard dialog, which names each part that changes by the
+name a reader knows and says the later changes stay in the version history.
 
 In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
 toggle group floating over the document's left gutter, which is widened under
@@ -3825,12 +3840,12 @@ bounded and says when it is cut. The dock's **Artifacts** tool reads the
 same listing asked for the thread's Project, and opens an entry in the dock
 beside the thread rather than in a tab. A Chat Canvas outside every
 Project opens there too: its tab names the Project as `null`. An open
-artifact has one bar under the dock's tabs: its name, version and **All
-artifacts**, then the Canvas's own tools (Comments, Share, the menu), never a
+artifact has one bar under the dock's tabs: its name, where the page under it
+does not open with its own title, its version and **All artifacts**, then the Canvas's own tools (Comments, Share, the menu), never a
 second bar of tools above or below it. Comments and Share show their words and
 carry no tooltip (a "Comments" chip under the word "Comments" said it twice);
 a held Share says why in its title. The bar has one layout at every
-width: the name, its version right after it on the first row, and the tools
+width: the name where it is shown, its version right after it on the first row, and the tools
 at the row's end where they fit beside the name's first six characters, else
 whole on a second row inside the same bar. The name is shortened before the
 tools leave its row, and only where it is longer than the rest of the row: kept
@@ -3860,7 +3875,10 @@ person's tags as quiet chips under them. Adding a tag, **Export…** and
 is pointed at or focused. The preview fills the card's top edge to edge in
 both themes. The host frames it to what it draws: figures grow until the picture
 is filled, one that holds only figures stands in its middle, and it leaves out
-the artifact's title, since the card names the artifact right under it. A phone
+the artifact's title, since the card names the artifact right under it. A design is drawn as what its
+frame shows first, its headings in words and its lines, buttons, fields and
+pictures as marks, read from its markup without running it: as empty frames,
+three different designs had one picture (2026-12-29). A phone
 screen drawn at a page's size was a stamp in the corner of an empty sheet
 (2026-12-28). No words in it run into others or past what they belong to: a label
 is cut to the room it has, a figure whose labels share the width grows only as
@@ -5647,15 +5665,18 @@ agent co-editing cues without widening frame isolation.
   (the whole frame fitted into the pane on first open and again when the pane
   is resized while the person has not panned or zoomed, so it never runs past
   the pane at any width; a frame much taller than the pane is fitted to the
-  width and starts at its top; zoom reaches down to 15%, and each frame's
+  width and starts at its top; a frame among others leaves
+  less room at its sides than the gap between frames, so no strip of the next one shows; zoom reaches
+  down to 10%, and each frame's
   caption (its name and size, in the ordinary face) stays at the app's
   caption size at every zoom, where scaled with the canvas it fell to about
   6px, and ends where its frame does, leaving out the size and then cutting the
   name, so two captions never run together; with Layers and Inspector starting collapsed as floating
   drawers in narrow side docks, and in any window 760px wide or under, and
-  expandable to a full-viewport modal); mixed
+  expandable to a modal 24px inside the window on every side); mixed
   Artifacts and `size: "document"` articles keep their document view and offer
-  **Edit in Studio**. The built-in `"design-studio"` recipe creates a clean
+  **Edit in Studio**, at the end of the title's own line where the article is the
+  Artifact's first block and shares its name. The built-in `"design-studio"` recipe creates a clean
   visual starter frame (`Fraunces` + `Plus Jakarta Sans`, `1200 × 900`,
   addressable `data-octant-id` layers), reachable from **Design** in the
   Artifacts page's **New** menu, **Design Studio** in the Command Palette and
@@ -5682,14 +5703,16 @@ agent co-editing cues without widening frame isolation.
   under), Comments and Share move into the row's **…** menu, Comments with its
   open count, and **Directions** keeps its word; a long name gives way first,
   whole in its tooltip, so the board starts under one bar. Three bare glyphs
-  there had to be hovered one by one to be told apart. Below 480px, where the
-  page shows its own title right under the bar, the bar drops the name and
-  keeps the version and the tools on one row (a cut name over the whole title
-  said it twice, 2026-12-18). Studio
+  there had to be hovered one by one to be told apart. At every
+  width, where the page shows its own title right under the bar, the bar drops the name and
+  keeps the version and the tools on one row (the name over the same title said it
+  twice, 2026-12-18 and 2026-12-29). Studio
   provides an infinite pan/zoom artboard, collapsible Frames & Layers tree,
   click/drill selection, direct drag-to-move, 8 resize handles, Alt/Option
   distance guides, inline text editing, and a floating tool bar (Select `V`,
-  Hand `H`, Add Frame preset `F`, Box `R`, Text `T`, Comment `C`). A layer is
+  Hand `H`, Add Frame preset `F`, Box `R`, Text `T`, Comment `C`). The Box tool
+  draws a box where the person drags, placed over the frame's layout, and a click
+  adds one of the usual size inside the layer clicked. A layer is
   listed by what it is and what it says ("Heading, Octant 2.0"), never by its
   tag; the tag and its id stand in monospace beside the picked layer's name in
   **Inspect**. Only a layer with words of its own shows them: a container says
@@ -5703,7 +5726,8 @@ agent co-editing cues without widening frame isolation.
   toggle, the name where nothing above says it, the page and frame pickers and
   the **Design** and **Run** switch; its middle, **Undo**, **Redo** and the one
   zoom control every board has (out, the zoom it reads, in, **Fit**); its end,
-  the words **Agent**, **Hand off** and **Widths**, **Play** for a design with
+  the words **Agent**, **Hand off** and, but for slides, which have one size,
+  **Widths**, **Play** for a design with
   links, the design panel's toggle, and **Expand** or **Done**. In a bar under
   640px the zoom keeps its reading and **Fit**; its two buttons stay on a touch
   screen, which has no wheel and no keys to zoom with.
@@ -5733,7 +5757,8 @@ agent co-editing cues without widening frame isolation.
   all such designs is one Studio with each design a page: the bar lists them,
   opens one at a time, and **New page** adds a static design after the open one
   in its size, look, styles, and fonts, never its script. **Widths**
-  draws the open frame again at 390 and 820 px beside it; a style changed while
+  draws the open frame again at 390 and 820 px beside it and brings all three into view, as
+  **Fit** then does, closing a panel that floats over the board; a style changed while
   a width is picked is written as that width's rule in a style element marked
   `data-octant-responsive` at the top of the frame (`set-style` with
   `media: { maxWidth }`, 240 to 2560), widest first so the narrowest matching
@@ -6137,6 +6162,16 @@ for that version, with no substitute list when none apply. The host checks the
 approved format again before delivery. The call returns a receipt (a link, a
 path, or a remote id) or a typed refusal.
 
+A ready folder of the person's own stands chosen when the dialog opens; a place
+on the web never does, so the format, and what to review, come first when the
+person picks one. The folder and **Choose folder…** stand under **Destination**,
+the choice they belong to. A place that cannot be used yet takes one line, its
+name and why, and the folder's line carries **Choose folder…**. **Export…** on a
+card in the Artifacts library works for an artifact whose Project is not the one
+in front: the host answers exports only for an open Project, so the window opens
+the artifact and its export there. A failure to read the destinations says so
+under the dialog's title, with **Close** and **Try again**.
+
 The host checks that the destination is still available before dispatch.
 An export whose result is uncertain must be checked at the destination
 before retrying. The host never retries automatically.
@@ -6234,8 +6269,11 @@ editable text and table cells in order, link destinations as plain text,
 running headers and footers, contents, numbered captions and notes. Check
 both the original text and the text after formatting. Replace detected
 paths and secrets with `[redacted]` and drop links from redacted paragraphs.
-List the kinds of blocks represented only by captions or alt text, including
-images and videos, and the kinds left out entirely. Mention discarded
+Headings, captions, quotes and code wear their own styles and a table is a
+table with its head, never lines split by bars. One line in the ordinary ink
+says what is missing in everyday words, "The two key figures and the slides are
+not in the file.", and which blocks only a caption or alt text stands in for,
+images and videos included. Mention discarded
 directions without revealing their contents. For a fixed layout, point to
 **Print / Save PDF** on that version.
 
