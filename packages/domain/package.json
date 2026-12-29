@@ -155,6 +155,8 @@
     "./work-coordinator-policy": "./src/workCoordinatorPolicy.ts",
     "./coordinator-progress-policy": "./src/coordinatorProgressPolicy.ts",
     "./coordinator-quiet-policy": "./src/coordinatorQuietPolicy.ts",
+    "./coordinator-delegation-preview-policy": "./src/coordinatorDelegationPreviewPolicy.ts",
+    "./coordinator-dependency-graph-policy": "./src/coordinatorDependencyGraphPolicy.ts",
     "./work-delivery-policy": "./src/workDeliveryPolicy.ts",
     "./work-promotion-policy": "./src/workPromotionPolicy.ts",
     "./work-project-status-policy": "./src/workProjectStatusPolicy.ts",

@@ -1114,6 +1114,8 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
       spendService().settle(input)) as SpendCeilingService["settle"],
     abandon: ((input: Parameters<SpendCeilingService["abandon"]>[0]) =>
       spendService().abandon(input)) as SpendCeilingService["abandon"],
+    snapshot: ((input: Parameters<SpendCeilingService["snapshot"]>[0]) =>
+      spendService().snapshot(input)) as SpendCeilingService["snapshot"],
     // A summary a runtime's driver prepared ahead of time on a second process
     // is the thread's spend, recorded where its ceilings read committed spend.
     recordBackgroundSummaryUsage: backgroundSummaryUsageRecorder({

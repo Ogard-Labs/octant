@@ -563,15 +563,20 @@ on). The person's fallback list is their consent (maintainer decision,
   state notice. With the box off it pauses too, and the coordinator may start
   a worker on the fallback itself.
 - **Staged starts (`after` and `baseFromDependency`).** A local Code `start`
-  may pass `after` (1–8 references to sibling workers of this coordinator) and,
-  with one dependency, `baseFromDependency: true`. While any prerequisite is
-  still open under Start without asking, the host queues the start durably in
-  the journal (`coordinator-staged-start`), counts it toward the open-worker
-  bound, lists it in the coordinator's host-fact roster, and dispatches it
-  through ordinary start admission once every prerequisite settles (using the
-  settled worker's delivery branch when `baseFromDependency` is set). If a
-  prerequisite is archived without settling, the staged start becomes
-  `blocked` and wakes the coordinator.
+  may pass `after` (1–8 references to sibling workers or pending sibling
+  proposals of this coordinator) and, with one dependency,
+  `baseFromDependency: true`. While any prerequisite is still open under Start
+  without asking — or when a person approves a dependent proposal in
+  [Delegation preview](#delegation-preview) — the host queues the start durably
+  in the journal (`coordinator-staged-start`) without creating a worker thread
+  yet, counts it toward the open-worker bound, lists it in the coordinator's
+  host-fact roster and dependency graph, and dispatches it through ordinary
+  start admission once every prerequisite settles (using the settled worker's
+  delivery branch when `baseFromDependency` is set). Recorded prerequisites are
+  also stored on the created worker thread (`coordinatorAfter`) so the
+  dependency graph survives restarts without inferring links. If a prerequisite
+  is archived without settling, the staged start becomes `blocked` and wakes the
+  coordinator without offering to retry the archived worker.
 - **Worker escalation (`escalate`).** A Code worker thread outside Plan may ask
   for a decision it cannot make, and the request waits until someone answers it
   ([Worker escalation](#worker-escalation)).
@@ -898,6 +903,14 @@ workers itself.
   person paired may set or clear it; agents, routines, hub-roster devices, and
   agent-grant sessions are refused. **Stop coordinating** drops it with the
   role, and a new thread creation command may not carry it.
+- **Exact revision matching.** A `pull-request-checks-green` condition matches
+  the exact repository (`owner/name`), pull request number, and current branch
+  head revision (`headSha`). A check result observed against an older revision
+  (`checksHeadSha !== headSha`) is reported as stale and never clears the
+  condition. A `thread-done` condition stays open until the host accepts
+  settlement (`markedDoneAt` or host-recorded settlement). `Done when`
+  conditions remain strictly separate from recorded worker prerequisite edges
+  in the dependency graph.
 - **Host-checked schedule with backoff.** The host evaluates each active
   coordinator's condition on a per-coordinator schedule starting at 30 seconds
   and backing off exponentially up to 15 minutes while the same items remain
@@ -1203,6 +1216,97 @@ below the workers. The task of a run is text its worker's agent wrote, as a
 worker's title is, and the window already lists that; what the worker found
 stays behind the worker. Reading facts through the coordinator is the smallest
 widening that shows the orchestration (maintainer request, 2026-11-11).
+
+## Delegation preview
+
+Both named coordinators and permanent Project conversations present an
+expandable **Delegation preview** above the composer whenever workers are
+proposed for approval, an automatic-start routing record is available, or a
+first-turn replacement model requires consent.
+
+- **Strictly read-only inspection.** Expanding, collapsing, or inspecting the
+  Delegation preview never launches a worker, creates a checkout, consumes a
+  start, or calls a model.
+- **Exact scope and separated earlier spend.** Each proposed assignment shows
+  its destination Project, approved folder or checkout, branch base (or
+  prerequisite branch), role, provider and model, selection reason, effective
+  starting access, destination restrictions, and recorded prerequisites, making
+  parallel immediate starts and prerequisite-gated assignments distinct. Spend
+  and results from earlier completed workers stay separated from proposed extra
+  estimates, keeping provider-reported charges, API-equivalent estimates, and
+  unpriced usage distinct.
+- **Honest cost estimates.** Estimated extra cost per assignment and across the
+  plan appears only where standard model pricing applies, with basis, pricing
+  revision, and uncertainty stated plainly. Unknown or local model prices stay
+  marked unavailable and are never treated as `$0`, and estimates are never
+  presented as a guaranteed spending cap.
+- **Eligible pre-approval edits and host versioning.** Where policy allows, the
+  person may adjust a proposed assignment's model or starting access before
+  approval. Every proposal revision is versioned and revalidated on the host
+  (`edit-planner-work-proposal`) before approval or dispatch. Incompatible
+  choices (such as read-only Strict access on an editing assignment), stale
+  revisions, unavailable models, fixed-level locks, Project ceilings, and
+  independent review rules are refused and explained clearly before approval.
+- **Hold, resume, and safe batch dispatch.** The person may hold the plan for
+  review (`hold-planner-work-proposal`), resume it
+  (`resume-planner-work-proposal`), approve eligible assignments together
+  (starting immediate ones in parallel and queueing prerequisite-gated ones via
+  `queue-planner-work-proposal` without creating their threads yet), or review
+  and decline individual proposals. The host rechecks grants, scope,
+  availability, capacity, spend limits, and dependencies before dispatch,
+  reporting partial outcomes cleanly so retries never create duplicate workers.
+- **Automatic-start read-only record.** Under Start without asking, recorded
+  routing decisions and actual destinations appear in an expandable read-only
+  **Delegation record** without pausing work, adding prompts, or permitting
+  retroactive edits.
+- **First-turn fallback review.** When a worker's first turn fails with an
+  availability error before any output, reasoning, tool call, or edits and the
+  next eligible replacement model requires approval, the host creates a
+  versioned fallback review (`POST /api/code/coordinator/fallback/commands`)
+  showing the affected worker, unavailable model, proposed replacement,
+  possible cost, and reason for consent. The host revalidates eligibility on
+  approval and suppresses duplicate approvals or retries once a fallback is
+  already running. A failed turn that already produced edits routes to worker
+  recovery in **Workers -> Graph** instead.
+
+## Live worker dependency graph
+
+Both named coordinators and permanent Project conversations offer
+**Workers -> Graph** beside the existing **Workers -> List** view, with a
+**Full pane** mode that overlays the pane without unmounting the conversation
+so returning preserves both the selected assignment and any unsent composer
+draft. The existing per-worker subagent hierarchy remains separate in the
+Agents dock.
+
+- **Recorded facts only.** `GET /api/code/coordinator/graph` returns a
+  read-only snapshot built strictly from host-recorded assignment facts
+  (proposals, durable staged starts, created workers with recorded
+  `coordinatorAfter` links, earlier spend, fallback reviews, and `Done when`
+  evidence). Directed prerequisite edges (`prerequisite -> dependent`) are
+  drawn exclusively from recorded `after` facts and are never inferred from
+  names, launch order, timestamps, or ownership. Opening, navigating, or
+  refreshing the graph starts no work.
+- **Stable identity and clear states.** Every assignment keeps a stable
+  `assignmentId` as it moves from `proposed` or `held` to `queued` (no worker
+  thread yet) to a dispatched worker (`working`, `needs-you`, `blocked`,
+  `failed`, `cancelled`, `finished`, `in-review`, `settled`). Waiting reasons
+  explicitly distinguish missing, failed, or archived prerequisites from
+  worker capacity waits. Failed and cancelled branches stay visible without
+  hiding unrelated work.
+- **Recovery and original authorization.** Selecting a node inspects its
+  destination, model, access, status, waiting reason, and recorded links.
+  Pending permission or input requests reuse the original request path so
+  answering settles only that decision while the host alone admits subsequent
+  queued assignments. Failed turns with partial edits offer direct diff
+  inspection and a follow-up prompt to the same worker preserving earlier
+  edits. Blocked assignments whose prerequisite was archived offer **Open
+  plan** without offering to retry the archived worker.
+- **Privacy, accessibility, and completion evidence.** Viewer reach is enforced
+  per Project: restricted destinations and worker content are redacted, and
+  disconnected or stale reads are labeled honestly. Every status and directed
+  edge has text equivalents alongside full keyboard navigation and responsive
+  narrow/full-pane layouts. `Done when` conditions render in a separate section
+  linked to their matching worker and original PR/check or settlement evidence.
 
 ## Model roles
 

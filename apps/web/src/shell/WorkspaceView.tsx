@@ -1,4 +1,6 @@
 import { overviewDraftScope, welcomeDraftScope } from "../composer/threadDraftScopes";
+import { decodeCodeOperationId } from "@octant/contracts/code-operations";
+import { decodeProviderSessionId } from "@octant/contracts/providers";
 import { THREAD_ROUTES, THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import {
   type FolderBoundRoute,
@@ -1822,7 +1824,9 @@ function coordinatorWorkersSourceFor(
   if ("hostId" in tab && tab.hostId !== undefined) return undefined;
   const threads = props.checkoutThreadController.navigation ?? [];
   const coordinator = threads.find((thread) => String(thread.threadId) === String(tab.threadId));
-  if (coordinator?.coordinator !== true) return undefined;
+  if (coordinator?.coordinator !== true && coordinator?.projectConversation !== true) {
+    return undefined;
+  }
   const groups = props.checkoutProviderGroups ?? props.draftProviderGroups ?? [];
   return {
     rows: coordinatorWorkerRows(threads, String(tab.threadId), (thread) =>
@@ -2525,6 +2529,57 @@ function renderCodeTab(
               },
             }
           : {})}
+        {...(checkoutThreadController.client.readCoordinatorGraph === undefined
+          ? {}
+          : {
+              graphContext: {
+                client: checkoutThreadController.client,
+                coordinatorThreadId: tab.threadId,
+                ...(props.workerRequestSource === undefined
+                  ? {}
+                  : { pendingRequestSource: props.workerRequestSource }),
+                onInspectPartialEdits: (workerId: ThreadId) => {
+                  const found = checkoutThreadController.bootstrap?.threads.find(
+                    (candidate) => String(candidate.id) === String(workerId),
+                  );
+                  if (props.onOpenReview !== undefined) {
+                    props.onOpenReview(workerId);
+                  } else if (project !== undefined) {
+                    props.onOpenCheckoutThread(workerId, found?.title ?? "Worker", project.id);
+                  }
+                },
+                onFollowUpWorker: async (workerId: ThreadId, promptText: string) => {
+                  const worker = checkoutThreadController.bootstrap?.threads.find(
+                    (candidate) => String(candidate.id) === String(workerId),
+                  );
+                  if (worker === undefined) {
+                    throw new Error("Worker details are unavailable.");
+                  }
+                  const promptRef = await checkoutThreadController.client.putEvidence(
+                    worker.id,
+                    promptText,
+                  );
+                  const outcome = await checkoutThreadController.client.executeOperation({
+                    kind: "start-provider-turn",
+                    operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
+                    threadId: worker.id,
+                    checkoutId: worker.checkoutId,
+                    sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
+                    prompt: promptRef,
+                  });
+                  if (outcome.kind === "operation-failed") {
+                    throw new Error(outcome.failure.message || "The follow-up was refused.");
+                  }
+                  if (outcome.kind !== "provider-turn-state" || outcome.state !== "running") {
+                    throw new Error(
+                      (outcome.kind === "provider-turn-state"
+                        ? outcome.failure?.message
+                        : undefined) || "The follow-up turn did not start.",
+                    );
+                  }
+                },
+              },
+            })}
         {...(project === undefined || props.onOpenProjectDestination === undefined
           ? {}
           : {
@@ -4306,7 +4361,9 @@ function coordinatorProposalsFor(
     return undefined;
   // A partial controller (tests, an early render) may hold no navigation yet.
   const coordinator = checkoutThreadController.navigation?.find(
-    (item) => String(item.threadId) === String(tab.threadId) && item.coordinator === true,
+    (item) =>
+      String(item.threadId) === String(tab.threadId) &&
+      (item.coordinator === true || item.projectConversation === true),
   );
   if (coordinator === undefined) return undefined;
   return (

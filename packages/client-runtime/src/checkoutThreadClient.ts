@@ -1,4 +1,10 @@
 import {
+  CoordinatorFallbackOutcome,
+  CoordinatorWorkspaceGraphSnapshot,
+  decodeCoordinatorFallbackCommand,
+  type CoordinatorFallbackCommand,
+} from "@octant/contracts/coordinator-delegation-graph";
+import {
   THREAD_COMMAND_PATH,
   serializeThreadCommand,
   THREAD_COMMAND,
@@ -409,8 +415,17 @@ export interface CheckoutThreadClient extends Partial<ProjectHookClient> {
   readPlanner?(projectId: ProjectId): Promise<CodePlannerView>;
   /** Designate or undesignate the Project's planner thread; refusals are values. */
   executePlanner?(command: CodePlannerCommand): Promise<CodePlannerCommandOutcome>;
-  /** Confirm (creating through the ordinary path) or decline one proposal. */
+  /** Confirm (creating through the ordinary path), edit, hold, resume, queue, or decline one proposal. */
   executePlannerProposal?(command: CodePlannerProposalCommand): Promise<CodePlannerProposalOutcome>;
+  /** Read-only live coordinator workspace dependency graph, spend, and fallback review snapshot. */
+  readCoordinatorGraph?(
+    coordinatorThreadId: ThreadId,
+    signal?: AbortSignal,
+  ): Promise<CoordinatorWorkspaceGraphSnapshot>;
+  /** Approve or decline a versioned first-turn fallback review. */
+  executeCoordinatorFallback?(
+    command: CoordinatorFallbackCommand,
+  ): Promise<CoordinatorFallbackOutcome>;
   putEvidence(threadId: ThreadId, text: string): Promise<CodeEvidenceReference>;
   /**
    * Hand the host one image for a thread's next turn. The host answers with
@@ -1234,6 +1249,44 @@ export function createCheckoutThreadClient(
           body: serializeThreadCommand(validated),
         },
         decodeHostAnswer(CodePlannerProposalOutcome),
+      );
+    },
+    readCoordinatorGraph(coordinatorThreadId, signal) {
+      let validated: ThreadId;
+      try {
+        validated = decodeThreadId(coordinatorThreadId);
+      } catch {
+        throw invalidCommand();
+      }
+      const url = new URL("/api/code/coordinator/graph", options.baseUrl);
+      url.searchParams.set("coordinatorThreadId", String(validated));
+      return request(
+        fetch,
+        url.toString(),
+        {
+          method: "GET",
+          headers,
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(CoordinatorWorkspaceGraphSnapshot),
+      );
+    },
+    async executeCoordinatorFallback(command) {
+      let validated: CoordinatorFallbackCommand;
+      try {
+        validated = decodeCoordinatorFallbackCommand(command);
+      } catch {
+        throw invalidCommand();
+      }
+      return request(
+        fetch,
+        new URL("/api/code/coordinator/fallback/commands", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(validated),
+        },
+        decodeHostAnswer(CoordinatorFallbackOutcome),
       );
     },
     async conversation(threadId, afterCursor, limit, signal) {

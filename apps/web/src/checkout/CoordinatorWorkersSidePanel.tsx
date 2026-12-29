@@ -4,21 +4,26 @@ import type { CodeCheckoutIdentity, ThreadWithCheckout } from "@octant/contracts
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeProviderSessionId } from "@octant/contracts/providers";
+import type { ThreadId } from "@octant/contracts/thread-id";
 import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { StatusMark } from "../ui/StatusMark";
-import { X } from "../ui/icons";
+import { ArrowLeft, List, Maximize2, Network, X } from "../ui/icons";
 import type { BranchIntegrationPlan, Choice } from "./BoardBranchPreview";
 import type { CheckoutThreadOpenTarget } from "./CheckoutBoard";
+import { CoordinatorDependencyGraph } from "./CoordinatorDependencyGraph";
+import type { CoordinatorWorkerRequestSource } from "./CoordinatorWorkerRequests";
 import { PullRequestChip } from "./PullRequestChip";
 import {
   COORDINATOR_WORKER_SECTION_ORDER,
   type CoordinatorWorkerRow,
   type CoordinatorWorkerState,
 } from "./coordinatorWorkerPanel";
-import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
+import { useCoordinatorWorkersPanelState } from "./coordinatorWorkersPanelStore";
 import type { CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
+import { useCoordinatorWorkspaceGraph } from "./useCoordinatorWorkspaceGraph";
 
 const BoardBranchDialog = lazy(() => import("./BoardBranchDialog"));
 
@@ -213,6 +218,14 @@ function Section(props: {
   );
 }
 
+export interface CoordinatorGraphContext {
+  readonly client: Pick<CheckoutThreadClient, "readCoordinatorGraph">;
+  readonly coordinatorThreadId: ThreadId;
+  readonly pendingRequestSource?: CoordinatorWorkerRequestSource;
+  readonly onInspectPartialEdits?: (threadId: ThreadId) => void;
+  readonly onFollowUpWorker?: (threadId: ThreadId, prompt: string) => Promise<void>;
+}
+
 export default function CoordinatorWorkersPanel(props: {
   readonly coordinatorThreadId: string;
   readonly coordinatorTitle: string;
@@ -221,11 +234,19 @@ export default function CoordinatorWorkersPanel(props: {
   readonly onSelectPullRequest?: (row: CoordinatorWorkerRow) => void;
   readonly onPreviewBranches?: () => void;
   readonly branchPreview?: CoordinatorBranchPreviewContext;
+  readonly graphContext?: CoordinatorGraphContext;
 }) {
-  const [, setOpen] = useCoordinatorWorkersPanel(props.coordinatorThreadId);
+  const { state, setOpen, setView, setFullPane, selectNode } = useCoordinatorWorkersPanelState(
+    props.coordinatorThreadId,
+  );
   const [branchDialogOpen, setBranchDialogOpen] = useState(false);
   const previewTrigger = useRef<HTMLButtonElement>(null);
   const now = props.now ?? Date.now();
+  const graph = useCoordinatorWorkspaceGraph({
+    client: props.graphContext?.client,
+    coordinatorThreadId: props.graphContext?.coordinatorThreadId,
+    enabled: state.view === "graph" && props.graphContext !== undefined,
+  });
   const combinableCount = props.source.rows.filter(
     (row) => row.state === "in-review" || row.state === "settled",
   ).length;
@@ -237,17 +258,57 @@ export default function CoordinatorWorkersPanel(props: {
   const canOpenInlinePreview =
     props.branchPreview !== undefined && previewFn !== undefined && branchChoices.length >= 2;
   const showPreviewButton =
-    canOpenInlinePreview || (props.onPreviewBranches !== undefined && combinableCount >= 2);
+    state.view === "list" &&
+    (canOpenInlinePreview || (props.onPreviewBranches !== undefined && combinableCount >= 2));
   return (
     <aside
       aria-label={`Workers of ${props.coordinatorTitle}`}
       className="coordinator-workers-panel"
+      data-full-pane={state.fullPane ? "true" : undefined}
+      data-view={state.view}
     >
       <header className="coordinator-workers-panel__header">
-        <h2>Workers</h2>
-        <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
-          <X aria-hidden="true" size={16} />
-        </OctantIconButton>
+        <div className="coordinator-workers-panel__heading-group">
+          {state.fullPane ? (
+            <OctantButton
+              onClick={() => setFullPane(false)}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <ArrowLeft aria-hidden="true" size={16} />
+              Back to conversation
+            </OctantButton>
+          ) : null}
+          <h2>Workers</h2>
+        </div>
+        <div className="coordinator-workers-panel__header-actions">
+          <OctantToggleGroup
+            aria-label="Workers view"
+            onValueChange={(values) => {
+              const next = values[0];
+              if (next === "list" || next === "graph") setView(next);
+            }}
+            value={[state.view]}
+          >
+            <OctantToggleGroupItem aria-label="List" value="list">
+              <List aria-hidden="true" size={16} />
+              List
+            </OctantToggleGroupItem>
+            <OctantToggleGroupItem aria-label="Graph" value="graph">
+              <Network aria-hidden="true" size={16} />
+              Graph
+            </OctantToggleGroupItem>
+          </OctantToggleGroup>
+          {state.view === "graph" && !state.fullPane ? (
+            <OctantIconButton label="Open Graph full pane" onClick={() => setFullPane(true)}>
+              <Maximize2 aria-hidden="true" size={16} />
+            </OctantIconButton>
+          ) : null}
+          <OctantIconButton label="Close Workers" onClick={() => setOpen(false)}>
+            <X aria-hidden="true" size={16} />
+          </OctantIconButton>
+        </div>
       </header>
       {showPreviewButton ? (
         <OctantButton
@@ -317,21 +378,58 @@ export default function CoordinatorWorkersPanel(props: {
           />
         </Suspense>
       ) : null}
-      {props.source.rows.length === 0 ? (
-        <p className="coordinator-workers-panel__empty">
-          No workers yet. Ask the coordinator to start some.
-        </p>
-      ) : null}
-      {COORDINATOR_WORKER_SECTION_ORDER.map((state) => (
-        <Section
-          key={state}
-          now={now}
-          onOpen={props.source.onOpenWorker}
-          onSelectPullRequest={props.onSelectPullRequest}
-          rows={props.source.rows.filter((row) => row.state === state)}
-          state={state}
+      {state.view === "graph" ? (
+        <CoordinatorDependencyGraph
+          {...(props.graphContext?.client === undefined
+            ? {}
+            : { client: props.graphContext.client })}
+          coordinatorThreadId={props.coordinatorThreadId}
+          {...(graph.error === undefined ? {} : { error: graph.error })}
+          fullPane={state.fullPane}
+          loading={graph.loading}
+          {...(props.graphContext?.onFollowUpWorker === undefined
+            ? {}
+            : { onFollowUpWorker: props.graphContext.onFollowUpWorker })}
+          {...(props.graphContext?.onInspectPartialEdits === undefined
+            ? {}
+            : { onInspectPartialEdits: props.graphContext.onInspectPartialEdits })}
+          onOpenPlanOrProposal={() => {
+            setFullPane(false);
+            setOpen(false);
+          }}
+          onOpenWorker={props.source.onOpenWorker}
+          onRefresh={graph.refresh}
+          onSelectNode={selectNode}
+          {...(props.onSelectPullRequest === undefined
+            ? {}
+            : { onSelectPullRequest: props.onSelectPullRequest })}
+          {...(props.graphContext?.pendingRequestSource === undefined
+            ? {}
+            : { pendingRequestSource: props.graphContext.pendingRequestSource })}
+          rows={props.source.rows}
+          {...(state.selectedNodeId === undefined ? {} : { selectedNodeId: state.selectedNodeId })}
+          {...(graph.snapshot === undefined ? {} : { snapshot: graph.snapshot })}
+          stale={graph.stale}
         />
-      ))}
+      ) : (
+        <>
+          {props.source.rows.length === 0 ? (
+            <p className="coordinator-workers-panel__empty">
+              No workers yet. Ask the coordinator to start some.
+            </p>
+          ) : null}
+          {COORDINATOR_WORKER_SECTION_ORDER.map((sectionState) => (
+            <Section
+              key={sectionState}
+              now={now}
+              onOpen={props.source.onOpenWorker}
+              onSelectPullRequest={props.onSelectPullRequest}
+              rows={props.source.rows.filter((row) => row.state === sectionState)}
+              state={sectionState}
+            />
+          ))}
+        </>
+      )}
     </aside>
   );
 }

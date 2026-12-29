@@ -1,6 +1,6 @@
 import { threadCommandDecoder } from "./threadCommandSchema";
 import { personDecides } from "./hostAnswer";
-import { NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
 import { ThreadId } from "./threadId";
 import {
@@ -9,7 +9,12 @@ import {
   CreateManagedCheckoutThreadCommand,
   MAX_CHECKOUT_THREAD_TITLE_LENGTH,
 } from "./checkoutThreads";
-import { CoordinatorWorkerChoice, MAX_COORDINATOR_START_AFTER } from "./coordinator";
+import {
+  CoordinatorWorkerChoice,
+  CoordinatorWorkerSize,
+  CoordinatorWorkerTask,
+  MAX_COORDINATOR_START_AFTER,
+} from "./coordinator";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { ProjectId } from "./projects";
 import { ReviewFlowName } from "./reviewFlowNames";
@@ -125,15 +130,44 @@ const CodePlannerProposalFields = {
        * show it.
        */
       flow: Schema.optional(ReviewFlowName),
-      /** Earlier sibling workers of the same coordinator this start depends on. */
+      /**
+       * Earlier sibling workers or sibling pending proposals of the same
+       * coordinator this start depends on.
+       */
       after: Schema.optional(
-        Schema.Array(ThreadId).check(
+        Schema.Array(GuidString).check(
           Schema.isMinLength(1),
           Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
         ),
       ),
       /** When true with one `after` worker, branch from that settled worker's branch. */
       baseFromDependency: Schema.optional(Schema.Literal(true)),
+      /** Coordinator task kind recorded at start proposal time, for edit compatibility and estimates. */
+      task: Schema.optional(CoordinatorWorkerTask),
+      /** Coordinator size recorded at start proposal time, for cost estimation basis. */
+      size: Schema.optional(CoordinatorWorkerSize),
+      /** Strict protection toggle proposed or edited prior to approval. */
+      strict: Schema.optional(Schema.Boolean),
+      /** Proposed branch base shown in Delegation preview before creation. */
+      branchBase: Schema.optional(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
+      ),
+      /** Approved folder or destination path shown in Delegation preview. */
+      destinationFolder: Schema.optional(
+        Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
+      ),
+      /** True when the coordinator fixes every worker's starting level. */
+      fixedWorkerLevel: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
+  /**
+   * Present while the person held this proposal (or the plan containing it)
+   * for review; approving stays blocked until resumed.
+   */
+  held: Schema.optional(
+    Schema.Struct({
+      heldAt: UtcTimestamp,
+      reason: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(240))),
     }),
   ),
   /** Host-authored admission; a draft cannot assert that creation did not start. */
@@ -165,6 +199,16 @@ export const CodePlannerWorkProposal = Schema.Union([
     status: Schema.Literal("confirmed"),
     resolvedAt: UtcTimestamp,
     createdThreadId: ThreadId,
+  }),
+  Schema.Struct({
+    ...CodePlannerProposalFields,
+    status: Schema.Literal("queued"),
+    resolvedAt: UtcTimestamp,
+    stagedStartId: GuidString,
+    waitingFor: Schema.Array(GuidString).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_COORDINATOR_START_AFTER),
+    ),
   }),
   Schema.Struct({
     ...CodePlannerProposalFields,
@@ -262,6 +306,31 @@ export const CodePlannerProposalCommand = Schema.Union([
     proposalId: CodePlannerProposalId,
     expectedVersion: AggregateVersion,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("edit-planner-work-proposal"),
+    proposalId: CodePlannerProposalId,
+    expectedVersion: AggregateVersion,
+    providerInstanceId: Schema.optional(ProviderInstanceId),
+    modelId: Schema.optional(ProviderModelId),
+    executionPolicy: Schema.optional(ProviderExecutionPolicy),
+    strict: Schema.optional(Schema.Boolean),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("hold-planner-work-proposal"),
+    proposalId: CodePlannerProposalId,
+    expectedVersion: AggregateVersion,
+    reason: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(240))),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("resume-planner-work-proposal"),
+    proposalId: CodePlannerProposalId,
+    expectedVersion: AggregateVersion,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("queue-planner-work-proposal"),
+    proposalId: CodePlannerProposalId,
+    expectedVersion: AggregateVersion,
+  }),
 ]);
 export type CodePlannerProposalCommand = typeof CodePlannerProposalCommand.Type;
 
@@ -273,6 +342,14 @@ export const CodePlannerProposalRefusalReason = Schema.Literals([
   "proposal-changed",
   "creation-not-started",
   "builder-unavailable",
+  "proposal-held",
+  "incompatible-access",
+  "model-unavailable",
+  "independent-review-violation",
+  "fixed-level-violation",
+  "capacity-unavailable",
+  "spend-ceiling-exceeded",
+  "prerequisite-blocked",
 ]);
 export type CodePlannerProposalRefusalReason = typeof CodePlannerProposalRefusalReason.Type;
 
@@ -283,11 +360,21 @@ export const CodePlannerProposalOutcome = Schema.Union([
     creation: CheckoutThreadCommandResult,
   }),
   Schema.Struct({
+    status: Schema.Literal("queued"),
+    proposal: CodePlannerWorkProposal,
+    stagedStartId: GuidString,
+    waitingFor: Schema.Array(GuidString),
+  }),
+  Schema.Struct({
     status: Schema.Literal("declined"),
     proposal: CodePlannerWorkProposal,
   }),
   Schema.Struct({
     status: Schema.Literal("rechosen"),
+    proposal: CodePlannerWorkProposal,
+  }),
+  Schema.Struct({
+    status: Schema.Literal("updated"),
     proposal: CodePlannerWorkProposal,
   }),
   Schema.Struct({

@@ -1,0 +1,586 @@
+import type {
+  CoordinatorDependencyEdge,
+  CoordinatorDependencyNode,
+  CoordinatorDependencyNodeStatus,
+  CoordinatorWaitingReason,
+  CoordinatorWorkspaceGraphSnapshot,
+  ProjectId,
+  ProviderExecutionPolicy,
+  ProviderInstanceId,
+  ProviderModelId,
+  ThreadId,
+  CoordinatorWorkerRole,
+  UtcTimestamp,
+} from "@octant/contracts";
+
+/**
+ * Pure policies for the Coordinator Worker Dependency Graph
+ * (docs/design/coordinator-threads.md):
+ * - Builds directed prerequisite edges (`prerequisite -> dependent`) from
+ *   host-recorded assignment facts ONLY (never inferred from names, launch
+ *   order, timestamps, or ownership).
+ * - Keeps stable `assignmentId` across proposed -> queued -> dispatched.
+ * - Explicitly separates missing/failed/archived prerequisites from capacity waits.
+ * - Preserves failed and cancelled branches while keeping unrelated paths visible.
+ * - Redacts restricted destinations and worker content per viewer access.
+ */
+
+export interface RecordedWorkerGraphInput {
+  readonly assignmentId: string;
+  readonly threadId: ThreadId;
+  readonly title: string;
+  readonly summary?: string | undefined;
+  readonly status: Extract<
+    CoordinatorDependencyNodeStatus,
+    "working" | "needs-you" | "failed" | "finished" | "in-review" | "settled" | "cancelled"
+  >;
+  readonly archived?: boolean | undefined;
+  readonly projectId: ProjectId;
+  readonly projectName: string;
+  readonly folder?: string | undefined;
+  readonly checkout?: string | undefined;
+  readonly branchBase?: string | undefined;
+  readonly providerInstanceId?: ProviderInstanceId | undefined;
+  readonly providerName?: string | undefined;
+  readonly modelId?: ProviderModelId | undefined;
+  readonly modelName?: string | undefined;
+  readonly role?: CoordinatorWorkerRole | undefined;
+  readonly selectionReason?: string | undefined;
+  readonly accessLevel?: ProviderExecutionPolicy | undefined;
+  readonly strict?: boolean | undefined;
+  /** Host-recorded prerequisite assignment/thread ids ONLY. */
+  readonly after?: ReadonlyArray<string> | undefined;
+  readonly baseFromDependency?: true | undefined;
+  readonly pendingRequest?: CoordinatorDependencyNode["pendingRequest"] | undefined;
+  readonly hasPartialEdits?: boolean | undefined;
+  readonly changedFilesCount?: number | undefined;
+  readonly fallbackReviewId?: string | undefined;
+  readonly pullRequest?: CoordinatorDependencyNode["pullRequest"] | undefined;
+  readonly createdAt?: UtcTimestamp | undefined;
+  readonly updatedAt?: UtcTimestamp | undefined;
+}
+
+export interface RecordedStagedStartGraphInput {
+  readonly stagedStartId: string;
+  readonly assignmentId: string;
+  readonly title: string;
+  readonly summary?: string | undefined;
+  readonly outcome?: "queued" | "dispatched" | "blocked" | "cancelled" | undefined;
+  readonly workerThreadId?: ThreadId | undefined;
+  readonly blockReason?: string | undefined;
+  readonly capacityWaitReason?: string | undefined;
+  readonly projectId: ProjectId;
+  readonly projectName: string;
+  readonly folder?: string | undefined;
+  readonly branchBase?: string | undefined;
+  readonly providerInstanceId?: ProviderInstanceId | undefined;
+  readonly providerName?: string | undefined;
+  readonly modelId?: ProviderModelId | undefined;
+  readonly modelName?: string | undefined;
+  readonly role?: CoordinatorWorkerRole | undefined;
+  readonly selectionReason?: string | undefined;
+  readonly accessLevel?: ProviderExecutionPolicy | undefined;
+  readonly strict?: boolean | undefined;
+  /** Host-recorded `after` prerequisites ONLY. */
+  readonly after: ReadonlyArray<string>;
+  readonly baseFromDependency?: true | undefined;
+  readonly queuedAt?: UtcTimestamp | undefined;
+}
+
+export interface RecordedProposalGraphInput {
+  readonly proposalId: string;
+  readonly assignmentId: string;
+  readonly title: string;
+  readonly summary?: string | undefined;
+  readonly status: "pending" | "confirmed" | "queued" | "declined";
+  readonly held?:
+    | { readonly heldAt: UtcTimestamp; readonly reason?: string | undefined }
+    | undefined;
+  readonly createdThreadId?: ThreadId | undefined;
+  readonly stagedStartId?: string | undefined;
+  readonly projectId: ProjectId;
+  readonly projectName: string;
+  readonly folder?: string | undefined;
+  readonly branchBase?: string | undefined;
+  readonly providerInstanceId?: ProviderInstanceId | undefined;
+  readonly providerName?: string | undefined;
+  readonly modelId?: ProviderModelId | undefined;
+  readonly modelName?: string | undefined;
+  readonly role?: CoordinatorWorkerRole | undefined;
+  readonly selectionReason?: string | undefined;
+  readonly accessLevel?: ProviderExecutionPolicy | undefined;
+  readonly strict?: boolean | undefined;
+  /** Host-recorded `after` prerequisites ONLY. */
+  readonly after?: ReadonlyArray<string> | undefined;
+  readonly baseFromDependency?: true | undefined;
+  readonly proposedAt?: UtcTimestamp | undefined;
+}
+
+export interface BuiltCoordinatorDependencyGraph {
+  readonly nodes: ReadonlyArray<CoordinatorDependencyNode>;
+  readonly edges: ReadonlyArray<CoordinatorDependencyEdge>;
+}
+
+/**
+ * Builds the coordinator's dependency graph strictly from host-recorded
+ * proposals, staged starts, and dispatched workers.
+ *
+ * Identity stability: if a proposal transitioned to a queued staged start and
+ * then to a dispatched worker, all three share `assignmentId` (or resolve via
+ * `createdThreadId` / `workerThreadId`), producing ONE node in its latest
+ * lifecycle phase while preserving all recorded prerequisite edges.
+ */
+export function buildCoordinatorDependencyGraph(input: {
+  readonly workers: ReadonlyArray<RecordedWorkerGraphInput>;
+  readonly stagedStarts: ReadonlyArray<RecordedStagedStartGraphInput>;
+  readonly proposals: ReadonlyArray<RecordedProposalGraphInput>;
+}): BuiltCoordinatorDependencyGraph {
+  // Map any threadId/proposalId/stagedStartId to its canonical stable assignmentId.
+  const canonicalId = new Map<string, string>();
+  const workerByThreadId = new Map<string, RecordedWorkerGraphInput>();
+  for (const worker of input.workers) {
+    workerByThreadId.set(String(worker.threadId), worker);
+    canonicalId.set(String(worker.threadId), worker.assignmentId);
+    canonicalId.set(worker.assignmentId, worker.assignmentId);
+  }
+  for (const staged of input.stagedStarts) {
+    const target =
+      staged.workerThreadId !== undefined
+        ? (canonicalId.get(String(staged.workerThreadId)) ?? staged.assignmentId)
+        : staged.assignmentId;
+    canonicalId.set(staged.assignmentId, target);
+    canonicalId.set(staged.stagedStartId, target);
+    if (staged.workerThreadId !== undefined) {
+      canonicalId.set(String(staged.workerThreadId), target);
+    }
+  }
+  for (const proposal of input.proposals) {
+    const target =
+      proposal.createdThreadId !== undefined
+        ? (canonicalId.get(String(proposal.createdThreadId)) ?? proposal.assignmentId)
+        : proposal.stagedStartId !== undefined
+          ? (canonicalId.get(proposal.stagedStartId) ?? proposal.assignmentId)
+          : proposal.assignmentId;
+    canonicalId.set(proposal.proposalId, target);
+    canonicalId.set(proposal.assignmentId, target);
+  }
+
+  const resolveId = (raw: string): string => canonicalId.get(raw) ?? raw;
+
+  // Collect recorded prerequisite facts keyed by canonical assignmentId.
+  const recordedDeps = new Map<string, { readonly ids: Set<string>; baseFromDependency?: true }>();
+  const addDeps = (
+    nodeId: string,
+    after: ReadonlyArray<string> | undefined,
+    baseFromDependency?: true,
+  ) => {
+    if (after === undefined || after.length === 0) return;
+    const entry = recordedDeps.get(nodeId) ?? { ids: new Set<string>() };
+    for (const raw of after) {
+      const resolved = resolveId(raw);
+      if (resolved !== nodeId) entry.ids.add(resolved);
+    }
+    if (baseFromDependency === true) entry.baseFromDependency = true;
+    recordedDeps.set(nodeId, entry);
+  };
+
+  const nodesById = new Map<string, CoordinatorDependencyNode>();
+  const archivedWorkers = new Set<string>();
+  const failedWorkers = new Set<string>();
+  const settledNodes = new Set<string>();
+
+  for (const worker of input.workers) {
+    const id = resolveId(worker.assignmentId);
+    addDeps(id, worker.after, worker.baseFromDependency);
+    if (worker.archived === true && worker.status !== "settled") {
+      archivedWorkers.add(id);
+    }
+    if (worker.status === "failed") {
+      failedWorkers.add(id);
+    }
+    if (worker.status === "settled") {
+      settledNodes.add(id);
+    }
+    const waitingReason: CoordinatorWaitingReason | undefined =
+      worker.pendingRequest === undefined
+        ? undefined
+        : {
+            kind: "pending-request",
+            message: worker.pendingRequest.summary,
+          };
+    nodesById.set(id, {
+      assignmentId: id,
+      kind: "worker",
+      status: worker.status,
+      title: worker.title,
+      ...(worker.summary === undefined ? {} : { summary: worker.summary }),
+      threadId: worker.threadId,
+      destination: {
+        projectId: worker.projectId,
+        projectName: worker.projectName,
+        ...(worker.folder === undefined ? {} : { folder: worker.folder }),
+        ...(worker.checkout === undefined ? {} : { checkout: worker.checkout }),
+        ...(worker.branchBase === undefined ? {} : { branchBase: worker.branchBase }),
+      },
+      ...(worker.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: worker.providerInstanceId }),
+      ...(worker.providerName === undefined ? {} : { providerName: worker.providerName }),
+      ...(worker.modelId === undefined ? {} : { modelId: worker.modelId }),
+      ...(worker.modelName === undefined ? {} : { modelName: worker.modelName }),
+      ...(worker.role === undefined ? {} : { role: worker.role }),
+      ...(worker.selectionReason === undefined ? {} : { selectionReason: worker.selectionReason }),
+      ...(worker.accessLevel === undefined ? {} : { accessLevel: worker.accessLevel }),
+      ...(worker.strict === undefined ? {} : { strict: worker.strict }),
+      ...(waitingReason === undefined ? {} : { waitingReason }),
+      ...(worker.pendingRequest === undefined ? {} : { pendingRequest: worker.pendingRequest }),
+      ...(worker.hasPartialEdits === undefined ? {} : { hasPartialEdits: worker.hasPartialEdits }),
+      ...(worker.changedFilesCount === undefined
+        ? {}
+        : { changedFilesCount: worker.changedFilesCount }),
+      ...(worker.fallbackReviewId === undefined
+        ? {}
+        : { fallbackReviewId: worker.fallbackReviewId }),
+      ...(worker.pullRequest === undefined ? {} : { pullRequest: worker.pullRequest }),
+      ...(worker.createdAt === undefined ? {} : { createdAt: worker.createdAt }),
+      ...(worker.updatedAt === undefined ? {} : { updatedAt: worker.updatedAt }),
+    });
+  }
+
+  for (const staged of input.stagedStarts) {
+    const id = resolveId(staged.assignmentId);
+    addDeps(id, staged.after, staged.baseFromDependency);
+    const existing = nodesById.get(id);
+    if (existing !== undefined) {
+      // Already dispatched as a worker: keep the worker node and attach stagedStartId for lineage.
+      nodesById.set(id, { ...existing, stagedStartId: staged.stagedStartId });
+      continue;
+    }
+    const deps = staged.after.map(resolveId);
+    const archivedDeps = deps.filter((depId) => archivedWorkers.has(depId));
+    const failedDeps = deps.filter((depId) => failedWorkers.has(depId));
+    const missingDeps = deps.filter((depId) => !settledNodes.has(depId));
+    const outcome = staged.outcome ?? "queued";
+
+    let status: CoordinatorDependencyNodeStatus;
+    let waitingReason: CoordinatorWaitingReason | undefined;
+    if (outcome === "cancelled") {
+      status = "cancelled";
+      waitingReason =
+        staged.blockReason === undefined
+          ? undefined
+          : { kind: "missing-prerequisites", message: staged.blockReason };
+    } else if (outcome === "blocked" || archivedDeps.length > 0) {
+      status = "blocked";
+      if (archivedDeps.length > 0) {
+        waitingReason = {
+          kind: "prerequisite-archived",
+          message:
+            staged.blockReason ??
+            "A prerequisite worker was archived before settling. Open the plan to revise dependencies.",
+          prerequisiteIds: archivedDeps,
+        };
+      } else if (failedDeps.length > 0) {
+        waitingReason = {
+          kind: "prerequisite-failed",
+          message:
+            staged.blockReason ?? "Blocked because a prerequisite worker failed before settling.",
+          prerequisiteIds: failedDeps,
+        };
+      } else {
+        waitingReason = {
+          kind: "missing-prerequisites",
+          message: staged.blockReason ?? "Blocked before starting.",
+          ...(missingDeps.length > 0 ? { prerequisiteIds: missingDeps } : {}),
+        };
+      }
+    } else if (failedDeps.length > 0) {
+      status = "blocked";
+      waitingReason = {
+        kind: "prerequisite-failed",
+        message: "Waiting because a prerequisite worker failed.",
+        prerequisiteIds: failedDeps,
+      };
+    } else if (missingDeps.length > 0) {
+      status = "queued";
+      waitingReason = {
+        kind: "missing-prerequisites",
+        message:
+          missingDeps.length === 1
+            ? "Waiting for 1 prerequisite assignment to settle."
+            : `Waiting for ${String(missingDeps.length)} prerequisite assignments to settle.`,
+        prerequisiteIds: missingDeps,
+      };
+    } else if (staged.capacityWaitReason !== undefined) {
+      status = "queued";
+      waitingReason = {
+        kind: "capacity-wait",
+        message: staged.capacityWaitReason,
+      };
+    } else {
+      status = "queued";
+      waitingReason = {
+        kind: "capacity-wait",
+        message: "Prerequisites satisfied; waiting for available worker capacity.",
+      };
+    }
+
+    nodesById.set(id, {
+      assignmentId: id,
+      kind: "queued",
+      status,
+      title: staged.title,
+      ...(staged.summary === undefined ? {} : { summary: staged.summary }),
+      stagedStartId: staged.stagedStartId,
+      destination: {
+        projectId: staged.projectId,
+        projectName: staged.projectName,
+        ...(staged.folder === undefined ? {} : { folder: staged.folder }),
+        ...(staged.branchBase === undefined ? {} : { branchBase: staged.branchBase }),
+      },
+      ...(staged.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: staged.providerInstanceId }),
+      ...(staged.providerName === undefined ? {} : { providerName: staged.providerName }),
+      ...(staged.modelId === undefined ? {} : { modelId: staged.modelId }),
+      ...(staged.modelName === undefined ? {} : { modelName: staged.modelName }),
+      ...(staged.role === undefined ? {} : { role: staged.role }),
+      ...(staged.selectionReason === undefined ? {} : { selectionReason: staged.selectionReason }),
+      ...(staged.accessLevel === undefined ? {} : { accessLevel: staged.accessLevel }),
+      ...(staged.strict === undefined ? {} : { strict: staged.strict }),
+      ...(waitingReason === undefined ? {} : { waitingReason }),
+      ...(staged.queuedAt === undefined
+        ? {}
+        : { createdAt: staged.queuedAt, updatedAt: staged.queuedAt }),
+    });
+  }
+
+  for (const proposal of input.proposals) {
+    const id = resolveId(proposal.assignmentId);
+    addDeps(id, proposal.after, proposal.baseFromDependency);
+    const existing = nodesById.get(id);
+    if (existing !== undefined) {
+      nodesById.set(id, { ...existing, proposalId: proposal.proposalId });
+      continue;
+    }
+    const deps = (proposal.after ?? []).map(resolveId);
+    const missingDeps = deps.filter((depId) => !settledNodes.has(depId));
+    const status: CoordinatorDependencyNodeStatus =
+      proposal.status === "declined"
+        ? "cancelled"
+        : proposal.held !== undefined
+          ? "held"
+          : proposal.status === "queued"
+            ? "queued"
+            : "proposed";
+    let waitingReason: CoordinatorWaitingReason | undefined;
+    if (status === "held") {
+      waitingReason = {
+        kind: "held",
+        message: proposal.held?.reason ?? "Held for review before starting.",
+      };
+    } else if (status === "proposed") {
+      waitingReason =
+        missingDeps.length > 0
+          ? {
+              kind: "awaiting-approval",
+              message: `Awaiting approval; also depends on ${String(missingDeps.length)} ${missingDeps.length === 1 ? "prerequisite" : "prerequisites"}.`,
+              prerequisiteIds: missingDeps,
+            }
+          : {
+              kind: "awaiting-approval",
+              message: "Awaiting approval before starting.",
+            };
+    } else if (status === "queued") {
+      waitingReason = {
+        kind: "missing-prerequisites",
+        message:
+          missingDeps.length === 1
+            ? "Waiting for 1 prerequisite assignment to settle."
+            : `Waiting for ${String(missingDeps.length)} prerequisite assignments to settle.`,
+        ...(missingDeps.length > 0 ? { prerequisiteIds: missingDeps } : {}),
+      };
+    }
+    nodesById.set(id, {
+      assignmentId: id,
+      kind: status === "queued" ? "queued" : "proposal",
+      status,
+      title: proposal.title,
+      ...(proposal.summary === undefined ? {} : { summary: proposal.summary }),
+      proposalId: proposal.proposalId,
+      destination: {
+        projectId: proposal.projectId,
+        projectName: proposal.projectName,
+        ...(proposal.folder === undefined ? {} : { folder: proposal.folder }),
+        ...(proposal.branchBase === undefined ? {} : { branchBase: proposal.branchBase }),
+      },
+      ...(proposal.providerInstanceId === undefined
+        ? {}
+        : { providerInstanceId: proposal.providerInstanceId }),
+      ...(proposal.providerName === undefined ? {} : { providerName: proposal.providerName }),
+      ...(proposal.modelId === undefined ? {} : { modelId: proposal.modelId }),
+      ...(proposal.modelName === undefined ? {} : { modelName: proposal.modelName }),
+      ...(proposal.role === undefined ? {} : { role: proposal.role }),
+      ...(proposal.selectionReason === undefined
+        ? {}
+        : { selectionReason: proposal.selectionReason }),
+      ...(proposal.accessLevel === undefined ? {} : { accessLevel: proposal.accessLevel }),
+      ...(proposal.strict === undefined ? {} : { strict: proposal.strict }),
+      ...(waitingReason === undefined ? {} : { waitingReason }),
+      ...(proposal.proposedAt === undefined
+        ? {}
+        : { createdAt: proposal.proposedAt, updatedAt: proposal.proposedAt }),
+    });
+  }
+
+  // Emit directed prerequisite edges ONLY for recorded `after` dependencies
+  // where both endpoints exist in the graph. Never infer edges from names,
+  // timestamps, launch order, or ownership.
+  const edges: CoordinatorDependencyEdge[] = [];
+  const seenEdges = new Set<string>();
+  for (const [toId, dep] of recordedDeps.entries()) {
+    if (!nodesById.has(toId)) continue;
+    for (const fromId of dep.ids) {
+      if (!nodesById.has(fromId) || fromId === toId) continue;
+      const edgeKey = `${fromId}->${toId}`;
+      if (seenEdges.has(edgeKey)) continue;
+      seenEdges.add(edgeKey);
+      edges.push({
+        fromId,
+        toId,
+        kind: "prerequisite",
+        ...(dep.baseFromDependency === true ? { baseFromDependency: true as const } : {}),
+      });
+    }
+  }
+
+  const nodes = [...nodesById.values()].sort((left, right) => {
+    const leftAt = left.createdAt ?? "";
+    const rightAt = right.createdAt ?? "";
+    if (leftAt !== rightAt) return leftAt.localeCompare(rightAt);
+    return left.assignmentId.localeCompare(right.assignmentId);
+  });
+
+  return { nodes, edges };
+}
+
+export interface CoordinatorGraphLayer {
+  readonly layerIndex: number;
+  readonly nodeIds: ReadonlyArray<string>;
+}
+
+/**
+ * Arranges graph nodes into topological layers so parallel assignments share a
+ * row and joins stand clearly beneath all of their prerequisites. Safely cuts
+ * cycles if corrupted input is encountered.
+ */
+export function layerCoordinatorDependencyGraph(
+  nodes: ReadonlyArray<Pick<CoordinatorDependencyNode, "assignmentId">>,
+  edges: ReadonlyArray<Pick<CoordinatorDependencyEdge, "fromId" | "toId">>,
+): ReadonlyArray<CoordinatorGraphLayer> {
+  if (nodes.length === 0) return [];
+  const incoming = new Map<string, string[]>();
+  const known = new Set(nodes.map((node) => node.assignmentId));
+  for (const node of nodes) incoming.set(node.assignmentId, []);
+  for (const edge of edges) {
+    if (!known.has(edge.fromId) || !known.has(edge.toId) || edge.fromId === edge.toId) continue;
+    incoming.get(edge.toId)?.push(edge.fromId);
+  }
+  const layerOf = new Map<string, number>();
+  const visiting = new Set<string>();
+  const resolveLayer = (id: string): number => {
+    const cached = layerOf.get(id);
+    if (cached !== undefined) return cached;
+    if (visiting.has(id)) return 0;
+    visiting.add(id);
+    let maxParent = -1;
+    for (const parentId of incoming.get(id) ?? []) {
+      maxParent = Math.max(maxParent, resolveLayer(parentId));
+    }
+    visiting.delete(id);
+    const layer = maxParent + 1;
+    layerOf.set(id, layer);
+    return layer;
+  };
+  for (const node of nodes) resolveLayer(node.assignmentId);
+  const buckets = new Map<number, string[]>();
+  for (const node of nodes) {
+    const layer = layerOf.get(node.assignmentId) ?? 0;
+    const list = buckets.get(layer) ?? [];
+    list.push(node.assignmentId);
+    buckets.set(layer, list);
+  }
+  return [...buckets.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([layerIndex, nodeIds]) => ({ layerIndex, nodeIds }));
+}
+
+/**
+ * Redacts destinations, worker titles, summaries, and pending request content
+ * for any Project the current viewer cannot access, while keeping the
+ * dependency structure and permitted branches intact.
+ */
+export function redactCoordinatorGraphForViewer(
+  snapshot: CoordinatorWorkspaceGraphSnapshot,
+  canViewProject: (projectId: ProjectId) => boolean,
+): CoordinatorWorkspaceGraphSnapshot {
+  const allowedNodeIds = new Set<string>();
+  const nodes = snapshot.nodes.map((node): CoordinatorDependencyNode => {
+    if (canViewProject(node.destination.projectId)) {
+      allowedNodeIds.add(node.assignmentId);
+      return node;
+    }
+    const waitingReason: CoordinatorWaitingReason | undefined =
+      node.waitingReason === undefined
+        ? undefined
+        : {
+            kind: node.waitingReason.kind,
+            message: "Details hidden for a restricted destination.",
+            ...(node.waitingReason.prerequisiteIds === undefined
+              ? {}
+              : { prerequisiteIds: node.waitingReason.prerequisiteIds }),
+          };
+    return {
+      assignmentId: node.assignmentId,
+      kind: node.kind,
+      status: node.status,
+      title: "Restricted assignment",
+      restricted: true,
+      destination: {
+        projectId: node.destination.projectId,
+        projectName: "Restricted destination",
+        restricted: true,
+      },
+      ...(waitingReason === undefined ? {} : { waitingReason }),
+    };
+  });
+  const automaticRecords = snapshot.automaticRecords.map((record) =>
+    canViewProject(record.destinationProjectId)
+      ? record
+      : {
+          ...record,
+          title: "Restricted assignment",
+          destinationProjectName: "Restricted destination",
+          restricted: true as const,
+          selectionReason: undefined,
+          branchBase: undefined,
+          checkoutKind: undefined,
+        },
+  );
+  const fallbackReviews = snapshot.fallbackReviews.filter((review) =>
+    canViewProject(review.projectId),
+  );
+  const doneWhen = snapshot.doneWhen.filter(
+    (condition) =>
+      condition.workerThreadId === undefined ||
+      allowedNodeIds.has(String(condition.workerThreadId)) ||
+      canViewProject(snapshot.projectId),
+  );
+  return {
+    ...snapshot,
+    nodes,
+    automaticRecords,
+    fallbackReviews,
+    doneWhen,
+  };
+}

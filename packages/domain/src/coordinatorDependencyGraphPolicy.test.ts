@@ -1,0 +1,399 @@
+import type { ProjectId, ThreadId, UtcTimestamp } from "@octant/contracts";
+import { describe, expect, it } from "vitest";
+import {
+  buildCoordinatorDependencyGraph,
+  layerCoordinatorDependencyGraph,
+  redactCoordinatorGraphForViewer,
+} from "./coordinatorDependencyGraphPolicy";
+import {
+  evaluateCoordinatorDoneWhen,
+  matchPullRequestCheckEvidence,
+} from "./coordinatorDoneWhenPolicy";
+
+const NOW = "2026-12-29T10:00:00.000Z" as UtcTimestamp;
+const PROJECT_A = "10000000-0000-4000-8000-000000000001" as ProjectId;
+const PROJECT_RESTRICTED = "10000000-0000-4000-8000-000000000009" as ProjectId;
+const COORD_ID = "10000000-0000-4000-8000-000000000010" as ThreadId;
+const BUILD_ID = "10000000-0000-4000-8000-000000000011" as ThreadId;
+const SITE_ID = "10000000-0000-4000-8000-000000000012" as ThreadId;
+const NOTES_ID = "10000000-0000-4000-8000-000000000013" as ThreadId;
+const REVIEW_ID = "10000000-0000-4000-8000-000000000014" as ThreadId;
+const UNRELATED_ID = "10000000-0000-4000-8000-000000000015" as ThreadId;
+
+describe("coordinatorDependencyGraphPolicy", () => {
+  it("builds split & join graph (build -> site + notes -> review) strictly from recorded facts", () => {
+    const graph = buildCoordinatorDependencyGraph({
+      workers: [
+        {
+          assignmentId: String(BUILD_ID),
+          threadId: BUILD_ID,
+          title: "Build release candidate",
+          status: "settled",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          createdAt: NOW,
+        },
+        {
+          assignmentId: String(SITE_ID),
+          threadId: SITE_ID,
+          title: "Update site",
+          status: "working",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(BUILD_ID)],
+          createdAt: NOW,
+        },
+        {
+          assignmentId: String(NOTES_ID),
+          threadId: NOTES_ID,
+          title: "Draft release notes",
+          status: "needs-you",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(BUILD_ID)],
+          pendingRequest: {
+            requestKey: "req-1",
+            kind: "permission",
+            summary: "Read CHANGELOG.md",
+          },
+          createdAt: NOW,
+        },
+      ],
+      stagedStarts: [
+        {
+          stagedStartId: "20000000-0000-4000-8000-000000000001",
+          assignmentId: String(REVIEW_ID),
+          title: "Independent release review",
+          outcome: "queued",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(SITE_ID), String(NOTES_ID)],
+          queuedAt: NOW,
+        },
+      ],
+      proposals: [],
+    });
+
+    expect(graph.nodes).toHaveLength(4);
+    expect(graph.edges).toEqual([
+      { fromId: String(BUILD_ID), toId: String(SITE_ID), kind: "prerequisite" },
+      { fromId: String(BUILD_ID), toId: String(NOTES_ID), kind: "prerequisite" },
+      { fromId: String(SITE_ID), toId: String(REVIEW_ID), kind: "prerequisite" },
+      { fromId: String(NOTES_ID), toId: String(REVIEW_ID), kind: "prerequisite" },
+    ]);
+
+    const reviewNode = graph.nodes.find((n) => n.assignmentId === String(REVIEW_ID));
+    expect(reviewNode?.kind).toBe("queued");
+    expect(reviewNode?.threadId).toBeUndefined();
+    expect(reviewNode?.waitingReason?.kind).toBe("missing-prerequisites");
+
+    const layers = layerCoordinatorDependencyGraph(graph.nodes, graph.edges);
+    expect(layers).toEqual([
+      { layerIndex: 0, nodeIds: [String(BUILD_ID)] },
+      { layerIndex: 1, nodeIds: [String(SITE_ID), String(NOTES_ID)] },
+      { layerIndex: 2, nodeIds: [String(REVIEW_ID)] },
+    ]);
+  });
+
+  it("never infers dependencies from names, launch order, or ownership", () => {
+    const graph = buildCoordinatorDependencyGraph({
+      workers: [
+        {
+          assignmentId: String(BUILD_ID),
+          threadId: BUILD_ID,
+          title: "Step 1: Build",
+          status: "settled",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          createdAt: "2026-12-29T10:00:00.000Z" as UtcTimestamp,
+        },
+        {
+          assignmentId: String(SITE_ID),
+          threadId: SITE_ID,
+          title: "Step 2: Deploy after Build",
+          status: "working",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          createdAt: "2026-12-29T10:05:00.000Z" as UtcTimestamp,
+        },
+      ],
+      stagedStarts: [],
+      proposals: [],
+    });
+    expect(graph.edges).toEqual([]);
+  });
+
+  it("keeps stable assignmentId from proposed -> queued -> dispatched and separates capacity waits from missing prerequisites", () => {
+    const assignmentId = "30000000-0000-4000-8000-000000000001";
+    const stagedId = "30000000-0000-4000-8000-000000000002";
+
+    const proposedGraph = buildCoordinatorDependencyGraph({
+      workers: [
+        {
+          assignmentId: String(BUILD_ID),
+          threadId: BUILD_ID,
+          title: "Build",
+          status: "settled",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+        },
+      ],
+      stagedStarts: [],
+      proposals: [
+        {
+          proposalId: assignmentId,
+          assignmentId,
+          title: "Follow-up check",
+          status: "pending",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(BUILD_ID)],
+        },
+      ],
+    });
+    expect(proposedGraph.nodes.find((n) => n.assignmentId === assignmentId)?.kind).toBe("proposal");
+
+    const capacityQueuedGraph = buildCoordinatorDependencyGraph({
+      workers: [
+        {
+          assignmentId: String(BUILD_ID),
+          threadId: BUILD_ID,
+          title: "Build",
+          status: "settled",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+        },
+      ],
+      stagedStarts: [
+        {
+          stagedStartId: stagedId,
+          assignmentId,
+          title: "Follow-up check",
+          outcome: "queued",
+          capacityWaitReason: "Waiting for worker slot (4 of 4 open).",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(BUILD_ID)],
+        },
+      ],
+      proposals: [],
+    });
+    const capacityNode = capacityQueuedGraph.nodes.find((n) => n.assignmentId === assignmentId);
+    expect(capacityNode?.kind).toBe("queued");
+    expect(capacityNode?.waitingReason?.kind).toBe("capacity-wait");
+
+    const dispatchedGraph = buildCoordinatorDependencyGraph({
+      workers: [
+        {
+          assignmentId: String(BUILD_ID),
+          threadId: BUILD_ID,
+          title: "Build",
+          status: "settled",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+        },
+        {
+          assignmentId,
+          threadId: SITE_ID,
+          title: "Follow-up check",
+          status: "working",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(BUILD_ID)],
+        },
+      ],
+      stagedStarts: [
+        {
+          stagedStartId: stagedId,
+          assignmentId,
+          title: "Follow-up check",
+          outcome: "dispatched",
+          workerThreadId: SITE_ID,
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(BUILD_ID)],
+        },
+      ],
+      proposals: [],
+    });
+    expect(dispatchedGraph.nodes.filter((n) => n.assignmentId === assignmentId)).toHaveLength(1);
+    const workerNode = dispatchedGraph.nodes.find((n) => n.assignmentId === assignmentId);
+    expect(workerNode?.kind).toBe("worker");
+    expect(workerNode?.threadId).toBe(SITE_ID);
+  });
+
+  it("distinguishes archived prerequisites, preserves failed branches, and keeps unrelated paths visible", () => {
+    const graph = buildCoordinatorDependencyGraph({
+      workers: [
+        {
+          assignmentId: String(BUILD_ID),
+          threadId: BUILD_ID,
+          title: "Archived build",
+          status: "cancelled",
+          archived: true,
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+        },
+        {
+          assignmentId: String(UNRELATED_ID),
+          threadId: UNRELATED_ID,
+          title: "Independent telemetry check",
+          status: "working",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+        },
+      ],
+      stagedStarts: [
+        {
+          stagedStartId: "40000000-0000-4000-8000-000000000001",
+          assignmentId: String(SITE_ID),
+          title: "Update site",
+          outcome: "blocked",
+          blockReason: "Prerequisite was archived.",
+          projectId: PROJECT_A,
+          projectName: "Release 2.0",
+          after: [String(BUILD_ID)],
+        },
+      ],
+      proposals: [],
+    });
+
+    const blocked = graph.nodes.find((n) => n.assignmentId === String(SITE_ID));
+    expect(blocked?.status).toBe("blocked");
+    expect(blocked?.waitingReason?.kind).toBe("prerequisite-archived");
+    const unrelated = graph.nodes.find((n) => n.assignmentId === String(UNRELATED_ID));
+    expect(unrelated?.status).toBe("working");
+  });
+
+  it("redacts restricted destination details and worker content per viewer access", () => {
+    const redacted = redactCoordinatorGraphForViewer(
+      {
+        coordinatorThreadId: COORD_ID,
+        projectId: PROJECT_A,
+        startingMode: "propose-for-approval",
+        observedAt: NOW,
+        earlierSpend: {
+          reportedWorkerCount: 0,
+          apiEquivalentWorkerCount: 0,
+          unpricedWorkerCount: 0,
+          currency: "USD",
+        },
+        nodes: [
+          {
+            assignmentId: String(SITE_ID),
+            kind: "worker",
+            status: "working",
+            title: "Secret infra fix",
+            summary: "Rotate internal staging credentials.",
+            threadId: SITE_ID,
+            destination: {
+              projectId: PROJECT_RESTRICTED,
+              projectName: "Secret Infra",
+              folder: "/srv/secret",
+              branchBase: "prod",
+            },
+            modelName: "Claude Sonnet 4.6",
+            accessLevel: "approval-gated",
+          },
+        ],
+        edges: [],
+        fallbackReviews: [],
+        doneWhen: [],
+        automaticRecords: [],
+      },
+      (projectId) => String(projectId) === String(PROJECT_A),
+    );
+
+    const node = redacted.nodes[0];
+    expect(node?.restricted).toBe(true);
+    expect(node?.destination.restricted).toBe(true);
+    expect(node?.destination.projectName).toBe("Restricted destination");
+    expect(node?.destination.folder).toBeUndefined();
+    expect(node?.summary).toBeUndefined();
+    expect(node?.threadId).toBeUndefined();
+  });
+
+  it("matches PR checks strictly to exact repository, PR number, and current headSha", () => {
+    const headSha = "a".repeat(40);
+    const staleSha = "b".repeat(40);
+
+    const stale = matchPullRequestCheckEvidence({
+      expected: {
+        repositoryOwner: "octo",
+        repositoryName: "site",
+        number: 42,
+        headSha,
+      },
+      observed: {
+        repositoryOwner: "octo",
+        repositoryName: "site",
+        number: 42,
+        headSha,
+        checksHeadSha: staleSha,
+        requiredChecks: "green",
+      },
+    });
+    expect(stale.status).toBe("stale-revision");
+    expect(stale.met).toBe(false);
+
+    const wrongRepo = matchPullRequestCheckEvidence({
+      expected: {
+        repositoryOwner: "octo",
+        repositoryName: "site",
+        number: 42,
+        headSha,
+      },
+      observed: {
+        repositoryOwner: "other",
+        repositoryName: "site",
+        number: 42,
+        headSha,
+        checksHeadSha: headSha,
+        requiredChecks: "green",
+      },
+    });
+    expect(wrongRepo.status).toBe("repository-mismatch");
+    expect(wrongRepo.met).toBe(false);
+
+    const evaluated = evaluateCoordinatorDoneWhen(
+      {
+        items: [
+          {
+            kind: "pull-request-checks-green",
+            repositoryOwner: "octo",
+            repositoryName: "site",
+            number: 42,
+          },
+          {
+            kind: "thread-done",
+            threadId: NOTES_ID,
+          },
+        ],
+      },
+      {
+        pullRequests: new Map([
+          [
+            "octo/site#42",
+            {
+              status: "observed",
+              state: "open",
+              requiredChecks: "green",
+              repositoryOwner: "octo",
+              repositoryName: "site",
+              number: 42,
+              headSha,
+              checksHeadSha: staleSha,
+            },
+          ],
+        ]),
+        threads: new Map([[String(NOTES_ID), "not-done"]]),
+      },
+    );
+
+    expect(evaluated.status).toBe("unmet");
+    if (evaluated.status !== "unmet") return;
+    expect(evaluated.unmet).toHaveLength(2);
+    expect(evaluated.unmet[0]).toMatch(/older revision|stale/i);
+    expect(evaluated.unmet[1]).toMatch(/not settled/i);
+  });
+});

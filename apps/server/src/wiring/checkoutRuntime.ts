@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/thread-protocol";
 import {
   readCheckoutThreadsWithIssueHistory,
+  readCodePlannerProposals,
   readPullRequestSettleCandidates,
 } from "../persistence/checkoutThreadProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
@@ -4150,6 +4151,8 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
       // coordinator service is wired just below.
       rechooseAsBuilder: (coordinatorThreadId, filters) =>
         coordinatorService.rechooseAsBuilder(coordinatorThreadId, filters),
+      validateProposalForHost: (input) => coordinatorService.validateProposalForHost(input),
+      queueStagedProposal: (input) => coordinatorService.queueApprovedProposalStart(input),
     });
     // Merge when ready, Auto-fix, and coordinator done-when checks. The forge
     // calls run through the host's own `gh`; with none installed every check
@@ -4527,6 +4530,44 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
             };
       },
       readAssignmentProposal: (id) => codePlannerService.assignmentProposal(id),
+      readProposals: (projectId) => readCodePlannerProposals(persistence.connection, projectId),
+      spendCeilingAvailable: ({ projectId, threadId }) => {
+        const snap = spendCeiling.snapshot({
+          principalKind: "local-window",
+          projectId: String(projectId),
+          threadId: String(threadId),
+          threadType: "thread.checkout",
+        });
+        if ("kind" in snap) return { ok: true };
+        return snap.refusal === undefined
+          ? { ok: true }
+          : { ok: false, message: snap.refusal.message };
+      },
+      workerPullRequestHead: (workerThreadId) => {
+        const worker = persistence.readThreadWithCheckout(decodeThreadId(workerThreadId));
+        if (worker === undefined) return undefined;
+        const summary = codeBoardEventStore.summaryForThread(worker.id);
+        const evidence = checkoutThreadMetadataService.coordinatorEvidence(worker, () => summary);
+        const pr = evidence?.pullRequest;
+        const link = pullRequestLinkService
+          .listForThread(worker.id)
+          .find((candidate) => (pr === undefined ? true : candidate.number === pr.number));
+        if (link === undefined) return undefined;
+        const state: "open" | "draft" | "merged" | "closed" = pr?.state ?? "open";
+        const checkout = persistence.readCodeCheckout(worker.checkoutId);
+        const headSha =
+          checkout?.head.kind === "branch" || checkout?.head.kind === "detached"
+            ? checkout.head.oid
+            : undefined;
+        return {
+          repositoryOwner: link.repositoryOwner,
+          repositoryName: link.repositoryName,
+          number: link.number,
+          state,
+          ...(pr?.checks === undefined ? {} : { checks: pr.checks }),
+          ...(headSha === undefined ? {} : { headSha }),
+        };
+      },
       propose: (coordinatorThreadId, draft, workerOptions, assignmentId) => {
         const outcome = codePlannerService.proposeForCoordinator(
           coordinatorThreadId,
@@ -5511,6 +5552,29 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         codePlannerService.execute(windowId, command, actor),
       executePlannerProposal: (windowId, command, signal, actor) =>
         codePlannerService.resolveProposal(windowId, command, signal, actor),
+      readCoordinatorGraph: (windowId, coordinatorThreadId) => {
+        const thread = persistence.readThreadWithCheckout(coordinatorThreadId);
+        if (thread === undefined || !canAccessCheckoutProject(windowId, thread.projectId)) {
+          return undefined;
+        }
+        return coordinatorService.workspaceGraphSnapshot(String(coordinatorThreadId), {
+          canViewProject: (projectId) => canAccessCheckoutProject(windowId, projectId),
+        });
+      },
+      executeCoordinatorFallback: async (windowId, command) => {
+        const thread = persistence.readThreadWithCheckout(command.coordinatorThreadId);
+        if (thread === undefined || !canAccessCheckoutProject(windowId, thread.projectId)) {
+          return {
+            status: "refused",
+            reason: "fallback-not-found",
+            message: "This window cannot manage fallback reviews for that coordinator.",
+          };
+        }
+        return await coordinatorService.resolveFallbackReview(
+          String(command.coordinatorThreadId),
+          command,
+        );
+      },
       queryProjectPullRequests: async (windowId, query) =>
         pullRequestSwitchService.withBabysitProgress(
           await projectPullRequestService.query(windowId, query),

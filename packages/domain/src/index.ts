@@ -275,6 +275,8 @@ export * from "./agentRunLiveGrant";
 export * from "./agentMessagePolicy";
 export * from "./siblingThreadPolicy";
 export * from "./coordinatorDoneWhenPolicy";
+export * from "./coordinatorDelegationPreviewPolicy";
+export * from "./coordinatorDependencyGraphPolicy";
 export * from "./coordinatorChoicesPolicy";
 export * from "./coordinatorPolicy";
 export * from "./coordinatorProgressPolicy";

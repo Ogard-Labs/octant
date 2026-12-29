@@ -1,4 +1,4 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { projectConversationId } from "./projectConversationBinding";
 import {
   ActorId,
@@ -22,13 +22,19 @@ import {
   type CodePlannerCommandOutcome,
   type CodePlannerDesignation,
   type CodePlannerProposalOutcome,
+  type CodePlannerProposalRefusalReason,
   type CheckoutPlannerThreadCreation,
   type CodePlannerView,
   type CodePlannerWorkProposal,
   type ThreadId,
   type CoordinatorWorkerChoice,
+  type CoordinatorWorkerSize,
+  type CoordinatorWorkerTask,
   type EventActor,
   type ProjectId,
+  type ProviderExecutionPolicy,
+  type ProviderInstanceId,
+  type ProviderModelId,
   type ProviderModelOptionValues,
   type WindowId,
 } from "@octant/contracts";
@@ -41,7 +47,11 @@ import {
   type CodePlannerProjectFacts,
   type CheckoutPlannerThreadFacts,
 } from "@octant/domain/code-planner-policy";
-import { readsAsCoordinator, validateCoordinatorAfter } from "@octant/domain";
+import {
+  readsAsCoordinator,
+  validateCoordinatorAfter,
+  validateCoordinatorProposalConfig,
+} from "@octant/domain";
 import { ACCESS_POSTURE_RANK } from "@octant/domain/checkout-thread-policy";
 import { Schema } from "effect";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
@@ -125,6 +135,44 @@ export interface CodePlannerServiceOptions {
         };
       }
     | { readonly status: "refused"; readonly message: string };
+  /**
+   * Revalidates an edited or pending coordinator proposal on the host before
+   * persisting edits or admitting dispatch (model availability, Project policy,
+   * Strict compatibility, fixed level, independent review, capacity, spend).
+   */
+  readonly validateProposalForHost?: (input: {
+    readonly proposal: CodePlannerWorkProposal;
+    readonly mode: "edit" | "dispatch";
+    readonly providerInstanceId?: ProviderInstanceId | undefined;
+    readonly modelId?: ProviderModelId | undefined;
+    readonly executionPolicy: ProviderExecutionPolicy;
+    readonly strict?: boolean | undefined;
+  }) =>
+    | { readonly status: "ok"; readonly modelName?: string | undefined }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      };
+  /**
+   * Durably queues an approved coordinator proposal whose prerequisites are
+   * not yet settled, without creating a worker thread or worktree yet.
+   */
+  readonly queueStagedProposal?: (input: {
+    readonly proposal: CodePlannerWorkProposal;
+    readonly windowId: WindowId;
+    readonly after: ReadonlyArray<string>;
+  }) =>
+    | {
+        readonly status: "queued";
+        readonly stagedStartId: string;
+        readonly waitingFor: ReadonlyArray<string>;
+      }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      };
 }
 
 export class CodePlannerServiceError extends Error {
@@ -153,6 +201,8 @@ export class CodePlannerService {
   readonly #canAccessProject: CodePlannerServiceOptions["canAccessProject"];
   readonly #isMarkedWithOutsideContent: CodePlannerServiceOptions["isMarkedWithOutsideContent"];
   readonly #rechooseAsBuilder: CodePlannerServiceOptions["rechooseAsBuilder"];
+  readonly #validateProposalForHost: CodePlannerServiceOptions["validateProposalForHost"];
+  readonly #queueStagedProposal: CodePlannerServiceOptions["queueStagedProposal"];
   readonly #creating = new Set<string>();
 
   constructor(options: CodePlannerServiceOptions) {
@@ -164,6 +214,8 @@ export class CodePlannerService {
     this.#canAccessProject = options.canAccessProject;
     this.#isMarkedWithOutsideContent = options.isMarkedWithOutsideContent;
     this.#rechooseAsBuilder = options.rechooseAsBuilder;
+    this.#validateProposalForHost = options.validateProposalForHost;
+    this.#queueStagedProposal = options.queueStagedProposal;
   }
 
   readView(authenticatedWindowId: WindowId, projectIdInput: unknown): CodePlannerView {
@@ -401,10 +453,16 @@ export class CodePlannerService {
       readonly reviewedProviderKind?: string;
       /** The review flow the start named, by the name Settings holds for it. */
       readonly flow?: string;
-      /** Earlier sibling workers of the same coordinator this start depends on. */
+      /** Earlier sibling workers or pending proposals of the same coordinator this start depends on. */
       readonly after?: ReadonlyArray<string>;
       /** When true with one `after` worker, branch from that settled worker's branch. */
       readonly baseFromDependency?: true;
+      readonly task?: CoordinatorWorkerTask;
+      readonly size?: CoordinatorWorkerSize;
+      readonly strict?: boolean;
+      readonly branchBase?: string;
+      readonly destinationFolder?: string;
+      readonly fixedWorkerLevel?: true;
     },
     assignmentId?: string,
   ):
@@ -490,6 +548,18 @@ export class CodePlannerService {
     if (command.kind === "use-builder-for-planner-work-proposal") {
       return this.#useBuilderInstead(projected, command.expectedVersion, actor);
     }
+    if (command.kind === "edit-planner-work-proposal") {
+      return this.#editProposal(projected, command, actor);
+    }
+    if (command.kind === "hold-planner-work-proposal") {
+      return this.#holdProposal(projected, command.expectedVersion, command.reason, actor);
+    }
+    if (command.kind === "resume-planner-work-proposal") {
+      return this.#resumeProposal(projected, command.expectedVersion, actor);
+    }
+    if (command.kind === "queue-planner-work-proposal") {
+      return this.#queueProposal(authenticatedWindowId, projected, command.expectedVersion, actor);
+    }
     if (this.#creating.has(key))
       return {
         status: "refused",
@@ -562,8 +632,28 @@ export class CodePlannerService {
       return { status: "declined", proposal: this.#requireProposal(declined.id) };
     }
 
+    if (decision.proposal.held !== undefined && command.kind === "confirm-planner-work-proposal") {
+      return {
+        status: "refused",
+        reason: "proposal-held",
+        message: "This proposal is held for review. Resume it before approving.",
+      };
+    }
+    if (command.kind === "confirm-planner-work-proposal") {
+      const dispatchCheck = this.#revalidateProposal(
+        decision.proposal,
+        "dispatch",
+        creationProvider(command.creation),
+        creationModel(command.creation),
+        creationLevel(command.creation),
+        decision.proposal.workerOptions?.strict,
+      );
+      if (dispatchCheck.status === "refused") return dispatchCheck;
+    }
+
     const proposedAfter = decision.proposal.workerOptions?.after;
     let dependencyBaseBranch: string | undefined;
+    const resolvedAfterThreadIds: ThreadId[] = [];
     if (proposedAfter !== undefined && proposedAfter.length > 0) {
       const ownWorkers = new Map<
         string,
@@ -574,8 +664,19 @@ export class CodePlannerService {
           readonly branchIntent?: string;
         }
       >();
-      for (const depId of proposedAfter) {
-        const dep = this.#persistence.readThreadWithCheckout(depId as ThreadId);
+      const effectiveAfterIds: string[] = [];
+      for (const rawDepId of proposedAfter) {
+        let depId = rawDepId;
+        let dep = this.#persistence.readThreadWithCheckout(depId as ThreadId);
+        if (dep === undefined) {
+          // Sibling proposal confirmed earlier in the batch resolves to its created thread.
+          const siblingProposal = this.#readProposalByIdSafe(rawDepId);
+          if (siblingProposal?.status === "confirmed") {
+            depId = String(siblingProposal.createdThreadId);
+            dep = this.#persistence.readThreadWithCheckout(siblingProposal.createdThreadId);
+          }
+        }
+        effectiveAfterIds.push(depId);
         if (
           dep !== undefined &&
           String(dep.coordinatorThreadId) === String(decision.proposal.plannerThreadId) &&
@@ -587,10 +688,11 @@ export class CodePlannerService {
             settled: dep.completedAt !== undefined || dep.markedDoneAt !== undefined,
             branchIntent: dep.deliveryTarget.branchIntent,
           });
+          resolvedAfterThreadIds.push(dep.id);
         }
       }
       const afterCheck = validateCoordinatorAfter({
-        after: proposedAfter,
+        after: effectiveAfterIds,
         ...(decision.proposal.workerOptions?.baseFromDependency === true
           ? { baseFromDependency: true as const }
           : {}),
@@ -656,6 +758,7 @@ export class CodePlannerService {
     const executionContext = {
       ...this.#inheritedMarkFor(decision.proposal),
       ...this.#choiceFor(decision.proposal, creationCommand),
+      ...(resolvedAfterThreadIds.length === 0 ? {} : { coordinatorAfter: resolvedAfterThreadIds }),
     };
     this.#creating.add(key);
     let admittedVersion: number | undefined;
@@ -833,6 +936,393 @@ export class CodePlannerService {
       throw this.#unavailable();
     }
     return { status: "rechosen", proposal: this.#requireProposal(next.id) };
+  }
+
+  #revalidateProposal(
+    proposal: CodePlannerWorkProposal,
+    mode: "edit" | "dispatch",
+    providerInstanceId: ProviderInstanceId | undefined,
+    modelId: ProviderModelId | undefined,
+    executionPolicy: ProviderExecutionPolicy,
+    strict: boolean | undefined,
+  ):
+    | { readonly status: "ok"; readonly modelName?: string | undefined }
+    | {
+        readonly status: "refused";
+        readonly reason: CodePlannerProposalRefusalReason;
+        readonly message: string;
+      } {
+    if (this.#validateProposalForHost !== undefined) {
+      return this.#validateProposalForHost({
+        proposal,
+        mode,
+        ...(providerInstanceId === undefined ? {} : { providerInstanceId }),
+        ...(modelId === undefined ? {} : { modelId }),
+        executionPolicy,
+        ...(strict === undefined ? {} : { strict }),
+      });
+    }
+    const coordinator = this.#persistence.readThreadWithCheckout(proposal.plannerThreadId);
+    const project = this.#persistence.readProject(proposal.projectId);
+    const validation = validateCoordinatorProposalConfig({
+      ...(proposal.workerOptions?.task === undefined ? {} : { task: proposal.workerOptions.task }),
+      executionPolicy,
+      ...(strict === undefined ? {} : { strict }),
+      coordinatorLevel: coordinator?.executionPolicy ?? executionPolicy,
+      coordinatorMarked: this.#isMarkedWithOutsideContent(String(proposal.plannerThreadId)),
+      ...(coordinator?.coordinatorWorkerLevel === undefined
+        ? {}
+        : { fixedWorkerLevel: coordinator.coordinatorWorkerLevel }),
+      ...(project?.type === THREAD_ROUTE.checkout && project.accessLimit !== undefined
+        ? { projectAccessLimit: project.accessLimit }
+        : {}),
+      ...(proposal.workerOptions?.executionPolicy === undefined
+        ? {}
+        : { originalProposedLevel: proposal.workerOptions.executionPolicy }),
+      ...(proposal.workerOptions?.needsImages === true ? { needsImages: true } : {}),
+      ...(proposal.workerOptions?.reviewedProviderKind === undefined
+        ? {}
+        : { reviewedProviderKind: proposal.workerOptions.reviewedProviderKind }),
+    });
+    return validation.valid
+      ? { status: "ok" }
+      : { status: "refused", reason: validation.reason, message: validation.message };
+  }
+
+  #editProposal(
+    projected: ReturnType<typeof readCodePlannerProposal>,
+    command: Extract<
+      ReturnType<typeof decodeCodePlannerProposalCommand>,
+      { readonly kind: "edit-planner-work-proposal" }
+    >,
+    actor: EventActor | undefined,
+  ): CodePlannerProposalOutcome {
+    if (projected === undefined) {
+      return { status: "refused", reason: "proposal-not-found", message: "Proposal not found." };
+    }
+    const proposal = projected.proposal;
+    if (proposal.status !== "pending") {
+      return {
+        status: "refused",
+        reason: "proposal-not-pending",
+        message: "This proposal was already decided.",
+      };
+    }
+    if (projected.proposalVersion !== command.expectedVersion) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "The proposal changed; reload and retry.",
+      };
+    }
+    if (
+      proposal.creationAttempt?.status === "creating" ||
+      this.#creating.has(String(proposal.id))
+    ) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "This proposal is already creating its thread.",
+      };
+    }
+    if ((command.providerInstanceId === undefined) !== (command.modelId === undefined)) {
+      return {
+        status: "refused",
+        reason: "model-unavailable",
+        message: "Choose a provider and model together.",
+      };
+    }
+    const kept = proposal.workerOptions;
+    const nextProvider = command.providerInstanceId ?? kept?.providerInstanceId;
+    const nextModel = command.modelId ?? kept?.modelId;
+    const nextPolicy = command.executionPolicy ?? kept?.executionPolicy ?? "approval-gated";
+    const nextStrict = command.strict ?? kept?.strict;
+    const validated = this.#revalidateProposal(
+      proposal,
+      "edit",
+      nextProvider,
+      nextModel,
+      nextPolicy,
+      nextStrict,
+    );
+    if (validated.status === "refused") return validated;
+    const modelChanged =
+      command.providerInstanceId !== undefined &&
+      command.modelId !== undefined &&
+      (String(command.providerInstanceId) !== String(kept?.providerInstanceId ?? "") ||
+        String(command.modelId) !== String(kept?.modelId ?? ""));
+    const nextChoice =
+      kept?.choice === undefined
+        ? undefined
+        : modelChanged
+          ? {
+              role: kept.choice.role,
+              rank: "person" as const,
+              ...(kept.choice.needsImages === true ? { needsImages: true as const } : {}),
+              ...(kept.choice.reviewedProviderKind === undefined
+                ? {}
+                : { reviewedProviderKind: kept.choice.reviewedProviderKind }),
+            }
+          : kept.choice;
+    let next: CodePlannerWorkProposal;
+    try {
+      next = decodeCodePlannerWorkProposal({
+        ...proposal,
+        workerOptions: {
+          ...(kept ?? {}),
+          executionPolicy: nextPolicy,
+          ...(nextProvider === undefined ? {} : { providerInstanceId: nextProvider }),
+          ...(nextModel === undefined ? {} : { modelId: nextModel }),
+          ...(nextStrict === undefined ? {} : { strict: nextStrict }),
+          ...(nextChoice === undefined ? {} : { choice: nextChoice }),
+          ...(validated.modelName !== undefined
+            ? { modelName: validated.modelName }
+            : modelChanged && nextModel !== undefined
+              ? { modelName: String(nextModel) }
+              : {}),
+        },
+      });
+    } catch {
+      return {
+        status: "refused",
+        reason: "incompatible-access",
+        message: "The edited proposal options are invalid.",
+      };
+    }
+    try {
+      this.#appendProposal(next, command.expectedVersion, actor);
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) {
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message: "The proposal changed; reload and retry.",
+        };
+      }
+      throw this.#unavailable();
+    }
+    return { status: "updated", proposal: this.#requireProposal(next.id) };
+  }
+
+  #holdProposal(
+    projected: ReturnType<typeof readCodePlannerProposal>,
+    expectedVersion: number,
+    reason: string | undefined,
+    actor: EventActor | undefined,
+  ): CodePlannerProposalOutcome {
+    if (projected === undefined) {
+      return { status: "refused", reason: "proposal-not-found", message: "Proposal not found." };
+    }
+    const proposal = projected.proposal;
+    if (proposal.status !== "pending") {
+      return {
+        status: "refused",
+        reason: "proposal-not-pending",
+        message: "This proposal was already decided.",
+      };
+    }
+    if (projected.proposalVersion !== expectedVersion) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "The proposal changed; reload and retry.",
+      };
+    }
+    if (
+      proposal.creationAttempt?.status === "creating" ||
+      this.#creating.has(String(proposal.id))
+    ) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "This proposal is already creating its thread.",
+      };
+    }
+    const held: CodePlannerWorkProposal = {
+      ...proposal,
+      held: {
+        heldAt: decodeTimestamp(this.#clock()),
+        ...(reason === undefined ? {} : { reason }),
+      },
+    };
+    try {
+      this.#appendProposal(held, expectedVersion, actor);
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) {
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message: "The proposal changed; reload and retry.",
+        };
+      }
+      throw this.#unavailable();
+    }
+    return { status: "updated", proposal: this.#requireProposal(held.id) };
+  }
+
+  #resumeProposal(
+    projected: ReturnType<typeof readCodePlannerProposal>,
+    expectedVersion: number,
+    actor: EventActor | undefined,
+  ): CodePlannerProposalOutcome {
+    if (projected === undefined) {
+      return { status: "refused", reason: "proposal-not-found", message: "Proposal not found." };
+    }
+    const proposal = projected.proposal;
+    if (proposal.status !== "pending") {
+      return {
+        status: "refused",
+        reason: "proposal-not-pending",
+        message: "This proposal was already decided.",
+      };
+    }
+    if (projected.proposalVersion !== expectedVersion) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "The proposal changed; reload and retry.",
+      };
+    }
+    if (proposal.held === undefined) {
+      return { status: "updated", proposal };
+    }
+    const { held: _held, ...resumed } = proposal;
+    try {
+      this.#appendProposal(resumed, expectedVersion, actor);
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) {
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message: "The proposal changed; reload and retry.",
+        };
+      }
+      throw this.#unavailable();
+    }
+    return { status: "updated", proposal: this.#requireProposal(resumed.id) };
+  }
+
+  #queueProposal(
+    authenticatedWindowId: WindowId,
+    projected: ReturnType<typeof readCodePlannerProposal>,
+    expectedVersion: number,
+    actor: EventActor | undefined,
+  ): CodePlannerProposalOutcome {
+    if (projected === undefined) {
+      return { status: "refused", reason: "proposal-not-found", message: "Proposal not found." };
+    }
+    const proposal = projected.proposal;
+    if (proposal.status !== "pending") {
+      return {
+        status: "refused",
+        reason: "proposal-not-pending",
+        message: "This proposal was already decided.",
+      };
+    }
+    if (projected.proposalVersion !== expectedVersion) {
+      return {
+        status: "refused",
+        reason: "proposal-changed",
+        message: "The proposal changed; reload and retry.",
+      };
+    }
+    if (proposal.held !== undefined) {
+      return {
+        status: "refused",
+        reason: "proposal-held",
+        message: "This proposal is held for review. Resume it before approving.",
+      };
+    }
+    const options = proposal.workerOptions;
+    const after = options?.after;
+    if (after === undefined || after.length === 0) {
+      return {
+        status: "refused",
+        reason: "prerequisite-blocked",
+        message: "This proposal has no prerequisites; approve and start it directly.",
+      };
+    }
+    const validated = this.#revalidateProposal(
+      proposal,
+      "dispatch",
+      options?.providerInstanceId,
+      options?.modelId,
+      options?.executionPolicy ?? "approval-gated",
+      options?.strict,
+    );
+    if (validated.status === "refused") return validated;
+    const resolvedAfter: string[] = [];
+    for (const rawId of after) {
+      const sibling = this.#readProposalByIdSafe(rawId);
+      if (sibling?.status === "declined") {
+        return {
+          status: "refused",
+          reason: "prerequisite-blocked",
+          message: "A prerequisite proposal was declined, so this assignment cannot be queued.",
+        };
+      }
+      const depId = sibling?.status === "confirmed" ? String(sibling.createdThreadId) : rawId;
+      const worker = this.#persistence.readThreadWithCheckout(depId as ThreadId);
+      if (
+        worker !== undefined &&
+        worker.lifecycle === "archived" &&
+        worker.completedAt === undefined
+      ) {
+        return {
+          status: "refused",
+          reason: "prerequisite-blocked",
+          message: "A prerequisite worker was archived before settling.",
+        };
+      }
+      resolvedAfter.push(depId);
+    }
+    if (this.#queueStagedProposal === undefined) {
+      return {
+        status: "refused",
+        reason: "creation-not-started",
+        message: "Queued staged starts are unavailable on this host.",
+      };
+    }
+    const queued = this.#queueStagedProposal({
+      proposal,
+      windowId: authenticatedWindowId,
+      after: resolvedAfter,
+    });
+    if (queued.status === "refused") return queued;
+    const next = decodeCodePlannerWorkProposal({
+      ...proposal,
+      status: "queued",
+      resolvedAt: decodeTimestamp(this.#clock()),
+      stagedStartId: queued.stagedStartId,
+      waitingFor: queued.waitingFor,
+    });
+    try {
+      this.#appendProposal(next, expectedVersion, actor);
+    } catch (error) {
+      if (error instanceof ConcurrencyConflict) {
+        return {
+          status: "refused",
+          reason: "proposal-changed",
+          message: "The proposal changed; reload and retry.",
+        };
+      }
+      throw this.#unavailable();
+    }
+    return {
+      status: "queued",
+      proposal: this.#requireProposal(next.id),
+      stagedStartId: queued.stagedStartId,
+      waitingFor: [...queued.waitingFor],
+    };
+  }
+
+  #readProposalByIdSafe(id: string): CodePlannerWorkProposal | undefined {
+    try {
+      return readCodePlannerProposal(this.#persistence.connection, decodeCodePlannerProposalId(id))
+        ?.proposal;
+    } catch {
+      return undefined;
+    }
   }
 
   #withProposedModelOptionValues(
@@ -1104,6 +1594,18 @@ function creationLevel(creation: CheckoutPlannerThreadCreation) {
   return creation.kind === THREAD_COMMAND.checkout.createManaged
     ? creation.executionPolicy
     : creation.thread.executionPolicy;
+}
+
+function creationProvider(creation: CheckoutPlannerThreadCreation): ProviderInstanceId {
+  return creation.kind === THREAD_COMMAND.checkout.createManaged
+    ? creation.providerInstanceId
+    : creation.thread.providerInstanceId;
+}
+
+function creationModel(creation: CheckoutPlannerThreadCreation): ProviderModelId {
+  return creation.kind === THREAD_COMMAND.checkout.createManaged
+    ? creation.modelId
+    : creation.thread.modelId;
 }
 
 function createdThreadId(creation: CheckoutPlannerThreadCreation): ThreadId {

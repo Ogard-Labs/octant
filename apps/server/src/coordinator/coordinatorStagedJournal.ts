@@ -72,6 +72,13 @@ export interface QueuedCoordinatorStart {
   readonly queuedAt: string;
 }
 
+export interface CoordinatorStagedStartRecord extends QueuedCoordinatorStart {
+  readonly status: "queued" | "dispatched" | "blocked" | "cancelled";
+  readonly workerThreadId?: string;
+  readonly reason?: string;
+  readonly settledAt?: string;
+}
+
 export interface CoordinatorStagedStarts {
   readonly queued: (coordinatorThreadId: string, item: CoordinatorStagedStartQueued) => void;
   readonly settled: (coordinatorThreadId: string, settled: CoordinatorStagedStartSettled) => void;
@@ -79,6 +86,10 @@ export interface CoordinatorStagedStarts {
   readonly open: () => ReadonlyArray<QueuedCoordinatorStart>;
   /** Currently queued staged starts for one coordinator. */
   readonly openFor: (coordinatorThreadId: string) => ReadonlyArray<QueuedCoordinatorStart>;
+  /** All recorded staged starts for one coordinator (queued, dispatched, blocked, cancelled). */
+  readonly historyFor?: (
+    coordinatorThreadId: string,
+  ) => ReadonlyArray<CoordinatorStagedStartRecord>;
 }
 
 const REPLAY_BATCH_SIZE = 1_000;
@@ -136,8 +147,8 @@ export function createCoordinatorStagedStartJournal(options: {
       ],
     });
   };
-  const replayOpen = (): ReadonlyArray<QueuedCoordinatorStart> => {
-    const active = new Map<string, QueuedCoordinatorStart>();
+  const replayAll = (): ReadonlyArray<CoordinatorStagedStartRecord> => {
+    const records = new Map<string, CoordinatorStagedStartRecord>();
     let afterSequence = 0;
     for (;;) {
       const batch = options.journal.replayAggregateType({
@@ -148,7 +159,7 @@ export function createCoordinatorStagedStartJournal(options: {
       for (const frame of batch) {
         if (frame.eventName === COORDINATOR_STAGED_START_EVENT_NAMES.queued) {
           const item = decodeQueued(frame.payload);
-          active.set(item.stagedStartId, {
+          records.set(item.stagedStartId, {
             stagedStartId: item.stagedStartId,
             coordinatorThreadId: frame.aggregateId,
             projectId: item.projectId,
@@ -161,17 +172,31 @@ export function createCoordinatorStagedStartJournal(options: {
             ...(item.assignmentId === undefined ? {} : { assignmentId: item.assignmentId }),
             call: item.call,
             queuedAt: item.queuedAt,
+            status: "queued",
           });
         } else if (frame.eventName === COORDINATOR_STAGED_START_EVENT_NAMES.settled) {
           const settled = decodeSettled(frame.payload);
-          active.delete(settled.stagedStartId);
+          const existing = records.get(settled.stagedStartId);
+          if (existing !== undefined) {
+            records.set(settled.stagedStartId, {
+              ...existing,
+              status: settled.outcome,
+              ...(settled.workerThreadId === undefined
+                ? {}
+                : { workerThreadId: settled.workerThreadId }),
+              ...(settled.reason === undefined ? {} : { reason: settled.reason }),
+              settledAt: String(frame.occurredAt),
+            });
+          }
         }
         afterSequence = frame.globalSequence;
       }
       if (batch.length < REPLAY_BATCH_SIZE) break;
     }
-    return [...active.values()];
+    return [...records.values()];
   };
+  const replayOpen = (): ReadonlyArray<QueuedCoordinatorStart> =>
+    replayAll().filter((item) => item.status === "queued");
   return {
     queued: (coordinatorThreadId, item) =>
       append(coordinatorThreadId, COORDINATOR_STAGED_START_EVENT_NAMES.queued, scrub(item)),
@@ -180,5 +205,7 @@ export function createCoordinatorStagedStartJournal(options: {
     open: () => replayOpen(),
     openFor: (coordinatorThreadId) =>
       replayOpen().filter((item) => item.coordinatorThreadId === coordinatorThreadId),
+    historyFor: (coordinatorThreadId) =>
+      replayAll().filter((item) => item.coordinatorThreadId === coordinatorThreadId),
   };
 }

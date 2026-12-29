@@ -216,9 +216,13 @@ export function CodeProjectPlannerSection({
               <p className="oct-meta">
                 {entry.proposal.status === "confirmed"
                   ? "Approved"
-                  : entry.proposal.status === "declined"
-                    ? "Declined"
-                    : "Awaiting your decision"}{" "}
+                  : entry.proposal.status === "queued"
+                    ? "Queued for prerequisites"
+                    : entry.proposal.status === "declined"
+                      ? "Declined"
+                      : entry.proposal.held !== undefined
+                        ? "Held for review"
+                        : "Awaiting your decision"}{" "}
                 ·{" "}
                 <time dateTime={entry.proposal.proposedAt}>
                   {new Date(entry.proposal.proposedAt).toLocaleString()}

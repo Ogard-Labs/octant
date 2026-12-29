@@ -1050,6 +1050,11 @@ export interface CheckoutThreadServiceExecutionContext {
    */
   readonly coordinatorFlow?: string;
   /**
+   * Recorded sibling worker prerequisites this worker started after or waited
+   * on, set only by the host at creation. No wire command carries it.
+   */
+  readonly coordinatorAfter?: ReadonlyArray<ThreadId>;
+  /**
    * Who asked, as the route resolved it from the authenticated principal: a
    * paired device's change is journaled as that device. Absent means the
    * person at this host.
@@ -5684,6 +5689,11 @@ export class CheckoutThreadService {
                 executionContext.coordinatorFlow === undefined
                   ? {}
                   : { coordinatorFlow: executionContext.coordinatorFlow }),
+                ...(executionContext?.coordinatorThreadId === undefined ||
+                executionContext.coordinatorAfter === undefined ||
+                executionContext.coordinatorAfter.length === 0
+                  ? {}
+                  : { coordinatorAfter: executionContext.coordinatorAfter }),
                 createdAt: timestamp,
               }),
             ),
@@ -5930,6 +5940,7 @@ export class CheckoutThreadService {
       command.thread.coordinatorThreadId !== undefined ||
       command.thread.coordinatorChoice !== undefined ||
       command.thread.coordinatorFlow !== undefined ||
+      command.thread.coordinatorAfter !== undefined ||
       command.thread.coordinatorBounds !== undefined ||
       command.thread.coordinatorDoneWhen !== undefined ||
       command.thread.coordinatorWorkerLevel !== undefined ||

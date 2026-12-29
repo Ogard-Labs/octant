@@ -9,7 +9,11 @@ import {
   type CodeOperationResult,
   type CodePlannerProposalCommand,
   type CodePlannerProposalOutcome,
+  type CodePlannerProposalRefusalReason,
   type CodePlannerView,
+  type CodePlannerWorkProposal,
+  type ProviderInstanceId,
+  type ProviderModelId,
   type ThreadWithCheckout,
   type ThreadId,
   type ProviderExecutionPolicy,
@@ -237,30 +241,212 @@ export interface CoordinatorProposalNotStartedWorker {
 export interface CoordinatorProposalBatchOutcome {
   readonly approved: number;
   readonly notStarted: number;
+  readonly queued?: number;
   readonly declined: number;
   readonly remaining: number;
   readonly failure?: string;
   readonly notStartedWorkers?: ReadonlyArray<CoordinatorProposalNotStartedWorker>;
 }
 
+export type CoordinatorProposalMutationResult =
+  | {
+      readonly status: "updated";
+      readonly proposal: CodePlannerWorkProposal;
+    }
+  | {
+      readonly status: "queued";
+      readonly proposal: CodePlannerWorkProposal;
+      readonly stagedStartId: string;
+      readonly waitingFor: ReadonlyArray<string>;
+    }
+  | {
+      readonly status: "refused";
+      readonly reason?: CodePlannerProposalRefusalReason;
+      readonly message: string;
+    };
+
+/** Apply eligible pre-approval edits to a coordinator proposal through the host. */
+export async function editCoordinatorProposal(input: {
+  readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
+  readonly entry: CoordinatorProposalEntry;
+  readonly providerInstanceId?: ProviderInstanceId;
+  readonly modelId?: ProviderModelId;
+  readonly executionPolicy?: ProviderExecutionPolicy;
+  readonly strict?: boolean;
+}): Promise<CoordinatorProposalMutationResult> {
+  const outcome = await input.port.executePlannerProposal({
+    kind: "edit-planner-work-proposal",
+    proposalId: input.entry.proposal.id,
+    expectedVersion: input.entry.proposalVersion,
+    ...(input.providerInstanceId === undefined
+      ? {}
+      : { providerInstanceId: input.providerInstanceId }),
+    ...(input.modelId === undefined ? {} : { modelId: input.modelId }),
+    ...(input.executionPolicy === undefined ? {} : { executionPolicy: input.executionPolicy }),
+    ...(input.strict === undefined ? {} : { strict: input.strict }),
+  });
+  if (outcome.status === "updated") {
+    return {
+      status: "updated",
+      proposal: outcome.proposal,
+    };
+  }
+  return {
+    status: "refused",
+    ...(outcome.status === "refused" ? { reason: outcome.reason } : {}),
+    message: outcome.status === "refused" ? outcome.message : "The host did not record the change.",
+  };
+}
+
+/** Hold one pending coordinator proposal for review before approval. */
+export async function holdCoordinatorProposal(input: {
+  readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
+  readonly entry: CoordinatorProposalEntry;
+}): Promise<CoordinatorProposalMutationResult> {
+  const outcome = await input.port.executePlannerProposal({
+    kind: "hold-planner-work-proposal",
+    proposalId: input.entry.proposal.id,
+    expectedVersion: input.entry.proposalVersion,
+  });
+  if (outcome.status === "updated") {
+    return {
+      status: "updated",
+      proposal: outcome.proposal,
+    };
+  }
+  return {
+    status: "refused",
+    ...(outcome.status === "refused" ? { reason: outcome.reason } : {}),
+    message:
+      outcome.status === "refused" ? outcome.message : "The host could not hold the proposal.",
+  };
+}
+
+/** Resume one held coordinator proposal so it can be approved. */
+export async function resumeCoordinatorProposal(input: {
+  readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
+  readonly entry: CoordinatorProposalEntry;
+}): Promise<CoordinatorProposalMutationResult> {
+  const outcome = await input.port.executePlannerProposal({
+    kind: "resume-planner-work-proposal",
+    proposalId: input.entry.proposal.id,
+    expectedVersion: input.entry.proposalVersion,
+  });
+  if (outcome.status === "updated") {
+    return {
+      status: "updated",
+      proposal: outcome.proposal,
+    };
+  }
+  return {
+    status: "refused",
+    ...(outcome.status === "refused" ? { reason: outcome.reason } : {}),
+    message:
+      outcome.status === "refused" ? outcome.message : "The host could not resume the proposal.",
+  };
+}
+
+/** Queue one dependent coordinator proposal to start once its prerequisites settle. */
+export async function queueCoordinatorProposal(input: {
+  readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
+  readonly entry: CoordinatorProposalEntry;
+}): Promise<CoordinatorProposalMutationResult> {
+  const outcome = await input.port.executePlannerProposal({
+    kind: "queue-planner-work-proposal",
+    proposalId: input.entry.proposal.id,
+    expectedVersion: input.entry.proposalVersion,
+  });
+  if (outcome.status === "queued") {
+    return {
+      status: "queued",
+      proposal: outcome.proposal,
+      stagedStartId: outcome.stagedStartId,
+      waitingFor: outcome.waitingFor.map(String),
+    };
+  }
+  return {
+    status: "refused",
+    ...(outcome.status === "refused" ? { reason: outcome.reason } : {}),
+    message:
+      outcome.status === "refused" ? outcome.message : "The host could not queue the proposal.",
+  };
+}
+
+/** Hold or resume a batch of coordinator proposals sequentially. */
+export async function setCoordinatorProposalBatchHold(input: {
+  readonly port: Pick<CoordinatorProposalDecisionPort, "executePlannerProposal">;
+  readonly entries: ReadonlyArray<CoordinatorProposalEntry>;
+  readonly held: boolean;
+}): Promise<{
+  readonly updated: number;
+  readonly remaining: number;
+  readonly failure?: string;
+}> {
+  let updated = 0;
+  for (let index = 0; index < input.entries.length; index += 1) {
+    const entry = input.entries[index];
+    if (entry === undefined) continue;
+    const outcome = input.held
+      ? await holdCoordinatorProposal({ port: input.port, entry })
+      : await resumeCoordinatorProposal({ port: input.port, entry });
+    if (outcome.status === "updated") {
+      updated += 1;
+      continue;
+    }
+    return {
+      updated,
+      remaining: input.entries.length - index,
+      failure:
+        outcome.status === "refused" ? outcome.message : "The host did not record the change.",
+    };
+  }
+  return { updated, remaining: 0 };
+}
+
 /**
  * Approves a batch of pending coordinator proposals sequentially using the exact
- * same versioned command path as single-proposal approval. Stops on the first
- * refusal so no later proposal runs past an unexpected host error.
+ * same versioned command path as single-proposal approval. Proposals with
+ * unsettled prerequisites (when `settledIds` is provided) are queued on the host
+ * without creating a thread yet; immediate proposals start right away. Stops on
+ * the first refusal so no later proposal runs past an unexpected host error.
  */
 export async function approveCoordinatorProposalBatch(input: {
   readonly port: CoordinatorProposalDecisionPort;
   readonly entries: ReadonlyArray<CoordinatorProposalEntry>;
   readonly coordinator: ThreadWithCheckout;
+  readonly settledIds?: ReadonlySet<string>;
   readonly uuid?: () => string;
   readonly now?: () => Date;
 }): Promise<CoordinatorProposalBatchOutcome> {
   let approved = 0;
   let notStarted = 0;
+  let queued = 0;
   const notStartedWorkers: CoordinatorProposalNotStartedWorker[] = [];
-  for (let index = 0; index < input.entries.length; index += 1) {
-    const entry = input.entries[index];
+  const pendingIds = new Set(input.entries.map((entry) => String(entry.proposal.id)));
+  const ordered = [
+    ...input.entries.filter((entry) => !waitsOnPrerequisites(entry, pendingIds, input.settledIds)),
+    ...input.entries.filter((entry) => waitsOnPrerequisites(entry, pendingIds, input.settledIds)),
+  ];
+  for (let index = 0; index < ordered.length; index += 1) {
+    const entry = ordered[index];
     if (entry === undefined) continue;
+    if (waitsOnPrerequisites(entry, pendingIds, input.settledIds)) {
+      const outcome = await queueCoordinatorProposal({ port: input.port, entry });
+      if (outcome.status === "queued") {
+        queued += 1;
+        continue;
+      }
+      return {
+        approved,
+        notStarted,
+        ...(queued > 0 ? { queued } : {}),
+        declined: 0,
+        remaining: ordered.length - index,
+        failure:
+          outcome.status === "refused" ? outcome.message : "The host could not queue the proposal.",
+        ...(notStartedWorkers.length > 0 ? { notStartedWorkers } : {}),
+      };
+    }
     const outcome = await approveCoordinatorProposal({
       port: input.port,
       entry,
@@ -284,8 +470,9 @@ export async function approveCoordinatorProposalBatch(input: {
     return {
       approved,
       notStarted,
+      ...(queued > 0 ? { queued } : {}),
       declined: 0,
-      remaining: input.entries.length - index,
+      remaining: ordered.length - index,
       failure: outcome.message,
       ...(notStartedWorkers.length > 0 ? { notStartedWorkers } : {}),
     };
@@ -293,10 +480,25 @@ export async function approveCoordinatorProposalBatch(input: {
   return {
     approved,
     notStarted,
+    ...(queued > 0 ? { queued } : {}),
     declined: 0,
     remaining: 0,
     ...(notStartedWorkers.length > 0 ? { notStartedWorkers } : {}),
   };
+}
+
+function waitsOnPrerequisites(
+  entry: CoordinatorProposalEntry,
+  pendingIds: ReadonlySet<string>,
+  settledIds: ReadonlySet<string> | undefined,
+): boolean {
+  const after = entry.proposal.workerOptions?.after;
+  if (after === undefined || after.length === 0) return false;
+  return after.some((depId) => {
+    const key = String(depId);
+    if (pendingIds.has(key)) return true;
+    return settledIds !== undefined && !settledIds.has(key);
+  });
 }
 
 /**

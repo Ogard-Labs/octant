@@ -24,8 +24,131 @@ export type CoordinatorDoneWhenPullRequestFact =
       readonly state: "open" | "merged" | "closed";
       /** Required checks on the pull request head; omitted when only merge state was requested. */
       readonly requiredChecks?: "green" | "pending" | "failing" | "unavailable";
+      /** Exact repository owner/name, PR number and current head SHA when observed. */
+      readonly repositoryOwner?: string;
+      readonly repositoryName?: string;
+      readonly number?: number;
+      readonly headSha?: string;
+      /** Revision the observed check status belongs to; must match `headSha` to satisfy checks-green. */
+      readonly checksHeadSha?: string;
     }
   | { readonly status: "unavailable" };
+
+const GIT_REVISION_SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i;
+
+export type PullRequestCheckMatch =
+  | {
+      readonly status: "matched";
+      readonly checks: "green" | "pending" | "failing";
+      readonly met: boolean;
+    }
+  | {
+      readonly status:
+        | "repository-mismatch"
+        | "pull-request-mismatch"
+        | "stale-revision"
+        | "unavailable";
+      readonly met: false;
+      readonly reason: string;
+    };
+
+/**
+ * Matches a pull request check observation against the exact repository,
+ * pull request number, and current head revision. A stale or mismatched
+ * revision can never clear a blocker or satisfy a required-checks condition.
+ */
+export function matchPullRequestCheckEvidence(input: {
+  readonly expected: {
+    readonly repositoryOwner: string;
+    readonly repositoryName: string;
+    readonly number: number;
+    readonly headSha?: string | undefined;
+  };
+  readonly observed: {
+    readonly repositoryOwner?: string | undefined;
+    readonly repositoryName?: string | undefined;
+    readonly number?: number | undefined;
+    readonly headSha?: string | undefined;
+    readonly checksHeadSha?: string | undefined;
+    readonly requiredChecks?: "green" | "pending" | "failing" | "unavailable" | undefined;
+  };
+}): PullRequestCheckMatch {
+  const { expected, observed } = input;
+  if (
+    observed.repositoryOwner !== undefined &&
+    observed.repositoryOwner.toLowerCase() !== expected.repositoryOwner.toLowerCase()
+  ) {
+    return {
+      status: "repository-mismatch",
+      met: false,
+      reason: `Check evidence belongs to repository ${observed.repositoryOwner}/${observed.repositoryName ?? "?"}, not ${expected.repositoryOwner}/${expected.repositoryName}.`,
+    };
+  }
+  if (
+    observed.repositoryName !== undefined &&
+    observed.repositoryName.toLowerCase() !== expected.repositoryName.toLowerCase()
+  ) {
+    return {
+      status: "repository-mismatch",
+      met: false,
+      reason: `Check evidence belongs to repository ${observed.repositoryOwner ?? "?"}/${observed.repositoryName}, not ${expected.repositoryOwner}/${expected.repositoryName}.`,
+    };
+  }
+  if (observed.number !== undefined && observed.number !== expected.number) {
+    return {
+      status: "pull-request-mismatch",
+      met: false,
+      reason: `Check evidence is for pull request #${String(observed.number)}, not #${String(expected.number)}.`,
+    };
+  }
+  const currentHead = expected.headSha ?? observed.headSha;
+  if (currentHead !== undefined && !GIT_REVISION_SHA.test(currentHead)) {
+    return {
+      status: "unavailable",
+      met: false,
+      reason: "Current pull request revision is unavailable.",
+    };
+  }
+  const checkedRevision = observed.checksHeadSha ?? observed.headSha;
+  if (currentHead !== undefined && checkedRevision !== undefined) {
+    if (!GIT_REVISION_SHA.test(checkedRevision)) {
+      return {
+        status: "stale-revision",
+        met: false,
+        reason: "Check result revision is invalid and cannot clear this blocker.",
+      };
+    }
+    if (checkedRevision.toLowerCase() !== currentHead.toLowerCase()) {
+      return {
+        status: "stale-revision",
+        met: false,
+        reason: `Check result is for revision ${checkedRevision.slice(0, 7)}, not current revision ${currentHead.slice(0, 7)}.`,
+      };
+    }
+  } else if (
+    expected.headSha !== undefined &&
+    observed.checksHeadSha === undefined &&
+    observed.headSha === undefined
+  ) {
+    return {
+      status: "stale-revision",
+      met: false,
+      reason: "Check result did not identify the current revision and cannot clear this blocker.",
+    };
+  }
+  if (observed.requiredChecks === undefined || observed.requiredChecks === "unavailable") {
+    return {
+      status: "unavailable",
+      met: false,
+      reason: "Required checks could not be verified.",
+    };
+  }
+  return {
+    status: "matched",
+    checks: observed.requiredChecks,
+    met: observed.requiredChecks === "green",
+  };
+}
 
 /** Closed-set thread Done fact read by the host within the coordinator's Project. */
 export type CoordinatorDoneWhenThreadFact = "done" | "not-done" | "archived" | "missing";
@@ -117,16 +240,42 @@ export function evaluateCoordinatorDoneWhen(
       }
       continue;
     }
-    if (
-      fact === undefined ||
-      fact.status === "unavailable" ||
-      fact.requiredChecks === undefined ||
-      fact.requiredChecks === "unavailable"
-    ) {
+    if (fact === undefined || fact.status === "unavailable") {
       unmet.push(`pull request ${label} required checks could not be checked`);
-    } else if (fact.requiredChecks === "pending") {
+      continue;
+    }
+    const matched = matchPullRequestCheckEvidence({
+      expected: {
+        repositoryOwner: item.repositoryOwner,
+        repositoryName: item.repositoryName,
+        number: item.number,
+        ...(fact.headSha === undefined ? {} : { headSha: fact.headSha }),
+      },
+      observed: {
+        ...(fact.repositoryOwner === undefined ? {} : { repositoryOwner: fact.repositoryOwner }),
+        ...(fact.repositoryName === undefined ? {} : { repositoryName: fact.repositoryName }),
+        ...(fact.number === undefined ? {} : { number: fact.number }),
+        ...(fact.headSha === undefined ? {} : { headSha: fact.headSha }),
+        ...(fact.checksHeadSha === undefined ? {} : { checksHeadSha: fact.checksHeadSha }),
+        ...(fact.requiredChecks === undefined ? {} : { requiredChecks: fact.requiredChecks }),
+      },
+    });
+    if (matched.status !== "matched") {
+      if (matched.status === "stale-revision") {
+        unmet.push(`pull request ${label} required checks are stale for the current revision`);
+      } else if (
+        matched.status === "repository-mismatch" ||
+        matched.status === "pull-request-mismatch"
+      ) {
+        unmet.push(`pull request ${label} check evidence does not match this pull request`);
+      } else {
+        unmet.push(`pull request ${label} required checks could not be checked`);
+      }
+      continue;
+    }
+    if (matched.checks === "pending") {
       unmet.push(`pull request ${label} required checks are pending`);
-    } else if (fact.requiredChecks === "failing") {
+    } else if (matched.checks === "failing") {
       unmet.push(`pull request ${label} required checks are failing`);
     }
   }
