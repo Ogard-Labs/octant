@@ -328,7 +328,7 @@ or it asks for a folder outside the working directory, never on a level
 change; Codex except a `permissions` ask, an ask outside the Project and any
 ask under Strict in Codex's own sandbox; an ACP agent when it offers
 `allow_always`. OpenCode and Pi never set it. The host copies it into the
-ask's `answers.session` (a helper's `only` into `approvalAnswers` beside its
+ask's `answers.session` (a helper's into `approvalAnswers` beside its
 session's asks) only where answers are kept for the session where the
 ask stands, and sends persistence only for an ask that offered it; a
 conforming driver remembers nothing for the session otherwise
@@ -1279,7 +1279,8 @@ driver to `decideAcpAgentLaunch`: an agent that is not installed or not on
 starts nothing, and an untrusted one is started under Strict, with the
 sandbox kept at Full access, with none of the person's own setup, with
 Octant's tools taken out (its probe reports app tools unsupported) and with
-every approval answered for one call. An added agent is not a key provider:
+every approval answered for one call and no ask marked as one it can keep, so no
+card offers more than it gets. An added agent is not a key provider:
 Octant holds no switch for its own setup, so no Project trust is recorded
 for it. Its network below Full access reaches the common model providers,
 the endpoints its environment names and the Project's own rules, since its

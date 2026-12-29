@@ -883,12 +883,14 @@ the model at another size.
   between them, omitted for single-use approvals.
   A child's approval offers it only where the session view's `approvalAnswers`
   marks it: `offered` beside Allow once, or `only` in its place where the
-  child's runtime has no one-call allow. The host sends only `only`. That mark
+  child's runtime has no one-call allow. An `offered` mark goes when answers
+  stop being kept, and the answer then covers one action. An `only` mark
   stands as long as the ask waits, so its card never falls back to Allow once;
   if answers stopped being kept meanwhile, the host refuses the allow, says so
   and leaves the ask open. The field is read live from the calls that wait and
   is never journaled. An older client drops it and shows Deny and Allow once,
-  and the host refuses that Allow once with its reason. The card posts to
+  which covers one action, or is refused with its reason where the mark was
+  `only`. The card posts to
   `POST /api/native-harness/sessions/:thread/approvals`, so the host
   checks the window and the principal before anything is decided, and a window
   or paired device keeps exactly the limits it has there. A decision, expiry, or

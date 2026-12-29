@@ -313,6 +313,11 @@ const HELPER_SESSION_ONLY_APPROVAL = decodeNativeHarnessApproval({
   source: { ...HELPER_SOURCE, providerName: "Google Antigravity" },
 });
 
+const HELPER_APPROVAL_ASKS = {
+  approvals: [HELPER_APPROVAL],
+  approvalAnswers: [{ approvalId: HELPER_APPROVAL.id, session: "offered" as const }],
+};
+
 type HelperAsks = Partial<
   Pick<NativeHarnessSessionView, "approvalAnswers" | "approvals" | "questions">
 >;
@@ -600,11 +605,11 @@ export function askRenderers(
     },
     {
       id: "helper-approval-thread",
-      render: () => <HelperThread answered={false} asks={{ approvals: [HELPER_APPROVAL] }} />,
+      render: () => <HelperThread answered={false} asks={HELPER_APPROVAL_ASKS} />,
     },
     {
       id: "helper-approval",
-      render: () => thread(<HelperAsk asks={{ approvals: [HELPER_APPROVAL] }} />),
+      render: () => thread(<HelperAsk asks={HELPER_APPROVAL_ASKS} />),
     },
     {
       id: "helper-approval-session-only",

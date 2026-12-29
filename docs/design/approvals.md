@@ -1967,8 +1967,7 @@ is granted in place of what was taken away.
   `approvalAnswers` beside the session's asks; `offered` or `only`) only where
   answers are kept for the session where the ask stands: a general thread set to
   Up to the whole session, or a folder thread or a helper outside Strict under
-  that host default. A helper's ask is marked only where its runtime has no
-  one-call allow (`only`). A Simulator or emulator action outside Strict
+  that host default, whatever the parent thread keeps itself. A Simulator or emulator action outside Strict
   is the exception: Octant keeps that answer itself, whatever the thread's
   provider keeps, and the card says what it covers
   ([When a device action asks](device-workbench.md#when-a-device-action-asks)). A row that
@@ -2137,8 +2136,8 @@ is granted in place of what was taken away.
   looking at. Answering still goes through that route after the row opens the
   thread. A disabled parent mode is not listed. This pending-request projection lists Work and Code children only;
   Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises covers
-  that request only, unless its runtime has no one-call allow and the person
-  chooses Allow for this session on its card. The row never offers that. A Code turn's Browser site ask
+  that request only, unless the person chooses Allow for this session on its
+  card, which only the child's own runtime keeps. The row never offers that. A Code turn's Browser site ask
   is a Code approval and is listed with `browserOrigin`, the site it waits to
   open, which a provider's own approval never carries. Every Code and Work
   approval also says what it approves, `approves: "tool-call"` or

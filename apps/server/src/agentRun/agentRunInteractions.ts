@@ -174,9 +174,10 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
   /**
    * Asks on the parent thread. With `commandHosts`, the ask is single-use and
    * lists them, and an approval carries the hosts the person ticked; a child
-   * whose authority lapsed while it waited gets neither. With `sessionAnswer`,
-   * the child's runtime has no one-call allow: where answers may not outlast
-   * one action nobody is asked, since no answer could then allow it.
+   * whose authority lapsed while it waited gets neither. `sessionAnswer` is the
+   * longer answer the child's runtime can keep. Where it has no one-call allow
+   * and answers may not outlast one action nobody is asked, since no answer
+   * could then allow it.
    */
   const approveListing = async (input: {
     readonly run: AgentRun;
@@ -206,7 +207,8 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
     if (parent.lead === undefined) return { outcome: "cancelled" };
     const { sessionAnswer } = input;
     const { askAgentAction, askCommand } = options.approvals;
-    if (sessionAnswer !== undefined && (askAgentAction === undefined || !sessionAnswer.kept()))
+    const onlyForSession = sessionAnswer?.offer === "only";
+    if (onlyForSession && (askAgentAction === undefined || !sessionAnswer.kept()))
       return { outcome: "only-for-session" };
     let ask: NativeHarnessApprovalAsk = {
       ...parent,
@@ -246,7 +248,7 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
         });
         // A reviewer's allow covers one call, which a runtime with no
         // one-call allow cannot take, so the person decides there.
-        const personDecides = decision.verdict === "allow" && sessionAnswer !== undefined;
+        const personDecides = decision.verdict === "allow" && onlyForSession;
         if (!personDecides && (decision.verdict === "allow" || decision.verdict === "deny")) {
           options.approvals.recordReviewed?.(ask, { ...decision, verdict: decision.verdict });
           return { outcome: decision.verdict === "allow" ? "approved" : "shield-denied" };
@@ -302,11 +304,18 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
       readonly strict?: boolean;
       readonly signal: AbortSignal;
     }): Promise<AgentRunApprovalAnswer> => {
+      const offer = input.event.sessionAnswer;
+      const kept = () => input.strict === false && keepsAnswers(input.run);
+      // What the longer answer adds is said only on a card that offers it.
+      const description =
+        input.event.sessionDescription !== undefined && offer !== undefined && kept()
+          ? input.event.sessionDescription
+          : input.event.description;
       const answered = await approveListing({
         run: input.run,
         signal: input.signal,
         toolName: "provider-action",
-        summary: `${input.event.action}: ${input.event.description}`,
+        summary: `${input.event.action}: ${description}`,
         approvalClass: "child-provider-action",
         // The person's alone, as on a thread: no reviewer answers an ask its
         // runtime marks so, nor a change of level.
@@ -322,10 +331,7 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
                   boundRoot,
                 }),
             }),
-        sessionAnswer:
-          input.event.sessionAnswer === "only"
-            ? { offer: "only", kept: () => input.strict === false && keepsAnswers(input.run) }
-            : undefined,
+        sessionAnswer: offer === undefined ? undefined : { offer, kept },
       });
       if (answered.outcome === "only-for-session") return "only-for-session";
       if (answered.outcome !== "approved") return false;

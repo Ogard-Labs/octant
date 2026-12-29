@@ -195,8 +195,13 @@ describe("a child under a parent Octant Shield reviews", () => {
   });
 });
 
-describe("a child whose runtime has no one-call allow", () => {
+describe("a child whose runtime can keep an answer for its session", () => {
   const onlyAlways = { ...event, sessionAnswer: "only" as const };
+  const offered = {
+    ...event,
+    sessionAnswer: "offered" as const,
+    sessionDescription: "Change a file. A longer yes holds.",
+  };
   const interactionsWith = (options: {
     readonly keepsAnswers?: () => boolean;
     readonly forSession?: true;
@@ -231,10 +236,10 @@ describe("a child whose runtime has no one-call allow", () => {
       childTainted: () => false,
       ...(options.keepsAnswers === undefined ? {} : { keepsAnswers: options.keepsAnswers }),
     });
-    const approve = (strict?: boolean) =>
+    const approve = (strict?: boolean, asked: typeof onlyAlways | typeof offered = onlyAlways) =>
       interactions.approve({
         run,
-        event: onlyAlways,
+        event: asked,
         ...(strict === undefined ? {} : { strict }),
         signal: new AbortController().signal,
       });
@@ -276,6 +281,39 @@ describe("a child whose runtime has no one-call allow", () => {
     expect(asked?.kept()).toBe(true);
     keeps = false;
     expect(asked?.kept()).toBe(false);
+  });
+
+  it("offers the longer answer beside Allow once, and says what it adds only while it can be kept", async () => {
+    let keeps = true;
+    const child = interactionsWith({ keepsAnswers: () => keeps, forSession: true });
+    expect(await child.approve(false, offered)).toBe("for-session");
+    const asked = child.askAgentAction.mock.calls[0]?.[0];
+    expect(asked?.sessionAnswer.offer).toBe("offered");
+    expect(asked?.summary).toBe(`${event.action}: ${offered.sessionDescription}`);
+    expect(asked?.sessionAnswer.kept()).toBe(true);
+    keeps = false;
+    expect(asked?.sessionAnswer.kept()).toBe(false);
+  });
+
+  it.each([
+    ["Strict", true, true],
+    ["One action at a time", false, false],
+  ] as const)(
+    "asks about the one action, with no longer answer, at %s",
+    async (_where, strict, keeps) => {
+      const child = interactionsWith({ keepsAnswers: () => keeps });
+      expect(await child.approve(strict, offered)).toBe(true);
+      const asked = child.askAgentAction.mock.calls[0]?.[0];
+      expect(asked?.summary).toBe(`${event.action}: ${event.description}`);
+      expect(asked?.sessionAnswer.kept()).toBe(false);
+    },
+  );
+
+  it("takes a reviewer's allow of an ask with a one-call allow as that one action", async () => {
+    const child = interactionsWith({ keepsAnswers: () => true, verdict: "allow" });
+    expect(await child.approve(false, offered)).toBe(true);
+    expect(child.recordReviewed).toHaveBeenCalledOnce();
+    expect(child.askAgentAction).not.toHaveBeenCalled();
   });
 
   it("hands a reviewer's allow, which covers one call, to the person, and keeps a reviewer's deny", async () => {

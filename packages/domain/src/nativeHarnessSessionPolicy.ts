@@ -140,9 +140,8 @@ export function nativeHarnessApprovalReason(
 /**
  * The answer for the whole session an approval can take: `offered` beside
  * Allow once, `only` in its place, or none. The lead's own ask can be kept
- * unless it covers one call. A child's covers one action: its card has a
- * longer answer only where the host marks the child's runtime as having no
- * one-call allow, so no card says once and means longer.
+ * unless it covers one call. A child's takes only what the host marks, since
+ * the child's own runtime keeps the answer.
  */
 export function nativeHarnessApprovalSessionAnswer(
   approval: Pick<NativeHarnessApproval, "id" | "source" | "singleUse">,
@@ -150,11 +149,7 @@ export function nativeHarnessApprovalSessionAnswer(
 ): "offered" | "only" | undefined {
   if (approval.singleUse === true) return undefined;
   if (approval.source === undefined) return "offered";
-  return approvalAnswers?.some(
-    (entry) => entry.approvalId === approval.id && entry.session === "only",
-  )
-    ? "only"
-    : undefined;
+  return approvalAnswers?.find((entry) => entry.approvalId === approval.id)?.session;
 }
 
 /** The call itself: the host's summary without the tool name it starts with. */

@@ -1848,7 +1848,7 @@ describe("octant agent approval prompt", () => {
     },
   );
 
-  describe("from a child whose agent has no one-call allow", () => {
+  describe("from a child whose agent can keep the answer", () => {
     const approval = decodeHostAnswer(NativeHarnessApproval)({
       ...leadRequest,
       source: childSource,
@@ -1860,7 +1860,15 @@ describe("octant agent approval prompt", () => {
       reason: "not-authorized",
       message: "This agent only offers Always allow here.",
     };
-    const decide = async (typed: string, body: unknown, json = false) => {
+    const decide = async (
+      typed: string,
+      body: unknown,
+      json = false,
+      marked: ReadonlyArray<{
+        readonly approvalId: typeof approval.id;
+        readonly session: "offered" | "only";
+      }> = answers,
+    ) => {
       const stdout = sink();
       const sent: LocalControlRequest[] = [];
       const outcome = await decidePendingApproval(
@@ -1875,7 +1883,7 @@ describe("octant agent approval prompt", () => {
         threadId,
         approval,
         { next: async () => typed },
-        answers,
+        marked,
       );
       return { outcome, text: stdout.text(), sent };
     };
@@ -1886,6 +1894,14 @@ describe("octant agent approval prompt", () => {
       expect(text).not.toContain("[y]es");
       expect(sent).toMatchObject([{ body: { decision: "approve-always" } }]);
       expect(outcome).toBe("answered");
+    });
+
+    it("asks for either answer where its agent also has a one-call allow", async () => {
+      const { text, sent } = await decide("a", { kind: "approval-decided" }, false, [
+        { approvalId: approval.id, session: "offered" },
+      ]);
+      expect(text).toContain("allow? [y]es / [a]lways this session / [n]o >");
+      expect(sent).toMatchObject([{ body: { decision: "approve-always" } }]);
     });
 
     it("says why the host refused a yes and leaves the request to be asked again", async () => {

@@ -332,6 +332,39 @@ describe("answering a child beside its parent", () => {
     ).toEqual(["Copy the call it asks about", "Deny", "Allow once"]);
   });
 
+  it("offers an agent whose answer can be kept Allow for this session, quiet, between Deny and Allow once", async () => {
+    const asks = { ...approval, singleUse: undefined };
+    const session = vi.fn(
+      async () =>
+        ({
+          session: { status: "running" },
+          approvals: [asks],
+          approvalAnswers: [{ approvalId: asks.id, session: "offered" }],
+          questions: [],
+        }) as never,
+    );
+    const api = client();
+    render(
+      <ChildRunRequests
+        client={{ ...api, session }}
+        threadId={threadId}
+        entries={entries}
+        disconnected={false}
+      />,
+    );
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    expect(
+      within(card)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+    ).toEqual(["Copy the call it asks about", "Deny", "Allow for this session", "Allow once"]);
+    await userEvent.click(within(card).getByRole("button", { name: "Allow for this session" }));
+    expect(api.decideApproval).toHaveBeenCalledExactlyOnceWith(threadId, {
+      approvalId: asks.id,
+      decision: "approve-always",
+    });
+  });
+
   it("offers an agent with no one-call allow Deny and Allow for this session, and shows a refusal on the card", async () => {
     const asks = { ...approval, singleUse: undefined };
     const session = vi.fn(

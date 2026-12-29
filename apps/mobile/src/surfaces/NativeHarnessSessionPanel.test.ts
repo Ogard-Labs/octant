@@ -502,6 +502,28 @@ describe("phone harness approvals", () => {
     expect(container.textContent).toContain("This agent asks before it does this.");
   });
 
+  it("offers a child whose agent can keep the answer Allow for this session between Deny and Allow once", async () => {
+    const approvalId = "00000000-0000-4000-8000-000000000061";
+    const container = await renderPanel({
+      ...sessionView({
+        id: approvalId,
+        toolName: "provider-action",
+        summary: "edit: src/app.ts",
+        approvalClass: "child-provider-action",
+        status: "pending",
+        askedAt: "2026-09-05T12:06:00.000Z",
+        source: {
+          runId: "00000000-0000-4000-8000-000000000062",
+          providerInstanceId: "00000000-0000-4000-8000-000000000063",
+          providerName: "Workbench",
+          modelId: "session-small",
+        },
+      }),
+      approvalAnswers: [{ approvalId: approvalId as never, session: "offered" }],
+    });
+    expect(approvalChoices(container)).toEqual(["Deny", "Allow for this session", "Allow once"]);
+  });
+
   it("offers a child whose agent has no one-call allow only the session answer, and says why it was refused", async () => {
     const approvalId = "00000000-0000-4000-8000-000000000061";
     const full = sessionView({

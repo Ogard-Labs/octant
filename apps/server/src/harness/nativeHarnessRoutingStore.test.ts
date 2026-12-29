@@ -1266,9 +1266,9 @@ describe("native harness session store", () => {
     vi.useRealTimers();
   });
 
-  describe("a child's action whose runtime has no one-call allow", () => {
+  describe("a child's action whose runtime can keep the answer", () => {
     const threadId = "00000000-0000-4000-8000-000000000039";
-    const waitingAsk = (kept: () => boolean) => {
+    const waitingAsk = (kept: () => boolean, offer: "offered" | "only" = "only") => {
       const uuid = uuidFactory();
       const sessions = new NativeHarnessSessionStore({
         journal: journalFor(openConnection()),
@@ -1289,7 +1289,7 @@ describe("native harness session store", () => {
           providerInstanceId: candidate("big").providerInstanceId as never,
           modelId: "big" as never,
         },
-        sessionAnswer: { offer: "only", kept },
+        sessionAnswer: { offer, kept },
       });
       const read = () => sessions.read(threadId)?.approvals?.[0];
       const approvalId = String(read()?.id);
@@ -1322,6 +1322,25 @@ describe("native harness session store", () => {
       await expect(asked).resolves.toEqual({ outcome: "denied" });
       expect(read()?.remembered).not.toBe(true);
     });
+
+    it.each([
+      ["approve", true, { outcome: "approved" }],
+      ["approve-always", true, { outcome: "approved", forSession: true }],
+      ["approve-always", false, { outcome: "approved" }],
+    ] as const)(
+      "beside a one-call allow, takes %s with answers kept: %s",
+      async (decision, keeps, outcome) => {
+        const { approvals, asked, approvalId, read } = waitingAsk(() => keeps, "offered");
+        // The mark goes with the setting, so its card falls back to Allow once.
+        expect(approvals.sessionAnswers(threadId)).toEqual(
+          keeps ? [{ approvalId, session: "offered" }] : [],
+        );
+        expect(approvals.decide(threadId, approvalId, decision)).toBe("decided");
+        await expect(asked).resolves.toEqual(outcome);
+        expect(read()?.remembered === true).toBe("forSession" in outcome);
+        expect(approvals.remembers(threadId, "child-provider-action", false)).toBe(false);
+      },
+    );
 
     it("is marked beside the asks of the view that holds it, and an unmarked view is left alone", () => {
       const approvalId = "00000000-0000-4000-8000-000000000091" as never;

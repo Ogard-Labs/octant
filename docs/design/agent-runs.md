@@ -218,13 +218,14 @@ stay approval-gated with no shell, Git or network. Every answer
 to a helper's request covers that one action, a person's as a reviewer's
 (maintainer decision, 2026-12-29, replacing the one of 2026-11-25); a debug
 session's covers that session, and wider access for Codex lasts until its turn
-ends, as their cards say. A runtime with no one-call
-allow is the other exception: outside Strict, while the host's How long
-approvals last is Up to the whole session, whatever the parent thread keeps
-itself, its card offers Deny and Allow for this session, and the answer holds
-until the helper's session ends, for that kind of call (what an ACP agent saves
-itself under its own Always allow is that agent's). Anywhere else such a request
-is refused without a card, and the call says why in the helper's thread. A helper's
+ends, as their cards say. Outside Strict, while the host's How long approvals
+last is Up to the whole session, whatever the parent thread keeps itself, the
+card of a helper whose runtime can keep an answer also offers Allow for this
+session. That answer holds until the helper's session ends, for that kind of
+call (what an ACP agent saves itself under its own Always allow is that
+agent's). A runtime with no one-call allow gets Deny and Allow for this session
+there, and anywhere else its request is refused without a card and the call says
+why in the helper's thread. A helper's
 turn has no event budget of its own (the fixed 256-event stop is removed). The
 concurrency, depth and unfinished-run caps are unchanged.
 

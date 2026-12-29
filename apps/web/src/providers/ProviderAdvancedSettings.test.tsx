@@ -61,6 +61,9 @@ describe("ProviderAdvancedSettings", () => {
       "Whether you can approve something for the rest of a session or one action at a time.",
     );
     expect(row?.textContent).not.toMatch(/remember/i);
+    expect(row).toHaveTextContent(
+      "With Up to the whole session, cards in folder threads and the cards of agents can also offer Allow for this session.",
+    );
     // Who follows neither choice, whichever is chosen.
     expect(row).toHaveTextContent(
       "General threads and Octant's own agent can offer that with either choice.",

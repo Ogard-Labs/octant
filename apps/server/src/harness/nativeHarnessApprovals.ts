@@ -48,13 +48,13 @@ export interface NativeHarnessCommandApprovalOutcome {
 }
 
 /**
- * The longer answer a child's runtime can keep for its session: `only` where
- * it has no one-call allow. `kept` says whether answers may outlast one action
+ * The longer answer a child's runtime can keep for its session: `offered`
+ * beside a one-call allow, `only` where it has none. `kept` says whether answers may outlast one action
  * here, read when the person answers, because the posture and the setting can
  * change while the ask waits.
  */
 export interface NativeHarnessSessionAnswer {
-  readonly offer: "only";
+  readonly offer: "offered" | "only";
   readonly kept: () => boolean;
 }
 
@@ -405,13 +405,16 @@ export class NativeHarnessApprovalStore {
   }
 
   /**
-   * The longer answers a thread's waiting asks can take. An `only` one stands
-   * as long as its ask waits, so its card never falls back to a one-call allow
-   * the runtime does not have.
+   * The longer answers a thread's waiting asks can take. An `offered` one goes
+   * with the setting or posture that allowed it. An `only` one stands as long
+   * as its ask waits, so its card never falls back to a one-call allow the
+   * runtime does not have.
    */
   sessionAnswers(threadId: string): ReadonlyArray<NativeHarnessApprovalSessionOffer> {
     return [...this.#waiters].flatMap(([approvalId, waiter]) =>
-      waiter.threadId !== threadId || waiter.sessionAnswer === undefined
+      waiter.threadId !== threadId ||
+      waiter.sessionAnswer === undefined ||
+      (waiter.sessionAnswer.offer === "offered" && !waiter.sessionAnswer.kept())
         ? []
         : [
             {

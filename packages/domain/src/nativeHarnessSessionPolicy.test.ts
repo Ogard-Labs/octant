@@ -42,7 +42,7 @@ describe("An approval's own words", () => {
     ).toBe("This agent asks before it does this.");
   });
 
-  it("offers an agent's ask an answer for the session only in place of a one-call allow it lacks", () => {
+  it("offers an agent's ask an answer for the session only as the host marks it", () => {
     const id = "00000000-0000-4000-8000-000000000001" as never;
     const other = "00000000-0000-4000-8000-000000000002" as never;
     const agents = { id, source: {} as never };
@@ -53,9 +53,10 @@ describe("An approval's own words", () => {
     expect(
       nativeHarnessApprovalSessionAnswer(agents, [{ approvalId: other, session: "only" }]),
     ).toBeUndefined();
-    expect(nativeHarnessApprovalSessionAnswer(agents, [{ approvalId: id, session: "only" }])).toBe(
-      "only",
-    );
+    for (const session of ["offered", "only"] as const)
+      expect(nativeHarnessApprovalSessionAnswer(agents, [{ approvalId: id, session }])).toBe(
+        session,
+      );
   });
 });
 

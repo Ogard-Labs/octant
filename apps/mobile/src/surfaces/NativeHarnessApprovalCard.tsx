@@ -128,8 +128,8 @@ export function NativeHarnessApprovalCard(props: {
         </View>
       )}
       {/* A call after the thread took in outside content is answered once, and
-          so is a child's, unless the host says its runtime can only keep the
-          answer: that choice is then the one allow, and still the quiet one. */}
+          so is a child's unless the host marks a longer answer. Where that is
+          the only allow, it is still the quiet one. */}
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
           allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : undefined}
