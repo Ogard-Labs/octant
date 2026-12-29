@@ -4391,8 +4391,21 @@ describe("FolderlessTurnRunner", () => {
     );
 
     expect(updates.at(-1)?.toolSteps).toEqual([
-      { toolCallId: "call-1", toolName: "Web search", state: "completed", summary: "3 results" },
-      { toolCallId: "call-2", toolName: "Fetch page", state: "failed", summary: "Timed out" },
+      // Both began after the words already written, so each names that place.
+      {
+        toolCallId: "call-1",
+        toolName: "Web search",
+        state: "completed",
+        summary: "3 results",
+        replyBytes: 6,
+      },
+      {
+        toolCallId: "call-2",
+        toolName: "Fetch page",
+        state: "failed",
+        summary: "Timed out",
+        replyBytes: 6,
+      },
     ]);
     expect(updates.at(-1)?.toolStepsTruncated).toBeUndefined();
   });

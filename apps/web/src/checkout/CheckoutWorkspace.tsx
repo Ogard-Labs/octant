@@ -3681,6 +3681,27 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                     // A turn whose subagents left no tool row still
                                     // lists them, at its level.
                                     activity={activity ?? NO_TURN_ACTIVITY}
+                                    // The turn's Canvases stand under the call that
+                                    // made them, before the words that follow, so a
+                                    // summary reads first and the reply adds to it.
+                                    made={turnCanvases(canvasPlacement.beforeReply.get(message.id))}
+                                    // An assistant reply is markdown: a plan arrives as
+                                    // a heading and a numbered list, and rendering it as
+                                    // one long line is what made plans unreadable here.
+                                    reply={{
+                                      text: replyText,
+                                      draw: (text) => (
+                                        <MarkdownFileActionsContext.Provider value={fileActions}>
+                                          <AssistantMessageBody
+                                            body={text}
+                                            streaming={
+                                              message.status === "incomplete" ||
+                                              message.status === "waiting"
+                                            }
+                                          />
+                                        </MarkdownFileActionsContext.Provider>
+                                      ),
+                                    }}
                                     liveCommand={liveCommand}
                                     publishedSnapshotRuntime={(toolCallId) =>
                                       publishedSnapshotRunRuntimeFor(props.canvasClient, {
@@ -3717,60 +3738,43 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                           ),
                                         })}
                                   />
-                                  {/* The turn's Canvases sit between its steps and its
-                            reply, so a summary reads first and the reply adds to
-                            it rather than introducing it. */}
-                                  {turnCanvases(canvasPlacement.beforeReply.get(message.id))}
-                                  {/* An assistant reply is markdown — a plan arrives as a
-                            heading and a numbered list, and rendering it as one
-                            long line is what made plans unreadable here. */}
-                                  {replyText.length > 0 ? (
-                                    <MarkdownFileActionsContext.Provider value={fileActions}>
-                                      <AssistantMessageBody
-                                        body={replyText}
-                                        streaming={
-                                          message.status === "incomplete" ||
-                                          message.status === "waiting"
+                                  {replyText.length > 0
+                                    ? null
+                                    : (() => {
+                                        const unanswered = unansweredUserTurnNotice({
+                                          isCoordinator: isCoordinatorConversation,
+                                          sender: turnUserMessage?.sender,
+                                          status: message.status,
+                                          stoppedByPerson: message.stoppedByPerson,
+                                          answerText: replyText,
+                                          hasPendingWork:
+                                            busy ||
+                                            heldOn !== undefined ||
+                                            turnTasks.some((t) => t.state !== "completed"),
+                                          hasDeliverables:
+                                            (canvasPlacement.byRow.get(message.id)?.length ?? 0) >
+                                              0 ||
+                                            (canvasPlacement.beforeReply.get(message.id)?.length ??
+                                              0) > 0 ||
+                                            (activity?.rows.some(
+                                              (r) =>
+                                                r.kind === "tool" &&
+                                                (r.published !== undefined ||
+                                                  r.routine !== undefined),
+                                            ) ??
+                                              false),
+                                        });
+                                        if (unanswered !== undefined) {
+                                          return <UnansweredTurnNotice notice={unanswered} />;
                                         }
-                                      />
-                                    </MarkdownFileActionsContext.Provider>
-                                  ) : (
-                                    (() => {
-                                      const unanswered = unansweredUserTurnNotice({
-                                        isCoordinator: isCoordinatorConversation,
-                                        sender: turnUserMessage?.sender,
-                                        status: message.status,
-                                        stoppedByPerson: message.stoppedByPerson,
-                                        answerText: replyText,
-                                        hasPendingWork:
-                                          busy ||
-                                          heldOn !== undefined ||
-                                          turnTasks.some((t) => t.state !== "completed"),
-                                        hasDeliverables:
-                                          (canvasPlacement.byRow.get(message.id)?.length ?? 0) >
-                                            0 ||
-                                          (canvasPlacement.beforeReply.get(message.id)?.length ??
-                                            0) > 0 ||
-                                          (activity?.rows.some(
-                                            (r) =>
-                                              r.kind === "tool" &&
-                                              (r.published !== undefined ||
-                                                r.routine !== undefined),
-                                          ) ??
-                                            false),
-                                      });
-                                      if (unanswered !== undefined) {
-                                        return <UnansweredTurnNotice notice={unanswered} />;
-                                      }
-                                      return (
-                                        <p className="oct-activity-line">
-                                          {/* The turn's header says what holds it; a second
+                                        return (
+                                          <p className="oct-activity-line">
+                                            {/* The turn's header says what holds it; a second
                                       line here said it again. */}
-                                          {busy && heldOn === undefined ? "Thinking…" : ""}
-                                        </p>
-                                      );
-                                    })()
-                                  )}
+                                            {busy && heldOn === undefined ? "Thinking…" : ""}
+                                          </p>
+                                        );
+                                      })()}
                                   {message.assistantTruncated === true ? (
                                     <p className="turn-activity__truncated">
                                       This reply was cut short: only its first parts are kept.

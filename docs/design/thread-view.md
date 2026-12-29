@@ -563,9 +563,9 @@ binding):
   running tool, cannot say; the Tasks dock panel always shows the whole list. A turn whose subagents left no tool row is
   drawn the same way. A running turn shows
   no rows at all: its "Working · 12s · step" line already names the current
-  step. Every mode draws a turn's reply as one body beside its activity rows,
-  and a provider's interim narration is part of that body, so the whole body
-  is the reply. An inline thinking or tool part inside a body (an older
+  step. A provider's interim narration is part of the reply, so the whole of
+  what it wrote stays. Hidden steps open in their
+  [places in the reply](#turn-activity-rows), from the one line above it. An inline thinking or tool part inside a body (an older
   message format) stays as at Low: it has no line of its own to open it, so
   hiding it would lose it.
 - **Failures only**: "Tool calls show while they run; only failed and
@@ -606,8 +606,8 @@ the existing policy.
   fold behind one line." Thinking starts shut. During a turn, consecutive
   completed reads, searches and folder listings can share a disclosure. A
   running action, a failure or a row carrying a receipt, app or outside-content
-  tag ends that run. When the turn settles, each run of successful steps folds
-  in place. Opening a summary
+  tag ends that run. Each run of successful steps folds in place once the
+  reply goes on under it, and the last one when the turn settles. Opening a summary
   reveals the individual steps for inspection and copying in one level.
   Failed calls and waiting tasks start expanded and can be closed by hand.
   Unfinished steps, reviewer decisions and outside-content marks keep their
@@ -626,11 +626,28 @@ the existing policy.
 
 ### Turn activity rows
 
+**The calls stand where they happened** (maintainer decision, 2026-12-29).
+What was written before a call stands above it and what was written after it
+below: text, the calls that followed it, the next text, in the order they came.
+Calls with no text between them are one group. This is the same in Chat, Work
+and Code, while the turn runs and after a reload, and at every width. A group
+the reply has gone on from is already folded as it will be when the turn ends,
+so the end of a turn moves nothing; one the person opened stays open. A break
+falls only between whole lines and never inside a fenced block. Thinking, the
+"N steps hidden" line and the note that steps were cut stand once for the
+turn, above it all. A page a call published stands under its own group,
+a subagent's row under the group that started it, and an artifact the turn made
+under the group that made it, or above the last text when no call names it.
+Copy, search, Fork and Listen still take the reply as one. A step kept before
+its place was recorded stands above the reply, as all steps did. The phone app
+still gathers a turn's calls above its reply.
+
 A run of a turn's work is one card (maintainer decision, 2026-12-26), so a stretch of
 tool calls reads as one thing between two paragraphs. Every row in it leads with a
 16px icon for its kind in the meta ink, in one column so the names line up: Thinking a
 brain, a tool call the mark of what it did (command, file read, edit, search,
-web, connector or subagent) and a generic wrench for a kind the transcript cannot
+web, connector or subagent, and the layers an artifact wears everywhere for a call
+that made or changed one) and a generic wrench for a kind the transcript cannot
 read. That one mark is the spinner while the call runs, and a cross in the danger ink
 or a hollow circle when it failed or never finished, so a call that finishes
 swaps its mark and moves nothing and a finished one needs no check. The chevron
@@ -3425,6 +3442,10 @@ its journaled `tool-activity` events. Chat and Work record exactly the same
 step per tool call and nothing more: the provider's tool call id, the tool
 name, a state (`started`, `running`, `completed`, `failed`), and an optional
 progress or result message of at most 2048 bytes, redacted before it is kept.
+The step also carries its place, `replyBytes`: how many UTF-8 bytes of the
+reply were written when the call began, kept as the call goes on and absent when
+nothing was written. Code reads the same number off its journal's own order, so
+its older turns have it too.
 The step carries no tool input and no tool output, except the `published` page
 a call put outside this host (its `https` address and title, and the host's
 own snapshot of the file it sent; today only a Claude artifact), which Code's

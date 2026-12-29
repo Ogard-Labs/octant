@@ -1276,7 +1276,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
   /** This attempt is the conversation's tail — the only stop a resume can continue. */
   readonly tailAttempt: boolean;
   readonly threadUsageResume: FolderlessThreadView["thread"]["usageResume"];
-  /** Drawn between the attempt's steps and its reply text: the turn's Canvases. */
+  /** Drawn under the call that made them, before the words that follow: the turn's Canvases. */
   readonly beforeReply?: ReactNode;
   readonly canvasPreview: FolderlessTranscriptProps["canvasPreview"];
   readonly connectorAppClient: FolderlessTranscriptProps["connectorAppClient"];
@@ -1445,7 +1445,27 @@ const AttemptBlock = memo(function AttemptBlock(props: {
             from: props.subagentsFrom,
             ...(props.subagentsUntil === undefined ? {} : { until: props.subagentsUntil }),
           }}
+          made={props.beforeReply}
+          reply={
+            responseBody === undefined
+              ? undefined
+              : {
+                  text: responseBody,
+                  draw: (text, section) => (
+                    <AssistantResponse
+                      attempt={props.attempt}
+                      canQuote={canQuote}
+                      onQuoteSelection={props.onQuoteSelection}
+                      responseBody={text}
+                      section={section}
+                    />
+                  ),
+                }
+          }
         />
+        {props.attempt.responseRefs.length > 0 && responseBody === undefined ? (
+          <OctantAlert tone="warning">Response content is unavailable.</OctantAlert>
+        ) : null}
         {props.attempt.tasks === undefined || props.attempt.tasks.length === 0 ? null : (
           <ThreadTasksPanel
             tasks={{
@@ -1459,17 +1479,6 @@ const AttemptBlock = memo(function AttemptBlock(props: {
                   : { runningSummary: task.runningSummary }),
               })),
             }}
-          />
-        )}
-        {props.beforeReply}
-        {props.attempt.responseRefs.length === 0 ? null : responseBody === undefined ? (
-          <OctantAlert tone="warning">Response content is unavailable.</OctantAlert>
-        ) : (
-          <AssistantResponse
-            attempt={props.attempt}
-            canQuote={canQuote}
-            onQuoteSelection={props.onQuoteSelection}
-            responseBody={responseBody}
           />
         )}
         {usageLimit === undefined ? (
@@ -1570,8 +1579,10 @@ function AssistantResponse(props: {
   readonly canQuote: boolean;
   readonly onQuoteSelection: FolderlessTranscriptProps["onQuoteSelection"];
   readonly responseBody: string;
+  /** Which stretch of the reply this is, counted between the turn's steps. */
+  readonly section: number;
 }) {
-  const rootId = `text-quote-${String(props.attempt.id)}`;
+  const rootId = `text-quote-${String(props.attempt.id)}-${props.section}`;
   const rendered = (
     <AssistantMessageBody
       body={props.responseBody}

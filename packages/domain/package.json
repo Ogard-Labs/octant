@@ -206,6 +206,7 @@
     "./web-search-policy": "./src/webSearchPolicy.ts",
     "./provider-web-search-policy": "./src/providerWebSearchPolicy.ts",
     "./reply-detail-policy": "./src/replyDetailPolicy.ts",
+    "./reply-sections": "./src/replySections.ts",
     "./shell-policy": "./src/shellPolicy.ts",
     "./sidebar-thread-status-policy": "./src/sidebarThreadStatusPolicy.ts",
     "./theme-policy": "./src/themePolicy.ts",

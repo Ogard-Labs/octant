@@ -1104,6 +1104,7 @@ describe("CodeOperationEventStore", () => {
       byteLength: 5,
     });
     const toolCallId = "89000000-0000-4000-8000-000000000060";
+    const laterCallId = "89000000-0000-4000-8000-000000000062";
     let cursor = 0;
     const append = (event: Parameters<typeof store.append>[0]["event"]) =>
       store.append({ threadId, operationId, expectedCursor: cursor++, event });
@@ -1127,12 +1128,21 @@ describe("CodeOperationEventStore", () => {
       summary: "read 40 lines",
     });
     append({ kind: "provider-content", channel: "message", content: prompt });
+    // A call the reply went on to: it stands after the words before it.
+    append({ kind: "tool-activity", toolCallId: laterCallId, toolName: "Bash", state: "started" });
+    append({ kind: "provider-content", channel: "message", content: prompt });
+    append({
+      kind: "tool-activity",
+      toolCallId: laterCallId,
+      toolName: "Bash",
+      state: "completed",
+    });
     append(stateEvent("completed"));
 
     const [turn] = store.conversation({ threadId, afterCursor: 0, limit: 10 }).turns;
     // The message stays the message; the work around it is separate, in the
     // order it happened, with one row per tool call rather than one per event.
-    expect(turn?.assistant).toEqual([prompt]);
+    expect(turn?.assistant).toEqual([prompt, prompt]);
     expect(turn?.steps).toEqual([
       { kind: "reasoning", content: reasoning },
       {
@@ -1141,6 +1151,13 @@ describe("CodeOperationEventStore", () => {
         toolName: "Read",
         state: "completed",
         summary: "read 40 lines",
+      },
+      {
+        kind: "tool",
+        toolCallId: laterCallId,
+        toolName: "Bash",
+        state: "completed",
+        replyBytes: prompt.byteLength,
       },
     ]);
     expect(turn?.stepsTruncated).toBeUndefined();

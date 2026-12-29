@@ -1751,3 +1751,115 @@ describe("a turn that kept only its earliest steps", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
   });
 });
+
+describe("a reply written around its calls", () => {
+  const text = "I will look.\n\nFound it.\n\nDone.";
+  const call = (id: string, before: string, state: "completed" | "running" = "completed") =>
+    ({
+      kind: "tool",
+      id,
+      toolName: "Bash",
+      state,
+      summary: `run ${id}`,
+      replyBytes: before.length,
+    }) as const;
+  const rows = [
+    call("a", "I will look."),
+    call("b", "I will look."),
+    call("c", "I will look.\n\nFound it."),
+  ];
+  const draw = (words: string, section: number) => (
+    <p data-testid="words" key={section}>
+      {words.trim()}
+    </p>
+  );
+  const order = () =>
+    [...document.querySelectorAll('[data-testid="words"], .turn-activity')].map((element) =>
+      element.classList.contains("turn-activity")
+        ? (element.querySelector("summary")?.getAttribute("aria-label") ?? "")
+        : element.textContent,
+    );
+
+  it("stands each group of calls after the words it followed", () => {
+    render(
+      <TurnActivityRows
+        activity={{ reasoning: "", rows }}
+        reply={{ text, draw }}
+        running={false}
+        settled
+      />,
+    );
+    expect(order()).toEqual([
+      "I will look.",
+      "2 tool calls: 2 commands",
+      "Found it.",
+      "1 tool call: 1 command",
+      "Done.",
+    ]);
+  });
+
+  it("folds a group once words follow it, so the turn's end moves nothing", () => {
+    const { rerender } = render(
+      <TurnActivityRows
+        activity={{ reasoning: "", rows }}
+        reply={{ text, draw }}
+        running
+        settled={false}
+      />,
+    );
+    const live = order();
+    rerender(
+      <TurnActivityRows
+        activity={{ reasoning: "", rows }}
+        reply={{ text, draw }}
+        running={false}
+        settled
+      />,
+    );
+    expect(order()).toEqual(live);
+  });
+
+  it("offers hidden steps once for the turn, and opens them in their places", async () => {
+    render(
+      <ReplyDetailContext value="answers">
+        <TurnActivityRows
+          activity={{ reasoning: "", rows }}
+          reply={{ text, draw }}
+          running={false}
+          settled
+        />
+      </ReplyDetailContext>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "3 steps hidden" }));
+    expect(order().slice(1)).toEqual([
+      "I will look.",
+      "Bash, done",
+      "Found it.",
+      "Bash, done",
+      "Done.",
+    ]);
+  });
+
+  it("stands what an artifact call made right under it", () => {
+    render(
+      <TurnActivityRows
+        activity={{
+          reasoning: "",
+          rows: [{ ...rows[0]!, toolName: "octant_canvas" }, rows[2]!],
+        }}
+        made={<p data-testid="words">Artifact card</p>}
+        reply={{ text, draw }}
+        running={false}
+        settled
+      />,
+    );
+    expect(order()).toEqual([
+      "I will look.",
+      "1 tool call: 1 artifact call",
+      "Artifact card",
+      "Found it.",
+      "1 tool call: 1 command",
+      "Done.",
+    ]);
+  });
+});

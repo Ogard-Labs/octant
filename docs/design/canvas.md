@@ -4547,7 +4547,7 @@ running label and **Stop** strictly outside the frame. In the thread, a regular
 prototype or third-party imported page starts only on **Run**; the sidebar runs
 it on open. A thread's own `octant_html` inline visual (a single inline
 `document` block with `blockId: "inline-visual"`) runs immediately on open so
-tabs, toggles, and comparisons are directly clickable above the reply, renders
+tabs, toggles, and comparisons are directly clickable in the reply, renders
 chromeless on the conversation surface with its host-owned **Running**/**Stop**
 and card/sidebar actions in a quiet footer outside the frame, and leaves wheel
 scrolling with the thread on desktop. A running page is in the tab order, right

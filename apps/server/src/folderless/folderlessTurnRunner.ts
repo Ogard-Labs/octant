@@ -75,6 +75,7 @@ import {
   markThreadToolStepSentMessages,
   observeTurnMetrics,
   observeTurnRuntimeEvent,
+  placeThreadToolSteps,
   recordThreadAppToolStep,
   recordThreadToolStep,
   startTurnMetrics,
@@ -701,6 +702,7 @@ export class FolderlessTurnRunner {
         input.researchRoute.kind === "ready" ? input.researchRoute.backend : "searxng";
       let handledEvents = 0;
       let responseText = "";
+      let responseBytes = 0;
       let parkedQuestionRequestId: string | undefined;
       const updatedAt = () => decodeTimestamp(clock());
       const observeCompleted = (nativeNextMessages?: readonly string[]) =>
@@ -774,8 +776,9 @@ export class FolderlessTurnRunner {
                     ? {}
                     : { skipped: currentAttempt.toolStepsSkipped }),
                 };
-          const after = fold(before);
-          if (after === undefined || after === before) return;
+          const folded = fold(before);
+          if (folded === undefined || folded === before) return;
+          const after = placeThreadToolSteps(before, folded, responseBytes);
           currentAttempt = {
             ...currentAttempt,
             toolSteps: after.steps,
@@ -1584,6 +1587,7 @@ export class FolderlessTurnRunner {
                     });
                   }
                   const responseRef = yield* input.persistResponse(event.text);
+                  responseBytes += Buffer.byteLength(event.text, "utf8");
                   currentAttempt = {
                     ...currentAttempt,
                     responseRefs: [...currentAttempt.responseRefs, responseRef],

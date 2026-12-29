@@ -110,6 +110,7 @@ function previousTool(
 function foldToolEvent(
   previous: ToolActivityRow | undefined,
   event: Extract<CodeOperationEvent, { kind: "tool-activity" }>,
+  replyBytes: number | undefined,
 ): ToolActivityRow {
   const summary = event.summary ?? previous?.summary;
   // A call that failed or was stopped replaces its summary with the outcome's
@@ -143,6 +144,7 @@ function foldToolEvent(
     ...(sentMessages === undefined ? {} : { sentMessages }),
     canvasPreview: event.canvasPreview ?? previous?.canvasPreview,
     connectorApp: event.connectorApp ?? previous?.connectorApp,
+    replyBytes: previous === undefined ? replyBytes : previous.replyBytes,
     ...(durationMs === undefined
       ? {}
       : {
@@ -154,13 +156,22 @@ function foldToolEvent(
 
 /**
  * Folds one journaled operation event into a turn's activity. Returns the same
- * activity when the event carries nothing the transcript renders, so callers can
- * skip a re-render on the common content event.
+ * activity when the event carries nothing the transcript renders. Reply text
+ * itself is not kept here, only how much of it has streamed.
  */
 export function applyActivityEvent(
   activity: TurnActivity,
   event: CodeOperationEvent,
+  /** Where a recorded step stood in the reply; a live one stands after what has streamed. */
+  replyBytes: number | undefined = activity.replyBytes,
 ): TurnActivity {
+  // The stream of a reopened turn starts over from its first event, so the
+  // count does too: rows already read keep the place they were read with.
+  if (event.kind === "conversation-turn-started") {
+    if (activity.replyBytes === undefined) return activity;
+    const { replyBytes: _counted, ...rest } = activity;
+    return rest;
+  }
   if (event.kind === "reasoning-time") {
     // The journal carries the latest cumulative total; assigning it again is
     // a no-op, so a re-read frame can never double-count.
@@ -175,7 +186,10 @@ export function applyActivityEvent(
     const { retrying: _cleared, ...rest } = activity;
     return {
       ...rest,
-      rows: upsert(activity.rows, foldToolEvent(previousTool(activity.rows, id), event)),
+      rows: upsert(
+        activity.rows,
+        foldToolEvent(previousTool(activity.rows, id), event, replyBytes),
+      ),
     };
   }
   if (event.kind === "approval-reviewed") {
@@ -188,6 +202,7 @@ export function applyActivityEvent(
           id: `${event.decision.decidedAt}:${String(activity.rows.length)}`,
           summary: event.summary,
           decision: event.decision,
+          replyBytes,
         },
       ],
     };
@@ -236,6 +251,10 @@ export function applyActivityEvent(
         announcedAt: event.announcedAt,
       },
     };
+  }
+  if (event.kind === "provider-content" && event.channel === "message") {
+    const { retrying: _cleared, ...rest } = activity;
+    return { ...rest, replyBytes: (activity.replyBytes ?? 0) + event.content.byteLength };
   }
   // Content ends the wait; so does the turn settling, parking, or failing
   // without content, or a failed attempt would keep "retrying 5/5 in 0 s".

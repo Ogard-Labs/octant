@@ -27,6 +27,7 @@ import {
   markThreadToolStepSentMessages,
   outsideContentRecordedOnly,
   refusesFullAccessSandbox,
+  placeThreadToolSteps,
   recordThreadAppToolStep,
   recordThreadShieldReview,
   recordThreadToolStep,
@@ -532,6 +533,12 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
         });
       }
       let toolSteps: ThreadToolSteps | undefined;
+      let response = "";
+      const keepToolSteps = (next: ThreadToolSteps | undefined) => {
+        if (next === undefined || next === toolSteps) return;
+        toolSteps = placeThreadToolSteps(toolSteps, next, Buffer.byteLength(response, "utf8"));
+        input.onToolSteps?.(toolSteps);
+      };
       // One tracker per turn: reasoning spans and tool-call bounds fold from
       // the same provider stamps the journal keeps, so live and rebuilt
       // views show identical measurements.
@@ -558,8 +565,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       // the turn's tool rows, whether the runtime asked through its session
       // or the turn's own tools asked out of band.
       const showShieldReview = (review: WorkShieldReview) => {
-        toolSteps = recordThreadShieldReview(toolSteps, review, stepLimit);
-        input.onToolSteps?.(toolSteps);
+        keepToolSteps(recordThreadShieldReview(toolSteps, review, stepLimit));
       };
       const threadKey = String(input.command.threadId);
       shieldReviews.set(threadKey, showShieldReview);
@@ -749,7 +755,6 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
         return { kind: "cancelled" };
       }
       let handledEvents = 0;
-      let response = "";
       const appendResponse = makeBoundedResponse();
       let tasks: ThreadTaskProgressList | undefined;
       // New tasks a full plan turned away, kept until the restatement that
@@ -821,9 +826,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                     },
                     stepLimit,
                   );
-                  if (next === undefined || next === toolSteps) return;
-                  toolSteps = next;
-                  input.onToolSteps?.(next);
+                  keepToolSteps(next);
                 };
                 if (event.kind === "outside-content-result") {
                   const watched = outsideContentMarks.watch(String(input.command.threadId), event);
@@ -956,11 +959,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                         ...(provenance === undefined ? {} : { provenance }),
                       })
                     : undefined;
-                const nextToolSteps = recordThreadToolStep(toolSteps, event, stepLimit, callTiming);
-                if (nextToolSteps !== toolSteps && nextToolSteps !== undefined) {
-                  toolSteps = nextToolSteps;
-                  input.onToolSteps?.(nextToolSteps);
-                }
+                keepToolSteps(recordThreadToolStep(toolSteps, event, stepLimit, callTiming));
                 if (event.kind === "tool-request") {
                   if (!answeredToolRequests.answer(event.requestId)) return;
                   const loopCheck = observeTurnRuntimeEvent(loopState, event, {
@@ -1024,9 +1023,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       stepLimit,
                       timing,
                     );
-                    if (next === undefined || next === toolSteps) return;
-                    toolSteps = next;
-                    input.onToolSteps?.(next);
+                    keepToolSteps(next);
                   };
                   const appToolStartedAt = clock();
                   showAppTool("started");
@@ -1073,10 +1070,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       { toolCallId: event.requestId, toolName: event.toolName, connectorApp },
                       stepLimit,
                     );
-                    if (next !== undefined && next !== toolSteps) {
-                      toolSteps = next;
-                      input.onToolSteps?.(next);
-                    }
+                    keepToolSteps(next);
                   }
                   if (execution.isError !== true && execution.canvasPreview !== undefined) {
                     const next = markThreadToolStepCanvasPreview(
@@ -1088,10 +1082,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       },
                       stepLimit,
                     );
-                    if (next !== undefined && next !== toolSteps) {
-                      toolSteps = next;
-                      input.onToolSteps?.(next);
-                    }
+                    keepToolSteps(next);
                   }
                   if (execution.sentMessages !== undefined) {
                     const next = markThreadToolStepSentMessages(
@@ -1103,10 +1094,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       },
                       stepLimit,
                     );
-                    if (next !== undefined && next !== toolSteps) {
-                      toolSteps = next;
-                      input.onToolSteps?.(next);
-                    }
+                    keepToolSteps(next);
                   }
                   if (execution.isError !== true && execution.routine !== undefined) {
                     const next = markThreadToolStepRoutine(
@@ -1118,10 +1106,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
                       },
                       stepLimit,
                     );
-                    if (next !== undefined && next !== toolSteps) {
-                      toolSteps = next;
-                      input.onToolSteps?.(next);
-                    }
+                    keepToolSteps(next);
                   }
                   // The run time is the actual execute interval minus any
                   // person wait the recorded call measured inside it. Without

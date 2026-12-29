@@ -5,6 +5,7 @@ import {
   EMPTY_TURN_ACTIVITY,
   activeRowCount,
   settledTurnActivitySummary,
+  type TurnActivity,
 } from "../transcript/turnActivity";
 import {
   appendReasoning,
@@ -152,6 +153,34 @@ describe("transcript activity", () => {
     expect(activity.writtenPaths).toEqual(["docs/handoff.md", "src/index.ts"]);
     activity = applyActivityEvent(activity, change("src/index.ts", "deleted"));
     expect(activity.writtenPaths).toEqual(["docs/handoff.md"]);
+  });
+
+  it("places a call after the reply text streamed before it, and keeps that place", () => {
+    const content = (byteLength: number) =>
+      decodeCodeOperationEvent({
+        kind: "provider-content",
+        channel: "message",
+        content: {
+          contentId: "89000000-0000-4000-8000-000000000031",
+          digest: "d".repeat(64),
+          byteLength,
+        },
+      });
+    const play = (from: TurnActivity) =>
+      [content(12), tool("started"), content(8), tool("completed")].reduce<TurnActivity>(
+        (activity, event) => applyActivityEvent(activity, event),
+        from,
+      );
+    const live = play(EMPTY_TURN_ACTIVITY);
+    expect(live.rows).toEqual([
+      expect.objectContaining({ id: "call-1", state: "completed", replyBytes: 12 }),
+    ]);
+    // A turn reopened while it runs is read with its calls placed, and its
+    // stream then starts over from the first event.
+    const read = applyActivityEvent(EMPTY_TURN_ACTIVITY, tool("started"), 12);
+    const replayed = play(read);
+    expect(replayed.rows).toEqual([expect.objectContaining({ replyBytes: 12 })]);
+    expect(replayed.replyBytes).toBe(20);
   });
 
   it("updates a tool row in place rather than appending each state change", () => {

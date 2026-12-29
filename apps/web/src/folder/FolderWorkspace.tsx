@@ -326,7 +326,7 @@ import {
 import { ThreadTasksPanel, type ThreadTaskRow } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
-import { TurnActivityRows } from "../transcript/TurnActivityRows";
+import { TurnActivityRows, type TurnReply } from "../transcript/TurnActivityRows";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
@@ -818,6 +818,8 @@ function WorkToolGroup(props: {
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   readonly heldOn?: AskPresentationState | undefined;
+  readonly reply?: TurnReply;
+  readonly made?: ReactNode;
 }) {
   const activity = toolStepsActivity(
     props.turn.toolSteps,
@@ -843,6 +845,8 @@ function WorkToolGroup(props: {
     <TurnActivityRows
       // A turn whose subagents left no tool row still lists them, at its level.
       activity={activity ?? NO_TURN_ACTIVITY}
+      reply={props.reply}
+      made={props.made}
       publishedSnapshotRuntime={(toolCallId) =>
         publishedSnapshotRunRuntimeFor(canvasClient, {
           mode: THREAD_ROUTE.folder,
@@ -4254,8 +4258,36 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           </MessageArticle>,
                         );
                       }
+                      // The turn's Canvases stand under the call that made them, before
+                      // the words that follow, so a summary reads first and the
+                      // reply adds to it.
+                      const made =
+                        canvasClient === undefined ? null : (
+                          <ThreadCanvases
+                            cards={canvasPlacement.beforeReply.get(row.key)}
+                            client={canvasClient}
+                            {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
+                            {...(props.canvasOpenLabel === undefined
+                              ? {}
+                              : { openLabel: props.canvasOpenLabel })}
+                            {...(messageQueue.client === undefined
+                              ? {}
+                              : {
+                                  thread: {
+                                    mode: THREAD_ROUTE.folder,
+                                    threadId: String(props.threadId),
+                                    queueClient: messageQueue.client,
+                                  },
+                                })}
+                          />
+                        );
                       // A reply is markdown, as it is in Chat and Code: the same headings,
                       // lists, and code blocks render the same way here.
+                      const drawReply = (text: string) => (
+                        <MarkdownFileActionsContext.Provider value={fileActions}>
+                          <AssistantMessageBody body={text} streaming={row.streaming} />
+                        </MarkdownFileActionsContext.Provider>
+                      );
                       return withRowHandoff(
                         row.handoff,
                         <article aria-label="Assistant message" className="turn-agent">
@@ -4313,6 +4345,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 <WorkToolGroup
                                   serverUrl={props.serverUrl}
                                   turn={row.head}
+                                  made={made}
+                                  reply={{ text: row.entry.text, draw: drawReply }}
                                   heldOn={heldOn}
                                   {...subagentsUntil(nextTurnStart.get(folderTurnKey(row.head)))}
                                   windowCapability={props.windowCapability}
@@ -4322,68 +4356,46 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 />
                               </>
                             )}
-                            {/* The turn's Canvases sit between its steps and its last
-                      reply, so a summary reads first and the reply adds to it. */}
-                            {canvasClient === undefined ? null : (
-                              <ThreadCanvases
-                                cards={canvasPlacement.beforeReply.get(row.key)}
-                                client={canvasClient}
-                                {...(openInSidebar === undefined ? {} : { onOpen: openInSidebar })}
-                                {...(props.canvasOpenLabel === undefined
-                                  ? {}
-                                  : { openLabel: props.canvasOpenLabel })}
-                                {...(messageQueue.client === undefined
-                                  ? {}
-                                  : {
-                                      thread: {
-                                        mode: THREAD_ROUTE.folder,
-                                        threadId: String(props.threadId),
-                                        queueClient: messageQueue.client,
-                                      },
-                                    })}
-                              />
-                            )}
-                            {row.entry.text === "" ? (
-                              (() => {
-                                const status =
-                                  row.turn.status === "completed"
-                                    ? "completed"
-                                    : row.turn.status === "failed"
-                                      ? "failed"
-                                      : row.turn.status === "cancelled"
-                                        ? "interrupted"
-                                        : row.turn.status === "waiting"
-                                          ? "waiting"
-                                          : "incomplete";
-                                const unanswered = unansweredUserTurnNotice({
-                                  isCoordinator: isCoordinatorConversation,
-                                  sender: turnSender(row.turn),
-                                  status,
-                                  stoppedByPerson: row.turn.status === "cancelled",
-                                  answerText: row.entry.text,
-                                  hasPendingWork:
-                                    status === "incomplete" ||
-                                    status === "waiting" ||
-                                    heldOn !== undefined ||
-                                    (row.turn.tasks?.some((task) => task.state !== "completed") ??
-                                      false),
-                                  hasDeliverables:
-                                    turnsWithRowDeliverable.has(String(row.turn.turnId)) ||
-                                    extractFolderTurnMaterialOutcome(row.turn).hasDeliverable ===
-                                      true,
-                                });
-                                return unanswered === undefined ? null : (
-                                  <UnansweredTurnNotice notice={unanswered} />
-                                );
-                              })()
-                            ) : (
-                              <MarkdownFileActionsContext.Provider value={fileActions}>
-                                <AssistantMessageBody
-                                  body={row.entry.text}
-                                  streaming={row.streaming}
-                                />
-                              </MarkdownFileActionsContext.Provider>
-                            )}
+                            {row.head === undefined ? (
+                              <>
+                                {made}
+                                {row.entry.text === "" ? null : drawReply(row.entry.text)}
+                              </>
+                            ) : null}
+                            {row.entry.text === ""
+                              ? (() => {
+                                  const status =
+                                    row.turn.status === "completed"
+                                      ? "completed"
+                                      : row.turn.status === "failed"
+                                        ? "failed"
+                                        : row.turn.status === "cancelled"
+                                          ? "interrupted"
+                                          : row.turn.status === "waiting"
+                                            ? "waiting"
+                                            : "incomplete";
+                                  const unanswered = unansweredUserTurnNotice({
+                                    isCoordinator: isCoordinatorConversation,
+                                    sender: turnSender(row.turn),
+                                    status,
+                                    stoppedByPerson: row.turn.status === "cancelled",
+                                    answerText: row.entry.text,
+                                    hasPendingWork:
+                                      status === "incomplete" ||
+                                      status === "waiting" ||
+                                      heldOn !== undefined ||
+                                      (row.turn.tasks?.some((task) => task.state !== "completed") ??
+                                        false),
+                                    hasDeliverables:
+                                      turnsWithRowDeliverable.has(String(row.turn.turnId)) ||
+                                      extractFolderTurnMaterialOutcome(row.turn).hasDeliverable ===
+                                        true,
+                                  });
+                                  return unanswered === undefined ? null : (
+                                    <UnansweredTurnNotice notice={unanswered} />
+                                  );
+                                })()
+                              : null}
                             {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
                             row.entry
                               ? folderTurnActions(row.turn, row.entry.text)

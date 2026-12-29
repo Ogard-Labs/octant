@@ -843,15 +843,16 @@ async function replayConversationSteps(
   for (const step of steps) {
     if (step.kind === "tool") {
       // A recorded tool step carries exactly the fields of the event that made it.
-      replayed = applyActivityEvent(replayed, { ...step, kind: "tool-activity" });
+      const { replyBytes, ...event } = step;
+      replayed = applyActivityEvent(replayed, { ...event, kind: "tool-activity" }, replyBytes);
       continue;
     }
     if (step.kind === "review") {
-      replayed = applyActivityEvent(replayed, {
-        kind: "approval-reviewed",
-        summary: step.summary,
-        decision: step.decision,
-      });
+      replayed = applyActivityEvent(
+        replayed,
+        { kind: "approval-reviewed", summary: step.summary, decision: step.decision },
+        step.replyBytes,
+      );
       continue;
     }
     const text = await readConversationText(
