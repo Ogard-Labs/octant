@@ -36,6 +36,8 @@ export interface ShellNavigationModel {
    * belongs to its Project, so it is not among them.
    */
   readonly folderProjectThreads: ReadonlyArray<ThreadNavigationItem>;
+  /** Work rows the sidebar lists: workers hidden by Show workers are left out consistently with Code. */
+  readonly folderSidebarThreads?: ReadonlyArray<ThreadNavigationItem>;
   /** Every Work row, with the Project conversations a pane may show or be asked about. */
   readonly folderPaneThreads: ReadonlyArray<ThreadNavigationItem>;
 }

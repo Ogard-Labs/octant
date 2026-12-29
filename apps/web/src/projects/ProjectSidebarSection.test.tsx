@@ -219,6 +219,59 @@ describe("ProjectSidebarSection thread nesting", () => {
     expect(screen.getAllByText(/Installer review is waiting on checks/)).toHaveLength(1);
   });
 
+  it("offers independent Project conversations and Named coordinators toggles and clears an empty filtered list", async () => {
+    const user = userEvent.setup();
+    const onProjectConversations = vi.fn();
+    const onNamedCoordinators = vi.fn();
+    const onWorkersInSidebar = vi.fn();
+    const onReset = vi.fn();
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showProjectConversations: false,
+          onShowProjectConversationsChange: onProjectConversations,
+          showNamedCoordinators: false,
+          onShowNamedCoordinatorsChange: onNamedCoordinators,
+          showWorkersInSidebar: false,
+          onShowWorkersInSidebarChange: onWorkersInSidebar,
+          onReset,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[memoryProjectA]}
+        threads={[]}
+      />,
+    );
+
+    // Empty filtered state explains nothing was deleted and offers Clear filters.
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /No threads match\. Nothing was deleted\./,
+    );
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+
+    // Sidebar filter menu exposes independent toggles plus worker shortcut and Reset filters.
+    await user.click(screen.getByRole("button", { name: "Thread list view" }));
+    await user.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Project conversations" }),
+    );
+    expect(onProjectConversations).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Named coordinators" }));
+    expect(onNamedCoordinators).toHaveBeenCalledWith(true);
+
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Show workers in sidebar" }));
+    expect(onWorkersInSidebar).toHaveBeenCalledWith(true);
+  });
+
   it("keeps one empty Projects affordance and hides an empty Archive", () => {
     render(
       <ProjectSidebarSection

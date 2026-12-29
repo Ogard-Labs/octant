@@ -1,6 +1,9 @@
 import type { CoordinatorProgressLine } from "@octant/contracts";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import type { CoordinatorFilter } from "../shell/coordinatorFilter";
+import {
+  coordinatorFilterHasNonDefaultVisibility,
+  type CoordinatorFilter,
+} from "../shell/coordinatorFilter";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { CoordinatorWorkerCounts } from "./ProjectThreadList";
 import { NO_THREAD_ROW_STATE, threadRowState, threadRowTime } from "./threadRowState";
@@ -684,7 +687,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   // behind the empty message. An activity window on that same view must not
   // take their place either.
   const filteringThreads =
-    props.coordinatorFilter?.active === true ||
+    coordinatorFilterHasNonDefaultVisibility(props.coordinatorFilter) ||
     (currentFilters !== undefined &&
       (currentFilters.environmentIds.length > 0 ||
         (currentFilters.statuses?.length ?? 0) > 0 ||
@@ -693,7 +696,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     activityMode,
     arrangement,
     filteringThreads
-      ? JSON.stringify([props.coordinatorFilter?.active, currentFilters])
+      ? JSON.stringify([
+          props.coordinatorFilter?.active,
+          props.coordinatorFilter?.showProjectConversations,
+          props.coordinatorFilter?.showNamedCoordinators,
+          currentFilters,
+        ])
       : undefined,
   );
   const threadsReady = !props.threadsPending;
@@ -789,7 +797,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     (listedActiveProjects.length > 0 ||
       (threads?.length ?? 0) > 0 ||
       arrangement === "folders" ||
-      props.coordinatorFilter?.active === true);
+      coordinatorFilterHasNonDefaultVisibility(props.coordinatorFilter));
   const threadsByProject =
     threads !== undefined && props.onSelectThread !== undefined
       ? groupThreadsByProject(threads, listedActiveProjects)
@@ -1458,9 +1466,28 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   />
                 )}
                 {showFilteredThreadsEmpty ? (
-                  <p className="project-nav__empty" role="status">
-                    {FILTERED_THREADS_EMPTY_MESSAGE}
-                  </p>
+                  <div className="project-nav__empty" role="status">
+                    <p>{FILTERED_THREADS_EMPTY_MESSAGE}</p>
+                    <OctantButton
+                      onClick={() => {
+                        if (props.coordinatorFilter?.onReset !== undefined) {
+                          props.coordinatorFilter.onReset();
+                        } else {
+                          props.coordinatorFilter?.onChange(false);
+                          props.coordinatorFilter?.onShowProjectConversationsChange?.(true);
+                          props.coordinatorFilter?.onShowNamedCoordinatorsChange?.(true);
+                        }
+                        if (currentFilters !== undefined) {
+                          persistProjectViewFilters(normalizeProjectViewFilters(undefined));
+                        }
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      Clear filters
+                    </OctantButton>
+                  </div>
                 ) : null}
                 {showArchivedProjectsEmpty ? (
                   <OctantEmpty
@@ -2187,6 +2214,7 @@ function ListShowsItems(props: {
   readonly archivedThreads?: ArchivedThreadsChoice | undefined;
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
 }) {
+  const cf = props.coordinatorFilter;
   return (
     <>
       {props.archivedThreads === undefined ? null : (
@@ -2197,14 +2225,38 @@ function ListShowsItems(props: {
           Show archived threads
         </OctantMenuCheckboxItem>
       )}
-      {props.coordinatorFilter === undefined ? null : (
+      {cf?.onShowProjectConversationsChange === undefined ? null : (
         <OctantMenuCheckboxItem
-          checked={props.coordinatorFilter.active}
-          onCheckedChange={props.coordinatorFilter.onChange}
+          checked={cf.showProjectConversations !== false}
+          onCheckedChange={(checked) => cf.onShowProjectConversationsChange?.(checked)}
+        >
+          Project conversations
+        </OctantMenuCheckboxItem>
+      )}
+      {cf?.onShowNamedCoordinatorsChange === undefined ? null : (
+        <OctantMenuCheckboxItem
+          checked={cf.showNamedCoordinators !== false}
+          onCheckedChange={(checked) => cf.onShowNamedCoordinatorsChange?.(checked)}
+        >
+          Named coordinators
+        </OctantMenuCheckboxItem>
+      )}
+      {cf === undefined ? null : (
+        <OctantMenuCheckboxItem
+          checked={cf.active}
+          onCheckedChange={(checked) => cf.onChange(checked)}
         >
           {/* Said as what the tick does: a bare "Coordinators" with no
               tick read as neither on nor off. */}
           Only coordinators
+        </OctantMenuCheckboxItem>
+      )}
+      {cf?.onShowWorkersInSidebarChange === undefined ? null : (
+        <OctantMenuCheckboxItem
+          checked={cf.showWorkersInSidebar === true}
+          onCheckedChange={(checked) => cf.onShowWorkersInSidebarChange?.(checked)}
+        >
+          Show workers in sidebar
         </OctantMenuCheckboxItem>
       )}
     </>
@@ -2245,6 +2297,24 @@ function ThreadListViewMenu(props: {
                   archivedThreads={props.archivedThreads}
                   coordinatorFilter={props.coordinatorFilter}
                 />
+                {coordinatorFilterHasNonDefaultVisibility(props.coordinatorFilter) ? (
+                  <>
+                    <OctantMenuSeparator />
+                    <OctantMenuActionItem
+                      onClick={() => {
+                        if (props.coordinatorFilter?.onReset !== undefined) {
+                          props.coordinatorFilter.onReset();
+                        } else {
+                          props.coordinatorFilter?.onChange(false);
+                          props.coordinatorFilter?.onShowProjectConversationsChange?.(true);
+                          props.coordinatorFilter?.onShowNamedCoordinatorsChange?.(true);
+                        }
+                      }}
+                    >
+                      Reset filters
+                    </OctantMenuActionItem>
+                  </>
+                ) : null}
               </>
             )}
             {props.onCustomizeRows === undefined ? null : (
@@ -2916,6 +2986,8 @@ function ProjectViewFilterMenu(props: {
   const activityRangeError = projectViewActivityRangeError(props.filters);
   const activeCount =
     (props.coordinatorFilter?.active ? 1 : 0) +
+    (props.coordinatorFilter?.showProjectConversations === false ? 1 : 0) +
+    (props.coordinatorFilter?.showNamedCoordinators === false ? 1 : 0) +
     (props.filters.lifecycle === "active" ? 0 : 1) +
     (environmentSelection.length > 0 ? 1 : 0) +
     ((props.filters.statuses?.length ?? 0) > 0 ? 1 : 0) +

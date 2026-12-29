@@ -796,8 +796,19 @@ import {
 } from "./checkout/useCheckoutThreadController";
 import { createCoveredReads } from "./threads/coveredReads";
 import { createThreadReadSync } from "./threads/threadReadSync";
-import { coordinatorThreads, sidebarThreadsWithWorkers } from "./checkout/coordinatorWorkerListing";
-import { readCoordinatorFilter, writeCoordinatorFilter } from "./shell/coordinatorFilter";
+import {
+  coordinatorThreads,
+  filterSidebarCoordinatorThreads,
+  sidebarThreadsWithWorkers,
+  WORKERS_UNLISTED,
+} from "./checkout/coordinatorWorkerListing";
+import {
+  readCoordinatorFilter,
+  readSidebarCoordinatorVisibility,
+  reconcileCoordinatorFilterChange,
+  writeCoordinatorFilter,
+  writeSidebarCoordinatorVisibility,
+} from "./shell/coordinatorFilter";
 import {
   CheckoutThreadControllerSlots,
   createCheckoutThreadControllers,
@@ -1783,6 +1794,9 @@ function LaunchedShell(
   const [searchQuery, setSearchQuery] = useState("");
   const [coordinatorFilter, setCoordinatorFilter] = useState(() =>
     readCoordinatorFilter(globalThis.sessionStorage),
+  );
+  const [coordinatorVisibility, setCoordinatorVisibility] = useState(() =>
+    readSidebarCoordinatorVisibility(globalThis.localStorage),
   );
   const [sidebarFilterQuery, setSidebarFilterQuery] = useState("");
   const [sidebarListRequest, setSidebarListRequest] = useState<{
@@ -7953,19 +7967,52 @@ function LaunchedShell(
     const folderProjectThreads = listedFolderThreads.map(restingFolderThread);
     const folderPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
     // Workers the person has not asked to see in the sidebar stay out of the
-    // list but still count on their coordinator's row. Everything else that
-    // reads checkout threads (Needs you, search, the Agents dock) keeps the full list.
-    const { threads: checkoutSidebarThreads, hiddenProjectWorkers } = sidebarThreadsWithWorkers(
-      checkoutProjectThreads,
-      checkoutThreadController.bootstrap?.settings,
-      checkoutThreadController.bootstrap?.projectConversationIds,
-    );
+    // list but still count on their coordinator's row, consistently across
+    // Code and Work. Everything else that reads threads (Needs you, search,
+    // Inbox, the Agents dock) keeps the full list.
+    const { threads: checkoutSidebarThreads, hiddenProjectWorkers: checkoutHiddenWorkers } =
+      sidebarThreadsWithWorkers(
+        checkoutProjectThreads,
+        checkoutThreadController.bootstrap?.settings,
+        checkoutThreadController.bootstrap?.projectConversationIds,
+      );
+    const folderProjectConversationIds = folderThreadNavigation.navigation
+      .filter((thread) => thread.projectConversation === true)
+      .map((thread) => thread.threadId);
+    const { threads: folderSidebarThreads, hiddenProjectWorkers: folderHiddenWorkers } =
+      sidebarThreadsWithWorkers(
+        folderProjectThreads,
+        checkoutThreadController.bootstrap?.settings,
+        folderProjectConversationIds,
+      );
+    const hiddenProjectWorkers = new Map<
+      string,
+      NonNullable<ThreadNavigationItem["hiddenWorkers"]>
+    >(checkoutHiddenWorkers);
+    for (const [projectId, counts] of folderHiddenWorkers) {
+      const existing = hiddenProjectWorkers.get(projectId);
+      hiddenProjectWorkers.set(
+        projectId,
+        existing === undefined
+          ? counts
+          : {
+              working: existing.working + counts.working,
+              attention: existing.attention + counts.attention,
+            },
+      );
+    }
+    const sidebarFilterOptions = {
+      onlyCoordinators: coordinatorFilter,
+      showProjectConversations: coordinatorVisibility.projectConversations,
+      showNamedCoordinators: coordinatorVisibility.namedCoordinators,
+    };
     const sidebarThreadGroups = sidebarThreadGroupsForMode({
       activeMode,
-      checkoutThreads: coordinatorFilter
-        ? coordinatorThreads(checkoutSidebarThreads)
-        : checkoutSidebarThreads,
-      folderThreads: folderProjectThreads,
+      checkoutThreads: filterSidebarCoordinatorThreads(
+        checkoutSidebarThreads,
+        sidebarFilterOptions,
+      ),
+      folderThreads: filterSidebarCoordinatorThreads(folderSidebarThreads, sidebarFilterOptions),
     });
 
     // A row names its provider by mark, not by model, so the instance id every
@@ -8091,6 +8138,7 @@ function LaunchedShell(
       withProviderMark,
       folderPaneThreads,
       folderProjectThreads,
+      folderSidebarThreads,
     };
   }, [
     activeMode,
@@ -8103,6 +8151,7 @@ function LaunchedShell(
     listedFolderThreads,
     checkoutProviderRequestsByThreadId,
     coordinatorFilter,
+    coordinatorVisibility,
     snoozeClockNow,
     providerController.instances,
     folderThreadNavigation.navigation,
@@ -8511,8 +8560,47 @@ function LaunchedShell(
     handleDraftCreateThread,
     handleSelectCreateHost: chooseDraftComputer,
     setCoordinatorFilter: (active) => {
-      setCoordinatorFilter(active);
-      writeCoordinatorFilter(active, globalThis.sessionStorage);
+      const next = reconcileCoordinatorFilterChange(
+        { onlyCoordinators: coordinatorFilter, visibility: coordinatorVisibility },
+        { kind: "only-coordinators", active },
+      );
+      setCoordinatorFilter(next.onlyCoordinators);
+      writeCoordinatorFilter(next.onlyCoordinators, globalThis.sessionStorage);
+      setCoordinatorVisibility(next.visibility);
+      writeSidebarCoordinatorVisibility(next.visibility, globalThis.localStorage);
+    },
+    setShowProjectConversations: (shown) => {
+      const next = reconcileCoordinatorFilterChange(
+        { onlyCoordinators: coordinatorFilter, visibility: coordinatorVisibility },
+        { kind: "project-conversations", shown },
+      );
+      setCoordinatorVisibility(next.visibility);
+      writeSidebarCoordinatorVisibility(next.visibility, globalThis.localStorage);
+    },
+    setShowNamedCoordinators: (shown) => {
+      const next = reconcileCoordinatorFilterChange(
+        { onlyCoordinators: coordinatorFilter, visibility: coordinatorVisibility },
+        { kind: "named-coordinators", shown },
+      );
+      setCoordinatorVisibility(next.visibility);
+      writeSidebarCoordinatorVisibility(next.visibility, globalThis.localStorage);
+    },
+    setShowWorkersInSidebar: (sidebar) => {
+      const current =
+        checkoutThreadController.bootstrap?.settings.coordinatorWorkerListing ?? WORKERS_UNLISTED;
+      void checkoutThreadController.updateSettings({
+        coordinatorWorkerListing: { ...current, sidebar },
+      });
+    },
+    resetCoordinatorFilters: () => {
+      const next = reconcileCoordinatorFilterChange(
+        { onlyCoordinators: coordinatorFilter, visibility: coordinatorVisibility },
+        { kind: "reset" },
+      );
+      setCoordinatorFilter(next.onlyCoordinators);
+      writeCoordinatorFilter(next.onlyCoordinators, globalThis.sessionStorage);
+      setCoordinatorVisibility(next.visibility);
+      writeSidebarCoordinatorVisibility(next.visibility, globalThis.localStorage);
     },
     loadCodeBoard,
     markFolderlessThreadRead: folderlessThreadController.markThreadRead,
@@ -13127,6 +13215,11 @@ function LaunchedShell(
                   {...(activeCheckoutThreadId === undefined ? {} : { activeCheckoutThreadId })}
                   activeMode={activeMode}
                   coordinatorFilter={coordinatorFilter}
+                  coordinatorVisibility={coordinatorVisibility}
+                  showWorkersInSidebar={
+                    checkoutThreadController.bootstrap?.settings.coordinatorWorkerListing
+                      ?.sidebar === true
+                  }
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
                   homeActive={
