@@ -1150,6 +1150,10 @@ export class SharedGuest {
     };
     const { both: _clearBoth, ...restGuest } = kept.guest ?? {};
     computer.setGuest(share, { ...restGuest, draft });
+    if (this.#problems.get(share) === "artifact-too-large") {
+      this.#problems.delete(share);
+      this.#rests.delete(share);
+    }
 
     const nextDue = this.dueAt(share);
 

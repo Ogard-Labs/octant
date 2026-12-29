@@ -288,11 +288,13 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   const isCurrentVersion = selectedVersionId === undefined;
   const effectiveMay = isWork ? meta?.may : (liveOther?.may ?? meta?.may);
   const effectiveStanding = isWork ? meta?.standing : (liveOther?.standing ?? meta?.standing);
+  const standingAllowsEdit =
+    effectiveStanding?.kind === "in-step" || effectiveStanding?.kind === "refused";
   const canEdit =
     !isWork &&
     isCurrentVersion &&
     effectiveMay === "edit" &&
-    effectiveStanding?.kind === "in-step" &&
+    standingAllowsEdit &&
     shares !== undefined &&
     props.target.kind === "share";
 
@@ -1069,7 +1071,9 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
           </OctantAlert>
         ) : null}
 
-        {meta?.sendingProblem === undefined ? null : (
+        {meta?.sendingProblem === undefined ||
+        (effectiveStanding?.kind === "refused" &&
+          effectiveStanding.why === meta.sendingProblem) ? null : (
           <OctantAlert tone="warning">{connectSharedRefusalWords(meta.sendingProblem)}</OctantAlert>
         )}
 

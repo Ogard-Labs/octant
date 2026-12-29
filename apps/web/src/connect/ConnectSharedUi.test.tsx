@@ -1091,4 +1091,59 @@ describe("Connect shared artifacts UI", () => {
       from: { kind: "work", workId: "work-preserved-1" },
     });
   });
+
+  it("keeps the local draft editable after a sending error such as artifact-too-large so the guest can correct it", async () => {
+    const { edits, hub } = makeSharesHub({
+      status: emptyStatus({
+        name: "Ben",
+        card: BEN_CARD,
+        others: [
+          {
+            share: SHARE_ID,
+            title: "Quarterly Plan",
+            from: { name: "Anna", address: "anna@example.org" },
+            may: "edit",
+            changedAt: NOW_ISO,
+            unsent: true,
+            standing: { kind: "refused", why: "artifact-too-large" },
+          },
+        ],
+      }),
+      pageGet: () => ({
+        outcome: {
+          kind: "ready",
+          version: sampleVersion("Quarterly Plan", "- [ ] Trim oversized draft"),
+        },
+        meta: {
+          share: SHARE_ID,
+          may: "edit",
+          unsent: true,
+          sendingProblem: "artifact-too-large",
+          standing: { kind: "refused", why: "artifact-too-large" },
+          from: { name: "Anna", address: "anna@example.org" },
+          title: "Quarterly Plan",
+          passedOver: [],
+        },
+      }),
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    expect(checkbox).toBeEnabled();
+    fireEvent.click(checkbox);
+    expect(await screen.findByText("Unsaved changes")).toBeVisible();
+
+    // Pressing Cmd+S saves a normal document revision rather than failing or preserving work.
+    fireEvent.keyDown(screen.getByTestId("shared-artifact-page"), { key: "s", metaKey: true });
+    await waitFor(() => expect(edits).toHaveLength(1));
+    expect(edits[0]?.edit.kind).toBe("document");
+  });
 });
