@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   publicLinkMenuLabel,
-  readyShareTrigger,
+  emptyDestinationTrigger,
   showsCardQuestion,
   showsFixtureCanvasTab,
   showsOwnedSharePayload,
@@ -87,15 +87,20 @@ describe("the packaged Canvas tab", () => {
 });
 
 describe("the packaged export panel", () => {
-  it.each(["sharehtml.org — Ready", "sharehtml.org - Ready", "sharehtml.org —Ready"])(
-    "finds the trigger read as %s",
-    (text) => {
-      expect(readyShareTrigger([{ text: "Destination" }, { text }])).toBe(text);
-    },
-  );
+  it("finds the empty destination choice, not the sentence above it", () => {
+    expect(
+      emptyDestinationTrigger([
+        { text: "Destination" },
+        {
+          text: "Send a copy to a destination. You see the file and where it goes before it is sent.",
+        },
+        { text: "Choose a destination" },
+      ]),
+    ).toBe("Choose a destination");
+  });
 
-  it("finds no trigger for a destination that is not ready", () => {
-    expect(readyShareTrigger([{ text: "sharehtml.org - Not connected" }])).toBeUndefined();
+  it("finds none once a place on the web stands chosen without the person", () => {
+    expect(emptyDestinationTrigger([{ text: "sharehtml.org — Ready" }])).toBeUndefined();
   });
 });
 
