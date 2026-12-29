@@ -28,6 +28,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { resolveAccessibilityFallbacks, resolveZenLiveCardActivity } from "@octant/domain";
 import type { ResolvedAppBackground, ZenLiveCardActivity } from "@octant/domain";
 import type {
@@ -402,7 +403,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   // Which cards may stream depends on how much of the space is on screen, and
   // the surface fills the window, so the only thing that changes that size is a
-  // window resize.
+  // window resize. The cards move in the same step as the window: left to
+  // React, a busy computer shows them past the edge of a smaller one first.
   const [surfaceSize, setSurfaceSize] = useState({ width: 0, height: 0 });
   useEffect(() => {
     function measure(): void {
@@ -410,9 +412,10 @@ export function ZenSurface(props: ZenSurfaceProps) {
       if (node === null) return;
       setSurfaceSize({ width: node.clientWidth, height: node.clientHeight });
     }
+    const follow = () => flushSync(measure);
     measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    window.addEventListener("resize", follow);
+    return () => window.removeEventListener("resize", follow);
   }, []);
   const storedAppearance = useMemo(
     () => withCurrentDefaultGround(props.space.appearance),

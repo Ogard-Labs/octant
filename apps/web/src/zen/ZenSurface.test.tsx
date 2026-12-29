@@ -1629,6 +1629,19 @@ describe("ZenSurface", () => {
       expect(drawn("Left")).toEqual(wide[0]?.geometry);
     });
 
+    it("moves its cards in the same step as the window changes size", () => {
+      windowOf(1400, 800);
+      render(<StoredDesk cards={wide} onStore={() => undefined} />);
+      expect(rightEdge("Right")).toBeGreaterThan(1000);
+      restore();
+      restore = withSurfaceSize(1000, 800);
+      act(() => {
+        window.dispatchEvent(new Event("resize"));
+        // Read here, before `act` draws whatever was left for later.
+        expect(rightEdge("Right")).toBeLessThanOrEqual(1000);
+      });
+    });
+
     it.each([
       ["moves", titleBar],
       ["sizes", (name: string) => resizeHandle(cardNamed(name))],
