@@ -208,7 +208,9 @@ page, and it does not count. Search still finds it and a link still opens it.
 One kind is left out of search: the rows of an existing group of computers.
 Nobody can set such a group up any more, and Settings learns that a computer is
 in one only once the page is open, so on every other computer the result led to
-nothing. A link still opens them, and "hub" finds the page (2026-12-29).
+nothing. A link still opens them, and "hub" finds the page, as do the words for
+what linked computers offer without a group: waking one, and asking one to sign
+in (2026-12-29).
 Computers & devices has such rows (the steps of the set-up guide, the
 fields of a sign-in, a store or a hub), and so does Orchestration (the six
 bounds in the Review flows Limits fold).

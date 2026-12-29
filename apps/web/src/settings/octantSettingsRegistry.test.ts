@@ -144,6 +144,16 @@ describe("octantSettingsRegistry", () => {
     ).toEqual([expect.objectContaining({ kind: "section" })]);
   });
 
+  it.each(["wake on lan", "ask to sign in"])(
+    "finds Computers & devices by “%s”, which linked computers offer without a group",
+    (query) => {
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({ sectionId: "remote-access" }),
+      );
+    },
+  );
+
   it("does not list retired switches in Settings search", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     const ids = sections.flatMap((section) =>
@@ -1355,7 +1365,7 @@ const UNLISTED_SETTING_ROWS = new Set([
   // lands on the lists they choose between.
   "safe-networks-project",
   "shield-servers-project",
-  // The built-in language servers and debug adapters this computer lacks, found
+  // The built-in language servers and debug adapters Octant did not find, found
   // by name through their section's Custom row.
   "code-toolchains-language-servers-missing",
   "code-toolchains-debug-adapters-missing",

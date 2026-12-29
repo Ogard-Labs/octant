@@ -2486,7 +2486,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation["remote-access"],
       keywords:
-        "computers devices remote access private listener lan tailscale https certificate pairing pair link ticket code approve deny device devices paired inventory browser phone revoke rename origin port exposure octant connect account sign in relay away self-hosted servers ssh public links sync artifacts replica store agents hub",
+        "computers devices remote access private listener lan tailscale https certificate pairing pair link ticket code approve deny device devices paired inventory browser phone revoke rename origin port exposure octant connect account sign in relay away self-hosted servers ssh public links sync artifacts replica store agents hub wake on lan sleeping reminder ask another computer to sign in provider claude codex",
       settings: [
         {
           id: settingId("computers-list"),
