@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -58,6 +61,21 @@ describe("ThreadInfo", () => {
     fireEvent.pointerDown(screen.getByText("Transcript"));
     expect(row).not.toBeVisible();
     expect(screen.getByText("Saved commands")).toBe(row);
+  });
+
+  it("names itself in a menu's group label, not in the ink and size of its rows", () => {
+    render(
+      <ThreadInfo>
+        <OpensPanel />
+      </ThreadInfo>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Thread info" }));
+    expect(screen.getByRole("heading", { name: "Thread info" })).toHaveClass("oct-nav-group");
+    // A size or an ink of its own would win over the label's.
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8");
+    expect(/\n\.thread-info__title \{([^}]*)\}/u.exec(styles)?.[1]?.trim()).toMatch(
+      /^padding: [^;]+;$/u,
+    );
   });
 
   it("opens for a control that leads to one of its rows", () => {

@@ -175,7 +175,7 @@ export function ThreadInfo(props: {
           hidden={!open}
           id={panelId}
         >
-          <h2 className="thread-info__title" id={titleId}>
+          <h2 className="oct-nav-group thread-info__title" id={titleId}>
             Thread info
           </h2>
           <ThreadStatsBlock />

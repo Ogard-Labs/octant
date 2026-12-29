@@ -83,7 +83,8 @@ single-click continuation, and preservation of the composer draft.
 ## Thread info
 
 In an existing thread, choose **+ → Thread info** in the composer to open the
-panel above the message, titled **Thread info**. The plus that opened it looks
+panel above the message, titled **Thread info** in the group label a menu names
+its groups with, so it does not read as one more row (2026-12-29). The plus that opened it looks
 pressed while it is open, and **Continue elsewhere** and **Recap** say in a
 second line what they do, since their names alone did not (2026-12-28). It shows
 the active thread’s
