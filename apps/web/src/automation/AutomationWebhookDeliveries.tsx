@@ -154,7 +154,10 @@ export function AutomationWebhookDeliveries(props: {
     }
   }
 
-  const reasons = props.countsLeftOut === true ? <p>{LEFT_OUT_REASONS}</p> : null;
+  const reasons =
+    props.countsLeftOut === true ? (
+      <p className="automation-delivery__reasons">{LEFT_OUT_REASONS}</p>
+    ) : null;
   if (failed)
     return (
       <>

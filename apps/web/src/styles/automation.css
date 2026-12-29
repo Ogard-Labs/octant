@@ -564,6 +564,10 @@
   margin-block-start: var(--oct-space-2);
 }
 
+.automation-delivery__reasons {
+  margin-block: var(--oct-space-3) 0;
+}
+
 .automation-delivery__open {
   flex: none;
   color: var(--oct-meta);
