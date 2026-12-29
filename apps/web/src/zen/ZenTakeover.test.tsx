@@ -226,6 +226,7 @@ describe("Zen takeover shell restore", () => {
       updateViewport: vi.fn(),
       ...zen,
     } as never,
+    waitingThreadAsks: new Map(),
     zenLiveThreadClients: {} as never,
   });
 

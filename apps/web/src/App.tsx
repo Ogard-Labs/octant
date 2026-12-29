@@ -4175,12 +4175,15 @@ function LaunchedShell(
     machineChanges.navigation[THREAD_ROUTE.folder] +
     machineChanges.navigation[THREAD_ROUTE.checkout] +
     machineChanges.toolApprovals;
+  // The threads on the Zen desk are in the window's reach while the desk is in
+  // front, which the host has taken by the time it is drawn.
+  const deskThreadsKey = zen.active ? [...zenPinnedThreadIds(zen.space)].sort().join("\0") : "";
   const decisionRead = usePendingRequestRead(
     pendingRequestClient,
     {
       feedRevision: decisionRevision,
       settings: pendingRequestSettingsKey,
-      workspace: pendingRequestWorkspaceKey,
+      workspace: `${pendingRequestWorkspaceKey}\0${deskThreadsKey}`,
     },
     "window",
   );
@@ -13035,6 +13038,7 @@ function LaunchedShell(
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
       theme={themeController.draft}
+      waitingThreadAsks={navigationModel.needsPersonByThreadId}
       windowCapability={props.projectWindowCapability}
       workspace={controller.workspace}
       {...(sidebarPendingRequests === undefined ? {} : { windowRequests: sidebarPendingRequests })}

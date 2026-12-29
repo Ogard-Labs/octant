@@ -205,13 +205,16 @@ const DESK = space([
   },
 ]);
 
-/** Three threads that each wait on another kind of request, over the same small windows. */
+/**
+ * Three threads that each wait on another kind of request, and a fourth that
+ * waits in a card the live three leave paused, over the same small windows.
+ */
 const ASKING_DESK = space([
   {
     elementId: id(21),
     kind: "thread",
     sourceContext: sourceContext(2),
-    ...place(48, 72, 492, 480, 1),
+    ...place(48, 72, 492, 480, 3),
   },
   {
     elementId: id(22),
@@ -225,11 +228,17 @@ const ASKING_DESK = space([
     sourceContext: sourceContext(4),
     ...place(1064, 72, 492, 480, 2),
   },
+  {
+    elementId: id(28),
+    kind: "thread",
+    sourceContext: sourceContext(1),
+    ...place(48, 568, 492, 236, 1),
+  },
   ...DESK.elements
-    .filter(({ kind }) => kind === "timer" || kind === "notes" || kind === "checklist")
+    .filter(({ kind }) => kind === "notes" || kind === "checklist")
     .map((element, index) => ({
       ...element,
-      ...place(48 + 508 * index, 568, 492, 236, 3 + index),
+      ...place(556 + 508 * index, 568, 492, 236, 4 + index),
     })),
 ]);
 
@@ -349,6 +358,9 @@ const ASKS: Readonly<Record<string, ReactNode>> = {
   [id(34)]: signInAsk,
 };
 
+/** What the window knows to wait, for a card that does not draw it. */
+const WAITING = new Map([[id(31), "approval"]] as const);
+
 function liveThread(context: ZenSourceContext): ReactNode {
   const threadId = String(context.threadId);
   if (threadId === id(30)) {
@@ -457,10 +469,11 @@ function Desk({ space: shown = DESK, ...props }: Partial<ZenSurfaceProps>) {
             )
           }
           onUpdateViewport={noop}
-          renderLiveThread={(input) => ({
-            status: "streaming",
-            surface: liveThread(input.sourceContext),
-          })}
+          renderLiveThread={({ activity, sourceContext: context }) =>
+            activity.activity === "frozen"
+              ? { status: "paused", reason: activity.reason }
+              : { status: "streaming", surface: liveThread(context) }
+          }
           renderTerminal={() => (
             <CodeTerminalPane
               client={TERMINAL}
@@ -472,6 +485,7 @@ function Desk({ space: shown = DESK, ...props }: Partial<ZenSurfaceProps>) {
           )}
           space={{ ...shown, elements }}
           threadEntries={ENTRIES}
+          waitingThreadAsks={WAITING}
           {...props}
         />
       </div>

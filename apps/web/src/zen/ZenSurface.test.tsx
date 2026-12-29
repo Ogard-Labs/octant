@@ -2817,6 +2817,62 @@ describe("ZenSurface live thread cards", () => {
     expect(screen.getByRole("status")).toHaveTextContent(/Paused while other cards are streaming/i);
   });
 
+  it("says which folded and paused cards have a thread that waits, and lets a live one say it", () => {
+    const elements = [1, 2, 3, 4, 5, 6].map((suffix) => ({
+      ...threadElement(suffix),
+      minimized: suffix === 2 || suffix === 3,
+    }));
+    const threadOf = (index: number) => String(elements[index]?.sourceContext.threadId);
+    const onOpenThread = vi.fn();
+    render(
+      <ZenSurface
+        barCollapsed={false}
+        onExit={() => undefined}
+        onExpandBar={() => undefined}
+        onHideBar={() => undefined}
+        onOpenThread={onOpenThread}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        renderLiveThread={({ activity, entry }) =>
+          activity.activity === "frozen"
+            ? { status: "paused", reason: activity.reason }
+            : { status: "streaming", surface: <p>{`Live ${entry.title}`}</p> }
+        }
+        space={makeSpace(elements)}
+        threadEntries={elements.map(catalogEntry)}
+        waitingThreadAsks={
+          new Map([
+            [threadOf(0), "approval"],
+            [threadOf(1), "user-input"],
+            [threadOf(3), "approval"],
+          ])
+        }
+      />,
+    );
+    const head = (name: string) =>
+      screen.getByRole("group", { name }).querySelector<HTMLElement>(".zen-el-state");
+
+    // Paused, and folded: the state's word in its own tone, where the model stood.
+    expect(head("Thread 1")).toHaveTextContent(/^Needs you\d+\w+ ago$/);
+    expect(head("Thread 1")).toHaveAttribute("title", "Needs you: permission");
+    expect(head("Thread 2")).toHaveTextContent(/^Needs you\d+\w+ ago$/);
+    expect(head("Thread 2")).toHaveAttribute("title", "Needs you: input");
+    for (const word of screen.getAllByText("Needs you"))
+      expect(word.closest(".state-word")).toHaveAttribute("data-tone", "held");
+    expect(screen.getAllByText("Needs you")).toHaveLength(2);
+    // Folded with nothing to answer, and live with a request it draws itself.
+    expect(head("Thread 3")).toHaveTextContent(/^Model Local/);
+    expect(screen.getByText("Live Thread 4")).toBeInTheDocument();
+    expect(head("Thread 4")).toHaveTextContent(/^Model Local/);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "This thread is waiting for your answer. Open thread" }),
+    );
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ threadId: threadOf(0) }),
+    );
+  });
+
   it("keeps a card on its metadata reading when the window hosts no live surface for it", () => {
     const element = threadElement(1);
     render(

@@ -2707,6 +2707,23 @@ A card is a reading of one thread. A card that is not streaming reads its
 computer, mode and Project, and why it is paused; its head has said the rest. It
 does not print a stored ISO timestamp or a provider instance id.
 
+A card that is paused or folded draws no request, so it says that its thread
+waits (2026-12-28; of five threads that waited, two read "Paused while other
+cards are streaming"). In its title line the state's word, **Needs you**, stands
+in the model's place, with the mark of what is asked and in the colour it has in
+the sidebar. A small window leaves the age out, and the smallest keeps the mark
+alone, so the thread's name has its room. A paused card reads "This thread is
+waiting for your answer." and not why it is paused, on the request's one line,
+and a press on it opens the thread. A press beside the line selects the card. A
+live card draws the request itself and has neither. What waits does not change
+which cards are live. The desk is told by what the window knows already: the
+sidebar's marks, and the host's list of what waits, which the window reads once
+more as the desk opens, closes or changes its threads and never on a timer. A
+closed desk is told nothing. A wait that neither holds gives no mark: one past
+the list's first 128, a proposal or an offer another window's turn raised, what
+a subagent of a text conversation asks, and what stays in the thread's own pane.
+A decision that a finished turn left gives none either, as nothing waits for it.
+
 The small windows say only what a person put in them. Notes are the note, and a
 checklist is its lines behind the to-do's round tick, a done one in the quiet
 ink, with the next line written under the last. Moving and removing a line are

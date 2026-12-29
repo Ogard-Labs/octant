@@ -313,6 +313,35 @@ html[data-octant-theme-mode="light"] .zen-surface {
   font-style: italic;
 }
 
+/* The line of a request is cut at its end. This one says a sentence that is read
+   whole, so in a small window it takes more lines, and what it does goes under
+   them in the smallest. Of one line, it is the same pill. */
+.zen-thread-element__waits > .thread-pill {
+  position: relative;
+  flex-wrap: wrap;
+  gap: 2px var(--oct-space-2);
+  justify-content: flex-start;
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  margin-inline: 0;
+  padding-block: var(--oct-space-1);
+  padding-inline-start: calc(16px + 2 * var(--oct-space-2));
+  border-radius: var(--oct-radius-lg);
+  text-align: start;
+}
+
+.zen-thread-element__waits > .thread-pill > .status-mark {
+  position: absolute;
+  inset-block-start: 6px;
+  inset-inline-start: var(--oct-space-2);
+}
+
+.zen-thread-element__waits > .thread-pill > .thread-pill__words {
+  flex: 1 1 130px;
+  white-space: normal;
+}
+
 .zen-thread-element__unreachable {
   display: grid;
   gap: var(--oct-space-2);

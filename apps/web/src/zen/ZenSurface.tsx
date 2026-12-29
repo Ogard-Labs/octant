@@ -57,6 +57,11 @@ import type { NavigatorAssistantModelRef, SettingsDeepLink } from "@octant/contr
 import type { CodeTerminalId } from "@octant/contracts/checkout-threads";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
+import {
+  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
+  type AskPresentationState,
+} from "@octant/theme/status-presentation";
 import { projectShellOpenedWhere } from "../projects/projectShellOpened";
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import {
@@ -70,6 +75,7 @@ import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
+import { StateWord } from "../ui/StatusMark";
 import { AppBackdrop, type BackgroundImageFetcher } from "../theme/AppBackdrop";
 import { useIncreasedContrast } from "../theme/ThemeSettingsProvider";
 import { useLightScheme } from "../theme/useLightScheme";
@@ -205,6 +211,8 @@ export interface ZenSurfaceProps {
   readonly assistantOpen?: boolean;
   readonly panelBusy?: boolean;
   readonly threadEntries?: ReadonlyArray<ZenThreadCatalogEntry>;
+  /** The threads that wait for the person's answer, by id, each with what it asks for. */
+  readonly waitingThreadAsks?: ReadonlyMap<string, AskPresentationState>;
   readonly threadPickerOpen?: boolean;
   readonly threadQuery?: string;
   readonly onPinThread?: (catalogRef: ZenThreadCatalogRef) => void;
@@ -1162,6 +1170,12 @@ export function ZenSurface(props: ZenSurfaceProps) {
       <div className="zen-surface__canvas" data-interacting={interaction?.kind}>
         {drawnCards.map((element) => {
           const threadCard = element.kind === "thread" ? resolveThreadCard(element) : undefined;
+          // A live card draws the request itself. One that is folded or paused
+          // says that its thread waits.
+          const asks =
+            threadCard?.entry === undefined || threadCard.live?.status === "streaming"
+              ? undefined
+              : props.waitingThreadAsks?.get(String(threadCard.entry.threadId));
           // The thread's own last move, as its sidebar row ages it.
           const threadAt =
             threadCard?.entry === undefined
@@ -1239,10 +1253,22 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     far a list has come: what a person following several
                     windows reads before anything in the body. */}
                 {threadCard?.entry === undefined ? null : (
-                  <span className="zen-el-state">
-                    <span className="zen-el-model" title={threadCard.entry.modelId}>
-                      {readableModelId(threadCard.entry.modelId)}
-                    </span>
+                  <span
+                    className="zen-el-state"
+                    // The words the thread's sidebar row has in its tooltip.
+                    title={
+                      asks === undefined
+                        ? undefined
+                        : `${NEEDS_YOU_PRESENTATION[asks].label}: ${ASK_PRESENTATION[asks].label.toLowerCase()}`
+                    }
+                  >
+                    {asks === undefined ? (
+                      <span className="zen-el-model" title={threadCard.entry.modelId}>
+                        {readableModelId(threadCard.entry.modelId)}
+                      </span>
+                    ) : (
+                      <StateWord state={NEEDS_YOU_PRESENTATION[asks]} />
+                    )}
                     {threadAt === undefined ? null : (
                       <time dateTime={threadAt}>{threadAgeAgo(threadAt)}</time>
                     )}
@@ -1302,6 +1328,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     {element.kind === "thread" ? (
                       <ZenThreadElement
                         {...(threadCard ?? {})}
+                        asks={asks}
                         onOpenThread={props.onOpenThread}
                         onRequestRoom={(room) => holdRequestRoom(element.elementId, room)}
                         sourceContext={element.sourceContext}

@@ -26,6 +26,7 @@ import type { ThreadWithCheckout } from "@octant/contracts/checkout-threads";
 import type { ThemeSettings } from "@octant/contracts/theme";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 import type { resolveAppBackground } from "@octant/domain/theme-policy";
+import type { AskPresentationState } from "@octant/theme/status-presentation";
 import { resolveZenLiveThreadCard, type ZenLiveThreadClients } from "../zen/ZenLiveThreadCards";
 import {
   resolveZenProjectTerminalTarget,
@@ -36,6 +37,7 @@ import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { ZenRoot } from "../zen/ZenRoot";
 import type { useZenController } from "../zen/useZenController";
 import type { ZenHeldDesks } from "../zen/zenGeometry";
+import { useZenWaitingThreads } from "../zen/zenWaitingThreads";
 import type { ShellActions } from "./shellActions";
 
 export interface ZenContainerProps {
@@ -67,6 +69,8 @@ export interface ZenContainerProps {
   /** The person's theme. Zen draws it in its dark mode whichever mode the window is in. */
   readonly theme: ThemeSettings | undefined;
   readonly windowCapability: string;
+  /** The threads the sidebar says Needs you of, by id, each with what it asks for. */
+  readonly waitingThreadAsks: ReadonlyMap<string, AskPresentationState>;
   /** What the window has read already of the requests that wait, and what answers them. */
   readonly windowRequests?: NonNullable<ZenLiveThreadClients["windowRequests"]>;
   readonly workspace: NonNullable<ReturnType<typeof useShellController>["workspace"]>;
@@ -110,6 +114,11 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
       ...(windowRequests === undefined ? {} : { windowRequests }),
     }),
     [props.zenLiveThreadClients, windowRequests],
+  );
+  const waitingThreadAsks = useZenWaitingThreads(
+    zen.active,
+    props.waitingThreadAsks,
+    windowRequests?.shared.read,
   );
 
   // The Project a browser opens for: the one the active mode holds when that
@@ -334,6 +343,7 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                 {...(zen.message === undefined ? {} : { message: zen.message })}
                 panelBusy={zen.panelBusy}
                 threadEntries={zen.threadEntries}
+                waitingThreadAsks={waitingThreadAsks}
                 threadPickerOpen={zen.threadPickerOpen}
                 threadQuery={zen.threadQuery}
                 onAddTimer={(durationMs) => void zen.addTimer(durationMs)}

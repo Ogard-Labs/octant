@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { askOf, type AskSummary } from "../ui/base/OctantApprovalCard";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, type OctantButtonProps } from "../ui/base/OctantButton";
 import { scrollFadeRef } from "../ui/scrollFade";
 import type { ZenRequestRoom } from "./zenGeometry";
 
@@ -66,16 +66,40 @@ export function useZenRequest(
   if (waiting === undefined || onOpenThread === undefined) return null;
   const { icon: Icon, kind, question, spoken } = waiting;
   return (
+    <ZenRequestLine
+      mark={<Icon aria-hidden="true" className="ask-card__glyph" data-kind={kind} size={16} />}
+      onOpenThread={onOpenThread}
+      spoken={spoken}
+      title={question}
+      words={question}
+    />
+  );
+}
+
+/** The one line that stands where a card does not draw its request. A press opens the thread. */
+export function ZenRequestLine({
+  mark,
+  onOpenThread,
+  spoken,
+  words,
+  ...button
+}: Pick<OctantButtonProps, "onMouseDown" | "tabIndex" | "title"> & {
+  readonly mark: ReactNode;
+  readonly onOpenThread: () => void;
+  readonly spoken: string;
+  readonly words: string;
+}) {
+  return (
     <OctantButton
       aria-label={`${spoken} Open thread`}
       className="thread-pill ask-fold zen-request"
       onClick={onOpenThread}
-      title={question}
       type="button"
       variant="bare"
+      {...button}
     >
-      <Icon aria-hidden="true" className="ask-card__glyph" data-kind={kind} size={16} />
-      <span className="thread-pill__words">{question}</span>
+      {mark}
+      <span className="thread-pill__words">{words}</span>
       <span className="zen-request__open">Open thread</span>
     </OctantButton>
   );

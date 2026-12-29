@@ -963,10 +963,23 @@
   container: zen-window / inline-size;
 }
 
-/* In a small window the name keeps the room, and the model gives way first. */
+/* In a small window the name keeps the room, and the model gives way first. Where
+   the thread waits for its person, the state's word stands there and the age gives
+   way, and in the smallest the word does, to its mark. */
 @container zen-window (width < 380px) {
-  .zen-el-model {
+  .zen-el-model,
+  .zen-el-state > .state-word + time {
     display: none;
+  }
+}
+
+@container zen-window (width < 270px) {
+  .zen-el-state > .state-word > :last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

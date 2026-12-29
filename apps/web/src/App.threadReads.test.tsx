@@ -31,8 +31,8 @@ async function twoThreads(): Promise<CheckoutThreadClient> {
   };
 }
 
-/** Zen with one card, live on the given checkout thread. */
-function zenShowing(threadId: string, title: string): ZenClient {
+/** Zen with one card on the given checkout thread, live unless it is folded. */
+function zenShowing(threadId: string, title: string, minimized = false): ZenClient {
   const at = "2026-07-26T12:00:00.000Z";
   const sourceContext = {
     hostId: "local-host",
@@ -52,7 +52,7 @@ function zenShowing(threadId: string, title: string): ZenClient {
         sourceContext,
         geometry: { x: 40, y: 40, width: 480, height: 360 },
         zIndex: 1,
-        minimized: false,
+        minimized,
         locked: false,
       },
     ],
@@ -241,5 +241,54 @@ describe("a thread on the Zen desk that waits for an answer", () => {
       approvalId: approval.approvalId,
       decision: "denied",
     });
+  });
+
+  it("says so on a folded card, from the list the window reads as the desk opens", async () => {
+    const checkoutThreadClient = await twoThreads();
+    const shown = (await checkoutThreadClient.bootstrap()).threads[1];
+    if (shown === undefined) throw new Error("There is no second thread.");
+    // The host lists what a thread waits with once the window shows that thread,
+    // and the thread's own state says nothing of a tool.
+    let deskInFront = false;
+    let reads = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (!String(input).includes("/api/pending-requests"))
+        return new Response("not found", { status: 404 });
+      reads += 1;
+      const ask = {
+        kind: "tool-approval",
+        askId: "00000000-0000-4000-8000-000000000931",
+        mode: "code",
+        projectId: shown.projectId,
+        threadId: shown.id,
+        threadTitle: shown.title,
+        requestedAt: "2026-12-28T09:00:00.000Z",
+        text: "Allow read_file from files?",
+      };
+      return Response.json({ requests: [], truncated: false, asks: deskInFront ? [ask] : [] });
+    });
+    try {
+      render(
+        <App
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={checkoutThreadClient}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(checkoutShellBootstrap())}
+          zenClient={zenShowing(String(shown.id), shown.title, true)}
+        />,
+      );
+      await screen.findByRole("navigation", { name: "Projects" });
+      await waitFor(() => expect(reads).toBeGreaterThan(0));
+      deskInFront = true;
+      fireEvent.keyDown(window, { key: "e", ctrlKey: true, altKey: true });
+      const desk = await screen.findByRole("region", { name: "Zen workspace" });
+      const card = await within(desk).findByRole("group", { name: shown.title });
+      expect(await within(card).findByText("Needs you", {}, { timeout: 5_000 })).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
