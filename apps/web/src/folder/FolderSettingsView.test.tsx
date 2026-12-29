@@ -19,26 +19,63 @@ function controller(overrides: Partial<FolderSettingsController> = {}): FolderSe
 }
 
 describe("FolderSettingsView", () => {
-  it("saves Accept edits as the default access and says what it allows", () => {
+  it("saves Accept edits as the default access", () => {
     const work = controller();
-    const { rerender } = render(<FolderSettingsView controller={work} />);
+    render(<FolderSettingsView controller={work} />);
 
-    expect(screen.getByText(/Asks before running a command or changing a file/)).toBeVisible();
+    expect(screen.getByText("You approve each command and file change.")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Accept edits" }));
     expect(work.update).toHaveBeenCalledWith({ defaultAccess: "auto-accept-edits" });
+  });
 
-    rerender(
-      <FolderSettingsView
-        controller={controller({
-          settings: {
-            defaultAccess: "auto-accept-edits",
-            version: 4 as never,
-            updatedAt: "2026-09-25T12:01:00.000Z" as never,
-          },
-        })}
-      />,
-    );
-    expect(screen.getByText(/refuses anything outside the folder/)).toBeVisible();
+  it("says about each level what Default access says, by Strict or a sandbox kept before it", () => {
+    const access = (stored: Partial<NonNullable<FolderSettingsController["settings"]>>) => {
+      const { unmount } = render(
+        <FolderSettingsView
+          controller={controller({
+            settings: {
+              defaultAccess: "ask-first",
+              version: 4 as never,
+              updatedAt: "2026-09-25T12:01:00.000Z" as never,
+              ...stored,
+            },
+          })}
+        />,
+      );
+      const row = screen.getByRole("group", { name: "Access setting" });
+      const sentence = document
+        .getElementById("folder-default-access-description")
+        ?.querySelector("span")
+        ?.textContent?.trim();
+      const read = { sentence: sentence ?? "", row: row.textContent ?? "" };
+      unmount();
+      return read;
+    };
+    const acceptEdits = access({ defaultAccess: "auto-accept-edits" });
+    const open = access({ defaultAccess: "full-access" });
+    const strict = access({ defaultAccess: "full-access", defaultStrict: true });
+    const kept = access({ defaultAccess: "full-access", defaultFullAccessSandbox: true });
+    const sentences = [
+      access({ defaultAccess: "auto" }),
+      acceptEdits,
+      access({ defaultAccess: "plan" }),
+      open,
+      strict,
+      kept,
+    ].map(({ sentence }) => sentence);
+    expect(sentences).toEqual([
+      "A reviewer approves actions for you, and you decide when it cannot.",
+      "Agents change files in the thread's folder, and may ask you before a command.",
+      "Agents only read and propose a plan, and change nothing until you approve it.",
+      "Agents change any file and run any command without asking, with no sandbox.",
+      "Agents change files and run commands without asking, inside a sandbox.",
+      "Agents change files and run commands without asking, inside a sandbox.",
+    ]);
+    // Outside Strict a provider can run a command unasked, so no level promises more.
+    expect(acceptEdits.row).toContain("Codex runs them in its own sandbox");
+    expect(access({}).row).toContain("can let some actions run without asking");
+    expect(open.row).toContain("read protected files such as SSH and cloud keys");
+    expect(strict.row).not.toContain("no sandbox");
   });
 
   it("offers Auto and Full access as the Work default, warning once before Full access", () => {

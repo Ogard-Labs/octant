@@ -250,6 +250,9 @@ something, and a row whose control is not ready takes focus itself.
   thread), Settled threads, then one closed fold named **Text conversations
   and folder threads**. The fold always shows. It holds the settings for
   which options appear in New thread, their suggestions and their defaults.
+  A folder thread runs at a level as a general thread does, so the Access row
+  for folder threads says what Default access says of the same level and Strict,
+  in the sentence and behind the details mark (2026-12-29).
 - **Instructions** holds Your instructions and Orchestration, what every agent
   reads first. The section is not named after its first row, which read as a
   heading said twice.

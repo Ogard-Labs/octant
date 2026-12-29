@@ -207,11 +207,9 @@ function namesInScopeLine(line: string): ReadonlyArray<string> {
  * Rows whose one sentence may run past the length below, each with its
  * reason. A row is added here only when shortening it would hide what a
  * person must read before choosing (a cost, data leaving this computer, an
- * effect that cannot be undone). The Full access risk (139 characters) is
- * one: it shows on the access row once Full access is chosen.
+ * effect that cannot be undone).
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
-  ["folder-default-access", "the Full access risk is read before choosing Full access"],
   ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
 ]);
 

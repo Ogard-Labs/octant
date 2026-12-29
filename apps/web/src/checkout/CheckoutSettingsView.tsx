@@ -42,7 +42,8 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { ChooseBuilderFirst } from "./ChooseBuilderFirst";
-import { FULL_ACCESS_REDACTION, useFullAccessWarning } from "./FullAccessWarning";
+import { defaultAccessWords } from "./defaultAccessWords";
+import { useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
 import { CodeToolchainsSettings } from "./CodeToolchainsSettings";
@@ -264,27 +265,6 @@ const MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,
   label: option.label,
 }));
-
-/** What the chosen level does, said in the row itself. */
-const DEFAULT_ACCESS_NOTES: Readonly<Record<PermissionMode, string>> = {
-  auto: "A reviewer approves actions for you, and you decide when it cannot.",
-  "ask-first": "You approve each command and file change.",
-  "accept-edits": "Agents change files in the thread's folder, and may ask you before a command.",
-  plan: "Agents only read and propose a plan, and change nothing until you approve it.",
-  "full-access": "Agents change any file and run any command without asking, with no sandbox.",
-};
-/** Strict, or the earlier choice that kept Full access's sandbox, keeps one. */
-const FULL_ACCESS_UNDER_STRICT_NOTE =
-  "Agents change files and run commands without asking, inside a sandbox.";
-const AUTO_ACCESS_MORE =
-  "Auto is recommended. Where no reviewer can run, a thread on Auto asks you, as Ask first does. Auto reviewer, below, chooses who reviews.";
-/** With Strict off the provider holds the level itself, so its own rules can decide what asks. */
-const DEFAULT_ACCESS_MORE: Readonly<Record<Exclude<PermissionMode, "full-access">, string>> = {
-  auto: AUTO_ACCESS_MORE,
-  "ask-first": `With Strict off, the provider's own rules can let some actions run without asking. ${AUTO_ACCESS_MORE}`,
-  "accept-edits": `With Strict on, agents ask you before a command, unless it is known only to read. With Strict off, the provider's own rules can decide which commands ask: Codex runs them in its own sandbox, and asks when one has to leave it. ${AUTO_ACCESS_MORE}`,
-  plan: AUTO_ACCESS_MORE,
-};
 
 function permissionModeOfSettings(settings: CheckoutSettings): PermissionMode {
   return permissionModeOf({
@@ -905,18 +885,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description={
-              permissionMode === "full-access" && strictPreference !== false
-                ? FULL_ACCESS_UNDER_STRICT_NOTE
-                : DEFAULT_ACCESS_NOTES[permissionMode]
-            }
-            more={
-              permissionMode !== "full-access"
-                ? DEFAULT_ACCESS_MORE[permissionMode]
-                : strictPreference === false
-                  ? `Agents can also read protected files such as SSH and cloud keys. ${FULL_ACCESS_REDACTION}`
-                  : `Agents can still ask you about some actions, such as a command that has to leave the sandbox. ${FULL_ACCESS_REDACTION}`
-            }
+            {...defaultAccessWords(permissionMode, strictPreference)}
             focused={props.focusedSetting === "checkout-default-access"}
             label="Default access"
             scope="mode"
