@@ -462,7 +462,7 @@
   min-width: 0;
   /* Its selects take the Settings control height, 28px like the fields
      beside them; outside a Settings page they stood at 31. */
-  --oct-settings-control-height: var(--oct-control-height);
+  --oct-settings-control-height: var(--oct-field-height);
 }
 
 .endpoint-flow__steps {

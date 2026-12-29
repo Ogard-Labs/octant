@@ -1922,10 +1922,10 @@ describe("the public-block visual language", () => {
       (match) => match[1],
     );
     expect(heights.length).toBeGreaterThan(0);
-    expect(new Set(heights)).toEqual(new Set(["var(--oct-control-height)"]));
+    expect(new Set(heights)).toEqual(new Set(["var(--oct-field-height)"]));
     // 28px at the default interface size, and taller as the type grows.
     expect(readFileSync(join(webRoot, "styles/octant.css"), "utf8")).toContain(
-      "--oct-control-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));",
+      "--oct-field-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));",
     );
     // The stepper is a primitive, so its rules load with the app.
     const components = readFileSync(join(webRoot, "styles/components.css"), "utf8");

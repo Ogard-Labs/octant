@@ -25,7 +25,7 @@
   --oct-settings-gutter: var(--oct-space-6);
   --oct-settings-reading-width: 760px;
   --oct-settings-control: var(--oct-control-column);
-  --oct-settings-control-height: var(--oct-control-height);
+  --oct-settings-control-height: var(--oct-field-height);
   /* A box is the page with a 2% wash of ink over it and one hairline, so it
      reads as a quiet region of the page, not a raised object. */
   --oct-settings-card-fill: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
@@ -1353,7 +1353,7 @@
    once here and every value control in the surface takes it. */
 .settings-view {
   --oct-settings-control: var(--oct-control-column);
-  --oct-settings-control-height: var(--oct-control-height);
+  --oct-settings-control-height: var(--oct-field-height);
 }
 
 /* One centered reading column keeps long Settings pages balanced at wide widths. */

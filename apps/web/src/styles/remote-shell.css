@@ -304,7 +304,7 @@
    table, a review flow, a fold) reads them, so it lines up with the rows. */
 .remote-shell__device-panel .settings-section-stack {
   --oct-settings-control: var(--oct-control-column);
-  --oct-settings-control-height: var(--oct-control-height);
+  --oct-settings-control-height: var(--oct-field-height);
   --oct-settings-row-inset: var(--oct-space-5);
   --oct-settings-row-bleed: 0px;
 }

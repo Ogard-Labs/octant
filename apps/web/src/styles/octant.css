@@ -178,7 +178,7 @@
      share. Both grow with the interface size from 28px and 180px at the
      default: held still, a 32px number stood taller than its field and menus
      cut their own value. */
-  --oct-control-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));
+  --oct-field-height: max(28px, round(calc(26 * var(--oct-text-step)), 1px));
   --oct-control-column: max(180px, round(calc(167 * var(--oct-text-step)), 1px));
   --oct-fs-h1: clamp(56px, 11vw, 132px);
   --oct-fs-h2: clamp(30px, 3.6vw, 44px);
