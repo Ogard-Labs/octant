@@ -1,3 +1,5 @@
+import { CANVAS_SCHEMA_VERSION, decodeCanvasSpreadsheetBlock } from "@octant/contracts/canvas";
+import { spreadsheetRangeText } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import {
   cellText,
@@ -56,6 +58,37 @@ describe("cells from the clipboard", () => {
       expect(rangeText(copiedCells(text) ?? [])).toBe(text);
     },
   );
+
+  it("drops the mark an artifact's sheet puts before text, and never makes a formula or a number", () => {
+    const sheet = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "notes",
+      kind: "spreadsheet",
+      title: "Notes",
+      sheets: [
+        {
+          sheetId: "notes",
+          name: "Notes",
+          columns: [{ id: "note", label: "Note", type: "text" }],
+          rows: ["- note", "+47 22 33", "@lea", "'90s", "-5", "=A1"].map((text, index) => ({
+            id: `r${String(index)}`,
+            cells: [text],
+          })),
+        },
+      ],
+    }).sheets[0];
+    const text = sheet && spreadsheetRangeText(sheet, { top: 0, bottom: 5, left: 0, right: 0 });
+    // Without its mark the last one would be saved as a formula.
+    expect(copiedCells(text ?? "")?.flat()).toEqual([
+      "- note",
+      "+47 22 33",
+      "@lea",
+      "'90s",
+      "-5",
+      "'=A1",
+    ]);
+    expect(copiedCells("'-5\t'+1e3\t'note")).toEqual([["'-5", "'+1e3", "'note"]]);
+  });
 
   it.each([
     [[["a"], [""]]],

@@ -2114,8 +2114,9 @@ tab or line break becomes a space, and a paste is taken whole or not at all. A
 paste that runs past the range, that holds a tab or a line break inside a cell,
 or that takes the range past 65,536 characters changes nothing and says why
 beside the actions. What was copied or cut in the table pastes back whole,
-quotation marks too. A pasted formula is written as copied; its references never
-move.
+quotation marks too. The apostrophe an artifact's sheet puts before text when it
+copies is dropped, except where the rest would become a formula or a number. A
+pasted formula is written as copied; its references never move.
 
 Mark each cell that differs from the opened version, let the bar say what it was
 ("Was North"), and count the cells beside **Save a copy…** ("3 unsaved
@@ -2123,9 +2124,9 @@ changes"). **Undo** and the undo and redo keys step through the last 100
 changes. After a conflict the proposal stays editable as **Your changes** over
 the alert and the **Current version**, and its marks, its bar ("Now 140") and
 its count compare it with the current version. Hold the table and **Undo**,
-without moving anything, while a save runs or is unconfirmed, a copy form is open, another
-address is typed, names are hidden or the access goes away. A cell being typed
-in is written first, the first change too.
+without moving anything, while a save runs or is unconfirmed, a copy form is
+open, another address is typed, names are hidden or the access goes away. A cell
+being typed in is written first, the first change too.
 
 Keep one text field for a single cell, and for a range whose text does not have
 its exact shape, with the reason over it: "The range may be incomplete. Showing

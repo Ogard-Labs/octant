@@ -51,7 +51,17 @@ export function copiedCells(text: string): SheetRows | undefined {
     // An opening that never closes is a cell that starts with a quote.
     if (odd && piece.startsWith('"')) open = true;
   }
-  return rows;
+  return rows.map((row) => row.map(withoutTextMark));
+}
+
+/**
+ * An artifact's sheet copies text that could read as a formula with an apostrophe
+ * before it. The mark stays where the host would read the rest as something other
+ * than text.
+ */
+function withoutTextMark(cell: string): string {
+  const text = cell.slice(1);
+  return /^'[-+@']/.test(cell) && Number.isNaN(Number(text)) ? text : cell;
 }
 
 /** A blank last row ends in one more line break, so pasting it clears that row too. */
