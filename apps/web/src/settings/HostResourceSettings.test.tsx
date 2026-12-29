@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { AgentRunSettingsClientFailure } from "@octant/client-runtime/agent-run-settings-client";
 import {
   DEFAULT_HOST_RESOURCE_POLICY,
@@ -397,35 +397,99 @@ describe("computer resource settings", () => {
     expect(host.policy()?.mode).toBe("paused");
   });
 
-  it("takes a double click on Pause or Resume as one press", async () => {
+  /** A clock the test moves; the button's own is `performance.now`. */
+  function clock() {
+    let now = performance.now();
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    onTestFinished(() => void vi.restoreAllMocks());
+    return { pass: (ms: number) => void (now += ms) };
+  }
+  const pause = () => screen.findByRole("button", { name: "Pause new work" });
+  const resume = () => screen.findByRole("button", { name: "Resume automatic limits" });
+
+  // A browser may count the second press of a double tap as a first click.
+  it.each([{ detail: 1 }, { detail: 2 }])(
+    "takes a double click on Pause or Resume as one press, its second click counted $detail",
+    async (second) => {
+      const { pass } = clock();
+      const host = computer();
+      await open(host);
+      fireEvent.click(await pause(), { detail: 1 });
+      const resuming = await resume();
+      pass(120);
+      fireEvent.click(resuming, second);
+      await act(async () => undefined);
+      expect(host.policy()?.mode).toBe("paused");
+      pass(600);
+      fireEvent.click(await resume(), { detail: 1 });
+      const pausing = await pause();
+      pass(120);
+      fireEvent.click(pausing, second);
+      await act(async () => undefined);
+      expect(host.policy()?.mode).toBe("automatic");
+      expect(host.update).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("keeps work paused when the button is pressed again as a slow answer comes in", async () => {
+    const { pass } = clock();
+    const host = computer();
+    const answers: Array<() => void> = [];
+    const update = vi.fn(async (input) => {
+      await new Promise<void>((answer) => answers.push(answer));
+      return host.update(input);
+    });
+    const { user } = await open({ current: host.current, update });
+    const button = await pause();
+    await user.click(button);
+    // The press shows as under way, and a second one meanwhile is not kept.
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveFocus();
+    pass(700);
+    fireEvent.click(button, { detail: 1 });
+    await act(async () => answers[0]?.());
+    expect(await resume()).toHaveFocus();
+    expect(button).not.toHaveAttribute("aria-disabled", "true");
+    pass(40);
+    fireEvent.click(button, { detail: 1 });
+    await act(async () => undefined);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(host.policy()?.mode).toBe("paused");
+  });
+
+  it("takes a later press whatever the browser counts it as", async () => {
+    const { pass } = clock();
     const host = computer();
     await open(host);
-    const newWork = (name: string) => screen.findByRole("button", { name });
-    fireEvent.click(await newWork("Pause new work"), { detail: 1 });
-    // The button says Resume before the second press of the double click lands.
-    fireEvent.click(await newWork("Resume automatic limits"), { detail: 2 });
+    fireEvent.click(await pause(), { detail: 1 });
+    const button = await resume();
+    pass(400);
+    fireEvent.click(button, { detail: 2 });
     await act(async () => undefined);
     expect(host.policy()?.mode).toBe("paused");
-    fireEvent.click(await newWork("Resume automatic limits"), { detail: 1 });
-    fireEvent.click(await newWork("Pause new work"), { detail: 2 });
-    await act(async () => undefined);
+    pass(400);
+    fireEvent.click(button, { detail: 3 });
+    await pause();
     expect(host.policy()?.mode).toBe("automatic");
-    expect(host.update).toHaveBeenCalledTimes(2);
   });
 
   it("pauses and resumes from the keyboard, once for each press of a key", async () => {
+    const { pass } = clock();
     const host = computer();
     const { user } = await open(host);
-    const button = screen.getByRole("button", { name: "Pause new work" });
+    const button = await pause();
     act(() => button.focus());
-    // Enter held down presses the button again and again; only the first counts.
-    await user.keyboard("{Enter>4/}");
-    expect(await screen.findByRole("button", { name: "Resume automatic limits" })).toHaveFocus();
-    expect(host.policy()?.mode).toBe("paused");
     await user.keyboard("{Enter}");
-    await screen.findByRole("button", { name: "Pause new work" });
+    expect(await resume()).toHaveFocus();
+    expect(host.policy()?.mode).toBe("paused");
+    pass(600);
+    // Enter held down: a browser clicks for each repeat that is not stopped.
+    expect(fireEvent.keyDown(button, { key: "Enter", repeat: true })).toBe(false);
+    await user.keyboard("{Enter}");
+    await pause();
+    pass(600);
     await user.keyboard(" ");
-    await screen.findByRole("button", { name: "Resume automatic limits" });
+    await resume();
     expect(host.update).toHaveBeenCalledTimes(3);
   });
 

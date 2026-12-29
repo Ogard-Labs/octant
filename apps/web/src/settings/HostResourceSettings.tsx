@@ -48,6 +48,9 @@ type LimitKey = (typeof LIMIT_KEYS)[number];
 /** Numbers typed and not saved yet; a limit that is as saved has none. */
 type LimitEdits = Partial<Record<LimitKey, number>>;
 
+/** How long after Pause and Resume trade places a press still belongs to the old label. */
+const LABEL_TURN_MS = 500;
+
 /** The row a change was made in, which is where a failure of it is said. */
 type ChangedRow = "mode" | "limits" | "new-work" | "keep-awake";
 
@@ -142,6 +145,8 @@ export function HostResourceSettings({
   const queue = useRef<Promise<void>>(Promise.resolve());
   const modeAsks = useRef(0);
   const savingLimits = useRef(false);
+  // When the button last turned between Pause and Resume.
+  const turnedAt = useRef<number>(undefined);
   const group = useRef<HTMLFieldSetElement>(null);
   const retryButton = useRef<HTMLButtonElement>(null);
   const retryHadFocus = useRef(false);
@@ -175,6 +180,13 @@ export function HostResourceSettings({
     }
   }, [read]);
   const accept = useCallback((current: AgentRunPolicySettings) => {
+    const before = newest.current;
+    if (
+      before !== undefined &&
+      (policyOf(before).mode === "paused") !== (policyOf(current).mode === "paused")
+    ) {
+      turnedAt.current = performance.now();
+    }
     newest.current = current;
     if (!mounted.current) return;
     setSettings(current);
@@ -493,14 +505,22 @@ export function HostResourceSettings({
           <OctantButton
             aria-label={paused ? "Resume automatic limits" : "Pause new work"}
             variant="secondary"
-            // One press does one thing. The label turns as soon as the answer is
-            // in, so the rest of a double click, or Enter held down, would undo
-            // it: work somebody just paused would start again.
+            // Held while its press is saved, and still in the keyboard's reach.
+            disabled={saving.includes("new-work")}
+            focusableWhenDisabled
+            // The label turns as soon as the answer is in, however long that
+            // took. A press just after it was aimed at the old label, and Enter
+            // held down goes on past it: either would start work somebody has
+            // just paused.
             onKeyDown={(event) => {
               if (event.key === "Enter" && event.repeat) event.preventDefault();
             }}
-            onClick={(event) => {
-              if (event.detail > 1) return;
+            onClick={() => {
+              if (
+                turnedAt.current !== undefined &&
+                performance.now() - turnedAt.current < LABEL_TURN_MS
+              )
+                return;
               void change({
                 row: "new-work",
                 apply: (saved) =>
