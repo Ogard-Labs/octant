@@ -221,6 +221,9 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(4.75rem, 100%), 1fr));
   gap: var(--oct-space-1);
+  /* Five rows and the faces of a sixth: the edge falls through a face, which
+     reads as more to scroll to, and never through the foot of a name. */
+  max-height: calc(5 * (72px + var(--oct-space-1)) + 36px);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
