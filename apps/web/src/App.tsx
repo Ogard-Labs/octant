@@ -667,15 +667,17 @@ import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import type { AgentRunViewRequest } from "./agents/AgentRunHierarchy";
 import type { AgentResultReviewRequest } from "./gitHistory/SavedAgentReview";
 import {
-  MULTI_INSTANCE_DOCK_SURFACES,
   RIGHT_UTILITY_DOCK_SURFACES,
   resolveDockPresentationWidth,
   resolveTwoColumnDockWidth,
   splitPrimaryMinimum,
-  resolveRightUtilityDockSurface,
-  type RightUtilityDockResolution,
   type RightUtilityDockSurfaceId,
 } from "./shell/rightUtilityDockModel";
+import {
+  deriveDockPanelPresentation,
+  resolveDockOwner,
+  useDocumentVisible,
+} from "./shell/dockOwnership";
 import {
   addThreadUtilityTab,
   addUtilityTabState,
@@ -687,12 +689,9 @@ import {
   openThreadPullRequestUtilityTab,
   openThreadUtilityTab,
   openUtilityTabState,
-  removeUtilityTabs,
   resizeUtilityTabSplit,
-  retainAvailableUtilityTabs,
   selectUtilityTabState,
   shownPagePair,
-  shownUtilityTabIds,
   showPageAlone,
   showPagesSideBySide,
   showUtilityTabAlone,
@@ -703,11 +702,7 @@ import {
   type ThreadUtilityDockKey,
   type ThreadUtilityDockState,
 } from "./shell/rightUtilityDockSelection";
-import {
-  environmentApart,
-  splitEnvironmentCard,
-  withEnvironmentOpen,
-} from "./shell/dockEnvironmentCard";
+import { splitEnvironmentCard, withEnvironmentOpen } from "./shell/dockEnvironmentCard";
 import { describeUtilityTabs } from "./shell/utilityTabs";
 import { sidebarRowMode, threadDragSurface } from "./shell/threadDragSurface";
 import { deliverComposerThreadDrop } from "./folderless/composerThreadDrop";
@@ -723,8 +718,6 @@ import { firstSelectableProviderSelection } from "./providers/firstSelectablePro
 import {
   isAuthorizedCanvasDocument,
   dockToolUnavailableReason,
-  isDockToolLaunchable,
-  isDockToolStillOpenable,
 } from "./shell/dockToolAvailability";
 import {
   allDockToolButtons,
@@ -4902,17 +4895,31 @@ function LaunchedShell(
         : checkoutThreadController.bootstrap?.threads.find(
             (thread) => String(thread.id) === String(activeCheckoutThreadId),
           )?.checkoutId;
-  const dockThread = useMemo(
+  const windowVisible = useDocumentVisible();
+  const baseDockConnectionState =
+    projectController.status === "disconnected" ? "disconnected" : "connected";
+  const dockOwner = useMemo(
     () =>
-      dockThreadId === undefined
-        ? undefined
-        : {
-            mode: activeMode,
-            threadId: String(dockThreadId),
-            ...(dockCheckoutId === undefined ? {} : { checkoutId: dockCheckoutId }),
-          },
-    [activeMode, dockCheckoutId, dockThreadId],
+      resolveDockOwner({
+        activeMode,
+        activePaneSurface,
+        dockThreadId: dockThreadId === undefined ? undefined : String(dockThreadId),
+        dockCheckoutId,
+        projectPullRequestReviewOpen,
+        baseConnectionState: baseDockConnectionState,
+      }),
+    [
+      activeMode,
+      activePaneSurface,
+      baseDockConnectionState,
+      dockCheckoutId,
+      dockThreadId,
+      projectPullRequestReviewOpen,
+    ],
   );
+  const dockThread = dockOwner.thread;
+  const dockThreadHostId = dockOwner.hostId;
+  const dockConnectionState = dockOwner.connectionState;
   const documentProject = projectController.projects.find(
     (project) => project.id === activeProjectId,
   );
@@ -4946,15 +4953,6 @@ function LaunchedShell(
       : folderThreadNavigation.bootstrap?.threads.find(
           (thread) => String(thread.id) === String(dockThreadId),
         );
-  const dockThreadHostId =
-    dockThread !== undefined &&
-    activePaneSurface !== undefined &&
-    "threadId" in activePaneSurface &&
-    String(activePaneSurface.threadId) === dockThread.threadId
-      ? "hostId" in activePaneSurface && activePaneSurface.hostId !== undefined
-        ? String(activePaneSurface.hostId)
-        : String(LOCAL_HOST_ID)
-      : undefined;
   const documentThread = dockFolderThread ?? dockCheckoutThread;
   const cloudEligible =
     dockThreadHostId === String(LOCAL_HOST_ID) &&
@@ -5022,6 +5020,7 @@ function LaunchedShell(
     ) !== undefined;
   const observedDockToolCapabilities = useDockToolCapabilities({
     enabled: activeMode !== THREAD_ROUTE.checkout || activeCheckoutThreadDisplayReady,
+    paused: threadsCovered || !windowVisible,
     agentRunClient,
     addAgentInvoked: dockThreadKey !== undefined && addAgentInvokedByThread.has(dockThreadKey),
     canvasClient,
@@ -5032,6 +5031,7 @@ function LaunchedShell(
       (cloud.documents !== undefined ||
         localDocuments !== undefined ||
         writtenDocumentsByThread.get(dockThreadKey)?.current?.kind === "file"),
+    ...(dockThreadHostId === undefined ? {} : { hostId: dockThreadHostId }),
     mode: activeMode,
     planClient,
     ...(activeProjectId === undefined ? {} : { projectId: activeProjectId }),
@@ -5362,8 +5362,6 @@ function LaunchedShell(
   // The dock and bottom panel state the window shows, derived once per change
   // of its inputs rather than on every render: the dock container compares
   // these by identity so that a streaming turn leaves it alone.
-  const dockConnectionState =
-    projectController.status === "disconnected" ? "disconnected" : "connected";
   startScreenRef.current = startScreenActive;
   const developerControls = useProjectDeveloperControls(activeProjectId);
   const showDeveloperTools = activeMode !== THREAD_ROUTE.checkout || developerControls;
@@ -5372,194 +5370,47 @@ function LaunchedShell(
     (activeMode !== THREAD_ROUTE.checkout ||
       activeCheckoutThreadView?.checkout.kind !== "plain-folder" ||
       (activeCheckoutThreadView.thread.linkedCheckouts?.length ?? 0) > 0);
-  const dockPresentation = useMemo(() => {
-    // Visibility affects suggestions only. Leave open tabs and their sessions alone.
-    const offerTool = (id: RightUtilityDockSurfaceId) => {
-      if (id === "review" || id === "pull-requests") return showGitTools;
-      if (id === "tests" || id === "debug" || id === "ios-simulator" || id === "android-emulator")
-        return showDeveloperTools;
-      return true;
-    };
-    const resolveDockSurface = (surface: unknown): RightUtilityDockResolution =>
-      resolveRightUtilityDockSurface({
+  const dockPresentation = useMemo(
+    () =>
+      deriveDockPanelPresentation({
         activeMode,
-        ...(dockThreadId === undefined ? {} : { activeThreadId: dockThreadId }),
-        ...(projectPullRequestReviewOpen ? { projectPullRequestReviewOpen: true } : {}),
+        dockThreadId: dockThreadId === undefined ? undefined : String(dockThreadId),
+        dockThreadKey,
+        projectPullRequestReviewOpen,
         connectionState: dockConnectionState,
-        presentationAvailability: "available",
-        savedSurface: surface,
-      });
-    const openableDockSurfaces = new Set(
-      RIGHT_UTILITY_DOCK_SURFACES.filter((surface) => {
-        if (resolveDockSurface(surface.id).kind !== "surface") return false;
-        return isDockToolStillOpenable(surface.id, dockToolCapabilities);
-      }).map((surface) => surface.id),
-    );
-    const bottomPanelSurfaceOrder: ReadonlyArray<RightUtilityDockSurfaceId> = [
-      "review",
-      "terminal",
-      "browser",
-      "files",
-      "side-chat",
-    ];
-    const bottomPanelSurfaces = bottomPanelSurfaceOrder.flatMap((surfaceId) => {
-      const surface = RIGHT_UTILITY_DOCK_SURFACES.find((candidate) => candidate.id === surfaceId);
-      return surface !== undefined &&
-        resolveDockSurface(surface.id).kind === "surface" &&
-        isDockToolLaunchable(surface.id, dockToolCapabilities)
-        ? [surface]
-        : [];
-    });
-    // The panel shows one tool at a time, so a split is never drawn there even
-    // if a state carrying one were handed to it.
-    const bottomPanelState = withoutSplit(
-      dockThreadKey === undefined
-        ? fallbackBottomPanelState
-        : threadUtilityDockState(bottomPanelStatesByThread, dockThreadKey),
-    );
-    const bottomPanelAvailableIds = new Set(bottomPanelSurfaces.map((surface) => surface.id));
-    const retainedBottomPanelState = retainAvailableUtilityTabs(
-      bottomPanelState,
-      bottomPanelAvailableIds,
-    );
-    // Keep existing tabs and moves independent of which tools we suggest.
-    const launchableBottomPanelSurfaces = bottomPanelSurfaces.filter((surface) =>
-      offerTool(surface.id),
-    );
-    const defaultBottomSurface =
-      launchableBottomPanelSurfaces.find((surface) => surface.id === "terminal") ??
-      launchableBottomPanelSurfaces[0];
-    const activeBottomTab = retainedBottomPanelState.tabs.find(
-      (tab) => tab.id === retainedBottomPanelState.active,
-    );
-    const activeBottomSurface =
-      bottomPanelSurfaces.find((surface) => surface.id === activeBottomTab?.surface) ??
-      defaultBottomSurface;
-    const renderedBottomPanelState =
-      retainedBottomPanelState.tabs.length === 0 && activeBottomSurface !== undefined
-        ? {
-            tabs: [{ id: activeBottomSurface.id, surface: activeBottomSurface.id }],
-            active: activeBottomSurface.id,
-          }
-        : retainedBottomPanelState;
-    const bottomPanelTabs = renderedBottomPanelState.tabs.flatMap((tab) => {
-      const surface = bottomPanelSurfaces.find((candidate) => candidate.id === tab.surface);
-      return surface === undefined ? [] : [surface];
-    });
-    const bottomPanelAvailable =
-      activeMode !== THREAD_ROUTE.text && activeBottomSurface !== undefined;
-    // The panel belongs to the thread whose tab opened it. Held only as a window
-    // flag, opening a terminal on one thread also opened the panel on every other
-    // thread the reader switched to, showing that thread's own empty default
-    // rather than the shell they had started. A thread that has opened the panel
-    // has an entry in the per-thread map; one that has not, has none.
-    const bottomPanelOpenedHere =
-      dockThreadKey === undefined || bottomPanelStatesByThread.has(dockThreadKey);
-    const bottomPanelOpen =
-      bottomPanelPresentation.open && bottomPanelOpenedHere && bottomPanelAvailable && !isNarrow;
-    // What the side panel draws of a stored state: tools the bottom panel holds
-    // and tools that cannot open are left out. Tab changes are made on this
-    // view, so a split always names tabs on screen.
-    const displayDockState = (stored: ThreadUtilityDockState) => {
-      const retained = retainAvailableUtilityTabs(stored, openableDockSurfaces);
-      const held = bottomPanelOpen
-        ? removeUtilityTabs(
-            retained,
-            new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface)),
-          )
-        : retained;
-      return environmentApart(held);
-    };
-    const displayedDockState = displayDockState(dockState);
-    const dockSurface = displayedDockState.tabs.find(
-      (tab) => tab.id === displayedDockState.active,
-    )?.surface;
-    const dockResolution = resolveDockSurface(dockSurface);
-    // Keep both sides of an inspected split alive across the sheet breakpoint.
-    const dockShownTabIds =
-      isNarrow && !displayedDockState.tabs.some((tab) => tab.surface === "environment")
-        ? shownUtilityTabIds(withoutSplit(displayedDockState))
-        : [
-            ...new Set([
-              ...shownUtilityTabIds(displayedDockState),
-              ...displayedDockState.tabs
-                .filter((tab) => tab.surface === "environment")
-                .map((tab) => tab.id),
-            ]),
-          ];
-    const dockShownTabs = displayedDockState.tabs.filter(
-      (tab) =>
-        dockShownTabIds.includes(tab.id) && resolveDockSurface(tab.surface).kind === "surface",
-    );
-    const dockTileColumns =
-      isNarrow || (displayedDockState.split ?? shownPagePair(displayedDockState)) === undefined
-        ? 1
-        : 2;
-    const bottomPanelSurfaceIds = new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface));
-    const launchableDockSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
-      (surface) =>
-        offerTool(surface.id) &&
-        resolveDockSurface(surface.id).kind === "surface" &&
-        isDockToolLaunchable(surface.id, dockToolCapabilities) &&
-        // A tool the bottom panel is already showing is hidden from the dock
-        // launcher, because opening it there would only move the same single
-        // view. The panel holds several tools at once, so this asks whether the
-        // panel shows this tool at all — checking only its active tab made a
-        // second one launchable by switching tabs. Terminal and Browser are the
-        // exception: a second one is a second shell or page.
-        (MULTI_INSTANCE_DOCK_SURFACES.has(surface.id) ||
-          !bottomPanelOpen ||
-          !bottomPanelSurfaceIds.has(surface.id)),
-    );
-    // The tools the + menu lists: every tool this thread can use or already has
-    // open, including one the bottom panel holds.
-    const bottomHeldSurfaces = bottomPanelOpen ? [...bottomPanelSurfaceIds] : [];
-    const dockToolSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
-      (surface) =>
-        offerTool(surface.id) &&
-        surface.id !== "pull-request" &&
-        resolveDockSurface(surface.id).kind === "surface" &&
-        (isDockToolLaunchable(surface.id, dockToolCapabilities) ||
-          displayedDockState.tabs.some((tab) => tab.surface === surface.id) ||
-          bottomHeldSurfaces.includes(surface.id)),
-    ).map((surface) => ({ id: surface.id, label: surface.label }));
-    return {
-      activeBottomSurface,
-      activeBottomTab,
-      bottomHeldSurfaces,
-      dockToolSurfaces,
-      bottomPanelAvailable,
-      bottomPanelOpen,
-      bottomPanelSurfaces,
-      bottomPanelTabs,
-      defaultBottomSurface,
-      displayDockState,
-      displayedDockState,
-      dockResolution,
-      dockResolveSurface: resolveDockSurface,
-      dockShownTabs,
-      dockSurface,
-      dockTileColumns,
-      launchableBottomPanelSurfaces,
-      launchableDockSurfaces,
-      renderedBottomPanelState,
-      retainedBottomPanelState,
-    };
-  }, [
-    activeMode,
-    bottomPanelPresentation.open,
-    bottomPanelStatesByThread,
-    dockConnectionState,
-    dockState,
-    dockThreadId,
-    dockThreadKey,
-    dockToolCapabilities,
-    showDeveloperTools,
-    showGitTools,
-    fallbackBottomPanelState,
-    isNarrow,
-    projectPullRequestReviewOpen,
-  ]);
+        dockToolCapabilities,
+        dockState,
+        bottomPanelStatesByThread,
+        bottomPanelPresentationOpen: bottomPanelPresentation.open,
+        fallbackBottomPanelState,
+        showDeveloperTools,
+        showGitTools,
+        isNarrow,
+        pageOpen,
+        settingsOpen: controller.settingsOpen,
+        threadsCovered,
+        windowVisible,
+      }),
+    [
+      activeMode,
+      bottomPanelPresentation.open,
+      bottomPanelStatesByThread,
+      controller.settingsOpen,
+      dockConnectionState,
+      dockState,
+      dockThreadId,
+      dockThreadKey,
+      dockToolCapabilities,
+      fallbackBottomPanelState,
+      isNarrow,
+      pageOpen,
+      projectPullRequestReviewOpen,
+      showDeveloperTools,
+      showGitTools,
+      threadsCovered,
+      windowVisible,
+    ],
+  );
   const {
     activeBottomSurface,
     activeBottomTab,
@@ -5567,6 +5418,8 @@ function LaunchedShell(
     dockToolSurfaces,
     bottomPanelAvailable,
     bottomPanelOpen,
+    bottomPanelDrawn,
+    bottomPanelPresentedOpen,
     bottomPanelSurfaces,
     bottomPanelTabs,
     defaultBottomSurface,
@@ -9046,15 +8899,6 @@ function LaunchedShell(
   useEffect(() => {
     if (!dockColumnOpen || isNarrow) dockToggleHeldFocus.current = false;
   }, [dockColumnOpen, isNarrow]);
-  // The bottom panel steps aside for the same reason, and it had not been:
-  // a terminal opened on a thread kept a quarter of the viewport on Board,
-  // Inbox, and the pull request list, pages that are about many threads and
-  // show none of them. The panel keeps its tabs and its height and comes back
-  // with the thread; only the presentation is withheld. Ownership stays on
-  // `bottomPanelOpen`, so which tools the dock may still launch does not
-  // change while a reader is up.
-  const bottomPanelDrawn = bottomPanelOpen && !pageOpen;
-  const bottomPanelPresentedOpen = bottomPanelDrawn && !controller.settingsOpen;
   // The row of tool buttons at the sheet's corner. A tile resize rebuilds the dock
   // presentation but changes nothing a button shows, so the model is kept by
   // value: the memoised chrome re-renders only when a button's state changes.
@@ -9108,6 +8952,7 @@ function LaunchedShell(
   // same way for its page.
   const pendingPaneTool = useRef<{
     readonly paneId: string;
+    readonly expectedThreadKey?: string;
     readonly show:
       | {
           readonly kind: "tool";
@@ -9199,7 +9044,20 @@ function LaunchedShell(
     paneId: PaneId,
     show: NonNullable<typeof pendingPaneTool.current>["show"],
   ) {
-    const pending = { paneId: String(paneId), show, at: performance.now() };
+    const surface =
+      controller.workspace === undefined
+        ? undefined
+        : findWorkspacePane(controller.workspace.layouts[activeMode], paneId)?.surface;
+    const expectedThreadKey =
+      surface !== undefined && "threadId" in surface
+        ? threadUtilityDockKey(activeMode, String(surface.threadId))
+        : undefined;
+    const pending = {
+      paneId: String(paneId),
+      ...(expectedThreadKey === undefined ? {} : { expectedThreadKey }),
+      show,
+      at: performance.now(),
+    };
     pendingPaneTool.current = pending;
     setPendingPaneToolRevision((revision) => revision + 1);
     // A focus the host refused leaves nothing waiting: the tool must not open
@@ -9212,8 +9070,15 @@ function LaunchedShell(
     const pending = pendingPaneTool.current;
     if (pending === undefined || String(activePaneId) !== pending.paneId) return;
     pendingPaneTool.current = undefined;
-    // A pane that took seconds to focus was focused for another reason.
+    // A pane that took seconds to focus, or whose owning thread changed in the
+    // meantime, must not attach the queued tool to a different thread.
     if (performance.now() - pending.at > 2000) return;
+    if (
+      pending.expectedThreadKey !== undefined &&
+      dockThreadKeyRef.current !== pending.expectedThreadKey
+    ) {
+      return;
+    }
     if (pending.show.kind === "tool") {
       actions.showDockToolFromRest(pending.show.surface, pending.show.opener);
     } else if (pending.show.kind === "panel") {
