@@ -508,10 +508,10 @@ that key's phones; with the switch off or no key stored the line says that this
 computer sends nothing, and the counts stay (2026-12-28). This snapshot proves
 neither permission nor delivery. A browser window cannot set phone notifications
 up, so there the group says to open this page in the Octant app on the computer
-that runs the threads (2026-12-29). Next come **Push for other
-computers**, a **Push sender** row whose secondary **Open Computers & devices** opens
-the hub's switch there (the switch stays with the hub it belongs to; a row's
-action is a button, not a link in a sentence), and **Automation notifications**, whose on and off is a switch like
+that runs the threads (2026-12-29). The page does not point at **Push sender**:
+that switch is drawn on Computers & devices only for a computer still in a group
+from before, so on every other computer the way there led to nothing
+(2026-12-29). Next comes **Automation notifications**, whose on and off is a switch like
 every other setting's, in one card with what delivery looks like now as
 ordinary rows (one **Delivery** row, Not set up, On or Off, since a provider
 delivery row over a delivery row said one thing twice) and, while push is not

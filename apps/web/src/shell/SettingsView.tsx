@@ -1339,7 +1339,6 @@ function ActiveSectionContent({
       return (
         <NotificationsSection
           focusedSetting={focusedSetting}
-          onApplyDeepLink={onApplyDeepLink}
           onAutomationRowShownChange={onAutomationRowShownChange}
           onPhoneRowShownChange={onPhoneRowShownChange}
           props={props}
@@ -2889,15 +2888,11 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
  */
 function NotificationsSection({
   focusedSetting,
-  onApplyDeepLink,
   onAutomationRowShownChange,
   onPhoneRowShownChange,
   props,
 }: SectionProps &
-  Pick<
-    ActiveSectionContentProps,
-    "onApplyDeepLink" | "onAutomationRowShownChange" | "onPhoneRowShownChange"
-  >) {
+  Pick<ActiveSectionContentProps, "onAutomationRowShownChange" | "onPhoneRowShownChange">) {
   return (
     <section
       aria-label="Notifications"
@@ -2911,9 +2906,6 @@ function NotificationsSection({
       <PhoneNotificationSettings
         focusedSetting={focusedSetting}
         hub={hubAdministrationOf(props.hostBridge)}
-        onOpenPushSender={() =>
-          onApplyDeepLink({ section: "remote-access", setting: settingId("hub-push-sender") })
-        }
         onRowShownChange={onPhoneRowShownChange}
       />
       {props.automationNotificationClient === undefined ? (

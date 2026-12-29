@@ -1351,8 +1351,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-push-development",
   "host-push-apple",
   "host-push-google",
-  // Notifications' way to the hub's Push sender switch: search lands on the switch itself.
-  "notifications-push-sender",
   // A bucket's addressing: search lands on the bucket's Save row, which closes its rows.
   "sync-bucket-addressing",
   // The rows GitHub's Manage opens: search lands on the GitHub connection row

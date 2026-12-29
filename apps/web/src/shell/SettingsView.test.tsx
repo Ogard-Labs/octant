@@ -1673,6 +1673,35 @@ describe("SettingsView", () => {
     expect(main.queryByText(/^Applies to/)).toBeNull();
   });
 
+  it("points at no Push sender from Notifications, since only a computer in a group has that row", async () => {
+    const pushSender = {
+      enabled: true,
+      environment: "production",
+      ios: "not-stored",
+      android: "not-stored",
+      route: "service",
+      service: "https://octant.example",
+    };
+    const app = renderSettings({
+      ...NOTIFICATIONS_PAGE,
+      hostBridge: {
+        hubAdministrationRequest: async () => ({ status: 200, body: { pushSender } }),
+      } as never,
+    });
+    await screen.findByRole("switch", { name: "Phone notifications" });
+    expect(screen.queryByText(/other computers/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Open Computers & devices" }),
+    ).not.toBeInTheDocument();
+    app.unmount();
+
+    renderSettings(NOTIFICATIONS_PAGE);
+    expect(screen.getByText(/^To set up phone notifications/)).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Open Computers & devices" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("names the choices under Thread groups in the scope line once it is on", () => {
     const { props, rerender } = renderSettings({ initialDeepLink: { section: "sidebar" } });
     const line = () => within(screen.getByRole("main")).getByText(/^Applies to/).textContent;
