@@ -344,8 +344,7 @@ export function UnifiedDiffList(props: UnifiedDiffListProps) {
   const placedComment = useRef<string | undefined>(undefined);
   useEffect(() => {
     const comment = `${commentPath}:${commentSide}:${commentLine}`;
-    const commentMoved =
-      placedComment.current !== undefined && placedComment.current !== comment;
+    const commentMoved = placedComment.current !== undefined && placedComment.current !== comment;
     placedComment.current = comment;
     if (commentMoved) return;
     if (toggled.current !== undefined) {
