@@ -730,4 +730,169 @@ describe("Connect shared artifacts UI", () => {
     expect(await screen.findByRole("button", { name: "Restore" })).toBeVisible();
     await waitFor(() => expect(getPageGetCount()).toBeGreaterThan(loadsBeforeUpgrade));
   });
+
+  it("flushes pending edits before switching to a historical version, and aborts switching if flush fails", async () => {
+    const events: string[] = [];
+    let failEdit = false;
+    const { edits, hub } = makeSharesHub({
+      status: emptyStatus({ name: "Ben", card: BEN_CARD }),
+      pageGet: (target) => {
+        const viewingOld = target.kind === "share" && target.versionId === VERSION_1;
+        events.push(viewingOld ? "get:v1" : "get:head");
+        return {
+          outcome: {
+            kind: "ready",
+            version: viewingOld
+              ? sampleVersion("Quarterly Plan (draft)", "Earlier text.", {
+                  versionId: VERSION_1,
+                  sequence: 1,
+                })
+              : sampleVersion("Quarterly Plan", "- [ ] Ship Q4 checklist", {
+                  versionId: VERSION_2,
+                  sequence: 2,
+                }),
+          },
+          meta: {
+            share: SHARE_ID,
+            may: "edit",
+            standing: { kind: "in-step" },
+            from: { name: "Anna", address: "anna@example.org" },
+            title: viewingOld ? "Quarterly Plan (draft)" : "Quarterly Plan",
+            passedOver: [],
+          },
+        };
+      },
+      onEdit: (req) => {
+        events.push(`edit:${req.edit.kind}`);
+        if (failEdit) {
+          return { kind: "denied", denialCode: "unavailable", message: "Offline right now." };
+        }
+        return {
+          kind: "accepted",
+          canvasId: CANVAS_ID,
+          versionId: VERSION_2,
+          sequence: 3,
+        };
+      },
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox");
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    const olderEntry = await screen.findByRole("button", {
+      name: /v1 · Quarterly Plan \(draft\)/,
+    });
+
+    // If saving fails, switching to the earlier version is aborted so edits stay safe.
+    failEdit = true;
+    fireEvent.click(checkbox);
+    expect(await screen.findByText("Unsaved changes")).toBeVisible();
+    fireEvent.click(olderEntry);
+    expect(
+      await screen.findByText("Save or discard your edits before viewing an earlier version."),
+    ).toBeVisible();
+    expect(screen.queryByText(/Viewing an earlier version/)).toBeNull();
+
+    // Once saving succeeds, pending edits flush before loading the historical version.
+    failEdit = false;
+    events.length = 0;
+    fireEvent.click(olderEntry);
+    expect(await screen.findByText(/Viewing an earlier version/)).toBeVisible();
+    expect(events.indexOf("edit:document")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("get:v1")).toBeGreaterThan(events.indexOf("edit:document"));
+    const lastDocumentEdit = edits.findLast((req) => req.edit.kind === "document");
+    expect(lastDocumentEdit?.edit.kind).toBe("document");
+    if (lastDocumentEdit?.edit.kind === "document") {
+      expect(lastDocumentEdit.edit.command.blocks[0]).toMatchObject({
+        kind: "rich-text",
+        text: "- [x] Ship Q4 checklist",
+      });
+    }
+  });
+
+  it("flushes pending edits before Keep a copy and aborts copying if saving fails", async () => {
+    const events: string[] = [];
+    let failEdit = true;
+    const onOpenCopied = vi.fn();
+    const { commands, hub } = makeSharesHub({
+      status: emptyStatus({ name: "Ben", card: BEN_CARD }),
+      pageGet: () => ({
+        outcome: {
+          kind: "ready",
+          version: sampleVersion("Quarterly Plan", "- [ ] Keep this edit"),
+        },
+        meta: {
+          share: SHARE_ID,
+          may: "edit",
+          standing: { kind: "in-step" },
+          from: { name: "Anna", address: "anna@example.org" },
+          title: "Quarterly Plan",
+          passedOver: [],
+        },
+      }),
+      onEdit: (req) => {
+        events.push(`edit:${req.edit.kind}`);
+        if (failEdit) {
+          return { kind: "denied", denialCode: "unavailable", message: "Save failed." };
+        }
+        return {
+          kind: "accepted",
+          canvasId: CANVAS_ID,
+          versionId: VERSION_2,
+          sequence: 3,
+        };
+      },
+      onCommand: (command) => {
+        events.push(`command:${command.kind}`);
+        if (command.kind === "keep-copy") {
+          return {
+            copied: {
+              canvasId: COPIED_CANVAS_ID,
+              threadId: COPIED_THREAD_ID,
+              title: "Quarterly Plan",
+            },
+          };
+        }
+        return undefined;
+      },
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={() => {}}
+        onOpenCopied={onOpenCopied}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox");
+    fireEvent.click(checkbox);
+    expect(await screen.findByText("Unsaved changes")).toBeVisible();
+
+    // Failed flush must abort Keep a copy rather than copying stale server content.
+    fireEvent.click(screen.getByRole("button", { name: "Keep a copy" }));
+    expect(
+      await screen.findByText("Could not save your latest edits before keeping a copy."),
+    ).toBeVisible();
+    expect(commands.some((command) => command.kind === "keep-copy")).toBe(false);
+    expect(onOpenCopied).not.toHaveBeenCalled();
+
+    // Successful flush commits the draft first, then copies the persisted draft.
+    failEdit = false;
+    events.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Keep a copy" }));
+    await waitFor(() => expect(onOpenCopied).toHaveBeenCalledTimes(1));
+    expect(events.indexOf("edit:document")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("command:keep-copy")).toBeGreaterThan(events.indexOf("edit:document"));
+  });
 });

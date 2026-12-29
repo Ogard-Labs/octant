@@ -127,6 +127,11 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
   const [versionId, setVersionId] = useState<CanvasVersionId>();
   const [sequence, setSequence] = useState(1);
   const [headSequence, setHeadSequence] = useState<number>();
+  const headSequenceRef = useRef<number | undefined>(undefined);
+  const updateHeadSequence = useCallback((next: number | undefined) => {
+    headSequenceRef.current = next;
+    setHeadSequence(next);
+  }, []);
   const [definition, setDefinition] = useState<CanvasDefinition>();
   const [meta, setMeta] = useState<ConnectSharedPageMeta>();
 
@@ -179,7 +184,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
           setVersionId(answer.outcome.version.versionId);
           setSequence(answer.outcome.version.sequence);
           if (target.kind === "share" && target.versionId === undefined) {
-            setHeadSequence(answer.outcome.version.sequence);
+            updateHeadSequence(answer.outcome.version.sequence);
           }
           setDefinition(answer.outcome.version.definition);
         } else {
@@ -209,7 +214,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       if (answer.outcome.kind === "ready") {
         setHistoryEntries(answer.outcome.history.entries);
         const latest = answer.outcome.history.entries[0];
-        if (latest !== undefined) setHeadSequence(latest.sequence);
+        if (latest !== undefined) updateHeadSequence(latest.sequence);
       }
     } catch {
       // Leave existing history visible if a background refresh fails.
@@ -223,8 +228,8 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
       : `share:${String(props.target.share)}`;
   useEffect(() => {
     setSelectedVersionId(props.target.kind === "share" ? props.target.versionId : undefined);
-    setHeadSequence(undefined);
-  }, [targetIdentity]);
+    updateHeadSequence(undefined);
+  }, [targetIdentity, updateHeadSequence]);
 
   useEffect(() => {
     if (shares === undefined) return;
@@ -315,7 +320,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
           const nextSeq =
             "sequence" in answer.result ? answer.result.sequence : expectedSequence + 1;
           setSequence(nextSeq);
-          setHeadSequence(nextSeq);
+          updateHeadSequence(nextSeq);
           setDefinition(draft);
           if ("versionId" in answer.result) setVersionId(answer.result.versionId);
           void loadPage(shares, activeTarget, true);
@@ -617,17 +622,44 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     };
   }, [activeTarget, canEdit, canvasId, loadPage, props.target, sequence, shares]);
 
+  const flushPendingEdits = async (failureMessage: string): Promise<boolean> => {
+    if (!isCurrentVersion || (!editSession.dirty && !editSession.saving)) return true;
+    const saved = await editSession.flush();
+    if (!saved) {
+      setActionError(failureMessage);
+      return false;
+    }
+    return true;
+  };
+
+  const selectVersion = async (nextVersionId: CanvasVersionId | undefined) => {
+    if (nextVersionId === selectedVersionId) return;
+    setActionError(undefined);
+    if (nextVersionId !== undefined) {
+      const ok = await flushPendingEdits(
+        "Save or discard your edits before viewing an earlier version.",
+      );
+      if (!ok) return;
+    }
+    setSelectedVersionId(nextVersionId);
+  };
+
   const restoreVersion = async (targetVersionId: CanvasVersionId) => {
     if (shares === undefined || props.target.kind !== "share" || canvasId === undefined) return;
     setActionError(undefined);
     setActionMessage(undefined);
+    if (
+      !(await flushPendingEdits("Save or discard your edits before restoring an earlier version."))
+    ) {
+      return;
+    }
     try {
-      let expectedSequence = headSequence;
+      let expectedSequence = headSequenceRef.current ?? headSequence;
       if (expectedSequence === undefined) {
         const currentHead = await shares.pageGet({ kind: "share", share: props.target.share });
         if (currentHead.outcome.kind === "ready") {
           expectedSequence = currentHead.outcome.version.sequence;
-          setHeadSequence(expectedSequence);
+          updateHeadSequence(expectedSequence);
         } else {
           expectedSequence = sequence;
         }
@@ -650,7 +682,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
         },
       });
       if (answer.result.kind === "accepted") {
-        if ("sequence" in answer.result) setHeadSequence(answer.result.sequence);
+        if ("sequence" in answer.result) updateHeadSequence(answer.result.sequence);
         setSelectedVersionId(undefined);
         setActionMessage("Restored that version.");
         await loadPage(shares, { kind: "share", share: props.target.share });
@@ -667,6 +699,9 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     if (shares === undefined || shares.busy) return;
     setActionError(undefined);
     setActionMessage(undefined);
+    if (!(await flushPendingEdits("Could not save your latest edits before keeping a copy."))) {
+      return;
+    }
     const outcome = await shares.run({ kind: "keep-copy", from: activeTarget });
     if (outcome.refused !== undefined) {
       setActionError(outcome.refused);
@@ -962,7 +997,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
                   >
                     <OctantButton
                       className="connect-shared__open"
-                      onClick={() => setSelectedVersionId(isLatest ? undefined : entry.versionId)}
+                      onClick={() => void selectVersion(isLatest ? undefined : entry.versionId)}
                       type="button"
                       variant="bare"
                     >
