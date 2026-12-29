@@ -34,6 +34,8 @@ export interface VisibleIntervalOptions {
    * wait a full refresh period after bootstrap.
    */
   readonly runImmediately?: boolean;
+  /** Called when the document transitions to hidden and the interval pauses. */
+  readonly onHidden?: () => void;
 }
 
 /**
@@ -55,6 +57,7 @@ export function scheduleVisibleInterval(
   const onVisibilityChange = () => {
     schedule();
     if (documentIsVisible()) tick();
+    else options.onHidden?.();
   };
   schedule();
   if (options.runImmediately === true && documentIsVisible()) tick();

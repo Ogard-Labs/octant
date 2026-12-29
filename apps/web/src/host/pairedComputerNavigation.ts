@@ -44,7 +44,7 @@ function createSource(bridge: RemoteSessionBridge) {
 type Source = ReturnType<typeof createSource>;
 const sources = new WeakMap<RemoteSessionBridge, Source>();
 
-interface PairedNavigation {
+export interface PairedNavigation {
   readonly port: Source["port"];
   readonly invalidate: () => void;
   readonly isCurrent: (slot: FederatedHostTransportSlot | undefined) => boolean;
@@ -151,17 +151,51 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
       return projectRead;
     },
     refresh: () => readFor(),
-    forTodos: () => readFor("todos"),
+    async forTodos() {
+      const read = readFor("todos");
+      try {
+        const navigation = await read;
+        const newer = latest && latest.read !== read ? latest : undefined;
+        if (newer) {
+          newer.usedBy.add("todos");
+          return await newer.read;
+        }
+        return navigation;
+      } catch (error) {
+        const newer = latest && latest.read !== read ? latest : undefined;
+        if (newer) {
+          newer.usedBy.add("todos");
+          return await newer.read;
+        }
+        throw error;
+      }
+    },
     async forSidebar() {
       // Joining navigation never suppresses the independent Inbox read.
       const read = readFor("sidebar");
-      const [navigation, pendingRequests] = await Promise.all([read, readRequests()]);
+      const pendingPromise = readRequests();
+      let navigation: CheckoutThreadNavigation;
+      try {
+        navigation = await read;
+      } catch (error) {
+        const newer = latest && latest.read !== read ? latest : undefined;
+        if (!newer) {
+          await pendingPromise;
+          throw error;
+        }
+        newer.usedBy.add("sidebar");
+        navigation = await newer.read;
+      }
+      const pendingRequests = await pendingPromise;
       // A command may have refreshed the surface while Inbox was slow. Use
       // its newer answer rather than republishing the pre-command list.
       const newer = latest && latest.read !== read ? latest : undefined;
-      newer?.usedBy.add("sidebar");
+      if (newer) {
+        newer.usedBy.add("sidebar");
+        navigation = await newer.read;
+      }
       return {
-        navigation: newer ? await newer.read : navigation,
+        navigation,
         pendingRequests: pendingRequests.status === "ready" ? pendingRequests.list : undefined,
         requestStatus: pendingRequests.status,
       };
