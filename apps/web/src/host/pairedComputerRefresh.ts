@@ -1,5 +1,5 @@
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
-import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import { documentIsVisible } from "../polling/documentVisibility";
 import { pairedComputerNavigation, type PairedNavigation } from "./pairedComputerNavigation";
 
 export interface PairedRefreshSubscriber {
@@ -45,8 +45,8 @@ export class PairedComputerRefreshOwner {
   readonly #subscribers = new Set<SubscriberEntry>();
   readonly #readers = new Map<string, PairedNavigation>();
   #unsubscribeTransports: (() => void) | undefined;
-  #stopInterval: (() => void) | undefined;
-  #activeCadenceMs: number | undefined;
+  #timer: ReturnType<typeof setTimeout> | undefined;
+  #visibilityBound = false;
   #onlineBound = false;
   #hidden = !documentIsVisible();
 
@@ -61,19 +61,22 @@ export class PairedComputerRefreshOwner {
     const now = Date.now();
     const entry: SubscriberEntry = {
       subscriber,
-      nextDueAt: now + subscriber.intervalMs,
+      nextDueAt: now + Math.max(1, subscriber.intervalMs),
     };
     const wasEmpty = this.#subscribers.size === 0;
     this.#subscribers.add(entry);
     if (wasEmpty) {
       this.#hidden = !documentIsVisible();
       this.#unsubscribeTransports = this.#transports.subscribe?.(() => this.#handleTransport());
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", this.#handleVisibilityChange);
+        this.#visibilityBound = true;
+      }
       if (typeof window !== "undefined") {
         window.addEventListener("online", this.#handleOnline);
         this.#onlineBound = true;
       }
     }
-    this.#updateSchedule();
     this.#reconcileHosts();
     const visible = documentIsVisible();
     if (options.initialTick && visible) {
@@ -82,6 +85,7 @@ export class PairedComputerRefreshOwner {
     } else {
       subscriber.sync({ tick: false });
     }
+    this.#reschedule();
     return {
       sync: (retryHostId?: string) => {
         if (!this.#subscribers.has(entry)) return;
@@ -93,11 +97,27 @@ export class PairedComputerRefreshOwner {
         if (this.#subscribers.size === 0) {
           this.#teardown();
         } else {
-          this.#updateSchedule();
+          this.#reschedule();
         }
       },
     };
   }
+
+  readonly #handleVisibilityChange = (): void => {
+    if (this.#subscribers.size === 0) return;
+    if (!documentIsVisible()) {
+      this.#hidden = true;
+      this.#clearTimer();
+      return;
+    }
+    const resumed = this.#hidden;
+    this.#hidden = false;
+    if (resumed) {
+      this.#runScheduled(true);
+    } else if (this.#timer === undefined) {
+      this.#reschedule();
+    }
+  };
 
   readonly #handleOnline = (): void => {
     if (!documentIsVisible() || this.#subscribers.size === 0) return;
@@ -158,55 +178,58 @@ export class PairedComputerRefreshOwner {
   }
 
   #runScheduled(forceAll: boolean): void {
-    if (!documentIsVisible() || this.#subscribers.size === 0) return;
+    if (!documentIsVisible() || this.#subscribers.size === 0) {
+      this.#clearTimer();
+      return;
+    }
     this.#reconcileHosts();
     const now = Date.now();
     for (const entry of this.#ordered()) {
+      if (!this.#subscribers.has(entry)) continue;
       if (!forceAll && now < entry.nextDueAt) continue;
-      entry.nextDueAt = now + entry.subscriber.intervalMs;
+      entry.nextDueAt = now + Math.max(1, entry.subscriber.intervalMs);
       entry.subscriber.onRefreshStarted?.();
       entry.subscriber.sync({ tick: true });
     }
+    this.#reschedule();
   }
 
   #ordered(): ReadonlyArray<SubscriberEntry> {
     return [...this.#subscribers].sort((a, b) => a.subscriber.order - b.subscriber.order);
   }
 
-  #updateSchedule(): void {
-    let nextCadence: number | undefined;
-    for (const entry of this.#subscribers) {
-      nextCadence =
-        nextCadence === undefined
-          ? entry.subscriber.intervalMs
-          : Math.min(nextCadence, entry.subscriber.intervalMs);
+  #clearTimer(): void {
+    if (this.#timer !== undefined) {
+      clearTimeout(this.#timer);
+      this.#timer = undefined;
     }
-    if (nextCadence === this.#activeCadenceMs) return;
-    this.#stopInterval?.();
-    this.#stopInterval = undefined;
-    this.#activeCadenceMs = nextCadence;
-    if (nextCadence === undefined) return;
-    this.#stopInterval = scheduleVisibleInterval(
-      () => {
-        const resumed = this.#hidden;
-        this.#hidden = false;
-        this.#runScheduled(resumed);
-      },
-      nextCadence,
-      {
-        onHidden: () => {
-          this.#hidden = true;
-        },
-      },
-    );
+  }
+
+  #reschedule(): void {
+    this.#clearTimer();
+    if (!documentIsVisible() || this.#subscribers.size === 0) return;
+    let earliest: number | undefined;
+    for (const entry of this.#subscribers) {
+      earliest = earliest === undefined ? entry.nextDueAt : Math.min(earliest, entry.nextDueAt);
+    }
+    if (earliest === undefined) return;
+    const delay = Math.max(0, earliest - Date.now());
+    this.#timer = setTimeout(() => {
+      this.#timer = undefined;
+      const resumed = this.#hidden;
+      this.#hidden = false;
+      this.#runScheduled(resumed);
+    }, delay);
   }
 
   #teardown(): void {
-    this.#stopInterval?.();
-    this.#stopInterval = undefined;
-    this.#activeCadenceMs = undefined;
+    this.#clearTimer();
     this.#unsubscribeTransports?.();
     this.#unsubscribeTransports = undefined;
+    if (this.#visibilityBound && typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.#handleVisibilityChange);
+      this.#visibilityBound = false;
+    }
     if (this.#onlineBound && typeof window !== "undefined") {
       window.removeEventListener("online", this.#handleOnline);
       this.#onlineBound = false;

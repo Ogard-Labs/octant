@@ -536,5 +536,53 @@ describe("buildAutomationDraft", () => {
       "Octant · Release lead (bbbbbbbb)",
     );
     expect(formatCoordinatorPlaybookChoiceLabel(coordA, [coordA])).toBe("Octant · Release lead");
+
+    // Colliding 8-char thread ID prefixes escalate to a longer distinguishing suffix.
+    const collidingPrefixA: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectA,
+      projectName: "Octant",
+      threadId: "10000000-0000-4000-8000-000000000001",
+      title: "Release lead",
+    };
+    const collidingPrefixB: AutomationCoordinatorOption = {
+      hostId: "local",
+      projectId: projectA,
+      projectName: "Octant",
+      threadId: "10000000-0000-4000-8000-000000000002",
+      title: "Release lead",
+    };
+    const prefixPair = [collidingPrefixA, collidingPrefixB];
+    const labelA = formatCoordinatorPlaybookChoiceLabel(collidingPrefixA, prefixPair);
+    const labelB = formatCoordinatorPlaybookChoiceLabel(collidingPrefixB, prefixPair);
+    expect(labelA).toBe("Octant · Release lead (10000000…00000001)");
+    expect(labelB).toBe("Octant · Release lead (10000000…00000002)");
+    expect(labelA).not.toBe(labelB);
+
+    // Colliding first and last 8 chars escalate to the full thread ID.
+    const collidingAffixA: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      threadId: "10000000-1111-4000-8000-000000000001",
+    };
+    const collidingAffixB: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      threadId: "10000000-2222-4000-8000-000000000001",
+    };
+    expect(
+      formatCoordinatorPlaybookChoiceLabel(collidingAffixA, [collidingAffixA, collidingAffixB]),
+    ).toBe("Octant · Release lead (10000000-1111-4000-8000-000000000001)");
+    expect(
+      formatCoordinatorPlaybookChoiceLabel(collidingAffixB, [collidingAffixA, collidingAffixB]),
+    ).toBe("Octant · Release lead (10000000-2222-4000-8000-000000000001)");
+
+    // Even identical thread IDs across different Projects or hosts remain distinct.
+    const sameThreadDifferentProject: AutomationCoordinatorOption = {
+      ...collidingPrefixA,
+      projectId: projectB,
+    };
+    const sameThreadPair = [collidingPrefixA, sameThreadDifferentProject];
+    expect(formatCoordinatorPlaybookChoiceLabel(collidingPrefixA, sameThreadPair)).not.toBe(
+      formatCoordinatorPlaybookChoiceLabel(sameThreadDifferentProject, sameThreadPair),
+    );
   });
 });

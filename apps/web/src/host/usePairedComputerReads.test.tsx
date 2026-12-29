@@ -924,3 +924,53 @@ it("isolates a slow computer across placement-only and sidebar subscribers and r
   expect(listeners.size).toBe(0);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it("keeps To-dos on its exact staggered 30-second deadline even when Sidebar mounts earlier or unmounts right before the deadline", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const host = computer(1);
+  const cache = createHostReadModelCache();
+  const ticks = createRefreshTicks();
+  const listeners = new Set<() => void>();
+  const transports = {
+    list: () => [host],
+    get: (id: string) => (id === host.hostId ? host : undefined),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as HostFederationTransports;
+
+  // Sidebar mounts at t=0s (15s cadence).
+  const sidebar = renderHook(() =>
+    usePairedComputerReads({ transports, cache, onRefreshStarted: ticks.tick }),
+  );
+  await advance(0);
+  expect(ticks.read()).toBe(1);
+
+  // To-dos mounts 1s later at t=1s (30s cadence -> next deadline at t=31s).
+  await advance(1_000);
+  const todos = renderHook(() => useRemoteTodoProjects(transports, 0, []));
+  await advance(0);
+  expect(host.projects).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(1);
+
+  // Advance to t=30s: Sidebar refreshed at 15s and 30s; To-dos still waits for t=31s.
+  await advance(29_000);
+  expect(ticks.read()).toBe(3);
+  expect(host.projects).toHaveBeenCalledTimes(1);
+
+  // Unmount Sidebar at t=30s, 1s before To-dos' deadline: To-dos still fires at exact t=31s.
+  sidebar.unmount();
+  expect(vi.getTimerCount()).toBe(1);
+  await advance(1_000);
+  expect(host.projects).toHaveBeenCalledTimes(2);
+
+  // Subsequent To-dos refresh remains on its 30s cadence (t=61s).
+  await advance(30_000);
+  expect(host.projects).toHaveBeenCalledTimes(3);
+
+  todos.unmount();
+  expect(listeners.size).toBe(0);
+  expect(vi.getTimerCount()).toBe(0);
+});

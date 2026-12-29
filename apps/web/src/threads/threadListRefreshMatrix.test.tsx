@@ -18,6 +18,7 @@ import {
   type FolderlessThreadNavigation,
   type FolderThreadNavigation,
 } from "@octant/contracts";
+import { StrictMode } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCheckoutThreadReadCursorStore } from "../checkout/checkoutThreadControllerState";
@@ -29,6 +30,7 @@ import {
   useFolderlessThreadController,
 } from "../folderless/useFolderlessThreadController";
 import { createThreadReadSync } from "./threadReadSync";
+import { useThreadListRefresh } from "./useThreadListRefresh";
 
 const SHARED_THREAD_ID = decodeThreadId("10000000-0000-4000-8000-000000000777");
 const PROJECT_ID = "20000000-0000-4000-8000-000000000777";
@@ -723,4 +725,292 @@ describe("shared thread list refresh and read state matrix across Chat, Work and
     expect(view.result.current.navigation[0]?.title).toBe("Caught Up Work");
     view.unmount();
   });
+
+  it.each(["chat", "work", "code"] as const)(
+    "%s requeues a feed-only read that rejects while hidden and retries once visible",
+    async (mode) => {
+      const inFlight = Promise.withResolvers<unknown>();
+      let calls = 0;
+      const navMock = vi.fn(() => {
+        calls += 1;
+        if (mode === "chat" && calls === 1) {
+          return Promise.resolve(chatNav("Initial Chat", 1));
+        }
+        if ((mode === "chat" && calls === 2) || (mode !== "chat" && calls === 1)) {
+          return inFlight.promise;
+        }
+        return Promise.resolve(
+          mode === "chat"
+            ? chatNav("Retried After Reject", 2)
+            : mode === "work"
+              ? workNav("Retried After Reject", 2)
+              : codeNav("Retried After Reject", 2),
+        );
+      });
+
+      const chatClient = {
+        bootstrap: vi.fn(async () => chatBootstrap("Initial Chat")),
+        navigation: navMock,
+        thread: vi.fn(),
+        subscribe: vi.fn(async function* () {}),
+      } as unknown as FolderlessThreadClient;
+      const workClient: Pick<FolderThreadClient, "bootstrap" | "navigation"> = {
+        bootstrap: vi.fn(async () =>
+          decodeFolderThreadBootstrap({ threads: [workThread("Initial Work")], runtime: [] }),
+        ),
+        navigation: navMock as never,
+      };
+      const codeClient = {
+        bootstrap: vi.fn(async () => codeBootstrap("Initial Code", 1)),
+        navigation: navMock,
+        thread: vi.fn(),
+        subscribe: vi.fn(async function* () {}),
+      } as unknown as CheckoutThreadClient;
+
+      const view = renderHook(
+        ({ revision }) => {
+          if (mode === "chat") {
+            return useFolderlessThreadController({
+              client: chatClient,
+              navigationOnly: true,
+              navigationRefreshMs: 0,
+              changeRevision: revision,
+            }).navigation;
+          }
+          if (mode === "work") {
+            return useFolderThreadNavigation(workClient, {
+              navigationRefreshMs: 0,
+              changeRevision: revision,
+            }).navigation;
+          }
+          return useCheckoutThreadController({
+            client: codeClient,
+            navigationRefreshMs: 0,
+            changeRevision: revision,
+          }).navigation;
+        },
+        { initialProps: { revision: 0 } },
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      // Trigger a feed-only read while visible.
+      view.rerender({ revision: 1 });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const expectedCallsDuringFlight = mode === "chat" ? 2 : 1;
+      expect(calls).toBe(expectedCallsDuringFlight);
+
+      // Hide before the in-flight read rejects.
+      act(() => setVisibility("hidden"));
+      inFlight.reject(new Error("network suspended while hidden"));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(calls).toBe(expectedCallsDuringFlight);
+
+      // Restoring visibility retries once and applies the recovered rows.
+      act(() => setVisibility("visible"));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(calls).toBe(expectedCallsDuringFlight + 1);
+      expect(view.result.current[0]?.title).toBe("Retried After Reject");
+      view.unmount();
+    },
+  );
+
+  it.each(["chat", "work", "code"] as const)(
+    "%s fulfills a positive initial changeRevision in feed-only mode under StrictMode",
+    async (mode) => {
+      const navMock = vi.fn(async () =>
+        mode === "chat"
+          ? chatNav("StrictMode Fresh", 5)
+          : mode === "work"
+            ? workNav("StrictMode Fresh", 5)
+            : codeNav("StrictMode Fresh", 5),
+      );
+      const chatClient = {
+        bootstrap: vi.fn(async () => chatBootstrap("Initial Chat")),
+        navigation: navMock,
+        thread: vi.fn(),
+        subscribe: vi.fn(async function* () {}),
+      } as unknown as FolderlessThreadClient;
+      const workClient: Pick<FolderThreadClient, "bootstrap" | "navigation"> = {
+        bootstrap: vi.fn(async () =>
+          decodeFolderThreadBootstrap({ threads: [workThread("Initial Work")], runtime: [] }),
+        ),
+        navigation: navMock as never,
+      };
+      const codeClient = {
+        bootstrap: vi.fn(async () => codeBootstrap("Initial Code", 1)),
+        navigation: navMock,
+        thread: vi.fn(),
+        subscribe: vi.fn(async function* () {}),
+      } as unknown as CheckoutThreadClient;
+
+      const view = renderHook(
+        () => {
+          if (mode === "chat") {
+            return useFolderlessThreadController({
+              client: chatClient,
+              navigationOnly: true,
+              navigationRefreshMs: 0,
+              changeRevision: 5,
+            }).navigation;
+          }
+          if (mode === "work") {
+            return useFolderThreadNavigation(workClient, {
+              navigationRefreshMs: 0,
+              changeRevision: 5,
+            }).navigation;
+          }
+          return useCheckoutThreadController({
+            client: codeClient,
+            navigationRefreshMs: 0,
+            changeRevision: 5,
+          }).navigation;
+        },
+        { wrapper: StrictMode },
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(navMock.mock.calls.length).toBeGreaterThanOrEqual(1);
+      expect(view.result.current[0]?.title).toBe("StrictMode Fresh");
+      view.unmount();
+    },
+  );
+
+  it("recovers from StrictMode effect replay when enabled immediately with a positive initial revision", async () => {
+    const client = { id: "strict-direct" };
+    const signals: AbortSignal[] = [];
+    const applied: string[] = [];
+    const read = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      return Promise.resolve(`read-${signals.length}`);
+    });
+    const view = renderHook(
+      () =>
+        useThreadListRefresh({
+          enabled: true,
+          client,
+          intervalMs: 0,
+          changeRevision: 4,
+          read,
+          onSuccess: (value) => applied.push(value),
+        }),
+      { wrapper: StrictMode },
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // StrictMode aborts the first pass's read; the replacement lifecycle must still apply one read.
+    expect({ aborted: signals.map((s) => s.aborted), applied }).toEqual({
+      aborted: [true, false],
+      applied: ["read-2"],
+    });
+    view.unmount();
+  });
+
+  it.each(["chat", "work", "code"] as const)(
+    "%s preserves outstanding demand when intervalMs changes to 0 mid-read",
+    async (mode) => {
+      vi.useFakeTimers();
+      const firstRead = Promise.withResolvers<unknown>();
+      let calls = 0;
+      const navMock = vi.fn(() => {
+        calls += 1;
+        if (calls === 1) return firstRead.promise;
+        return Promise.resolve(
+          mode === "chat"
+            ? chatNav("Carried To Feed Only", 3)
+            : mode === "work"
+              ? workNav("Carried To Feed Only", 3)
+              : codeNav("Carried To Feed Only", 3),
+        );
+      });
+      const chatClient = {
+        bootstrap: vi.fn(async () => chatBootstrap("Initial Chat")),
+        navigation: navMock,
+        thread: vi.fn(),
+        subscribe: vi.fn(async function* () {}),
+      } as unknown as FolderlessThreadClient;
+      const workClient: Pick<FolderThreadClient, "bootstrap" | "navigation"> = {
+        bootstrap: vi.fn(async () =>
+          decodeFolderThreadBootstrap({ threads: [workThread("Initial Work")], runtime: [] }),
+        ),
+        navigation: navMock as never,
+      };
+      const codeClient = {
+        bootstrap: vi.fn(async () => codeBootstrap("Initial Code", 1)),
+        navigation: navMock,
+        thread: vi.fn(),
+        subscribe: vi.fn(async function* () {}),
+      } as unknown as CheckoutThreadClient;
+
+      const view = renderHook(
+        ({ intervalMs, revision }) => {
+          if (mode === "chat") {
+            return useFolderlessThreadController({
+              client: chatClient,
+              navigationOnly: true,
+              navigationRefreshMs: intervalMs,
+              changeRevision: revision,
+            }).navigation;
+          }
+          if (mode === "work") {
+            return useFolderThreadNavigation(workClient, {
+              navigationRefreshMs: intervalMs,
+              changeRevision: revision,
+            }).navigation;
+          }
+          return useCheckoutThreadController({
+            client: codeClient,
+            navigationRefreshMs: intervalMs,
+            changeRevision: revision,
+          }).navigation;
+        },
+        { initialProps: { intervalMs: 5_000, revision: 0 } },
+      );
+
+      await advance(0);
+      if (mode !== "chat") {
+        // Start an in-flight read via a periodic interval tick.
+        await advance(5_000);
+      }
+      expect(calls).toBe(1);
+
+      // Switch to feed-only mode while read #1 is still in flight.
+      view.rerender({ intervalMs: 0, revision: 0 });
+      await advance(0);
+      // Resolve the aborted read #1 late: it must not overwrite the carried read #2.
+      firstRead.resolve(
+        mode === "chat"
+          ? chatNav("Aborted Read", 1)
+          : mode === "work"
+            ? workNav("Aborted Read", 1)
+            : codeNav("Aborted Read", 1),
+      );
+      await advance(0);
+
+      expect(calls).toBe(2);
+      expect(view.result.current[0]?.title).toBe("Carried To Feed Only");
+      expect(vi.getTimerCount()).toBe(0);
+      view.unmount();
+    },
+  );
 });

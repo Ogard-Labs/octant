@@ -94,6 +94,22 @@ export function useThreadListRefresh<TResult>(
   const requestImplRef = useRef<((trigger: ThreadListRefreshTrigger) => void) | undefined>(
     undefined,
   );
+  const notifyRevisionRef = useRef<((revision: number) => void) | undefined>(undefined);
+  // Carry unfulfilled demand across effect replacement (StrictMode double-mount,
+  // intervalMs changes to 0, etc.) for the same client so aborted reads never drop work.
+  const pendingDemandRef = useRef<
+    | {
+        readonly client: object | ((...args: never[]) => unknown);
+        readonly trigger: ThreadListRefreshTrigger;
+      }
+    | undefined
+  >(undefined);
+  // Highest positive changeRevision for the current client whose read actually
+  // succeeded and applied while visible.
+  const lastConsumedRevisionRef = useRef<{
+    readonly client: object | ((...args: never[]) => unknown);
+    readonly value: number | undefined;
+  }>({ client, value: undefined });
 
   const nextToken = useCallback((): number => {
     issuedRef.current += 1;
@@ -121,12 +137,26 @@ export function useThreadListRefresh<TResult>(
   }, []);
 
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (!enabled) {
+      pendingDemandRef.current = undefined;
+      lastConsumedRevisionRef.current = { client, value: undefined };
+      return undefined;
+    }
     const lifetime = new AbortController();
     let inFlight = false;
+    let activeTrigger: ThreadListRefreshTrigger | undefined;
     let pending = false;
     let pendingTrigger: ThreadListRefreshTrigger = "notice";
     let hidden = !documentIsVisible();
+    let coveredRevision: number | undefined =
+      lastConsumedRevisionRef.current.client === client
+        ? lastConsumedRevisionRef.current.value
+        : undefined;
+
+    const consumedForClient = (): number | undefined =>
+      lastConsumedRevisionRef.current.client === client
+        ? lastConsumedRevisionRef.current.value
+        : undefined;
 
     const drain = async (): Promise<void> => {
       if (inFlight || lifetime.signal.aborted || !documentIsVisible()) return;
@@ -136,6 +166,8 @@ export function useThreadListRefresh<TResult>(
           pending = false;
           const trigger = pendingTrigger;
           pendingTrigger = "notice";
+          activeTrigger = trigger;
+          const readRevision = changeRevisionRef.current;
           const token = ++issuedRef.current;
           const startGeneration = sampleGenerationRef.current?.();
           try {
@@ -144,18 +176,38 @@ export function useThreadListRefresh<TResult>(
             if (!documentIsVisible()) {
               // Preserve a catch-up refresh so feed-only mode drains on resume
               // instead of silently dropping the discarded hidden response.
+              coveredRevision = consumedForClient();
               pending = true;
               pendingTrigger = "resume";
               return;
             }
+            const invalidated = token <= appliedRef.current;
             onSuccessRef.current(result, { token, trigger, startGeneration });
+            if (!invalidated && readRevision !== undefined && readRevision > 0) {
+              const previous = consumedForClient() ?? 0;
+              const nextConsumed = Math.max(previous, readRevision);
+              lastConsumedRevisionRef.current = { client, value: nextConsumed };
+              coveredRevision = Math.max(coveredRevision ?? 0, nextConsumed);
+            }
           } catch (error) {
             if (lifetime.signal.aborted) return;
+            if (!documentIsVisible()) {
+              // Requeue demand when an in-flight read rejects while hidden so
+              // feed-only mode retries once visibility is restored.
+              coveredRevision = consumedForClient();
+              pending = true;
+              pendingTrigger = "resume";
+              return;
+            }
+            if (token <= appliedRef.current) continue;
             onErrorRef.current?.(error);
+          } finally {
+            activeTrigger = undefined;
           }
         }
       } finally {
         inFlight = false;
+        activeTrigger = undefined;
       }
     };
 
@@ -166,10 +218,20 @@ export function useThreadListRefresh<TResult>(
       if (!pending || trigger === "interval" || trigger === "resume") {
         pendingTrigger = trigger;
       }
+      const currentRevision = changeRevisionRef.current;
+      if (currentRevision !== undefined && currentRevision > 0) {
+        coveredRevision = Math.max(coveredRevision ?? 0, currentRevision);
+      }
       pending = true;
       void drain();
     };
+    const notifyRevision = (revision: number) => {
+      if (lifetime.signal.aborted) return;
+      if (coveredRevision !== undefined && coveredRevision >= revision) return;
+      enqueue("notice");
+    };
     requestImplRef.current = enqueue;
+    notifyRevisionRef.current = notifyRevision;
 
     let stopTimer: (() => void) | undefined;
     const onFeedVisibility = () => {
@@ -179,6 +241,7 @@ export function useThreadListRefresh<TResult>(
           issuedRef.current += 1;
           appliedRef.current = issuedRef.current;
           if (inFlight) {
+            coveredRevision = consumedForClient();
             pending = true;
             pendingTrigger = "resume";
           }
@@ -192,6 +255,11 @@ export function useThreadListRefresh<TResult>(
         void drain();
       }
     };
+
+    const carried = pendingDemandRef.current;
+    pendingDemandRef.current = undefined;
+    const carriedForClient =
+      carried !== undefined && carried.client === client ? carried : undefined;
 
     if (intervalMs > 0) {
       stopTimer = scheduleVisibleInterval(
@@ -212,24 +280,57 @@ export function useThreadListRefresh<TResult>(
           },
         },
       );
+      if (!inFlight && !pending) {
+        if (carriedForClient !== undefined) {
+          enqueue(carriedForClient.trigger);
+        } else {
+          const currentRevision = changeRevisionRef.current;
+          if (
+            currentRevision !== undefined &&
+            currentRevision > 0 &&
+            (coveredRevision === undefined || coveredRevision < currentRevision)
+          ) {
+            enqueue("notice");
+          }
+        }
+      }
     } else {
       if (typeof document !== "undefined") {
         document.addEventListener("visibilitychange", onFeedVisibility);
       }
-      if (
+      if (carriedForClient !== undefined) {
+        enqueue(carriedForClient.trigger);
+      } else if (
         runInitialWhenFeedOnly &&
         (changeRevisionRef.current === undefined || changeRevisionRef.current <= 0)
       ) {
         enqueue("initial");
+      } else {
+        const currentRevision = changeRevisionRef.current;
+        if (
+          currentRevision !== undefined &&
+          currentRevision > 0 &&
+          (coveredRevision === undefined || coveredRevision < currentRevision)
+        ) {
+          enqueue("notice");
+        }
       }
     }
 
     return () => {
+      if (inFlight || pending) {
+        const carriedTrigger: ThreadListRefreshTrigger =
+          pending && (pendingTrigger === "interval" || pendingTrigger === "resume")
+            ? pendingTrigger
+            : (activeTrigger ?? pendingTrigger);
+        pendingDemandRef.current = { client, trigger: carriedTrigger };
+      }
       lifetime.abort();
       pending = false;
       issuedRef.current += 1;
       appliedRef.current = issuedRef.current;
       if (requestImplRef.current === enqueue) requestImplRef.current = undefined;
+      if (notifyRevisionRef.current === notifyRevision) notifyRevisionRef.current = undefined;
       stopTimer?.();
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", onFeedVisibility);
@@ -247,14 +348,18 @@ export function useThreadListRefresh<TResult>(
     const previous = lastObservedRevision.current;
     lastObservedRevision.current = { client, enabled, value: changeRevision };
     if (!enabled || changeRevision === undefined || changeRevision <= 0) return;
-    if (
+    const alreadyObserved =
       previous.client === client &&
       previous.enabled === enabled &&
-      previous.value === changeRevision
-    ) {
+      previous.value === changeRevision;
+    const alreadyConsumed =
+      lastConsumedRevisionRef.current.client === client &&
+      lastConsumedRevisionRef.current.value !== undefined &&
+      lastConsumedRevisionRef.current.value >= changeRevision;
+    if (alreadyObserved && alreadyConsumed) {
       return;
     }
-    requestImplRef.current?.("notice");
+    notifyRevisionRef.current?.(changeRevision);
   }, [client, enabled, changeRevision]);
 
   return useMemo(

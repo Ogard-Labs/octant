@@ -86,7 +86,7 @@ const PLAYBOOKS_VIEW = decodePlaybooksView({
   ],
 });
 
-const playbookClient = {
+export const VISUAL_PLAYBOOK_CLIENT = {
   read: async () => PLAYBOOKS_VIEW,
   execute: async () => ({ status: "ok" as const }),
 };
@@ -94,7 +94,7 @@ const playbookClient = {
 function PlaybooksScene() {
   return (
     <CoordinatorPlaybooksPanel
-      client={playbookClient}
+      client={VISUAL_PLAYBOOK_CLIENT}
       coordinatorThreadId={THREAD}
       onClose={() => undefined}
       serverUrl="http://127.0.0.1:1"

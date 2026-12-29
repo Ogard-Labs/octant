@@ -385,21 +385,48 @@ export function resolveAutomationPlaybookTarget(
 
 /**
  * Disambiguate coordinator Playbook choices by Project and thread title,
- * appending a short thread identifier when identically named entries exist.
+ * escalating the distinguishing thread/Project/computer qualifier whenever
+ * shorter prefixes still collide.
  */
 export function formatCoordinatorPlaybookChoiceLabel(
   coordinator: AutomationCoordinatorOption,
   all: ReadonlyArray<AutomationCoordinatorOption>,
 ): string {
   const base = `${coordinator.projectName} · ${coordinator.title}`;
-  const duplicate = all.some(
+  const peers = all.filter(
     (other) =>
       (String(other.hostId) !== String(coordinator.hostId) ||
         String(other.projectId) !== String(coordinator.projectId) ||
         String(other.threadId) !== String(coordinator.threadId)) &&
       `${other.projectName} · ${other.title}` === base,
   );
-  return duplicate ? `${base} (${String(coordinator.threadId).slice(0, 8)})` : base;
+  if (peers.length === 0) return base;
+  const tagOf = (
+    candidate: AutomationCoordinatorOption,
+    kind: "prefix" | "affix" | "full",
+  ): string => {
+    const id = String(candidate.threadId);
+    if (kind === "prefix") return id.slice(0, 8);
+    if (kind === "affix" && id.length > 16) return `${id.slice(0, 8)}…${id.slice(-8)}`;
+    return id;
+  };
+  const isUnique = (format: (candidate: AutomationCoordinatorOption) => string): boolean => {
+    const own = format(coordinator);
+    return peers.every((other) => format(other) !== own);
+  };
+  for (const kind of ["prefix", "affix", "full"] as const) {
+    if (isUnique((candidate) => tagOf(candidate, kind))) {
+      return `${base} (${tagOf(coordinator, kind)})`;
+    }
+  }
+  const qualifiers = [String(coordinator.threadId)];
+  if (peers.some((other) => String(other.projectId) !== String(coordinator.projectId))) {
+    qualifiers.push(String(coordinator.projectId));
+  }
+  if (peers.some((other) => String(other.hostId) !== String(coordinator.hostId))) {
+    qualifiers.push(String(coordinator.hostId));
+  }
+  return `${base} (${qualifiers.join(" · ")})`;
 }
 
 export interface AutomationEditorCatalog {
