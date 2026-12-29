@@ -1583,6 +1583,42 @@ let claudeSdk: typeof import("@anthropic-ai/claude-agent-sdk") | undefined;
 const claudeSdkModule = (): typeof import("@anthropic-ai/claude-agent-sdk") =>
   (claudeSdk ??= createRequire(import.meta.url)("@anthropic-ai/claude-agent-sdk"));
 
+/**
+ * The launch's settings in the SDK's own shape. A setting this does not name
+ * would be dropped on the way to Claude Code without a word, so one left over
+ * does not compile.
+ */
+export function sdkFlagSettings(
+  settings: ClaudeFlagSettings,
+): NonNullable<Exclude<ClaudeSdkOptions["settings"], string>> {
+  const {
+    availableModels,
+    disableAllHooks,
+    autoMemoryEnabled,
+    autoCompactWindow,
+    allowedMcpServers,
+    deniedMcpServers,
+    disableClaudeAiConnectors,
+    env,
+    ...unmapped
+  } = settings;
+  unmapped satisfies Readonly<Record<string, never>>;
+  return {
+    ...(availableModels === undefined ? {} : { availableModels: [...availableModels] }),
+    ...(disableAllHooks === undefined ? {} : { disableAllHooks }),
+    ...(autoMemoryEnabled === undefined ? {} : { autoMemoryEnabled }),
+    ...(autoCompactWindow === undefined ? {} : { autoCompactWindow }),
+    ...(allowedMcpServers === undefined
+      ? {}
+      : { allowedMcpServers: allowedMcpServers.map((server) => ({ ...server })) }),
+    ...(deniedMcpServers === undefined
+      ? {}
+      : { deniedMcpServers: deniedMcpServers.map((server) => ({ ...server })) }),
+    ...(disableClaudeAiConnectors === undefined ? {} : { disableClaudeAiConnectors }),
+    ...(env === undefined ? {} : { env: { ...env } }),
+  };
+}
+
 function liveBridge(): ClaudeAgentSdkBridge {
   return {
     query: (invocation) => {
@@ -1591,21 +1627,7 @@ function liveBridge(): ClaudeAgentSdkBridge {
       const options: ClaudeSdkOptions = {
         ...baseOptions,
         systemPrompt: { ...invocation.options.systemPrompt },
-        ...(settings === undefined
-          ? {}
-          : {
-              settings: {
-                ...(settings.availableModels === undefined
-                  ? {}
-                  : { availableModels: [...settings.availableModels] }),
-                ...(settings.disableAllHooks === undefined ? {} : { disableAllHooks: true }),
-                ...(settings.autoMemoryEnabled === undefined ? {} : { autoMemoryEnabled: false }),
-                ...(settings.autoCompactWindow === undefined
-                  ? {}
-                  : { autoCompactWindow: settings.autoCompactWindow }),
-                ...(settings.env === undefined ? {} : { env: { ...settings.env } }),
-              },
-            }),
+        ...(settings === undefined ? {} : { settings: sdkFlagSettings(settings) }),
         settingSources: [...invocation.options.settingSources],
         skills: invocation.options.skills === "all" ? "all" : [],
         mcpServers: { ...invocation.options.mcpServers },

@@ -11,6 +11,7 @@ import { describe, expect, onTestFinished, test, vi } from "vitest";
 import {
   claudeNativeQueryOptions,
   makeClaudeAgentSdkPort,
+  sdkFlagSettings,
   type ClaudeAgentSdkBridge,
   type ClaudeAgentSdkQueryInvocation,
   type ClaudeAgentSdkQueryLike,
@@ -3580,6 +3581,21 @@ describe("Claude's full built-in tool set", () => {
       ),
     );
     expect(failed).toMatchObject({ category: "protocol" });
+  });
+
+  test("hands Claude Code every setting of a launch", () => {
+    const settings = {
+      availableModels: ["haiku"],
+      disableAllHooks: true,
+      autoMemoryEnabled: false,
+      autoCompactWindow: 100_000,
+      allowedMcpServers: [{ serverName: "docs" }, { serverName: "octant" }],
+      deniedMcpServers: [{ serverName: "tracker" }],
+      disableClaudeAiConnectors: true,
+      env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" },
+    } as const;
+    expect(sdkFlagSettings(settings)).toEqual(settings);
+    expect(sdkFlagSettings({})).toEqual({});
   });
 
   test("keeps the person's own servers they turned off from starting, through the launch's settings, and refuses a runtime that still runs one", async () => {
