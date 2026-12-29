@@ -92,7 +92,7 @@ describe("ImageGenerationSettingsView", () => {
         settings={{ customSources: [] }}
       />,
     );
-    expect(screen.getByText("Needs an OpenAI-compatible endpoint.")).toBeVisible();
+    expect(screen.getByText("Add the service under Model endpoints first.")).toBeVisible();
     // The way to add the first one is the whole of the empty list.
     expect(screen.queryByText(/No image provider/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add image provider" })).toBeVisible();
@@ -111,7 +111,9 @@ describe("ImageGenerationSettingsView", () => {
       />,
     );
     expect(
-      screen.getByText("An image model on an OpenAI-compatible endpoint, such as Recraft."),
+      screen.getByText(
+        "Make images with another service, such as Recraft, with your own API key for it.",
+      ),
     ).toBeVisible();
     expect(screen.getByText("None added yet.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Add image source" })).toBeVisible();
@@ -188,7 +190,7 @@ describe("ImageGenerationSettingsView", () => {
     );
 
     expect(screen.queryByText(/No image provider is on/)).not.toBeInTheDocument();
-    expect(screen.getByText("Needs an OpenAI-compatible endpoint.")).toBeVisible();
+    expect(screen.getByText("Add the service under Model endpoints first.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add image source" })).not.toBeInTheDocument();
   });
 
@@ -205,7 +207,7 @@ describe("ImageGenerationSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Add image source" }));
     const form = screen.getByRole("form", { name: "Add image source" });
     // The note on what a saved profile chooses is in the dialog's sentence.
-    expect(within(form).getByText(/An OpenAI-compatible image API/)).toBeVisible();
+    expect(within(form).getByText(/Choose the service you added/)).toBeVisible();
 
     await user.click(within(form).getByRole("button", { name: "Add image source" }));
     expect(within(form).getByRole("alert").textContent).toBe("Enter a label.");

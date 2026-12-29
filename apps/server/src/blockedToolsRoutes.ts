@@ -101,7 +101,7 @@ export function createBlockedToolsRouteHandler(dependencies: BlockedToolsRouteDe
             kind: "blocked-tools-refused",
             reason: "malformed",
             message:
-              "That tool name is not valid. Use the provider's own tool name, or server__tool for an MCP server's tool.",
+              "That tool name is not valid. Type it as the provider writes it. For a tool from an MCP server, type the server's name, two underscores and the tool's name.",
           }),
           400,
           origin,

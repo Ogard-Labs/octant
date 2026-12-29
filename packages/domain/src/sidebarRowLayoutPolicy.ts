@@ -5,6 +5,7 @@ import {
   SIDEBAR_ROW_LINE_KEYS,
   type SidebarRowFieldId,
   type SidebarRowHeightMode,
+  type SidebarRowHiddenDisplays,
   type SidebarRowItemDisplay,
   type SidebarRowLayout,
   type SidebarRowLayouts,
@@ -867,6 +868,67 @@ export function setSidebarRowPullRequestDisplay(
       bottom: mapLine(layout.lines.bottom),
     },
   };
+}
+
+/** A hidden fact as it returns to the row: the display last chosen for it, or its first one. */
+export function hiddenSidebarRowSlotItem(
+  layout: SidebarRowLayout,
+  field: SidebarRowFieldId,
+): SidebarRowSlotItem {
+  const kept = layout.hiddenDisplays;
+  const item = defaultSidebarRowSlotItem(field);
+  if (kept === undefined || item.kind !== "field") return item;
+  switch (item.field) {
+    case "environment":
+    case "branch":
+      return { ...item, display: kept[item.field] ?? item.display };
+    case "time-and-status":
+      return { ...item, display: kept["time-and-status"] ?? item.display };
+    case "pull-request":
+      return { ...item, display: kept["pull-request"] ?? item.display };
+    default:
+      return item;
+  }
+}
+
+/** Chooses how a fact that is off the row is drawn when it comes back. */
+export function setHiddenSidebarRowDisplays(
+  layout: SidebarRowLayout,
+  displays: SidebarRowHiddenDisplays,
+): SidebarRowLayout {
+  return { ...layout, hiddenDisplays: { ...layout.hiddenDisplays, ...displays } };
+}
+
+/**
+ * `next` with the display of every fact that `previous` drew, or kept, and
+ * `next` leaves off the row, so hiding a fact by hand or by a preset never
+ * loses how the person chose to see it.
+ */
+export function keepHiddenSidebarRowDisplays(
+  previous: SidebarRowLayout,
+  next: SidebarRowLayout,
+): SidebarRowLayout {
+  const known: {
+    -readonly [Field in keyof SidebarRowHiddenDisplays]: SidebarRowHiddenDisplays[Field];
+  } = { ...previous.hiddenDisplays };
+  for (const line of SIDEBAR_ROW_LINE_KEYS) {
+    for (const item of previous.lines[line]) {
+      if (item.kind !== "field") continue;
+      if (item.field === "environment" || item.field === "branch") {
+        known[item.field] = item.display;
+      } else if (item.field === "time-and-status" && item.display !== undefined) {
+        known["time-and-status"] = item.display;
+      } else if (item.field === "pull-request" && item.display !== undefined) {
+        known["pull-request"] = item.display;
+      }
+    }
+  }
+  const hiddenDisplays = { ...known, ...next.hiddenDisplays };
+  for (const field of ["environment", "branch", "time-and-status", "pull-request"] as const) {
+    if (sidebarRowLayoutHasField(next, field)) delete hiddenDisplays[field];
+  }
+  const { hiddenDisplays: _replaced, ...row } = next;
+  return Object.keys(hiddenDisplays).length === 0 ? row : { ...row, hiddenDisplays };
 }
 
 export function setSidebarRowHeightMode(

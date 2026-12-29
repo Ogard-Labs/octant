@@ -5,7 +5,7 @@ import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { formatAutomationInstant } from "@octant/domain/automation-center-model";
-import { workflowRefusalWords } from "./workflowPresentation";
+import { workflowRefusalWords, workflowSignalOpen } from "./workflowPresentation";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
 
 export interface WorkflowSignalFormProps {
@@ -27,7 +27,7 @@ export function WorkflowSignalForm(props: WorkflowSignalFormProps) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | undefined>(undefined);
   const [sending, setSending] = useState<Sending>({ status: "idle" });
-  const expired = props.wait.deadline !== undefined && Date.parse(props.wait.deadline) <= props.now;
+  const expired = !workflowSignalOpen(props.wait, props.now);
 
   const send = async (): Promise<void> => {
     let value: unknown;

@@ -1242,10 +1242,10 @@ export function ShieldServers(
                 <SettingRow
                   atDefault={view.localSshDiscovery !== true}
                   defaultValue="Off"
-                  description="Agents outside Strict see SSH config names you have not added."
+                  description="Lets agents see servers in your SSH config that you have not added here."
                   focused={props.focusedSetting === "shield-servers-ssh-discovery"}
                   label="Share local SSH config with agents"
-                  more="Agents also learn whether local SSH keys or 1Password SSH agent are ready so they can suggest connecting over SSH. Unregistered servers still ask before connecting."
+                  more="This counts only with Strict off. Agents also learn whether local SSH keys or 1Password SSH agent are ready so they can suggest connecting over SSH. Unregistered servers still ask before connecting."
                   scope="host"
                   settingId="shield-servers-ssh-discovery"
                 >

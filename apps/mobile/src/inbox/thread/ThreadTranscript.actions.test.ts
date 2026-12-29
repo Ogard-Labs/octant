@@ -1107,7 +1107,7 @@ describe("messages the person did not write in the composer", () => {
     ];
     expect(labels.map((line) => line.getAttribute("aria-label"))).toEqual([
       "Sent to Budget numbers. Delivered. Are the totals final?",
-      "Not sent to a thread you cannot open here. Refused. That thread is archived.",
+      "Not sent to another thread. Refused. That thread is archived.",
     ]);
   });
 

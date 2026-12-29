@@ -1262,12 +1262,19 @@ html[data-octant-increased-contrast="true"] .thread-work-shelf form button {
   white-space: nowrap;
 }
 
+/* On the light mark a link, a code colour or a quiet word takes the reading
+   ink: their own hues were chosen for the page, not for yellow. */
 ::highlight(transcript-find) {
-  background-color: color-mix(in srgb, var(--oct-accent) 28%, transparent);
+  background-color: light-dark(
+    var(--oct-hit),
+    color-mix(in srgb, var(--oct-accent) 28%, transparent)
+  );
+  color: light-dark(var(--octant-text-primary), currentcolor);
 }
 
 ::highlight(transcript-find-current) {
-  background-color: color-mix(in srgb, var(--oct-accent) 60%, transparent);
+  background-color: var(--oct-hit-current);
+  color: light-dark(var(--octant-text-primary), currentcolor);
 }
 
 /* The to-do a new-thread draft was started from, beside Create from. */

@@ -191,6 +191,88 @@ describe("the pixel ground's lifecycle", () => {
     expect(edge).toBeGreaterThan(160);
   });
 
+  it("draws a scene whole in a Zen space, with no calm down its middle and no hole in its sky", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { canvas, putImageData } = stubCanvas();
+    canvas.style.color = "white";
+    const ground = document.createElement("div");
+    ground.className = "app-backdrop";
+    document.body.append(ground);
+    ground.append(canvas);
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ width: 1200, height: 720 }),
+    );
+    /** The strongest ink of the middle's crests, and all the ink in the sky over it. */
+    const drawn = (placement: "welcome" | "zen") => {
+      ground.dataset["placement"] = placement;
+      const stop = runMovingPrint(
+        canvas,
+        { scene: "ridges" },
+        { kind: "dither", cell: 4, levels: 8 },
+        false,
+      );
+      vi.advanceTimersByTime(600);
+      stop();
+      const image = putImageData.mock.calls.at(-1)?.[0];
+      if (!image) throw new Error("Expected a painted landscape");
+      let crests = 0;
+      let sky = 0;
+      for (let row = 0; row < image.height; row += 1) {
+        for (let column = 110; column < 190; column += 1) {
+          const alpha = image.data[(row * image.width + column) * 4 + 3] ?? 0;
+          if (row >= 90) crests = Math.max(crests, alpha);
+          else if (row >= 65 && row < 80) sky += alpha;
+        }
+      }
+      return { crests, sky };
+    };
+    const newThread = drawn("welcome");
+    const zen = drawn("zen");
+    expect(newThread.crests).toBeLessThanOrEqual(51);
+    expect(newThread.sky).toBe(0);
+    expect(zen.crests).toBeGreaterThan(160);
+    expect(zen.sky).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["light", "white", "black"],
+    ["dark", "black", "white"],
+  ])("draws what a fresh start draws once the window has turned %s", async (mode, was, now) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { canvas, putImageData } = stubCanvas();
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({ width: 1200, height: 720 }),
+    );
+    const start = () => {
+      const stop = runMovingPrint(
+        canvas,
+        { scene: "ridges" },
+        { kind: "dither", cell: 4, levels: 8 },
+        false,
+      );
+      vi.advanceTimersByTime(600);
+      return stop;
+    };
+    /** A few rows through the crests, from edge to edge. */
+    const drawn = () => {
+      const image = putImageData.mock.calls.at(-1)?.[0];
+      return image?.data.slice(110 * image.width * 4, 114 * image.width * 4);
+    };
+    canvas.style.color = now;
+    start()();
+    const fresh = drawn();
+    canvas.style.color = was;
+    const stop = start();
+    expect(drawn()).not.toEqual(fresh);
+    canvas.style.color = now;
+    document.documentElement.dataset["octantThemeMode"] = mode;
+    await Promise.resolve();
+    // The page's own calm is part of it: a fifth of the ink on a dark page, a sixth on a light one.
+    expect(drawn()).toEqual(fresh);
+    stop();
+    delete document.documentElement.dataset["octantThemeMode"];
+  });
+
   it("holds one frame and keeps no timer when motion is off", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
     const { draws, canvas } = stubCanvas();
@@ -238,6 +320,96 @@ describe("the pixel ground's lifecycle", () => {
     const late = stillFrame(600);
     expect(soon).toHaveLength(1);
     expect(late).toEqual(soon);
+  });
+
+  it("keeps a scene in its place under Home and an opening sidebar, and moves its calm with the words", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const { canvas, putImageData } = stubCanvas();
+    canvas.style.color = "white";
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        #watched = new Set<Element>();
+        constructor(callback: () => void) {
+          resized = () => {
+            if ([...this.#watched].some((part) => part.matches(".workspace-layer"))) callback();
+          };
+        }
+        observe(element: Element) {
+          this.#watched.add(element);
+        }
+        disconnect() {
+          this.#watched.clear();
+        }
+      },
+    );
+    document.body.innerHTML = `
+      <div class="shell-frame">
+        <div class="app-backdrop" data-placement="welcome"></div>
+        <div class="workspace-layer">
+          <main class="workspace"><div class="welcome-stage"><div class="welcome"></div></div></main>
+        </div>
+      </div>`;
+    const ground = document.querySelector<HTMLElement>(".app-backdrop")!;
+    const newThread = document.querySelector("main")!;
+    ground.append(canvas);
+    // The window is 1440px wide and opaque, so the ground runs under the sidebar.
+    let sidebar = 332;
+    const words = 680;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this === canvas) return new DOMRect(0, 0, 1440, 720);
+      if (this.closest("[hidden]") !== null) return new DOMRect(0, 0, 0, 0);
+      if (this.matches(".welcome"))
+        return new DOMRect(sidebar + (1440 - sidebar - words) / 2, 200, words, 300);
+      return new DOMRect(sidebar, 0, 1440 - sidebar, 720);
+    });
+    const stop = runMovingPrint(
+      canvas,
+      { scene: "ridges" },
+      { kind: "dither", cell: 4, levels: 8 },
+      false,
+    );
+    /** The strongest ink of the last picture between two window columns. */
+    const inkOf = (left: number, right: number) => {
+      const image = putImageData.mock.calls.at(-1)?.[0];
+      if (!image) throw new Error("Expected a painted landscape");
+      const strip: number[] = [];
+      for (let row = 0; row < image.height; row += 1) {
+        for (let column = left / 4; column < right / 4; column += 1) {
+          strip.push(image.data[(row * image.width + column) * 4 + 3] ?? 0);
+        }
+      }
+      return strip;
+    };
+    const beside = () => inkOf(1392, 1440);
+    vi.advanceTimersByTime(600);
+    const onNewThread = beside();
+    expect(Math.max(...onNewThread)).toBeGreaterThan(160);
+    expect(Math.max(...inkOf(400, 412))).toBeGreaterThan(160);
+
+    // A quiet Home comes over it, and New thread again.
+    newThread.hidden = true;
+    ground.dataset["over"] = "home";
+    await Promise.resolve();
+    expect(putImageData).toHaveBeenCalledTimes(2);
+    expect(beside()).toEqual(onNewThread);
+    newThread.hidden = false;
+    delete ground.dataset["over"];
+    await Promise.resolve();
+    expect(beside()).toEqual(onNewThread);
+
+    // The sidebar closes: the stage grows to the left, and the words move with it.
+    sidebar = 52;
+    resized();
+    vi.advanceTimersByTime(200);
+    expect(putImageData).toHaveBeenCalledTimes(4);
+    expect(beside()).toEqual(onNewThread);
+    expect(Math.max(...inkOf(408, 412))).toBeLessThan(80);
+    stop();
+    vi.unstubAllGlobals();
   });
 
   it("stops drawing while the document is hidden and resumes when it returns", () => {

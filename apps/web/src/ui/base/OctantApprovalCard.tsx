@@ -246,7 +246,11 @@ export function AskWell(props: {
   useLayoutEffect(() => {
     const element = code.current;
     if (element === null || open) return;
-    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    // Folded away with its card a well has no size, which says nothing about its
+    // text. Show all stays, or the card would take less room than once it is drawn.
+    const measure = () => {
+      if (element.scrollHeight > 0) setCut(element.scrollHeight > element.clientHeight + 1);
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -512,16 +516,13 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
   const line = useRef<HTMLButtonElement>(null);
   // The press that folded the card was on a control the fold hides.
   useLayoutEffect(() => line.current?.focus(), []);
-  const kind = ASK_KIND[askKindOf(card)];
-  const Icon = kind.icon;
-  const question = card.querySelector(".ask-card__title")?.textContent?.trim() ?? "";
-  const asked = /[.?!]$/.test(question) ? question : `${question}.`;
+  const { icon: Icon, kind, question, spoken } = askOf(card);
   const count = total < 2 ? undefined : `${String(index)} of ${String(total)}`;
   return (
     <>
       <OctantButton
         aria-expanded={false}
-        aria-label={`${kind.label}. ${asked} Waiting for you${count === undefined ? "" : `, ${count}`}`}
+        aria-label={`${spoken} Waiting for you${count === undefined ? "" : `, ${count}`}`}
         className="thread-pill ask-fold"
         onClick={props.onOpen}
         ref={line}
@@ -529,12 +530,7 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
         type="button"
         variant="bare"
       >
-        <Icon
-          aria-hidden="true"
-          className="ask-card__glyph"
-          data-kind={askKindOf(card)}
-          size={16}
-        />
+        <Icon aria-hidden="true" className="ask-card__glyph" data-kind={kind} size={16} />
         <span className="thread-pill__words">{question}</span>
         {/* The question has the room first: these words leave the line whole
             where both do not fit, and the button's name goes on saying them. */}
@@ -549,6 +545,23 @@ function FoldedRequest(props: { readonly ask: FoldedAsk; readonly onOpen: () => 
       </span>
     </>
   );
+}
+
+/** What a card asks, for a line that stands in its place. */
+export interface AskSummary {
+  readonly kind: AskKind;
+  readonly icon: IconComponent<16>;
+  readonly question: string;
+  /** The kind's word and the question, as the card's head is read aloud. */
+  readonly spoken: string;
+}
+
+export function askOf(card: HTMLElement): AskSummary {
+  const kind = askKindOf(card);
+  const { icon, label } = ASK_KIND[kind];
+  const question = card.querySelector(".ask-card__title")?.textContent?.trim() ?? "";
+  const asked = /[.?!]$/.test(question) ? question : `${question}.`;
+  return { kind, icon, question, spoken: `${label}. ${asked}` };
 }
 
 /** The kind a card's root names; a permission, as on the card, when it names none. */

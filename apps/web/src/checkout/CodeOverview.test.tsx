@@ -1,8 +1,9 @@
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
 import { decodeThreadId } from "@octant/contracts/thread-id";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { CodeOverview } from "./CodeOverview";
 import { CoordinatorProposalCards } from "./CoordinatorProposalCards";
@@ -243,7 +244,7 @@ describe("CodeOverview", () => {
     expect(screen.getByRole("combobox", { name: "Thread for board survey" })).toHaveTextContent(
       thread.title,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Designate coordinator" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use this thread" }));
     await waitFor(() =>
       expect(executePlanner).toHaveBeenCalledWith({
         kind: "designate-code-planner-thread",
@@ -305,13 +306,21 @@ describe("CodeOverview", () => {
     expect(await screen.findByRole("heading", { level: 4, name: "Board survey" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 4, name: "Starting workers" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 4, name: "Show workers" })).toBeVisible();
-    expect(screen.getByText(/always proposes workers for approval/)).toBeVisible();
+    expect(
+      screen.getByText(
+        /^The thread you choose here can survey the board, and always asks before it starts a worker\./,
+      ),
+    ).toBeVisible();
     expect(
       screen.getByRole("combobox", { name: "Starting workers in this Project" }),
     ).toHaveTextContent("Use Settings (Start without asking)");
     fireEvent.click(screen.getByRole("button", { name: "Open coordinator" }));
     expect(onOpenThread).toHaveBeenCalledWith(ids.thread);
-    fireEvent.click(screen.getByRole("button", { name: "Remove designation" }));
+    const stop = screen.getByRole("button", {
+      name: "Stop using it for the board survey",
+    });
+    expect(stop).toHaveTextContent("Stop using it");
+    fireEvent.click(stop);
     await waitFor(() =>
       expect(executePlanner).toHaveBeenCalledExactlyOnceWith({
         kind: "undesignate-code-planner-thread",
@@ -320,6 +329,38 @@ describe("CodeOverview", () => {
       }),
     );
     expect(value.updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("says the chosen thread where the Project no longer lists the one that surveys its board", async () => {
+    const value = controller();
+    value.client = {
+      ...value.client,
+      readPlanner: vi.fn(async () => ({
+        designation: {
+          kind: "designated",
+          projectId: ids.project,
+          plannerThreadId: "10000000-0000-4000-8000-000000000099",
+          designatedAt: "2026-11-02T00:00:00.000Z",
+        },
+        designationVersion: 1,
+        proposals: [],
+      })),
+    } as never;
+    render(
+      <CodeOverview
+        controller={value}
+        onOpenThread={vi.fn()}
+        projectId={ids.project as never}
+        showQuickStart={false}
+      />,
+    );
+
+    const row = await screen.findByRole("button", { name: "Manage Coordinator and workers" });
+    await waitFor(() =>
+      expect(row).toHaveAccessibleDescription("Board survey · The chosen thread · Always proposes"),
+    );
+    fireEvent.click(row);
+    expect(await screen.findByText("The chosen thread")).toBeVisible();
   });
 
   it("names the row Workers on a host without board surveys", async () => {
@@ -336,6 +377,75 @@ describe("CodeOverview", () => {
     expect(screen.getByRole("heading", { level: 4, name: "Starting workers" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 4, name: "Show workers" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Board survey" })).not.toBeInTheDocument();
+  });
+
+  it("asks for a Builder beside the Project's Automatic worker review, only while none is chosen", async () => {
+    const onOpenModelRoles = vi.fn();
+    const value = controller();
+    const page = (builderSetUp: boolean) => (
+      <AgentsModelSettingsContext
+        value={{ perThread: false, settings: "thread-model", rolesSetUp: false, builderSetUp }}
+      >
+        <CodeOverview
+          controller={value}
+          onOpenModelRoles={onOpenModelRoles}
+          onOpenThread={vi.fn()}
+          projectId={ids.project as never}
+          showQuickStart={false}
+        />
+      </AgentsModelSettingsContext>
+    );
+    const { rerender } = render(page(false));
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Workers" }));
+    const review = screen.getByRole("region", { name: "Automatic worker review" });
+    fireEvent.click(within(review).getByRole("button", { name: "Choose a Builder first" }));
+    expect(onOpenModelRoles).toHaveBeenCalledOnce();
+
+    rerender(page(true));
+    expect(within(review).queryByRole("button", { name: "Choose a Builder first" })).toBeNull();
+  });
+
+  it("asks for no Builder where the Project has one of its own, and reads that again with Settings", async () => {
+    const builder = { hostId: "host", providerInstanceId: "instance", modelId: "model" };
+    const slots = [{ id: "default", candidates: [builder] }];
+    const projectRouting = vi.fn();
+    projectRouting.mockResolvedValue({ configuration: { slots, jobSlots: [] } });
+    const value = controller();
+    // A new value each time, as every reading of Settings is.
+    const page = () => (
+      <AgentsModelSettingsContext
+        value={{
+          perThread: false,
+          settings: "thread-model",
+          rolesSetUp: false,
+          builderSetUp: false,
+        }}
+      >
+        <CodeOverview
+          controller={value}
+          onOpenModelRoles={vi.fn()}
+          onOpenThread={vi.fn()}
+          projectId={ids.project as never}
+          projectRolesClient={{ projectRouting }}
+          showQuickStart={false}
+        />
+      </AgentsModelSettingsContext>
+    );
+    const { rerender } = render(page());
+    fireEvent.click(await screen.findByRole("button", { name: "Manage Workers" }));
+    const link = () => screen.queryByRole("button", { name: "Choose a Builder first" });
+    await waitFor(() => expect(projectRouting).toHaveBeenCalledWith(ids.project));
+    await act(async () => undefined);
+    expect(link()).toBeNull();
+
+    projectRouting.mockResolvedValue(null);
+    rerender(page());
+    await waitFor(() => expect(link()).toBeVisible());
+
+    // Unknown is not none: the setting's own words hold the condition alone.
+    projectRouting.mockRejectedValue(new Error("Offline"));
+    rerender(page());
+    await waitFor(() => expect(link()).toBeNull());
   });
 
   it("keeps the board survey and worker choices in view where the overview is not the Project page", async () => {

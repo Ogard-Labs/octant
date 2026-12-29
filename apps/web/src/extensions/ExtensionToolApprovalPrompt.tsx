@@ -3,6 +3,7 @@ import type { ExtensionApproval, GoogleToolApprovalChoice } from "@octant/contra
 import { useCallback, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
+  useRequestRereadMs,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
@@ -59,11 +60,13 @@ export function ExtensionToolApprovalPrompt(props: {
   useVisibleRefresh(
     refresh,
     revision,
-    turnActive
-      ? ACTIVE_TOOL_APPROVAL_POLL_MS
-      : revision === undefined
-        ? IDLE_TOOL_APPROVAL_POLL_MS
-        : THREAD_ACTIVITY_RECOVERY_MS,
+    useRequestRereadMs(
+      turnActive
+        ? ACTIVE_TOOL_APPROVAL_POLL_MS
+        : revision === undefined
+          ? IDLE_TOOL_APPROVAL_POLL_MS
+          : THREAD_ACTIVITY_RECOVERY_MS,
+    ),
   );
 
   const pending = approvals[0];

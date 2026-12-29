@@ -286,8 +286,10 @@
   color: var(--octant-danger-text);
 }
 
-.run-debug__stop .icon {
-  color: var(--octant-danger-text);
+/* The stop square is drawn 8px in its 16px box, for a place inside a button of
+   its own. Here it stands beside the step arrows, so it takes their 12px. */
+.run-debug__stop svg {
+  transform: scale(1.5);
 }
 
 /* The button recipe centres its content; a row reads from the left. */

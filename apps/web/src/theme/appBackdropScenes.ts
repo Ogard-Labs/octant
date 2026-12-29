@@ -63,7 +63,13 @@ const RIDGE_COUNT = 5;
  * are rim-lit in the accent. The sky over the heading and the subtitle under it
  * is kept empty, so no cell of the sun's halo sits under text.
  */
-function createRidges(columns: number, rows: number, seed: number, lead: number): Scene {
+function createRidges(
+  columns: number,
+  rows: number,
+  seed: number,
+  lead: number,
+  heading: boolean,
+): Scene {
   // The picture is composed for the columns after `lead`; the lead columns
   // continue it to the left, under the sidebar.
   const composed = Math.max(1, columns - lead);
@@ -112,7 +118,10 @@ function createRidges(columns: number, rows: number, seed: number, lead: number)
 
   // The sky behind the heading and its subtitle: the middle of the page, from
   // above the heading to just under the subtitle, feathered at its edges.
+  // With no heading there the sky stays whole: cleared all the same, it cut a
+  // square out of the sun's halo.
   const quietSky = (column: number, row: number): number => {
+    if (!heading) return 0;
     const across = Math.abs((column - lead) / composed - 0.5);
     const outsideRows = Math.max(0.36 - row / rows, row / rows - 0.53, 0);
     return (1 - smoothstep(0.15, 0.32, across)) * (1 - smoothstep(0, 0.05, outsideRows));
@@ -245,7 +254,8 @@ function createDrift(seed: number, lead: number): Scene {
  * Builds a scene for a grid of `columns` × `rows` cells. The first `lead`
  * columns lie under the sidebar: the scene is composed for the columns after
  * them, so the picture sits where it would on the page alone, and it carries on
- * into the lead as one continuous picture.
+ * into the lead as one continuous picture. `heading` says whether a question
+ * stands in the middle of the page, which Ridges keeps its sky clear behind.
  */
 export function createScene(
   kind: SceneKind,
@@ -253,11 +263,12 @@ export function createScene(
   rows: number,
   seed: number = SCENE_SEED,
   lead: number = 0,
+  heading: boolean = true,
 ): Scene {
   const wide = Math.max(1, columns);
   const tall = Math.max(1, rows);
   const under = Math.min(Math.max(0, Math.round(lead)), wide - 1);
-  if (kind === "ridges") return createRidges(wide, tall, seed, under);
+  if (kind === "ridges") return createRidges(wide, tall, seed, under, heading);
   if (kind === "burst") return createBurst(wide, tall, seed, under);
   return createDrift(seed, under);
 }

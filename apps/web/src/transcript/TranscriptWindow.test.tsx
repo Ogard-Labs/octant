@@ -1862,6 +1862,13 @@ describe("TranscriptWindow", () => {
           200,
         ),
       ).toBe("Done Fixed user_id in the parser Shipped v2.");
+      // A picture goes whole, whatever its address holds.
+      expect(
+        outlineExcerpt(
+          '![Shot](https://x.test/Foo_(bar).png)\nIt ![A map](My maps/(old)/a_(1).png "Old (1)") works now.',
+          200,
+        ),
+      ).toBe("It works now.");
       expect(outlineExcerpt("a".repeat(20), 10)).toBe(`${"a".repeat(9)}…`);
     });
   });

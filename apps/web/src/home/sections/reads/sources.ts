@@ -101,8 +101,8 @@ export interface RecentWorkReadSource {
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (thread: WorkingNowThread) => void;
   /**
-   * Whether the sidebar is up and lists threads. The person's recent work is
-   * in view there, so Home leaves it out.
+   * Whether the sidebar is up. Whatever recent work the person has is in view
+   * there, so Home leaves it out. An open sidebar can still be empty.
    */
   readonly listedInSidebar: boolean;
 }

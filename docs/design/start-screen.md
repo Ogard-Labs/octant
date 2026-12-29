@@ -19,10 +19,17 @@ person waits, and leaves a page they have chosen or started using in place.
 **Skip setup** is always available outside an active import or save, as long as
 the host can record the outcome.
 
-The rail opens **First thread**, **Providers**, **Project** and, when available,
-**Model** directly. None of them is required and none is counted. Each setup
+The rail lists the steps in the order they are taken: **Providers**,
+**Project**, **Model** when a model is available, then **First thread**, and
+opens each of them directly. A green tick in place of its icon marks a step
+whose answer is ready to use, **No Project** included; the page you are on has
+the accent disc. The accessible name says "Ready." for the tick, on the open
+page too. First thread is where the steps lead, so it is never ticked
+(2026-12-28). None of them is required and none is counted. Each setup
 page has one way on, **Continue**, which returns to the draft choices, and so
-does setting up a provider in Settings or adding one in the dialog. Every page
+does setting up a provider in Settings or adding one in the dialog. **Change**
+and **Continue** move focus to the new page's heading, so Tab goes on from
+there and a second Enter answers nothing. Every page
 has the same footer: Skip setup and the page's action, both 28px as a dialog's
 answers are. The host saves the outcome only when the person
 finishes or skips.
@@ -33,12 +40,12 @@ Project or thirty, and a long name ends in an ellipsis, without taking any
 width from the sentence. A Project added from the step becomes the chosen one.
 
 The readiness view is drawn in Settings' grouped rows. What a thread needs
-is one group of rows: the model, which names its provider, and the Project,
-each ending in **Change**, or in **Set up** while it is missing (the
-ordinary 28px button with 12px sides, so every one in the list is as
-wide). Hosts that allow private drafts start with **No Project** and offer a
+is one group of rows: the Project, the model, which names its provider, and the
+access new threads start with, each ending in **Change**, or in **Set up** while
+it is missing (the ordinary 28px button with 12px sides, so every one in the
+list is as wide). Hosts that allow private drafts start with **No Project** and offer a
 folder as an option ([First run](#first-run)). Updates is a switch row right
-under the group, then comes the access new threads start with. **Your other
+under the group. **Your other
 devices** is one row that opens signing in to
 [Octant Connect](octant-connect.md#where-it-appears),
 in a window on that computer. **Optional setup** is one
@@ -611,8 +618,8 @@ count stands at the line's end, and reads "5 of 8" when more rows
 exist than the five a section lists. A row leads with a 16px mark of its state,
 or of its Project where it has no state to show, and holds one line at 46px
 (the title, then its Project and its age or number at the end) or two at 60px
-where a line under the title says what is asked or what came of it. No row
-wears a chip. Home has no frosted or glass surface
+where a line under the title says what is asked or what came of it, both before
+Density's step. No row wears a chip. Home has no frosted or glass surface
 (maintainer decision, 2026-12-03).
 
 **When something is missing.**
@@ -639,10 +646,14 @@ wears a chip. Home has no frosted or glass surface
 **A quiet Home.** When nothing waits, works or has finished, Home is the title
 and whichever of pull requests, limits and numbers have data. With none of those
 either, and once every read has answered, the page's middle says once what it is
-for: "Nothing here yet" over "Threads that need you, work or finish are listed
-here, from every Project." The drawn ground then stands behind the page as it
-does behind New thread. Steps that only set a source up are left out of a quiet
-Home; a read that failed is still said.
+for: "Nothing new right now" over "Threads that need you, work or finish show
+here, from every Project." The title is one for everyone, on a first day too.
+Settled threads move to Archive by themselves, so a window that lists none does
+not tell a newcomer from a long-time user, and Home does not read Archive to
+find out (2026-12-28). The ground then stands behind the page and keeps clear of
+its words ([Application ground](application-ground.md#the-ground)). Steps that
+only set a source up are left out of a quiet Home; a read that failed is still
+said.
 
 **Loading.** The opening outline draws the page's own head and only what the
 window already knows is coming: Needs you, Working and Finished
@@ -1230,8 +1241,9 @@ way in and back to Customize Home on the way out.
 
 Every section stands in its column while the page is arranged, as wide and with
 the rows it has on Home; one with nothing in it says why in its one empty
-sentence. What a section holds stays in view but out of reach, so a drag or a press
-never opens a row. Each heading adds two controls and moves nothing:
+sentence. What a section holds stays in view at full strength but out of reach, so
+a drag or a press never opens a row; dimmed, a section that is shown looked hidden
+(2026-12-28). Each heading adds two controls and moves nothing:
 
 - a **grip** in the margin before the name ("Arrange {name}"). A section is
   dragged by its grip or its heading onto the place of another, in either
@@ -1241,7 +1253,9 @@ never opens a row. Each heading adds two controls and moves nothing:
   to the side column** or **Move to the main column**. The activity strip's menu
   also holds where its counts come from (**History from**: Your GitHub account
   or Recorded by Octant). After a move, focus stays with the section.
-- **Hide** ("Hide {name}") at the heading's end. Focus then goes to the next
+- **Hide** ("Hide {name}") at the heading's end, an open eye while the section is
+  shown (2026-12-28; a crossed-out one on every section read as a page with
+  everything hidden). Focus then goes to the next
   section's grip, else the previous one's, else Add a widget. A hidden section
   reads nothing and is offered again in the gallery.
 
@@ -1479,7 +1493,9 @@ place, the field returns to the name that will be used and the line says why
 returns to the derived name. Choosing another Project or base branch forgets a
 typed or suggested name. When the host could not read every taken name the
 derived name is the id name. **Suggest name**, below it, is the only thing that
-calls a model: it says which model the draft goes to ("Sends words from your
+calls a model, unless **Branch name** is **Semantic prefix (model)**: then sending
+does too, and the line under the button says so. Otherwise it says which model the
+draft goes to ("Sends words from your
 message to <model> to name the branch. Nothing after a password, token or key
 goes, and no path or address. Nothing is sent unless you press the button."),
 is off while no words of the draft could be sent, and drops the answer, with a
@@ -1543,11 +1559,15 @@ Sending the first message creates the private folder and starts the turn.
 If the person leaves the final step while settings are being saved, setup stays
 open and the draft is not opened.
 
-**Your first thread** shows, under the heading **Access**, the
-[access](../architecture.md#security-and-authority) new threads start with: Auto,
-Ask first, Accept edits, Plan and Full access, in that order, each a row that
-leads with the level's own icon, has the Access menu's line and ends in a check
-when it is the chosen one, as that menu's rows do. Auto is selected and
+**Your first thread** shows the
+[access](../architecture.md#security-and-authority) new threads start with as one
+row under the Project and the model: **Access**, the level and what it means
+("Ask first: you approve each command and edit"), and **Change**. Change opens
+the composer's Access menu over the dialog, headed "Access for new threads":
+Auto, Ask first, Accept edits, Plan and Full access, in that order. The menu
+floats, so no choice is cut by the footer, and Escape closes it without leaving
+setup (2026-12-28; as five rows on the page, the third was cut in two). The row
+shows once a model is available. Auto is selected and
 marked Recommended where the provider's reviewer or
 [Octant Shield](shield.md#octant-shield-1) is available. Otherwise Ask first
 is selected and Auto shows the reason it is unavailable. Full access reads
@@ -1586,8 +1606,8 @@ lives in Settings › General, Appearance in Settings › Appearance, and
 Navigator's models in a section of Settings › Navigator & background tasks. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
 
-The rail uses an icon and a short label for each destination, and the current
-page is marked. **Model** appears only when a provider can answer and the
+The rail uses an icon and a short label for each destination
+([First-run steps](#first-run-steps)). **Model** appears only when a provider can answer and the
 selected workspace has a selectable model. Losing the last available model
 while the picker is open returns to **Providers**. The default model follows
 the selected folder's original kind. A model chosen on **Model** updates that
@@ -1612,8 +1632,9 @@ creation surface as New thread. Git initialization stays an explicit choice.
 A newly added folder becomes the first task's Project. Where supported,
 **No Project** clears the folder selection.
 
-The readiness view shows the model with its provider and the Project in
-Settings rows. **Change** opens the corresponding page. A missing prerequisite
+The readiness view shows the Project, the model with its provider and the
+access in Settings rows. **Change** opens the corresponding page, or the access
+choices. A missing prerequisite
 gets a **Set up** button and the heading names what is missing. The primary
 action offers **Start a thread** when the model and destination are usable.
 Answers still write through to the settings

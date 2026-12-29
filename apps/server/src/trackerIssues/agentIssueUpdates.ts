@@ -41,7 +41,7 @@ export interface AgentIssueUpdates {
    * every GitHub issue write. Absent means github.com.
    */
   readonly repositoryHost?: () => Promise<ProjectForgeHost>;
-  /** The Project's "Agents may update linked issues"; read again at every write. */
+  /** The Project's "Agents may create and update issues"; read again at every write. */
   readonly projectAllowsUpdates: () => boolean;
   /** Whether the thread has read outside content under Strict; absent reads as marked. */
   readonly readOutsideContent: () => boolean;
@@ -297,7 +297,7 @@ async function runAgentIssueCreate(input: {
     return failure("invalid-issue", "An issue description must be at most 16 KB.");
   }
   // Full access creates. Outside Strict it is gated as a write to an issue
-  // is: the Project's "Agents may update linked issues" stands in for the ask.
+  // is: the Project's "Agents may create and update issues" stands in for the ask.
   // Under Strict a new issue asks below Full access, as it always has.
   const asks =
     posture !== "full-access" &&

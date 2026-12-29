@@ -9,7 +9,9 @@ import {
   addSidebarRowSpacer,
   copySidebarRowLayout,
   hiddenSidebarRowFields,
+  hiddenSidebarRowSlotItem,
   isDefaultActivityRow,
+  keepHiddenSidebarRowDisplays,
   matchingSidebarRowLayoutPreset,
   moveSidebarRowItem,
   pruneRenderedLineItems,
@@ -17,6 +19,7 @@ import {
   resetSidebarRowLayout,
   resolveSidebarRowLayouts,
   restingSidebarRowLayout,
+  setHiddenSidebarRowDisplays,
   setSidebarRowHeightMode,
   setSidebarRowItemDisplay,
   setSidebarRowProviderVisibility,
@@ -502,5 +505,34 @@ describe("sidebarRowLayoutPolicy", () => {
     const withProviderRemoved = setSidebarRowProviderVisibility(withProviderRestored, false);
     expect(sidebarRowLayoutHasField(withProviderRemoved.projects, "provider")).toBe(false);
     expect(sidebarRowLayoutHasField(withProviderRemoved.activity, "provider")).toBe(false);
+  });
+
+  it("keeps how a fact was drawn while it is off the row, and only then", () => {
+    const row = setSidebarRowPullRequestDisplay(resetSidebarRowLayout("activity"), "with-checks");
+    const compact = keepHiddenSidebarRowDisplays(
+      row,
+      sidebarRowLayoutPreset("activity", "compact"),
+    );
+    expect(hiddenSidebarRowSlotItem(compact, "pull-request")).toMatchObject({
+      display: "with-checks",
+    });
+    // The kept choice draws nothing, so the row still counts as the preset.
+    expect(matchingSidebarRowLayoutPreset(compact, "activity")).toBe("compact");
+
+    const chosen = setHiddenSidebarRowDisplays(compact, { "pull-request": "icon-only" });
+    const shown = keepHiddenSidebarRowDisplays(
+      chosen,
+      moveSidebarRowItem(
+        chosen,
+        {
+          zone: "hidden",
+          field: "pull-request",
+          item: hiddenSidebarRowSlotItem(chosen, "pull-request"),
+        },
+        { zone: "bottom", index: 0 },
+      ),
+    );
+    expect(shown.lines.bottom[0]).toMatchObject({ field: "pull-request", display: "icon-only" });
+    expect(shown.hiddenDisplays).not.toHaveProperty("pull-request");
   });
 });

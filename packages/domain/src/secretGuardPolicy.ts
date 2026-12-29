@@ -546,7 +546,7 @@ const CHANNEL_GUIDANCE: Record<ProtectedFilesChannel, string> = {
     "Link the credential in Octant instead: the credential broker hands the runtime the key or a short-lived token.",
   "keychain-api": "Programs reach keychain items through the system keychain service instead.",
   "provider-sign-in":
-    "Each runtime reads only its own sign-in. Sign that provider in from Settings › Providers.",
+    "Each runtime reads only its own sign-in. Sign that provider in from Settings › Providers & Models.",
   none: "No agent channel replaces these files.",
 };
 
@@ -561,7 +561,7 @@ export function protectedFilesChannelGuidance(channel: ProtectedFilesChannel): s
 export function protectedFileRefusal(entry: ResolvedProtectedEntry, homeDirectory: string): string {
   return [
     `Refused by the secret guard: ${protectedEntryDisplay(entry, homeDirectory)} is a protected file (${entry.label}).`,
-    "Octant's own tools refuse it at every level, and below Full access no command can open it.",
+    "Octant's own tools leave it alone here, and with Strict on no command can open it.",
     protectedFilesChannelGuidance(entry.channel),
     "The list is in Settings › Permissions › Protected files.",
   ].join(" ");
@@ -686,6 +686,29 @@ export function isHoldableSecretValue(value: string): boolean {
   if (SECRET_REDACTION.includes(value.trim())) return false;
   if (value.length >= MINIMUM_HELD_LENGTH) return true;
   return value.length >= MINIMUM_MIXED_LENGTH && !/^(?:\p{L}+|\p{N}+)$/u.test(value);
+}
+
+/** What a label calls a one-time code or a PIN, even one it also calls a password or a token. */
+const ONE_TIME_CODE =
+  /\b(?:one[- ]?time|(?:two|2)[- ]?factor|[ht]?otp|2fa|mfa|passcodes?|pins?)\b/iu;
+/** "Code" alone says so too, but not in "Code signing key". */
+const CODE = /\bcodes?\b/iu;
+const LONGER_SECRET = /\b(?:tokens?|password|passphrase|keys?)\b/iu;
+
+/** What a card knows of a secret answer: the host will hide it, it is too short for that, or neither. */
+export type SecretAnswerCover = "hidden" | "too-short" | "unknown";
+
+/**
+ * What a card can say of a secret answer before it is sent, by what is typed so
+ * far. An empty field is told what a value that is long enough gets. Nothing is
+ * known of an answer from a store, given here as `undefined`, and nothing is
+ * promised for a one-time code or a PIN, which are seldom long enough.
+ */
+export function secretAnswerCover(label: string, typed: string | undefined): SecretAnswerCover {
+  if (typed === undefined) return "unknown";
+  if (typed.trim() !== "" && !isHoldableSecretValue(typed)) return "too-short";
+  const code = ONE_TIME_CODE.test(label) || (CODE.test(label) && !LONGER_SECRET.test(label));
+  return code ? "unknown" : "hidden";
 }
 
 /** Shorter values are too likely to occur in ordinary text to be replaced. */

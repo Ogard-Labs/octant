@@ -40,7 +40,7 @@ const IDLE_CHOICES: ReadonlyArray<number> = [15, 30, 60, 120, 240];
 const LIMIT_CHOICES: ReadonlyArray<number> = [75, 80, 85, 90, 95];
 
 const RUNTIME_COMPACTION_MORE =
-  "Claude Code, Codex and the other runtimes compact by themselves. A share picked here replaces theirs, except that Claude Code keeps its own point near a full or small window.";
+  "Claude Code, Codex and the other providers compact by themselves. A share you pick here is used instead, except that Claude Code keeps its own point near a full window and on a small one.";
 
 interface Choice {
   readonly id: string;
@@ -94,7 +94,7 @@ function limitChoices(saved: number | null): ReadonlyArray<Choice> {
 
 const QUIET_CHOICES: ReadonlyArray<Choice & { readonly id: ClaudeQuietCompaction }> = [
   { id: "when-you-return", label: "When you return" },
-  { id: "before-cache-expiry", label: "Before the cache expires" },
+  { id: "before-cache-expiry", label: "Before it costs more" },
   { id: "never", label: "Never" },
 ];
 
@@ -155,7 +155,7 @@ const ACCOUNT_RULES: ReadonlyArray<AccountRule> = [
     applies: (account) => account.keepsConversation,
     choices: (settings, own) =>
       windowChoices(
-        "Runtime decides",
+        "Provider decides",
         own.autoCompactRuntimeWindowPercent ?? settings.autoCompactRuntimeWindowPercent,
       ),
     defaultId: (settings) => idOf(settings.autoCompactRuntimeWindowPercent),
@@ -180,7 +180,7 @@ const ACCOUNT_RULES: ReadonlyArray<AccountRule> = [
   },
   {
     key: "claude-quiet",
-    label: "After the cache expires",
+    label: "After a break",
     applies: (account) => account.claude,
     choices: () => QUIET_CHOICES,
     defaultId: (settings) => resolveClaudeQuietCompaction(settings),
@@ -247,36 +247,37 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="When an Octant Harness or model endpoint thread is this full."
+            description="When a thread that runs on Octant's own agent is compacted."
+            more="These are threads on a provider listed under Model endpoints, whether it uses a key, a plan or a cloud sign-in, or runs on your own computer."
             focused={focusedSetting === settingId("auto-compact-octant")}
-            label="Compact Octant threads"
+            label="Compact threads on Octant's agent"
             scope="host"
             settingId="auto-compact-octant"
           >
             <ChoiceSelect
               choices={windowChoices("Never", settings.autoCompactOctantWindowPercent)}
               id="auto-compact-octant"
-              label="Compact Octant threads"
+              label="Compact threads on Octant's agent"
               onChange={(id) => onSettingsChange({ autoCompactOctantWindowPercent: numberOf(id) })}
               value={idOf(settings.autoCompactOctantWindowPercent)}
             />
           </SettingRow>
           <SettingRow
-            description="When Claude Code, Codex and other runtimes compact their sessions."
+            description="When threads in Claude Code, Codex and similar are compacted."
             more={
               runtimeDefaults === undefined
                 ? RUNTIME_COMPACTION_MORE
                 : `${RUNTIME_COMPACTION_MORE} ${runtimeCompactionDefaultsText(runtimeDefaults)}`
             }
             focused={focusedSetting === settingId("auto-compact-runtime")}
-            label="Compact runtime threads"
+            label="Compact threads on a provider's agent"
             scope="host"
             settingId="auto-compact-runtime"
           >
             <ChoiceSelect
-              choices={windowChoices("Runtime decides", settings.autoCompactRuntimeWindowPercent)}
+              choices={windowChoices("Provider decides", settings.autoCompactRuntimeWindowPercent)}
               id="auto-compact-runtime"
-              label="Compact runtime threads"
+              label="Compact threads on a provider's agent"
               onChange={(id) => onSettingsChange({ autoCompactRuntimeWindowPercent: numberOf(id) })}
               value={idOf(settings.autoCompactRuntimeWindowPercent)}
             />
@@ -286,7 +287,8 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="When a thread goes quiet">
         <div className="setgroup">
           <SettingRow
-            description="Once, when a thread has been idle this long and is not small."
+            description="How long a thread is quiet before it is compacted."
+            more="It happens once each time a thread goes quiet. Short threads are left alone."
             focused={focusedSetting === settingId("auto-compact-idle")}
             label="Compact quiet threads"
             scope="host"
@@ -301,17 +303,17 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Once a Claude Code thread's prompt cache has probably expired."
-            more="When you return offers to compact before your message goes. Before the cache expires compacts shortly before the deadline, whether or not you come back. Octant estimates one hour for subscriptions and five minutes for other accounts."
+            description="After a break your next message costs more unless the thread is compacted."
+            more="Claude Code remembers a thread for a limited time, which Octant estimates at one hour on a subscription and five minutes on other accounts. After that everything is read again at full price. When you return offers to compact before your message goes. Before it costs more does it shortly before that time, whether or not you come back."
             focused={focusedSetting === settingId("claude-quiet-compaction")}
-            label="Claude threads after the cache expires"
+            label="Compact Claude threads after a break"
             scope="host"
             settingId="claude-quiet-compaction"
           >
             <ChoiceSelect
               choices={QUIET_CHOICES}
               id="claude-quiet-compaction"
-              label="Claude threads after the cache expires"
+              label="Compact Claude threads after a break"
               onChange={(id) => {
                 const choice = QUIET_CHOICES.find((candidate) => candidate.id === id);
                 if (choice !== undefined) onSettingsChange({ claudeQuietCompaction: choice.id });
@@ -320,7 +322,8 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Uses a model request when the next run comes after the cache expires."
+            description="Compacts the thread before its next scheduled run, for one model request."
+            more="Only when that run comes too late for Claude Code to still remember the thread."
             focused={focusedSetting === settingId("claude-cache-compaction")}
             label="Claude threads between scheduled runs"
             scope="host"
@@ -339,9 +342,10 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="Other rules">
         <div className="setgroup">
           <SettingRow
-            description="At this share of a 5-hour or weekly limit, so another can take over."
+            description="When a thread near a usage limit is compacted, so another account can go on."
             focused={focusedSetting === settingId("auto-compact-limit")}
             label="Compact near a usage limit"
+            more="It counts your provider's 5-hour and weekly limits. The summary itself uses a little of them."
             scope="host"
             settingId="auto-compact-limit"
           >
@@ -354,7 +358,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Prepares the summary ahead, which costs tokens even if it goes unused."
+            description="Prepares the summary early, which costs tokens even when it is not used."
             focused={focusedSetting === settingId("background-compaction")}
             label="Background compaction"
             scope="host"

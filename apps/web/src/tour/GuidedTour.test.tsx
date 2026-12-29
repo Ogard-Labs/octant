@@ -219,6 +219,48 @@ describe("GuidedTour", () => {
     expect(isGuidedTourOpen()).toBe(false);
   });
 
+  it("leaves Settings when the person starts the tour from there, and gives way when Settings opens over it", async () => {
+    const onLeaveSettings = vi.fn();
+    const inSettings = (
+      <Window blocked firstRunStatus="completed" onLeaveSettings={onLeaveSettings} />
+    );
+    const outside = <Window blocked={false} firstRunStatus="completed" />;
+    const { rerender } = render(inSettings);
+    act(() => openGuidedTour());
+    expect(onLeaveSettings).toHaveBeenCalledOnce();
+    expect(isGuidedTourOpen()).toBe(true);
+    rerender(outside);
+    expect(await screen.findByRole("dialog", { name: "Say what you want done" })).toBeVisible();
+
+    rerender(inSettings);
+    expect(onLeaveSettings).toHaveBeenCalledOnce();
+    expect(isGuidedTourOpen()).toBe(false);
+  });
+
+  it("stands clear of a request that arrives above the composer while the tour is open", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(180);
+    const ask = (shown: boolean) => (
+      <>
+        <Window blocked={false} firstRunStatus="completed" />
+        {shown ? (
+          <section data-ask-kind="permission" ref={placed(box(600, 440, 580, 180))} />
+        ) : null}
+      </>
+    );
+    const { rerender } = render(ask(false));
+    act(() => openGuidedTour());
+    const card = await screen.findByRole("dialog", { name: "Say what you want done" });
+    const covers = () => {
+      const left = parseFloat(card.style.left);
+      const top = parseFloat(card.style.top);
+      return left < 1180 && left + 320 > 600 && top < 620 && top + 180 > 440;
+    };
+    expect(covers()).toBe(true);
+    rerender(ask(true));
+    await vi.waitFor(() => expect(covers()).toBe(false));
+  });
+
   it("moves with the arrow keys, closes on Escape and returns focus to where it was", async () => {
     render(<Window blocked={false} firstRunStatus="completed" />);
     const opener = screen.getByRole("button", { name: "Account menu, Test" });

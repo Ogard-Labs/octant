@@ -1797,6 +1797,7 @@ describe("environment presentation contracts", () => {
             bottom: [],
           },
           rowHeight: "uniform",
+          hiddenDisplays: { environment: "icon-only" },
         },
       },
     };

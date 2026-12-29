@@ -107,7 +107,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             settingId="transcription"
           >
             {endpointNeeded(
-              "Dictation and reading aloud need an endpoint. An OpenAI or Mistral key works.",
+              "Add an API key from OpenAI or Mistral to dictate and have replies read aloud.",
             )}
           </SettingAnchor>
         </SettingsSection>
@@ -126,9 +126,12 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                     localChosen={props.settings.transcriptionEngine !== undefined}
                   />
                 }
+                // Other model… stands in the menu only while a provider could take it.
                 more={
-                  choices.length === 0 && props.settings.transcription === undefined
-                    ? "No endpoint lists a transcription model yet; Other model… takes one by name."
+                  eligible.length > 0 &&
+                  choices.length === 0 &&
+                  props.settings.transcription === undefined
+                    ? "None of your providers lists a model for dictation yet. Choose Other model… to type its name."
                     : undefined
                 }
                 focused={props.focusedSetting === settingId("transcription")}
@@ -164,8 +167,8 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
               <SettingRow
                 description={
                   props.settings.transcriptionEngine === undefined
-                    ? "Automatic lets the model work it out."
-                    : "Automatic uses this Mac's own language."
+                    ? "The language you dictate in. Automatic lets the model work it out."
+                    : "The language you dictate in. Automatic uses this Mac's own."
                 }
                 focused={props.focusedSetting === settingId("dictation-language")}
                 label="Language"
@@ -181,7 +184,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="Names and terms to spell your way."
+                description="Names and terms dictation should spell your way."
                 focused={props.focusedSetting === settingId("dictation-dictionary")}
                 label="Your dictionary"
                 scope="app"
@@ -203,7 +206,9 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
                 focused={props.focusedSetting === settingId("synthesis")}
                 settingId="synthesis"
               >
-                {endpointNeeded("A provider's voice needs an OpenAI-compatible endpoint.")}
+                {endpointNeeded(
+                  "Add an API key from OpenAI or Mistral to choose a provider's voice.",
+                )}
               </SettingAnchor>
             </SettingsSection>
           ) : (
@@ -274,7 +279,8 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             )}
           />
           <SettingRow
-            description="Plays ten seconds back, kept on this computer unless transcribed."
+            description="Records ten seconds on this computer and plays them back."
+            more="Only Transcribe it sends the recording to the model you chose above."
             focused={props.focusedSetting === settingId("microphone-test")}
             label="Test microphone"
             scope="app"
@@ -666,18 +672,22 @@ function describeResolution(
   direction: "transcription" | "synthesis",
   resolution: SpeechEndpointResolution,
 ): string {
-  const label = direction === "transcription" ? "Transcription" : "Speech";
+  const dictation = direction === "transcription";
   if (resolution.status === "ready") {
-    return `${label} runs on ${resolution.instance.displayName} with ${String(resolution.modelId)}${
-      resolution.voice === undefined ? "" : ` as ${resolution.voice}`
-    }.`;
+    return `${dictation ? "Dictation" : "Read aloud"} uses ${String(resolution.modelId)} on ${
+      resolution.instance.displayName
+    }${resolution.voice === undefined ? "" : ` with the voice ${resolution.voice}`}.`;
   }
   if (resolution.status === "unconfigured") {
-    return direction === "transcription"
-      ? "Transcription is off, so microphone controls stay hidden."
-      : "No speech provider is configured, so read-aloud uses this computer's voices.";
+    return dictation
+      ? "Dictation is off, so microphone controls stay hidden."
+      : "No provider voice is chosen, so Read aloud uses this computer's voices.";
   }
-  return `${label} is unavailable: ${resolution.reason}`;
+  // Read aloud falls back to the system's voices when the provider cannot speak;
+  // dictation has nothing to fall back to.
+  return dictation
+    ? `Dictation is unavailable: ${resolution.reason}`
+    : `Read aloud uses this computer's voices for now. ${resolution.reason}`;
 }
 
 type SpeechEndpointFormProps = {
@@ -711,7 +721,7 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
     { readonly field: "provider" | "model" | "voice"; readonly text: string } | undefined
   >(undefined);
   const fieldId = useId();
-  const label = props.direction === "transcription" ? "Transcription" : "Speech";
+  const label = props.direction === "transcription" ? "Dictation" : "Voice";
   const modelPresets =
     props.direction === "transcription"
       ? SPEECH_TRANSCRIPTION_MODEL_PRESETS
@@ -791,10 +801,10 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         }
       }}
       open={props.open}
-      reason={`No provider you use offers ${label === "Speech" ? "speech" : "transcription"} yet.`}
+      reason={`None of your providers offers ${label === "Voice" ? "a voice" : "dictation"} yet.`}
       submitDisabled={!canSave}
-      submitLabel={`Save ${label.toLowerCase()} endpoint`}
-      title={`${label} endpoint`}
+      submitLabel={label === "Voice" ? "Save voice" : "Save dictation model"}
+      title={label === "Voice" ? "Voice for reading aloud" : "Model for dictation"}
     >
       <OctantField>
         <OctantFieldLabel htmlFor={`${fieldId}-provider`}>Provider</OctantFieldLabel>
@@ -834,7 +844,7 @@ function SpeechEndpointForm(props: SpeechEndpointFormProps) {
         <OctantField>
           <OctantFieldLabel htmlFor={`${fieldId}-voice`}>Voice</OctantFieldLabel>
           <OctantInput
-            aria-label="Speech voice"
+            aria-label="Voice"
             className="window-no-drag"
             defaultValue={props.current?.voice === undefined ? "" : String(props.current.voice)}
             {...invalid("voice")}

@@ -526,9 +526,9 @@ export async function startRemoteAgentRunDelegation(input: {
       result: {
         status: "refused",
         reason: "creation-posture-off",
-        message: "Helper delegation is turned off in Settings.",
+        message: "Subagents are turned off in Settings → Orchestration → Agents.",
       },
-      message: "Helper delegation is turned off in Settings.",
+      message: "Subagents are turned off in Settings → Orchestration → Agents.",
     };
   }
   if (options.isPaused?.() === true) {

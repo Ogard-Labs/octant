@@ -819,7 +819,11 @@ describe("ProviderFolderScanService", () => {
     const refused = await scanner.importFolders(windowId, { folderIds: [folder.id] });
     expect(refused.status).toBe("completed");
     if (refused.status === "completed") {
-      expect(refused.results[0]).toMatchObject({ status: "refused", reason: "requires-git" });
+      expect(refused.results[0]).toMatchObject({
+        status: "refused",
+        reason: "requires-git",
+        message: expect.stringContaining("turn off Require a Git repository in Settings › Threads"),
+      });
     }
     expect(fakeProjects.created).toHaveLength(0);
 

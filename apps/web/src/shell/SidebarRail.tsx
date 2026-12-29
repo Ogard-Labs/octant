@@ -282,7 +282,6 @@ export function SidebarRail(props: SidebarRailProps) {
             <>
               <RailButton
                 expanded={props.navigator.open}
-                badge={props.navigator.activity.asks}
                 icon={NavigatorAvatar}
                 item="navigator"
                 label={botAccessibleName("Navigator", props.navigator.activity)}
@@ -380,7 +379,9 @@ function RailButton(props: {
           {Icon === undefined ? null : <Icon size={16} />}
           {props.children}
           {props.badge === undefined || props.badge === 0 ? null : (
-            <span className="sidebar-rail__badge">{props.badge > 99 ? "99+" : props.badge}</span>
+            <span className="sidebar-rail__badge" data-over={props.badge > 99 ? "" : undefined}>
+              {props.badge > 99 ? "99+" : props.badge}
+            </span>
           )}
         </span>
       </OctantButton>

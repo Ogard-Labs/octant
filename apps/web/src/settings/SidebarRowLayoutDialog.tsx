@@ -17,13 +17,15 @@ import {
   SIDEBAR_ROW_LAYOUT_PRESET_IDS,
   addSidebarRowSpacer,
   copySidebarRowLayout,
-  defaultSidebarRowSlotItem,
   hiddenSidebarRowFields,
+  hiddenSidebarRowSlotItem,
   isDefaultActivityRow,
+  keepHiddenSidebarRowDisplays,
   matchingSidebarRowLayoutPreset,
   moveSidebarRowItem,
   removeSidebarRowSpacer,
   resetSidebarRowLayout,
+  setHiddenSidebarRowDisplays,
   setSidebarRowHeightMode,
   setSidebarRowItemDisplay,
   setSidebarRowPullRequestDisplay,
@@ -337,20 +339,6 @@ export function SidebarRowPreviewList(props: {
   );
 }
 
-interface RememberedHiddenDisplays {
-  readonly environment: SidebarRowItemDisplay;
-  readonly branch: SidebarRowItemDisplay;
-  readonly "time-and-status": SidebarRowTimeDisplay;
-  readonly "pull-request": SidebarRowPullRequestDisplay;
-}
-
-const DEFAULT_HIDDEN_DISPLAYS: RememberedHiddenDisplays = {
-  environment: "icon-and-name",
-  branch: "icon-and-name",
-  "time-and-status": "compact",
-  "pull-request": "icon-and-number",
-};
-
 type PreviewSourceMode = "sample" | "live";
 
 /** The one sentence under the editor's name, in the dialog and on the Settings page. */
@@ -409,79 +397,27 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   const [dragging, setDragging] = useState<SidebarRowItemSource | undefined>();
   const [dragOverZone, setDragOverZone] = useState<SidebarRowLineKey | "hidden" | undefined>();
   const [dropTarget, setDropTarget] = useState<DropTarget | undefined>();
-  const [hiddenDisplaysByView, setHiddenDisplaysByView] = useState<
-    Readonly<Record<SidebarRowLayoutView, RememberedHiddenDisplays>>
-  >({
-    activity: DEFAULT_HIDDEN_DISPLAYS,
-    projects: DEFAULT_HIDDEN_DISPLAYS,
-  });
 
   const activeLayout = props.layouts[view];
   const otherView: SidebarRowLayoutView = view === "activity" ? "projects" : "activity";
   const hiddenFields = hiddenSidebarRowFields(activeLayout, view);
-  const hiddenDisplays = hiddenDisplaysByView[view];
   const activePreset = matchingSidebarRowLayoutPreset(activeLayout, view);
   const hasLiveThreads = props.previewThreads !== undefined && props.previewThreads.length > 0;
   const showsLiveThreads = previewSource === "live" && hasLiveThreads;
   const projectIcons = useProjectIconSource();
 
-  function updateActive(next: SidebarRowLayout): void {
+  function replaceActive(next: SidebarRowLayout): void {
     props.onChange({
       ...props.layouts,
       [view]: next,
     });
   }
 
-  function rememberHiddenDisplay(item: SidebarRowSlotItem): void {
-    if (item.kind !== "field") return;
-    if (item.field === "environment" || item.field === "branch") {
-      const field = item.field;
-      const display = item.display;
-      setHiddenDisplaysByView((current) => ({
-        ...current,
-        [view]: { ...current[view], [field]: display },
-      }));
-      return;
-    }
-    if (item.field === "time-and-status") {
-      const display = item.display ?? "compact";
-      setHiddenDisplaysByView((current) => ({
-        ...current,
-        [view]: { ...current[view], "time-and-status": display },
-      }));
-      return;
-    }
-    if (item.field === "pull-request") {
-      const display = item.display ?? "icon-and-number";
-      setHiddenDisplaysByView((current) => ({
-        ...current,
-        [view]: { ...current[view], "pull-request": display },
-      }));
-    }
-  }
-
-  function hiddenSlotItemFor(field: SidebarRowFieldId): SidebarRowSlotItem {
-    switch (field) {
-      case "environment":
-        return { kind: "field", field: "environment", display: hiddenDisplays.environment };
-      case "branch":
-        return { kind: "field", field: "branch", display: hiddenDisplays.branch };
-      case "time-and-status":
-        return {
-          kind: "field",
-          field: "time-and-status",
-          display: hiddenDisplays["time-and-status"],
-        };
-      case "pull-request":
-        return { kind: "field", field: "pull-request", display: hiddenDisplays["pull-request"] };
-      default:
-        return defaultSidebarRowSlotItem(field);
-    }
+  function updateActive(next: SidebarRowLayout): void {
+    replaceActive(keepHiddenSidebarRowDisplays(activeLayout, next));
   }
 
   function hidePlacedItem(line: SidebarRowLineKey, index: number): void {
-    const item = activeLayout.lines[line][index];
-    if (item !== undefined) rememberHiddenDisplay(item);
     updateActive(moveSidebarRowItem(activeLayout, { zone: line, index }, { zone: "hidden" }));
   }
 
@@ -544,7 +480,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     if (source === undefined) return;
     const enrichedSource: SidebarRowItemSource =
       source.zone === "hidden" && source.item === undefined
-        ? { ...source, item: hiddenSlotItemFor(source.field) }
+        ? { ...source, item: hiddenSidebarRowSlotItem(activeLayout, source.field) }
         : source;
     updateActive(moveSidebarRowItem(activeLayout, enrichedSource, { zone: line, index }));
   }
@@ -567,10 +503,6 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     const source = resolveSource(event);
     clearDrag();
     if (source === undefined) return;
-    if (source.zone !== "hidden" && source.zone !== "new-spacer") {
-      const item = activeLayout.lines[source.zone][source.index];
-      if (item !== undefined) rememberHiddenDisplay(item);
-    }
     updateActive(moveSidebarRowItem(activeLayout, source, { zone: "hidden" }));
   }
 
@@ -593,6 +525,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     placedItem: Extract<SidebarRowSlotItem, { readonly kind: "field" }> | undefined,
   ) {
     const meta = FIELD_META[field];
+    // A fact off the row keeps its choice in the layout, so it survives closing.
+    const drawn = placedItem ?? hiddenSidebarRowSlotItem(activeLayout, field);
     if (field === "title" && placedItem?.field === "title") {
       return (
         <OctantSelectField
@@ -612,10 +546,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     }
     if (field === "environment" || field === "branch") {
       const currentValue =
-        placedItem !== undefined &&
-        (placedItem.field === "environment" || placedItem.field === "branch")
-          ? placedItem.display
-          : hiddenDisplays[field];
+        drawn.kind === "field" && (drawn.field === "environment" || drawn.field === "branch")
+          ? drawn.display
+          : "icon-and-name";
       return (
         <OctantSelectField
           aria-label={`${meta.label} display`}
@@ -625,10 +558,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
               if (placedItem !== undefined) {
                 updateActive(setSidebarRowItemDisplay(activeLayout, field, display));
               } else {
-                setHiddenDisplaysByView((current) => ({
-                  ...current,
-                  [view]: { ...current[view], [field]: display },
-                }));
+                updateActive(setHiddenSidebarRowDisplays(activeLayout, { [field]: display }));
               }
             }
           }}
@@ -640,9 +570,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     }
     if (field === "time-and-status") {
       const currentValue: SidebarRowTimeDisplay =
-        placedItem !== undefined && placedItem.field === "time-and-status"
-          ? (placedItem.display ?? "compact")
-          : hiddenDisplays["time-and-status"];
+        drawn.kind === "field" && drawn.field === "time-and-status"
+          ? (drawn.display ?? "compact")
+          : "compact";
       return (
         <OctantSelectField
           aria-label={`${meta.label} display`}
@@ -652,10 +582,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
               if (placedItem !== undefined) {
                 updateActive(setSidebarRowTimeDisplay(activeLayout, display));
               } else {
-                setHiddenDisplaysByView((current) => ({
-                  ...current,
-                  [view]: { ...current[view], "time-and-status": display },
-                }));
+                updateActive(
+                  setHiddenSidebarRowDisplays(activeLayout, { "time-and-status": display }),
+                );
               }
             }
           }}
@@ -667,9 +596,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     }
     if (field === "pull-request") {
       const currentValue: SidebarRowPullRequestDisplay =
-        placedItem !== undefined && placedItem.field === "pull-request"
-          ? (placedItem.display ?? "icon-and-number")
-          : hiddenDisplays["pull-request"];
+        drawn.kind === "field" && drawn.field === "pull-request"
+          ? (drawn.display ?? "icon-and-number")
+          : "icon-and-number";
       return (
         <OctantSelectField
           aria-label={`${meta.label} display`}
@@ -679,10 +608,9 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
               if (placedItem !== undefined) {
                 updateActive(setSidebarRowPullRequestDisplay(activeLayout, display));
               } else {
-                setHiddenDisplaysByView((current) => ({
-                  ...current,
-                  [view]: { ...current[view], "pull-request": display },
-                }));
+                updateActive(
+                  setHiddenSidebarRowDisplays(activeLayout, { "pull-request": display }),
+                );
               }
             }
           }}
@@ -1065,7 +993,11 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
                     onDragEnd={clearDrag}
                     onDragStart={(event) =>
                       handleDragStart(
-                        { zone: "hidden", field, item: hiddenSlotItemFor(field) },
+                        {
+                          zone: "hidden",
+                          field,
+                          item: hiddenSidebarRowSlotItem(activeLayout, field),
+                        },
                         event,
                       )
                     }
@@ -1080,7 +1012,11 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
                           updateActive(
                             moveSidebarRowItem(
                               activeLayout,
-                              { zone: "hidden", field, item: hiddenSlotItemFor(field) },
+                              {
+                                zone: "hidden",
+                                field,
+                                item: hiddenSidebarRowSlotItem(activeLayout, field),
+                              },
                               {
                                 zone: field === "live-step" ? "bottom" : "middle",
                                 index:
@@ -1162,7 +1098,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   );
   const reset = (
     <OctantButton
-      onClick={() => updateActive(resetSidebarRowLayout(view))}
+      onClick={() => replaceActive(resetSidebarRowLayout(view))}
       type="button"
       variant="secondary"
     >

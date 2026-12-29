@@ -916,6 +916,8 @@ export function SettingsOutputWell(props: {
 export function SettingsAddField(props: {
   /** The field, then the select if there is one, then a second button if it has one. */
   readonly children: ReactNode;
+  /** The field's name, over it, where the row's own title does not name it. */
+  readonly label?: ReactNode;
   /** Adds the entry; the form then draws its own button after the fields. */
   readonly onAdd?: () => void;
   /** What the button says; "Add" unless the list has a truer word (Block). */
@@ -930,6 +932,7 @@ export function SettingsAddField(props: {
   const { onAdd } = props;
   return (
     <div className="setadd">
+      {props.label}
       <div className="setadd__line">
         {props.children}
         {onAdd === undefined ? null : (

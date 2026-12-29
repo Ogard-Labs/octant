@@ -326,7 +326,11 @@ describe("interface typography contract", () => {
       ["environment.css", "row-label", [".environment-thread-pr__title"]],
       ["environment.css", "meta", [".environment-thread-pr__meta"]],
       ["settings.css", "section-head", [".setgroup-head", ".settings-search-results__section"]],
-      ["settings.css", "row-label", [".setrow-label", ".settings-view__setting-copy"]],
+      [
+        "settings.css",
+        "row-label",
+        [".setrow-label", ".settings-view__setting-copy", ".settings-view .setadd > label"],
+      ],
       [
         "settings.css",
         "meta",

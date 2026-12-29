@@ -1461,6 +1461,44 @@ describe("WorkspaceView pane title facts", () => {
       number: 917,
     });
   });
+
+  it("says No Project behind a folder for a thread started without one", async () => {
+    const base = propsFor(codeTab("thread", "Try the parser"));
+    const project = {
+      id: ids.project,
+      type: "code",
+      name: "hei",
+      origin: "scratch",
+      lifecycle: "active",
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+      binding: { canonicalRoot: "/Users/example/scratch/hei" },
+      codeAccessPersistence: "current-session",
+    } as never;
+    const navigation = [{ threadId: codeIds.thread, projectId: ids.project }];
+    render(
+      <WorkspaceView
+        {...base}
+        checkoutThreadController={
+          { ...(base.checkoutThreadController as object), navigation } as never
+        }
+        projects={[project]}
+      />,
+    );
+
+    const header = (
+      await screen.findByRole("region", { name: "Workspace pane: Try the parser" })
+    ).querySelector<HTMLElement>(".workspace-pane__header")!;
+    expect(within(header).getByText("No Project")).toBeVisible();
+    expect(header.querySelector(".workspace-pane__context .project-mark")).toHaveAttribute(
+      "data-neutral",
+      "true",
+    );
+    expect(within(header).queryByText("hei")).toBeNull();
+  });
 });
 
 describe("WorkspaceView pull request a thread worked on", () => {

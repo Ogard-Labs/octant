@@ -24,12 +24,6 @@
   margin-inline-start: 0;
 }
 
-/* What a section holds is shown as it will look, a step back from the names
-   and the controls that move them. */
-.home-section[draggable="true"] > .home-section__body {
-  opacity: 0.55;
-}
-
 .home-section[draggable="true"] {
   cursor: grab;
 }

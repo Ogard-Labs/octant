@@ -141,6 +141,7 @@ import {
   plug16,
   plus16,
   project16,
+  project24,
   projectTemplate16,
   pulse16,
   question16,
@@ -495,7 +496,10 @@ export const SquareCheck = /* @__PURE__ */ makeIcon("square-check", {
   24: tasklist24,
 });
 export const SquareDashed = /* @__PURE__ */ makeIcon("square-dashed", { 16: squareDashed16 });
-export const SquareKanban = /* @__PURE__ */ makeIcon("square-kanban", { 16: project16 });
+export const SquareKanban = /* @__PURE__ */ makeIcon("square-kanban", {
+  16: project16,
+  24: project24,
+});
 export const SquarePen = /* @__PURE__ */ makeIcon("square-pen", { 16: compose16 });
 export const Star = /* @__PURE__ */ makeIcon("star", { 16: star16 }, { 16: starFill16 });
 export const Stop = /* @__PURE__ */ makeIcon("stop", { 16: square16 }, { 16: squareFill16 });

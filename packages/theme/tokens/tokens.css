@@ -129,6 +129,9 @@
   --octant-warning-border: #c08a3a;
   --octant-warning-surface: #2f2413;
   --octant-warning-text: #f2b45a;
+  /* ── Search hit: the mark behind a found word, and the one the find stands on ── */
+  --oct-hit: color-mix(in srgb, var(--octant-warning-text) 26%, transparent);
+  --oct-hit-current: color-mix(in srgb, var(--oct-accent) 60%, transparent);
   /* ── Named hues and the categorical chart series ── */
   --oct-series-1: #74b0f3;
   --oct-series-2: #ee8f63;
@@ -443,6 +446,8 @@
   --octant-warning-border: #96681c;
   --octant-warning-surface: #fcefd6;
   --octant-warning-text: #7a4700;
+  --oct-hit: #ffe08a;
+  --oct-hit-current: #ffbf47;
   --oct-series-1: #1e5fae;
   --oct-series-2: #b2511e;
   --oct-series-3: #0f6f68;
@@ -471,7 +476,7 @@
   --oct-glass-thin: rgba(255, 255, 255, 0.28);
   --oct-scrim: color-mix(
     in srgb,
-    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 18%,
     transparent
   );
   --oct-sheen: rgba(27, 27, 27, 0.07);
@@ -541,6 +546,8 @@
     --octant-warning-border: #96681c;
     --octant-warning-surface: #fcefd6;
     --octant-warning-text: #7a4700;
+    --oct-hit: #ffe08a;
+    --oct-hit-current: #ffbf47;
     --oct-series-1: #1e5fae;
     --oct-series-2: #b2511e;
     --oct-series-3: #0f6f68;
@@ -569,7 +576,7 @@
     --oct-glass-thin: rgba(255, 255, 255, 0.28);
     --oct-scrim: color-mix(
       in srgb,
-      color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+      color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 18%,
       transparent
     );
     --oct-sheen: rgba(27, 27, 27, 0.07);

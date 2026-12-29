@@ -2624,7 +2624,7 @@ export function wireAutomation(deps: AutomationDependencies) {
             message:
               armed.kind === "automation-command-failed"
                 ? armed.message
-                : "The wait was not armed.",
+                : "The wait was not set up.",
           };
     },
     ({ windowId, threadId }) => {

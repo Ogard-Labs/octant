@@ -941,7 +941,6 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 <OctantButton
                   aria-expanded={noteOpen}
                   aria-label={noteLabel}
-                  title={decisions ? noteLabel : undefined}
                   className={decisions ? "decision-tool" : undefined}
                   disabled={busy}
                   onClick={() => setNoteOpen((current) => !current)}

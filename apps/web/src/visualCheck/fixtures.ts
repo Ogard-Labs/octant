@@ -22,6 +22,7 @@ import {
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
   type AgentRunCenterSummary,
+  type AutomationDetailResponse,
   type ClaudeAccountAccent,
   type CheckoutAttachmentReference,
   type CheckoutEnvironmentObservation,
@@ -203,7 +204,15 @@ function weeklyRuns(
   }));
 }
 
-export function automationClient(): AutomationClient {
+/** Answers the Automations page; it opens the webhook automation unless a scene names another. */
+export function automationClient(
+  detail: Omit<AutomationDetailResponse, "kind"> = {
+    automation: webhookRoutine(),
+    eventSource: WEBHOOK_ROUTINE_SOURCE,
+    eventSourceNotRun: 3,
+    runs: [automationRunFixture(webhookRoutine(), { lifecycle: "completed" })],
+  },
+): AutomationClient {
   const items = [
     automationSummaryFixture({
       id: AUTOMATION_IDS[0],
@@ -257,13 +266,7 @@ export function automationClient(): AutomationClient {
   ];
   return {
     list: async () => ({ kind: "automation-list" as const, items }),
-    get: async () => ({
-      kind: "automation-detail" as const,
-      automation: webhookRoutine(),
-      eventSource: WEBHOOK_ROUTINE_SOURCE,
-      eventSourceNotRun: 3,
-      runs: [automationRunFixture(webhookRoutine(), { lifecycle: "completed" })],
-    }),
+    get: async () => ({ kind: "automation-detail" as const, ...detail }),
     webhookDeliveries: loadWebhookRoutineDeliveries,
     history: never,
     execute: never,
@@ -291,6 +294,39 @@ export function webhookRoutine(): AutomationThreadDefinition {
       automaticStartLimit: 8,
     },
   } as AutomationThreadDefinition;
+}
+
+/** A file automation that holds two files until the person has looked at them. */
+export function heldFileRoutine(): Omit<AutomationDetailResponse, "kind"> {
+  const automation = automationDefinitionFixture({
+    displayName: "Read new invoices",
+    nextDueAt: null,
+    trigger: {
+      kind: "file-arrival",
+      directory: "Inbox",
+      includeExtensions: ["pdf"],
+      excludeDirectories: [],
+      settleSeconds: 5,
+      automaticStartLimit: 8,
+    },
+  });
+  return {
+    automation,
+    fileSource: {
+      phase: "held",
+      reason: "input-changed-while-running",
+      observationRevision: 4,
+      remainingStarts: 7,
+      coverageGap: false,
+      heldFiles: ["invoice-0817.pdf", "invoice-0818.pdf"],
+      heldDigest: "b".repeat(64),
+      sourceIdentity: "a".repeat(64),
+      reviewDigest: "b".repeat(64),
+      activityWindowRuns: 0,
+      activityWindowLimit: 64,
+    },
+    runs: [automationRunFixture(automation, { lifecycle: "completed" })],
+  };
 }
 
 /** The spoke's log for {@link webhookRoutine}, and the one delivery a person opens. */
@@ -1195,7 +1231,11 @@ export function unpricedUsageHistoryFixture(): LocalUsageHistoryResponse {
   });
 }
 
-/** Fixed local provider history: two providers over five days, so the chart draws lines. */
+/**
+ * Fixed local provider history: two providers over six days, so the chart
+ * stacks bars. Claude Code's last day was counted and has no price, so that
+ * day's cost is only partly known.
+ */
 export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
   const totalsFor = (tokens: number, sessions: number) => ({
     inputTokens: Math.round(tokens * 0.8),
@@ -1212,31 +1252,43 @@ export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
       reasoning: { measured: 0, total: sessions * 4 },
     },
   });
-  const costFor = (usd: number) => ({
+  const costFor = (usd: number, unpricedTokens = 0) => ({
     apiEstimateUsd: usd,
     pricedRecordCount: 4,
-    unpricedRecordCount: 0,
+    unpricedRecordCount: unpricedTokens === 0 ? 0 : 8,
   });
-  const days = ["2026-08-12", "2026-08-13", "2026-08-14", "2026-08-15", "2026-08-16"];
-  const codex = [120_000, 340_000, 90_000, 410_000, 220_000];
+  const lastDay = "2026-08-17";
+  const days = ["2026-08-12", "2026-08-13", "2026-08-14", "2026-08-15", "2026-08-16", lastDay];
+  const codex = [120_000, 340_000, 90_000, 410_000, 100_000, 120_000];
   const claude = [80_000, 150_000, 260_000, 120_000, 300_000];
+  const claudeUnpriced = 140_000;
   const dayRows = (providerKey: string, tokens: ReadonlyArray<number>) =>
-    days.map((day, index) => ({
-      day,
+    tokens.map((value, index) => ({
+      day: days[index],
       providerKey,
-      totals: totalsFor(tokens[index] ?? 0, 2),
-      cost: costFor((tokens[index] ?? 0) / 100_000),
+      totals: totalsFor(value, 2),
+      cost: costFor(value / 100_000),
     }));
   const sum = (tokens: ReadonlyArray<number>) => tokens.reduce((total, value) => total + value, 0);
-  const provider = (key: string, label: string, tokens: ReadonlyArray<number>) => ({
+  const provider = (
+    key: string,
+    label: string,
+    tokens: ReadonlyArray<number>,
+    unpricedTokens = 0,
+  ) => ({
     key,
     label,
     providerKey: key,
-    totals: totalsFor(sum(tokens), 10),
-    cost: costFor(sum(tokens) / 100_000),
+    totals: totalsFor(sum(tokens) + unpricedTokens, 10),
+    cost: costFor(sum(tokens) / 100_000, unpricedTokens),
   });
-  const model = (providerKey: string, label: string, tokens: ReadonlyArray<number>) => ({
-    ...provider(providerKey, label, tokens),
+  const model = (
+    providerKey: string,
+    label: string,
+    tokens: ReadonlyArray<number>,
+    unpricedTokens = 0,
+  ) => ({
+    ...provider(providerKey, label, tokens, unpricedTokens),
     key: `${providerKey}/${label}`,
   });
   return decodeLocalUsageHistoryResponse({
@@ -1245,21 +1297,37 @@ export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
     to: VISUAL_NOW,
     timeZone: "UTC",
     queryAt: VISUAL_NOW,
-    totals: totalsFor(sum(codex) + sum(claude), 20),
-    cost: costFor((sum(codex) + sum(claude)) / 100_000),
-    providers: [provider("codex", "Codex", codex), provider("claude-code", "Claude Code", claude)],
+    totals: totalsFor(sum(codex) + sum(claude) + claudeUnpriced, 20),
+    cost: costFor((sum(codex) + sum(claude)) / 100_000, claudeUnpriced),
+    providers: [
+      provider("codex", "Codex", codex),
+      provider("claude-code", "Claude Code", claude, claudeUnpriced),
+    ],
     models: [
       model("codex", "gpt-5.6-sol", codex.slice(0, 3)),
-      model("claude-code", "claude-opus-5-5", claude),
+      model("claude-code", "claude-opus-5-5", claude, claudeUnpriced),
       model("codex", "gpt-5.6-luna", codex.slice(3)),
     ],
-    days: [...dayRows("codex", codex), ...dayRows("claude-code", claude)],
-    dailyTotals: days.map((day, index) => ({
-      day,
-      providerKey: "all",
-      totals: totalsFor((codex[index] ?? 0) + (claude[index] ?? 0), 4),
-      cost: costFor(((codex[index] ?? 0) + (claude[index] ?? 0)) / 100_000),
-    })),
+    days: [
+      ...dayRows("codex", codex),
+      ...dayRows("claude-code", claude),
+      {
+        day: lastDay,
+        providerKey: "claude-code",
+        totals: totalsFor(claudeUnpriced, 2),
+        cost: { pricedRecordCount: 0, unpricedRecordCount: 8 },
+      },
+    ],
+    dailyTotals: days.map((day, index) => {
+      const unpricedTokens = day === lastDay ? claudeUnpriced : 0;
+      const pricedTokens = (codex[index] ?? 0) + (claude[index] ?? 0);
+      return {
+        day,
+        providerKey: "all",
+        totals: totalsFor(pricedTokens + unpricedTokens, 4),
+        cost: costFor(pricedTokens / 100_000, unpricedTokens),
+      };
+    }),
     coverage: [
       {
         sourceKind: "codex",
@@ -1446,21 +1514,37 @@ export const FIRST_RUN_SETUP = {
   onUpdateProviderCli: async () => false,
 };
 
+const FIRST_RUN_DISCOVERY = {
+  scanning: false,
+  snapshot: {
+    status: "completed",
+    candidates: FIRST_RUN_PROVIDERS.filter((provider) => provider.installed),
+    searchedDirectories: FIRST_RUN_PROVIDERS.map((provider) => ({
+      driverKind: provider.driverKind,
+      directories: ["/opt/octant-example/bin"],
+    })),
+  } as unknown as DiscoverySnapshot,
+};
+
 export const FIRST_RUN_READINESS = summarizeFirstRunReadiness({
   providerStatus: "ready",
   instances: FIRST_RUN_SETUP.instances,
   observedByInstance: FIRST_RUN_SETUP.observedByInstance,
-  discovery: {
-    scanning: false,
-    snapshot: {
-      status: "completed",
-      candidates: FIRST_RUN_PROVIDERS.filter((provider) => provider.installed),
-      searchedDirectories: FIRST_RUN_PROVIDERS.map((provider) => ({
-        driverKind: provider.driverKind,
-        directories: ["/opt/octant-example/bin"],
-      })),
-    } as unknown as DiscoverySnapshot,
-  },
+  discovery: FIRST_RUN_DISCOVERY,
+});
+
+/** The same computer with every provider off: nothing can answer yet. */
+export const FIRST_RUN_SETUP_WITHOUT_PROVIDER = {
+  ...FIRST_RUN_SETUP,
+  instances: FIRST_RUN_SETUP.instances.map((instance) => ({ ...instance, enabled: false })),
+  observedByInstance: new Map<ProviderInstanceId, ProviderObservedState>(),
+};
+
+export const FIRST_RUN_READINESS_WITHOUT_PROVIDER = summarizeFirstRunReadiness({
+  providerStatus: "ready",
+  instances: FIRST_RUN_SETUP_WITHOUT_PROVIDER.instances,
+  observedByInstance: FIRST_RUN_SETUP_WITHOUT_PROVIDER.observedByInstance,
+  discovery: FIRST_RUN_DISCOVERY,
 });
 
 // --- Model picker ----------------------------------------------------------

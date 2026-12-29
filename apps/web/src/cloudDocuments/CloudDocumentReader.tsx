@@ -26,6 +26,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { scrollFadeInlineRef } from "../ui/scrollFade";
 import { CloudCopyForm, copyDestinations, selectionLabels } from "./CloudDocumentDestination";
 import { CloudEntries } from "./CloudFolder";
 import { CloudDocumentText, passageName } from "./CloudDocumentText";
@@ -419,6 +420,13 @@ function Selection(
     base.content.kind === "formula" && base.content.anchor.includes(":") ? (
       <CloudSheetRange
         anchor={base.content.anchor}
+        reading={
+          display.enabled || !(editable || dirty)
+            ? "Read only."
+            : compare
+              ? "This table is for reading."
+              : "This table is for reading. Edit it as text below."
+        }
         text={base.content.text}
         title={(compare ? "Current version · " : "") + display.text(base.content.anchor)}
       />
@@ -854,7 +862,12 @@ function SelectionField(props: {
         id={id + "-text"}
         aria-describedby={hint ? id + "-hint" : undefined}
         autoFocus={props.autoFocus}
-        className={edit.kind === "formula" ? "cloud-document-cells" : "cloud-document-text"}
+        className={
+          edit.kind === "formula"
+            ? "cloud-document-cells scroll-fade scroll-fade--inline"
+            : "cloud-document-text"
+        }
+        ref={edit.kind === "formula" ? scrollFadeInlineRef : undefined}
         onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
         value={display.lines(edit.text)}
         // A row of cells is one line, its tabs on one set of stops; wrapped, a date broke in two.

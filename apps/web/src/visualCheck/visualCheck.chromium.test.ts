@@ -107,6 +107,31 @@ async function compare(page: Page, before: Buffer, after: Buffer, tolerance: num
   };
 }
 
+/** Two frames: what a change that just reached the page needs to be drawn. */
+const twoFrames = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  );
+
+/**
+ * Gives the page another size and waits until the page itself knows it. On a
+ * busy runner the new size reaches the layout a moment before the page's
+ * resize event. Zen's desk places its cards from that event, so one run
+ * measured them where the size before had put them, 104 pixels outside.
+ */
+async function resizeTo(
+  page: Page,
+  size: { readonly width: number; readonly height: number },
+): Promise<void> {
+  await page.setViewportSize(size);
+  await page.waitForFunction(
+    ({ width, height }) => window.innerWidth === width && window.innerHeight === height,
+    { width: size.width, height: size.height },
+  );
+  await twoFrames(page);
+}
+
 /**
  * The page's requests still on their way, and a wait for none to be. A part
  * that loads after the window (the rail's usage ring, the composer's Add menu)
@@ -120,21 +145,13 @@ function trackLoading(page: Page): { readonly quiet: (shotName: string) => Promi
   page.on("request", started);
   page.on("requestfinished", ended);
   page.on("requestfailed", ended);
-  // Two frames: what an answer that just arrived needs to be drawn, and to ask
-  // for the next part if it has one.
-  const frames = () =>
-    page.evaluate(
-      () =>
-        new Promise<void>((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => done())),
-        ),
-    );
   return {
     quiet: async (shotName) => {
       const deadline = Date.now() + 30_000;
       let calm = 0;
       while (calm < 2) {
-        await frames();
+        // An answer that just arrived is drawn, and asks for the next part if it has one.
+        await twoFrames(page);
         calm = pending.size === 0 ? calm + 1 : 0;
         if (calm < 2 && Date.now() > deadline) {
           throw new Error(`${shotName} was still loading ${[...pending.keys()].join(", ")}`);
@@ -356,13 +373,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           shotFailures.push(...(await page.evaluate(findLayoutFaults)));
           const actual = shot.picture ? await picture(page) : undefined;
           for (const size of shot.measureAt) {
-            await page.setViewportSize(size);
-            await page.evaluate(
-              () =>
-                new Promise<void>((done) =>
-                  requestAnimationFrame(() => requestAnimationFrame(() => done())),
-                ),
-            );
+            await resizeTo(page, size);
             for (const fault of await page.evaluate(findLayoutFaults))
               shotFailures.push(`at ${String(size.width)}x${String(size.height)}: ${fault}`);
           }
@@ -388,31 +399,60 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
             // The fullest row's last line: the computer, a pull request, its
             // stack and two issues with a long key. The computer's name gives
             // way first, so the ticket and a readable piece of its key stay,
-            // down to the narrowest sidebar.
+            // down to the narrowest sidebar. Everything there is whole or gone:
+            // the name is never cut, nor the pull request's count, nor the
+            // number of the key, which gives up letters of its prefix alone,
+            // and the prefix whole where an ellipsis no longer fits.
             const issue = await page.evaluate(() => {
               const chip = document.querySelector<HTMLElement>(
-                ".sidebar-navigation__thread-detail > [data-count='issue-key']",
+                ".sidebar-navigation__thread-detail [data-count='issue-key']",
               );
               const key = chip?.querySelector(".sidebar-navigation__thread-issue-key");
+              const line = chip?.closest<HTMLElement>(".sidebar-navigation__thread-detail");
               const shell = chip?.closest<HTMLElement>(".shell-frame");
-              if (!chip?.parentElement || !key || !shell) throw new Error("Missing issue chip");
-              const line = chip.parentElement;
+              const number = key?.lastElementChild;
+              const prefix = key?.firstElementChild;
+              const more = line?.querySelector(".sidebar-navigation__thread-pr-more");
+              const name = line?.querySelector(".sidebar-navigation__thread-environment-label");
+              if (!chip || !key || !line || !shell || !number || !prefix || !more || !name)
+                throw new Error("Missing issue chip");
+              const dots = document.createElement("span");
+              dots.textContent = "…-";
+              dots.style.position = "absolute";
+              line.append(dots);
+              const ellipsis = dots.getBoundingClientRect().width;
+              dots.remove();
               const onLine = (part: Element) => {
                 const [box, room] = [part.getBoundingClientRect(), line.getBoundingClientRect()];
                 return box.top < room.bottom && box.right <= room.right + 1;
               };
-              return [220, 275, 280].map((width) => {
+              return [220, 224, 228, 275, 280].map((width) => {
                 shell.style.setProperty("--octant-sidebar-width", `${String(width)}px`);
                 return {
                   ticket: onLine(chip),
                   key: onLine(key) && key.getBoundingClientRect().width >= 24,
+                  number: onLine(number) && number.scrollWidth <= number.clientWidth + 1,
+                  prefix: !onLine(prefix) || prefix.getBoundingClientRect().width >= ellipsis,
+                  more: onLine(more),
+                  // Whole on the line, or wrapped out of it.
+                  name: !onLine(name) || name.scrollWidth <= name.clientWidth + 1,
                 };
               });
             });
+            const whole = {
+              ticket: true,
+              key: true,
+              number: true,
+              prefix: true,
+              more: true,
+              name: true,
+            };
             expect(issue, "The linked issue stays on its row's line").toEqual([
-              { ticket: true, key: true },
-              { ticket: true, key: true },
-              { ticket: true, key: true },
+              whole,
+              whole,
+              whole,
+              whole,
+              whole,
             ]);
           }
           if (actual === undefined) return undefined;

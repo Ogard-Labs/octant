@@ -172,6 +172,9 @@ html[data-octant-increased-contrast="true"] .octant-card {
   --accent: var(--octant-float-hover);
   --border: var(--octant-float-line);
   --oct-border: var(--octant-float-line);
+  /* The soft line is mixed for the page: on a dark float it was one step from
+     the fill, so the palette's footer had no line to see. */
+  --oct-border-soft: var(--octant-float-line);
   /* Muted read 3.6:1 on a dark float: meta takes the secondary ink. */
   --octant-text-muted: var(--octant-float-meta);
   --oct-meta: var(--octant-float-meta);
@@ -212,7 +215,6 @@ html[data-octant-increased-contrast="true"] .octant-card {
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
   backdrop-filter: var(--octant-float-blur);
-  -webkit-backdrop-filter: var(--octant-float-blur);
 }
 
 /* A dialog and a sheet are a step above a menu. */
@@ -277,7 +279,6 @@ html[data-octant-increased-contrast="true"]
   ) {
   background: var(--octant-float);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* A float opened from inside another float (a tooltip over a picker, a select
@@ -326,7 +327,6 @@ html[data-octant-increased-contrast="true"]
   ) {
     background: var(--octant-float);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
   }
 }
 
@@ -350,6 +350,8 @@ html[data-octant-increased-contrast="true"]
 .ask-card:not(.canvas-choice *) {
   --oct-surface: var(--octant-decision-surface);
   --octant-float-meta: var(--octant-ask-meta);
+  /* The page's soft line, as these cards drew it before floats took their own. */
+  --oct-border-soft: color-mix(in oklab, var(--octant-border) 55%, var(--octant-workspace));
   max-width: none;
   border: 0;
   border-radius: var(--oct-radius-lg);
@@ -759,7 +761,6 @@ html[data-octant-desktop-window="true"][data-octant-app-backdrop="true"]:not(
   .octant-sheet__popup.octant-sheet__popup {
   background: var(--octant-float);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* Modal dialogs stay solid elevated floats in desktop windows as well so
@@ -783,7 +784,6 @@ html[data-octant-desktop-window="true"]:not(
   .guided-tour__card {
   background: var(--octant-float);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* A dialog opened over a sheet is solid too. The window behind a dialog is
@@ -797,7 +797,6 @@ html[data-octant-native-host="true"][data-octant-sheet-open="true"]:not(
   .octant-dialog__popup.octant-dialog__popup {
   background: var(--octant-float);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* Outside the desktop window (paired browser / local CLI browser), dialogs do
@@ -811,7 +810,6 @@ html:not([data-octant-desktop-window="true"]):not(
   :is(.octant-sheet__popup, .octant-dialog__popup) {
   background: var(--octant-float);
   backdrop-filter: none;
-  -webkit-backdrop-filter: none;
 }
 
 /* A popup grows out of the point it is anchored to; a dialog has no anchor

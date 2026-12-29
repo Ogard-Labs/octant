@@ -229,9 +229,17 @@ describe("default modes on a browser the host's own person paired", () => {
     ]) {
       expect(screen.getByRole("switch", { name })).toBeChecked();
     }
+    const toolchain = screen.getByRole("switch", { name: "Use the Project's own toolchain" });
+    // It starts off, so nothing here may say what on does as if it were done.
+    expect(toolchain).not.toBeChecked();
+    expect(toolchain).toHaveAccessibleDescription(/^Use the TypeScript this Project installs /);
+    expect(merge).toHaveAccessibleDescription(/^Let agents merge /);
     expect(
-      screen.getByRole("switch", { name: "Use the Project's own toolchain" }),
-    ).toBeInTheDocument();
+      screen.getByRole("switch", { name: "Agents may write Project memory without asking" }),
+    ).toHaveAccessibleDescription(/^Let agents save .*with Plan access they never save\.$/);
+    expect(
+      screen.getByRole("switch", { name: "Agents may comment on pull requests" }),
+    ).toHaveAccessibleDescription(/^Let agents comment .*with Plan access they never post\.$/);
     expect(screen.queryByRole("switch", { name: /default branch/i })).toBeNull();
   });
 

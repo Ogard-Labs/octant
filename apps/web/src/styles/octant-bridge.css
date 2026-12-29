@@ -267,10 +267,11 @@ html[data-octant-theme-mode="light"] {
   --oct-tray-thumb: var(--octant-workspace-base);
   --oct-tray-thumb-shadow: 0 1px 2px color-mix(in srgb, var(--octant-text-strong) 16%, transparent);
   /* The dimming keeps the ink's hue too: black over a cool window turned
-     everything behind a dialog plain grey. */
+     everything behind a dialog plain grey. 18%, not a third: the page stays
+     readable and in place, and the float's shadow brings the dialog forward. */
   --oct-scrim: color-mix(
     in srgb,
-    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 18%,
     transparent
   );
 }
@@ -342,8 +343,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* ─── density ───────────────────────────────────────────────────────
    Comfortable is the default and declares nothing. Compact takes the
    navigation and menu rows from 32px to 28px, the Settings section row from 52px to
-   44px (and a row's padding with it), and the thread's gutter from 40px to
-   32px. Controls stay 28px: density changes room,
+   44px (and a row's padding with it), a list page's row by the same 8px, and
+   the thread's gutter from 40px to 32px. Controls stay 28px: density changes room,
    never what is pressed. The values hang on properties so a feature stylesheet
    reads one name and never a density. */
 html[data-octant-density="compact"] {
@@ -353,6 +354,8 @@ html[data-octant-density="compact"] {
   --oct-thread-gutter: 32px;
   --oct-settings-section-row-h: 44px;
   --oct-settings-row-pad: 8px;
+  --oct-list-row-step: -8px;
+  --oct-list-row-pad: 4px;
 }
 
 html[data-octant-density="spacious"] {
@@ -360,6 +363,16 @@ html[data-octant-density="spacious"] {
   --oct-thread-gutter: 48px;
   --oct-settings-section-row-h: 60px;
   --oct-settings-row-pad: 16px;
+  --oct-list-row-step: 8px;
+  --oct-list-row-pad: 12px;
+}
+
+/* Under a finger the whole row is the target, so Compact leaves its height. */
+@media (pointer: coarse) {
+  html[data-octant-density="compact"] {
+    --oct-list-row-step: 0px;
+    --oct-list-row-pad: 8px;
+  }
 }
 
 /* ─── text smoothing ────────────────────────────────────────────────

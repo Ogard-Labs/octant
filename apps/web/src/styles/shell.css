@@ -536,7 +536,14 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    first face stands at y 44 and the edge its icons fade at lies clear of the
    badge on that face. */
 .sidebar-rail {
+  /* What the rail stands on: the page while the list is hidden, the sidebar's
+     ground beside it. A mark on a face is ringed in it. */
+  --sidebar-rail-ground: var(--octant-workspace-base);
   padding-top: calc(var(--oct-window-row-h) - var(--oct-space-2));
+}
+
+.sidebar-rail--beside {
+  --sidebar-rail-ground: var(--octant-sidebar);
 }
 
 .sidebar-rail__column {
@@ -638,13 +645,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   color: var(--oct-fg-strong);
 }
 
-/* How many threads wait, on the glyph's upper corner: a 16px pill in the
-   accent with a ring of the rail's own ground, so it stands clear of the glyph
-   on a resting, hovered and selected face alike. */
+/* How many wait, a 16px pill in the accent that steps past the face's upper
+   corner, so it covers no more than a corner of the glyph. It grows toward the
+   glyph, and its end keeps 2px to the rail's edge. */
 .sidebar-rail__badge {
   position: absolute;
-  top: 1px;
-  right: 1px;
+  top: -3px;
+  right: -6px;
   display: grid;
   min-width: 16px;
   height: 16px;
@@ -652,12 +659,18 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding-inline: 4px;
   border-radius: var(--oct-radius-pill);
   background: var(--primary);
-  box-shadow: 0 0 0 2px var(--octant-sidebar, transparent);
+  box-shadow: 0 0 0 2px var(--sidebar-rail-ground);
   color: var(--primary-foreground);
   font-size: var(--oct-text-2xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-strong);
   line-height: 1;
+}
+
+/* "99+" is as wide as the glyph, so it stands over it instead. */
+.sidebar-rail__badge[data-over] {
+  top: -5px;
+  box-shadow: 0 0 0 1px var(--sidebar-rail-ground);
 }
 
 /* What a Project's threads come to, on its mark's corner: amber where one
@@ -670,7 +683,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   height: 8px;
   border-radius: var(--oct-radius-pill);
   background: var(--octant-accent);
-  box-shadow: 0 0 0 2px var(--octant-sidebar, transparent);
+  box-shadow: 0 0 0 2px var(--sidebar-rail-ground);
 }
 
 .sidebar-rail__state[data-state="asks"] {
@@ -688,12 +701,13 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-radius: var(--oct-radius-pill);
 }
 
-/* Navigator shares the tool shape. Only the account is round. Asks use
-   the badge at the same upper corner instead of a simultaneous status dot. */
+/* Navigator shares the tool shape. Only the account is round. Its dot stands
+   where a Project's does, ringed the same way. */
 .sidebar-rail__face > .bot-status-mark {
   position: absolute;
-  right: 4px;
   top: 4px;
+  right: 4px;
+  box-shadow: 0 0 0 2px var(--sidebar-rail-ground);
 }
 
 /* What is left where a plan runs out first, at the end of the account menu's
@@ -1351,7 +1365,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 :is(.sidebar-navigation__thread-row, .sidebar-navigation__thread) {
   --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-snug)), 1px);
   --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-meta)), 1px);
-  --thread-row-inset: var(--oct-space-2);
+  --thread-row-inset: var(--oct-list-row-pad, var(--oct-space-2));
 }
 
 .sidebar-navigation__thread {
@@ -1457,7 +1471,6 @@ html[data-octant-density="compact"]
   :is(.sidebar-navigation__thread-row, .sidebar-navigation__thread) {
   --thread-line-context: round(calc(var(--oct-type-meta) * var(--oct-leading-tight)), 1px);
   --thread-line-title: round(calc(var(--oct-type-row-label) * var(--oct-leading-snug)), 1px);
-  --thread-row-inset: var(--oct-space-1);
 }
 
 /* The Project's mark on a row is as tall as the glyphs on its line. Its two
@@ -1556,9 +1569,10 @@ html[data-octant-density="compact"]
 }
 
 /* A quiet line never shrinks a name to nothing. The counted marks and the
-   pull request never shrink; the names (the Project, the computer, the
-   branch or worktree, the issue key) share what is left and truncate, each
-   keeping its glyph and about four characters before the ellipsis. Measured
+   pull request never shrink; the names (the Project, the branch or worktree)
+   share what is left and truncate, each keeping its glyph and about four
+   characters before the ellipsis. The computer and the issue have rules of
+   their own below. Measured
    before this, the row editor's preview cut "Studio Mac" to 21px (it read
    "S") and "feat/row-layout" to "f..", and at 760 an issue key had 18px. The
    name's column is a grid track whose floor is fixed, which is what lets the
@@ -1571,7 +1585,7 @@ html[data-octant-density="compact"]
    floor. */
 .sidebar-navigation__thread-project,
 .sidebar-navigation__thread-checkout,
-.sidebar-navigation__thread-environment {
+.sidebar-navigation__thread-environment[data-display="name-only"] {
   display: inline-grid;
   grid-auto-columns: auto;
   grid-auto-flow: column;
@@ -1586,16 +1600,8 @@ html[data-octant-density="compact"]
 }
 
 /* A glyph before the name takes its own column. */
-:is(
-  .sidebar-navigation__thread-project,
-  .sidebar-navigation__thread-checkout,
-  .sidebar-navigation__thread-environment
-):has(
-  > :not(
-    .sidebar-navigation__thread-project-label,
-    .sidebar-navigation__thread-checkout-label,
-    .sidebar-navigation__thread-environment-label
-  )
+:is(.sidebar-navigation__thread-project, .sidebar-navigation__thread-checkout):has(
+  > :not(.sidebar-navigation__thread-project-label, .sidebar-navigation__thread-checkout-label)
 ) {
   grid-template-columns: auto minmax(5ch, max-content);
 }
@@ -1603,9 +1609,33 @@ html[data-octant-density="compact"]
 :is(
   .sidebar-navigation__thread-project,
   .sidebar-navigation__thread-checkout,
-  .sidebar-navigation__thread-environment
+  .sidebar-navigation__thread-environment[data-display="name-only"]
 )[data-floor="none"] {
   grid-template-columns: auto;
+}
+
+/* The computer's name is whole or not there: cut to "This …" beside linked work
+   it told a person nothing, so where it does not fit it wraps out of this
+   one-line box and its glyph stands alone, with the name in its tooltip. A name
+   over twelve characters stays while that many show. */
+.sidebar-navigation__thread-environment:not([data-display="name-only"]) {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  min-width: 16px;
+  max-height: max(var(--thread-line-context), 16px);
+  align-content: flex-start;
+  align-items: center;
+  gap: var(--oct-space-6) var(--oct-space-1);
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--thread-line-context);
+
+  > .sidebar-navigation__thread-environment-label {
+    flex: 1 1 12ch;
+    max-width: max-content;
+  }
 }
 
 /* The quiet line's names: basis zero, floor as minimum, growing to their
@@ -1615,7 +1645,7 @@ html[data-octant-density="compact"]
     .sidebar-navigation__thread-project,
     .sidebar-navigation__thread-checkout,
     .sidebar-navigation__thread-environment,
-    .sidebar-navigation__thread-count[data-count="issue-key"]
+    .sidebar-navigation__thread-issue-run
   ) {
   flex: 1000 1 0;
   max-width: max-content;
@@ -2061,18 +2091,11 @@ html[data-octant-density="compact"]
   flex: none;
 }
 
-/* The issue the thread belongs to outlasts the size of its stack, so it stands
-   before it, and its key fills out before the computer's name does. */
+/* The issue's key fills out before the computer's name does. */
 .project-nav[data-activity-feed]
   .sidebar-navigation__thread-detail
-  > .sidebar-navigation__thread-count {
-  &[data-count="stack"] {
-    order: 1;
-  }
-
-  &[data-count="issue-key"] {
-    flex: 1000000 1 0;
-  }
+  > .sidebar-navigation__thread-issue-run {
+  flex: 1000000 1 0;
 }
 
 .project-nav[data-activity-feed] .sidebar-navigation__thread-copy,
@@ -2093,27 +2116,9 @@ html[data-octant-density="compact"]
   }
 }
 
-/* In a list this narrow the computer's mark stands for its name once the thread
-   carries linked work, and gives up the name's floor with it, so the pull
-   request and the issue keep their place. */
-@container thread-row (max-width: 212px) {
-  .project-nav[data-activity-feed]
-    .sidebar-navigation__thread-detail:has(> .sidebar-navigation__thread-pr)
-    > .sidebar-navigation__thread-environment {
-    grid-template-columns: auto;
-
-    > .sidebar-navigation__thread-environment-label {
-      display: none;
-    }
-  }
-}
-
-/* At the narrowest the issue's "+N" is left to its tooltip as well, and the one
-   line of a thread at rest keeps its title over its linked work. */
+/* At the narrowest the one line of a thread at rest keeps its title over its
+   linked work. */
 @container thread-row (max-width: 176px) {
-  .project-nav[data-activity-feed]
-    .sidebar-navigation__thread-detail:has(> .sidebar-navigation__thread-pr)
-    .sidebar-navigation__thread-issue-more,
   .sidebar-navigation__thread-copy[data-resting]
     :is(.sidebar-navigation__thread-pr, .sidebar-navigation__thread-count) {
     display: none;
@@ -2293,6 +2298,12 @@ html[data-octant-density="compact"]
   border-radius: var(--oct-radius-sm);
 }
 
+/* Drawn only on a lit row, where the meta ink read 3.95:1 on the open one:
+   the action takes the secondary ink, as a lit row's meta does. */
+.sidebar-navigation__thread-action--inline {
+  color: var(--oct-fg-2);
+}
+
 /* An action with its word beside its mark is as wide as both. */
 .sidebar-navigation__thread-action[data-worded] {
   display: inline-flex;
@@ -2341,7 +2352,8 @@ html[data-octant-density="compact"]
     padding-inline-end: 56px;
   }
 
-  .sidebar-navigation__thread-action--inline {
+  /* Both classes, so the worded action goes too: its rule above has two parts. */
+  .sidebar-navigation__thread-action.sidebar-navigation__thread-action--inline {
     display: none;
   }
 
@@ -2817,7 +2829,6 @@ html[data-octant-density="compact"]
     padding-top: var(--oct-space-2);
     border-radius: var(--oct-radius-lg);
     background: var(--octant-float-glass);
-    -webkit-backdrop-filter: var(--octant-float-blur);
     backdrop-filter: var(--octant-float-blur);
     box-shadow: var(--octant-shadow-pop);
     outline: 1px solid var(--oct-hairline);
@@ -2978,6 +2989,7 @@ html[data-octant-density="compact"]
      and paints the drawer's own opaque ground over the rows passing under it. */
   .project-nav__list {
     overflow-y: visible;
+    mask-image: none;
   }
 
   /* A row reached with the keyboard scrolls clear of the foot over it. */
@@ -2990,6 +3002,8 @@ html[data-octant-density="compact"]
     bottom: 0;
     max-height: 40vh;
     background: var(--octant-sidebar-opaque);
+    /* Its ground is what hides the rows under it, so no edge of it fades. */
+    mask-image: none;
   }
 
   .shell-frame > .workspace-layer {
@@ -3837,7 +3851,7 @@ form > .attachment-strip.folder-composer-adapter__attachments {
 }
 
 /* The issue chip's count of other issues reads as the pull request's "+2"
-   does, and stays whole while the key before it gives way. */
+   does. It leaves the line before the key is cut. */
 .sidebar-navigation__thread-issue-more {
   flex: none;
   color: inherit;
@@ -3881,32 +3895,69 @@ form > .attachment-strip.folder-composer-adapter__attachments {
   color: inherit;
 }
 
-/* An issue key can be long (a team prefix and five digits), so it is the one
-   mark that gives way in a narrow sidebar: the key truncates, down to a short
-   team prefix, and its "+N" and the counts after it stay whole. Its tooltip
-   and name keep the full key. */
+/* The issue's key, its "+N" and the stack's size are one run that shows whole
+   things only: each box is one line tall and lets its last thing wrap out of
+   sight, the size first and then the "+N", before the key gives anything up.
+   What a long key gives up is the start of its team prefix, never its number
+   ("…FORM-12345"), and the whole prefix where not even "…-" fits. The tooltip
+   and the name keep the whole key. */
+.sidebar-navigation__thread-issue-run,
+.sidebar-navigation__thread-issue {
+  display: flex;
+  min-width: auto;
+  max-height: max(var(--thread-line-context), 16px);
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  overflow: clip;
+}
+
+.sidebar-navigation__thread-issue-run {
+  gap: var(--oct-space-6) var(--oct-space-3);
+}
+
+.sidebar-navigation__thread-issue {
+  gap: var(--oct-space-6) var(--oct-space-1);
+}
+
 .sidebar-navigation__thread-count[data-count="issue-key"] {
   min-width: auto;
   flex: 0 1 auto;
 }
 
-.sidebar-navigation__thread-issue {
-  display: inline-grid;
-  grid-auto-columns: auto;
-  grid-auto-flow: column;
-  grid-template-columns: minmax(4ch, max-content);
-  gap: var(--oct-space-1);
-}
-
-[data-floor="none"] > .sidebar-navigation__thread-issue {
-  grid-template-columns: auto;
-}
-
+/* The number is laid first, from the right, so it is the prefix that wraps out
+   of this one-line box; the number then stands at the ticket. The prefix's own
+   track may be nothing, so a long one does not hold the chip open. */
 .sidebar-navigation__thread-issue-key {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  min-width: auto;
+  max-height: var(--thread-line-context);
+  flex-flow: row-reverse wrap;
+  justify-content: flex-end;
+  align-content: flex-start;
+  row-gap: var(--oct-space-6);
+  overflow: clip;
   white-space: nowrap;
+}
+
+.sidebar-navigation__thread-issue-key > :last-child {
+  flex: none;
+  order: -1;
+}
+
+.sidebar-navigation__thread-issue-prefix {
+  display: grid;
+  min-width: 0;
+  max-width: max-content;
+  flex: 1 1 1.5em;
+  grid-template-columns: minmax(0, max-content);
+
+  > span {
+    direction: rtl;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /* PR state carries the same meaning in navigation, boards, and pane headers. */
@@ -4104,7 +4155,8 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
   align-items: center;
   justify-content: center;
   gap: var(--oct-space-3);
-  width: min(100%, var(--oct-composer-width));
+  width: fit-content;
+  max-width: min(100%, var(--oct-composer-width));
   margin: 0 auto;
   padding: var(--oct-space-1) var(--oct-space-4);
   color: var(--oct-fg-2);

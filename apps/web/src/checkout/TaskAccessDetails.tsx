@@ -277,9 +277,10 @@ export function TaskAccessDetails({ read }: { readonly read: AccessRead }) {
                 ))}
               </ul>
               <p>
-                Octant&apos;s direct file tools refuse protected files at every level. Below Full
-                access, commands are confined too. Use the permitted credential channel; changing
-                tools is not a remedy for a refused file read.
+                Below Full access, Octant&apos;s own file tools leave protected files alone. At Full
+                access they refuse only the providers&apos; sign-ins and thread secrets. With Strict
+                on, no agent can open any protected file. Use the permitted credential channel;
+                changing tools is not a remedy for a refused file read.
               </p>
               {local && context?.onOpenProtectedFiles !== undefined ? (
                 <OctantButton

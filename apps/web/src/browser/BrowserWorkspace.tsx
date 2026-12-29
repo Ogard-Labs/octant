@@ -2118,7 +2118,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           {
             id: "end",
             label: drawing ? "Discard the drawing" : "Cancel",
-            hint: armed ? undefined : "Nothing is armed",
+            hint: armed ? undefined : "No tool is in use",
             icon: <X aria-hidden="true" size={16} />,
             disabled: !armed,
             onPress: () => {

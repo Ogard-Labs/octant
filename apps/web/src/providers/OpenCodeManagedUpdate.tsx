@@ -137,7 +137,7 @@ export function OpenCodeManagedUpdate(props: {
             <SettingRow
               settingId="opencode-managed-update"
               label="Installed version"
-              description="The copy in Octant's managed location, not a binary found on your PATH."
+              description="The copy Octant installed, not an OpenCode of your own."
               scope="host"
             >
               <span>{status === undefined && error === undefined ? "Checking…" : installed}</span>
@@ -145,7 +145,7 @@ export function OpenCodeManagedUpdate(props: {
             <SettingRow
               settingId="opencode-managed-available"
               label="Available version"
-              description="The latest release on the managed tool channel."
+              description="The newest release Octant can install."
               scope="host"
             >
               <span>{available ?? "Not checked yet"}</span>

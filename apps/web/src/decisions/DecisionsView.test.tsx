@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { decodeThreadPendingRequest, decodeWaitingAsk } from "@octant/contracts/pending-requests";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -153,6 +155,22 @@ describe("Decisions", () => {
     expect(summary).not.toBeInTheDocument();
     expect(other).toHaveAttribute("aria-pressed", "true");
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("writes the name of every action on the card's foot, however narrow the panel", () => {
+    const { props } = setup({ requests: [decision], suggestions: [] });
+    render(<DecisionsView {...props} threadId={pendingIds.checkoutThread} />);
+    for (const name of ["Summary", "View original", "Discard"]) {
+      expect(screen.getByRole("button", { name })).toHaveTextContent(name);
+    }
+    expect(screen.getByRole("button", { name: "Snooze decision" })).toHaveTextContent("Snooze");
+    const styles = readFileSync(resolve(process.cwd(), "src/decisions/decisions.css"), "utf8");
+    const hidden = [...styles.matchAll(/([^{}]+)\{[^{}]*display:\s*none;[^{}]*\}/g)].map(
+      (rule) => rule[1]?.trim() ?? "",
+    );
+    // Only the icon beside a name gives way.
+    expect(hidden.length).toBeGreaterThan(0);
+    for (const selector of hidden) expect(selector).toMatch(/> svg$/);
   });
 
   it("does not promise an option's outcome for a custom reply or invent a missing step", async () => {

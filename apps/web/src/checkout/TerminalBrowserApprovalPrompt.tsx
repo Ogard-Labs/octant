@@ -4,6 +4,7 @@ import type { BrowserToolApproval } from "@octant/contracts/browser-automation-r
 import { useCallback, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
+  useRequestRereadMs,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
@@ -77,7 +78,7 @@ export function TerminalBrowserApprovalPrompt(props: TerminalBrowserApprovalProm
   useVisibleRefresh(
     refresh,
     revision,
-    revision === undefined ? POLL_MS : THREAD_ACTIVITY_RECOVERY_MS,
+    useRequestRereadMs(revision === undefined ? POLL_MS : THREAD_ACTIVITY_RECOVERY_MS),
   );
 
   const pending = approvals[0];
