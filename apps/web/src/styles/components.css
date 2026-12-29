@@ -1312,8 +1312,10 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   margin: var(--oct-space-1) 0 var(--oct-space-3);
 }
 
-/* Between two stretches of a reply it stands as far from the one as the other. */
-.transcript-selection-thread + .turn-activity {
+/* Between two stretches of a reply it stands as far from the one as the other,
+   and with nothing between them they keep the space of two paragraphs. */
+.transcript-selection-thread + .turn-activity,
+.transcript-selection-thread + .transcript-selection-thread {
   margin-top: var(--oct-space-3);
 }
 

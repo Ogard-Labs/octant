@@ -178,7 +178,10 @@ import { withStashedQuotesInText } from "../composer/composerStashRestore";
 import type { ComposerStashBinding, ComposerStashSubmission } from "../composer/useComposerStash";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { MoveToProjectChoice } from "./MoveToProjectDialog";
-import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
+import {
+  activeFolderlessTurns,
+  standingAttemptOutcome,
+} from "@octant/domain/folderless-thread-policy";
 import {
   decideHarnessProviderSearch,
   providerOwnSearchOrigin,
@@ -473,7 +476,7 @@ function OrdinaryFolderlessWorkspace(
             sessionAttempt !== undefined &&
             (sessionAttempt.outcome === "queued" ||
               sessionAttempt.outcome === "streaming" ||
-              (sessionAttempt.outcome === "waiting" &&
+              (standingAttemptOutcome(sessionAttempt) === "waiting" &&
                 !parkedStopReleased(view.thread, String(sessionAttempt.id)))),
           noSessionToCopy: continuableSession === undefined,
           modelPool: view.thread.multiModelPool,
@@ -1212,7 +1215,9 @@ function OrdinaryFolderlessWorkspace(
   // move, and the queue reads the same record.
   const tailAttempt = view.turns.at(-1)?.attempts.at(-1);
   const tailWaiting =
-    tailAttempt?.outcome === "waiting" && !parkedStopReleased(view.thread, String(tailAttempt.id));
+    tailAttempt !== undefined &&
+    standingAttemptOutcome(tailAttempt) === "waiting" &&
+    !parkedStopReleased(view.thread, String(tailAttempt.id));
   const turnRunning = turnTakesMessages(view);
   const threadBusy = isSending || tailWaiting || (messageQueue.snapshot?.items.length ?? 0) > 0;
   const queueFollowUp =
@@ -3157,7 +3162,7 @@ const FORCE_STOP_AFTER_MS = 10_000;
 function turnTakesMessages(view: FolderlessThreadView): boolean {
   if (latestActiveAttempt(view) !== undefined) return true;
   const tail = view.turns.at(-1)?.attempts.at(-1);
-  return tail?.outcome === "waiting" && tail.usageLimit === undefined;
+  return tail?.outcome === "waiting" && tail.pendingQuestion !== undefined;
 }
 
 function latestActiveAttempt(view: FolderlessThreadView): FolderlessAttempt | undefined {

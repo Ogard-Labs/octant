@@ -2876,6 +2876,40 @@ describe("CheckoutWorkspace", () => {
     expect(setPendingDraft).toHaveBeenLastCalledWith("Update it", "Update it".length);
   });
 
+  it("says why a turn failed over its half reply, and offers no message the person did not write", () => {
+    render(
+      <CheckoutWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "ask",
+              role: "user",
+              text: "A subagent you delegated has finished.",
+              delivery: { kind: "agent-result", runId: "run-1", generation: 1 } as never,
+              operationId: "op-failed" as never,
+              at: "2026-09-30T08:00:00.000Z",
+            },
+            {
+              id: "failed",
+              operationId: "op-failed" as never,
+              role: "assistant",
+              text: "I will use the result",
+              failureReason: "Claude Code stopped before it finished.",
+              status: "failed",
+              at: "2026-09-30T08:00:02.000Z",
+            },
+          ],
+          turnStatus: "failed",
+        })}
+        threadId={threadId}
+      />,
+    );
+
+    expect(screen.getByText("Claude Code stopped before it finished.")).toBeVisible();
+    expect(screen.getByText("I will use the result")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Edit and resend" })).toBeNull();
+  });
+
   it("offers a new task in the Project when the provider refused to resume its session", async () => {
     const onNewThreadInProject = vi.fn();
     const user = userEvent.setup();

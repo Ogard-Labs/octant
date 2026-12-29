@@ -2526,7 +2526,7 @@ describe("FolderlessTurnRunner", () => {
     expect(stop).toHaveBeenCalledWith(sessionId);
   });
 
-  it("maps provider waiting to waiting, never completed", async () => {
+  it("ends a reply whose agent program went away as failed, and says so", async () => {
     const updates: FolderlessAttempt[] = [];
     const queue = Effect.runSync(Queue.unbounded<never>());
     const connection = {
@@ -2594,7 +2594,11 @@ describe("FolderlessTurnRunner", () => {
 
     const exit = await Effect.runPromise(Fiber.await(fiber));
     expect(exit._tag).toBe("Failure");
-    expect(updates.map((entry) => entry.outcome)).toContain("waiting");
+    expect(updates.at(-1)?.outcome).toBe("failed");
+    expect(updates.at(-1)?.failure?.message).toBe(
+      "The agent stopped before it finished its answer. Try again, or send a new message.",
+    );
+    expect(updates.some((entry) => entry.outcome === "waiting")).toBe(false);
     expect(updates.some((entry) => entry.outcome === "completed")).toBe(false);
   });
 

@@ -271,27 +271,29 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     };
   }, [refocus]);
 
-  // A tool chosen from the list takes the keyboard, which the list takes with
-  // it as it leaves: the Browser in its address, any other in its first field,
-  // else the tool itself.
-  const [chosenFromList, setChosenFromList] = useState(0);
+  // A tool chosen from the list or the + menu takes the keyboard: the Browser
+  // in its address, any other in its first field, else the tool itself. The
+  // list leaves with the keyboard, and the menu hands it back to the +.
+  const [entered, setEntered] = useState(0);
   useEffect(() => {
-    if (chosenFromList === 0) return;
+    if (entered === 0) return;
     const take = () => {
       const current = document.activeElement;
       const tool = toolPanel.current;
       // Anywhere else, the person has moved on.
-      if (current !== null && current !== document.body && current !== tool) return;
+      const add = root.current?.querySelector(".side-panel-bar__add");
+      if (current !== null && current !== document.body && current !== tool && current !== add)
+        return;
       (tool?.querySelector<HTMLElement>(FIRST_TOOL_FIELD) ?? tool)?.focus();
     };
     const timers = TOOL_FIELD_WAITS_MS.map((delay) => setTimeout(take, delay));
     return () => {
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [chosenFromList]);
-  function chooseFromList(surface: RightUtilityDockSurfaceId) {
+  }, [entered]);
+  function chooseAndEnter(surface: RightUtilityDockSurfaceId) {
     if (surface === "browser") askForAddressKeyboard();
-    else setChosenFromList((n) => n + 1);
+    else setEntered((n) => n + 1);
     chooseTool(surface);
   }
 
@@ -530,7 +532,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
       <SidePanelTabBar
         activeTabId={inspecting ? undefined : front}
         shownTabIds={inspecting ? [] : shown}
-        add={{ ...panel.add, states: live.states, onChoose: chooseTool }}
+        add={{ ...panel.add, states: live.states, onChoose: chooseAndEnter }}
         menuFor={menuFor}
         onClose={closeEntry}
         onMenu={runMenu}
@@ -561,7 +563,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         {shown.length === 0 ? (
           <SidePanelEmptyPicker
             {...panel.add}
-            onChoose={chooseFromList}
+            onChoose={chooseAndEnter}
             references={live.pullRequests}
             states={live.states}
           />

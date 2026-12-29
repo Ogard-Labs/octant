@@ -213,6 +213,27 @@ describe("OutlivingSessions", () => {
     }
   });
 
+  it("leaves the connection of a new session open when the one before it had died", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = fakeRuntime();
+      const keeper = keeperFor({ endedReadMs: 100 });
+      const scope = Effect.runSync(Scope.make());
+      const connection = await Effect.runPromise(
+        Scope.provide(keeper.acquire(key, "same-folder", runtime.open), scope),
+      );
+      await Effect.runPromise(connection.start(start()));
+      runtime.report({ ended: true });
+      await Effect.runPromise(connection.start(start()));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(runtime.counts().closed).toBe(0);
+      await Effect.runPromise(connection.stop(sessionId));
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops a session with no background work when its turn ends, as before", async () => {
     const runtime = fakeRuntime();
     const keeper = keeperFor();

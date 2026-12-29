@@ -51,6 +51,8 @@ export type TurnActivityRow =
       readonly durationMs?: number;
       /** The person-facing approval wait subtracted from `durationMs`, when any. */
       readonly waitedMs?: number;
+      /** When the call started and ended, when the host recorded both. */
+      readonly ran?: CallSpan;
       /** How much of the reply stood before the call, in UTF-8 bytes; see `placeReplySteps`. */
       readonly replyBytes?: number | undefined;
     }
@@ -165,15 +167,23 @@ export function toolStepsActivity(
   };
 }
 
+/** The bounds of one call's run, as the host recorded them. */
+export interface CallSpan {
+  readonly startedAt: string;
+  readonly endedAt: string;
+}
+
 /** The duration and attributed wait a step's timing gives the row; absent bounds give none. */
 function callTimingRowFields(timing: ThreadToolStep["timing"]): {
   readonly durationMs?: number;
   readonly waitedMs?: number;
+  readonly ran?: CallSpan;
 } {
   const completed = completedCallDurationMs(timing);
-  if (completed === undefined) return {};
+  if (completed === undefined || timing === undefined) return {};
   return {
     durationMs: completed.durationMs,
+    ran: { startedAt: timing.startedAt, endedAt: timing.endedAt },
     ...(completed.waitedMs === 0 ? {} : { waitedMs: completed.waitedMs }),
   };
 }

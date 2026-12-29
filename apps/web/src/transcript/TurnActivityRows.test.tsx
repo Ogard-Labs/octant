@@ -1874,6 +1874,59 @@ describe("a reply written around its calls", () => {
     ]);
   });
 
+  it("stands each agent under the call that started it, not under a later look at it", () => {
+    const at = (second: string) => `2026-09-26T10:00:${second}.000Z`;
+    const agents = (id: string, before: string, from: string, to: string) => ({
+      ...call(id, before),
+      toolName: "mcp__octant__octant_agents",
+      ran: { startedAt: at(from), endedAt: at(to) },
+    });
+    const child = (id: string, second: string) =>
+      observedChildFixture({
+        observationId: id,
+        childAgentId: id,
+        task: `Task ${id}`,
+        firstObservedAt: at(second) as never,
+      });
+    const controller: ChildRunStatusController = {
+      observations: [child("one", "05"), child("two", "15")],
+      observationsTruncated: false,
+      entries: [],
+      summary: buildChildRunStatusSummary([]),
+      status: "ready",
+      reconnecting: false,
+      busy: false,
+      errorMessage: undefined,
+      stopAll: async () => true,
+      cancelRun: async () => true,
+      acknowledge: async () => {},
+      refresh: () => {},
+    };
+    render(
+      <ThreadSubagentsContext.Provider value={controller}>
+        <TurnActivityRows
+          activity={{
+            reasoning: "",
+            rows: [
+              agents("first", "I will look.", "04", "06"),
+              agents("second", "I will look.\n\nFound it.", "14", "16"),
+              agents("wait", text, "20", "30"),
+            ],
+          }}
+          reply={{ text, draw }}
+          running={false}
+          settled
+          subagents={{ from: "2026-09-26T09:00:00.000Z" }}
+        />
+      </ThreadSubagentsContext.Provider>,
+    );
+    expect(
+      [...document.querySelectorAll('[data-testid="words"], .turn-subagents__name')].map(
+        (element) => element.textContent,
+      ),
+    ).toEqual(["I will look.", "Task one", "Found it.", "Task two", "Done."]);
+  });
+
   it("stands an answer where its question was asked, with no call beside it", () => {
     render(
       <TurnActivityRows

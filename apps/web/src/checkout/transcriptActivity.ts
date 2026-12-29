@@ -131,6 +131,10 @@ function foldToolEvent(
   // restatement that cannot measure the call.
   const durationMs = timing?.durationMs ?? previous?.durationMs;
   const waitedMs = timing === undefined ? previous?.waitedMs : timing.waitedMs;
+  const ran =
+    timing === undefined || event.timing === undefined
+      ? previous?.ran
+      : { startedAt: event.timing.startedAt, endedAt: event.timing.endedAt };
   return {
     kind: "tool",
     id: String(event.toolCallId),
@@ -150,6 +154,7 @@ function foldToolEvent(
       : {
           durationMs,
           ...(waitedMs !== undefined && waitedMs > 0 ? { waitedMs } : {}),
+          ...(ran === undefined ? {} : { ran }),
         }),
   };
 }

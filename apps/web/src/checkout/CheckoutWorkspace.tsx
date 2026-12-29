@@ -3659,6 +3659,9 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       ? {}
                                       : { startedAt: message.startedAt })}
                                     step={runningStepTitle(activity)}
+                                    {...(message.failureReason === undefined
+                                      ? {}
+                                      : { reason: message.failureReason })}
                                   />
                                   <TurnLoopStallNotice
                                     {...(message.loopNotice === undefined
@@ -3811,7 +3814,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                   !stopped &&
                                   !readOnly &&
                                   message.id === newestReplyId &&
-                                  turnUserMessage !== undefined ? (
+                                  turnUserMessage !== undefined &&
+                                  turnUserMessage.delivery === undefined &&
+                                  turnUserMessage.promptUnavailable !== true &&
+                                  messageSender(turnUserMessage) === undefined ? (
                                     <TurnResendAction
                                       onResend={() => {
                                         const next = composerAfterRewind(

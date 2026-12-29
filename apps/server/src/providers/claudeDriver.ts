@@ -2440,10 +2440,6 @@ function freeAuthoritySlot(state: SessionState): void {
 }
 
 /**
- * Waits until a slot may have freed, the call is cancelled, or `wakeAfterMs`
- * passes (when a held grant expires and so frees a slot by itself).
- */
-/**
  * The plan a hand-over carries. The hook can run a moment before the reply's
  * last words are read off the same stream, so it waits briefly for the call's
  * own transcript block, which follows them.
@@ -2460,6 +2456,10 @@ async function claudePlanWritten(
   return claudeHandedOverPlan(context, toolInput);
 }
 
+/**
+ * Waits until a slot may have freed, the call is cancelled, or `wakeAfterMs`
+ * passes (when a held grant expires and so frees a slot by itself).
+ */
 function waitForAuthoritySlot(
   state: SessionState,
   signal: AbortSignal,
@@ -4424,12 +4424,12 @@ function makeConnection(
       if (Exit.isFailure(exit)) {
         // A failure the port's sanitizer wrote already names the cause in safe
         // words and is forwarded; a raw payload that arrived on the stream is
-        // still reduced to this sentence, which is the leak guard the tests pin.
+        // reduced to the sentence for a program that went away, so none of it leaks.
         terminal(state, {
           kind: "failed",
           failure: Option.getOrElse(
             Option.filter(Cause.findErrorOption(exit.cause), isSanitizedFailure),
-            () => failure("provider-failed", "Claude message stream failed."),
+            () => failure("provider-failed", agentStoppedEarly("Claude Code")),
           ),
         });
       } else if (state.pendingTurns > 0) {

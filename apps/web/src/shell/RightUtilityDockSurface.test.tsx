@@ -361,6 +361,25 @@ describe("the side panel", () => {
     await waitFor(() => expect(screen.getByRole("region", { name: "Terminal" })).toHaveFocus());
   });
 
+  it("moves the keyboard into a tool chosen from the + menu", async () => {
+    const user = userEvent.setup();
+    let set: (change: (state: ThreadUtilityDockState) => ThreadUtilityDockState) => void;
+    render(
+      <SidePanel
+        initial={opened("files")}
+        onChoose={(id) => set((current) => openUtilityTabState(current, id))}
+        onState={(next) => {
+          set = next;
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Add tool" }));
+    const menu = await screen.findByRole("menu", { name: "Add tool" });
+    await user.click(within(menu).getByRole("menuitem", { name: /^Terminal/ }));
+
+    await waitFor(() => expect(screen.getByRole("region", { name: "Terminal" })).toHaveFocus());
+  });
+
   it("opens Add tool to the right with the strip's tools first, then the common tools and the rest grouped", async () => {
     const user = userEvent.setup();
     const onChoose = vi.fn();

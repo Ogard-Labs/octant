@@ -577,6 +577,23 @@ const retryEligibleOutcomes: ReadonlyArray<FolderlessAttemptOutcome> = [
   "completed",
 ];
 
+/**
+ * What an attempt's outcome amounts to for whoever acts on it. A reply waits
+ * only for an open question's answer or for a usage limit to pass. One recorded
+ * as waiting with neither (its program ended, its session could not be resumed)
+ * has nothing left to come, and reads as the failure it is. Taken at its word,
+ * it held the thread's queue for good with nothing to answer or try again.
+ */
+export function standingAttemptOutcome(
+  attempt: Pick<FolderlessAttempt, "outcome" | "pendingQuestion" | "usageLimit">,
+): FolderlessAttemptOutcome {
+  return attempt.outcome === "waiting" &&
+    attempt.pendingQuestion === undefined &&
+    attempt.usageLimit === undefined
+    ? "failed"
+    : attempt.outcome;
+}
+
 export function retryFolderlessTurn(
   thread: ThreadWithoutFolder,
   attempt: FolderlessAttempt,
@@ -594,9 +611,9 @@ export function retryFolderlessTurn(
   }
   // A provider-reported limit parks the attempt as waiting with the retry the
   // notice offers as its only recovery — a fresh attempt on a new session.
-  // Other waiting causes (a live provider question) remain resumable only.
+  // A live provider question remains resumable only.
   const retryEligible =
-    retryEligibleOutcomes.includes(attempt.outcome) ||
+    retryEligibleOutcomes.includes(standingAttemptOutcome(attempt)) ||
     (attempt.outcome === "waiting" && attempt.usageLimit !== undefined);
   if (!retryEligible) {
     reject("retry-not-allowed", `Cannot retry an attempt that is ${attempt.outcome}`);

@@ -437,6 +437,10 @@ export class OutlivingSessions {
         // the next session, never inside a running one.
         if (live !== undefined) yield* Effect.promise(() => this.#stopSession(kept));
         const handle = yield* opened({ ...input, outlivesTurn: true });
+        // The wait was for the session this one replaces; run out, it would
+        // close the connection under the new one.
+        if (kept.endTimer !== undefined) clearTimeout(kept.endTimer);
+        kept.endTimer = undefined;
         const watched = connection.backgroundWork?.(handle.sessionId);
         kept.session = {
           sessionId: handle.sessionId,

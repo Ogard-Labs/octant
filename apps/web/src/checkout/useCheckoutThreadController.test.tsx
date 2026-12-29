@@ -2220,6 +2220,58 @@ describe("useCheckoutThreadController", () => {
     },
   );
 
+  it("says why a turn failed beside what it had already answered", async () => {
+    const operationId = "70000000-0000-4000-8000-000000000039";
+    const reason = "Claude Code stopped before it finished.";
+    const frame = (cursor: number, event: object) => ({
+      threadId: ids.thread,
+      operationId,
+      cursor,
+      occurredAt: now,
+      event,
+    });
+    async function* failedFrames() {
+      yield {
+        ...frame(1, {
+          kind: "provider-content",
+          channel: "message",
+          content: {
+            contentId: "70000000-0000-4000-8000-000000000040",
+            digest: "a".repeat(64),
+            byteLength: 9,
+          },
+        }),
+        displayText: "The first",
+      };
+      yield frame(2, {
+        kind: "operation-state",
+        state: "failed",
+        failure: { category: "failed", message: reason },
+      });
+    }
+    const client = fakeClient({
+      executeOperation: vi.fn(async () => ({
+        kind: "provider-turn-state",
+        operationId,
+        state: "running",
+      })) as never,
+      subscribeOperation: vi.fn(() => failedFrames()) as never,
+    });
+    const { result } = renderHook(() =>
+      useCheckoutThreadController({ activeThreadId: ids.thread, client, reconnectDelayMs: 60_000 }),
+    );
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(ids.thread));
+    await act(async () => {
+      await result.current.sendFollowUp("Time the search");
+    });
+
+    expect(result.current.conversation.at(-1)).toMatchObject({
+      text: "The first",
+      status: "failed",
+      failureReason: reason,
+    });
+  });
+
   it("never takes a stop another gave for the person's own", async () => {
     const operationId = "70000000-0000-4000-8000-000000000038";
     const frame = (cursor: number, event: object) => ({

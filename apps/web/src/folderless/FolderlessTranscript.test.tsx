@@ -937,6 +937,7 @@ describe("FolderlessTranscript", () => {
             ...baseAttempt,
             id: `00000000-0000-4000-8000-00000000090${index}`,
             outcome,
+            ...(outcome === "waiting" ? { usageLimit: { kind: "exhausted" as const } } : {}),
           })),
         },
       ],
@@ -948,7 +949,7 @@ describe("FolderlessTranscript", () => {
       "Queued",
       // A streaming attempt counts its time from when it started.
       "Working",
-      "Waiting",
+      "Usage exhausted",
       "Interrupted",
       "Failed",
       "You stopped this turn",

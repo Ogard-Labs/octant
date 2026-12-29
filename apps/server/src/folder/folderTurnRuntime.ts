@@ -585,10 +585,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
           state: "completed" as const,
           summary: answered.text,
         };
-        const next = recordThreadAppToolStep(toolSteps, step, stepLimit);
-        if (next === undefined || next === toolSteps) return;
-        toolSteps = next;
-        input.onToolSteps?.(next);
+        keepToolSteps(recordThreadAppToolStep(toolSteps, step, stepLimit));
       };
       const threadKey = String(input.command.threadId);
       shieldReviews.set(threadKey, showShieldReview);

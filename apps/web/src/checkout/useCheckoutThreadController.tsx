@@ -4524,10 +4524,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
           // over the reply it got, so it does not come back to be sent again.
           const stopped = stoppedByPerson({ status, stopRequested, text: message });
           const unsaid = stopped ? withoutPersonStop(message) : message;
-          // The same sentence lands on this turn's assistant row below when
-          // the provider did not already leave a partial reply.
+          // The same sentence lands on this turn's assistant row below: as its
+          // text, or over the partial reply the provider left.
+          const overReply = !stopped && status !== "waiting" && unsaid !== "";
           setTurnError(unsaid === "" ? undefined : unsaid, {
-            inTranscript: assistantText.trim().length === 0,
+            inTranscript: overReply || assistantText.trim().length === 0,
             ...(category === undefined ? {} : { category }),
           });
           if (!stopped) restoreFailedPrompt();
@@ -4540,6 +4541,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
                     text: entry.text.trim().length > 0 ? entry.text : message,
                     status,
                     ...(stopped ? { stoppedByPerson: true as const } : {}),
+                    ...(overReply && entry.text.trim().length > 0
+                      ? { failureReason: message }
+                      : {}),
                   }
                 : entry,
             ),

@@ -729,8 +729,6 @@ function FolderTurnHeader(props: {
   readonly previousStrictKept?: StrictKeptProtections | undefined;
   readonly onStopTurn?: () => void;
   readonly providerGroups: ReadonlyArray<PickerGroup>;
-  /** The thread's last turn, the one a failure still offers to send again. */
-  readonly latest: boolean;
   /** Puts the stopped turn's prompt back in the composer to send again. */
   readonly onRestorePrompt?: (prompt: string) => void;
   /** The thread's resume record, when it names this turn's stop. */
@@ -781,12 +779,6 @@ function FolderTurnHeader(props: {
         running={props.turn.status === "accepted" || props.turn.status === "running"}
         {...(props.onStopTurn === undefined ? {} : { onStop: props.onStopTurn })}
       />
-      {usageLimit !== undefined ||
-      props.onRestorePrompt === undefined ||
-      !props.latest ||
-      (outcome !== "failed" && outcome !== "interrupted") ? null : (
-        <TurnResendAction onResend={() => props.onRestorePrompt?.(props.turn.prompt)} />
-      )}
       {usageLimit === undefined ? null : (
         <UsageLimitNotice
           limit={usageLimit}
@@ -1820,6 +1812,29 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
   }
 
   /** The foot line that ends a turn's reply, the same one Chat and Code draw. */
+  /** Only what the person wrote comes back to their composer. */
+  function mayResend(turn: FolderTurnState): boolean {
+    return !readOnly && turn.delivery === undefined && turnSender(turn) === undefined;
+  }
+
+  /** Puts a turn's prompt back in the composer, before anything already written there. */
+  function restorePrompt(prompt: string) {
+    const next = composerAfterRewind(prompt, textareaRef.current?.value ?? composerDraft.text);
+    composerDraft.setDraft(next, next.length);
+    textareaRef.current?.focus();
+  }
+
+  /** Under the reply, where a thread opened at its end shows it. */
+  function folderTurnResend(turn: FolderTurnState) {
+    const outcome = turnHeaderOutcome(turn);
+    return turn === latestTurn &&
+      mayResend(turn) &&
+      turn.failure?.usageLimit === undefined &&
+      (outcome === "failed" || outcome === "interrupted") ? (
+      <TurnResendAction onResend={() => restorePrompt(turn.prompt)} />
+    ) : null;
+  }
+
   function folderTurnActions(turn: FolderTurnState, copyValue: string | undefined) {
     const canFork = turnActionsFor("assistant", turn).actions.some(
       (action) => action.value === "fork",
@@ -4355,12 +4370,11 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 <FolderTurnHeader
                                   serverUrl={props.serverUrl}
                                   windowCapability={props.windowCapability}
-                                  {...(readOnly || turnSender(row.head) !== undefined
-                                    ? {}
-                                    : { onRestorePrompt: composerDraft.setDraft })}
+                                  {...(mayResend(row.head)
+                                    ? { onRestorePrompt: restorePrompt }
+                                    : {})}
                                   providerGroups={props.providerGroups ?? []}
                                   turn={row.head}
-                                  latest={row.head === latestTurn}
                                   heldOn={heldOn}
                                   previousStrictKept={previousStrictKeptOf(row.head)}
                                   {...(readOnly ||
@@ -4433,9 +4447,12 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                 })()
                               : null}
                             {row.turn.transcript.findLast((entry) => entry.role === "assistant") ===
-                            row.entry
-                              ? folderTurnActions(row.turn, row.entry.text)
-                              : null}
+                            row.entry ? (
+                              <>
+                                {folderTurnResend(row.turn)}
+                                {folderTurnActions(row.turn, row.entry.text)}
+                              </>
+                            ) : null}
                           </TurnActionMenu>
                         </article>,
                       );
@@ -4447,12 +4464,9 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                           <FolderTurnHeader
                             serverUrl={props.serverUrl}
                             windowCapability={props.windowCapability}
-                            {...(readOnly || turnSender(row.turn) !== undefined
-                              ? {}
-                              : { onRestorePrompt: composerDraft.setDraft })}
+                            {...(mayResend(row.turn) ? { onRestorePrompt: restorePrompt } : {})}
                             providerGroups={props.providerGroups ?? []}
                             turn={row.turn}
-                            latest={row.turn === latestTurn}
                             heldOn={heldOn}
                             previousStrictKept={previousStrictKeptOf(row.turn)}
                             {...(readOnly ||
@@ -4510,6 +4524,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               <UnansweredTurnNotice notice={unanswered} />
                             );
                           })()}
+                          {folderTurnResend(row.turn)}
                           {folderTurnActions(row.turn, undefined)}
                         </div>,
                       );

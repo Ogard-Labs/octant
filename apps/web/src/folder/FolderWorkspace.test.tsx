@@ -4962,6 +4962,62 @@ describe("FolderWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Resume now" })).not.toBeInTheDocument();
   });
 
+  describe("a turn that failed halfway", () => {
+    const renderFailed = (turn: { readonly delivery?: object } = {}) =>
+      render(
+        <FolderWorkspace
+          hostId={"local" as never}
+          initialThread={folderThread()}
+          threadClient={
+            {
+              bootstrap: vi.fn(async () => ({ threads: [folderThread()] })),
+              execute: vi.fn(),
+            } as unknown as FolderThreadClient
+          }
+          threadId={threadId}
+          title="Draft brief"
+          turnClient={
+            {
+              transcript: vi.fn(async () => ({
+                threadId,
+                turns: [
+                  folderTurn({
+                    status: "failed",
+                    prompt: "Summarize the brief",
+                    transcript: [
+                      { role: "user", text: "Summarize the brief" },
+                      { role: "assistant", text: "Half a sentence", status: "interrupted" },
+                    ],
+                    failure: { category: "failed", message: "The agent stopped." },
+                    ...turn,
+                  } as never),
+                ],
+              })),
+            } as never
+          }
+        />,
+      );
+
+    it("offers Edit and resend under the reply, and keeps what is already typed", async () => {
+      const user = userEvent.setup();
+      renderFailed();
+      const reply = await screen.findByText("Half a sentence");
+      const resend = screen.getByRole("button", { name: "Edit and resend" });
+      expect(reply.compareDocumentPosition(resend)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      const composer = screen.getByRole("textbox", { name: "Message" });
+      await user.type(composer, "with the dates");
+      await user.click(resend);
+      expect(composer).toHaveValue("Summarize the brief\n\nwith the dates");
+      expect(composer).toHaveFocus();
+    });
+
+    it("offers it on no turn the person did not write", async () => {
+      renderFailed({ delivery: { kind: "agent-result", runId: "run-1", generation: 1 } });
+      expect(await screen.findByText("Half a sentence")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Edit and resend" })).toBeNull();
+    });
+  });
+
   describe("a turn a workflow run may own", () => {
     const usageLimited = () =>
       folderTurn({

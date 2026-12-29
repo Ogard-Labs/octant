@@ -1,3 +1,4 @@
+import { AGENT_STOPPED_REPLY } from "@octant/domain/turn-outcome-words";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { readConnectorAppNotes } from "../persistence/threadConnectorAppNoteStore";
@@ -2039,10 +2040,20 @@ export class FolderlessTurnRunner {
                 if (event.kind === "waiting") {
                   const closed = turnTiming.closeReasoningAt(event.occurredAt);
                   if (closed !== undefined) yield* noteReasoningTotal(closed);
-                  yield* persistOutcome("waiting");
-                  terminalOutcome = "waiting";
+                  // A runtime that went away answers to nobody afterwards. Kept
+                  // as waiting, the reply held the thread and its queue with
+                  // nothing to answer, stop or try again.
                   providerEndedTurn = true;
-                  return;
+                  return yield* failTurn(
+                    {
+                      code: decodeDiagnosticFailureCode("provider-failed"),
+                      message: AGENT_STOPPED_REPLY,
+                    },
+                    decodeFolderlessThreadFailure({
+                      category: "failed",
+                      message: AGENT_STOPPED_REPLY,
+                    }),
+                  );
                 }
                 if (event.kind === "user-input-request") {
                   if (parkedQuestionRequestId !== undefined) {

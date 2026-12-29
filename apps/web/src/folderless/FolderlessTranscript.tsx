@@ -28,6 +28,7 @@ import type { ThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import {
   activeFolderlessTurns,
   folderlessTurnAnsweredAttempt,
+  standingAttemptOutcome,
 } from "@octant/domain/folderless-thread-policy";
 import { folderlessAttemptFailureSentence, turnWorkedFor } from "@octant/domain/turn-outcome-words";
 import {
@@ -860,7 +861,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
                       readOnly={props.readOnly === true}
                       serverUrl={props.serverUrl}
                       windowCapability={props.windowCapability}
-                      attempt={attempt}
+                      attempt={standingAttempt(attempt)}
                       replyRef={
                         props.revealTurnId === turn.id &&
                         continuedMessage?.role === "assistant" &&
@@ -930,7 +931,7 @@ export function FolderlessTranscript(props: FolderlessTranscriptProps) {
               loadedTurnIds={loadedTurnIds}
               // A Chat branch waits for every reply in flight in the thread, not
               // only the offering turn's, so the card holds the fork choice too.
-              running={folderlessReplyInFlight || turn.attempts.at(-1)?.outcome === "waiting"}
+              running={folderlessReplyInFlight || turnStillWaits(turn)}
               turnId={String(turn.id)}
             />
           </div>
@@ -1768,6 +1769,17 @@ function groupCitationsByAttempt(citations: FolderlessThreadView["citations"]) {
   return grouped;
 }
 
+/** The attempt as it stands: one parked with nothing left to come is drawn as failed. */
+function standingAttempt(attempt: FolderlessAttempt): FolderlessAttempt {
+  const outcome = standingAttemptOutcome(attempt);
+  return outcome === attempt.outcome ? attempt : { ...attempt, outcome };
+}
+
+function turnStillWaits(turn: FolderlessThreadView["turns"][number]): boolean {
+  const newest = turn.attempts.at(-1);
+  return newest !== undefined && standingAttemptOutcome(newest) === "waiting";
+}
+
 function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
   return turn.attempts.reduce((latest, attempt) => {
     // Active attempts advance `updatedAt` on every streaming delta and tool
@@ -1776,7 +1788,7 @@ function turnEndedAt(turn: FolderlessThreadView["turns"][number]): string {
     const candidate =
       attempt.outcome === "queued" ||
       attempt.outcome === "streaming" ||
-      attempt.outcome === "waiting"
+      standingAttemptOutcome(attempt) === "waiting"
         ? attempt.createdAt
         : attempt.updatedAt;
     return candidate > latest ? candidate : latest;

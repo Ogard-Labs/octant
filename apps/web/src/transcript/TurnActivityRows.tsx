@@ -6,7 +6,7 @@ import {
   type TurnSubagentWindow,
 } from "../agents/threadSubagents";
 import { isActiveAgentHierarchyStatus } from "../agents/buildAgentHierarchyModel";
-import { buildSubagentRows } from "../agents/subagentRows";
+import { buildSubagentRows, subagentStartedAt, type SubagentRow } from "../agents/subagentRows";
 import { useSubagentProviders } from "../agents/subagentProviders";
 import type { ToolOutsideContentMark } from "@octant/contracts/shield";
 import { SHIELD_WATCHER_LABEL_WORDS } from "@octant/domain/shield-watcher-policy";
@@ -814,7 +814,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     sections.findIndex((section) => section.steps.length > 0),
     0,
   );
-  const subagentsAt = Math.max(lastSectionWith("agent"), 0);
+  const listedSubagents =
+    quiet?.subagents === "kept" ? subagentRows.filter(keepsSubagent) : subagentRows;
+  const subagentsBySection = placeSubagents(listedSubagents, sections);
   const artifactAt = lastSectionWith("artifact");
   const madeAt = artifactAt === -1 ? sections.length - 1 : artifactAt;
 
@@ -856,14 +858,14 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         />
       ) : null;
     const thought = index === 0 ? thinking : null;
-    const subagents = subagentsDrawn && index === subagentsAt;
+    const subagents = subagentsDrawn ? subagentsBySection.get(index) : undefined;
     const deliverables = deliverablesOf(rows);
     if (
       drawn.length === 0 &&
       line === null &&
       note === null &&
       thought === null &&
-      !subagents &&
+      subagents === undefined &&
       deliverables === null
     ) {
       return null;
@@ -879,13 +881,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         <div className="turn-activity__card">
           {thought}
           {drawn}
-          {subagents && props.subagents !== undefined ? (
-            <TurnSubagentRows
-              {...(quiet?.subagents === "kept" ? { only: keepsSubagent } : {})}
-              rows={subagentRows}
-              window={props.subagents}
-            />
-          ) : null}
+          {subagents === undefined || props.subagents === undefined ? null : (
+            <TurnSubagentRows rows={subagents} window={props.subagents} />
+          )}
         </div>
         {deliverables}
       </div>
@@ -1383,6 +1381,47 @@ function subagentFailedOrActive(row: { readonly lifecycleStatus: string }): bool
 
 /** The disclosure id of a quiet level's "N steps hidden" line. */
 const HIDDEN_STEPS_DISCLOSURE = "quiet:hidden-steps";
+
+/** Whether a call may have started an agent: a runtime's own tool for it, or Octant's. */
+function startsAgents(row: { readonly toolName: string }): boolean {
+  return toolKind(row.toolName) === "agent" || /(?:^|__)octant_agents$/.test(row.toolName);
+}
+
+/**
+ * Which stretch of the reply each subagent stands in: the one holding the call
+ * that was running when it started, and otherwise the last call that could have
+ * started it. One nested under another stands with it.
+ */
+function placeSubagents(
+  subagents: ReadonlyArray<SubagentRow>,
+  sections: ReadonlyArray<ReplySection<TurnActivityRow>>,
+): ReadonlyMap<number, ReadonlyArray<SubagentRow>> {
+  const calls = sections.flatMap((section, index) =>
+    section.steps.flatMap((row) =>
+      row.kind === "tool" && startsAgents(row) ? [{ index, ran: row.ran }] : [],
+    ),
+  );
+  const placeOf = (row: SubagentRow): number => {
+    const parent = subagents.find((candidate) => candidate.id === row.parentId);
+    if (parent !== undefined && parent !== row) return placeOf(parent);
+    const started = Date.parse(subagentStartedAt(row));
+    const before = calls.filter(
+      ({ ran }) => ran !== undefined && Date.parse(ran.startedAt) <= started,
+    );
+    const place =
+      before.findLast(({ ran }) => ran !== undefined && started <= Date.parse(ran.endedAt)) ??
+      calls.findLast(({ ran }) => ran === undefined) ??
+      before.at(-1) ??
+      calls.at(-1);
+    return place?.index ?? 0;
+  };
+  const placed = new Map<number, SubagentRow[]>();
+  for (const row of subagents) {
+    const index = placeOf(row);
+    placed.set(index, [...(placed.get(index) ?? []), row]);
+  }
+  return placed;
+}
 
 /** The subagents a turn started, as its rows list them; none without a window. */
 function useTurnSubagentRows(window: TurnSubagentWindow | undefined) {

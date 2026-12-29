@@ -51,6 +51,10 @@ export function agentStoppedEarly(agent = "The agent"): string {
   return `${agent} stopped before it finished. Files it was changing may be half done, so look them over, then send a message to go on.`;
 }
 
+/** What a chat says when its agent's program ended before the reply did. */
+export const AGENT_STOPPED_REPLY =
+  "The agent stopped before it finished its answer. Try again, or send a new message.";
+
 /**
  * The transcript's own words for a failed folderless turn, keyed by the bounded
  * failure code the attempt carries. Provider categories and the runner's own

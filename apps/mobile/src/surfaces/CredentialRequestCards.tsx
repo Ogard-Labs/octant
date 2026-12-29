@@ -44,7 +44,7 @@ const FAILURE_TEXT: Readonly<Record<CredentialRequestFailure, string>> = {
   locked: t("Unlock 1Password on the computer, then request a new card."),
   missing: t("The selected field was not found. Check its reference, then request a new card."),
   "not-linked": t(
-    "Link 1Password in Settings › Secret stores on the computer, then request a new card.",
+    "Link 1Password in Settings › Password manager on the computer, then request a new card.",
   ),
   changed: t(
     "The linked password manager changed during lookup. Review it, then request a new card.",
