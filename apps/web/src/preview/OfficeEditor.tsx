@@ -372,11 +372,13 @@ function ReviewOfficeEdit({
       : dirty
         ? "The file changed. Copy your change, then choose the place again in the file."
         : "The file changed. Choose the place again in the file.";
-  const standing =
-    notice ??
-    (over
+  // How to change a save the host refused is no use once no save can follow.
+  const standing = over
+    ? notice?.tone === "danger"
       ? undefined
-      : reconnecting
+      : notice
+    : (notice ??
+      (reconnecting
         ? warning("Reconnecting to the thread. Save is unavailable.")
         : waiting
           ? warning(
@@ -394,7 +396,7 @@ function ReviewOfficeEdit({
                 )
               : multiline
                 ? warning("Keep the text on one line.")
-                : undefined);
+                : undefined));
   return (
     <OctantDialog
       className="octant-form-dialog"

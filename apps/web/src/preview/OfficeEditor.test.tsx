@@ -579,6 +579,21 @@ it("asks for the place again when the file changes with nothing typed", async ()
   expect(saves(text)).toEqual([]);
 });
 
+it("drops the advice on a refused save once the file has changed", async () => {
+  const view = fixture();
+  const { user, text } = view;
+  const refresh = await screen.findByRole("button", { name: "Refresh preview" });
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " proposal");
+  text.mockResolvedValueOnce({ kind: "unsupported" });
+  await user.click(button("Save"));
+  expect(await screen.findByText(/Try a smaller edit/)).toBeVisible();
+  changeWordFile(view, ["New first line", "Draft", "Notes"]);
+  fireEvent.click(refresh);
+  expect(await screen.findByText(/The file changed\. Copy your change/)).toBeVisible();
+  expect(screen.queryByText(/Try a smaller edit/)).toBeNull();
+});
+
 it("hands the focus to the proposal when Save leaves with it", async () => {
   const view = fixture();
   const { user } = view;
