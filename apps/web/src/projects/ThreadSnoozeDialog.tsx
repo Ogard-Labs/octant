@@ -160,12 +160,13 @@ function wakeSummary(until: string, now: number): string {
       .find((entry) => entry.type === type)?.value ?? "";
   const minutes = Math.max(1, Math.round((wake.getTime() - now) / 60_000));
   const hours = Math.round(minutes / 60);
+  const days = calendarDaysBetween(new Date(now), wake);
   const [count, unit] =
     minutes < 60
       ? ([minutes, "minute"] as const)
-      : hours < 24
+      : hours < 24 || days === 0
         ? ([hours, "hour"] as const)
-        : ([calendarDaysBetween(new Date(now), wake), "day"] as const);
+        : ([days, "day"] as const);
   const away = new Intl.RelativeTimeFormat("en").format(count, unit);
   return `Wakes ${part({ weekday: "long" }, "weekday")}, ${away} (${part({ timeZoneName: "short" }, "timeZoneName")})`;
 }

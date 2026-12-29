@@ -341,8 +341,12 @@ export function AutomationCenter(props: AutomationCenterProps) {
     });
   };
 
+  // An automation may run in a Project the form does not offer yet.
   const projectNames = new Map(
-    props.catalog.projects.map((project) => [String(project.projectId), project.name]),
+    [...(props.catalog.workflowProjects ?? []), ...props.catalog.projects].map((project) => [
+      String(project.projectId),
+      project.name,
+    ]),
   );
 
   useEffect(() => {

@@ -873,7 +873,8 @@ are equal. One the person pinned says it under **Pinned**. Opening a thread take
 the sidebar's group. Before them stand the threads whose row in the sidebar says
 **Failed**, latest first, with that mark and that word on their line, and the
 sentence under Home's title counts them on their own ("one failed and three
-finished since you looked"). They stay until another turn runs or the thread is
+finished since you looked"). The number beside the heading counts the finished
+ones alone. They stay until another turn runs or the thread is
 settled, as in the sidebar. The Board and the Inbox ask another question, whether the
 thread is settled, and say so in their heading. This heading opens the Inbox,
 where the threads that failed and those the Board lists as Finished stand, opened or not.

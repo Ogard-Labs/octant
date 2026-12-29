@@ -1,5 +1,6 @@
-import type { ProjectSummary } from "@octant/contracts/projects";
+import type { ProjectOrigin, ProjectSummary } from "@octant/contracts/projects";
 import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
+import { isScratchProject } from "../projects/scratchProject";
 
 const names = new Intl.ListFormat("en", { type: "conjunction" });
 
@@ -9,11 +10,18 @@ const names = new Intl.ListFormat("en", { type: "conjunction" });
  * other, so a fresh window would otherwise show one turn for a day of fifteen.
  */
 export function homeScopeSentence(
-  projects: ReadonlyArray<Pick<ProjectSummary, "id" | "lifecycle" | "name" | "type">>,
+  projects: ReadonlyArray<
+    Pick<ProjectSummary, "id" | "lifecycle" | "name" | "type"> & {
+      readonly origin?: ProjectOrigin | undefined;
+    }
+  >,
   workspace: WindowReach | undefined,
 ): string | undefined {
   if (workspace === undefined) return undefined;
-  const active = projects.filter((project) => project.lifecycle === "active");
+  // The hidden folder of a thread with No Project is not a Project anyone knows.
+  const active = projects.filter(
+    (project) => project.lifecycle === "active" && !isScratchProject(project),
+  );
   const open = active.filter((project) => windowAdmitsProject(workspace, project.type, project.id));
   if (open.length === active.length) return undefined;
   if (open.length === 0) {

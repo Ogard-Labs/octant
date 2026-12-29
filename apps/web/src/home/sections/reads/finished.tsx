@@ -79,10 +79,13 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
     };
     const latestFirst = (left: HomeRow, right: HomeRow) =>
       (right.at ?? "").localeCompare(left.at ?? "");
+    const failed = source.failed ?? [];
     return {
       status: "ready",
+      // The number beside the name is the sidebar's Finished count.
+      ...(failed.length === 0 ? {} : { countedAfter: failed.length }),
       rows: [
-        ...(source.failed ?? [])
+        ...failed
           .map((listed) => row(listed, THREAD_STATUS_PRESENTATION.failed))
           .toSorted(latestFirst),
         ...source.threads

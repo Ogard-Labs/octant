@@ -177,6 +177,8 @@ export type HomeWidgetReading =
        * holds in full, so "5 of 11" would name rows the person cannot reach.
        */
       readonly uncounted?: true;
+      /** How many first rows its section's count leaves out: what it names is the rows after them. */
+      readonly countedAfter?: number;
       /** A later read failed, so this is the answer before it: the page's head says so. */
       readonly stale?: true;
       /** A figures read's facts, in its order; a section shows those its widget names. */

@@ -216,6 +216,9 @@ describe("SubagentThread", () => {
     const field = await screen.findByRole("textbox");
     expect(field).toHaveAttribute("aria-disabled", "true");
     expect(runs.resume).not.toHaveBeenCalled();
+    // Nobody else starts it, so the way on stands where the page says it is held.
+    await userEvent.click(screen.getByRole("button", { name: "Resume" }));
+    expect(runs.resume).toHaveBeenCalledExactlyOnceWith({ runId, expectedVersion: 3 });
   });
 
   it("offers Retry for an interrupted subagent, as the Agents page does", async () => {

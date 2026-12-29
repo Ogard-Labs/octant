@@ -27,6 +27,7 @@ import { AgentRunResults } from "./AgentRunResults";
 import {
   agentRunRecoveryLabel,
   agentRunResultHeldLine,
+  agentRunWaitTakesResume,
   agentRunWaitingLine,
 } from "./agentsCenterModel";
 import { ChildRunRequests, type ChildRunInteractionsClient } from "./ChildRunRequests";
@@ -237,6 +238,7 @@ export function SubagentThread(props: {
   // Retry stays for any run that stopped, as on the Agents page: an
   // interruption before a provider session was saved has nothing to resume.
   const canRetry = managed && (lifecycle === "failed" || lifecycle === "interrupted");
+  const canRelease = managed && heldBeforeStart && agentRunWaitTakesResume(row);
   const command = { runId: row.runId, version: row.version };
   const message = draft.trim();
   const facts = [subagentRoleWord(row.role), model, relativeTimeLabel(row.updatedAt)].filter(
@@ -337,6 +339,32 @@ export function SubagentThread(props: {
             role: "status" as const,
             holdsSend: true as const,
             text: tooLong,
+          },
+        ]),
+    ...(!canRelease || readOnly
+      ? []
+      : [
+          {
+            key: "on-hold",
+            tone: "neutral" as const,
+            role: "status" as const,
+            title: "This agent has not started",
+            text: "Resume it to let it start.",
+            holdsSend: true as const,
+            action: (
+              <OctantButton
+                onClick={() => {
+                  void controls.resume(command).then((refusal) => {
+                    if (refusal !== undefined) setErrorMessage(refusal);
+                  });
+                }}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Resume
+              </OctantButton>
+            ),
           },
         ]),
     ...(!canRetry || readOnly

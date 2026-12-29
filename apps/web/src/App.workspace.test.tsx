@@ -74,6 +74,7 @@ import {
   writeBottomPanelToolPresentation,
   writeUtilityDockPresentation,
 } from "./shell/rightUtilityDockSelection";
+import { writeThreadArrangement } from "./shell/activityViewModel";
 import { writeBottomPanelPresentation } from "./shell/useShellPresentation";
 import {
   archivedFolderlessThread,
@@ -705,6 +706,37 @@ describe("App", () => {
     // one of its threads: the Project's own page lists one.
     const row = within(directory).getByRole("button", { name: /Octant, Project/ });
     await waitFor(() => expect(row).toHaveAccessibleDescription(/\b1 thread\b/));
+  });
+
+  it("asks before it archives a Project of another kind than the thread in front", async () => {
+    const user = userEvent.setup();
+    const base = projectBootstrap();
+    const papers = {
+      ...base.active[0]!,
+      id: "20000000-0000-4000-8000-0000000000aa",
+      type: "work",
+      name: "Board papers",
+      binding: { canonicalRoot: "/Users/example/board-papers" },
+      bindingRevisionId: "30000000-0000-4000-8000-0000000000aa",
+    } as unknown as ProjectBootstrap["active"][number];
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...base, active: [...base.active, papers] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    const list = await screen.findByRole("navigation", { name: "Projects" });
+    await user.click(
+      await within(list).findByRole("button", { name: "Project actions for Board papers" }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "Archive Project" }));
+    expect(await screen.findByRole("dialog", { name: "Archive Board papers?" })).toBeVisible();
   });
 
   it("pins a Project to the rail from its card, and the tile opens its conversation", async () => {

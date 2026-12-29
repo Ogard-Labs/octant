@@ -30,6 +30,17 @@ describe("homeScopeSentence", () => {
     );
   });
 
+  it("neither names nor counts the folder of a thread with No Project", () => {
+    const scratch = {
+      ...project("00000000-0000-4000-8000-000000000004", "Look up the tide tables", "work"),
+      origin: "scratch" as const,
+    };
+    expect(homeScopeSentence([harbor, scratch], reach([harbor]))).toBeUndefined();
+    expect(homeScopeSentence([harbor, papers, scratch], reach([harbor, scratch]))).toBe(
+      "Turns, runs and questions in replies are counted for harbor only, open in this window.",
+    );
+  });
+
   it("says that nothing is counted in a window with no Project open", () => {
     expect(homeScopeSentence([harbor, papers], reach([]))).toMatch(/has no Project open/);
   });

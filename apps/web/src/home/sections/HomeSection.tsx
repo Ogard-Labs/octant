@@ -182,17 +182,19 @@ export function HomeSection(props: HomeSectionProps) {
   const list = props.view?.piece === "list" && props.body === undefined;
   // A list with no rows has nothing to see all of.
   const seeAll = list && state !== "ready" ? undefined : props.seeAll;
+  const before = reading.status === "ready" ? (reading.countedAfter ?? 0) : 0;
   const total =
-    list && reading.status === "ready" && reading.uncounted !== true && reading.rows.length > 0
-      ? reading.rows.length
+    list && reading.status === "ready" && reading.uncounted !== true && reading.rows.length > before
+      ? reading.rows.length - before
       : undefined;
+  const room = Math.max(0, HOME_SECTION_ROWS - before);
   // A list longer than its section says how many it shows of how many: "24"
   // over five rows read as a miscount.
   const count =
     total === undefined
       ? undefined
-      : total > HOME_SECTION_ROWS
-        ? `${String(HOME_SECTION_ROWS)} of ${String(total)}`
+      : room > 0 && total > room
+        ? `${String(room)} of ${String(total)}`
         : String(total);
   const label = (
     <span className="home-section__label" id={nameId}>

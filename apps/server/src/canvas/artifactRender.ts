@@ -2098,8 +2098,12 @@ interface DesignSketchPart {
   readonly words: string;
 }
 
-/** A longer frame is not read for its picture: a page of cards draws many at once. */
-const MAX_SKETCHED_MARKUP = 120_000;
+/**
+ * How much of a frame's markup is read for its picture. The picture shows a
+ * frame's top, and a page of cards draws a hundred of them before the host
+ * answers anything else.
+ */
+const MAX_SKETCHED_MARKUP = 40_000;
 const MAX_SKETCH_PARTS = 12;
 const SKETCH_HEADINGS: ReadonlySet<string> = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
 const SKETCH_PICTURES: ReadonlySet<string> = new Set(["img", "picture", "svg", "video", "canvas"]);
@@ -2113,10 +2117,8 @@ function designSketch(frame: DesignFrame): ReadonlyArray<DesignSketchPart> {
   const known = sketchedFrames.get(frame);
   if (known !== undefined) return known;
   const parts: DesignSketchPart[] = [];
-  const layers =
-    frame.html.length > MAX_SKETCHED_MARKUP
-      ? []
-      : readDesignFrameLayers(ensureDesignLayerIds(frame.html).html);
+  const top = frame.html.slice(0, MAX_SKETCHED_MARKUP);
+  const layers = readDesignFrameLayers(ensureDesignLayerIds(top).html);
   const unseen = new Set<string>();
   for (const layer of layers) {
     if (parts.length === MAX_SKETCH_PARTS) break;

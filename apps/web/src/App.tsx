@@ -5561,11 +5561,13 @@ function LaunchedShell(
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
   });
-  // The Project controller makes a new setter each render; the thread's trust
-  // prompt reads the latest through this ref so the services stay stable.
-  const archiveProject = projectController.projects.find(
+  // Any Project can be archived from the sidebar, not only one of the kind the
+  // thread in front belongs to.
+  const archiveProject = projectController.allProjects.find(
     (project) => String(project.id) === String(archiveProjectId),
   );
+  // The Project controller makes a new setter each render; the thread's trust
+  // prompt reads the latest through this ref so the services stay stable.
   const setProjectNativeProvidersRef = useRef(projectController.setNativeProviders);
   setProjectNativeProvidersRef.current = projectController.setNativeProviders;
   const threadNativeSetupServices = useMemo(

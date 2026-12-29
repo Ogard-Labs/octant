@@ -196,6 +196,14 @@ it("says the weekday and how far off a custom time is, never the date a second w
   expect(screen.getByText(/^Wakes Saturday, in 12 days /)).toBeVisible();
 });
 
+it("counts hours to a time later the same day, however many", () => {
+  openAt(new Date(2026, 11, 14, 0, 5));
+  fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-14" } });
+  fireEvent.change(screen.getByLabelText("Time"), { target: { value: "23:50" } });
+  expect(screen.getByText(/^Wakes Monday, in 24 hours /)).toBeVisible();
+});
+
 it("checks the custom time when the window returns before another tick", () => {
   const snooze = openAt(new Date(2026, 11, 14, 23, 59));
   fireEvent.click(screen.getByRole("button", { name: "Custom…" }));
