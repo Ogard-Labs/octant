@@ -686,6 +686,8 @@ export class ConnectLibraryService {
           message: "Octant Connect cannot be read right now.",
         };
       }
+      // What waited may have room by now, here or there, or may be this computer's to send.
+      this.#encloseSoon();
       return {
         kind: "pulled",
         applied: 0,

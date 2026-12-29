@@ -171,6 +171,7 @@ export function connectLibraryStandingWords(
 function notInPlace({
   isDiskFull,
   toCome,
+  unkept,
   withoutRoom,
 }: NonNullable<ConnectLibraryHostStatus["enclosures"]> = {}):
   | ConnectLibraryStandingSaid
@@ -182,14 +183,20 @@ function notInPlace({
       detail: `Changes to artifacts are sent. ${shown(withoutRoom)} ${withoutRoom.things === 1 ? "waits" : "wait"} on this computer until there is room on Octant Connect.`,
     };
   }
-  if (toCome === undefined) return undefined;
-  if (isDiskFull === true) {
+  const lacksSpace = [
+    ...(toCome === undefined || isDiskFull !== true
+      ? []
+      : [`for ${shown(toCome)} that your other computers sent`]),
+    ...(unkept === undefined ? [] : [`to send ${shown(unkept)}`]),
+  ];
+  if (lacksSpace.length > 0) {
     return {
       tone: "held",
       state: "Disk nearly full",
-      detail: `This computer has too little free space for ${shown(toCome)} that your other computers sent.`,
+      detail: `This computer has too little free space ${lacksSpace.join(", and ")}.`,
     };
   }
+  if (toCome === undefined) return undefined;
   return {
     tone: "going",
     state: "Receiving",

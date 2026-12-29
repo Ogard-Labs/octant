@@ -42,7 +42,7 @@ export interface ConnectLibraryEnclosures {
   readonly store: CanvasEnclosureStore;
   readonly collector: Pick<
     CanvasEnclosureCollector,
-    "collect" | "isHeldBack" | "isWorth" | "measure" | "onMore"
+    "collect" | "isHeldBack" | "isWorth" | "measure" | "onMore" | "unkept"
   >;
 }
 
@@ -372,12 +372,16 @@ export class LibraryEnclosures {
       const isWrong = (row: string) => this.#store.isWrong(canvasId, what.sha256, row);
       return enclosed.hasAll(canvasId, what, ({ row }) => !isWrong(row));
     });
-    if (toSend.things + withoutRoom.things + toCome.things === 0) return undefined;
+    const unkept = this.#collector.unkept(
+      (canvasId, versionId) => isThere.has(versionId) && mayGo(canvasId, [versionId]),
+    );
+    if ([toSend, withoutRoom, toCome, unkept].every(({ things }) => things === 0)) return undefined;
     return {
       ...(toSend.things === 0 ? {} : { toSend }),
       ...(withoutRoom.things === 0 ? {} : { withoutRoom }),
       ...(toCome.things === 0 ? {} : { toCome }),
       ...(hasRoom ? {} : { isDiskFull: true as const }),
+      ...(unkept.things === 0 ? {} : { unkept }),
     };
   }
 }

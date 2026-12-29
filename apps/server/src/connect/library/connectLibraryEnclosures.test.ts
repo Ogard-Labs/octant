@@ -403,6 +403,19 @@ describe("what an artifact shows", SLOW, () => {
     await settleHosts(studio, laptop);
     expect(await seen(laptop, version, waves)).toBe(digestOf(waves.bytes));
   });
+
+  it("comes by itself once a file of the Project is there that was not at first", async () => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const path = "assets/hero.png";
+    const hero = projectFile(studio, path);
+    studio.files.delete(path);
+    const version = await studio.write("Launch", { shows: [hero.block] });
+    await settleHosts(studio, laptop);
+    studio.files.set(path, { bytes: hero.bytes, changedAt: Date.parse(studio.now()) });
+    for (const host of [studio, laptop]) await host.looksByItself();
+    expect(await seen(laptop, version, hero)).toBe(digestOf(hero.bytes));
+  });
 });
 
 describe("a thread that is put in Plan while something of it goes out", SLOW, () => {
@@ -914,6 +927,19 @@ describe("room", SLOW, () => {
     expect(studio.library.status().enclosures).toBeUndefined();
   });
 
+  it("sends it then by itself, where nobody says that there is some", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    service.mostBytes = service.bytes + 200_000;
+    const large = madePicture(studio, picture(400_000));
+    const version = await studio.write("Launch", { shows: [large.block] });
+    await settleHosts(studio, laptop);
+    // Whoever runs the service gives the account more, which is nothing new in its library.
+    service.mostBytes *= 10;
+    for (const host of [studio, laptop]) await host.looksByItself();
+    expect(await seen(laptop, version, large)).toBe(digestOf(large.bytes));
+  });
+
   it("sends it then also where an older backup knows nothing of its version", async () => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -1071,6 +1097,54 @@ describe("room", SLOW, () => {
     laptop.freeBytes = Number.MAX_SAFE_INTEGER;
     await laptop.look();
     expect(await seen(laptop, version, cover)).toBe(digestOf(cover.bytes));
+  });
+
+  it("sends none that this computer has too little free space to keep, and says so", async () => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    const path = "assets/hero.png";
+    await studio.write("Before", { canvasId, shows: [projectFile(studio, path).block] });
+    await settleHosts(studio, laptop);
+
+    studio.freeBytes = 1_000_000;
+    const [hero, cover] = [projectFile(studio, path), madePicture(studio)];
+    const version = await studio.write("Launch", { canvasId, shows: [hero.block, cover.block] });
+    const deleted = await studio.write("Deleted", { shows: [madePicture(studio).block] });
+    studio.purge(String(deleted.canvasId));
+    await settleHosts(studio, laptop);
+    const bytes = hero.bytes.byteLength + cover.bytes.byteLength;
+    expect(studio.library.status()).toMatchObject({
+      standing: "in-step",
+      enclosures: { unkept: { things: 2, bytes } },
+    });
+    // What the file was before is nothing that this version shows.
+    expect(saidBy(studio, version)).toEqual([]);
+    // Nothing of a thread in Plan is to go anywhere.
+    studio.isPlan = true;
+    expect(studio.library.status().enclosures).toBeUndefined();
+    studio.isPlan = false;
+
+    studio.freeBytes = Number.MAX_SAFE_INTEGER;
+    for (const host of [studio, laptop]) await host.looksByItself();
+    for (const each of [hero, cover]) {
+      expect(await seen(laptop, version, each)).toBe(digestOf(each.bytes));
+    }
+    expect(studio.library.status().enclosures).toBeUndefined();
+  });
+
+  it("says nothing of that for what was in a library that is there no more", async () => {
+    const { hosts } = await on("Studio");
+    const [studio] = hosts as [Host];
+    studio.freeBytes = 1_000_000;
+    await studio.write("Launch", { shows: [madePicture(studio).block] });
+    await studio.look();
+    expect(studio.library.status().enclosures).toMatchObject({ unkept: { things: 1 } });
+    await studio.does({ kind: "delete-everything" });
+    await studio.does({ kind: "turn-on", send: "new" });
+    await studio.look();
+    expect(studio.library.status()).toMatchObject({ standing: "in-step" });
+    expect(studio.library.status().enclosures).toBeUndefined();
   });
 
   it("is waited for a month where the rest of it is never sent", async () => {

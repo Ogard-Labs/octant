@@ -37,6 +37,8 @@ let faces: Array<{ weight: string; style: "normal" | "italic"; bytes: Uint8Array
 let records: Map<string, CanvasVersionImagesRecorded>;
 /** The versions that one was made from, nearest first. */
 let madeFrom: Map<string, ReadonlyArray<string>>;
+let freeBytes: number;
+let now: number;
 let collector: CanvasEnclosureCollector;
 
 const read = (bytes: Uint8Array | undefined, changedAt?: number): CanvasDesignAssetRead =>
@@ -50,7 +52,9 @@ const read = (bytes: Uint8Array | undefined, changedAt?: number): CanvasDesignAs
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), "octant-collector-"));
-  store = new CanvasEnclosureStore({ folder: join(folder, "kept") });
+  freeBytes = Number.MAX_SAFE_INTEGER;
+  now = 1_000_000;
+  store = new CanvasEnclosureStore({ folder: join(folder, "kept"), freeBytes: () => freeBytes });
   versions = [];
   isPlan = false;
   files = new Map();
@@ -84,6 +88,7 @@ beforeEach(() => {
       writeFileSync(path, bytes);
       return { path, sha256: digestOf(bytes), bytes: bytes.byteLength };
     },
+    now: () => now,
   });
 });
 afterEach(() => {
@@ -220,9 +225,10 @@ describe("what is found for a version that was made here", () => {
   });
 });
 
+const hero = (versionId: string, madeAt: number) =>
+  made(versionId, [design({ assets: [{ assetId: "hero", source: projectFile(HERO) }] })], madeAt);
+
 describe("a file of the Project", () => {
-  const hero = (versionId: string, madeAt: number) =>
-    made(versionId, [design({ assets: [{ assetId: "hero", source: projectFile(HERO) }] })], madeAt);
   const name = `project-file:${HERO}`;
 
   it("is what an earlier version showed where it did not change since", async () => {
@@ -263,6 +269,178 @@ describe("a file of the Project", () => {
     await collector.collect(second);
     expect(shown("v1")).toEqual({ [name]: digestOf(bytes) });
     expect(shown("v2")).toEqual({});
+  });
+
+  it("goes along with the version that stands also where it is written only later", async () => {
+    const [first, second] = [hero("v1", 1_000), hero("v2", 2_000)];
+    for (const each of [first, second]) await collector.collect(each);
+    expect([first, second].map((each) => collector.isWorth(each))).toEqual([false, true]);
+    // One from before the version was made is all there, however short a time before that was.
+    const third = hero("v3", now);
+    const justBefore = picture();
+    files.set(HERO, { bytes: justBefore, changedAt: now });
+    await collector.collect(third);
+    expect(shown("v3")).toEqual({ [name]: digestOf(justBefore) });
+    versions.pop();
+    // Somebody is still at it, so this may not be all of it.
+    files.set(HERO, { bytes: picture(), changedAt: now - 9_999 });
+    await collector.collect(second);
+    expect(shown("v2")).toEqual({});
+    expect(collector.isWorth(second)).toBe(true);
+    const bytes = picture();
+    files.set(HERO, { bytes, changedAt: now - 10_000 });
+    await collector.collect(second);
+    expect(shown("v2")).toEqual({ [name]: digestOf(bytes) });
+    expect(shown("v1")).toEqual({});
+    expect(collector.isWorth(second)).toBe(false);
+  });
+
+  it("is not taken for what came along while somebody writes it", async () => {
+    const came = store.keepBytes(CANVAS, picture()) ?? { sha256: "", bytes: 0 };
+    const before = { canvasId: CANVAS, versionId: "v1", madeAt: 1 };
+    store.came([before]);
+    store.tell(before, [{ name, ...came }], CANVAS_SHOWN_BY.sender);
+    const version = hero("v2", 1_000);
+    madeFrom.set("v2", ["v1"]);
+    const bytes = picture();
+    files.set(HERO, { bytes, changedAt: now });
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({});
+    // The clock where the file lies may be ahead.
+    files.set(HERO, { bytes, changedAt: now + 60 * 60_000 });
+    await collector.collect(version);
+    expect(shown("v2")).toEqual({ [name]: digestOf(bytes) });
+  });
+
+  it("stays as it was where something else is still looked for", async () => {
+    const [bytes, changed] = [picture(), picture()];
+    files.set(HERO, { bytes, changedAt: 900 });
+    const assets = [HERO, "art/late.png"].map((path) => {
+      return { assetId: path, source: projectFile(path) };
+    });
+    const version = made("v1", [design({ assets })]);
+    await collector.collect(version);
+    files.set(HERO, { bytes: changed, changedAt: 2_000 });
+    await collector.collect(version);
+    expect(shown("v1")).toEqual({ [name]: digestOf(bytes) });
+    // Nor is there a copy of it that no version shows.
+    expect(store.has(CANVAS, digestOf(changed))).toBe(false);
+  });
+});
+
+describe("what this computer has too little free space for", () => {
+  const cover = `generated-image:${IMAGE}`;
+  const everything = () => true;
+  const none = { things: 0, bytes: 0 };
+
+  it("is kept once there is more, and counted until then, each thing once", async () => {
+    const bytes = picture();
+    images.set(IMAGE, bytes);
+    freeBytes = 1024 ** 3 + bytes.byteLength - 1;
+    const [first, second] = [made("v1", [image()]), made("v2", [image()])];
+    for (const each of [first, second]) await collector.collect(each);
+    expect(shown("v2")).toEqual({});
+    expect(collector.unkept(everything)).toEqual({ things: 1, bytes: bytes.byteLength });
+    expect(collector.unkept((_, versionId) => versionId === "v3")).toEqual(none);
+    expect([first, second].map((each) => collector.isWorth(each))).toEqual([false, false]);
+
+    freeBytes += 1;
+    expect([first, second].map((each) => collector.isWorth(each))).toEqual([true, true]);
+    await collector.collect(second);
+    // That took all there was, and the first one shows the same.
+    freeBytes = 0;
+    expect(collector.unkept(everything)).toEqual(none);
+    await collector.collect(first);
+    for (const versionId of ["v1", "v2"]) {
+      expect(shown(versionId)).toEqual({ [cover]: digestOf(bytes) });
+      expect(store.isCollected(CANVAS, versionId)).toBe(true);
+    }
+  });
+
+  it("is not counted any more once its artifact is deleted here for good", async () => {
+    images.set(IMAGE, picture());
+    freeBytes = 0;
+    await collector.collect(made("v1", [image()]));
+    expect(collector.unkept(everything)).toMatchObject({ things: 1 });
+    store.forget([CANVAS]);
+    expect(collector.unkept(everything)).toEqual(none);
+  });
+
+  it("is nothing that the disk has room for and does not take", async () => {
+    videos.set(JOB, randomBytes(3_000));
+    vi.spyOn(store, "keepFile").mockResolvedValue(false);
+    const version = made("v1", [block("video", { generatedVideoJobId: JOB })]);
+    await collector.collect(version);
+    expect(collector.unkept(everything)).toEqual(none);
+    // A whole video is read for each time that this is tried.
+    expect(collector.isWorth(version)).toBe(false);
+  });
+
+  it("is never said to be what an earlier version showed, where it may be something else", async () => {
+    const [before, changed, drawn] = [picture(), picture(), picture()];
+    files.set(HERO, { bytes: before, changedAt: 900 });
+    await collector.collect(hero("v1", 1_000));
+    const came = { canvasId: CANVAS, versionId: "v2", madeAt: 2_000 };
+    store.came([came]);
+    const said = { name: cover, sha256: digestOf(drawn), bytes: drawn.byteLength };
+    store.tell(came, [said], CANVAS_SHOWN_BY.sender);
+
+    freeBytes = 0;
+    images.set(IMAGE, drawn);
+    files.set(HERO, { bytes: changed, changedAt: 2_900 });
+    const asset = { assetId: "hero", source: projectFile(HERO) };
+    const version = made("v3", [image(), design({ assets: [asset] })], 3_000);
+    madeFrom.set("v3", ["v2", "v1"]);
+    await collector.collect(version);
+    // A generated picture is the same everywhere, so another computer has said which one it is.
+    const { bytes, sha256 } = said;
+    expect([...store.shownBy(CANVAS, ["v3"])]).toEqual([[cover, { bytes, sha256 }]]);
+    expect(collector.unkept(everything)).toEqual({ things: 1, bytes: changed.byteLength });
+
+    freeBytes = Number.MAX_SAFE_INTEGER;
+    await collector.collect(version);
+    expect(shown("v3")).toEqual({ [`project-file:${HERO}`]: digestOf(changed) });
+    expect(shown("v1")).toEqual({ [`project-file:${HERO}`]: digestOf(before) });
+  });
+
+  it("is looked for again where only some faces of a font had room", async () => {
+    const [regular, bold] = [font(), Buffer.concat([font(), randomBytes(400)])];
+    faces = [
+      { weight: "400", style: "normal", bytes: regular },
+      { weight: "700", style: "normal", bytes: bold },
+    ];
+    freeBytes = 1024 ** 3 + regular.byteLength;
+    const inter = { family: "Inter", source: { kind: "google-font" } };
+    const version = made("v1", [design({ fonts: [inter] })]);
+    await collector.collect(version);
+    expect(Object.values(shown("v1"))).toEqual([digestOf(regular)]);
+    expect(collector.unkept(everything)).toEqual({ things: 1, bytes: bold.byteLength });
+    freeBytes = Number.MAX_SAFE_INTEGER;
+    await collector.collect(version);
+    expect(Object.values(shown("v1"))).toEqual([regular, bold].map(digestOf));
+    expect(store.isCollected(CANVAS, "v1")).toBe(true);
+  });
+
+  it("is looked for again where only some faces of a font came along", async () => {
+    const [regular, bold] = [font(), font()];
+    faces = [
+      { weight: "400", style: "normal", bytes: regular },
+      { weight: "700", style: "normal", bytes: bold },
+    ];
+    const before = { canvasId: CANVAS, versionId: "v1", madeAt: 1 };
+    store.came([before]);
+    const what = { sha256: digestOf(regular), bytes: regular.byteLength };
+    store.tell(before, [{ name: "google-font:inter|400|normal", ...what }], CANVAS_SHOWN_BY.sender);
+    freeBytes = 0;
+    const inter = { family: "Inter", source: { kind: "google-font" } };
+    const version = made("v2", [design({ fonts: [inter] })]);
+    madeFrom.set("v2", ["v1"]);
+    await collector.collect(version);
+    expect([...store.shownBy(CANVAS, ["v2"]).values()]).toEqual([what]);
+    expect(collector.unkept(everything)).toEqual({ things: 1, bytes: bold.byteLength });
+    freeBytes = Number.MAX_SAFE_INTEGER;
+    await collector.collect(version);
+    expect(Object.values(shown("v2"))).toEqual([regular, bold].map(digestOf));
   });
 });
 

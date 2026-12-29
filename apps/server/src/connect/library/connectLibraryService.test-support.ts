@@ -39,6 +39,7 @@ import {
   replicaVersionsBefore,
 } from "../../replica/replicaArtifactProjection";
 import {
+  REPLICA_SYNC_INTERVAL_MS,
   ReplicaArtifactImport,
   replicaSyncedLibraryEntries,
   ReplicaArtifactSyncService,
@@ -287,6 +288,7 @@ export class TestHost {
       madeFrom: (canvasId, versionId) =>
         replicaVersionsBefore(this.artifacts.state(), canvasId as CanvasId, versionId),
       isPlan: () => this.isPlan,
+      now: () => this.#clock(),
       recorded: async () => undefined,
       googleFaces: async () => [],
       video: (jobId) => {
@@ -580,10 +582,20 @@ export class TestHost {
   standing(): string {
     return this.library.status().standing;
   }
-  /** Looks as it does by itself, and waits until that is done. */
+  /** Looks as it does once something is new, and waits until that is done. */
   async look(): Promise<void> {
     this.#passes(6_000);
     this.library.soon();
+    await this.#rests();
+  }
+  /** Looks as it does every five minutes, when nobody has told it of anything. */
+  async looksByItself(): Promise<void> {
+    this.#passes(REPLICA_SYNC_INTERVAL_MS);
+    this.library.look();
+    await this.sync.sync();
+    await this.#rests();
+  }
+  async #rests(): Promise<void> {
     await this.library.idle();
     // A video that came whole is looked over, and is here after that.
     await this.enclosures.whenIdle();

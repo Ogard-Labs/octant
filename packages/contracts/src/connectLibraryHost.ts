@@ -95,6 +95,8 @@ export const ConnectLibraryHostStatus = Schema.Struct({
       toCome: Schema.optional(Enclosures),
       /** There is too little free space on this computer for what is to come. */
       isDiskFull: Schema.optional(Schema.Literal(true)),
+      /** Artifacts made here show these, and this computer has no room to keep and send them. */
+      unkept: Schema.optional(Enclosures),
     }),
   ),
   computers: Schema.Array(ConnectLibraryHostComputer).check(Schema.isMaxLength(300)),

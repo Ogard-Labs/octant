@@ -97,6 +97,16 @@ describe("pictures, videos and fonts that are not where they should be", () => {
       detail:
         "This computer has too little free space for 2 pictures, videos and fonts (2.0 GB) that your other computers sent.",
     });
+    const unkept = { things: 1, bytes: 3 * MB };
+    expect(said({ unkept })).toEqual({
+      tone: "held",
+      state: "Disk nearly full",
+      detail: "This computer has too little free space to send 1 picture, video or font (3.0 MB).",
+    });
+    const toCome = { things: 2, bytes: 2_000 * MB };
+    expect(said({ toCome, isDiskFull: true, unkept }).detail).toBe(
+      "This computer has too little free space for 2 pictures, videos and fonts (2.0 GB) that your other computers sent, and to send 1 picture, video or font (3.0 MB).",
+    );
     const full = said({ withoutRoom: { things: 1, bytes: 40 * 1024 } }, "full", 3);
     expect(full.detail).toBe(
       "3 changes wait on this computer until there is room on Octant Connect. So does 1 picture, video or font (40 KB).",

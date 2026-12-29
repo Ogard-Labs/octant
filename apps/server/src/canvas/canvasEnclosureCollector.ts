@@ -67,14 +67,26 @@ export interface CanvasEnclosureCollectorOptions {
     jobId: VideoJobId,
     provenance: CanvasProvenance,
   ) => (CanvasEnclosedBytes & { readonly path: string }) | undefined;
+  readonly now?: () => number;
 }
 
-/** What could not be found of a version. */
-interface Tried {
+/** A file is taken for whole once nobody has written to it for so long. */
+const WRITTEN_FOR_MS = 10_000;
+
+/** Something that a version shows and that is not kept with it yet. */
+interface Lacking {
+  readonly enclosure: CanvasEnclosure;
+  /** There is something here by its name. */
+  readonly isHere: boolean;
+  /** What this computer had no room to keep of it. */
+  readonly withoutRoom: ReadonlyArray<LibraryThing>;
+}
+/** A version that lacked something when that was looked for the last time. */
+interface Tried extends Pick<CanvasEnclosedVersion, "canvasId" | "versionId"> {
   readonly turn: number;
   /** How far the store had heard what the artifact's versions show. */
   heard: number;
-  readonly lacks: ReadonlyArray<CanvasEnclosure>;
+  readonly lacks: ReadonlyArray<Lacking>;
 }
 
 /** What Octant has of something that a version shows, in memory or as a file of its own. */
@@ -85,6 +97,7 @@ type Found =
 const keyOf = ({ canvasId, versionId }: Pick<CanvasEnclosedVersion, "canvasId" | "versionId">) =>
   `${canvasId}/${versionId}`;
 
+const digestOf = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const isFont = (bytes: Uint8Array): boolean =>
   bytes.byteLength <= CANVAS_DESIGN_FONT_MAX_BYTES && sniffWoff2FontBytes(bytes);
 const isPicture = (bytes: Uint8Array): boolean =>
@@ -94,7 +107,7 @@ const isPicture = (bytes: Uint8Array): boolean =>
 export class CanvasEnclosureCollector {
   readonly #options: CanvasEnclosureCollectorOptions;
   readonly #store: CanvasEnclosureStore;
-  /** Versions that something could not be found of. */
+  readonly #now: () => number;
   readonly #tried = new Map<string, Tried>();
   /** Versions that show nothing but their text. */
   readonly #plain = new Set<string>();
@@ -105,6 +118,7 @@ export class CanvasEnclosureCollector {
   constructor(options: CanvasEnclosureCollectorOptions) {
     this.#options = options;
     this.#store = options.store;
+    this.#now = options.now ?? Date.now;
   }
 
   /** Told when something that was not to be found may be there now. */
@@ -137,9 +151,17 @@ export class CanvasEnclosureCollector {
    * Another computer may only just have finished a video, for one.
    */
   #mayFindMore(version: CanvasMadeVersion): boolean {
+    const { canvasId, versionId } = version;
     const tried = this.#tried.get(keyOf(version));
     if (tried?.turn !== this.#turn) return true;
-    const heard = this.#store.heardOf(version.canvasId);
+    // Nobody tells when the disk has room again, or a file of the Project was written.
+    const stands = this.#options.inThread(canvasId, versionId)?.isCurrent === true;
+    const mayBeHere = ({ enclosure, withoutRoom }: Lacking) =>
+      withoutRoom.length > 0
+        ? withoutRoom.some((what) => this.#store.couldKeep(canvasId, what))
+        : stands && libraryNameMayChange(enclosure.name);
+    if (tried.lacks.some(mayBeHere)) return true;
+    const heard = this.#store.heardOf(canvasId);
     if (tried.heard === heard) return false;
     const before = this.#broughtAlong(version);
     const isCurrent = this.#isCurrent(version);
@@ -164,6 +186,24 @@ export class CanvasEnclosureCollector {
     return found !== undefined && this.#options.isPlan(found.version.definition.provenance);
   }
 
+  /** What this computer has no room to keep, each thing once, of the versions that are meant. */
+  unkept(isMeant: (canvasId: string, versionId: string) => boolean): {
+    readonly things: number;
+    readonly bytes: number;
+  } {
+    const all = new Map<string, number>();
+    for (const { canvasId, lacks, versionId } of this.#tried.values()) {
+      const left = lacks
+        .flatMap(({ withoutRoom }) => withoutRoom)
+        .filter(({ sha256 }) => !this.#store.has(canvasId, sha256));
+      // It may have been deleted here for good since.
+      if (left.length === 0 || !this.#store.isMadeHere(canvasId, versionId)) continue;
+      if (!isMeant(canvasId, versionId)) continue;
+      for (const { bytes, sha256 } of left) all.set(`${canvasId}/${sha256}`, bytes);
+    }
+    return { things: all.size, bytes: [...all.values()].reduce((sum, each) => sum + each, 0) };
+  }
+
   /** Keeps all of what it shows that is here. */
   async collect(version: CanvasMadeVersion): Promise<void> {
     const key = keyOf(version);
@@ -178,31 +218,40 @@ export class CanvasEnclosureCollector {
   async #collect(version: CanvasMadeVersion): Promise<void> {
     const { canvasId, definition, versionId } = version;
     const key = keyOf(version);
+    const tried = this.#tried.get(key);
+    // What it has already stays as it was then, whatever its file is by now.
+    const wanted =
+      tried?.turn === this.#turn
+        ? tried.lacks.map(({ enclosure }) => enclosure)
+        : canvasEnclosures(definition);
     // As of now, since more may come while this goes on.
-    const asOf = { turn: this.#turn, heard: this.#store.heardOf(canvasId) };
+    const asOf = { canvasId, versionId, turn: this.#turn, heard: this.#store.heardOf(canvasId) };
     this.#tried.set(key, { ...asOf, lacks: [] });
     this.#store.wereMade([version]);
     const inThread = this.#options.inThread(canvasId, versionId);
     const isCurrent = this.#isCurrent(version);
     const things: LibraryThing[] = [];
-    const lacks: CanvasEnclosure[] = [];
+    const lacks: Lacking[] = [];
     let before: ReadonlyMap<string, CanvasEnclosedBytes> | undefined;
-    for (const each of canvasEnclosures(definition)) {
-      let of: ReadonlyArray<LibraryThing> = [];
+    for (const enclosure of wanted) {
+      const asMade: Found[] = [];
+      let isHere = false;
       if (inThread !== undefined) {
-        const found = await this.#find(each, inThread.version.definition.provenance);
-        const asMade: Found[] = [];
-        for (const one of found) {
-          if (isCurrent || (await this.#isAsMade(one, inThread.version))) asMade.push(one);
-        }
-        of = await this.#keep(canvasId, asMade);
+        const found = await this.#find(enclosure, inThread.version.definition.provenance);
+        isHere = found.length > 0;
+        for (const one of found) if (await this.#isAsMade(one, inThread)) asMade.push(one);
       }
-      if (of.length === 0) {
+      const { kept, withoutRoom } = await this.#keep(canvasId, asMade);
+      let came: ReadonlyArray<LibraryThing> = [];
+      if (kept.length === 0) {
         before ??= this.#broughtAlong(version);
-        of = cameAlong(each, before, isCurrent);
+        came = cameAlong({ enclosure, isHere }, before, isCurrent);
       }
-      if (of.length === 0) lacks.push(each);
-      things.push(...of);
+      things.push(...kept, ...came);
+      const left = withoutRoom.filter(({ name }) => !came.some((each) => each.name === name));
+      if (left.length > 0 || kept.length + came.length === 0) {
+        lacks.push({ enclosure, isHere, withoutRoom: left });
+      }
     }
     const isAll = lacks.length === 0;
     this.#store.tell(version, things, CANVAS_SHOWN_BY.here, isAll ? { isAll } : {});
@@ -243,15 +292,24 @@ export class CanvasEnclosureCollector {
     }
   }
 
-  /** A file of the Project may have become something else after an earlier version was made. */
-  async #isAsMade(found: Found, version: CanvasVersion): Promise<boolean> {
+  /**
+   * A file of the Project may have become something else after an earlier
+   * version was made. The one that stands shows what there is now, once that
+   * is not being written any more.
+   */
+  async #isAsMade(
+    found: Found,
+    { isCurrent, version }: { readonly version: CanvasVersion; readonly isCurrent: boolean },
+  ): Promise<boolean> {
     if (!libraryNameMayChange(found.name) || !("bytes" in found)) return true;
-    const { bytes, changedAt, name } = found;
-    const madeAt = BigInt(Date.parse(version.createdAt));
-    if (changedAt === undefined || changedAt / 1_000_000n <= madeAt) return true;
+    const { bytes, name } = found;
+    const changedAt = Number((found.changedAt ?? 0n) / 1_000_000n);
+    if (changedAt <= Date.parse(version.createdAt)) return true;
+    // Where the file lies the clock may be ahead of this one.
+    if (isCurrent) return Math.abs(this.#now() - changedAt) >= WRITTEN_FOR_MS;
     const { canvasId, definition, versionId } = version;
     const record = await this.#options.recorded(String(canvasId), String(versionId));
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const sha256 = digestOf(bytes);
     return (record?.images ?? []).some((image) => {
       if (image.status !== "recorded" || image.sha256 !== sha256) return false;
       const blocks = definition.blocks.filter(({ blockId }) => blockId === image.blockId);
@@ -268,19 +326,35 @@ export class CanvasEnclosureCollector {
     });
   }
 
-  async #keep(canvasId: string, found: ReadonlyArray<Found>): Promise<ReadonlyArray<LibraryThing>> {
-    const things: LibraryThing[] = [];
+  async #keep(
+    canvasId: string,
+    found: ReadonlyArray<Found>,
+  ): Promise<{
+    readonly kept: ReadonlyArray<LibraryThing>;
+    readonly withoutRoom: ReadonlyArray<LibraryThing>;
+  }> {
+    const kept: LibraryThing[] = [];
+    const withoutRoom: LibraryThing[] = [];
     for (const one of found) {
-      if ("bytes" in one) {
-        const kept = this.#store.keepBytes(canvasId, one.bytes);
-        if (kept !== undefined) things.push({ name: one.name, ...kept });
+      const { name } = one;
+      const what = await this.#keepOne(canvasId, one);
+      if (what !== undefined) {
+        kept.push({ name, ...what });
         continue;
       }
-      const { path, ...what } = one.file;
-      if (await this.#store.keepFile(canvasId, path, what))
-        things.push({ name: one.name, ...what });
+      const { bytes, sha256 } =
+        "bytes" in one ? { sha256: digestOf(one.bytes), bytes: one.bytes.byteLength } : one.file;
+      const thing = { name, sha256, bytes };
+      // Where there is room for it the disk did not take it, or it is not what it was said to be.
+      if (!this.#store.couldKeep(canvasId, thing)) withoutRoom.push(thing);
     }
-    return things;
+    return { kept, withoutRoom };
+  }
+
+  async #keepOne(canvasId: string, found: Found): Promise<CanvasEnclosedBytes | undefined> {
+    if ("bytes" in found) return this.#store.keepBytes(canvasId, found.bytes);
+    const { path, ...what } = found.file;
+    return (await this.#store.keepFile(canvasId, path, what)) ? what : undefined;
   }
 
   /**
@@ -308,18 +382,19 @@ export class CanvasEnclosureCollector {
 
 /** What it is in the versions that this one was made from, which brought it along. */
 function cameAlong(
-  each: CanvasEnclosure,
+  { enclosure, isHere }: Pick<Lacking, "enclosure" | "isHere">,
   before: ReadonlyMap<string, CanvasEnclosedBytes>,
   isCurrent: boolean,
 ): ReadonlyArray<LibraryThing> {
   const names =
-    each.kind === "google-font"
-      ? [...before.keys()].filter((name) => isCanvasFontNameOf(each, name))
-      : [each.name];
+    enclosure.kind === "google-font"
+      ? [...before.keys()].filter((name) => isCanvasFontNameOf(enclosure, name))
+      : [enclosure.name];
   return names.flatMap((name) => {
     const what = before.get(name);
-    // An earlier version of this computer's own may have shown something else.
-    const isUnsure = !isCurrent && libraryNameMayChange(name);
+    // An earlier version of this computer's own may have shown something else, and one whose
+    // file is here shows that.
+    const isUnsure = (!isCurrent || isHere) && libraryNameMayChange(name);
     return what === undefined || isUnsure ? [] : [{ name, ...what }];
   });
 }

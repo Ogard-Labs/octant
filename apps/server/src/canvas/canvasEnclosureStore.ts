@@ -486,6 +486,10 @@ export class CanvasEnclosureStore {
   has = (canvasId: string, sha256: string): boolean =>
     this.#artifacts.get(canvasId)?.whole.has(sha256) === true;
 
+  /** Whether this computer has room to keep it, or has it already. */
+  couldKeep = (canvasId: string, { bytes, sha256 }: CanvasEnclosedBytes): boolean =>
+    this.has(canvasId, sha256) || this.#hasRoomFor(bytes);
+
   /** Keeps a picture or a font, or answers nothing where this computer has no room for it. */
   keepBytes(canvasId: string, bytes: Uint8Array): CanvasEnclosedBytes | undefined {
     const what = { sha256: digestOf(bytes), bytes: bytes.byteLength };
@@ -844,6 +848,10 @@ export class CanvasEnclosureStore {
     const artifact = this.#artifacts.get(canvasId);
     if (artifact !== undefined && by === CANVAS_SHOWN_BY.sender) artifact.heardAt = this.#revision;
   }
+
+  /** Whether a version was made here, and was not deleted here for good since. */
+  isMadeHere = (canvasId: string, versionId: string): boolean =>
+    this.#artifacts.get(canvasId)?.versions.get(versionId)?.isMadeHere === true;
 
   /** Whether all that a version shows was looked for here. */
   isCollected = (canvasId: string, versionId: string): boolean =>

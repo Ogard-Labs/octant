@@ -296,8 +296,10 @@ from before these kinds reads every text all the same, and says that something i
 - **What it does not have itself** and an earlier version brought along, it takes over from the
   versions that this one was made from, the nearest first, as the computer that each of those is
   from said it. That is so too when that computer says it only later, as of a video that was still
-  being made there. A version that somebody put beside those, or what a third computer said of them
-  or of this one, is never passed on as this computer's own word.
+  being made there. Of a file of the Project it is so only for the version that stands, and only
+  where no such file is here, since that may have become something else. A version that somebody put
+  beside those, or what a third computer said of them or of this one, is never passed on as this
+  computer's own word.
 - **After all texts.** Lists go first, then pieces, and those of the newest version before others. A
   video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole. What has no
   room keeps nothing smaller waiting, and pieces wait for the list of a version that shows them.
@@ -317,7 +319,12 @@ from before these kinds reads every text all the same, and says that something i
   for anew, and passed over until Octant starts again when that brings the same. Nothing else waits
   for it. A file is read through before any of it goes, and once more when something was written to
   it since.
-- **A file of the Project that was changed without a new version** goes along with the next one.
+- **What was not there yet when the version was made** goes along with it once it is: a video that
+  is finished by then, a font that was downloaded, and a file of the Project while that version
+  stands and once nobody has written to it for ten seconds. What the version has already stays as it
+  is, so a file that was changed without a new version goes along with the next one.
+- **What waits is looked for again** whenever something comes or goes, and with every
+  [look](#what-the-service-does) at the service, so after five minutes at the latest.
 
 ### What a computer keeps
 
@@ -367,6 +374,10 @@ such.
 - A computer that would have less than 1 GB free with what is still to come of a thing takes no
   more in and says so. It asks for the rest once there is more, and so does one that had the library
   off meanwhile.
+- **The same goes for what is made there.** What has no room is neither kept nor sent, and the
+  computer says that too. It goes along once there is more: a file of the Project as it is then
+  while the version stands, and in any other version only where it is still the same. A video that is
+  a second name needs no room.
 - When the folder is lost, what the library has of it comes from there again, and what this computer
   said of its own versions still goes before what others do. Its index is put aside only when it is
   damaged. While the disk is full or away the index stays as it is, and Octant goes on without it
