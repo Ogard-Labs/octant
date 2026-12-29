@@ -103,7 +103,12 @@ interface Tried extends Pick<CanvasEnclosedVersion, "canvasId" | "versionId"> {
 
 /** What Octant has of something that a version shows, in memory or as a file of its own. */
 type Found =
-  | { readonly name: string; readonly bytes: Uint8Array; readonly changedAt?: bigint | undefined }
+  | {
+      readonly name: string;
+      readonly bytes: Uint8Array;
+      readonly changedAt?: bigint | undefined;
+      readonly isLinked?: true | undefined;
+    }
   | { readonly name: string; readonly file: CanvasEnclosedBytes & { readonly path: string } };
 interface Look {
   readonly found: ReadonlyArray<Found>;
@@ -420,12 +425,12 @@ export class CanvasEnclosureCollector {
           const unfitAt = read.reason === "not-an-image" ? wasUnfitAt : undefined;
           return { found: [], isHere: read.hasNoFile !== true, unfitAt };
         }
-        const { bytes, changedAt } = read;
+        const { bytes, changedAt, isLinked } = read;
         // Only what a design draws, so one that names some other file never sends that along.
         const mayGo =
           (each.kind === "picture" && isPicture(bytes)) ||
           (source.kind === "project-file" && isFont(bytes));
-        if (mayGo) return { found: [{ name, bytes, changedAt }], isHere: true };
+        if (mayGo) return { found: [{ name, bytes, changedAt, isLinked }], isHere: true };
         // While somebody writes it, it may become something else and keep that time.
         const isWhole = changedAt !== undefined && this.#isQuiet(changedAt);
         return { found: [], isHere: true, unfitAt: isWhole ? changedAt : undefined };
@@ -440,8 +445,10 @@ export class CanvasEnclosureCollector {
 
   /**
    * A file of the Project may have become something else after an earlier
-   * version was made. The one that stands shows what there is now, once that
-   * is not being written any more.
+   * version was made. For a picture of a design it was written down then which
+   * one it was. Any other goes by its time, which says nothing of where a link
+   * leads. The version that stands shows what there is now, once that is not
+   * being written any more.
    */
   async #isAsMade(
     { canvasId, versionId }: CanvasMadeVersion,
@@ -453,16 +460,25 @@ export class CanvasEnclosureCollector {
     const inThread = this.#options.inThread(canvasId, versionId);
     if (inThread?.version === undefined) return false;
     const { isCurrent, version } = inThread;
-    const changedAt = found.changedAt ?? 0n;
-    if (Number(changedAt / 1_000_000n) <= Date.parse(version.createdAt)) return true;
-    if (isCurrent) return this.#isQuiet(changedAt);
-    const record = await this.#options.recorded(canvasId, versionId);
-    return (record?.images ?? []).some((image) => {
-      if (image.status !== "recorded" || image.sha256 !== sha256) return false;
-      const blocks = version.definition.blocks.filter(({ blockId }) => blockId === image.blockId);
-      return blocks.some(
+    const { changedAt = 0n, isLinked } = found;
+    const isAsOld = Number(changedAt / 1_000_000n) <= Date.parse(version.createdAt);
+    if (isCurrent) return isAsOld || this.#isQuiet(changedAt);
+    const were = isFont(found.bytes) ? [] : await this.#recordedOf(version, name);
+    return were.length === 0 ? isAsOld && isLinked !== true : were.includes(sha256);
+  }
+
+  /** The digests of that picture when the version was made, or nothing for one that was not there. */
+  async #recordedOf(
+    version: CanvasVersion,
+    name: string,
+  ): Promise<ReadonlyArray<string | undefined>> {
+    const { canvasId, definition, versionId } = version;
+    const record = await this.#options.recorded(String(canvasId), String(versionId));
+    return (record?.images ?? []).flatMap((image) => {
+      const isIts = definition.blocks.some(
         (block) =>
           block.kind === "design" &&
+          block.blockId === image.blockId &&
           block.assets?.some(
             ({ assetId, source }) =>
               assetId === image.assetId &&
@@ -470,6 +486,7 @@ export class CanvasEnclosureCollector {
               name === `project-file:${source.path}`,
           ),
       );
+      return isIts ? [image.status === "recorded" ? image.sha256 : undefined] : [];
     });
   }
 

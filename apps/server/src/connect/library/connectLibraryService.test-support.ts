@@ -64,7 +64,8 @@ import { LibraryStore } from "./connectLibraryStore";
 import { TestComputer, TestService } from "./connectLibrarySync.test-support";
 
 const PROJECT = "30000000-0000-4000-8000-000000000001";
-const THREAD = "40000000-0000-4000-8000-000000000001";
+/** Every version that a test computer writes is made in this one. */
+export const THREAD = "40000000-0000-4000-8000-000000000001";
 const ACTOR = "88888888-8888-4888-8888-888888888888";
 
 /** Comes before all others. */
@@ -445,11 +446,7 @@ export class TestHost {
     });
     this.canvases.set(canvasId, [...before, version]);
     const syncing = this.sync.versionCommitted(version);
-    this.library.versionMade({
-      canvasId,
-      versionId: String(version.versionId),
-      madeAt: Date.parse(at),
-    });
+    this.library.versionMade(String(version.versionId));
     await syncing;
     return version;
   }
@@ -513,6 +510,7 @@ export class TestHost {
         });
         this.canvases.set(canvasId, [...before, version]);
         void this.sync.versionCommitted(version);
+        this.library.versionMade(String(versionId));
         return { kind: "committed", version };
       },
       revise: () => ({ kind: "denied", message: "Nobody asks for that here." }),

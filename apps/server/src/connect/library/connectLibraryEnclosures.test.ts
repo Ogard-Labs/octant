@@ -11,6 +11,7 @@ import {
 import type { CanvasVersion } from "@octant/contracts/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryEnclosing } from "./connectLibraryComputer";
+import { libraryVersionWaiting } from "./connectLibraryEnclosures";
 import { libraryFilesOf } from "./connectLibraryReplica";
 import { LibraryStore } from "./connectLibraryStore";
 import { LibrarySync } from "./connectLibrarySync";
@@ -98,6 +99,16 @@ function saidBy(host: Host, { versionId }: CanvasVersion): ReadonlyArray<string>
     if (row !== host.row || shows?.versionId !== versionId) return [];
     return shows.things.map(({ name }) => name);
   });
+}
+
+/** Has them open there in a thread of another Project, as what came from elsewhere is. */
+function opensElsewhere(host: Host, ...versions: ReadonlyArray<CanvasVersion>): void {
+  const thread = { projectId: randomUUID(), threadId: randomUUID() };
+  const opened = versions.map(({ definition, ...version }) => {
+    const provenance = { ...definition.provenance, ...thread };
+    return { ...version, definition: { ...definition, provenance } } as CanvasVersion;
+  });
+  host.canvases.set(String(versions[0]?.canvasId), opened);
 }
 
 /** One more computer of the person's, with all that it is given. */
@@ -555,45 +566,158 @@ describe("what an artifact shows", SLOW, () => {
     expect(await seen(laptop, version, late[kind])).toBe(digestOf(late[kind].bytes));
   });
 
-  it("is none of another Project or an earlier version, where an older backup was put back", async () => {
-    const { hosts } = await on("Studio", "Laptop");
-    const [studio, laptop] = hosts as [Host, Host];
-    const canvasId = randomUUID();
-    const path = "assets/hero.png";
-    const theirs = projectFile(laptop, path);
-    const first = await laptop.write("From the laptop", { canvasId, shows: [theirs.block] });
-    await settleHosts(studio, laptop);
-    const putBack = studio.backup();
-    // The studio goes on with it, and has no room for its own file by that path.
-    studio.canvases.set(canvasId, [first]);
-    const ours = projectFile(studio, path);
-    studio.freeBytes = 0;
-    const next = await studio.write("From the studio", { canvasId, shows: [ours.block] });
-    await settleHosts(studio, laptop);
-    studio.restart(putBack);
-    const says = async () => {
+  it.each([
+    ["", false],
+    [", also while its version waits to go again", true],
+  ] as const)(
+    "is none of another Project or an earlier version, where an older backup was put back%s",
+    async (_, waits) => {
+      const { hosts, service } = await on("Studio", "Laptop");
+      const [studio, laptop] = hosts as [Host, Host];
+      const canvasId = randomUUID();
+      const path = "assets/hero.png";
+      const theirs = projectFile(laptop, path);
+      const first = await laptop.write("From the laptop", { canvasId, shows: [theirs.block] });
       await settleHosts(studio, laptop);
+      const putBack = studio.backup();
+      // The studio goes on with it, and has no room for its own file by that path.
+      studio.canvases.set(canvasId, [first]);
+      const ours = projectFile(studio, path);
+      studio.freeBytes = 0;
+      const next = await studio.write("From the studio", { canvasId, shows: [ours.block] });
+      await settleHosts(studio, laptop);
+      studio.restart(putBack);
+      await settleHosts(studio, laptop);
+      const { mostBytes } = service;
+      if (waits) {
+        await laptop.does({ kind: "delete-everything" });
+        await settleHosts(laptop, studio);
+        service.mostBytes = 0;
+        await studio.does(EVERYTHING);
+        await studio.look();
+      }
+      expect(studio.waiting()).toBe(waits ? 2 : 0);
+      const says = async () => {
+        await settleHosts(studio, laptop);
+        for (const host of hosts) await host.looksByItself();
+        return studio.enclosures.ownWord(canvasId, String(next.versionId), ours.name);
+      };
+      expect(await says()).toBeUndefined();
+
+      // Another Project has another file there.
+      opensElsewhere(studio, first, next);
+      studio.files.set(path, { bytes: picture(), changedAt: 0 });
+      studio.freeBytes = Number.MAX_SAFE_INTEGER;
+      expect(await says()).toBeUndefined();
+
+      // In its own thread it is what is there.
+      studio.canvases.set(canvasId, [first, next]);
+      studio.files.set(path, { bytes: ours.bytes, changedAt: 0 });
+      expect(await says()).toMatchObject({ sha256: digestOf(ours.bytes) });
+      service.mostBytes = mostBytes;
+      if (waits) await laptop.does(EVERYTHING);
+      await settleHosts(studio, laptop);
+      expect(await seen(laptop, next, ours)).toBe(digestOf(ours.bytes));
+    },
+  );
+
+  it.each([
+    ["", false],
+    [", also once it is open in a thread there", true],
+  ] as const)(
+    "is told by its maker alone where another computer sends the version again%s",
+    async (_, isOpened) => {
+      const { hosts, service } = await on("Laptop", "Studio");
+      const [laptop, studio] = hosts as [Host, Host];
+      const canvasId = randomUUID();
+      const path = "assets/hero.png";
+      const hero = projectFile(laptop, path);
+      const first = await laptop.write("First", { canvasId, shows: [hero.block] });
+      await settleHosts(laptop, studio);
+      // By the next one it is nothing that a design draws, so nothing is said of it.
+      laptop.files.set(path, { bytes: Buffer.from("<svg/>"), changedAt: 0 });
+      const next = await laptop.write("Next", { canvasId, shows: [hero.block] });
+      await settleHosts(laptop, studio);
+      await laptop.does({ kind: "delete-everything" });
+      await settleHosts(laptop, studio);
+      const { mostBytes } = service;
+      service.mostBytes = 0;
+      await studio.does(EVERYTHING);
+      await studio.look();
+      expect(studio.waiting()).toBe(2);
+      if (isOpened) {
+        opensElsewhere(studio, first, next);
+        for (const { versionId } of [first, next]) studio.library.versionMade(String(versionId));
+      }
+      await studio.look();
+      service.mostBytes = mostBytes;
+      await laptop.does(EVERYTHING);
+      await settleHosts(studio, laptop);
+      expect(saidBy(studio, next)).toEqual([]);
+
+      const right = picture();
+      laptop.files.set(path, { bytes: right, changedAt: 0 });
       for (const host of hosts) await host.looksByItself();
-      return studio.enclosures.ownWord(canvasId, String(next.versionId), ours.name);
+      for (const host of hosts) {
+        expect(await seen(host, first, hero)).toBe(digestOf(hero.bytes));
+        expect(await seen(host, next, hero)).toBe(digestOf(right));
+      }
+    },
+  );
+
+  it.each([
+    ["", false],
+    [", also after an older backup was put back", true],
+  ] as const)(
+    "is kept as it was while the computer that made the version sends it again%s",
+    async (_, isPutBack) => {
+      const { hosts, service } = await on("Studio", "Laptop");
+      const [studio, laptop] = hosts as [Host, Host];
+      const putBack = studio.backup();
+      const path = "assets/hero.png";
+      const hero = projectFile(studio, path);
+      studio.files.delete(path);
+      const version = await studio.write("Launch", { shows: [hero.block] });
+      await settleHosts(studio, laptop);
+      if (isPutBack) studio.restart(putBack);
+      await settleHosts(studio, laptop);
+      studio.canvases.set(String(version.canvasId), [version]);
+      await laptop.does({ kind: "delete-everything" });
+      await settleHosts(laptop, studio);
+      const { mostBytes } = service;
+      service.mostBytes = 0;
+      await studio.does(EVERYTHING);
+      await studio.look();
+      expect(studio.waiting()).toBe(1);
+      for (const bytes of [hero.bytes, picture()]) {
+        studio.files.set(path, { bytes, changedAt: Date.parse(studio.now()) });
+        await studio.looksByItself();
+      }
+      service.mostBytes = mostBytes;
+      await laptop.does(EVERYTHING);
+      await settleHosts(studio, laptop);
+      expect(await seen(laptop, version, hero)).toBe(digestOf(hero.bytes));
+    },
+  );
+
+  it("is looked for here where a version that waits was made here, as far as anybody knows", async () => {
+    const { hosts, service } = await on("Studio");
+    const [studio] = hosts as [Host];
+    service.down = "unreachable";
+    const { canvasId, versionId } = await studio.write("Launch");
+    const [queued] = studio.artifacts.state().outbox;
+    if (queued === undefined) throw new Error("It does not wait.");
+    const waits = (local: boolean | undefined, isMadeHere: boolean, kind = queued.kind) => {
+      const versions = local === undefined ? [] : [{ versionId, local }];
+      const state = { artifact: () => ({ canvasId, versions }) as never };
+      return libraryVersionWaiting({ ...queued, kind }, state, { isMadeHere: () => isMadeHere });
     };
-    expect(await says()).toBeUndefined();
-
-    // It is opened in a thread of another Project, which has another file there.
-    const another = { projectId: randomUUID(), threadId: randomUUID() };
-    const opened = [first, next].map(({ definition, ...version }) => {
-      const provenance = { ...definition.provenance, ...another };
-      return { ...version, definition: { ...definition, provenance } } as CanvasVersion;
-    });
-    studio.canvases.set(canvasId, opened);
-    studio.files.set(path, { bytes: picture(), changedAt: 0 });
-    studio.freeBytes = Number.MAX_SAFE_INTEGER;
-    expect(await says()).toBeUndefined();
-
-    // In its own thread it is what is there.
-    studio.canvases.set(canvasId, [first, next]);
-    studio.files.set(path, { bytes: ours.bytes, changedAt: 0 });
-    expect(await says()).toMatchObject({ sha256: digestOf(ours.bytes) });
-    expect(await seen(laptop, next, ours)).toBe(digestOf(ours.bytes));
+    // One that sync has not had before is new, and any other may come from another computer.
+    expect(waits(undefined, false)).toMatchObject({ versionId, isLocal: true });
+    expect(waits(true, false)).toMatchObject({ versionId, isLocal: true });
+    expect(waits(false, true)).toMatchObject({ versionId, isLocal: false });
+    expect(waits(false, false)).toBeUndefined();
+    expect(waits(undefined, true, "artifact-tombstone")).toBeUndefined();
   });
 
   it("goes along with what another computer makes of it where the disk did not take at first whose it is", async () => {

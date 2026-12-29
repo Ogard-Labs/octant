@@ -834,11 +834,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         // The replica publish listens on the same seam as the mirror, so
         // every surface's revisions publish the same way.
         void replicaArtifactSync.service?.versionCommitted(version);
-        replicaArtifactSync.library?.versionMade({
-          canvasId: String(version.canvasId),
-          versionId: String(version.versionId),
-          madeAt: Date.parse(version.createdAt),
-        });
+        replicaArtifactSync.library?.versionMade(String(version.versionId));
       },
       onLocalVersionCommitted: (version) => {
         void canvasVersionImages.record(version);

@@ -411,8 +411,9 @@ describe("resolveCanvasDesignAssets", () => {
     const unfitAt = read.status === "read" ? read.changedAt : undefined;
     await rm(current);
     await symlink("v2", current);
-    // Nothing that is on the way to it by its name tells of that.
-    expect(await reads("logo.png")).toMatchObject({ changedAt: unfitAt });
+    // Nothing that is on the way to it by its name tells of that, but that there is a link.
+    expect(await reads("logo.png")).toMatchObject({ changedAt: unfitAt, isLinked: true });
+    expect(await reads("v2/logo.png")).not.toHaveProperty("isLinked");
     expect(await reads("logo.png", { unfitAt })).toMatchObject({ status: "read", bytes: PNG });
   });
 

@@ -596,15 +596,17 @@ them in.
   (`replicaParentsFor`): with more, the first goes in, then those that no other
   one was made from. A candidate that has no room stands beside the new version
   until the person resolves that too, and a deletion of more versions is several
-  tombstones. Unbound, it is queued directly; bound, it is the thread's next
-  version through `adoptVersion`, with the parents handed to the publish hook
-  just before the commit. Merge needs a thread: unbound, it binds the newest
-  candidate first, then commits a version through `CanvasService.revise` whose
-  blocks are every candidate's (`mergeReplicaArtifactBlocks`: both sides of a
-  block changed differently are kept, and a block naming a source the merged
-  manifest lacks is left out and counted), with every candidate as parents. None
-  of these overwrites a version or removes a tombstone. Keep and Restore of an
-  unbound artifact need sync on and a replica identity (`sync-off` otherwise).
+  tombstones. Unbound, it is queued directly, with a thread id that no thread
+  has, since the version it is made from may name one that is open here; bound,
+  it is the thread's next version through `adoptVersion`, with the parents
+  handed to the publish hook just before the commit. Merge needs a thread:
+  unbound, it binds the newest candidate first, then commits a version through
+  `CanvasService.revise` whose blocks are every candidate's
+  (`mergeReplicaArtifactBlocks`: both sides of a block changed differently are
+  kept, and a block naming a source the merged manifest lacks is left out and
+  counted), with every candidate as parents. None of these overwrites a version
+  or removes a tombstone. Keep and Restore of an unbound artifact need sync on
+  and a replica identity (`sync-off` otherwise).
 - **Withdrawal.** Deleting an artifact from [the library on Octant
   Connect](connect-artifact-library.md#deleting-one-artifact) journals
   `replica.artifact-withdrawn@1` with the Canvas, the version that stands here

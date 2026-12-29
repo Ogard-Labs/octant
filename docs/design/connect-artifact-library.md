@@ -287,7 +287,8 @@ from before these kinds reads every text all the same, and says that something i
 - **The computer that a version was made on** keeps a copy of what it shows as soon as it is made,
   of what the version's own thread may read and nothing else. So a file that changes later changes
   nothing in that version. It then sends the list, and the pieces that the library lacks. The bytes
-  of a thing that several versions of an artifact show are sent once.
+  of a thing that several versions of an artifact show are sent once. Another computer that sends
+  the version again, as after the library was deleted, does not become the one that made it.
 - **What others say of that version keeps none of it back.** Its own list goes also where another
   computer has said the same, and whatever is dropped of what it sent goes again. A computer goes by
   what another one's row has of a thing only once it has compared every file there that has some of
@@ -309,7 +310,15 @@ from before these kinds reads every text all the same, and says that something i
   open in the thread that it was made in. Once an older backup was put back it may be open in none,
   or in another one, and nothing is said of such a file until it is in its own again. A version that
   was restored, or chosen of two, while the artifact was open in no thread shows what the one did
-  that it was made from. It takes over all of that, wherever it is opened later.
+  that it was made from. It takes over all of that, wherever it is opened later, also in the thread
+  that the one before it was made in. Where the artifact is open in a thread, such a version is the
+  next one of that thread, and it shows the files of that thread's Project as any other does.
+- **A file of the Project in an earlier version** is looked for as well, as when the library is
+  turned on later. By then it may be something else. When a version is made, Octant writes down the
+  digest of each picture that its designs name, or that there is none. A picture goes along only as
+  it was written down. A font, or a version that nothing was written down for, goes by the time: the
+  file must not have been changed since. That says nothing of where a link leads, so nothing is said
+  of a file behind one.
 - **After all texts.** Lists go first, then pieces, and those of the newest version before others. A
   video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole. What has no
   room keeps nothing smaller waiting, and pieces wait for the list of a version that shows them.

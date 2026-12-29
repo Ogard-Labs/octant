@@ -33,7 +33,7 @@ import type {
   CanvasVersionId,
 } from "@octant/contracts/canvas";
 import type { HostId } from "@octant/contracts/host";
-import type { UtcTimestamp } from "@octant/contracts";
+import type { ThreadId, UtcTimestamp } from "@octant/contracts";
 import {
   decideReplicaArtifactBinding,
   mergeReplicaArtifactBlocks,
@@ -650,7 +650,8 @@ export class SyncedArtifactService {
   /**
    * Publish `chosen`'s content as a new version whose parents are `parents`.
    * Open here, it is the thread's next version, committed through the Canvas
-   * authority; not open here, it goes straight to the store.
+   * authority; not open here, it goes straight to the store, as made in no
+   * thread that there is.
    */
   async #resolve(
     state: Standing,
@@ -706,9 +707,13 @@ export class SyncedArtifactService {
     if (header === undefined) {
       return refused("not-found", "Nothing synced is known for this artifact here.");
     }
+    const { definition } = chosen;
+    // The one that it is made from may name a thread here, and this one never was in that. A file
+    // of that thread's Project may have become another since.
+    const threadId = this.#ports.uuid() as ThreadId;
     const bundle: ArtifactBundle = {
       octant: { ...header, versionId, sequence: sequence + 1, createdAt: now },
-      definition: chosen.definition,
+      definition: { ...definition, provenance: { ...definition.provenance, threadId } },
     };
     if (restoring) this.#ports.sync.restorePublication(canvasId, versionId);
     const outcome = await this.#ports.sync.publishVersion({ canvasId, bundle, parents });

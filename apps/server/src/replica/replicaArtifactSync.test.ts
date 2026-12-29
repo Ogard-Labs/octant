@@ -2346,6 +2346,11 @@ describe("synced artifacts in the library", () => {
     });
     expect(restored).toMatchObject({ kind: "artifact-synced-published", published: true });
     expect(queuedParents(laptop)).toEqual([[ids.v1]]);
+    // It never was in the thread that the deleted one was made in.
+    const { versions = [] } = laptop.artifactProjection.state().artifact(ids.canvas) ?? {};
+    const threads = versions.map(({ bundle }) => bundle.definition.provenance.threadId);
+    expect(threads).toHaveLength(2);
+    expect(new Set(threads).size).toBe(2);
     // Restored here without opening it in a thread, and on the Studio Mac
     // once it pulls; the deletion stays in the history.
     expect(laptop.library.list({ tab: "all" }, { kind: "local-window" } as never).synced).toEqual([

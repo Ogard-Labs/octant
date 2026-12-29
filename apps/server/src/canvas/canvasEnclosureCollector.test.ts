@@ -360,6 +360,10 @@ const hero = (versionId: string, madeAt: number) =>
 
 describe("a file of the Project", () => {
   const name = `project-file:${HERO}`;
+  const record = (sha256: string) =>
+    ({
+      images: [{ blockId: "design", assetId: "hero", status: "recorded", sha256 }],
+    }) as unknown as CanvasVersionImagesRecorded;
 
   it("is what an earlier version showed where it did not change since", async () => {
     const bytes = picture();
@@ -383,22 +387,85 @@ describe("a file of the Project", () => {
     expect(shown("v2")).toEqual({ [name]: digestOf(bytes) });
   });
 
-  it("is what an earlier version showed where its digest was written down then", async () => {
-    const bytes = picture();
-    files.set(HERO, { bytes, changedAt: 3_000 });
-    const record = (sha256: string) =>
-      ({
-        images: [{ blockId: "design", assetId: "hero", status: "recorded", sha256 }],
-      }) as unknown as CanvasVersionImagesRecorded;
-    const first = hero("v1", 1_000);
-    const second = hero("v2", 2_000);
-    hero("v3", 5_000);
-    records.set("v1", record(digestOf(bytes)));
-    records.set("v2", record("0".repeat(64)));
+  it.each([
+    ["was changed since", 3_000],
+    ["came later with its whole folder, and has its time from before", 900],
+  ] as const)(
+    "is what an earlier version showed only by the digest from then, where it %s",
+    async (_, changedAt) => {
+      const bytes = picture();
+      files.set(HERO, { bytes, changedAt });
+      const first = hero("v1", 1_000);
+      const second = hero("v2", 2_000);
+      hero("v3", 5_000);
+      records.set("v1", record(digestOf(bytes)));
+      records.set("v2", record("0".repeat(64)));
+      await collector.collect(first);
+      await collector.collect(second);
+      expect(shown("v1")).toEqual({ [name]: digestOf(bytes) });
+      expect(shown("v2")).toEqual({});
+    },
+  );
+
+  it("is not what came only after an earlier version, also with an older time", async () => {
+    const [bytes, face] = [picture(), font()];
+    const shows = design({
+      assets: [
+        { assetId: "hero", source: projectFile(HERO) },
+        { assetId: "face", source: projectFile("art/face.woff2") },
+      ],
+    });
+    const first = made("v1", [shows]);
+    hero("v2", 5_000);
+    // There was no picture then, and nobody writes down which font there is.
+    const images = ["hero", "face"].map((assetId) => {
+      return { blockId: "design", assetId, status: "unavailable" };
+    });
+    records.set("v1", { images } as unknown as CanvasVersionImagesRecorded);
+    files.set(HERO, { bytes, changedAt: 900 });
+    files.set("art/face.woff2", { bytes: face, changedAt: 900 });
     await collector.collect(first);
-    await collector.collect(second);
-    expect(shown("v1")).toEqual({ [name]: digestOf(bytes) });
-    expect(shown("v2")).toEqual({});
+    expect(shown("v1")).toEqual({ "project-file:art/face.woff2": digestOf(face) });
+  });
+
+  it("is not what another file of that version was then", async () => {
+    const [one, two, three] = [picture(), picture(), picture()];
+    const asset = (assetId: string, path: string) => ({ assetId, source: projectFile(path) });
+    const first = made("v1", [
+      design({ assets: [asset("a", "1.png"), asset("b", "2.png")] }),
+      design({ blockId: "last", assets: [asset("a", "3.png")] }),
+    ]);
+    hero("v2", 5_000);
+    const wasThen = [
+      ["design", "a", one],
+      ["design", "b", two],
+      ["last", "a", three],
+    ] as const;
+    const images = wasThen.map(([blockId, assetId, bytes]) => {
+      return { blockId, assetId, status: "recorded", sha256: digestOf(bytes) };
+    });
+    records.set("v1", { images } as unknown as CanvasVersionImagesRecorded);
+    // By now the others are what one of those was.
+    for (const [path, bytes] of [
+      ["1.png", two],
+      ["2.png", two],
+      ["3.png", one],
+    ] as const) {
+      files.set(path, { bytes, changedAt: 900 });
+    }
+    await collector.collect(first);
+    expect(shown("v1")).toEqual({ "project-file:2.png": digestOf(two) });
+  });
+
+  it("is said of an earlier version behind a link only by the digest from then", async () => {
+    const bytes = picture();
+    // Where that link leads to another one, this is not the time of that.
+    readFile = async () => ({ ...read(bytes, 900), isLinked: true }) as CanvasDesignAssetRead;
+    const all = [hero("v1", 1_000), hero("v2", 2_000), hero("v3", 5_000)];
+    records.set("v2", record(digestOf(bytes)));
+    for (const each of all) await collector.collect(each);
+    expect(shown("v1")).toEqual({});
+    for (const each of ["v2", "v3"]) expect(shown(each)).toEqual({ [name]: digestOf(bytes) });
   });
 
   it("goes along with the version that stands also where it is written only later", async () => {

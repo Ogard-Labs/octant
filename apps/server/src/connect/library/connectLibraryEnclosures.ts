@@ -5,6 +5,7 @@
 // docs/design/connect-artifact-library.md, "What an artifact shows", owns the
 // rules.
 
+import type { ArtifactBundle } from "@octant/contracts/artifact-bundle";
 import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
 import {
   CONNECT_LIBRARY_MAX_SHOWN,
@@ -27,7 +28,10 @@ import type {
 } from "../../canvas/canvasEnclosureCollector";
 import { CANVAS_SHOWN_BY, type CanvasEnclosureStore } from "../../canvas/canvasEnclosureStore";
 import type { ConnectLibraryHostStatus } from "@octant/contracts/connect-library-host";
-import type { ReplicaArtifactState } from "../../replica/replicaArtifactProjection";
+import type {
+  ReplicaArtifactState,
+  ReplicaQueuedArtifact,
+} from "../../replica/replicaArtifactProjection";
 import type { LibraryEnclosing } from "./connectLibraryComputer";
 import {
   libraryEnclosedFiles,
@@ -67,6 +71,37 @@ interface Memo<A> {
 }
 function memo<A>(had: Memo<A> | undefined, of: ReadonlyArray<unknown>, make: () => A): Memo<A> {
   return had?.of.every((each, at) => each === of[at]) === true ? had : { of, value: make() };
+}
+
+/** One that was made here, as the collector takes it. */
+const madeVersion = (
+  canvasId: CanvasId,
+  { definition, octant }: ArtifactBundle,
+  isLocal: boolean,
+): CanvasMadeVersion => ({
+  canvasId: String(canvasId),
+  versionId: String(octant.versionId),
+  madeAt: Date.parse(octant.createdAt),
+  definition,
+  isLocal,
+});
+
+/**
+ * A version that waits to go, where it was made here. One of another computer may wait as well,
+ * since this one sends all that it has once the library was deleted.
+ */
+export function libraryVersionWaiting(
+  { artifact: { canvasId }, bundle, kind }: ReplicaQueuedArtifact,
+  state: Pick<ReplicaArtifactState, "artifact">,
+  store: Pick<CanvasEnclosureStore, "isMadeHere">,
+): CanvasMadeVersion | undefined {
+  if (kind !== "artifact-version") return undefined;
+  const versionId = String(bundle.octant.versionId);
+  const { versions = [] } = state.artifact(canvasId) ?? {};
+  const had = versions.find((each) => String(each.versionId) === versionId);
+  const isLocal = had?.local !== false;
+  const isMadeHere = isLocal || store.isMadeHere(String(canvasId), versionId);
+  return isMadeHere ? madeVersion(canvasId, bundle, isLocal) : undefined;
 }
 
 export class LibraryEnclosures {
@@ -189,7 +224,6 @@ export class LibraryEnclosures {
     this.settle(view, state);
     const { artifacts, outbox } = state;
     const isThere = this.#versionsThere(view);
-    const queued = outbox.filter(({ kind }) => kind === "artifact-version");
     const all = [
       ...artifacts.flatMap(({ canvasId, versions }) =>
         versions.flatMap(({ bundle, local, versionId: id }) => {
@@ -197,19 +231,11 @@ export class LibraryEnclosures {
           // Octant's own database may be an older one, which knows nothing of having made it.
           const isMadeHere = local || this.#store.isMadeHere(String(canvasId), versionId);
           const isOurs = isMadeHere && isThere.has(versionId);
-          return isOurs ? [{ canvasId, bundle, isLocal: local }] : [];
+          return isOurs ? [madeVersion(canvasId, bundle, local)] : [];
         }),
       ),
-      ...queued.map(({ artifact, bundle }) => {
-        return { canvasId: artifact.canvasId, bundle, isLocal: true };
-      }),
-    ].map(({ bundle: { definition, octant }, canvasId, isLocal }) => ({
-      canvasId: String(canvasId),
-      versionId: String(octant.versionId),
-      madeAt: Date.parse(octant.createdAt),
-      definition,
-      isLocal,
-    }));
+      ...outbox.flatMap((queued) => libraryVersionWaiting(queued, state, this.#store) ?? []),
+    ];
     return all
       .filter((version) => this.#collector.isWorth(version))
       .sort((one, other) => other.madeAt - one.madeAt);

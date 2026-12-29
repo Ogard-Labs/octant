@@ -28,7 +28,6 @@ import { libraryListOf } from "@octant/domain/connect-library-rows";
 import { connectEmailKey } from "@octant/domain/octant-connect-policy";
 import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
 import type { CanvasMadeVersion } from "../../canvas/canvasEnclosureCollector";
-import type { CanvasEnclosedVersion } from "../../canvas/canvasEnclosureStore";
 import { publicKeyFingerprint } from "../../hub/hubCrypto";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import { REPLICA_ARTIFACT_EVENT_NAMES } from "../../replica/replicaArtifactEvents";
@@ -47,7 +46,11 @@ import type {
 } from "../../replica/replicaMembershipService";
 import { ConnectLibraryClient, type LibraryAsk } from "./connectLibraryClient";
 import { LibraryComputer, turnOver, type LibraryPieces } from "./connectLibraryComputer";
-import { LibraryEnclosures, type ConnectLibraryEnclosures } from "./connectLibraryEnclosures";
+import {
+  LibraryEnclosures,
+  libraryVersionWaiting,
+  type ConnectLibraryEnclosures,
+} from "./connectLibraryEnclosures";
 import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
 import {
   isLibraryDoneWith,
@@ -942,17 +945,16 @@ export class ConnectLibraryService {
    * A version was just made here. What it shows is kept as it is now, also
    * where the version itself has to wait before it gets there.
    */
-  versionMade(version: CanvasEnclosedVersion): void {
+  versionMade(versionId: string): void {
     if (!this.isOn) return;
-    const { state } = this.#options.artifacts;
-    const queued = state().outbox.find(
-      ({ bundle }) => String(bundle.octant.versionId) === version.versionId,
-    );
-    if (queued === undefined) return;
-    // One that was restored a moment ago may only have been opened in a thread now.
-    const { definition } = queued.bundle;
-    const collecting = this.#options.enclosures.collector
-      .collect({ ...version, definition, isLocal: true })
+    const { collector, store } = this.#options.enclosures;
+    const state = this.#options.artifacts.state();
+    const queued = state.outbox.find(({ bundle }) => String(bundle.octant.versionId) === versionId);
+    // As it waits to go: one that was restored a moment ago may only be opened in a thread now.
+    const version = queued && libraryVersionWaiting(queued, state, store);
+    if (version === undefined) return;
+    const collecting = collector
+      .collect(version)
       .catch(() => undefined)
       .then(() => this.#encloseSoon())
       .finally(() => this.#collecting.delete(collecting));

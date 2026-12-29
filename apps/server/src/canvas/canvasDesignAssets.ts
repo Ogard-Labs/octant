@@ -49,6 +49,8 @@ export type CanvasDesignAssetRead =
       readonly status: "read";
       readonly bytes: Uint8Array;
       readonly changedAt?: bigint;
+      /** A symlink leads to it. Where that leads to another one, that one's change is not in the time. */
+      readonly isLinked?: true;
     }
   | {
       readonly status: "unavailable";
@@ -422,12 +424,8 @@ export async function readCanvasDesignAssetFile(input: {
     pathRefused: input.pathRefused ?? isProtectedSecretPath,
   });
   if (prepared.status === "unavailable") return prepared;
-  if (
-    input.unfitAt !== undefined &&
-    prepared.changedAt === input.unfitAt &&
-    // Where a link leads to another one, that one's change is not in the time.
-    !prepared.isLinked
-  ) {
+  const { changedAt, isLinked } = prepared;
+  if (input.unfitAt !== undefined && changedAt === input.unfitAt && !isLinked) {
     return { status: "unavailable", reason: "not-an-image" };
   }
   const bytes = await prepared.read();
@@ -436,7 +434,8 @@ export async function readCanvasDesignAssetFile(input: {
     : {
         status: "read",
         bytes,
-        ...(prepared.changedAt === undefined ? {} : { changedAt: prepared.changedAt }),
+        ...(changedAt === undefined ? {} : { changedAt }),
+        ...(isLinked ? { isLinked } : {}),
       };
 }
 
@@ -452,7 +451,7 @@ export async function prepareCanvasDesignAssetFile(input: {
       readonly status: "ready";
       readonly size: number;
       readonly changedAt?: bigint;
-      /** There is a symlink on the way to it. */
+      /** As of a file that was read. */
       readonly isLinked: boolean;
       readonly read: () => Promise<Uint8Array | undefined>;
     }

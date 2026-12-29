@@ -29,6 +29,7 @@ import {
   signInOf,
   stopTestHosts,
   TestHost,
+  THREAD as LAPTOPS_THREAD,
 } from "../connect/library/connectLibraryService.test-support";
 import {
   forgetTestFolders,
@@ -51,8 +52,8 @@ afterEach(async () => {
   rmSync(home, { recursive: true, force: true });
 });
 
-/** A Project with a folder and a thread, as the journal of a computer has them. */
-async function folderThread(dataDirectory: string) {
+/** A Project with a folder and its threads, as the journal of a computer has them. */
+async function folderThreads(dataDirectory: string, ...threadIds: ReadonlyArray<string>) {
   const at = new Date().toISOString();
   const folder = join(home, "launch");
   mkdirSync(folder);
@@ -73,23 +74,28 @@ async function folderThread(dataDirectory: string) {
       { revisionId, revision: 1, currentBinding: binding, actor: person, changedAt: at },
     ],
   });
-  const thread = decodeThread({
-    id: randomUUID(),
-    projectId: project.id,
-    bindingRevisionId: revisionId,
-    title: "Launch",
-    lifecycle: "active",
-    providerInstanceId: randomUUID(),
-    modelId: "model",
-    access: "full-access",
-    version: 1,
-    createdAt: at,
-    updatedAt: at,
-  });
+  const threads = threadIds.map((id) =>
+    decodeThread({
+      id,
+      projectId: project.id,
+      bindingRevisionId: revisionId,
+      title: "Launch",
+      lifecycle: "active",
+      providerInstanceId: randomUUID(),
+      modelId: "model",
+      access: "full-access",
+      version: 1,
+      createdAt: at,
+      updatedAt: at,
+    }),
+  );
   const facts = [
-    ["project", project.id, "project.created@1", { project }],
-    ["thread.folder", thread.id, "thread.created@1", { kind: "thread-created", thread }],
-  ] as const;
+    ["project", project.id, "project.created@1", { project }] as const,
+    ...threads.map((thread) => {
+      const payload = { kind: "thread-created", thread };
+      return ["thread.folder", thread.id, "thread.created@1", payload] as const;
+    }),
+  ];
   await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
@@ -106,7 +112,7 @@ async function folderThread(dataDirectory: string) {
       }),
     ).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),
   );
-  return { folder, projectId: String(project.id), threadId: String(thread.id) };
+  return { folder, projectId: String(project.id) };
 }
 
 async function openProject({ json, windowId }: LocalTestWindow, projectId: string) {
@@ -168,7 +174,9 @@ it("shows what came from another computer, and sends along what it shows itself"
   await studio.accept(laptop.listed);
   const studioLibrary = libraryOf(studio, service);
 
-  const { folder, projectId, threadId } = await folderThread(directory);
+  const threadId = randomUUID();
+  // The studio has that thread of the laptop's too, as from a backup of its.
+  const { folder, projectId } = await folderThreads(directory, threadId, LAPTOPS_THREAD);
   await withLocalWindow(directory, async (window) => {
     const { json, request } = window;
     await openProject(window, projectId);
@@ -284,31 +292,43 @@ it("shows what came from another computer, and sends along what it shows itself"
     expect(await drawn(versionId, map)).toEqual([digestOf(added)]);
 
     // One that was deleted there and is restored here shows what it did there, also when it is
-    // opened in that thread at once, whose Project has another picture by that name.
-    const poster = await laptop.write("Poster", { shows: [theirs.block] });
-    const posterId = String(poster.canvasId);
-    await settle();
-    const { room } = await laptop.does({ kind: "list-room" });
-    const { mark = "none" } =
-      room?.artifacts.find((each) => String(each.canvasId) === posterId) ?? {};
-    const deletes = { kind: "delete-artifact", canvasId: poster.canvasId, mark } as const;
-    expect(await laptop.does(deletes)).toMatchObject({ deletion: "done" });
-    await settle();
-    service.down = "unreachable";
-    const restored = (await json("/api/artifacts/synced", "POST", {
-      kind: "restore",
-      canvasId: posterId,
-    })) as { readonly versionId: string };
-    expect(restored).toMatchObject({ kind: "artifact-synced-published", published: false });
-    expect(
-      await json("/api/artifacts/synced", "POST", { kind: "open", canvasId: posterId, threadId }),
-    ).toMatchObject({ kind: "artifact-synced-opened" });
-    const redrawn = async () => await drawn(restored.versionId, theirs.block, posterId);
-    expect(await redrawn()).toEqual([digestOf(theirs.bytes)]);
-    service.down = undefined;
-    await settle();
-    expect(await redrawn()).toEqual([digestOf(theirs.bytes)]);
-    const again = { canvasId: posterId, versionId: restored.versionId, createdAt: "" } as never;
-    expect(await seen(laptop, again, theirs)).toBe(digestOf(theirs.bytes));
+    // opened in a thread whose Project has another picture by that name: at once or once it is
+    // sent, and also in the very one that the deleted one was made in.
+    for (const [openIn, isAtOnce] of [
+      [threadId, true],
+      [LAPTOPS_THREAD, true],
+      [LAPTOPS_THREAD, false],
+    ] as const) {
+      const poster = await laptop.write("Poster", { shows: [theirs.block] });
+      const posterId = String(poster.canvasId);
+      await settle();
+      const { room } = await laptop.does({ kind: "list-room" });
+      const { mark = "none" } =
+        room?.artifacts.find((each) => String(each.canvasId) === posterId) ?? {};
+      const deletes = { kind: "delete-artifact", canvasId: poster.canvasId, mark } as const;
+      expect(await laptop.does(deletes)).toMatchObject({ deletion: "done" });
+      await settle();
+      if (isAtOnce) service.down = "unreachable";
+      const restored = (await json("/api/artifacts/synced", "POST", {
+        kind: "restore",
+        canvasId: posterId,
+      })) as { readonly versionId: string };
+      expect(restored).toMatchObject({ kind: "artifact-synced-published", published: !isAtOnce });
+      if (!isAtOnce) await settle();
+      expect(
+        await json("/api/artifacts/synced", "POST", {
+          kind: "open",
+          canvasId: posterId,
+          threadId: openIn,
+        }),
+      ).toMatchObject({ kind: "artifact-synced-opened" });
+      const redrawn = async () => await drawn(restored.versionId, theirs.block, posterId);
+      expect(await redrawn()).toEqual([digestOf(theirs.bytes)]);
+      service.down = undefined;
+      await settle();
+      expect(await redrawn()).toEqual([digestOf(theirs.bytes)]);
+      const again = { canvasId: posterId, versionId: restored.versionId, createdAt: "" } as never;
+      expect(await seen(laptop, again, theirs)).toBe(digestOf(theirs.bytes));
+    }
   });
 });
