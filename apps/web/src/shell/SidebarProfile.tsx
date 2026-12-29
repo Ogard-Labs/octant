@@ -338,9 +338,9 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
     <OctantMenuPortal>
       <OctantMenuPositioner align={props.side === "right" ? "end" : "start"} side={props.side}>
         <OctantMenuPopup aria-label="Octant menu" className="w-[min(264px,calc(100vw-24px))]">
-          <OctantMenuGroup aria-label="Account">
+          <OctantMenuGroup aria-label={name === "" ? "Octant" : "Account"}>
             {/* Base UI hides group labels by default. This one contains the reveal button. */}
-            <OctantMenuGroupLabel aria-hidden={false}>
+            <OctantMenuGroupLabel aria-hidden={false} className="min-h-(--oct-menu-row-h)">
               <span className="truncate">
                 {hideIdentities && name !== "" ? (
                   <Suspense fallback={<span aria-hidden="true">••••</span>}>
@@ -349,7 +349,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
                 ) : name !== "" ? (
                   name
                 ) : (
-                  "Account"
+                  "Octant"
                 )}
               </span>
             </OctantMenuGroupLabel>

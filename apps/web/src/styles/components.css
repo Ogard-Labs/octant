@@ -2063,7 +2063,9 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
   min-height: 28px;
   align-items: center;
   gap: var(--oct-space-3);
-  margin-block-start: var(--oct-space-1);
+  /* With the line's own air this is the gap between two paragraphs, so the
+     line ends the answer and does not hang on its last sentence. */
+  margin-block-start: var(--oct-space-3);
   container: turn-foot / inline-size;
 }
 

@@ -75,7 +75,11 @@ describe("CodeWhereControl", () => {
     expect(menu.getByText("Branch")).toBeVisible();
     expect(menu.queryByRole("button", { name: "Start from: main" })).toBeNull();
     expect(menu.getByRole("button", { name: /^Subfolder/ })).toHaveTextContent("Whole folder");
-    expect(menu.getByRole("checkbox", { name: "Remember for this Project" })).toBeVisible();
+    const remember = menu.getByRole("checkbox", { name: "Remember for this Project" });
+    // Ticked and off: its line says why there is nothing to press.
+    expect(remember).toBeDisabled();
+    expect(remember).toHaveAccessibleDescription("New threads here start in this checkout.");
+    expect(remember).toHaveTextContent("New threads here start in this checkout.");
     expect(menu.getByRole("button", { name: /Worktree options/ })).toBeDisabled();
     // The folder's path is the choice's tooltip, not a line of its own.
     expect(menu.getByRole("radio", { name: /This checkout/ })).toHaveAttribute(
@@ -84,7 +88,7 @@ describe("CodeWhereControl", () => {
     );
   });
 
-  it("keeps a long branch whole in the row's name and tooltip while its text ends in an ellipsis beside a name that never shrinks", async () => {
+  it("says a long branch whole under the choice, and ends it in an ellipsis only beside a name that never shrinks", async () => {
     const user = userEvent.setup();
     const branch = "feature/settings-setup-guides-with-a-very-long-name";
     render(<Harness branch={branch} />);
@@ -93,11 +97,13 @@ describe("CodeWhereControl", () => {
     const checkout = menu.getByRole("radio", { name: new RegExp(`This checkout.*On ${branch}`) });
     const value = checkout.querySelector(".code-where__choice-place");
     expect(value).toHaveTextContent(`On ${branch}`);
-    expect(value).toHaveAttribute("title", `On ${branch}`);
     expect(menu.getByTitle(branch)).toHaveClass("code-where__row-value-text");
     // The ellipsis lives on the value's text; the name keeps its width, or it
     // was drawn over the branch beside it.
     const css = readFileSync(join(process.cwd(), "src/styles/code.css"), "utf8");
+    const place = /\.code-where__choice-place \{([^}]*)\}/.exec(css)?.[1];
+    expect(place).toContain("overflow-wrap: anywhere;");
+    expect(place).not.toContain("nowrap");
     expect(/\.code-where__row-name \{([^}]*)\}/.exec(css)?.[1]).toContain("flex: none;");
     expect(/\.code-where__row-value-text \{([^}]*)\}/.exec(css)?.[1]).toContain(
       "text-overflow: ellipsis;",

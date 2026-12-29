@@ -223,6 +223,8 @@ export interface FolderlessWorkspaceProps {
   readonly sideChatReturnPending?: boolean;
   /** What the empty composer says until the thread's first message. */
   readonly firstMessagePlaceholder?: string;
+  /** What the composer asks for once the conversation has begun; "Reply…" without it. */
+  readonly replyPlaceholder?: string;
   /**
    * Whether Strict is on for this computer's text conversations. Left out where
    * the window does not hold both defaults it comes from.
@@ -2540,9 +2542,13 @@ function OrdinaryFolderlessWorkspace(
             agentThreadId={
               props.onReturnSideChatReply === undefined ? String(view.thread.id) : null
             }
-            {...(props.firstMessagePlaceholder === undefined || (view?.turns.length ?? 0) > 0
-              ? {}
-              : { firstMessagePlaceholder: props.firstMessagePlaceholder })}
+            {...((view?.turns.length ?? 0) > 0
+              ? props.replyPlaceholder === undefined
+                ? {}
+                : { messagePlaceholder: props.replyPlaceholder }
+              : props.firstMessagePlaceholder === undefined
+                ? {}
+                : { messagePlaceholder: props.firstMessagePlaceholder })}
             typedScope={typedScope}
             recall={promptsToRecall(
               {

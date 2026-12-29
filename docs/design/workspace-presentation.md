@@ -1228,7 +1228,8 @@ picture, else the initials of the name they gave on the avatar colour they chose
 in Settings › General, else a person glyph (16px), in a 24px avatar on the
 36px face. Its accessible name is
 "Account menu" and the person's name.
-It opens the account menu beside the rail, headed by their name, with Settings
+It opens the account menu beside the rail, headed by their name (by "Octant" until
+one is given, since nothing in it is about an account), with Settings
 first; the rail has no Settings gear of its own, because the face and a gear
 side by side offered Settings twice. While its menu is open the face stays
 held, as More does, and its focus ring is the circle it is.

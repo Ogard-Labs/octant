@@ -739,7 +739,7 @@ the row's end: **Deny** in the quiet fill and **Allow once** in the accent, or
 a question's two short choices. The title opens the thread. A worker's line ends with
 "Worker of {coordinator}". Anything a row cannot hold whole (more choices, a
 decision's options, a reply, a waiting subagent, an agent's own harness
-approval, a question that asks for a secret) offers **Answer…**, which opens the thread; a
+approval, a question that asks for a secret, a line the row has to cut) offers **Answer…**, which opens the thread; a
 decision's line is its question, and choosing among its options happens there
 or in the Inbox. A refusal, or how the request left, takes the line's place, and
 a row answered while the pointer or focus is on the section keeps its place
@@ -1480,11 +1480,13 @@ comparing a clickable prototype of two directions): a radio pair (arrow keys
 move, Escape closes and returns focus to the control) drawn as two described
 rows, each with its icon, its name over its line and a check on the chosen one:
 **This checkout**, "On <branch>", with the folder's path as its tooltip, and
-**New worktree**, "Own branch, from <branch>"; then, each behind its own icon,
+**New worktree**, "Own branch, from <branch>", where a long branch goes on to a second
+line and is never cut; then, each behind its own icon,
 **Branch** (a fact for this checkout) or **Start from ›** (the base-branch
 list, opening beside the row); **Subfolder ›** (the working-folder field in a
 pop-out beside the row, which keeps what was typed when it closes); **Remember
-for this Project** as a check, where it can be recorded; and **Worktree
+for this Project** as a check over the line "New threads here start in this checkout." or "…in a new
+worktree.", where it can be recorded; and **Worktree
 options…**, a small dialog with the **Branch name** field (maintainer decision,
 2026-11-25), "Start from origin", the Remote and what the source resolved to,
 reachable once New worktree is chosen. The field shows the exact name the thread

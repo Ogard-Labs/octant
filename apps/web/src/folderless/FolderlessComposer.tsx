@@ -124,7 +124,7 @@ export type FolderlessFileSelectionResult =
 
 export interface FolderlessComposerProps {
   /** What the empty box says before the thread's first message, in place of "Reply…". */
-  readonly firstMessagePlaceholder?: string;
+  readonly messagePlaceholder?: string;
   /** The draft this composer holds (see `threadDraftScope`). */
   readonly typedScope?: string | undefined;
   /** This thread's sent prompts, newest first, for ArrowUp recall. */
@@ -705,9 +705,9 @@ export function FolderlessComposer(props: FolderlessComposerProps) {
       data-suggested={suggestionInput.suggested ? "true" : undefined}
       suggestion={suggestionInput.offer}
       placeholder={
-        suggestionInput.suggested || props.firstMessagePlaceholder === undefined
+        suggestionInput.suggested || props.messagePlaceholder === undefined
           ? suggestionInput.placeholder
-          : props.firstMessagePlaceholder
+          : props.messagePlaceholder
       }
       ref={messageRef}
       value={props.draft}

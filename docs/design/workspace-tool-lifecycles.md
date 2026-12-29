@@ -491,7 +491,10 @@ common JavaScript and Python runners and never guesses: output it cannot read
 leaves the runner's verdict and the output open.
 
 Side
-Chat is a Chat conversation about the pane's thread: it reads that thread's
+Chat is a Chat conversation about the pane's thread. Its first line says both,
+"Side Chat about <thread>", in the dock too, where a crowded tab bar draws its tab as an
+icon alone, and its field asks "Ask in Side Chat…" once the conversation has begun, so it is
+never taken for the thread's own. It reads that thread's
 conversation, current state, files, and subagent results, and changes none of
 them ([authority](../architecture.md#security-and-authority)). Its notice says
 what the source offers once the host names the source's mode. Document shows the

@@ -168,6 +168,7 @@ describe("SideChatWorkspaceTab", () => {
     );
     expect(await screen.findByText("Ask about this thread")).toBeVisible();
     expect(screen.getByText(/It can read the conversation, folder, files/)).toBeVisible();
+    expect(screen.getByPlaceholderText("Ask something on the side…")).toBeVisible();
     empty.unmount();
 
     const started = folderlessThreadClientStub({
@@ -214,6 +215,8 @@ describe("SideChatWorkspaceTab", () => {
     // notice was absent before that for a different reason.
     await screen.findByText("What changed?");
     expect(screen.queryByText(/Ask about this thread|It can read/)).toBeNull();
+    // Its field never passes for the thread's own "Reply…" beside it.
+    expect(screen.getByPlaceholderText("Ask in Side Chat…")).toBeVisible();
   });
 
   it("renders the sidecar without it appearing in any ordinary Chat listing", async () => {

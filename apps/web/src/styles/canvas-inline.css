@@ -63,13 +63,6 @@
   justify-content: space-between;
   gap: var(--oct-space-2);
   padding: 2px 8px 0;
-  opacity: 0.72;
-  transition: opacity var(--oct-motion-fast) ease;
-}
-
-.thread-canvas--visual:hover .thread-canvas__visual-footer,
-.thread-canvas__visual-footer:focus-within {
-  opacity: 1;
 }
 
 .thread-canvas__visual-title {
