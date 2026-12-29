@@ -3833,8 +3833,8 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
 - **Fold.** A chevron at the head's trailing edge, after the arrows, folds the
   request to one line (maintainer decision, 2026-12-23). The line is the pill
   in the card's place: the kind's glyph and name in the quiet ink, the question
-  in the strong ink cut at its end (still the question while they write why
-  they decline, 2026-12-29), **Waiting for you**, the place ("2 of
+  in the strong ink cut at its end (still the question while the person writes
+  why they decline, 2026-12-29), **Waiting for you**, the place ("2 of
   3") when more wait, and a chevron. The question's words have the room first:
   where they need it, **Waiting for you** leaves the line whole, never cut, and
   stays in the button's name. The whole line is one button that opens the

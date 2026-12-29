@@ -3098,6 +3098,41 @@ describe("FolderWorkspace", () => {
     await waitFor(() => expect(composer).toHaveValue("Also check README.\n\nUse brief.md."));
   });
 
+  it.each([
+    {
+      action: "Bash",
+      asks: "Bash outside the sandbox · git push",
+      heading: "Decline this command",
+    },
+    { action: "Edit", asks: "Edit · notes.md", heading: "Decline this request" },
+  ])("heads the declining step of $action as “$heading”", async ({ action, asks, heading }) => {
+    const user = userEvent.setup();
+    const request = {
+      requestId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      projectId: "20000000-0000-4000-8000-000000000101",
+      threadId,
+      status: "pending",
+      detail: { kind: "approval", action, description: asks, answers: { reason: true } },
+      version: 1,
+    };
+    render(
+      <FolderWorkspace
+        initialThread={folderThread()}
+        messageQueueClient={queueTestHost()}
+        requestClient={
+          { list: vi.fn(async () => ({ requests: [request] })), execute: vi.fn() } as never
+        }
+        {...queuedFolderThreadClients()}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
+    const card = within(screen.getByRole("group", { name: "Provider approval" }));
+    expect(card.getByText(heading)).toBeVisible();
+    expect(card.getByText(asks)).toBeVisible();
+  });
+
   describe("a message sent now while approvals wait", () => {
     const projectId = "20000000-0000-4000-8000-000000000101";
     const approval = (requestId: string, description: string, reason: boolean) => ({

@@ -306,6 +306,7 @@ import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
 import { runningStepTitle, NO_TURN_ACTIVITY, toolStepsActivity } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
+import { toolKind } from "@octant/domain/tool-kinds";
 import { approvalAsk } from "../transcript/approvalAsk";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
@@ -3575,6 +3576,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
       const levelChange = request.detail.levelChange;
       return (
         <ProviderApprovalPrompt
+          kind={toolKind(request.detail.action)}
           onAnswer={(decision) => {
             void answerWorkRequest(request, {
               kind: "approval",
