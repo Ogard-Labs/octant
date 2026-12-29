@@ -25,8 +25,12 @@ export {
 };
 
 export interface OctantSelectOption {
-  /** What choosing it does, on a second line under its name. */
-  readonly detail?: string;
+  /**
+   * What choosing it does, on a second line under its name. Named apart from
+   * the `detail` some option lists carry for their own menus, so passing one
+   * of those to a select does not change what it draws.
+   */
+  readonly choiceDetail?: string;
   readonly disabled?: boolean;
   readonly disabledReason?: string;
   readonly id: string;
@@ -171,7 +175,7 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
               composer's Access list, or a sentence wrapped to three lines in a
               list as narrow as its button. */}
             <SelectPopup
-              {...(props.options.some((option) => option.detail !== undefined)
+              {...(props.options.some((option) => option.choiceDetail !== undefined)
                 ? {
                     "data-choice-detail": true,
                     // Taller too: at 18rem the fifth two-line choice was cut.
@@ -184,7 +188,7 @@ export function OctantSelectField(props: OctantSelectFieldProps) {
                 const items = segment.options.map((option, optionIndex) => {
                   const reasonId = `${reasonIdPrefix}-${String(index)}-${String(optionIndex)}`;
                   // A disabled option's reason stands where its detail would.
-                  const secondLine = option.disabledReason ?? option.detail;
+                  const secondLine = option.disabledReason ?? option.choiceDetail;
                   return (
                     <SelectItem
                       disabled={option.disabled}

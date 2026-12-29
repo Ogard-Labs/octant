@@ -1232,8 +1232,10 @@ can reach it; every other address, the certificate and its fingerprint wait
 behind **Other addresses and certificate**. The device name repeats only in controls' accessible names.
 
 A paired browser's Computer settings uses the same rows, followed by New
-device and Every device. **Sign out all other devices** and its confirmation
-say which browser stays paired. When the current session matches an active
+device and Every device. Signing out the others, pausing and revoking every
+device are a row each, each saying what it does to this browser, and a
+device's access menu is labeled **Access**. **Sign out all other devices** and
+its confirmation say which browser stays paired. When the current session matches an active
 device in the inventory, mark it and count the other active devices. The
 host decides [which devices to revoke](remote-client-authority.md).
 

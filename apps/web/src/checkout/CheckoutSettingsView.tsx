@@ -273,7 +273,7 @@ const MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
 function defaultAccessOptions(strict: StrictPreferenceValue) {
   return MODE_OPTIONS.map((option) => {
     const detail = defaultAccessChoiceDetail(option.id, strict);
-    return detail === undefined ? option : { ...option, detail };
+    return detail === undefined ? option : { ...option, choiceDetail: detail };
   });
 }
 
