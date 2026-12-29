@@ -633,7 +633,11 @@ export function HostsScreen(props: {
                 bridge={bridge}
                 openScanner={props.entryMode === "scan"}
                 onPaired={(paired) => {
-                  pushRegistrations.clearHostRemoving?.(paired.hostId);
+                  if (pushRegistrations.markHostPaired !== undefined) {
+                    pushRegistrations.markHostPaired(paired.hostId);
+                  } else {
+                    pushRegistrations.clearHostRemoving?.(paired.hostId);
+                  }
                   void refreshHosts();
                   if (asksNotifications) setJustPaired(paired);
                   else props.onPaired();

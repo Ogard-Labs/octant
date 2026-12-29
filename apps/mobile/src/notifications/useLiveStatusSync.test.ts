@@ -13,6 +13,7 @@ import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
 import { createLiveStatusPreferencesStore } from "./liveStatusPreferences";
 import { liveStatusStarts } from "./liveStatusStarts";
 import {
+  allowAndroidLiveStatusHost,
   enablePhoneNotifications,
   forgetPhoneNotificationsForHost,
 } from "./enablePhoneNotifications";
@@ -1096,6 +1097,7 @@ describe("Android native eligibility with notification rotation", () => {
       readonly initialStatus?: NotificationPermissionStatus;
       readonly devicePushToken?: () => Promise<string | null>;
       readonly allowHost?: (id: string) => Promise<unknown>;
+      readonly forgetHost?: (id: string) => Promise<unknown>;
     } = {},
   ) {
     let status: NotificationPermissionStatus = options.initialStatus ?? "granted";
@@ -1127,6 +1129,11 @@ describe("Android native eligibility with notification rotation", () => {
         },
         forgetHost: async (id) => {
           forgetCalls.push(id);
+          if (options.forgetHost !== undefined) {
+            const answer = await options.forgetHost(id);
+            if (answer === true) forgottenHosts.add(id);
+            return answer;
+          }
           forgottenHosts.add(id);
           return true;
         },
@@ -1211,6 +1218,7 @@ describe("Android native eligibility with notification rotation", () => {
       readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
       readonly transport: MobileRemoteTransport | undefined;
       readonly health?: MobileHostHealthKind | undefined;
+      readonly readAt?: number | undefined;
     }) {
       const readyTransport = props.health === "unavailable" ? undefined : props.transport;
       const transports = useMemo(() => (readyTransport ? [readyTransport] : []), [readyTransport]);
@@ -1228,7 +1236,9 @@ describe("Android native eligibility with notification rotation", () => {
         hosts: props.hosts,
         hostsLoaded: true,
         widgetFocus: undefined,
-        currentLists: new Map(readyTransport ? [[readyTransport, Date.parse(occurredAt)]] : []),
+        currentLists: new Map(
+          readyTransport ? [[readyTransport, props.readAt ?? Date.parse(occurredAt)]] : [],
+        ),
         keptListRead: true,
         health: props.hosts.map((host) => ({
           hostId: host.hostId,
@@ -1254,6 +1264,7 @@ describe("Android native eligibility with notification rotation", () => {
       readonly hosts?: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
       readonly transport: MobileRemoteTransport | undefined;
       readonly health?: MobileHostHealthKind | undefined;
+      readonly readAt?: number | undefined;
     }) => {
       if (next.hosts !== undefined) currentHosts = next.hosts;
       await act(async () => {
@@ -1707,5 +1718,349 @@ describe("Android native eligibility with notification rotation", () => {
     ]);
     expect(android.acceptedLocalUpdates.some((entry) => entry.hostId === hostId)).toBe(true);
     expect(android.rejectedLocalUpdates).toEqual([]);
+  });
+
+  it("keeps a removed computer blocked with zero allowHost and zero Live status PUT when a delayed initial ordinary registration write finishes after removal starts", async () => {
+    const storeValues = new Map<string, string>();
+    const pendingBookWrite = Promise.withResolvers<void>();
+    let bookWriteEntered!: () => void;
+    const bookWriteStarted = new Promise<void>((resolve) => {
+      bookWriteEntered = resolve;
+    });
+    let delayedOnce = false;
+    const book = createPushRegistrationBook({
+      getItem: async (key) => storeValues.get(key) ?? null,
+      setItem: async (key, value) => {
+        if (key === "octant.mobile.push-registrations.v2" && !delayedOnce) {
+          delayedOnce = true;
+          bookWriteEntered();
+          await pendingBookWrite.promise;
+        }
+        storeValues.set(key, value);
+      },
+      deleteItem: async (key) => {
+        storeValues.delete(key);
+      },
+    });
+    const android = nativeAndroidMock();
+    const computer = fullConnection();
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    const registry = createMobileHostRegistry(createInMemoryMobileHostRegistryStorage());
+    await registry.upsert({
+      hostId,
+      origin: "https://host.example",
+      label: "Studio Mac",
+      keyId: "key-1",
+      credentialGeneration: 1,
+      hostKeyFingerprint: "fp-1",
+    });
+    await preferences.set(hostId, { liveStatus: false });
+
+    await mountBoth({
+      permission: android.permission,
+      book,
+      preferences,
+      registry,
+      transport: computer.transport,
+    });
+    android.allowCalls.length = 0;
+    computer.liveRegistrations.length = 0;
+
+    // Start an initial ordinary registration whose final book.record storage write is delayed.
+    const enablePromise = enablePhoneNotifications({
+      transport: computer.transport,
+      deviceId,
+      permission: android.permission,
+      book,
+    });
+    await bookWriteStarted;
+    // Clear counts recorded before removal begins.
+    android.allowCalls.length = 0;
+    computer.liveRegistrations.length = 0;
+
+    // Removal begins while the initial ordinary registration write is still pending
+    // and React's hosts list still contains the computer.
+    let forgetPromise!: ReturnType<typeof forgetPhoneNotificationsForHost>;
+    await act(async () => {
+      book.markHostRemoving?.(hostId);
+      forgetPromise = forgetPhoneNotificationsForHost({
+        hostId,
+        permission: android.permission,
+        book,
+        liveStatusPreferences: preferences,
+        liveStatusChoice: "forget",
+        transport: computer.transport,
+        retryOnReconnect: false,
+      });
+    });
+
+    // Release the delayed storage write after removal started.
+    pendingBookWrite.resolve();
+    await act(async () => {
+      await Promise.all([enablePromise, forgetPromise]);
+    });
+    await settle();
+
+    // Removal guard stayed intact, no allowHost ran, no Live status PUT went out,
+    // and the removed computer stays natively forgotten.
+    expect(book.isHostRemoving?.(hostId)).toBe(true);
+    expect(await book.list()).toEqual([]);
+    expect(android.allowCalls).toEqual([]);
+    expect(computer.liveRegistrations).toEqual([]);
+    expect(android.forgottenHosts.has(hostId)).toBe(true);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(false);
+  });
+
+  it("sends zero Live status PUTs and re-applies forgetHost when Android permission is revoked during the final registry lookup in useLiveStatusSync", async () => {
+    let allowResolved = false;
+    let tokenResolved = false;
+    const pendingFinalRegistry =
+      Promise.withResolvers<Awaited<ReturnType<MobileHostRegistry["get"]>>>();
+    let finalRegistryEntered!: () => void;
+    const finalRegistryStarted = new Promise<void>((resolve) => {
+      finalRegistryEntered = resolve;
+    });
+    let suspendedFinalLookup = false;
+    const pairedRecord = {
+      hostId,
+      origin: "https://host.example",
+      label: "Studio Mac",
+      keyId: "key-1",
+      credentialGeneration: 1,
+      hostKeyFingerprint: "fp-1",
+    };
+    const registry: Pick<MobileHostRegistry, "get"> = {
+      get: async (id) => {
+        if (id !== hostId) return undefined;
+        if (allowResolved && tokenResolved && !suspendedFinalLookup) {
+          suspendedFinalLookup = true;
+          finalRegistryEntered();
+          return pendingFinalRegistry.promise;
+        }
+        return pairedRecord;
+      },
+    };
+
+    const android = nativeAndroidMock({
+      allowHost: async () => {
+        allowResolved = true;
+        return true;
+      },
+      devicePushToken: async () => {
+        tokenResolved = true;
+        return "fcm-device-token-1";
+      },
+    });
+    android.forgottenHosts.add(hostId);
+    const computer = fullConnection();
+    const book = createPushRegistrationBook(memoryStorage());
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(hostId, { liveStatus: true });
+
+    const mountPromise = mountBoth({
+      permission: android.permission,
+      book,
+      preferences,
+      registry,
+      transport: computer.transport,
+    });
+    await finalRegistryStarted;
+
+    // allowHost already succeeded; now permission is revoked while the final
+    // registry lookup before registerMobileLiveStatusToken is suspended.
+    expect(android.forgottenHosts.has(hostId)).toBe(false);
+    android.setStatus("denied");
+    pendingFinalRegistry.resolve(pairedRecord);
+    await mountPromise;
+    await settle();
+
+    expect(computer.liveRegistrations).toEqual([]);
+    expect(android.forgetCalls).toContain(hostId);
+    expect(android.forgottenHosts.has(hostId)).toBe(true);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(false);
+  });
+
+  it("retains a failed native rollback for a live-only host across hooks and restores the native block on reopen", async () => {
+    const store = memoryStorage();
+    const book = createPushRegistrationBook(store);
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(hostId, { liveStatus: true });
+
+    const pendingAllow = Promise.withResolvers<boolean>();
+    let allowEntered!: () => void;
+    const allowStarted = new Promise<void>((resolve) => {
+      allowEntered = resolve;
+    });
+    let failForget = true;
+    const android = nativeAndroidMock({
+      allowHost: async () => {
+        allowEntered();
+        return pendingAllow.promise;
+      },
+      forgetHost: async () => {
+        if (failForget) throw new Error("native prefs unavailable");
+        return true;
+      },
+    });
+    android.forgottenHosts.add(hostId);
+    const computer = fullConnection();
+
+    const mountPromise = mountBoth({
+      permission: android.permission,
+      book,
+      preferences,
+      transport: computer.transport,
+    });
+    await allowStarted;
+
+    // Permission is revoked while allowHost is pending; the first rollback
+    // forgetHost rejects, leaving the live-only host temporarily unblocked.
+    android.setStatus("denied");
+    pendingAllow.resolve(true);
+    const { reopen } = await mountPromise;
+    await settle();
+
+    expect(await book.list()).toEqual([]);
+    expect(android.forgetCalls).toEqual([hostId]);
+    expect(android.forgottenHosts.has(hostId)).toBe(false);
+    expect(await book.listPendingNativeForgets?.()).toEqual([{ hostId, generation: 0 }]);
+    // Persisted across restart too.
+    expect(await createPushRegistrationBook(store).listPendingNativeForgets?.()).toEqual([
+      { hostId, generation: 0 },
+    ]);
+    expect(computer.liveRegistrations).toEqual([]);
+
+    // Refuses to re-allow while the same-generation failed rollback is unresolved.
+    expect(
+      await allowAndroidLiveStatusHost({
+        hostId,
+        book,
+        permission: { ...android.permission, getStatus: async () => "granted" },
+      }),
+    ).toBe("pending-withdrawal");
+
+    // Once native storage recovers, reopen/foreground retries forgetHost and
+    // restores the native block cleanly.
+    failForget = false;
+    await reopen();
+
+    expect(android.forgetCalls).toEqual([hostId, hostId]);
+    expect(android.forgottenHosts.has(hostId)).toBe(true);
+    expect(android.acceptsIncomingLiveStatus(hostId)).toBe(false);
+    expect(await book.listPendingNativeForgets?.()).toEqual([]);
+  });
+
+  it("does not let a stale rollback after the 5s lifecycle timeout block a genuine new pairing of the same host", async () => {
+    vi.useFakeTimers();
+    try {
+      const slowOldAllow = Promise.withResolvers<boolean>();
+      let oldAllowEntered!: () => void;
+      const oldAllowStarted = new Promise<void>((resolve) => {
+        oldAllowEntered = resolve;
+      });
+      let allowCount = 0;
+      const android = nativeAndroidMock({
+        allowHost: async () => {
+          allowCount += 1;
+          if (allowCount === 1) {
+            oldAllowEntered();
+            return slowOldAllow.promise;
+          }
+          return true;
+        },
+      });
+      android.forgottenHosts.add(hostId);
+
+      const computer = fullConnection();
+      const book = createPushRegistrationBook(memoryStorage());
+      const preferences = createLiveStatusPreferencesStore(memoryStorage());
+      const registry = createMobileHostRegistry(createInMemoryMobileHostRegistryStorage());
+      const originalRegistration = {
+        hostId,
+        origin: "https://host.example",
+        label: "Studio Mac",
+        keyId: "key-1",
+        credentialGeneration: 1,
+        hostKeyFingerprint: "fp-1",
+      };
+      await registry.upsert(originalRegistration);
+      await preferences.set(hostId, { liveStatus: true });
+
+      const mountPromise = mountBoth({
+        permission: android.permission,
+        book,
+        preferences,
+        registry,
+        transport: computer.transport,
+      });
+      await oldAllowStarted;
+      const { update } = await mountPromise;
+
+      // Start explicit removal while the initial allowHost is hung; advance
+      // past the 5s lifecycle wait so removal times out and completes.
+      let forgetPromise!: ReturnType<typeof forgetPhoneNotificationsForHost>;
+      await act(async () => {
+        book.markHostRemoving?.(hostId);
+        forgetPromise = forgetPhoneNotificationsForHost({
+          hostId,
+          permission: android.permission,
+          book,
+          liveStatusPreferences: preferences,
+          liveStatusChoice: "forget",
+          transport: computer.transport,
+          retryOnReconnect: false,
+        });
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+        await forgetPromise;
+      });
+      await registry.remove(hostId);
+      await update({ hosts: [], transport: undefined, health: "unavailable" });
+      expect(android.forgottenHosts.has(hostId)).toBe(true);
+      expect(android.forgetCalls).toEqual([hostId]);
+
+      // Genuinely re-pair the same hostId with a new device key and register it.
+      const rePairedComputer = fullConnection();
+      await registry.upsert({ ...originalRegistration, keyId: "key-2" });
+      await preferences.set(hostId, { liveStatus: true });
+      await act(async () => {
+        book.markHostPaired?.(hostId);
+      });
+      await update({
+        hosts: [{ hostId, label: "Studio Mac" }],
+        transport: rePairedComputer.transport,
+        health: "ready",
+      });
+
+      expect(android.forgottenHosts.has(hostId)).toBe(false);
+      expect(rePairedComputer.liveRegistrations).toHaveLength(1);
+      expect(android.acceptedLocalUpdates.length).toBeGreaterThan(0);
+
+      // Now the slow old allowHost from the removed pairing finally resolves.
+      // Its cancelled rollback MUST NOT call forgetHost on the new pairing.
+      const forgetCountBefore = android.forgetCalls.length;
+      const acceptedBefore = android.acceptedLocalUpdates.length;
+      android.rejectedLocalUpdates.length = 0;
+      slowOldAllow.resolve(true);
+      await settle();
+
+      expect(android.forgetCalls.length).toBe(forgetCountBefore);
+      expect(android.forgottenHosts.has(hostId)).toBe(false);
+      expect(android.acceptsIncomingLiveStatus(hostId)).toBe(true);
+      expect(await book.listPendingNativeForgets?.()).toEqual([]);
+
+      // Verify the new pairing's next local live-status update still succeeds.
+      await update({
+        hosts: [{ hostId, label: "Studio Mac" }],
+        transport: rePairedComputer.transport,
+        health: "ready",
+        readAt: Date.parse(occurredAt) + 1_000,
+      });
+      expect(android.acceptedLocalUpdates.length).toBeGreaterThan(acceptedBefore);
+      expect(android.rejectedLocalUpdates).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

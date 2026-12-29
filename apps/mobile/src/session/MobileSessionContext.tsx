@@ -307,7 +307,9 @@ function LiveMobileSessionProvider(props: {
         hub,
         refreshHosts,
         onHostSaved: (hostId) => {
-          mobilePushRegistrationBook().clearHostRemoving?.(hostId);
+          const book = mobilePushRegistrationBook();
+          if (book.markHostPaired !== undefined) book.markHostPaired(hostId);
+          else book.clearHostRemoving?.(hostId);
         },
         removeHost: async (hostId) => {
           const book = mobilePushRegistrationBook();

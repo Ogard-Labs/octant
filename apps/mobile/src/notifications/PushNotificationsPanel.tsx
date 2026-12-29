@@ -33,6 +33,7 @@ import {
   forgetPhoneNotificationsForHost,
   formatEnableRefusal,
   hostDeliveryBlock,
+  rollbackAndroidLiveStatusHost,
 } from "./enablePhoneNotifications";
 import type { MobileHostRegistry } from "../hosts/HostRegistry";
 import { notificationServiceWords } from "./notificationServiceWords";
@@ -248,17 +249,26 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   }): Promise<"registered" | "aborted" | "denied" | "failed"> => {
     const { transport, threadTitles, opSeq, lifecycleCancelled } = input;
     const targetHostId = transport.hostId;
+    const hostGeneration = props.book.getHostGeneration?.(targetHostId);
+    let expectedKeyId: string | undefined;
+    const generationChanged = () =>
+      hostGeneration !== undefined &&
+      props.book.getHostGeneration !== undefined &&
+      props.book.getHostGeneration(targetHostId) !== hostGeneration;
     const isAborted = () =>
       !mountedRef.current ||
       activeTransportRef.current !== transport ||
       liveOpSeqRef.current !== opSeq ||
-      lifecycleCancelled();
+      lifecycleCancelled() ||
+      generationChanged();
     const isEligible = async (): Promise<boolean> => {
       if (isAborted()) return false;
       if (props.book.isHostRemoving?.(targetHostId) === true) return false;
       if (props.registry !== undefined) {
         const paired = await props.registry.get(targetHostId).catch(() => undefined);
         if (paired === undefined) return false;
+        if (expectedKeyId === undefined) expectedKeyId = paired.keyId;
+        else if (paired.keyId !== expectedKeyId) return false;
       }
       const pref = await livePrefsStore.get(targetHostId).catch(() => undefined);
       if (pref === undefined) return false;
@@ -278,7 +288,15 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
 
     const token = await props.permission.getDevicePushToken();
     if (isAborted()) return "aborted";
-    if (token === undefined) return "failed";
+    if (token === undefined) {
+      const statusAfterMissingToken = await props.permission
+        .getStatus()
+        .catch(() => "undetermined" as const);
+      if (mountedRef.current && activeTransportRef.current === transport) {
+        setPermission(statusAfterMissingToken);
+      }
+      return statusAfterMissingToken !== "granted" ? "denied" : "failed";
+    }
     if (!(await isEligible())) return "aborted";
     const statusAfterToken = await props.permission
       .getStatus()
@@ -293,6 +311,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       hostId: targetHostId,
       permission: props.permission,
       book: props.book,
+      registry: props.registry,
       isEligible,
       isAborted,
     });
@@ -301,16 +320,29 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     if (allowOutcome !== "allowed") return "aborted";
 
     if (isAborted()) return "aborted";
+    // Run the final async eligibility lookup first, then recheck Android
+    // notification permission immediately before registering so permission
+    // revocation during the lookup cannot slip a PUT through or leave the host
+    // unblocked.
+    const eligibleBeforePut = await isEligible();
     const statusBeforePut = await props.permission.getStatus().catch(() => "undetermined" as const);
     if (mountedRef.current && activeTransportRef.current === transport) {
       setPermission(statusBeforePut);
     }
     if (statusBeforePut !== "granted") {
-      await props.permission.forgetHost(targetHostId).catch(() => undefined);
+      await rollbackAndroidLiveStatusHost({
+        hostId: targetHostId,
+        permission: props.permission,
+        book: props.book,
+        generation: hostGeneration,
+        registry: props.registry,
+        expectedKeyId,
+      });
       return "denied";
     }
-    if (!(await isEligible())) return "aborted";
-    if (isAborted()) return "aborted";
+    if (!eligibleBeforePut || isAborted() || props.book.isHostRemoving?.(targetHostId) === true) {
+      return "aborted";
+    }
 
     await registerMobileLiveStatusToken({
       transport,
@@ -325,7 +357,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     const transport = props.transport;
     if (transport === undefined) return;
     const opSeq = ++liveOpSeqRef.current;
-    const lifecycleCancelled = props.book.lifecycle.watch?.(transport.hostId) ?? (() => false);
+    const lifecycleCancelled = props.book.lifecycle?.watch?.(transport.hostId) ?? (() => false);
     setBusy(true);
     setMessage(undefined);
     try {
@@ -353,12 +385,35 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
             opSeq,
             lifecycleCancelled,
           });
+          if (!mountedRef.current || activeTransportRef.current !== transport) return;
           if (syncOutcome === "aborted") return;
+          if (syncOutcome === "denied") {
+            setMessage(formatEnableRefusal("permission-denied", props.hostLabel));
+            return;
+          }
+          if (syncOutcome === "failed") {
+            setMessage(t("Could not change the setting."));
+            return;
+          }
         }
       }
-      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      if (
+        !mountedRef.current ||
+        activeTransportRef.current !== transport ||
+        lifecycleCancelled() ||
+        props.book.isHostRemoving?.(transport.hostId) === true
+      ) {
+        return;
+      }
       const deviceId = await props.resolveDeviceId();
-      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      if (
+        !mountedRef.current ||
+        activeTransportRef.current !== transport ||
+        lifecycleCancelled() ||
+        props.book.isHostRemoving?.(transport.hostId) === true
+      ) {
+        return;
+      }
       const liveEntry =
         deviceId === undefined
           ? undefined
@@ -426,7 +481,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     const transport = props.transport;
     if (transport === undefined) return;
     const opSeq = ++liveOpSeqRef.current;
-    const lifecycleCancelled = props.book.lifecycle.watch?.(transport.hostId) ?? (() => false);
+    const lifecycleCancelled = props.book.lifecycle?.watch?.(transport.hostId) ?? (() => false);
     setBusy(true);
     setMessage(undefined);
     try {
@@ -461,6 +516,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           if (!mountedRef.current || activeTransportRef.current !== transport) return;
           if (syncOutcome === "denied") {
             setMessage(formatEnableRefusal("permission-denied", props.hostLabel));
+            return;
+          }
+          if (syncOutcome === "failed") {
+            setMessage(t("Could not change live status."));
             return;
           }
           if (syncOutcome === "aborted") return;
@@ -501,11 +560,22 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   ) => {
     const transport = props.transport;
     if (transport === undefined) return;
+    const lifecycleCancelled = props.book.lifecycle?.watch?.(transport.hostId) ?? (() => false);
+    const hostGeneration = props.book.getHostGeneration?.(transport.hostId);
+    const stopped = () =>
+      !mountedRef.current ||
+      activeTransportRef.current !== transport ||
+      lifecycleCancelled() ||
+      props.book.isHostRemoving?.(transport.hostId) === true ||
+      (hostGeneration !== undefined &&
+        props.book.getHostGeneration !== undefined &&
+        props.book.getHostGeneration(transport.hostId) !== hostGeneration);
+    if (stopped()) return;
     setBusy(true);
     setMessage(undefined);
     try {
       const deviceId = await props.resolveDeviceId();
-      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      if (stopped()) return;
       const liveEntry =
         deviceId === undefined
           ? undefined
@@ -515,7 +585,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                 entry.deviceId === deviceId &&
                 entry.forgetPending !== true,
             );
-      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      if (stopped()) return;
       if (liveEntry === undefined) {
         setSaved(undefined);
         setMessage(t("Notifications are off for this computer."));
@@ -557,28 +627,48 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
 
   const enable = async () => {
     if (!props.permission.available) return;
-    if (props.transport === undefined) {
+    const transport = props.transport;
+    if (transport === undefined) {
       setMessage(t("Connect to a computer before turning on notifications."));
       return;
     }
+    const lifecycleCancelled = props.book.lifecycle?.watch?.(transport.hostId) ?? (() => false);
+    const hostGeneration = props.book.getHostGeneration?.(transport.hostId);
+    const stopped = () =>
+      !mountedRef.current ||
+      activeTransportRef.current !== transport ||
+      lifecycleCancelled() ||
+      props.book.isHostRemoving?.(transport.hostId) === true ||
+      (hostGeneration !== undefined &&
+        props.book.getHostGeneration !== undefined &&
+        props.book.getHostGeneration(transport.hostId) !== hostGeneration);
+    if (stopped()) return;
     setBusy(true);
     setMessage(undefined);
     try {
+      const deviceId = await props.resolveDeviceId();
+      if (stopped()) return;
+      if (props.registry !== undefined) {
+        const paired = await props.registry.get(transport.hostId).catch(() => undefined);
+        if (paired === undefined || stopped()) return;
+      }
       const result = await enablePhoneNotifications({
-        transport: props.transport,
-        deviceId: await props.resolveDeviceId(),
+        transport,
+        deviceId,
         permission: props.permission,
         book: props.book,
         decisionsOnly: props.decisionsOnly,
       });
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
       if (result.status === "registered") {
         props.onRegistrationChange?.();
         // Turning notifications off for this computer turned live status off
         // with them. Turning them on gives back only that off, so live status
         // is on again; an off chosen with the switch below stays.
-        const current = await livePrefsStore.get(props.transport.hostId);
+        const current = await livePrefsStore.get(transport.hostId);
+        if (!mountedRef.current || activeTransportRef.current !== transport) return;
         if (current.liveStatus === false && current.offWithNotifications === true) {
-          setLivePrefs(await livePrefsStore.set(props.transport.hostId, { liveStatus: null }));
+          setLivePrefs(await livePrefsStore.set(transport.hostId, { liveStatus: null }));
         }
         // The panel's own "Notifications are on" line replaces Turn on; a
         // message saying it again read twice on the same screen.
@@ -591,15 +681,17 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         );
       }
     } catch (cause) {
-      setMessage(
-        cause instanceof MobileInboxFailure
-          ? cause.message
-          : cause instanceof Error
+      if (mountedRef.current) {
+        setMessage(
+          cause instanceof MobileInboxFailure
             ? cause.message
-            : t("Could not enable notifications."),
-      );
+            : cause instanceof Error
+              ? cause.message
+              : t("Could not enable notifications."),
+        );
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 

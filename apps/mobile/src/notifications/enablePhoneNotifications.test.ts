@@ -913,4 +913,262 @@ describe("toggling thread titles and new devices, and token rotation", () => {
     expect(forgetHost).toHaveBeenCalledWith(hostId);
     expect(forgottenHosts.has(hostId)).toBe(true);
   });
+
+  it("refuses ordinary enablePhoneNotifications after removal starts even when requireExisting is false", async () => {
+    const host = recordingHost();
+    const book = memoryBook();
+    const request = vi.fn(async () => "granted" as const);
+    const allowHost = vi.fn(async () => undefined);
+
+    // Case 1: removal already started before enablePhoneNotifications is invoked
+    // (for example, after a delayed device-id lookup resolves).
+    book.markHostRemoving?.(hostId);
+    const alreadyRemoving = await enablePhoneNotifications({
+      transport: host.transport,
+      deviceId,
+      permission: permission({ platform: "android", request, allowHost }),
+      book,
+    });
+    expect(alreadyRemoving).toEqual({ status: "cancelled" });
+    expect(request).not.toHaveBeenCalled();
+    expect(allowHost).not.toHaveBeenCalled();
+    expect(host.requests).toEqual([]);
+    expect(await book.list()).toEqual([]);
+
+    // Case 2: removal starts while permission.request is pending on an ordinary enable.
+    book.clearHostRemoving?.(hostId);
+    const pendingRequest = Promise.withResolvers<"granted" | "denied">();
+    let requestEntered!: () => void;
+    const requestStarted = new Promise<void>((resolve) => {
+      requestEntered = resolve;
+    });
+    const inFlightEnable = enablePhoneNotifications({
+      transport: host.transport,
+      deviceId,
+      permission: permission({
+        platform: "android",
+        request: () => {
+          requestEntered();
+          return pendingRequest.promise;
+        },
+        allowHost,
+      }),
+      book,
+    });
+    await requestStarted;
+    book.markHostRemoving?.(hostId);
+    pendingRequest.resolve("granted");
+
+    expect(await inFlightEnable).toEqual({ status: "cancelled" });
+    expect(allowHost).not.toHaveBeenCalled();
+    expect(host.requests).toEqual([]);
+    expect(await book.list()).toEqual([]);
+  });
+
+  it("persists a failed native rollback across restart, refuses allowHost until drained, and restores the block on rotation retry", async () => {
+    const storage = new Map<string, string>();
+    const book = memoryBook(storage);
+    let status: "granted" | "denied" = "granted";
+    let failForget = true;
+    const forgottenHosts = new Set<string>([hostId]);
+    const pendingAllow = Promise.withResolvers<void>();
+    let allowEntered!: () => void;
+    const allowStarted = new Promise<void>((resolve) => {
+      allowEntered = resolve;
+    });
+    const allowCalls: string[] = [];
+    const forgetCalls: string[] = [];
+    const port = permission({
+      platform: "android",
+      getStatus: async () => status,
+      allowHost: async (id) => {
+        allowCalls.push(id);
+        if (allowCalls.length === 1) {
+          allowEntered();
+          await pendingAllow.promise;
+        }
+        forgottenHosts.delete(id);
+      },
+      forgetHost: async (id) => {
+        forgetCalls.push(id);
+        if (failForget) throw new Error("native prefs unavailable");
+        forgottenHosts.add(id);
+      },
+    });
+
+    const outcomePromise = allowAndroidLiveStatusHost({
+      hostId,
+      book,
+      permission: port,
+    });
+    await allowStarted;
+
+    status = "denied";
+    pendingAllow.resolve();
+    expect(await outcomePromise).toBe("denied");
+    expect(forgetCalls).toEqual([hostId]);
+    // First rollback threw, so native forget is persisted for durable retry.
+    expect(forgottenHosts.has(hostId)).toBe(false);
+    expect(await book.listPendingNativeForgets?.()).toEqual([{ hostId, generation: 0 }]);
+
+    // After app restart (fresh book over same storage), even if permission
+    // returned, allowAndroidLiveStatusHost refuses until the failed rollback drains.
+    const restarted = memoryBook(storage);
+    status = "granted";
+    expect(
+      await allowAndroidLiveStatusHost({
+        hostId,
+        book: restarted,
+        permission: port,
+      }),
+    ).toBe("pending-withdrawal");
+    expect(allowCalls).toEqual([hostId]);
+
+    // Rotation retry drains the pending native forget even with no ordinary push record.
+    failForget = false;
+    const report = await rotatePhoneNotifications({
+      book: restarted,
+      permission: port,
+      decisionsOnly: false,
+      deviceIdForHost: async () => deviceId,
+      transportForHost: () => undefined,
+    });
+    expect(report).toEqual({
+      status: "checked",
+      hosts: [{ hostId, outcome: "forgotten" }],
+    });
+    expect(forgetCalls).toEqual([hostId, hostId]);
+    expect(forgottenHosts.has(hostId)).toBe(true);
+    expect(await restarted.listPendingNativeForgets?.()).toEqual([]);
+
+    // Once drained, a fresh allowAndroidLiveStatusHost succeeds cleanly.
+    expect(
+      await allowAndroidLiveStatusHost({
+        hostId,
+        book: restarted,
+        permission: port,
+      }),
+    ).toBe("allowed");
+    expect(forgottenHosts.has(hostId)).toBe(false);
+  });
+
+  it("skips a stale rollback after a 5s removal timeout once a genuine new pairing takes over, while still rolling back if not re-paired", async () => {
+    vi.useFakeTimers();
+    try {
+      const book = memoryBook();
+      const forgottenHosts = new Set<string>([hostId]);
+      const slowOldAllow = Promise.withResolvers<void>();
+      let oldAllowEntered!: () => void;
+      const oldAllowStarted = new Promise<void>((resolve) => {
+        oldAllowEntered = resolve;
+      });
+      let allowCount = 0;
+      const forgetCalls: string[] = [];
+      const port = permission({
+        platform: "android",
+        getStatus: async () => "granted",
+        allowHost: async (id) => {
+          allowCount += 1;
+          if (allowCount === 1) {
+            oldAllowEntered();
+            await slowOldAllow.promise;
+          }
+          forgottenHosts.delete(id);
+        },
+        forgetHost: async (id) => {
+          forgetCalls.push(id);
+          forgottenHosts.add(id);
+        },
+      });
+
+      const staleAllowPromise = allowAndroidLiveStatusHost({
+        hostId,
+        book,
+        permission: port,
+      });
+      await oldAllowStarted;
+
+      // Removal starts while old allowHost is stuck; advance past the 5s timeout.
+      const forgetPromise = forgetPhoneNotificationsForHost({
+        hostId,
+        permission: port,
+        book,
+        liveStatusChoice: "forget",
+        retryOnReconnect: false,
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      await forgetPromise;
+      expect(forgetCalls).toEqual([hostId]);
+      expect(forgottenHosts.has(hostId)).toBe(true);
+
+      // Complete removal, then genuinely re-pair the same hostId and allow it.
+      book.clearHostRemoving?.(hostId);
+      book.markHostPaired?.(hostId);
+      expect(
+        await allowAndroidLiveStatusHost({
+          hostId,
+          book,
+          permission: port,
+        }),
+      ).toBe("allowed");
+      expect(forgottenHosts.has(hostId)).toBe(false);
+
+      // Now the slow old allowHost finally resolves: its stale rollback MUST NOT
+      // call forgetHost on the brand-new pairing.
+      slowOldAllow.resolve();
+      expect(await staleAllowPromise).toBe("ineligible");
+      expect(forgetCalls).toEqual([hostId]);
+      expect(forgottenHosts.has(hostId)).toBe(false);
+
+      // Contrast: when the host is removed past the 5s timeout and NOT re-paired,
+      // a slow old allowHost resolving afterwards MUST still roll back forgetHost.
+      const unPairedHostId = "33333333-3333-4333-8333-333333333333";
+      const slowRemovedAllow = Promise.withResolvers<void>();
+      let removedAllowEntered!: () => void;
+      const removedAllowStarted = new Promise<void>((resolve) => {
+        removedAllowEntered = resolve;
+      });
+      const removedForgotten = new Set<string>([unPairedHostId]);
+      const removedForgets: string[] = [];
+      const removedPort = permission({
+        platform: "android",
+        getStatus: async () => "granted",
+        allowHost: async (id) => {
+          removedAllowEntered();
+          await slowRemovedAllow.promise;
+          removedForgotten.delete(id);
+        },
+        forgetHost: async (id) => {
+          removedForgets.push(id);
+          removedForgotten.add(id);
+        },
+      });
+      const removedAllowPromise = allowAndroidLiveStatusHost({
+        hostId: unPairedHostId,
+        book,
+        permission: removedPort,
+      });
+      await removedAllowStarted;
+      const removedForgetPromise = forgetPhoneNotificationsForHost({
+        hostId: unPairedHostId,
+        permission: removedPort,
+        book,
+        liveStatusChoice: "forget",
+        retryOnReconnect: false,
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+      await removedForgetPromise;
+      book.clearHostRemoving?.(unPairedHostId);
+      expect(removedForgets).toEqual([unPairedHostId]);
+      expect(removedForgotten.has(unPairedHostId)).toBe(true);
+
+      // Without re-pairing, slow allowHost unblocks and rollback re-applies forgetHost.
+      slowRemovedAllow.resolve();
+      expect(await removedAllowPromise).toBe("ineligible");
+      expect(removedForgets).toEqual([unPairedHostId, unPairedHostId]);
+      expect(removedForgotten.has(unPairedHostId)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

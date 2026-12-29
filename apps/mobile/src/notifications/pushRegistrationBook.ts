@@ -115,8 +115,13 @@ export interface PushRegistrationBookStorage {
 }
 
 export interface PushRegistrationBookChange {
-  readonly kind: "book" | "removing";
+  readonly kind: "book" | "removing" | "paired" | "pending-native-forget";
   readonly hostId: string;
+}
+
+export interface PendingNativeForget {
+  readonly hostId: string;
+  readonly generation: number;
 }
 
 export interface PushRegistrationBook {
@@ -134,12 +139,29 @@ export interface PushRegistrationBook {
    * before the paired-computer list drops it.
    */
   readonly markHostRemoving?: (hostId: string) => void;
-  /** Clears the removal guard once the computer left the paired list or is paired anew. */
+  /** Clears the removal guard once the computer left the paired list. */
   readonly clearHostRemoving?: (hostId: string) => void;
   /** True while this computer is in the middle of explicit removal. */
   readonly isHostRemoving?: (hostId: string) => boolean;
   /** Snapshot of computers currently marked as being removed. */
   readonly removingHosts?: () => ReadonlySet<string>;
+  /** Monotonic per-host ownership generation incremented when a host is freshly paired. */
+  readonly getHostGeneration?: (hostId: string) => number;
+  /**
+   * Marks a computer as freshly paired: clears any removal guard, advances its
+   * pairing generation, and discards stale pending native forgets from older
+   * pairings of the same host id.
+   */
+  readonly markHostPaired?: (hostId: string) => void;
+  /**
+   * Persists a failed native `forgetHost` rollback for retry until it succeeds
+   * or a newer pairing generation takes ownership of the host.
+   */
+  readonly markPendingNativeForget?: (hostId: string, generation?: number) => Promise<boolean>;
+  /** Clears a persisted pending native forget once `forgetHost` succeeds or is superseded. */
+  readonly clearPendingNativeForget?: (hostId: string, generation?: number) => Promise<void>;
+  /** Lists hosts with an unresolved failed native `forgetHost` rollback for their current generation. */
+  readonly listPendingNativeForgets?: () => Promise<ReadonlyArray<PendingNativeForget>>;
   /**
    * Whether the person said Not now when Octant asked about notifications. It
    * is not asked again, whatever computer comes next, until they turn them on
@@ -151,6 +173,7 @@ export interface PushRegistrationBook {
 
 const BOOK_KEY = "octant.mobile.push-registrations.v2";
 const DECLINED_KEY = "octant.mobile.notifications-not-now.v1";
+const PENDING_NATIVE_FORGET_KEY = "octant.mobile.pending-native-forgets.v1";
 
 function isRecord(value: unknown): value is PushRegistrationRecord {
   if (typeof value !== "object" || value === null) return false;
@@ -205,6 +228,26 @@ export function createPushRegistrationBook(
     }
     await storage.setItem(BOOK_KEY, JSON.stringify(entries));
   };
+  const readPendingNativeForgets = async (): Promise<ReadonlyArray<string>> => {
+    const raw = await storage.getItem(PENDING_NATIVE_FORGET_KEY);
+    if (raw === null || raw.length === 0) return [];
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      return Array.isArray(parsed) &&
+        parsed.every((value): value is string => typeof value === "string" && value.length > 0)
+        ? parsed
+        : [];
+    } catch {
+      return [];
+    }
+  };
+  const writePendingNativeForgets = async (hostIds: ReadonlyArray<string>): Promise<void> => {
+    if (hostIds.length === 0) {
+      await storage.deleteItem(PENDING_NATIVE_FORGET_KEY);
+      return;
+    }
+    await storage.setItem(PENDING_NATIVE_FORGET_KEY, JSON.stringify(hostIds));
+  };
   // Each change reads the whole list and writes it back, so two that overlap
   // would drop each other's. They run one after another.
   let writes: Promise<unknown> = Promise.resolve();
@@ -217,6 +260,12 @@ export function createPushRegistrationBook(
   const listeners = new Set<(hostId: string) => void>();
   const subscribers = new Set<(change?: PushRegistrationBookChange) => void>();
   const removing = new Set<string>();
+  const removalEpochs = new Map<string, number>();
+  const removalEpochOf = (hostId: string) => removalEpochs.get(hostId) ?? 0;
+  const hostGenerations = new Map<string, number>();
+  const generationOf = (hostId: string) => hostGenerations.get(hostId) ?? 0;
+  const inMemoryPendingNativeForgets = new Set<string>();
+  const pendingForgetGenerations = new Map<string, number>();
   const notifySubscribers = (change: PushRegistrationBookChange) => {
     for (const subscriber of subscribers) {
       try {
@@ -229,19 +278,38 @@ export function createPushRegistrationBook(
   return {
     lifecycle: createPhoneNotificationLifecycle(),
     list: () => serialized(readAll),
-    record: (entry) =>
-      serialized(async () => {
+    record: (entry) => {
+      const startedRemovalEpoch = removalEpochOf(entry.hostId);
+      const startedGeneration = generationOf(entry.hostId);
+      const abortedByRemoval = () =>
+        entry.forgetPending !== true &&
+        (removing.has(entry.hostId) ||
+          removalEpochOf(entry.hostId) !== startedRemovalEpoch ||
+          generationOf(entry.hostId) !== startedGeneration);
+      return serialized(async () => {
+        if (abortedByRemoval()) {
+          return;
+        }
         const entries = await readAll();
+        if (abortedByRemoval()) {
+          return;
+        }
         const earlier = entries.find((existing) => existing.hostId === entry.hostId);
         await writeAll([...entries.filter((existing) => existing !== earlier), entry]);
+        if (abortedByRemoval()) {
+          // Removal started while the storage write was in flight: revert the
+          // stale write without clearing the removal guard or notifying listeners.
+          await writeAll(entries).catch(() => undefined);
+          return;
+        }
         const wasOn = earlier?.deviceId === entry.deviceId && earlier.forgetPending !== true;
         if (!wasOn && entry.forgetPending !== true) {
-          removing.delete(entry.hostId);
           await storage.deleteItem(DECLINED_KEY);
           for (const listener of listeners) listener(entry.hostId);
         }
         notifySubscribers({ kind: "book", hostId: entry.hostId });
-      }),
+      });
+    },
     declined: () => serialized(async () => (await storage.getItem(DECLINED_KEY)) !== null),
     decline: () => serialized(() => storage.setItem(DECLINED_KEY, "yes")),
     onTurnedOn: (listener) => {
@@ -253,6 +321,7 @@ export function createPushRegistrationBook(
       return () => void subscribers.delete(listener);
     },
     markHostRemoving: (hostId) => {
+      removalEpochs.set(hostId, removalEpochOf(hostId) + 1);
       if (removing.has(hostId)) return;
       removing.add(hostId);
       notifySubscribers({ kind: "removing", hostId });
@@ -263,6 +332,72 @@ export function createPushRegistrationBook(
     },
     isHostRemoving: (hostId) => removing.has(hostId),
     removingHosts: () => new Set(removing),
+    getHostGeneration: (hostId) => generationOf(hostId),
+    markHostPaired: (hostId) => {
+      const nextGeneration = generationOf(hostId) + 1;
+      hostGenerations.set(hostId, nextGeneration);
+      inMemoryPendingNativeForgets.delete(hostId);
+      pendingForgetGenerations.delete(hostId);
+      removing.delete(hostId);
+      notifySubscribers({ kind: "paired", hostId });
+      void serialized(async () => {
+        const current = await readPendingNativeForgets();
+        if (!current.includes(hostId)) return;
+        const recordedGen = pendingForgetGenerations.get(hostId);
+        if (recordedGen !== undefined && recordedGen >= nextGeneration) return;
+        await writePendingNativeForgets(current.filter((id) => id !== hostId));
+        notifySubscribers({ kind: "pending-native-forget", hostId });
+      }).catch(() => undefined);
+    },
+    markPendingNativeForget: (hostId, generation) =>
+      serialized(async () => {
+        const currentGeneration = generationOf(hostId);
+        const targetGeneration = generation ?? currentGeneration;
+        if (targetGeneration !== currentGeneration) return false;
+        inMemoryPendingNativeForgets.add(hostId);
+        pendingForgetGenerations.set(hostId, targetGeneration);
+        let persisted = false;
+        try {
+          const current = await readPendingNativeForgets();
+          if (!current.includes(hostId)) {
+            await writePendingNativeForgets([...current, hostId]);
+            persisted = true;
+          }
+        } catch {
+          // Keep the in-memory marker so this session still refuses allowHost and retries.
+        }
+        if (persisted || inMemoryPendingNativeForgets.has(hostId)) {
+          notifySubscribers({ kind: "pending-native-forget", hostId });
+        }
+        return true;
+      }),
+    clearPendingNativeForget: (hostId, generation) =>
+      serialized(async () => {
+        const recordedGen = pendingForgetGenerations.get(hostId) ?? 0;
+        if (generation !== undefined && recordedGen !== generation) return;
+        const hadMemory = inMemoryPendingNativeForgets.delete(hostId);
+        pendingForgetGenerations.delete(hostId);
+        const current = await readPendingNativeForgets();
+        const next = current.filter((id) => id !== hostId);
+        if (next.length !== current.length) {
+          await writePendingNativeForgets(next);
+          notifySubscribers({ kind: "pending-native-forget", hostId });
+        } else if (hadMemory) {
+          notifySubscribers({ kind: "pending-native-forget", hostId });
+        }
+      }),
+    listPendingNativeForgets: () =>
+      serialized(async () => {
+        const persisted = await readPendingNativeForgets().catch(() => [] as const);
+        const merged = new Set([...persisted, ...inMemoryPendingNativeForgets]);
+        const active: PendingNativeForget[] = [];
+        for (const hostId of merged) {
+          const entryGeneration = pendingForgetGenerations.get(hostId) ?? 0;
+          if (entryGeneration !== generationOf(hostId)) continue;
+          active.push({ hostId, generation: entryGeneration });
+        }
+        return active;
+      }),
     remove: (hostId) =>
       serialized(async () => {
         const entries = await readAll();

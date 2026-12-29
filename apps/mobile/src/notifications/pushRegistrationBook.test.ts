@@ -101,19 +101,92 @@ describe("the record of computers this phone registered notifications with", () 
     expect(book.isHostRemoving?.("one")).toBe(true);
     expect([...(book.removingHosts?.() ?? [])]).toEqual(["one"]);
 
-    // Recording a new non-pending registration clears the removal guard.
+    // Recording a non-pending registration while a host is being removed MUST
+    // NOT clear the removal guard or write an ordinary registration.
+    const turnedOn: string[] = [];
+    book.onTurnedOn((id) => turnedOn.push(id));
     await book.record(record("one"));
-    expect(book.isHostRemoving?.("one")).toBe(false);
+    expect(book.isHostRemoving?.("one")).toBe(true);
+    expect(await book.list()).toEqual([]);
+    expect(turnedOn).toEqual([]);
 
+    // Explicit clearHostRemoving or markHostPaired clears the removal guard.
     book.markHostRemoving?.("two");
     book.clearHostRemoving?.("two");
     expect(book.isHostRemoving?.("two")).toBe(false);
+    expect(book.getHostGeneration?.("two")).toBe(0);
+
+    book.markHostPaired?.("one");
+    expect(book.isHostRemoving?.("one")).toBe(false);
+    expect(book.getHostGeneration?.("one")).toBe(1);
     expect(events).toEqual([
       { kind: "removing", hostId: "one" },
-      { kind: "book", hostId: "one" },
       { kind: "removing", hostId: "two" },
       { kind: "removing", hostId: "two" },
+      { kind: "paired", hostId: "one" },
     ]);
     unsubscribe();
+  });
+
+  it("reverts a delayed initial ordinary registration write if removal starts while storage.setItem is pending", async () => {
+    const values = new Map<string, string>();
+    const pendingSet = Promise.withResolvers<void>();
+    let setStarted!: () => void;
+    const setEntered = new Promise<void>((resolve) => {
+      setStarted = resolve;
+    });
+    let delayedOnce = false;
+    const book = createPushRegistrationBook({
+      getItem: async (key) => values.get(key) ?? null,
+      setItem: async (key, value) => {
+        if (!delayedOnce) {
+          delayedOnce = true;
+          setStarted();
+          await pendingSet.promise;
+        }
+        values.set(key, value);
+      },
+      deleteItem: async (key) => void values.delete(key),
+    });
+
+    const turnedOn: string[] = [];
+    const events: Array<{ readonly kind: string; readonly hostId: string } | undefined> = [];
+    book.onTurnedOn((id) => turnedOn.push(id));
+    book.subscribe((change) => events.push(change));
+
+    const writePromise = book.record(record("one"));
+    await setEntered;
+
+    // Removal begins while the initial registration write is still pending.
+    book.markHostRemoving?.("one");
+    pendingSet.resolve();
+    await writePromise;
+
+    expect(book.isHostRemoving?.("one")).toBe(true);
+    expect(await book.list()).toEqual([]);
+    expect(turnedOn).toEqual([]);
+    expect(events).toEqual([{ kind: "removing", hostId: "one" }]);
+  });
+
+  it("persists failed native forgets across restart and discards them when a new pairing generation takes ownership", async () => {
+    const store = storage();
+    const book = createPushRegistrationBook(store);
+    const generation = book.getHostGeneration?.("one") ?? 0;
+    expect(await book.markPendingNativeForget?.("one", generation)).toBe(true);
+    expect(await book.listPendingNativeForgets?.()).toEqual([{ hostId: "one", generation: 0 }]);
+
+    // Survives app restart on a fresh book backed by the same storage.
+    const restarted = createPushRegistrationBook(store);
+    expect(await restarted.listPendingNativeForgets?.()).toEqual([
+      { hostId: "one", generation: 0 },
+    ]);
+
+    // A genuine new pairing advances generation and discards the stale pending forget.
+    restarted.markHostPaired?.("one");
+    expect(restarted.getHostGeneration?.("one")).toBe(1);
+    expect(await restarted.listPendingNativeForgets?.()).toEqual([]);
+    // A late rollback failure from the older generation is rejected.
+    expect(await restarted.markPendingNativeForget?.("one", 0)).toBe(false);
+    expect(await restarted.listPendingNativeForgets?.()).toEqual([]);
   });
 });

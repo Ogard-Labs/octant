@@ -7,6 +7,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { RemotePushUnavailableReason } from "@octant/contracts";
+import type { MobileHostRegistry } from "../hosts/HostRegistry";
 import type { LiveStatusPreferencesStore } from "./liveStatusPreferences";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import {
@@ -67,7 +68,21 @@ async function registerWithComputer(input: {
   readonly existing?: PushRegistrationRecord;
   /** What the computer just answered, when it was already asked. */
   readonly hostStatus?: MobilePushStatusResult;
+  readonly hostGeneration?: number | undefined;
 }): Promise<EnablePhoneNotificationsResult> {
+  let allowedNativeHost = false;
+  const abortIfCancelled = async (): Promise<boolean> => {
+    if (!input.isCancelled()) return false;
+    if (allowedNativeHost) {
+      await rollbackAndroidLiveStatusHost({
+        hostId: input.transport.hostId,
+        permission: input.permission,
+        book: input.book,
+        generation: input.hostGeneration,
+      });
+    }
+    return true;
+  };
   if (input.isCancelled()) return { status: "cancelled" };
   const hostStatus = input.hostStatus ?? (await readMobilePushStatus(input.transport));
   if (input.isCancelled()) return { status: "cancelled" };
@@ -116,13 +131,14 @@ async function registerWithComputer(input: {
     }
   } else {
     await input.permission.allowHost?.(input.transport.hostId);
+    allowedNativeHost = true;
   }
-  if (input.isCancelled()) return { status: "cancelled" };
+  if (await abortIfCancelled()) return { status: "cancelled" };
   // An older computer refuses a registration with a field it does not know.
   const textKey = hostStatus.push.takesTextKey
     ? await input.permission.getTextKey?.(input.transport.hostId, input.deviceId)
     : undefined;
-  if (input.isCancelled()) return { status: "cancelled" };
+  if (await abortIfCancelled()) return { status: "cancelled" };
   const receipt = await registerMobilePushToken({
     transport: input.transport,
     platform: input.permission.platform,
@@ -137,7 +153,7 @@ async function registerWithComputer(input: {
       ...(input.newDevices ? {} : { newDevices: false }),
     },
   });
-  if (input.isCancelled()) return { status: "cancelled" };
+  if (await abortIfCancelled()) return { status: "cancelled" };
   if (receipt.result !== "registered" && receipt.result !== "already-registered") {
     return { status: "refused", reason: "host-rejected" };
   }
@@ -154,6 +170,7 @@ async function registerWithComputer(input: {
     ...(input.failure ? {} : { failure: false as const }),
     ...(input.completion ? {} : { completion: false as const }),
   });
+  if (await abortIfCancelled()) return { status: "cancelled" };
   return { status: "registered" };
 }
 
@@ -191,63 +208,60 @@ export async function enablePhoneNotifications(input: {
 }): Promise<EnablePhoneNotificationsResult> {
   if (!input.permission.available) return { status: "refused", reason: "unavailable" };
   if (input.deviceId === undefined) return { status: "refused", reason: "no-device-identity" };
+  const hostId = input.transport.hostId;
+  if (input.book.isHostRemoving?.(hostId) === true) return { status: "cancelled" };
+  const hostGeneration = input.book.getHostGeneration?.(hostId);
   const deviceId = input.deviceId;
-  return input.book.lifecycle.run<EnablePhoneNotificationsResult>(
-    input.transport.hostId,
-    async (isCancelled) => {
-      if (isCancelled()) return { status: "cancelled" };
-      const findEarlier = async () =>
-        (await input.book.list()).find(
-          (entry) =>
-            entry.hostId === input.transport.hostId &&
-            entry.deviceId === deviceId &&
-            !entry.forgetPending,
-        );
-      if (input.requireExisting) {
-        if (input.book.isHostRemoving?.(input.transport.hostId) === true) {
-          return { status: "cancelled" };
-        }
-        if ((await findEarlier()) === undefined) {
-          return { status: "not-registered" };
-        }
-        if (isCancelled()) return { status: "cancelled" };
+  return input.book.lifecycle.run<EnablePhoneNotificationsResult>(hostId, async (isCancelled) => {
+    const isStopped = () =>
+      isCancelled() ||
+      input.book.isHostRemoving?.(hostId) === true ||
+      (hostGeneration !== undefined &&
+        input.book.getHostGeneration !== undefined &&
+        input.book.getHostGeneration(hostId) !== hostGeneration);
+    if (isStopped()) return { status: "cancelled" };
+    const findEarlier = async () =>
+      (await input.book.list()).find(
+        (entry) => entry.hostId === hostId && entry.deviceId === deviceId && !entry.forgetPending,
+      );
+    if (input.requireExisting) {
+      if ((await findEarlier()) === undefined) {
+        return { status: "not-registered" };
       }
-      if ((await input.permission.request()) !== "granted") {
-        return { status: "refused", reason: "permission-denied" };
-      }
-      if (isCancelled()) return { status: "cancelled" };
-      const token = await input.permission.getDevicePushToken();
-      if (token === undefined || token.length === 0) {
-        return { status: "refused", reason: "no-platform-token" };
-      }
-      if (isCancelled()) return { status: "cancelled" };
-      const earlier = await findEarlier();
-      if (input.requireExisting) {
-        if (input.book.isHostRemoving?.(input.transport.hostId) === true) {
-          return { status: "cancelled" };
-        }
-        if (earlier === undefined) {
-          return { status: "not-registered" };
-        }
-      }
-      return registerWithComputer({
-        ...(input.requireExisting && earlier !== undefined ? { existing: earlier } : {}),
-        newDevices: input.newDevices ?? earlier?.newDevices !== false,
-        threadTitles: input.threadTitles ?? earlier?.threadTitles === true,
-        approvalNeeded: input.approvalNeeded ?? earlier?.approvalNeeded !== false,
-        waiting: input.waiting ?? earlier?.waiting !== false,
-        failure: input.failure ?? earlier?.failure !== false,
-        completion: input.completion ?? earlier?.completion !== false,
-        decisionsOnly: input.decisionsOnly ?? earlier?.focus === "decisions",
-        transport: input.transport,
-        deviceId,
-        permission: input.permission,
-        token,
-        book: input.book,
-        isCancelled,
-      });
-    },
-  );
+      if (isStopped()) return { status: "cancelled" };
+    }
+    if ((await input.permission.request()) !== "granted") {
+      return { status: "refused", reason: "permission-denied" };
+    }
+    if (isStopped()) return { status: "cancelled" };
+    const token = await input.permission.getDevicePushToken();
+    if (token === undefined || token.length === 0) {
+      return { status: "refused", reason: "no-platform-token" };
+    }
+    if (isStopped()) return { status: "cancelled" };
+    const earlier = await findEarlier();
+    if (isStopped()) return { status: "cancelled" };
+    if (input.requireExisting && earlier === undefined) {
+      return { status: "not-registered" };
+    }
+    return registerWithComputer({
+      ...(input.requireExisting && earlier !== undefined ? { existing: earlier } : {}),
+      newDevices: input.newDevices ?? earlier?.newDevices !== false,
+      threadTitles: input.threadTitles ?? earlier?.threadTitles === true,
+      approvalNeeded: input.approvalNeeded ?? earlier?.approvalNeeded !== false,
+      waiting: input.waiting ?? earlier?.waiting !== false,
+      failure: input.failure ?? earlier?.failure !== false,
+      completion: input.completion ?? earlier?.completion !== false,
+      decisionsOnly: input.decisionsOnly ?? earlier?.focus === "decisions",
+      transport: input.transport,
+      deviceId,
+      permission: input.permission,
+      token,
+      book: input.book,
+      isCancelled: isStopped,
+      hostGeneration,
+    });
+  });
 }
 
 export type PhoneNotificationRotationOutcome =
@@ -310,9 +324,37 @@ export async function rotatePhoneNotifications(input: {
   readonly deviceIdForHost: (hostId: string) => Promise<string | undefined>;
   readonly decisionsOnly: boolean;
 }): Promise<PhoneNotificationRotationReport> {
+  const nativeForgets = await drainPendingNativeForgets({
+    book: input.book,
+    permission: input.permission,
+  });
   const all = await input.book.list();
-  if (all.length === 0) return { status: "nothing-registered", hosts: [] };
+  if (all.length === 0) {
+    if (nativeForgets.drained.length === 0 && nativeForgets.failed.length === 0) {
+      return { status: "nothing-registered", hosts: [] };
+    }
+    return {
+      status: "checked",
+      hosts: [
+        ...nativeForgets.drained.map((hostId) => ({
+          hostId,
+          outcome: "forgotten" as const,
+        })),
+        ...nativeForgets.failed.map((hostId) => ({
+          hostId,
+          outcome: "cleanup-failed" as const,
+        })),
+      ],
+    };
+  }
   const hosts: Array<{ hostId: string; outcome: PhoneNotificationRotationOutcome }> = [];
+  const trackedBookHostIds = new Set(all.map((entry) => entry.hostId));
+  for (const hostId of nativeForgets.drained) {
+    if (!trackedBookHostIds.has(hostId)) hosts.push({ hostId, outcome: "forgotten" });
+  }
+  for (const hostId of nativeForgets.failed) {
+    if (!trackedBookHostIds.has(hostId)) hosts.push({ hostId, outcome: "cleanup-failed" });
+  }
 
   const pairedTransport = async (record: PushRegistrationRecord) => {
     const transport = input.transportForHost(record.hostId);
@@ -469,8 +511,116 @@ export async function forgetPhoneNotificationsForHost(input: ForgetPhoneNotifica
     // live-status sync cannot unblock the computer before the host list updates.
     input.book.markHostRemoving?.(input.hostId);
   }
+  const hostGeneration = input.book.getHostGeneration?.(input.hostId);
   input.book.lifecycle.cancel(input.hostId);
-  return input.book.lifecycle.run(input.hostId, () => clearNotifications(input), IN_FLIGHT_WAIT_MS);
+  return input.book.lifecycle.run(
+    input.hostId,
+    () => clearNotifications(input, hostGeneration),
+    IN_FLIGHT_WAIT_MS,
+  );
+}
+
+/**
+ * Rolls back a native Android `allowHost` call by re-applying `forgetHost`,
+ * skipping the rollback if a newer genuine pairing generation has since taken
+ * ownership of the host, and persisting a durable retry marker if `forgetHost`
+ * fails so reopen/foreground/sync retries until native blocking is restored.
+ */
+export async function rollbackAndroidLiveStatusHost(input: {
+  readonly hostId: string;
+  readonly permission: Pick<MobileNotificationPermissionPort, "platform" | "forgetHost">;
+  readonly book?:
+    | Partial<Pick<PushRegistrationBook, "getHostGeneration" | "markPendingNativeForget">>
+    | undefined;
+  readonly generation?: number | undefined;
+  readonly registry?: Pick<MobileHostRegistry, "get"> | undefined;
+  readonly expectedKeyId?: string | undefined;
+}): Promise<"rolled-back" | "superseded" | "retry-pending"> {
+  if (input.permission.platform !== "android") return "rolled-back";
+  const isSuperseded = async (): Promise<boolean> => {
+    if (
+      input.generation !== undefined &&
+      input.book?.getHostGeneration !== undefined &&
+      input.book.getHostGeneration(input.hostId) !== input.generation
+    ) {
+      return true;
+    }
+    if (input.registry !== undefined && input.expectedKeyId !== undefined) {
+      const current = await input.registry.get(input.hostId).catch(() => undefined);
+      if (current !== undefined && current.keyId !== input.expectedKeyId) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (await isSuperseded()) return "superseded";
+  try {
+    await input.permission.forgetHost(input.hostId);
+    return "rolled-back";
+  } catch {
+    if (await isSuperseded()) return "superseded";
+    await input.book
+      ?.markPendingNativeForget?.(input.hostId, input.generation)
+      .catch(() => undefined);
+    return "retry-pending";
+  }
+}
+
+export interface DrainPendingNativeForgetsResult {
+  readonly drained: ReadonlyArray<string>;
+  readonly failed: ReadonlyArray<string>;
+}
+
+/**
+ * Retries any failed native `forgetHost` rollbacks recorded in the push book,
+ * skipping and clearing entries superseded by a newer genuine pairing.
+ */
+export async function drainPendingNativeForgets(input: {
+  readonly book: Pick<PushRegistrationBook, "lifecycle"> &
+    Partial<
+      Pick<
+        PushRegistrationBook,
+        "getHostGeneration" | "listPendingNativeForgets" | "clearPendingNativeForget"
+      >
+    >;
+  readonly permission: Pick<MobileNotificationPermissionPort, "forgetHost">;
+}): Promise<DrainPendingNativeForgetsResult> {
+  if (input.book.listPendingNativeForgets === undefined) {
+    return { drained: [], failed: [] };
+  }
+  const pending = await input.book.listPendingNativeForgets().catch(() => [] as const);
+  if (pending.length === 0) return { drained: [], failed: [] };
+  const drained: string[] = [];
+  const failed: string[] = [];
+  for (const entry of pending) {
+    const { hostId } = entry;
+    const outcome = await input.book.lifecycle.run(hostId, async () => {
+      const currentList = await input.book.listPendingNativeForgets?.().catch(() => [] as const);
+      const current = currentList?.find((item) => item.hostId === hostId);
+      if (current === undefined) return "already-cleared" as const;
+      if (
+        input.book.getHostGeneration !== undefined &&
+        input.book.getHostGeneration(hostId) !== current.generation
+      ) {
+        await input.book
+          .clearPendingNativeForget?.(hostId, current.generation)
+          .catch(() => undefined);
+        return "superseded" as const;
+      }
+      try {
+        await input.permission.forgetHost(hostId);
+      } catch {
+        return "failed" as const;
+      }
+      await input.book
+        .clearPendingNativeForget?.(hostId, current.generation)
+        .catch(() => undefined);
+      return "drained" as const;
+    });
+    if (outcome === "drained") drained.push(hostId);
+    else if (outcome === "failed") failed.push(hostId);
+  }
+  return { drained, failed };
 }
 
 export type AllowAndroidLiveStatusHostOutcome =
@@ -483,22 +633,33 @@ export type AllowAndroidLiveStatusHostOutcome =
 /**
  * Clears a still-paired Android computer from the native forgotten-host filter
  * before live status resumes or registers, while waiting behind any in-flight
- * withdrawal, leaving offline pending withdrawals and removing computers
- * intact, rolling back if permission or eligibility is lost while `allowHost`
- * is in flight, and never opting back into ordinary alerts.
+ * withdrawal, leaving offline pending withdrawals, pending native rollbacks,
+ * and removing computers intact, rolling back safely if permission or
+ * eligibility is lost while `allowHost` is in flight, and never opting back
+ * into ordinary alerts.
  */
 export async function allowAndroidLiveStatusHost(input: {
   readonly hostId: string;
   readonly permission: MobileNotificationPermissionPort;
   readonly book?:
     | (Pick<PushRegistrationBook, "lifecycle" | "list"> &
-        Partial<Pick<PushRegistrationBook, "isHostRemoving">>)
+        Partial<
+          Pick<
+            PushRegistrationBook,
+            | "isHostRemoving"
+            | "getHostGeneration"
+            | "listPendingNativeForgets"
+            | "markPendingNativeForget"
+          >
+        >)
     | undefined;
+  readonly registry?: Pick<MobileHostRegistry, "get"> | undefined;
   readonly isEligible?: () => boolean | Promise<boolean>;
   /** Caller-local abort check (e.g., unmounted panel or superseded action). */
   readonly isAborted?: () => boolean;
 }): Promise<AllowAndroidLiveStatusHostOutcome> {
   if (input.permission.platform !== "android") return "allowed";
+  const generation = input.book?.getHostGeneration?.(input.hostId);
   const checkEligible = async (): Promise<boolean> => {
     if (input.isEligible === undefined) return true;
     try {
@@ -508,8 +669,12 @@ export async function allowAndroidLiveStatusHost(input: {
     }
   };
   const run = async (isCancelled: () => boolean): Promise<AllowAndroidLiveStatusHostOutcome> => {
+    const generationChanged = () =>
+      generation !== undefined &&
+      input.book?.getHostGeneration !== undefined &&
+      input.book.getHostGeneration(input.hostId) !== generation;
     const removedOrCancelled = () =>
-      isCancelled() || input.book?.isHostRemoving?.(input.hostId) === true;
+      isCancelled() || generationChanged() || input.book?.isHostRemoving?.(input.hostId) === true;
     if (removedOrCancelled() || input.isAborted?.() === true) return "ineligible";
     if (input.book !== undefined) {
       const entries = await input.book.list().catch(() => undefined);
@@ -517,8 +682,23 @@ export async function allowAndroidLiveStatusHost(input: {
       if (entries.some((entry) => entry.hostId === input.hostId && entry.forgetPending === true)) {
         return "pending-withdrawal";
       }
+      if (input.book.listPendingNativeForgets !== undefined) {
+        const pendingNativeForgets = await input.book
+          .listPendingNativeForgets()
+          .catch(() => undefined);
+        if (pendingNativeForgets === undefined) return "failed";
+        if (pendingNativeForgets.some((entry) => entry.hostId === input.hostId)) {
+          return "pending-withdrawal";
+        }
+      }
     }
     if (removedOrCancelled() || input.isAborted?.() === true) return "ineligible";
+    let expectedKeyId: string | undefined;
+    if (input.registry !== undefined) {
+      const pairedBefore = await input.registry.get(input.hostId).catch(() => undefined);
+      if (pairedBefore === undefined) return "ineligible";
+      expectedKeyId = pairedBefore.keyId;
+    }
     if (!(await checkEligible())) return "ineligible";
     if (removedOrCancelled() || input.isAborted?.() === true) return "ineligible";
     if ((await input.permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
@@ -533,7 +713,14 @@ export async function allowAndroidLiveStatusHost(input: {
       return "failed";
     }
     const rollbackForget = async () => {
-      await input.permission.forgetHost(input.hostId).catch(() => undefined);
+      await rollbackAndroidLiveStatusHost({
+        hostId: input.hostId,
+        permission: input.permission,
+        book: input.book,
+        generation,
+        registry: input.registry,
+        expectedKeyId,
+      });
     };
     if ((await input.permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
       await rollbackForget();
@@ -554,6 +741,17 @@ export async function allowAndroidLiveStatusHost(input: {
       if (entryAfter?.forgetPending === true) {
         await rollbackForget();
         return "pending-withdrawal";
+      }
+      if (input.book.listPendingNativeForgets !== undefined) {
+        const pendingAfter = await input.book.listPendingNativeForgets().catch(() => undefined);
+        if (pendingAfter === undefined) {
+          await rollbackForget();
+          return "failed";
+        }
+        if (pendingAfter.some((entry) => entry.hostId === input.hostId)) {
+          await rollbackForget();
+          return "pending-withdrawal";
+        }
       }
       hasOrdinaryPush = entryAfter !== undefined;
     }
@@ -601,7 +799,10 @@ async function turnLiveStatusOffWithNotifications(
 }
 
 // Called only within the per-computer lifecycle, including on reconnect.
-async function clearNotifications(input: ForgetPhoneNotificationsInput) {
+async function clearNotifications(
+  input: ForgetPhoneNotificationsInput,
+  hostGeneration?: number | undefined,
+) {
   let clearedOnComputer = false;
   if (input.transport !== undefined) {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -638,6 +839,11 @@ async function clearNotifications(input: ForgetPhoneNotificationsInput) {
       ? turnLiveStatusOffWithNotifications(input.liveStatusPreferences, input.hostId)
       : input.liveStatusPreferences?.remove(input.hostId)
   )?.catch(() => undefined);
+  if (localCleared) {
+    await input.book
+      .clearPendingNativeForget?.(input.hostId, hostGeneration)
+      .catch(() => undefined);
+  }
   if (localCleared && (clearedOnComputer || input.retryOnReconnect === false)) {
     await input.book.remove(input.hostId);
   } else {
@@ -645,6 +851,10 @@ async function clearNotifications(input: ForgetPhoneNotificationsInput) {
     if (record && !record.forgetPending) {
       const { hostId, deviceId, tokenDigest } = record;
       await input.book.record({ hostId, deviceId, tokenDigest, forgetPending: true });
+    } else if (!localCleared && record === undefined) {
+      await input.book
+        .markPendingNativeForget?.(input.hostId, hostGeneration)
+        .catch(() => undefined);
     }
   }
   return { clearedOnComputer, localCleared };
