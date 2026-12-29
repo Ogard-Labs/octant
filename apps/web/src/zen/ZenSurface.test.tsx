@@ -2088,6 +2088,32 @@ describe("ZenSurface", () => {
     expect(onCreateReference).toHaveBeenCalledWith("https://example.com/docs", undefined);
   });
 
+  it("asks for a thread plainly, and lets a message about the desk be dismissed", () => {
+    const onDismissMessage = vi.fn();
+    render(
+      <ZenSurface
+        barCollapsed={false}
+        message="The desk could not be saved."
+        onAddTerminal={() => undefined}
+        onDismissMessage={onDismissMessage}
+        onExit={() => undefined}
+        onHideBar={() => undefined}
+        onUpdateElement={() => undefined}
+        onUpdateViewport={() => undefined}
+        onExpandBar={() => undefined}
+        space={makeSpace([])}
+      />,
+    );
+    expect(screen.getByText("The desk could not be saved.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss message" }));
+    expect(onDismissMessage).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add terminal" }));
+    // With no Project in front there is nothing to say "Or" about.
+    expect(screen.getByText("Choose the thread it belongs to.")).toBeVisible();
+  });
+
   it("keeps each card's place in the page as one is raised, so the press that raises it counts", () => {
     const onUpdateElement = vi.fn<(next: ZenElementPayload) => void>();
     const behind = {
