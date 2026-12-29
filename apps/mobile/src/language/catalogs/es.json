@@ -335,7 +335,7 @@
   "An attachment could not be sent with this turn.": "No se pudo enviar un adjunto con esta ronda.",
   "An authorized file preview from the thread's own context.": "Una vista previa autorizada de archivos del propio contexto del hilo.",
   "An earlier rule kept automations from Full access, so this run did not start.": "Una regla anterior impedía a las automatizaciones usar Acceso total, así que esta ejecución no empezó.",
-  "An issue it opens itself can start its next run.": "Una incidencia que abra ella misma puede iniciar su siguiente ejecución.",
+  "An issue this automation opens itself can start its next run.": "Una incidencia que abra la propia automatización puede iniciar su siguiente ejecución.",
   "An outside agent": "Un agente externo",
   "An owner device acts as you on a computer that lists it. Turn on Require an unlock to make that computer ask the device for Face ID, Touch ID or a passcode before each action. Every change asks for your unlock first.": "Un dispositivo propietario actúa como tú en un equipo que lo tenga en su lista. Activa Exigir desbloqueo para que ese equipo pida Face ID, Touch ID o un código antes de cada acción. Cada cambio pide antes que desbloquees.",
   "An unattended loop needs a budget. Set one on the goal to start it.": "Un bucle desatendido necesita un presupuesto. Fija uno en el objetivo para iniciarlo.",

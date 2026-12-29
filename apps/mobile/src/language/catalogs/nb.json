@@ -335,7 +335,7 @@
   "An attachment could not be sent with this turn.": "Et vedlegg kunne ikke sendes med denne runden.",
   "An authorized file preview from the thread's own context.": "En godkjent forhåndsvisning av en fil fra trådens egen kontekst.",
   "An earlier rule kept automations from Full access, so this run did not start.": "En tidligere regel holdt automatiseringer unna Full tilgang, så kjøringen startet ikke.",
-  "An issue it opens itself can start its next run.": "En sak den selv oppretter, kan starte neste kjøring.",
+  "An issue this automation opens itself can start its next run.": "En sak som automatiseringen selv oppretter, kan starte neste kjøring.",
   "An outside agent": "En agent utenfra",
   "An owner device acts as you on a computer that lists it. Turn on Require an unlock to make that computer ask the device for Face ID, Touch ID or a passcode before each action. Every change asks for your unlock first.": "En eierenhet handler som deg på en datamaskin som har den på listen. Slå på Krev opplåsing for at datamaskinen skal be enheten om Face ID, Touch ID eller kode før hver handling. Du må låse opp før hver endring.",
   "An unattended loop needs a budget. Set one on the goal to start it.": "En løkke uten tilsyn trenger et budsjett. Sett et på målet for å starte den.",

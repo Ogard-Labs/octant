@@ -99,7 +99,7 @@ describe("a routine's event fields", () => {
     );
     expect(described("pull-requests", pulls, "Watch")).toBe("");
     expect(described("issues", pulls, "Watch")).toBe(
-      "An issue it opens itself can start its next run.",
+      "An issue this automation opens itself can start its next run.",
     );
     expect(described("issues", pulls, "Hold its own")).toBe("");
     expect(described(undefined, "hold-own-merge-requests", "Hold its own")).toBe(

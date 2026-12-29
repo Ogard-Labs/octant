@@ -360,7 +360,7 @@
   "An attachment could not be sent with this turn.": "Nie udało się wysłać załącznika z tą rundą.",
   "An authorized file preview from the thread's own context.": "Autoryzowany podgląd pliku z kontekstu wątku.",
   "An earlier rule kept automations from Full access, so this run did not start.": "Wcześniejsza zasada nie dopuszczała automatyzacji do Pełnego dostępu, więc to uruchomienie nie ruszyło.",
-  "An issue it opens itself can start its next run.": "Issue, które sama otworzy, może rozpocząć jej kolejne uruchomienie.",
+  "An issue this automation opens itself can start its next run.": "Issue, które automatyzacja sama otworzy, może rozpocząć jej kolejne uruchomienie.",
   "An outside agent": "Agent z zewnątrz",
   "An owner device acts as you on a computer that lists it. Turn on Require an unlock to make that computer ask the device for Face ID, Touch ID or a passcode before each action. Every change asks for your unlock first.": "Urządzenie właściciela działa w Twoim imieniu na komputerze, który je wymienia. Włącz Wymagaj odblokowania, aby komputer przed każdym działaniem prosił urządzenie o Face ID, Touch ID lub kod. Każda zmiana najpierw wymaga odblokowania.",
   "An unattended loop needs a budget. Set one on the goal to start it.": "Pętla bez nadzoru wymaga budżetu. Ustaw go w celu, aby ją uruchomić.",

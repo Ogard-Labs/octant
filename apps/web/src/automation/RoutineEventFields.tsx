@@ -20,7 +20,7 @@ import { RoutineConditionRows } from "./RoutineConditionRows";
 
 /** What a run opens at the source it watches is found there like anybody else's. */
 const OWN_ITEM_NOTES = {
-  issue: "An issue it opens itself can start its next run.",
+  issue: "An issue this automation opens itself can start its next run.",
   "pull-request": "Left off, a pull request it opens itself can start its next run.",
   "merge-request": "Left off, a merge request it opens itself can start its next run.",
 } as const;

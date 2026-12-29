@@ -364,7 +364,7 @@ export const AUTOMATIONS_COPY = {
   ),
   // What a run opens at the source it watches is found there like anybody else's.
   ownItemNotes: {
-    issue: t("An issue it opens itself can start its next run."),
+    issue: t("An issue this automation opens itself can start its next run."),
     "pull-request": t("Left off, a pull request it opens itself can start its next run."),
     "merge-request": t("Left off, a merge request it opens itself can start its next run."),
   },

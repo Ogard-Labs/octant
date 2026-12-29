@@ -335,7 +335,7 @@
   "An attachment could not be sent with this turn.": "Ein Anhang konnte mit diesem Durchlauf nicht gesendet werden.",
   "An authorized file preview from the thread's own context.": "Eine freigegebene Dateivorschau aus dem Kontext des Threads.",
   "An earlier rule kept automations from Full access, so this run did not start.": "Eine frühere Regel hielt Automationen vom Vollzugriff fern, daher startete dieser Lauf nicht.",
-  "An issue it opens itself can start its next run.": "Ein Issue, das sie selbst erstellt, kann ihren nächsten Lauf starten.",
+  "An issue this automation opens itself can start its next run.": "Ein Issue, das die Automation selbst erstellt, kann ihren nächsten Lauf starten.",
   "An outside agent": "Ein externer Agent",
   "An owner device acts as you on a computer that lists it. Turn on Require an unlock to make that computer ask the device for Face ID, Touch ID or a passcode before each action. Every change asks for your unlock first.": "Ein Besitzergerät handelt als du auf Computern, die es führen. Mit „Entsperrung verlangen“ fragt der Computer vor jeder Aktion nach Face ID, Touch ID oder Code. Jede Änderung fragt zuerst nach Entsperrung.",
   "An unattended loop needs a budget. Set one on the goal to start it.": "Eine unbeaufsichtigte Schleife braucht ein Budget. Lege eines beim Ziel fest, um sie zu starten.",

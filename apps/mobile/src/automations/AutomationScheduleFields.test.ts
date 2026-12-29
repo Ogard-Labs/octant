@@ -174,7 +174,7 @@ describe("the phone's event form", () => {
     const issues = watching("issues");
     expect(issues.text()).not.toContain(pulls);
     expect(issues.field("What to watch (required)")?.parentElement?.textContent).toContain(
-      "An issue it opens itself can start its next run.",
+      "An issue this automation opens itself can start its next run.",
     );
   });
 });
