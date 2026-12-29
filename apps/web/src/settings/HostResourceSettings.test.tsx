@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_HOST_RESOURCE_POLICY, decodeAgentRunPolicySettings } from "@octant/contracts";
+import { AgentRunSettingsClientFailure } from "@octant/client-runtime/agent-run-settings-client";
+import {
+  DEFAULT_HOST_RESOURCE_POLICY,
+  decodeAgentRunPolicySettings,
+  type HostResourcePolicy,
+} from "@octant/contracts";
 import type { KeepAwakeStatus } from "../shell/hostBridge";
 import { HostResourceSettings } from "./HostResourceSettings";
 
@@ -252,5 +257,168 @@ describe("computer resource settings", () => {
       screen.queryByText("Checking whether the computer is kept awake…"),
     ).not.toBeInTheDocument();
     view.unmount();
+  });
+
+  /** A computer that keeps what it is sent and refuses a change made from an older version. */
+  function computer(policy: Partial<HostResourcePolicy> = {}) {
+    let stored = decodeAgentRunPolicySettings({
+      creationPosture: "off",
+      resourcePolicy: { ...DEFAULT_HOST_RESOURCE_POLICY, ...policy },
+      version: 1,
+      updatedAt: "2026-12-29T09:00:00.000Z",
+    });
+    const save = (resourcePolicy: unknown) => {
+      stored = decodeAgentRunPolicySettings({
+        ...stored,
+        resourcePolicy,
+        version: stored.version + 1,
+      });
+    };
+    const update = vi.fn(async (input) => {
+      if (input.expectedVersion !== stored.version) {
+        throw new AgentRunSettingsClientFailure("conflict", "Changed elsewhere.");
+      }
+      save(input.resourcePolicy);
+      return stored;
+    });
+    return {
+      update,
+      current: async () => stored,
+      policy: () => stored.resourcePolicy,
+      /** Another window saves something. */
+      elsewhere: (change: Partial<HostResourcePolicy>) =>
+        save({ ...stored.resourcePolicy, ...change }),
+    };
+  }
+  type Computer = ReturnType<typeof computer>;
+
+  async function open(host: Pick<Computer, "current" | "update">) {
+    const user = userEvent.setup();
+    render(<HostResourceSettings client={host} />);
+    const limits = screen.getByRole("switch", { name: "Automatic limits" });
+    await waitFor(() =>
+      expect(screen.getByRole("group", { name: "Computer resource limits" })).toBeEnabled(),
+    );
+    const commands = screen.getByRole("spinbutton", { name: "Concurrent commands" });
+    return {
+      user,
+      limits,
+      commands,
+      save: screen.getByRole("button", { name: "Save limits" }),
+      type: async (value: string) => {
+        await user.clear(commands);
+        await user.type(commands, value);
+      },
+    };
+  }
+
+  it("saves Automatic limits as it is switched, without the numbers still being typed", async () => {
+    const host = computer();
+    const { user, limits, commands, save, type } = await open(host);
+    await type("3");
+    await user.click(limits);
+    await waitFor(() => expect(host.update).toHaveBeenCalledTimes(1));
+    expect(host.policy()).toEqual({ ...DEFAULT_HOST_RESOURCE_POLICY, mode: "manual" });
+    expect(limits).not.toBeChecked();
+    expect(commands).toHaveValue(3);
+    expect(save).toBeEnabled();
+    expect(
+      screen.getByText(
+        "Not saved yet; the four limits above apply to work that starts after you save.",
+      ),
+    ).toBeVisible();
+  });
+
+  it("puts Automatic limits back when it could not be saved, and says so beside it", async () => {
+    const host = computer();
+    host.update.mockRejectedValueOnce(new AgentRunSettingsClientFailure("unavailable", "Down."));
+    const { user, limits } = await open(host);
+    await user.click(limits);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Couldn't change “Automatic limits”. Octant did not answer.",
+    );
+    expect(limits).toBeChecked();
+    await user.click(limits);
+    await waitFor(() => expect(limits).not.toBeChecked());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the numbers typed when the settings were changed elsewhere, and saves them next time", async () => {
+    const host = computer();
+    const { user, commands, save, type } = await open(host);
+    host.elsewhere({ maxWorkers: 8, mode: "paused" });
+    await type("3");
+    await user.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "These settings were changed elsewhere. Your numbers are kept here; save again to use them.",
+    );
+    expect(commands).toHaveValue(3);
+    expect(screen.getByRole("spinbutton", { name: "Total test workers" })).toHaveValue(8);
+    await user.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(host.policy()).toEqual({
+      ...DEFAULT_HOST_RESOURCE_POLICY,
+      maxCommands: 3,
+      maxWorkers: 8,
+      mode: "paused",
+    });
+  });
+
+  it("has nothing to save after Pause, and leaves work paused when a number is saved", async () => {
+    const host = computer();
+    const { user, limits, save, type } = await open(host);
+    await user.click(screen.getByRole("button", { name: "Pause new work" }));
+    await screen.findByRole("button", { name: "Resume automatic limits" });
+    expect(save).toBeDisabled();
+    expect(screen.queryByText(/Not saved yet/)).not.toBeInTheDocument();
+    // The switch would start work again, so it waits for Resume.
+    expect(limits).toHaveAttribute("aria-disabled", "true");
+    expect(limits).toHaveAccessibleDescription("Resume new work first.");
+    await type("3");
+    await user.click(save);
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(host.policy()).toEqual({
+      ...DEFAULT_HOST_RESOURCE_POLICY,
+      maxCommands: 3,
+      mode: "paused",
+    });
+  });
+
+  it("never starts paused work from the switch, whichever of the two is saved last", async () => {
+    const host = computer();
+    const { limits } = await open(host);
+    // Both are pressed before the computer has answered the first.
+    fireEvent.click(screen.getByRole("button", { name: "Pause new work" }));
+    fireEvent.click(limits);
+    await screen.findByRole("button", { name: "Resume automatic limits" });
+    await waitFor(() => expect(limits).toHaveAttribute("aria-disabled", "true"));
+    expect(host.update).toHaveBeenCalledTimes(1);
+    expect(host.policy()?.mode).toBe("paused");
+  });
+
+  it("sends quick changes in order, each on top of the one before, and keeps focus where it was", async () => {
+    const host = computer();
+    const answers: Array<() => void> = [];
+    const update = vi.fn(async (input) => {
+      await new Promise<void>((answer) => answers.push(answer));
+      return host.update(input);
+    });
+    const { user, limits } = await open({ current: host.current, update });
+    await user.click(limits);
+    expect(limits).toHaveFocus();
+    expect(limits).not.toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Pause new work" }));
+    expect(screen.getByRole("button", { name: "Pause new work" })).toHaveFocus();
+    expect(update).toHaveBeenCalledTimes(1);
+    act(() => answers[0]?.());
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(2));
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        expectedVersion: 2,
+        resourcePolicy: { ...DEFAULT_HOST_RESOURCE_POLICY, mode: "paused" },
+      }),
+    );
+    act(() => answers[1]?.());
+    expect(await screen.findByRole("button", { name: "Resume automatic limits" })).toHaveFocus();
   });
 });

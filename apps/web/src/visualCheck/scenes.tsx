@@ -29,6 +29,7 @@ import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
 import { BROWSER_PANEL_RENDERERS } from "./browserPanelScenes";
 import { THREAD_TOOL_RENDERERS } from "./threadToolScenes";
 import { ZEN_RENDERERS } from "./zenScenes";
+import { HOST_SETTINGS_RENDERERS } from "./hostSettingsScenes";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
@@ -1359,6 +1360,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       />
     ),
   },
+  ...HOST_SETTINGS_RENDERERS,
   { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
   { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
   {
