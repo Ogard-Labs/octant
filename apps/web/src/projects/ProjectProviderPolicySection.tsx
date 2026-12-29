@@ -69,8 +69,8 @@ export function ProjectProviderPolicySection(props: ProjectProviderPolicySection
         <div>
           <h2 id={`provider-policy-${props.project.id}`}>Provider access</h2>
           <p>
-            Choose which providers and models this Project may use. New and existing turns are
-            checked on this computer.
+            Choose which providers and models this Project may use. It holds in the threads you
+            already have too.
           </p>
         </div>
         <span className="project-provider-policy__default">Default: allow all</span>
@@ -114,13 +114,13 @@ export function ProjectProviderPolicySection(props: ProjectProviderPolicySection
       ) : null}
       {policy.mode === "eu-zdr" ? (
         <p className="project-provider-policy__hint">
-          Tag providers or models as EU or ZDR in Settings → Providers &amp; Models. Untagged
-          choices are refused when this policy is active.
+          Tag providers or models as EU or ZDR in Settings → Providers &amp; Models. While this rule
+          is on, a model is used only when it or its provider has one of the tags.
         </p>
       ) : null}
       {policy.mode === "whitelist" && selected.size === 0 ? (
         <p className="project-provider-policy__hint">
-          Select at least one provider to start turns.
+          Choose at least one provider. Without one, no thread here can answer.
         </p>
       ) : null}
       <OctantButton

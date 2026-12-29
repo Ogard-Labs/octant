@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { revealSettingsAncestors, type SettingsOutlineEntry } from "../settings/primitives";
 
 /** Fewer sections than this are all in sight, or one scroll away. */
@@ -7,12 +7,38 @@ const LINKED_SECTIONS = 4;
 /** A section's top edge counts as reached once it is this far below the page's top. */
 const READ_LINE_PX = 96;
 
-function followSection(event: MouseEvent, entry: SettingsOutlineEntry) {
-  event.preventDefault();
+function followSection(entry: SettingsOutlineEntry, onLanded: () => void) {
   // Open a containing disclosure before scrolling or the link lands on nothing.
-  const scroll = () => entry.element.scrollIntoView?.({ block: "start" });
+  const scroll = () => {
+    entry.element.scrollIntoView?.({ block: "start" });
+    onLanded();
+  };
   if (revealSettingsAncestors(entry.element)) requestAnimationFrame(scroll);
   else scroll();
+}
+
+/**
+ * How far the page scrolls before each section is the one being read. A section
+ * near the foot can never reach the reading line, so those share what is left of
+ * the scroll in proportion, and the last is reached exactly at the bottom.
+ */
+function readingPoints(
+  root: HTMLElement,
+  entries: ReadonlyArray<SettingsOutlineEntry>,
+): ReadonlyArray<{ readonly id: string; readonly at: number }> {
+  const end = root.scrollHeight - root.clientHeight;
+  const origin = root.getBoundingClientRect().top + READ_LINE_PX - root.scrollTop;
+  const points = entries
+    // A section a page's search hides has no box; it is never "reached".
+    .filter((entry) => entry.element.getClientRects().length > 0)
+    .map((entry) => ({ id: entry.id, at: entry.element.getBoundingClientRect().top - origin }));
+  const last = points.at(-1)?.at ?? 0;
+  if (last <= end) return points;
+  const from = Math.max(0, ...points.filter(({ at }) => at <= end).map(({ at }) => at));
+  return points.map(({ id, at }) => ({
+    id,
+    at: at <= end ? at : from + ((at - from) * (end - from)) / (last - from),
+  }));
 }
 
 /** Whether the page runs past its window. A surface with no layout to measure counts as tall. */
@@ -47,18 +73,27 @@ export function SettingsOutline(props: {
   const [current, setCurrent] = useState<string>();
   const { entries, scrollRoot } = props;
   const tall = usePageIsTall(scrollRoot);
+  /**
+   * The section a link led to, marked while the page stands where that landed:
+   * near the foot several sections stop at the same place.
+   */
+  const followed = useRef<{ readonly id: string; readonly at: number }>(undefined);
 
   useEffect(() => {
     const root = scrollRoot.current;
     if (root === null) return;
     let frameId: number | undefined;
     const update = () => {
-      const top = root.getBoundingClientRect().top + READ_LINE_PX;
+      const link = followed.current;
+      if (link !== undefined && Math.abs(root.scrollTop - link.at) <= 1) {
+        setCurrent(link.id);
+        return;
+      }
+      followed.current = undefined;
       let found: string | undefined = entries[0]?.id;
-      for (const entry of entries) {
-        // A section a page's search hides has no box; it is never "reached".
-        if (entry.element.getClientRects().length === 0) continue;
-        if (entry.element.getBoundingClientRect().top <= top) found = entry.id;
+      for (const point of readingPoints(root, entries)) {
+        // A pixel's slack: a zoomed page rounds where it stops.
+        if (point.at <= root.scrollTop + 1) found = point.id;
       }
       setCurrent(found);
     };
@@ -96,7 +131,13 @@ export function SettingsOutline(props: {
               aria-current={entry.id === current ? "location" : undefined}
               className="settings-view__outline-link window-no-drag"
               href={`#${entry.id}`}
-              onClick={(event) => followSection(event, entry)}
+              onClick={(event) => {
+                event.preventDefault();
+                followSection(entry, () => {
+                  followed.current = { id: entry.id, at: scrollRoot.current?.scrollTop ?? 0 };
+                  setCurrent(entry.id);
+                });
+              }}
             >
               {entry.title}
             </a>

@@ -108,7 +108,9 @@ describe("Settings › Limits", () => {
     await user.click(screen.getByRole("button", { name: "Reset the changed limits" }));
     const dialog = screen.getByRole("dialog", { name: "Reset 2 limits to their defaults?" });
     expect(within(dialog).getByText("Agents at once: 9 to 4")).toBeVisible();
-    expect(within(dialog).getByText("Wake-ups waiting per thread: 12 to 8")).toBeVisible();
+    expect(
+      within(dialog).getByText("Wake-ups an agent may set in one thread: 12 to 8"),
+    ).toBeVisible();
     expect(onSettingsChange).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Reset" }));
     expect(onSettingsChange).toHaveBeenCalledExactlyOnceWith({ threadWakeupsWaitingLimit: 8 });
@@ -144,6 +146,8 @@ describe("Settings › Limits", () => {
     const { onApplyDeepLink, user } = page({});
     expect(screen.queryByRole("spinbutton", { name: "Agents at once" })).toBeNull();
     expect(screen.getByText("Set on a thread or a Project")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Spend ceiling" }));
+    expect(screen.getByText(/A turn already running can go over it/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Open Usage" }));
     expect(onApplyDeepLink).toHaveBeenCalledWith({
       section: "usage",

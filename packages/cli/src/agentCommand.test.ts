@@ -836,6 +836,30 @@ describe("octant agent command line", () => {
     expect(stdout.text()).toContain("lead → default");
   });
 
+  it("sends a person with no model roles to the page that sets them", async () => {
+    const stdout = sink();
+    const code = await runAgentCliCommand({
+      command: { action: "harness-slots", json: false },
+      session: session(() => ({
+        status: 200,
+        body: {
+          settings: {
+            configuration: { slots: [], jobSlots: [] },
+            version: 1,
+            updatedAt: "2026-09-05T12:00:00.000Z",
+          },
+        },
+      })),
+      stdin: process.stdin,
+      stdout,
+      stderr: sink(),
+    });
+    expect(code).toBe(0);
+    expect(stdout.text()).toBe(
+      "No model roles are set up yet. Set them up in Settings › Orchestration › Model roles.\n",
+    );
+  });
+
   it("opens the thread in the terminal's window before it reads the thread's harness session", async () => {
     const stdout = sink();
     const seen: string[] = [];

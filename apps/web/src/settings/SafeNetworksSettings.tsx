@@ -34,12 +34,12 @@ export interface SafeNetworksSettingsProps {
 
 /** What the switch does now, as the row's own sentence. */
 export const NETWORK_LIMITS_ON_NOTE =
-  "On. Sandboxed runtimes and Claude's commands reach only their provider, the Project's network rules and the places below; the rest is refused.";
-export const NETWORK_LIMITS_OFF_NOTE = "Off, as it starts. Runtimes have open network.";
+  "Agents in a sandbox, and Claude's commands, can reach only their provider, what the Project allows and the places below.";
+export const NETWORK_LIMITS_OFF_NOTE = "Agents can reach any place on the network.";
 export const NETWORK_LIMITS_TIMING_NOTE =
-  "A change applies to the next runtime you start. Runtimes already running keep the network they were launched with. Full access without the sandbox always has open network.";
+  "A change applies to the next agent you start. Agents already running keep the network they started with. An agent with Full access and no sandbox can always reach everything.";
 const NOT_ENFORCED_NOTE =
-  "Runtimes on this computer do not run through these rules yet, so the places are saved but not applied.";
+  "These limits do not work on this computer yet, so your places are saved but not used.";
 const SAVE_FAILED = "Safe networks could not be saved.";
 const LIMITS_FAILED = "Network limits could not be changed.";
 
@@ -601,7 +601,9 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
 
   const projectView = showsChosenProject ? view.project : undefined;
   const disabled = busy || display.enabled;
-  const limitsNote = view.limitsOn ? NETWORK_LIMITS_ON_NOTE : NETWORK_LIMITS_OFF_NOTE;
+  // Saved limits nothing applies hold nobody back, so the switch says off.
+  const limitsApply = view.enforced && view.limitsOn;
+  const limitsNote = limitsApply ? NETWORK_LIMITS_ON_NOTE : NETWORK_LIMITS_OFF_NOTE;
   const readingProject = loadedFor !== projectId;
   const ownList = projectDraft !== null;
   const problemFor = (scope: "account" | "project") =>
@@ -769,15 +771,15 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
                 ? `${limitsNote} Network settings are read-only while addresses are hidden.`
                 : limitsNote
             }
-            label="Limit runtime network"
+            label="Limit where agents can connect"
             more={NETWORK_LIMITS_TIMING_NOTE}
             scope="host"
             settingId="network-limits"
           >
             <OctantSwitch
-              checked={view.limitsOn}
+              checked={limitsApply}
               disabled={disabled || !view.enforced}
-              label="Limit runtime network"
+              label="Limit where agents can connect"
               onCheckedChange={(checked) => void setLimits(checked)}
             />
           </SettingRow>

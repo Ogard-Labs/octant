@@ -1,4 +1,7 @@
-import type { PullRequestReviewClient } from "@octant/client-runtime/pull-request-review-client";
+import type {
+  PullRequestReviewClient,
+  PullRequestReviewClientFailure,
+} from "@octant/client-runtime/pull-request-review-client";
 import type {
   ThreadId,
   ProjectId,
@@ -210,6 +213,21 @@ export function PullRequestReviewStatusBanner(props: PullRequestReviewStatusBann
   return null;
 }
 
+/**
+ * The host's sentence where the reviewer cannot run at all, as in a GitLab
+ * Project. That is a fact about the Project and no failed read.
+ */
+function notOfferedHere(caught: unknown): string | undefined {
+  return caught instanceof Error && "reason" in caught && caught.reason === "unsupported"
+    ? caught.message
+    : undefined;
+}
+
+/** The choice the host saved before the reviewer stopped running here; an older host names none. */
+function savedBeside(caught: unknown): PullRequestReviewProjectView | undefined {
+  return (caught as PullRequestReviewClientFailure).saved;
+}
+
 export interface ProjectPullRequestReviewerSectionProps {
   readonly client: PullRequestReviewClient;
   readonly projectId: ProjectId;
@@ -227,6 +245,7 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
   const [view, setView] = useState<PullRequestReviewProjectView>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string>();
+  const [notOffered, setNotOffered] = useState<string>();
   const enabledDescId = useId();
   const commentDescId = useId();
 
@@ -237,17 +256,23 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
       .then((next) => {
         if (!controller.signal.aborted) {
           setView(next);
+          setNotOffered(undefined);
           setError(undefined);
         }
       })
       .catch((caught: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : "Pull request reviewer settings are unavailable.",
-          );
+        if (controller.signal.aborted) return;
+        const reason = notOfferedHere(caught);
+        setNotOffered(reason);
+        if (reason !== undefined) {
+          setView(savedBeside(caught));
+          return;
         }
+        setError(
+          caught instanceof Error
+            ? caught.message
+            : "Pull request reviewer settings are unavailable.",
+        );
       });
     return () => controller.abort();
   }, [props.client, props.projectId]);
@@ -299,26 +324,32 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
     }
   };
 
-  const disabled = props.disabled === true || pending || settings === undefined;
+  const locked = props.disabled === true || pending || settings === undefined;
+  // Where the reviewer does not run, what is on can only be turned off.
+  const disabled = locked || notOffered !== undefined;
+  const reviewOn = settings?.enabled === true;
+  const commentOn = settings?.postSummaryComment === true;
   const hasRoute = currentRoute !== undefined;
 
   return (
     <div className="pr-reviewer-settings">
+      {notOffered === undefined ? null : <OctantAlert layout="row">{notOffered}</OctantAlert>}
       <div className="pr-reviewer-settings__row">
         <div className="pr-reviewer-settings__label">
           <strong>Review pushed PR heads</strong>
           <p className="pr-reviewer-settings__hint" id={enabledDescId}>
-            Off by default. Runs once per pushed PR head at Plan&apos;s read-only gate after the
-            worker turn settles. Pick a model below before turning on.
+            Have a second model review the newest push to a thread&apos;s pull request once the
+            thread&apos;s turn is done. It only reads.
+            {notOffered === undefined ? " Pick a model below first." : null}
           </p>
         </div>
         <OctantSwitch
-          checked={settings?.enabled === true}
+          checked={reviewOn}
           describedBy={enabledDescId}
-          disabled={disabled || (!hasRoute && settings?.enabled !== true)}
-          {...(!hasRoute && settings?.enabled !== true
-            ? { disabledReason: "Pick a reviewer model first." }
-            : {})}
+          disabled={reviewOn ? locked : disabled || !hasRoute}
+          {...(reviewOn || (notOffered === undefined && hasRoute)
+            ? {}
+            : { disabledReason: notOffered ?? "Pick a reviewer model first." })}
           label="Review pushed PR heads"
           onCheckedChange={(checked) => {
             if (settings === undefined) return;
@@ -395,14 +426,15 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
         <div className="pr-reviewer-settings__label">
           <strong>Post findings as a PR comment</strong>
           <p className="pr-reviewer-settings__hint" id={commentDescId}>
-            Off by default. Posts at most one informational summary comment per reviewed head using
-            your GitHub sign-in. Never approves or requests changes.
+            Post one summary comment for each reviewed push, with your GitHub sign-in. It never
+            approves or requests changes.
           </p>
         </div>
         <OctantSwitch
-          checked={settings?.postSummaryComment === true}
+          checked={commentOn}
           describedBy={commentDescId}
-          disabled={disabled}
+          disabled={commentOn ? locked : disabled}
+          {...(notOffered === undefined ? {} : { disabledReason: notOffered })}
           label="Post findings as a PR comment"
           onCheckedChange={(checked) => {
             if (settings === undefined) return;
@@ -442,8 +474,8 @@ export function ProjectPullRequestReviewerSection(props: ProjectPullRequestRevie
           value={guideRoute === undefined ? NO_ROUTE_OPTION : routeKey(guideRoute)}
         />
         <span className="pr-reviewer-settings__hint">
-          Review guides in a pull request&apos;s Guide tab run on this model, and each run is
-          billed. There is no default.
+          The model that writes the review guide in a pull request&apos;s Guide tab. Your provider
+          may charge for each one. With none chosen, no guide is written.
         </span>
       </label>
 

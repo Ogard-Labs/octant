@@ -260,9 +260,7 @@ describe("who a message is from, in words", () => {
 
 it("says where a message this thread sent went and what became of it", () => {
   expect(sentMessageTitle({ threadId, state: "delivered" }, here)).toBe("Sent to Budget numbers");
-  expect(sentMessageTitle({ threadId, state: "refused" }, {})).toBe(
-    "Not sent to a thread you cannot open here",
-  );
+  expect(sentMessageTitle({ threadId, state: "refused" }, {})).toBe("Not sent to another thread");
   expect(sentMessageTitle({ threadId, state: "sent", computer: "MacBook" }, here)).toBe(
     "Sent to a thread on MacBook",
   );

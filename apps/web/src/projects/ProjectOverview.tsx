@@ -1,5 +1,10 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
-import { AGENT_MEMORY_WRITES_COPY, OWN_TOOLCHAIN_COPY } from "./projectAuthorityCopy";
+import {
+  AGENT_ISSUE_UPDATES_COPY,
+  AGENT_MEMORY_WRITES_COPY,
+  OWN_TOOLCHAIN_COPY,
+  TEXT_AGENT_MEMORY_WRITES_COPY,
+} from "./projectAuthorityCopy";
 import "../styles/checkout-overview.css";
 import "../styles/project-overview.css";
 import type { KeyProviderDriverKinds, PermissionMode } from "@octant/contracts/providers";
@@ -234,7 +239,7 @@ export interface ProjectOverviewProps {
    */
   readonly onOwnToolchainChange?: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   /**
-   * A checkout Project's two linked-issue switches. They are here as well as in
+   * A checkout Project's two issue switches. They are here as well as in
    * the Pull requests menu, which lists only Projects with a GitHub
    * repository, so a Project working on Linear issues alone reaches them.
    */
@@ -533,8 +538,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
           // the page's own inks, read as a second title above the name.
           <OctantAlert className="project-overview__warning" role="status" tone="warning">
             <div className="project-overview__warning-copy">
-              <strong>Stale Project snapshot</strong>
-              <p>Mutations are disabled until the remote session reconnects.</p>
+              <strong>This Project may be out of date</strong>
+              <p>You can change it again when Octant reaches its computer.</p>
             </div>
           </OctantAlert>
         ) : null}
@@ -623,7 +628,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             />
             {archived || connectionStale ? (
               <span className="project-overview__archived">
-                {archived ? "Archived Project · read-only" : "Stale snapshot · read-only"}
+                {archived ? "Archived Project · read-only" : "May be out of date · read-only"}
               </span>
             ) : (
               <OctantMenu
@@ -851,6 +856,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 <ProjectOverviewGroup label="Agents">
                   {props.onAgentMemoryWritesChange === undefined ? null : (
                     <AgentMemoryWritesSetting
+                      memoryOnly={props.project.type === THREAD_ROUTE.text}
                       disabled={archived || connectionStale}
                       enabled={props.project.agentMemoryWrites !== "disabled"}
                       onChange={(enabled) =>
@@ -1105,7 +1111,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-desktop-recipe`}
                     label="Disposable desktop"
-                    summary="The Linux desktop this Project's threads can start"
+                    summary="A throwaway Linux desktop for this Project's threads"
                   >
                     <ProjectDesktopRecipeSection
                       {...(desktopPaneClient === undefined ? {} : { client: desktopPaneClient })}
@@ -1220,7 +1226,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                   <ProjectOverviewInspector
                     key={`${String(props.project.id)}-design-system`}
                     label="Design system"
-                    summary="DESIGN.md: the look code, documents, and decks follow"
+                    summary="DESIGN.md: the look for code, documents, and decks"
                   >
                     <ProjectDesignSystemSection
                       client={props.projectClient}
@@ -1344,11 +1350,6 @@ function WorkStatusFileSetting(props: {
   );
 }
 
-/**
- * Whether this Project's agents write its memory without the person confirming
- * each change. Full access never asks and Plan never writes, so the text says
- * the switch covers the levels between.
- */
 const CROSS_PROJECT_THREADS_RULE =
   "Let agents in other Projects on this computer read the threads here, start threads, and message, stop and organize them, subject to this Project's provider access rule. On by default, except in a Project with a provider rule.";
 
@@ -1384,8 +1385,15 @@ function CrossProjectThreadReadsSetting(props: {
   );
 }
 
+/**
+ * Whether this Project's agents write its memory without the person confirming
+ * each change. Full access never asks and Plan never writes, whatever the
+ * switch says, and the line under the name says both. A memory Project's threads
+ * have neither level, so there the line names none.
+ */
 function AgentMemoryWritesSetting(props: {
   readonly disabled: boolean;
+  readonly memoryOnly: boolean;
   readonly enabled: boolean;
   readonly onChange: (enabled: boolean) => Promise<boolean> | undefined;
 }) {
@@ -1393,17 +1401,20 @@ function AgentMemoryWritesSetting(props: {
   // be refused as a version conflict, so the switch waits.
   const { pending, failed, run } = useSettingToggleFeedback();
   const descriptionId = useId();
+  const rule = props.memoryOnly ? TEXT_AGENT_MEMORY_WRITES_COPY : AGENT_MEMORY_WRITES_COPY;
   return (
     <section className="project-overview-inspector">
       <div className="project-overview-inspector__row">
         <div>
           <h3>Agent memory writes</h3>
-          <p title={AGENT_MEMORY_WRITES_COPY}>
-            Write Project memory without asking below Full access; entries are marked as
-            agent-written.
+          <p title={rule}>
+            Let agents save to this Project&apos;s memory without asking you.
+            {props.memoryOnly
+              ? null
+              : " With Plan access they never do, and with Full access they never ask."}
           </p>
           <span className="sr-only" id={descriptionId}>
-            {AGENT_MEMORY_WRITES_COPY}
+            {rule}
           </span>
         </div>
         <OctantSwitch
@@ -1421,8 +1432,9 @@ function AgentMemoryWritesSetting(props: {
 
 /**
  * A checkout Project's choice to run language services from its own copy of a
- * toolchain. The concise subtitle names the per-checkout prompt while the full
- * rule stays attached via title and aria-describedby.
+ * toolchain. The line says what on does and when nobody is asked first. The
+ * full rule, that it runs the repository's code included, stays attached via
+ * title and aria-describedby.
  */
 function OwnToolchainSetting(props: {
   readonly disabled: boolean;
@@ -1439,8 +1451,8 @@ function OwnToolchainSetting(props: {
         <div>
           <h3>Language services toolchain</h3>
           <p title={OWN_TOOLCHAIN_COPY}>
-            Use this Project&apos;s installed TypeScript for diagnostics and navigation; asks per
-            checkout.
+            Use the TypeScript this Project installs for type errors and go to definition. Octant
+            asks you first, except with Full access.
           </p>
           <span className="sr-only" id={descriptionId}>
             {OWN_TOOLCHAIN_COPY}
@@ -1459,7 +1471,7 @@ function OwnToolchainSetting(props: {
   );
 }
 
-/** The Project's two linked-issue switches, each set only by the host's own person. */
+/** The Project's two issue switches, each set only by the host's own person. */
 function LinkedIssueSettings(props: {
   readonly disabled: boolean;
   readonly keepCurrent: boolean;
@@ -1481,7 +1493,9 @@ function LinkedIssueSettings(props: {
         <div>
           <h3>Keep linked issues up to date</h3>
           <p id={keepId}>
-            Move linked GitHub and Linear issues to In Progress, In Review, and Done automatically.
+            Move linked Linear issues to In Progress, In Review and Done, and close linked GitHub
+            issues when their pull request merges. Each then gets a comment with the pull
+            request&apos;s link.
           </p>
         </div>
         <OctantSwitch
@@ -1494,20 +1508,25 @@ function LinkedIssueSettings(props: {
       </div>
       <div className="project-overview-inspector__row">
         <div>
-          <h3>Agents may update linked issues</h3>
-          <p id={agentsId}>
-            Allow agents below Full access to move or comment on linked issues without asking.
+          <h3>Agents may create and update issues</h3>
+          <p title={AGENT_ISSUE_UPDATES_COPY}>
+            Let agents create, move, close and comment on GitHub and Linear issues without asking
+            you. With Strict on they still ask before they create one. With Plan access they never
+            do, and with Full access they never ask.
           </p>
+          <span className="sr-only" id={agentsId}>
+            {AGENT_ISSUE_UPDATES_COPY}
+          </span>
         </div>
         <OctantSwitch
           checked={props.agentsMayUpdate}
           describedBy={agentsId}
           disabled={props.disabled || pending}
-          label="Agents may update linked issues"
+          label="Agents may create and update issues"
           onCheckedChange={(enabled) => change({ agentsMayUpdateIssues: enabled })}
         />
       </div>
-      <SettingFailure failed={failed} setting="the linked issue settings" />
+      <SettingFailure failed={failed} setting="the issue settings" />
     </section>
   );
 }
@@ -1577,7 +1596,8 @@ function reasonBeyondTitle(title: string, reason: string): string | undefined {
 
 function authorityCopy(type: ProjectSummary["type"]): string {
   if (type === THREAD_ROUTE.text)
-    return "A virtual organization with approved memory. No automatic access to this computer.";
-  if (type === THREAD_ROUTE.folder) return "Stays inside the Project's folders.";
+    return "Threads here share what this Project remembers. They get no access to this computer by themselves.";
+  if (type === THREAD_ROUTE.folder)
+    return "Threads work in these folders. Each thread’s access setting decides whether it may go outside them.";
   return "Each thread’s access setting controls file changes and commands.";
 }

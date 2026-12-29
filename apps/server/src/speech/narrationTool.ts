@@ -110,7 +110,8 @@ export class ThreadNarration {
         if (ready === undefined) {
           return {
             status: "refused",
-            reason: "Configure a text-to-speech endpoint and voice in Voice settings.",
+            reason:
+              "Choose a provider's voice under Read aloud with in Settings › Voice, images & video first.",
           };
         }
         const target = destination(ready);

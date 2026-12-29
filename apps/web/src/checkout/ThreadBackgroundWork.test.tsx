@@ -294,7 +294,7 @@ describe("a thread's background work", () => {
     expect(within(dialog).getByText("bun run dev")).toBeTruthy();
     expect(within(dialog).getAllByText("Running")).toHaveLength(2);
     expect(within(dialog).getAllByText("Waiting")).toHaveLength(2);
-    expect(within(dialog).getByText(/octant\/octant · 2 of 10 wakes used · Ends /)).toBeTruthy();
+    expect(within(dialog).getByText(/octant\/octant · 2 of 10 turns used · Ends /)).toBeTruthy();
 
     await user.click(
       within(dialog).getByRole("button", { name: "Stop: Auto-fixing pull request #373" }),

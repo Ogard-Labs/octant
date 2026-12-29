@@ -57,6 +57,11 @@
   overflow: hidden;
 }
 
+/* No room for the whole card beside a request that waits for an answer. */
+.guided-tour__card[data-without-picture] .guided-tour__picture {
+  display: none;
+}
+
 .guided-tour__picture-art {
   display: block;
   inline-size: 100%;

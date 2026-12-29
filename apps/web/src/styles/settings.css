@@ -1010,6 +1010,16 @@
   justify-self: stretch;
 }
 
+/* The name of a field the row's own title does not name, over the field as in
+   a form: on the line it took a hundred pixels from the row's sentence. */
+.settings-view .setadd > label {
+  width: auto;
+  justify-self: stretch;
+  color: var(--oct-muted);
+  font-size: var(--oct-type-row-label);
+  font-weight: 400;
+}
+
 .setadd__line {
   display: flex;
   align-items: center;
@@ -1217,8 +1227,8 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  min-height: 40px;
-  padding: 8px var(--oct-space-3);
+  min-height: calc(40px + var(--oct-list-row-step, 0px));
+  padding: var(--oct-list-row-pad, var(--oct-space-2)) var(--oct-space-3);
   cursor: default;
   border-radius: var(--oct-radius-sm);
   font-size: var(--oct-type-row-label);
@@ -1254,11 +1264,12 @@
   font-weight: 400;
 }
 
-/* The part of the name the query matched: weight, not a fill, so a result
-   never reads as selected. */
+/* The part of the name the query matched: heavier, and in light on the search
+   hit's yellow. No fill in dark, where one read as a selected result. */
 .settings-search-results__match {
-  background: none;
-  color: inherit;
+  background: light-dark(var(--oct-hit), transparent);
+  border-radius: 3px;
+  color: var(--octant-text-primary);
   font-weight: 600;
 }
 
@@ -1976,10 +1987,12 @@
 }
 
 /* A pointer target of 24px, 44px on touch, without growing the line: the
-   summary's own padding makes the height and the margin gives it back. */
+   summary's own padding makes the height and the margin gives it back. 24px is
+   the least it takes: some carry words, which a fixed width broke over three
+   lines on top of the sentence beside them. */
 .setrow-more__summary {
   display: inline-flex;
-  width: 24px;
+  min-width: 24px;
   min-height: 24px;
   justify-content: center;
   margin-block: -5px;
@@ -2037,7 +2050,7 @@
    forced to the column, "Narrow / Medium / Wide" overflowed its track and
    "Session / Project" left 40px of empty track. The shared select sits in a
    layout-free wrapper (`.contents`); missed here, it sized to its text (58px
-   for "Off", 146 for "Runtime decides") beside 180px selects in one group. */
+   for "Off", 146 for a two-word choice) beside 180px selects in one group. */
 .setrow-control > .settings-view__range,
 .setrow-control > .octant-number-stepper,
 .setrow-control > .settings-view__select,
@@ -2173,9 +2186,10 @@ textarea.settings-view__text-input {
   line-height: 1.4;
 }
 
-.settings-view__effective-note {
-  display: block;
-  margin-top: var(--oct-space-2);
+/* Transparency's one sentence is what shows through, or, while the window is
+   opaque, why nothing does: never both. */
+.settings-view__effective-words {
+  display: none;
 }
 
 /* Appearance's blocks are sections of the same page as General's, so they take
@@ -2300,13 +2314,14 @@ textarea.settings-view__text-input {
   z-index: 1;
 }
 
-/* The start screen: the question in the background's upper half, where a scene
-   keeps its sky empty, and the composer at the foot. */
+/* The start screen as New thread stands: the question a third of the way down,
+   the composer under it, and the foot left to the background. */
 .settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__conversation {
-  min-height: 240px;
-  align-content: space-between;
+  min-height: 260px;
+  align-content: start;
+  gap: var(--oct-space-4);
   padding-inline: max(var(--oct-space-4), 14%);
-  padding-block: 48px var(--oct-space-6);
+  padding-block: 56px 60px;
 }
 
 .settings-appearance-preview__question {
@@ -2319,12 +2334,15 @@ textarea.settings-view__text-input {
   text-align: center;
 }
 
-/* What is seen here is what the workspace gets, so the picture takes the ramp
-   the workspace gives it (surface.css), and a drawn one keeps a fifth of its
-   strength behind the question and the composer, as it does behind the start
-   screen's column (appBackdropColumn.ts). */
+/* What is seen here is what the workspace gets, so the ground takes the ramps
+   and the clearing New thread gives it, at the sample's size (surface.css). Shown
+   behind start screens, a picture keeps a quarter of its strength in an oval round
+   the question and the composer, and a drawn ground a fifth down their column
+   (appBackdropColumn.ts). Behind everything it keeps its strength and the column
+   lies on a wash of the page. */
 .settings-appearance-preview__conversation .app-backdrop {
   --preview-column: linear-gradient(currentColor, currentColor);
+  z-index: -1;
 }
 
 .settings-appearance-preview__conversation[data-ground-scope="everywhere"] .app-backdrop {
@@ -2332,6 +2350,43 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__body[data-view="start"]
+  .settings-appearance-preview__conversation[data-ground-scope="everywhere"]:has(
+    > .app-backdrop
+  )::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 54% 74% at 50% 45%,
+    color-mix(in srgb, var(--octant-workspace-base) 84%, transparent),
+    color-mix(in srgb, var(--octant-workspace-base) 50%, transparent) 60%,
+    transparent 100%
+  );
+  content: "";
+  pointer-events: none;
+}
+
+.settings-appearance-preview__body[data-view="start"]
+  .settings-appearance-preview__conversation[data-ground-scope="everywhere"]
+  .settings-appearance-preview__question {
+  text-shadow:
+    0 0 var(--oct-space-1) var(--octant-workspace-base),
+    0 0 var(--oct-space-3) var(--octant-workspace-base);
+}
+
+.settings-appearance-preview__body[data-view="start"]
+  .settings-appearance-preview__conversation[data-ground-scope="welcome"]
+  .app-backdrop {
+  --preview-column: radial-gradient(
+    ellipse 62% 72% at 50% 45%,
+    color-mix(in srgb, currentColor 24%, transparent) 42%,
+    color-mix(in srgb, currentColor 40%, transparent) 70%,
+    currentColor 100%
+  );
+}
+
+.settings-appearance-preview__body[data-view="start"]
+  .settings-appearance-preview__conversation[data-ground-scope="welcome"]
   .app-backdrop:is([data-octant-app-backdrop="pixels"], [data-octant-app-backdrop="characters"]) {
   --preview-column: linear-gradient(
     to right,
@@ -2614,16 +2669,15 @@ textarea.settings-view__text-input {
   text-align: start;
 }
 
-/* Miniature wallpaper behind the preview window is fixed so the translucency
-   difference between Off, Sidebar, and Window is legible in every theme. */
+/* A quiet neutral desktop behind the sample window, two soft shapes on grey, so
+   what Sidebar and Window let through is legible in every theme and the sample
+   lends the sidebar no hue of its own. */
 /* ui-style-exception: fixed-scheme */
 .settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"]) {
   --preview-wallpaper:
-    radial-gradient(circle at 18% 24%, #f59e0b 0%, transparent 48%),
-    radial-gradient(circle at 74% 30%, #ec4899 0%, transparent 52%),
-    radial-gradient(circle at 84% 80%, #38bdf8 0%, transparent 54%),
-    radial-gradient(circle at 46% 86%, #8b5cf6 0%, transparent 52%),
-    linear-gradient(135deg, #1e1b4b 0%, #3b1d6a 52%, #0c4a6e 100%);
+    radial-gradient(circle at 12% 18%, #e4e6ea 0%, transparent 46%),
+    radial-gradient(circle at 70% 88%, #2b2e34 0%, transparent 56%),
+    linear-gradient(135deg, #a6aab2 0%, #6b7079 52%, #3f434a 100%);
 }
 
 /* A labelled control inside a group is a row of that group, so it takes the
@@ -2889,6 +2943,10 @@ textarea.settings-view__text-input {
   display: none;
 }
 
+:is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-words {
+  display: inline;
+}
+
 .settings-view__actions {
   display: flex;
   flex-wrap: wrap;
@@ -2897,7 +2955,11 @@ textarea.settings-view__text-input {
 
 @supports ((not (backdrop-filter: blur(1px))) and (not (-webkit-backdrop-filter: blur(1px)))) {
   :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
-    display: block;
+    display: inline;
+  }
+
+  :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-words {
+    display: none;
   }
 }
 
@@ -2910,14 +2972,24 @@ textarea.settings-view__text-input {
   }
 
   :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
-    display: block;
+    display: inline;
+  }
+
+  :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-words {
+    display: none;
   }
 }
 
 html[data-octant-increased-contrast="true"]
   :is(.shell--material-translucent, .shell--sidebar-translucent)
   .settings-view__effective-note {
-  display: block;
+  display: inline;
+}
+
+html[data-octant-increased-contrast="true"]
+  :is(.shell--material-translucent, .shell--sidebar-translucent)
+  .settings-view__effective-words {
+  display: none;
 }
 
 /* Settings > Host: open sections for identity, policy, readiness, and
@@ -2996,9 +3068,15 @@ html[data-octant-increased-contrast="true"]
   flex-wrap: nowrap;
 }
 
-/* Send through names a server, so its select, and with it the list, is wide
-   enough for "Octant Connect server…" on one line. */
-.settings-view .setrow[data-setting-id="host-push-route"] [data-slot="select-trigger"] {
+/* Send through names a server and How long approvals last a whole session, so
+   their selects, and with them the lists, are wide enough for "Octant Connect
+   server…" and "Up to the whole session" on one line. */
+.settings-view
+  .setrow:is(
+    [data-setting-id="host-push-route"],
+    [data-setting-id="provider-permission-persistence"]
+  )
+  [data-slot="select-trigger"] {
   width: calc(1.2 * var(--oct-settings-control));
 }
 
@@ -3661,6 +3739,11 @@ html[data-octant-increased-contrast="true"]
   border: 1px solid var(--oct-hairline-strong);
   border-radius: 3px;
   background: var(--oct-composer-tint, var(--octant-card));
+}
+
+/* The names keep off the preview by the step every row keeps to its hairline. */
+.settings-ground-tiles ~ .settings-appearance-preview {
+  margin-top: var(--oct-space-4);
 }
 
 .settings-ground-tile__label {
@@ -5250,6 +5333,10 @@ html[data-octant-increased-contrast="true"]
   max-width: 70%;
 }
 
+.provider-credentials .crow[data-label="wrap"] .crow__meta {
+  flex-shrink: 1;
+}
+
 .host-worktrees__actions {
   display: flex;
   flex-wrap: wrap;
@@ -5557,7 +5644,8 @@ html[data-octant-increased-contrast="true"]
 
 /* A compact row: one line, the same height down a whole list. The name opens
    its detail; the state sits beside it in the meta ink; the one main control
-   is at the trailing edge. */
+   is at the trailing edge. 36px is the least a 28px control stands in, so
+   Compact leaves it and Spacious takes its step. */
 .crow {
   display: grid;
   min-width: 0;
@@ -5566,7 +5654,7 @@ html[data-octant-increased-contrast="true"]
 
 .crow__line {
   display: flex;
-  min-height: 36px;
+  min-height: max(36px, calc(36px + var(--oct-list-row-step, 0px)));
   align-items: center;
   gap: var(--oct-space-3);
   padding: var(--oct-space-1) var(--oct-settings-row-inset, var(--oct-space-4));
@@ -5619,9 +5707,16 @@ html[data-octant-increased-contrast="true"]
   white-space: normal;
 }
 
+/* The state beside such a name stays whole and the name wraps in the room that
+   is left: a long path cut "Read only" and "Read and write" alike to "Read…". */
+.crow[data-label="wrap"] .crow__meta {
+  flex-shrink: 0;
+}
+
 /* A list whose meta names a source (a plugin, a server) lets it wrap rather
    than cut the name off. */
 .crow[data-meta="wrap"] .crow__meta {
+  flex-shrink: 1;
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
@@ -5942,6 +6037,13 @@ html[data-octant-increased-contrast="true"]
     var(--oct-settings-row-start);
 }
 
+/* So does a notice that is itself a row of a group there, with its icon on the
+   first of its lines. */
+.setfold__body > .setgroup > .callout--row {
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  padding-inline-start: var(--oct-settings-row-start);
+}
+
 /* Two lists in one fold each keep their name, which stands on the rows' own
    edge with no line under it; the line is between the lists. */
 .setfold__body > .setgroup > .setgroup-head {
@@ -5954,6 +6056,12 @@ html[data-octant-increased-contrast="true"]
 }
 
 .setfold__body > .setgroup > .setgroup-note {
+  padding-inline-start: var(--oct-settings-row-start);
+}
+
+/* A compact row too: a folder a person had allowed stood 24px left of the rows
+   around it and of the hairline over it. */
+.setfold__body > .setgroup > .crow > :is(.crow__line, .crow__detail) {
   padding-inline-start: var(--oct-settings-row-start);
 }
 

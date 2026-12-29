@@ -540,7 +540,8 @@ export interface ZenBuiltinBackgroundPreset {
   /**
    * The same picture for a light theme. The app ground follows the window's
    * scheme, so one default works in both: a dark glow behind a light page is
-   * a black rectangle, and a pastel behind a dark one glares.
+   * a black rectangle, and a pastel behind a dark one glares. A photograph's
+   * light print is made from its own file (docs/design/application-ground.md).
    */
   readonly lightSrc?: `zen-backgrounds/${string}`;
 }
@@ -580,6 +581,7 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     tone: "dark",
     motion: "still",
     src: "zen-backgrounds/nordic-fjord-aurora.jpg",
+    lightSrc: "zen-backgrounds/nordic-fjord-aurora-light.jpg",
   },
   {
     id: "lofoten-night",
@@ -588,6 +590,7 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     tone: "dark",
     motion: "still",
     src: "zen-backgrounds/lofoten-night.jpg",
+    lightSrc: "zen-backgrounds/lofoten-night-light.jpg",
   },
   {
     id: "aurora-crimson-ridge",
@@ -596,6 +599,7 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     tone: "dark",
     motion: "still",
     src: "zen-backgrounds/aurora-crimson-ridge.jpg",
+    lightSrc: "zen-backgrounds/aurora-crimson-ridge-light.jpg",
   },
   {
     id: "rain-black-valley",
@@ -604,6 +608,7 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     tone: "dark",
     motion: "still",
     src: "zen-backgrounds/rain-black-valley.jpg",
+    lightSrc: "zen-backgrounds/rain-black-valley-light.jpg",
   },
   {
     id: "spruce-wall-dusk",
@@ -612,6 +617,7 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     tone: "dark",
     motion: "still",
     src: "zen-backgrounds/spruce-wall-dusk.jpg",
+    lightSrc: "zen-backgrounds/spruce-wall-dusk-light.jpg",
   },
   {
     id: "weathered-ash-planks",
@@ -620,6 +626,7 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     tone: "dark",
     motion: "still",
     src: "zen-backgrounds/weathered-ash-planks.jpg",
+    lightSrc: "zen-backgrounds/weathered-ash-planks-light.jpg",
   },
   {
     id: "near-black-oak-planks",
@@ -628,6 +635,7 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     tone: "dark",
     motion: "still",
     src: "zen-backgrounds/near-black-oak-planks.jpg",
+    lightSrc: "zen-backgrounds/near-black-oak-planks-light.jpg",
   },
   {
     id: "warm-walnut-planks",
@@ -636,6 +644,7 @@ export const ZEN_BUILTIN_BACKGROUNDS = [
     tone: "dark",
     motion: "still",
     src: "zen-backgrounds/warm-walnut-planks.jpg",
+    lightSrc: "zen-backgrounds/warm-walnut-planks-light.jpg",
   },
   {
     id: "perspective-dot-plane",

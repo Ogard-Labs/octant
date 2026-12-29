@@ -3424,7 +3424,7 @@ export class CheckoutThreadService {
     if (model === undefined) {
       throw this.#failure(
         "unavailable",
-        "Choose a default model for general threads in Settings first.",
+        "Choose a default model for general threads in Settings › Threads first.",
       );
     }
     const rootCommand = await this.#projectThreadCommand(authenticatedWindowId, {

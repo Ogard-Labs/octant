@@ -14,6 +14,7 @@ import {
   createThreadMessageQueueClient,
   type ThreadMessageQueueClient,
 } from "../messageQueue/threadMessageQueueClient";
+import { THREAD_ACTIVITY_RECOVERY_MS, useRequestChanges } from "../polling/ThreadActivityRevisions";
 import { threadLeadQuestion, ThreadHarnessAnsweredQuestions } from "./ThreadHarnessQuestion";
 import { leadApproval, ThreadHarnessRecovery } from "./ThreadHarnessRecovery";
 import { ThreadHarnessSteering } from "./ThreadHarnessSteering";
@@ -78,21 +79,25 @@ export function ThreadHarnessSession(props: ThreadHarnessSessionProps) {
     setShown((count) => count + 1);
     return () => setShown((count) => count - 1);
   }, []);
+  const changes = useRequestChanges();
   const { view, reload } = useThreadHarnessSession({
     client,
     threadId,
     shown: shown > 0,
     // A turn starting, ending, or parking on the person reads at once, so a
     // card or the notes the lead never reached show without waiting a tick.
-    readAgainOn: `${running}:${waiting}`,
+    // On the Zen desk other changes say when, and the slow read stays.
+    readAgainOn: `${running}:${waiting}:${changes ?? ""}`,
     refreshEvery: (current) =>
-      refreshInterval(current, {
-        waiting,
-        running,
-        followsUpNotes: queue !== undefined,
-        retryPending,
-        ...(props.refreshIntervalMs === undefined ? {} : { every: props.refreshIntervalMs }),
-      }),
+      changes !== undefined
+        ? THREAD_ACTIVITY_RECOVERY_MS
+        : refreshInterval(current, {
+            waiting,
+            running,
+            followsUpNotes: queue !== undefined,
+            retryPending,
+            ...(props.refreshIntervalMs === undefined ? {} : { every: props.refreshIntervalMs }),
+          }),
   });
   const read = useMemo<ThreadHarnessRead>(
     () => ({

@@ -41,13 +41,18 @@ export interface ComposerThreadAction {
   readonly icon?: ReactNode;
   readonly label: string;
   readonly onSelect: () => void;
+  /**
+   * The panel this row opens is open now. The menu is closed by then, so the
+   * plus the person pressed stays pressed until the panel closes.
+   */
+  readonly showing?: boolean;
   /** One choice of several: the row opens the list beside it. */
   readonly choices?: OctantMenuActionChoices;
 }
 
 /** One action as a menu row; a row that discards stands under a line of its own. */
 function menuRow(
-  { about: _about, destructive, ...action }: ComposerThreadAction,
+  { about: _about, destructive, showing: _showing, ...action }: ComposerThreadAction,
   startsGroup: boolean,
 ): OctantMenuAction {
   const danger = destructive === true;
@@ -100,6 +105,9 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
   // follows what the surface passes.
   const registered = useComposerMenuActions();
   const threadActions = [...(props.threadActions ?? []), ...registered];
+  const showing = threadActions.some((action) => action.showing === true);
+  const ghost = octantButtonClassName({ variant: "ghost", size: "icon" });
+  const plusClassName = showing ? `${ghost} composer-plus--showing` : ghost;
   function canChoose(): boolean {
     if (props.busy === true) return false;
     if (props.refusedReason === undefined) return true;
@@ -129,7 +137,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
         onValueChange={() => {}}
         selectionMode="action"
         trigger={<Plus aria-hidden="true" size={16} />}
-        triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
+        triggerClassName={plusClassName}
         triggerDisabled={props.busy === true}
         triggerLabel={name}
         triggerTitle={name}
@@ -200,7 +208,7 @@ export function ComposerAttachButton(props: ComposerAttachButtonProps) {
             }}
             selectionMode="action"
             trigger={<Plus aria-hidden="true" size={16} />}
-            triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
+            triggerClassName={plusClassName}
             triggerDisabled={props.busy === true}
             triggerLabel={
               threadActions.length === 0 ? "Add attachment" : "Add attachment or thread action"

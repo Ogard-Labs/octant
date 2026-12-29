@@ -376,7 +376,7 @@ function octantTools(context: AgentPromptContext): ReadonlyArray<ProviderToolDef
         pullRequestDefinition,
         // A direct desktop turn can have an Edit grant for an attached checkout.
         threadRepositoryToolDefinition(true),
-        // A thread with linked issues may update them, which widens both.
+        // A turn may create and update issues, which widens both.
         githubUpdateDefinition,
         linearUpdateDefinition,
         CODE_LANGUAGE_TOOL_DEFINITION,

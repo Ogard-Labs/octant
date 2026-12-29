@@ -25,8 +25,8 @@ export function ProviderRuntimeSettings(props: {
       <SettingsSection title="Claude Code">
         <div className="setgroup">
           <SettingRow
-            description="Lets new Claude Code sessions use your signed-in browser through its extension."
-            more="For subscription accounts with native MCP on, outside Strict, Plan and sandboxed sessions. Claude handles the connection and the site permissions."
+            description="Lets Claude Code use the browser you are signed in to, through its own extension."
+            more="Works from the next session in general and folder threads on a Claude subscription, where Claude Code runs as itself. At Full access, or in a Project that trusts Claude Code, it does so even with Run Claude Code as itself off. Strict, Plan access, a sandbox and a Project on a server keep it off. Claude handles the connection and which sites it may use."
             focused={focusedSetting === settingId("claude-in-chrome")}
             label="Claude in Chrome"
             scope="host"
@@ -43,7 +43,8 @@ export function ProviderRuntimeSettings(props: {
       <SettingsSection title="Provider channels">
         <div className="setgroup">
           <SettingRow
-            description="Usage metrics, error reports and feedback, from the next turn, never under Strict."
+            description="Lets providers collect usage numbers, error reports and feedback."
+            more="Off, Octant turns it off in every provider that has a way to. Some have none. A change applies the next time a provider starts in a thread. It stays off with Strict on, and in a thread with Legacy sandbox."
             focused={focusedSetting === settingId("provider-own-telemetry")}
             label="Let providers send their own telemetry"
             scope="host"
@@ -56,7 +57,8 @@ export function ProviderRuntimeSettings(props: {
             />
           </SettingRow>
           <SettingRow
-            description="Seldom needed, and applies from the next turn but never under Strict."
+            description="Lets providers replace their own programs with newer ones."
+            more="Seldom needed. A change applies the next time a provider starts in a thread. It stays off with Strict on, and in a thread with Legacy sandbox."
             focused={focusedSetting === settingId("provider-self-update")}
             label="Let providers update themselves"
             scope="host"

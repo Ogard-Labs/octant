@@ -93,13 +93,13 @@ export function BrowserSessionGrantsSection(props: {
   // disabled button with its reason only in the empty line under the group
   // read as dead (review, 2026-12-18).
   const purpose =
-    "Lets an automation or managed child act as you on the sites you list, in a profile you choose.";
+    "Lets an automation or an agent act as you on the sites you list, in a profile you choose.";
   const blockedReason = !loaded
     ? undefined
     : props.profiles.length === 0
       ? "This computer has no Browser profile to grant one in."
       : targets.length === 0
-        ? "No automation or managed child in this Project can take one yet."
+        ? "No automation or agent in this Project can take one yet."
         : undefined;
   // Opened from the section's menu, a review starts as the row's button started it.
   const partEditing = props.part?.editing === true;
@@ -183,7 +183,7 @@ export function BrowserSessionGrantsSection(props: {
       settingId="browser-session-permissions"
       key={grant.grantId}
       label={`${grant.target.label} · ${grant.profileLabel}`}
-      description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : " · Requires an open local window"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
+      description={`${grant.origins.join(", ")} · Expires ${new Date(grant.expiresAt).toLocaleString()} · ${grant.target.modelId}${grant.continuesWithoutWindow === true ? " · Continues when windows close" : grant.target.grantee.kind === "terminal" ? " · Ends when the terminal closes, or the window where you let it use the Browser" : " · Needs a window on this computer with this Project open"}${grant.survivesRestart === true ? " · Kept across restarts" : " · Ends when Octant restarts"}`}
       scope="host"
     >
       <OctantButton
@@ -248,8 +248,10 @@ export function BrowserSessionGrantsSection(props: {
               {review === undefined ? null : (
                 <p>
                   {review.grant.continuesWithoutWindow === true
-                    ? "This permission can keep using the native Browser when all windows close. Turning off background Browser ownership or quitting Octant ends its execution lease; after a restart it requires an open local window until reviewed again."
-                    : "This permission requires an open local window. Turning on background Browser ownership later does not extend it."}
+                    ? "This permission keeps working after the last window closes. Turning off Keep Browser available without windows ends it."
+                    : review.grant.target.grantee.kind === "terminal"
+                      ? "This permission ends when the terminal closes, or the window where you let it use the Browser."
+                      : "This permission needs a window on this computer with this Project open. Turning on Keep Browser available without windows later does not change that."}
                 </p>
               )}
               {review === undefined ? (
@@ -263,7 +265,7 @@ export function BrowserSessionGrantsSection(props: {
                       onValueChange={setTargetId}
                       options={targets.map((target) => ({
                         id: JSON.stringify(target.grantee),
-                        label: `${target.grantee.kind === "child" ? "Child" : target.grantee.kind === "routine" ? "Automation" : "Terminal"} · ${target.label}`,
+                        label: `${target.grantee.kind === "child" ? "Agent" : target.grantee.kind === "routine" ? "Automation" : "Terminal"} · ${target.label}`,
                       }))}
                     />
                   </label>

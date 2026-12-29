@@ -63,7 +63,10 @@ describe("coordinator role", () => {
     ).toBe("allowed");
     expect(
       decideCoordinatorRole({ thread, make: true, coordinatorsInProject: 1, coordinatorLimit: 1 }),
-    ).toMatchObject({ status: "refused", message: expect.stringContaining("at most 1") });
+    ).toMatchObject({
+      status: "refused",
+      message: "A Project may have at most 1 coordinator, the number set in Settings.",
+    });
   });
 
   it("runs a coordinator's own turn at its thread's level outside Strict, so it may write below Full access", () => {

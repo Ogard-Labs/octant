@@ -328,9 +328,7 @@ describe("AutomationCenter detail disclosure", () => {
       within(detail).getByText("A confirmed weekly summary document exists in the Project."),
     ).toBeVisible();
 
-    const authoritySummary = within(detail).getByText(
-      "Ask first · filesystem, shell, git, tools · this session only",
-    );
+    const authoritySummary = within(detail).getByText("Ask first · filesystem, shell, git, tools");
     expect(authoritySummary).not.toBeVisible();
     await userEvent.click(within(detail).getByText("Advanced"));
     expect(authoritySummary).toBeVisible();
@@ -460,11 +458,11 @@ describe("AutomationCenter detail disclosure", () => {
     });
     renderCenter({ client });
     const detail = await openDetail();
-    await userEvent.click(within(detail).getByRole("button", { name: "Review and re-arm" }));
+    await userEvent.click(within(detail).getByRole("button", { name: "Review and turn on again" }));
     const review = await screen.findByRole("dialog", { name: "Review event input" });
     expect(within(review).getByText(/current GitLab account and repository/)).toBeVisible();
     await userEvent.click(
-      within(review).getByRole("button", { name: "Re-arm and skip held events" }),
+      within(review).getByRole("button", { name: "Turn on and skip the events that wait" }),
     );
     expect(client.execute).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -513,7 +511,7 @@ describe("AutomationCenter detail disclosure", () => {
     const detail = await openDetail();
     expect(
       within(detail).getByText(
-        "3 deliveries did not start a run since this automation was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.",
+        "3 deliveries did not start a run since this automation was set up or last reviewed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.",
       ),
     ).toBeVisible();
   });

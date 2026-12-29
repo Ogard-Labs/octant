@@ -55,7 +55,7 @@ export function CompactSessionButton(props: {
         >
           <OctantIconButton
             aria-describedby={reason === undefined ? undefined : reasonId}
-            className="compact-session-button aria-disabled:cursor-default aria-disabled:opacity-50"
+            className="compact-session-button"
             disabled={reason !== undefined || props.starting}
             focusableWhenDisabled
             label="Compact session"
@@ -70,8 +70,8 @@ export function CompactSessionButton(props: {
           aria-describedby={reason === undefined ? undefined : reasonId}
           className={
             props.className === undefined
-              ? "compact-session-button aria-disabled:cursor-default aria-disabled:opacity-50"
-              : `compact-session-button aria-disabled:cursor-default aria-disabled:opacity-50 ${props.className}`
+              ? "compact-session-button"
+              : `compact-session-button ${props.className}`
           }
           disabled={reason !== undefined || props.starting}
           focusableWhenDisabled

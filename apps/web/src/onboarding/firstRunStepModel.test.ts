@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildFirstRunSteps, firstRunStep } from "./firstRunStepModel";
+import { buildFirstRunSteps, firstRunStep, readyFirstRunSteps } from "./firstRunStepModel";
 
 describe("first-run navigation", () => {
-  it("opens a ready draft directly and keeps setup choices available", () => {
+  it("opens a ready draft directly and lists the steps in the order they are taken", () => {
     expect(firstRunStep(undefined, true)).toBe("first-thread");
     expect(buildFirstRunSteps("linux", true).map((step) => step.id)).toEqual([
-      "first-thread",
       "providers",
       "project",
       "model",
+      "first-thread",
     ]);
   });
 
@@ -16,10 +16,21 @@ describe("first-run navigation", () => {
     expect(firstRunStep(undefined, false)).toBe("providers");
     expect(firstRunStep("model", false)).toBe("providers");
     expect(buildFirstRunSteps("linux", false).map((step) => step.id)).toEqual([
-      "first-thread",
       "providers",
       "project",
+      "first-thread",
     ]);
+  });
+
+  it("ticks only what a first thread can already use, and never the thread itself", () => {
+    expect([
+      ...readyFirstRunSteps([
+        { id: "provider", ready: true },
+        { id: "project", ready: false },
+        { id: "model", ready: true },
+      ]),
+    ]).toEqual(["providers", "model"]);
+    expect(readyFirstRunSteps([{ id: "provider", ready: false }]).size).toBe(0);
   });
 
   it("keeps an explicit destination when provider readiness changes", () => {

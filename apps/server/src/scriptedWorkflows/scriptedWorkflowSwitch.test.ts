@@ -131,6 +131,43 @@ describe("a run while Workflows is off", () => {
     expect(h.driver.overlay(h.run(runId))).toBe("suspended");
     expect(h.receiver.sends).toHaveLength(0);
   });
+
+  it("counts a step's time from the answer, so it can run out before Workflows is on", async () => {
+    const h = newHarness();
+    const runId = await h.start(h.enable());
+    h.policy.facts = "authority";
+    h.script(runId).agent("triage", { brief: "Do the thing.", timeout: "10 minutes" });
+    await h.settle(runId);
+    h.policy.facts = "hold";
+    h.policy.on = false;
+
+    // Unanswered, the pause keeps the time the step had left.
+    h.clock.advance(60 * 60_000);
+    await h.settle(runId);
+    const paused = h.run(runId).pause;
+    expect(paused?.payload).toMatchObject({ reason: "authority-changed", remainingMs: 600_000 });
+    expect(
+      h.driver.command({
+        kind: "continue",
+        runId,
+        commandId: "continue-1",
+        principal: PERSON,
+        pausedAt: paused?.version ?? -1,
+      }).status,
+    ).toBe("done");
+    await h.settle(runId);
+    expect(h.run(runId).pause).toBeUndefined();
+
+    h.clock.advance(11 * 60_000);
+    h.policy.on = true;
+    await h.settle(runId);
+
+    expect(h.receiver.sends).toHaveLength(0);
+    expect(h.run(runId).pause?.payload).toMatchObject({
+      reason: "step-failed",
+      message: 'Step "triage" timed out.',
+    });
+  });
 });
 
 /** The switch as the host follows it: a settings change that moves it runs the driver's recovery. */

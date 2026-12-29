@@ -3875,7 +3875,7 @@ export class FolderlessThreadService {
             throw new FolderlessThreadServiceError({
               category: "invalid",
               message:
-                "Multi-model pool selection can only narrow the agent-eligible models defined in Provider Settings.",
+                "A pool can hold only the agent-eligible models chosen in Settings › Providers & Models.",
             });
           }
         }

@@ -262,7 +262,10 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
                 key={connection.connectionId}
                 settingId={"cloud-account-" + connection.connectionId}
                 scope="thread"
-                label={label + (service === "drive" ? " · Your client" : " · Microsoft")}
+                label={
+                  label +
+                  (service === "drive" ? " · Your Google sign-in" : " · Your Microsoft sign-in")
+                }
                 description={
                   <>
                     <MaskedIdentity

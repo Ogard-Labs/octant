@@ -1,9 +1,14 @@
-import { decodeAutomationTrigger, decodeUtcTimestamp } from "@octant/contracts";
+import {
+  decodeAutomationTrigger,
+  decodeUtcTimestamp,
+  type AutomationFileSourceSummary,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   automationTotalsLine,
   compactSpan,
   nextRunCell,
+  routineListStatus,
   routineStateCell,
   runStripCells,
   runStripSummary,
@@ -98,6 +103,47 @@ describe("the state cell", () => {
     expect(
       routineStateCell({ lifecycle: "enabled", trigger: weekly, nextDueAt: null }, NOW).state,
     ).toMatchObject({ label: "Not scheduled", tone: "neutral" });
+  });
+});
+
+describe("a file routine in the list", () => {
+  const status = (
+    source: Partial<AutomationFileSourceSummary>,
+    lifecycle: "enabled" | "paused" = "enabled",
+  ) =>
+    routineListStatus({
+      lifecycle,
+      trigger: decodeAutomationTrigger({
+        kind: "file-arrival",
+        directory: "Inbox",
+        includeExtensions: [],
+        excludeDirectories: [],
+        settleSeconds: 2,
+        automaticStartLimit: 8,
+      }),
+      fileSource: {
+        phase: "watching",
+        observationRevision: 1,
+        remainingStarts: 7,
+        coverageGap: false,
+        heldFiles: [],
+        ...source,
+      },
+    });
+
+  it("needs attention while its folder cannot be read, also right after a Resume", () => {
+    expect(status({ phase: "unavailable", reason: "source-unavailable" })).toBe("needs-attention");
+    expect(status({ phase: "arming", reason: "source-unavailable" })).toBe("needs-attention");
+    expect(status({ phase: "arming", reason: "source-limit" })).toBe("needs-attention");
+    expect(status({ phase: "held" })).toBe("needs-attention");
+  });
+
+  it("is only on while it looks at its folder or waits for work to finish", () => {
+    expect(status({ phase: "arming" })).toBe("active");
+    expect(status({ phase: "arming", reason: "activity-unknown" })).toBe("active");
+    expect(status({ phase: "needs-rearm", reason: "known-activity" })).toBe("active");
+    expect(status({})).toBe("active");
+    expect(status({ phase: "paused", reason: "source-unavailable" }, "paused")).toBe("finished");
   });
 });
 

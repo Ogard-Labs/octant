@@ -10,7 +10,12 @@ import {
 } from "@octant/contracts";
 import { automationAuthoritySummary } from "@octant/domain/automation-center-model";
 import { automationDraftOfDefinition } from "@octant/domain/automation-editor-form";
-import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
+import {
+  routineFileSourceAfterClear,
+  routineFileSourceAwaitsReview,
+  routineFileSourceLabel,
+  routineFileSourceReason,
+} from "@octant/domain/routine-file-source-presentation";
 import { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { space, useTheme } from "../../design-system";
@@ -55,10 +60,7 @@ export function fileReviewOf(
     automation.lifecycle === "archived" ||
     source?.sourceIdentity === undefined ||
     source.reviewDigest === undefined ||
-    !(
-      source.phase === "held" ||
-      (source.phase === "needs-rearm" && source.reason === "automatic-start-limit")
-    )
+    !routineFileSourceAwaitsReview(source)
   ) {
     return undefined;
   }
@@ -89,10 +91,11 @@ export function AutomationFileInput(
   if (trigger.kind !== "file-arrival") return null;
   const archived = automation.lifecycle === "archived";
   const review = fileReviewOf(automation, source);
+  const why = routineFileSourceReason(source);
   const reason =
-    source?.reason === undefined
+    why === undefined
       ? undefined
-      : (AUTOMATIONS_COPY.fileReasons as Readonly<Record<string, string>>)[source.reason];
+      : (AUTOMATIONS_COPY.fileReasons as Readonly<Record<string, string>>)[why];
   const stale = reviewing !== undefined && review?.key !== reviewing;
   const raiseTo = Number(wanted);
   const canRaise =
@@ -168,7 +171,7 @@ export function AutomationFileInput(
       </ListSection>
       {source === undefined || archived ? null : (
         <ListSection
-          footer={AUTOMATIONS_COPY.clearHistoryNote}
+          footer={AUTOMATIONS_COPY.clearHistoryNotes[routineFileSourceAfterClear(source)]}
           testID="mobile-automation-activity"
           title={AUTOMATIONS_COPY.activityHistory}
         >
@@ -263,8 +266,13 @@ export function AutomationFileInput(
 export function eventReasonText(
   source: AutomationEventSourceCheckpoint | undefined,
   integrationId: string,
+  lifecycle: AutomationThreadDefinition["lifecycle"],
 ): string | undefined {
   if (source?.reason === undefined) return undefined;
+  // Resume alone starts no new count of runs, so both steps are named.
+  if (source.reason === "automatic-start-limit" && lifecycle === "paused") {
+    return AUTOMATIONS_COPY.eventLimitPaused;
+  }
   if (source.reason === "source-changed" && integrationId === "gitlab") {
     return AUTOMATIONS_COPY.eventGitLabChanged;
   }
@@ -283,7 +291,7 @@ export function AutomationEventInput(
   const [reviewing, setReviewing] = useState<number>();
   const { trigger } = automation;
   if (trigger.kind !== "integration-event") return null;
-  const reason = eventReasonText(source, trigger.integrationId);
+  const reason = eventReasonText(source, trigger.integrationId, automation.lifecycle);
   const canRearm =
     automation.lifecycle === "enabled" &&
     (source?.phase === "held" || source?.phase === "needs-rearm");

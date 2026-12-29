@@ -683,7 +683,7 @@ decision, 2026-12-23):
   Neither is orchestration, and neither configures the harness: Navigator
   chats on the model the person picks for it, and each automatic job runs on
   the model the person picks for it, on any provider. Left alone, Octant
-  Shield's Judge and memory use the smallest model of the thread's own
+  Shield's reviewer and memory use the smallest model of the thread's own
   provider, thread titles use the first message and call no model, and the
   second opinion is off.
 - **The Advisor** joins

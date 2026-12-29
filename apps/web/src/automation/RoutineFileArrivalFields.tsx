@@ -117,8 +117,8 @@ export function RoutineFileArrivalFields(props: {
           </p>
         ) : (
           <p>
-            Set up and re-arm from a window on this computer. Runs the fixed task in a new thread,
-            under the Project, profile and level you choose here.
+            Set it up and turn it on again from a window on this computer. Runs the fixed task in a
+            new thread, under the Project, profile and level you choose here.
           </p>
         )}
         {props.mode === THREAD_ROUTE.checkout && !props.workflow ? (
@@ -131,8 +131,8 @@ export function RoutineFileArrivalFields(props: {
         <ul>
           <li>The first scan only sets a baseline. Existing files do not start a run.</li>
           <li>
-            Stops after {trigger.automaticStartLimit || "8"} runs until you review and re-arm it;
-            quiet time and restarting do not reset the count.
+            Stops after {trigger.automaticStartLimit || "8"} runs until you review it and turn it on
+            again; quiet time and restarting do not reset the count.
           </li>
           <li>
             Matching changes while the automation or known Project activity is busy are held for

@@ -16,7 +16,7 @@ import type {
   ThreadSecretSource,
 } from "@octant/contracts/thread-secrets";
 import type { ThreadSecretReply } from "@octant/client-runtime/thread-secrets-client";
-import { isHoldableSecretValue } from "@octant/domain/secret-guard-policy";
+import { secretAnswerCover, type SecretAnswerCover } from "@octant/domain/secret-guard-policy";
 import { AskAnswer, AskCardHead, useAskPlace, AskCardError } from "../ui/base/OctantApprovalCard";
 import { octantButtonClassName, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -53,8 +53,9 @@ const LIFETIMES: Readonly<
   },
 };
 
+/** Where a field's answer comes from, as the menu before it offers. */
 const SOURCES: Readonly<Record<ThreadSecretSource, string>> = {
-  pasted: "Value",
+  pasted: "Enter here",
   onepassword: "1Password",
   remembered: "Remembered",
 };
@@ -147,6 +148,8 @@ function PendingCard({
   const [drafts, setDrafts] = useState<Readonly<Record<string, Draft>>>({});
   const [lifetime, setLifetime] = useState(card.defaultLifetime);
   const [sending, setSending] = useState(false);
+  // What was known of the answers sent, whose fields stand empty until the card leaves.
+  const [sent, setSent] = useState<ReadonlyArray<HiddenAnswer>>();
   const [error, setError] = useState<string>();
   // Enter and a click can both submit before a render.
   const inFlight = useRef(false);
@@ -155,26 +158,31 @@ function PendingCard({
   const draftOf = (field: CardField): Draft => drafts[field.name] ?? EMPTY;
   const set = (field: CardField, next: Partial<Draft>) => {
     setError(undefined);
+    setSent(undefined);
     setDrafts((current) => ({
       ...current,
       [field.name]: { ...(current[field.name] ?? EMPTY), ...next },
     }));
   };
   const complete = card.fields.every((field) => isComplete(draftOf(field), card, field));
-  const tooPlain = card.fields.some((field) => {
-    const draft = draftOf(field);
-    return (
-      field.secret &&
-      draft.source === "pasted" &&
-      draft.text.trim() !== "" &&
-      !isHoldableSecretValue(draft.text)
-    );
-  });
+  const hidden =
+    sent ??
+    card.fields
+      .filter((field) => field.secret)
+      .map((field): HiddenAnswer => {
+        const { source, text } = draftOf(field);
+        return {
+          word: wordFor(card, field),
+          // Nothing can be seen of an answer that comes from a store.
+          cover: secretAnswerCover(field.label, source === "pasted" ? text : undefined),
+        };
+      });
 
   const send = async (value: ThreadSecretAnswer) => {
     if (inFlight.current) return;
     inFlight.current = true;
     setSending(true);
+    setSent(hidden);
     setError(undefined);
     // Emptied before it leaves, so no browser offers to keep it as a sign-in.
     const typed = drafts;
@@ -289,11 +297,6 @@ function PendingCard({
             Octant cannot fill in a system dialog: type it into a system dialog yourself.
           </p>
         ) : null}
-        {tooPlain ? (
-          <p className="thread-secret-card__note">
-            Too short to hide if a command prints it. A longer value is hidden.
-          </p>
-        ) : null}
         {reconnecting === undefined ? null : (
           <p className="thread-secret-card__note" role="status">
             {reconnecting}
@@ -304,7 +307,7 @@ function PendingCard({
         <div className="ask-card__where thread-secret-card__where">
           <p id={`${id}-privacy`} className="thread-secret-card__privacy">
             <ShieldCheck size={16} aria-hidden="true" />
-            <span>{privacyNote(card, lifetime)}</span>
+            <span>{privacyNote(card, lifetime, hidden)}</span>
           </p>
           <OctantSelectField
             aria-label="Keep for"
@@ -397,7 +400,7 @@ function SecretField(props: {
       <div className="thread-secret-card__row">
         {sources.length > 1 ? (
           <OctantSelectField
-            aria-label={`Source for ${field.label}`}
+            aria-label={`Where ${field.label} comes from`}
             className="thread-secret-card__source"
             disabled={props.disabled}
             options={sources.map((source) => ({ id: source, label: SOURCES[source] }))}
@@ -537,13 +540,78 @@ function answerOf(draft: Draft, card: Card, field: CardField): ThreadSecretAnswe
   }
 }
 
-/** What the agent asked for, in Octant's words: its kind, who can use it, and for how long. */
-function privacyNote(card: Card, lifetime: ThreadSecretLifetime): string {
-  const kind = card.kind === "account-password" ? "Account password" : "Token";
+const NAMED_SECRETS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\btokens?\b/i, "Token"],
+  [/\b(?:password|passphrase)\b/i, "Password"],
+  [/\bkeys?\b/i, "Key"],
+  [/\b(?:code|passcode|otp|pin)\b/i, "Code"],
+];
+
+/**
+ * The word a person uses for one hidden answer. The request only tells an
+ * account password from everything else, so the rest is read from the label, and
+ * what it does not say is a secret.
+ */
+function wordFor(card: Card, field: CardField): string {
+  if (card.kind === "account-password") return "Account password";
+  return NAMED_SECRETS.find(([words]) => words.test(field.label))?.[1] ?? "Secret";
+}
+
+/** A hidden field's answer: the word for it, and what the card knows of it. */
+interface HiddenAnswer {
+  readonly word: string;
+  readonly cover: SecretAnswerCover;
+}
+
+/** The word for the only hidden answer so covered, unless it could be taken for another of them. */
+function wordOfOnly(
+  hidden: ReadonlyArray<HiddenAnswer>,
+  cover: SecretAnswerCover,
+): string | undefined {
+  const [only, second] = hidden.filter((answer) => answer.cover === cover);
+  if (only === undefined || second !== undefined) return undefined;
+  const others = hidden.filter((answer) => answer !== only);
+  const told = only.word !== "Secret" && others.every(({ word }) => word !== only.word);
+  return others.length === 0 || told ? only.word : undefined;
+}
+
+/**
+ * What the card can promise to keep out of messages, in the person's own word. A
+ * field that shows what is typed is never named: if a command prints it, the
+ * thread shows it.
+ */
+function keptOut(card: Card, hidden: ReadonlyArray<HiddenAnswer>): string | undefined {
+  if (hidden.some(({ cover }) => cover !== "hidden")) return wordOfOnly(hidden, "hidden");
+  const words = hidden.map(({ word }) => word);
+  if (words.length < 2 || card.kind === "account-password") return words[0];
+  if (words.length < card.fields.length) return "Secrets";
+  return words.includes("Password") ? "Sign-in" : "What you enter is";
+}
+
+/**
+ * What becomes of the answer, in Octant's words: whether it is hidden, who can
+ * use it, and for how long. The warning for one too short to hide takes the
+ * promise's place and is as long, so the card holds still while the person types.
+ * A one-time code or a PIN has no promise for it to replace, so there it adds a line.
+ */
+function privacyNote(
+  card: Card,
+  lifetime: ThreadSecretLifetime,
+  hidden: ReadonlyArray<HiddenAnswer>,
+): string {
+  const tooShort = hidden.some(({ cover }) => cover === "too-short");
+  const kept = tooShort ? undefined : keptOut(card, hidden);
+  const it = kept === "Secrets" ? "them" : "it";
   const { until } = LIFETIMES[lifetime];
-  if (card.delivery === "handle")
-    return `${kind} kept out of messages. Only an Octant tool can use it, ${until}.`;
-  if (card.delivery === "environment")
-    return `${kind} kept out of messages. Octant passes it only as a variable to commands in this thread ${until}, with no file on disk.`;
-  return `${kind} kept out of messages. Commands in this thread can read it ${until}.`;
+  const use =
+    card.delivery === "handle"
+      ? `Only an Octant tool can use ${it}, ${until}.`
+      : card.delivery === "environment"
+        ? `Octant passes ${it} only as a variable to commands in this thread ${until}, with no file on disk.`
+        : `Commands in this thread can read ${it} ${until}.`;
+  if (tooShort) {
+    const short = wordOfOnly(hidden, "too-short");
+    return `${short === undefined ? "Too" : `${short} too`} short to hide. ${use}`;
+  }
+  return kept === undefined ? use : `${kept} kept out of messages. ${use}`;
 }

@@ -156,10 +156,15 @@ export function useWindowReturnFocus(pageOpen: boolean) {
     [giveFocusBack],
   );
 
+  const clearSettingsReturn = useCallback(() => {
+    settingsReturn.current = undefined;
+  }, []);
+
   return {
     rememberWorkspaceReturn,
     returnToWorkspace,
     rememberSettingsReturn,
+    clearSettingsReturn,
     returnFromSettings,
     giveFocusBack,
   };

@@ -885,7 +885,7 @@ package; the staged bytes are the host's platform package at that version.
 Its wrapper lifecycle script is never run. The CLI reference version in the
 release list does not count as an installed copy. Update stages the platform
 binary into the managed location on demand.
-Settings › Providers shows the installed and available versions, an Update
+Settings › Providers & Models shows the installed and available versions, an Update
 action, and the reason when a check or activation fails. A release that fails
 verification or does not start keeps the previous managed copy. Update never
 replaces a binary outside that managed location. Choosing Octant's copy

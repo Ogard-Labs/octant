@@ -119,8 +119,8 @@ export function DesktopSpendCapSettings(props: {
       <SettingRow
         settingId="desktop-spend-cap"
         label="Monthly cap"
-        description="None starts without a cap, or when its estimate would pass it."
-        more="Cloud desktops cost money while they run."
+        description="Cloud desktops cost money while they run, and none starts without a cap."
+        more="One whose estimate would take the month past the cap does not start either."
         scope="host"
         focused={props.focusedSetting === "desktop-spend-cap"}
       >

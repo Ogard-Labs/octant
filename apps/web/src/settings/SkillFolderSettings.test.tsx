@@ -50,10 +50,10 @@ describe("SkillFolderSettingsPanel", () => {
     const field = screen.getByRole("textbox", { name: "Skill folder path" });
     fireEvent.change(field, { target: { value: "../skills" } });
     fireEvent.click(screen.getByRole("button", { name: "Add folder" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("absolute folder path");
+    expect(screen.getByRole("alert")).toHaveTextContent("full path of the folder");
     // The reason is the field's own: it marks the field and describes it.
     expect(field).toHaveAttribute("aria-invalid", "true");
-    expect(field).toHaveAccessibleDescription(/absolute folder path/);
+    expect(field).toHaveAccessibleDescription(/full path of the folder/);
     expect(onChange).not.toHaveBeenCalled();
 
     fireEvent.change(field, { target: { value: "/Users/me/skills" } });
@@ -114,8 +114,8 @@ describe("SkillFolderSettingsPanel", () => {
       />,
     );
     expect(screen.getByRole("textbox", { name: "Skill folder path" })).toBeEnabled();
-    expect(screen.getByText(/Folder does not exist yet/)).toBeVisible();
-    expect(screen.getByText(/Folder cannot be read on this computer/)).toBeVisible();
+    expect(screen.getByText(/This folder does not exist yet/)).toBeVisible();
+    expect(screen.getByText(/Octant cannot read this folder/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Choose folder…" })).toBeNull();
   });
 

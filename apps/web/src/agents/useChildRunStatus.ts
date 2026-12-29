@@ -7,6 +7,7 @@ import type { AgentObservedChild, AgentRunParentThreadId } from "@octant/contrac
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
+import { useRequestChanges, useRequestRereadMs } from "../polling/ThreadActivityRevisions";
 import type { AgentHierarchyInputEntry } from "./buildAgentHierarchyModel";
 import {
   buildChildRunStatusSummary,
@@ -132,6 +133,10 @@ export function useChildRunStatus(options: ChildRunStatusOptions): ChildRunStatu
   // none can only gain one from a turn's tool, so it re-reads slowly.
   const refreshMs =
     options.refreshMs ?? (entries.length + observations.length > 0 ? 1_000 : 30_000);
+  const rereadMs = useRequestRereadMs(Math.max(10, refreshMs));
+  const changes = useRequestChanges();
+  const changesRead = useRef(changes);
+  const readAfterChange = useRef<(() => void) | undefined>(undefined);
   const status: ChildRunStatusReadState =
     client === undefined || parentThreadId === undefined
       ? "idle"
@@ -150,9 +155,11 @@ export function useChildRunStatus(options: ChildRunStatusOptions): ChildRunStatu
     if (client === undefined || parentThreadId === undefined || options.enabled === false) return;
     let cancelled = false;
     let inFlight = false;
+    let overtaken = false;
     const load = async () => {
       if (!documentIsVisible() || inFlight) return;
       inFlight = true;
+      overtaken = false;
       try {
         const summary = await client.parentSummary(parentThreadId);
         if (cancelled || !mounted.current) return;
@@ -192,16 +199,29 @@ export function useChildRunStatus(options: ChildRunStatusOptions): ChildRunStatu
         );
       } finally {
         inFlight = false;
+        if (overtaken && !cancelled) void load();
       }
     };
-    const stop = scheduleVisibleInterval(() => void load(), Math.max(10, refreshMs), {
-      runImmediately: true,
-    });
+    const stop = scheduleVisibleInterval(() => void load(), rereadMs, { runImmediately: true });
+    readAfterChange.current = () => {
+      if (inFlight) overtaken = true;
+      else void load();
+    };
     return () => {
       cancelled = true;
+      readAfterChange.current = undefined;
       stop();
     };
-  }, [client, options.enabled, parentThreadId, refreshMs, refreshToken]);
+  }, [client, options.enabled, parentThreadId, refreshToken, rereadMs]);
+
+  // A read that is out when something changes is kept, and one more follows it.
+  // Letting it go would draw nothing for as long as changes come faster than
+  // the host answers.
+  useEffect(() => {
+    if (changesRead.current === changes) return;
+    changesRead.current = changes;
+    readAfterChange.current?.();
+  }, [changes]);
 
   const summary = useMemo(
     () => (entries.length === 0 ? EMPTY_SUMMARY : buildChildRunStatusSummary(entries)),

@@ -161,7 +161,7 @@ interface AgentForgeChoices {
   readonly defaultBranchPush: ProjectSetting;
   /** Octant moves the issues linked to the Project's threads; off by default. */
   readonly keepLinkedIssuesCurrent?: ProjectSetting;
-  /** Agents below Full access update their thread's linked issues without asking. */
+  /** Agents below Full access create and update issues without asking. */
   readonly agentsMayUpdateIssues?: ProjectSetting;
 }
 
@@ -192,6 +192,8 @@ export interface CodeProjectPullRequestsProps {
   readonly onStartThread?: (row: CodeProjectPullRequestRow) => void;
   /** Leads the page to the Projects that have no remote to list requests from. */
   readonly onOpenProjects?: () => void;
+  /** Opens Add Project, for a page with no checkout Project to list. */
+  readonly onAddProject?: () => void;
   readonly load: (query: CodeProjectPullRequestQuery) => Promise<CodeProjectPullRequestView>;
   readonly refresh: (
     command: CodeProjectPullRequestRefreshCommand,
@@ -1034,6 +1036,15 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           <div className="surface-page-empty">
             <OctantEmpty
               layout="line"
+              {...(props.onAddProject === undefined
+                ? {}
+                : {
+                    action: (
+                      <OctantButton onClick={props.onAddProject} type="button" variant="outline">
+                        Add Project
+                      </OctantButton>
+                    ),
+                  })}
               detail="Add a Project with a repository to see pull requests here."
               icon={<GitPullRequest size={24} />}
               title="No Projects with repositories yet"
@@ -1321,8 +1332,8 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           )}
           {signedOutProjects.map((project) => (
             <p className="pr-page__soft-note" key={String(project.projectId)} role="note">
-              {project.projectName} cannot use its saved GitHub login. Sign in again with gh or
-              choose another login in More settings.
+              {project.projectName} cannot use its saved GitHub login. Sign in again with gh, or
+              choose another login on the Project's page.
             </p>
           ))}
           {gitlabRefused.map((project) => (
@@ -1718,11 +1729,11 @@ function ProjectSettingsItems(props: {
       )}
       {props.agentForgeChoices?.agentsMayUpdateIssues === undefined || !github ? null : (
         <OctantMenuCheckboxItem
-          aria-label={`Let agents update ${project.projectName} linked issues`}
+          aria-label={`Let agents create and update ${project.projectName} issues`}
           checked={props.agentForgeChoices.agentsMayUpdateIssues.enabledFor(project.projectId)}
           closeOnClick
           disabled={props.busy}
-          label="Agents may update linked issues"
+          label="Agents may create and update issues"
           onCheckedChange={(enabled) =>
             void props.agentForgeChoices?.agentsMayUpdateIssues?.setEnabled(
               project.projectId,
@@ -1730,7 +1741,7 @@ function ProjectSettingsItems(props: {
             )
           }
         >
-          Agents may update linked issues
+          Agents may create and update issues
         </OctantMenuCheckboxItem>
       )}
       <OctantMenuItem

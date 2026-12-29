@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import type { AutomationNotificationDeliveryStatus } from "@octant/contracts";
 import {
   AutomationNotificationClientFailure,
@@ -19,6 +19,8 @@ export interface AutomationNotificationSettingsProps {
   readonly client: AutomationNotificationClient;
   /** A Settings deep link or search result landed on the Notifications row. */
   readonly focused?: boolean;
+  /** Says whether the row stands: not before it is read, nor where that failed. */
+  readonly onRowShownChange?: (shown: boolean) => void;
 }
 
 type LoadState =
@@ -51,6 +53,13 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
     void load();
   }, [load]);
 
+  const { onRowShownChange } = props;
+  const rowShown = state.kind === "ready";
+  useLayoutEffect(() => {
+    onRowShownChange?.(rowShown);
+    return () => onRowShownChange?.(false);
+  }, [onRowShownChange, rowShown]);
+
   const toggleEnabled = async () => {
     if (state.kind !== "ready" || saving) return;
     setSaving(true);
@@ -68,13 +77,13 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
       await load();
     } catch (error) {
       if (error instanceof AutomationNotificationClientFailure && error.code === "conflict") {
-        setMessage("Notification preferences changed elsewhere. Reloading.");
+        setMessage("Your notification choices changed in another window. Reading them again.");
         await load();
       } else {
         setMessage(
           error instanceof AutomationNotificationClientFailure
             ? error.message
-            : "Could not update notification preferences.",
+            : "Octant could not save your notification choices.",
         );
       }
     } finally {
@@ -119,7 +128,8 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
         <SettingRow
           // The section's introduction is the row's sentence: above the group
           // it stood loose, and "Notifications" repeated the section's title.
-          description="When one needs you or finishes, never prompts, files, credentials or access."
+          description="Sends a notification when an automation needs you, fails or finishes."
+          more="A notification never carries prompts, files, credentials or access."
           focused={props.focused === true}
           label="Send automation updates"
           scope="host"
@@ -135,7 +145,7 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
         <HostValueRows
           rows={[
             { label: "Delivery", value: deliveryLabel },
-            { label: "Registered destinations", value: status.registeredDestinationCount },
+            { label: "Devices set up to receive them", value: status.registeredDestinationCount },
           ]}
         />
         {status.providerDelivery === "unavailable" ? (

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { SettingRow, SettingsEmptyRow, SettingsSection, SettingsState } from "./primitives";
 
 export interface OpenInApplicationSettingsProps {
   /** The saved order, including ids this build does not know: they are written back untouched. */
@@ -100,14 +100,21 @@ export function OpenInApplicationSettings(props: OpenInApplicationSettingsProps)
 
   if (listApplications === undefined) {
     return (
-      <SettingsSection description="Set in the Octant app on a Mac." title="Open in applications" />
+      <SettingsSection
+        description="The apps the Open in menu offers, in this order."
+        title="Open in applications"
+      >
+        <SettingsEmptyRow>
+          You choose these apps in the Octant app on a Mac. This window cannot list them.
+        </SettingsEmptyRow>
+      </SettingsSection>
     );
   }
 
   return (
     <SettingsSection
       className="open-in-settings"
-      description="The apps Open in offers, in this order."
+      description="The apps the Open in menu offers, in this order."
       title="Open in applications"
     >
       {error !== undefined ? (

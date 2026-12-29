@@ -109,7 +109,11 @@ describe("access activity", () => {
       ],
     ]);
     const { rerender } = render(<AccessActivityList changeRevision={0} client={value} />);
-    expect(await screen.findByText("No devices added, removed or re-leveled yet.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "No device has been added, removed or given another access level yet.",
+      ),
+    ).toBeTruthy();
 
     rerender(<AccessActivityList changeRevision={1} client={value} />);
     expect(await screen.findByText("Tablet removed")).toBeTruthy();

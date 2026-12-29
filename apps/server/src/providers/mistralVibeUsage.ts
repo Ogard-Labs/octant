@@ -30,7 +30,7 @@ const SUBSCRIPTION_URL = "https://api.mistral.ai/v1/billing/subscription";
  * Keychain item, so remaining quota waits on a Mistral API key saved there.
  */
 const UNAVAILABLE_MESSAGE =
-  "Mistral Vibe is not authenticated. Octant cannot read the key Vibe keeps in the macOS Keychain; switch this provider to API key authentication in Settings → Providers and enter a Mistral API key.";
+  "Mistral Vibe is not authenticated. Octant cannot read the key Vibe keeps in the macOS Keychain; switch this provider to API key authentication in Settings › Providers & Models and enter a Mistral API key.";
 
 const FORBIDDEN_USAGE = accountUsageFailure(
   "unsupported",

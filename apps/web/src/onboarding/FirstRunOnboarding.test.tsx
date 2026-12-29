@@ -157,6 +157,16 @@ function railStep(title: "Providers" | "Project" | "Model" | "First thread") {
   return screen.getByRole("button", { name: (name) => name.startsWith(title + " ") });
 }
 
+/** Opening setup moves focus to the step's heading a frame later. */
+async function headingFocused(name: string) {
+  await waitFor(() => expect(screen.getByRole("heading", { name })).toHaveFocus());
+}
+
+async function openAccess(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Change Access" }));
+  return screen.findByRole("menu");
+}
+
 async function openHandoff(user: ReturnType<typeof userEvent.setup>) {
   await user.click(railStep("First thread"));
 }
@@ -1177,18 +1187,20 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => true, onSetDefaultMode });
 
-    expect(screen.getByRole("heading", { name: "Access" })).toBeVisible();
-    const modes = screen.getByRole("radiogroup", { name: "Access for new threads" });
-    expect(within(modes).getByRole("radio", { name: /Auto/ })).toHaveAttribute(
+    expect(screen.getByText("Auto: the provider's own reviewer approves")).toBeVisible();
+    const modes = await openAccess(user);
+    expect(within(modes).getByRole("menuitemradio", { name: /Auto/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
     expect(within(modes).getByText("Recommended")).toBeVisible();
-    expect(within(modes).getByRole("radio", { name: /Full access/ })).toHaveAttribute(
+    expect(within(modes).getByRole("menuitemradio", { name: /Full access/ })).toHaveAttribute(
       "aria-checked",
       "false",
     );
-    expect(within(modes).queryByRole("radio", { name: /Off/ })).toBeNull();
+    expect(within(modes).queryByRole("menuitemradio", { name: /Off/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(onSetDefaultMode).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
@@ -1200,18 +1212,121 @@ describe("FirstRunOnboarding", () => {
     const onSetDefaultMode = vi.fn(async () => true);
     mount({ ...readyHandoff(), autoSupportedFor: () => false, onSetDefaultMode });
 
-    const auto = screen.getByRole("radio", { name: /Auto/ });
-    expect(auto).toBeDisabled();
+    expect(screen.getByText("Ask first: you approve each command and edit")).toBeVisible();
+    const modes = await openAccess(user);
+    const auto = within(modes).getByRole("menuitemradio", { name: /Auto/ });
+    expect(auto).toHaveAttribute("aria-disabled", "true");
     expect(auto).toHaveAccessibleDescription(
       "Auto needs a reviewer, and this provider has none. You are asked instead.",
     );
-    expect(screen.getByRole("radio", { name: /Ask first/ })).toHaveAttribute(
+    expect(within(modes).getByRole("menuitemradio", { name: /Ask first/ })).toHaveAttribute(
       "aria-checked",
       "true",
     );
-    await user.click(screen.getByRole("radio", { name: /Accept edits/ }));
+    await user.click(within(modes).getByRole("menuitemradio", { name: /Accept edits/ }));
 
     expect(onSetDefaultMode).toHaveBeenLastCalledWith("accept-edits");
+    expect(screen.getByText("Accept edits: edits go through, you approve commands")).toBeVisible();
+  });
+
+  it("lists access as a row of what a thread needs, after Project and Model", () => {
+    mount({ ...readyHandoff(), onSetDefaultMode: vi.fn(async () => true) });
+
+    const group = screen.getByRole("region", { name: "Ready to start" });
+    expect(
+      within(group)
+        .getAllByRole("button", { name: /^Change / })
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Change Project", "Change Model", "Change Access"]);
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("changes access from the keyboard, and Escape closes the choices without leaving setup", async () => {
+    const user = userEvent.setup();
+    const onSetDefaultMode = vi.fn(async () => true);
+    const view = mount({ ...readyHandoff(), onSetDefaultMode });
+    const change = screen.getByRole("button", { name: "Change Access" });
+    await headingFocused("Your first thread");
+
+    change.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(change).toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Welcome to Octant" })).toBeVisible();
+    expect(view.controller.skip).not.toHaveBeenCalled();
+    expect(onSetDefaultMode).not.toHaveBeenCalled();
+
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    await waitFor(() =>
+      expect(screen.getByRole("menuitemradio", { name: /Ask first/ })).toHaveFocus(),
+    );
+    await user.keyboard("{ArrowDown}{Enter}");
+    await waitFor(() => expect(onSetDefaultMode).toHaveBeenCalledWith("accept-edits"));
+    await waitFor(() => expect(change).toHaveFocus());
+  });
+
+  it("warns before Full access and keeps the level when the person backs out", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const onSetDefaultMode = vi.fn(async () => true);
+    mount({ ...readyHandoff(), onSetDefaultMode });
+
+    const modes = await openAccess(user);
+    await user.click(within(modes).getByRole("menuitemradio", { name: /Full access/ }));
+    const warning = await screen.findByRole("dialog", { name: "Use Full access?" });
+    await user.click(within(warning).getByRole("button", { name: "Cancel" }));
+
+    expect(onSetDefaultMode).not.toHaveBeenCalled();
+    expect(screen.getByText("Ask first: you approve each command and edit")).toBeVisible();
+  });
+
+  it("ticks what is ready in the rail, marks the open step and says both", async () => {
+    const user = userEvent.setup();
+    const view = mount();
+    expect(railStep("Providers")).toHaveAttribute("data-progress", "current");
+    expect(railStep("Project")).toHaveAttribute("data-progress", "pending");
+
+    view.rerender({ ...readyHandoff(), allowNoProject: true });
+    for (const title of ["Providers", "Project", "Model"] as const) {
+      expect(railStep(title)).toHaveAttribute("data-progress", "ready");
+      expect(railStep(title)).toHaveAccessibleName(/ Ready\.$/);
+    }
+    expect(railStep("First thread")).toHaveAttribute("data-progress", "current");
+    expect(railStep("First thread")).not.toHaveAccessibleName(/Ready/);
+
+    await headingFocused("Your first thread");
+    // Back and on again from the keyboard: the open step takes the mark, and
+    // still says it is ready.
+    railStep("Project").focus();
+    await user.keyboard("{Enter}");
+    expect(railStep("Project")).toHaveAttribute("data-progress", "current");
+    expect(railStep("Project")).toHaveAccessibleName(/ Ready\.$/);
+    expect(railStep("First thread")).toHaveAttribute("data-progress", "pending");
+    screen.getByRole("button", { name: "Continue" }).focus();
+    await user.keyboard("{Enter}");
+    expect(railStep("First thread")).toHaveAttribute("data-progress", "current");
+  });
+
+  it("starts the next page at its heading, so the keyboard goes on from there", async () => {
+    const user = userEvent.setup();
+    const view = mount(readyHandoff());
+    await headingFocused("Your first thread");
+
+    screen.getByRole("button", { name: "Change Model" }).focus();
+    await user.keyboard("{Enter}");
+    await headingFocused("Pick a starting model");
+
+    // Continue becomes Start a thread in the same place: pressed twice, it
+    // must not start one.
+    screen.getByRole("button", { name: "Continue" }).focus();
+    await user.keyboard("{Enter}{Enter}");
+    await headingFocused("Your first thread");
+    expect(view.controller.complete).not.toHaveBeenCalled();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Change Project" })).toHaveFocus();
   });
 
   it("waits for the displayed permission default before opening the draft", async () => {

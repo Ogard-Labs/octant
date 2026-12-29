@@ -143,9 +143,9 @@ const HELP = [
   "get { routineId }: one routine's prompt, schedule, and its most recent runs, with any result a run reported.",
   "pause / archive { routineId, reason? }: pause or archive this thread's own routine (one proposed here or whose run started this thread). Refused in Plan and in host-started routine runs; no card outside Strict; under Strict it waits for the person's card at every level.",
   "resume / delete { routineId, reason? }: resume or archive any routine of this Project and thread kind. Refused in Plan and in host-started routine runs; no card outside Strict; under Strict asks below Full access.",
-  "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread?, webhookConditions?, webhookFoldSeconds?, webhookFoldBy?, webhookMaxAgeMinutes?, webhookReplayKey? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. The webhook fields apply to a webhook routine: webhookConditions replaces every condition ([] clears them), null clears another, and the change needs no re-arm. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
+  "update { routineId, name?, prompt?, enabled?, everyMinutes?, inThread?, webhookConditions?, webhookFoldSeconds?, webhookFoldBy?, webhookMaxAgeMinutes?, webhookReplayKey? }: update only the given fields of a routine. inThread true makes each run a turn in this thread (a one-time routine becomes a follow-up here); false gives it a new thread per run. The webhook fields apply to a webhook routine: webhookConditions replaces every condition ([] clears them), null clears another, and the change applies at once. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   "sources: the event sources an agent may set, each with its id and the fields its filters take.",
-  "update { routineId, source?, filters? }: change an event routine's trigger (filters replace the whole set; values checked by the source); it re-arms (refused while a run is active): held events are skipped, its allowance restored, and the next check is a quiet baseline. No card outside Plan and Strict; Strict asks at every level.",
+  "update { routineId, source?, filters? }: change an event routine's trigger (filters replace the whole set; values checked by the source); its source starts over (refused while a run is active): events that wait are skipped, its allowance restored, and the next check starts nothing. A paused routine stays paused until it is resumed. No card outside Plan and Strict; Strict asks at every level.",
   "run-now { routineId }: trigger a routine to run immediately, returning its started run/thread info. Refused in Plan and host-started runs; no card outside Strict; under Strict asks below Full access.",
   `report-result { outcome, summary }: only in a turn a routine's run started. Records how the run went (succeeded, nothing-to-do, needs-attention, failed) with a summary of at most ${MAX_AUTOMATION_RUN_RESULT_SUMMARY_BYTES} bytes.`,
 ].join("\n");
@@ -1241,7 +1241,9 @@ export function createRoutineTools(input: {
                 );
               }
               if (resolvedTrigger !== undefined) {
-                lines.push("Trigger changes, and the routine re-arms with a quiet first check:");
+                lines.push(
+                  "What starts it changes. The events that wait are skipped, and its first check starts nothing:",
+                );
                 lines.push(`Source: ${cardLine(resolvedTrigger.label)}`);
                 const entries = Object.entries(resolvedTrigger.filters);
                 if (entries.length === 0) lines.push("Filters: (none)");

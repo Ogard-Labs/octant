@@ -1269,7 +1269,7 @@ describe("an agent's routine on an agent-settable event source", () => {
             kind: "automation-command-failed",
             code: "active-occurrence",
             message:
-              "Finish or cancel the current run before reviewing and re-arming its event source.",
+              "Finish or cancel the current run first, then review the source and turn the automation on again.",
           } as never;
         expect(prepared?.eventSource).toBeDefined();
         return { kind: "automation-updated", automation: routine } as never;

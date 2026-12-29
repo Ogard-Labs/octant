@@ -9,6 +9,7 @@ import { accessLevelPhrase } from "@octant/domain/access-level-names";
 import { useCallback, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
+  useRequestRereadMs,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
@@ -44,7 +45,7 @@ interface AnswerFailure {
  * oldest first.
  */
 export function RoutineProposalPrompt(props: {
-  readonly client: AutomationClient | undefined;
+  readonly client: Pick<AutomationClient, "decideProposal" | "listProposals"> | undefined;
   readonly threadId: string | undefined;
   /** A running turn is polled often, because its call is waiting on the answer. */
   readonly turnActive: boolean;
@@ -96,11 +97,13 @@ export function RoutineProposalPrompt(props: {
   useVisibleRefresh(
     refresh,
     revision,
-    turnActive
-      ? ACTIVE_PROPOSAL_POLL_MS
-      : revision === undefined
-        ? IDLE_PROPOSAL_POLL_MS
-        : THREAD_ACTIVITY_RECOVERY_MS,
+    useRequestRereadMs(
+      turnActive
+        ? ACTIVE_PROPOSAL_POLL_MS
+        : revision === undefined
+          ? IDLE_PROPOSAL_POLL_MS
+          : THREAD_ACTIVITY_RECOVERY_MS,
+    ),
   );
 
   const pending = proposals[0];
@@ -260,7 +263,7 @@ function RoutineFinishWaitCard(
             Dismiss
           </AskAnswer>
           <AskAnswer disabled={busy} onClick={() => void decide("confirm")} tone="proceed">
-            {proposal.action === "run-routine" ? "Arm wait" : "Arm follow-up"}
+            Wait for thread
           </AskAnswer>
         </>
       }

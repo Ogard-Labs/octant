@@ -27,9 +27,15 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 // so Off is the only way to hold them back; there is no manual start to fall
 // back on.
 const DESCRIPTION: Readonly<Record<AgentRunSelectableCreationPosture, string>> = {
-  automatic: "The thread can hand work to an agent, which never gets more access than its thread.",
-  off: "Off: the thread does all the work itself, and agents already started stay visible.",
+  automatic: "A thread can hand work to agents, which never get more access than the thread has.",
+  off: "A thread does all the work itself. Agents it has already started stay visible.",
 };
+
+// Until a person has set the switch, a thread with Strict on keeps the limit.
+const STRICT_KEEPS_LIMIT =
+  "With Strict on, the row above still counts until you turn this off and on again.";
+const SILENT_PROVIDER =
+  "If its provider stops answering, the agent keeps its place until you cancel it.";
 
 /**
  * Settings › Orchestration › Agents: whether the thread's agent may
@@ -168,7 +174,8 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
-            description="Waiting agents don't count."
+            description="How many agents one thread may have working at the same time."
+            more="An agent waiting for room or for another agent does not count. One waiting for your answer does."
             label="At once in one thread"
             scope="app"
             settingId="subagent-concurrency-per-thread"
@@ -205,7 +212,8 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES
             }
             defaultValue={String(DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES)}
-            description="Not counting time spent waiting for you; a change applies from the next attempt."
+            description="Stops an agent after this long on one try, unless the row below lifts it."
+            more="Time spent waiting for you does not count. A change applies from the next try."
             scope="app"
             settingId="subagent-working-minutes"
           >
@@ -223,7 +231,12 @@ export function AgentRunSettingsPanel(props: {
           </SettingRow>
           <SettingRow
             label="No time limit at Full access"
-            description="An agent whose provider stops responding then keeps its place until you cancel it."
+            description="Lets agents of a thread at Full access work for as long as they need."
+            more={
+              settings?.noWorkingTimeLimitAtFullAccess === undefined
+                ? `${STRICT_KEEPS_LIMIT} ${SILENT_PROVIDER}`
+                : SILENT_PROVIDER
+            }
             scope="app"
             settingId="subagent-no-limit-full-access"
           >
@@ -244,7 +257,8 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES
             }
             defaultValue={String(DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES)}
-            description="Then the agent stops and can be retried."
+            description="How long an agent waits for a provider that has no room for it."
+            more="Then it stops, and you can try again."
             scope="app"
             settingId="subagent-provider-wait-minutes"
           >

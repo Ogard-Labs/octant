@@ -26,6 +26,7 @@ const switchOn: AgentsModelSettings = {
   perThread: true,
   settings: "thread-model",
   rolesSetUp: true,
+  builderSetUp: true,
 };
 
 /** A picker over a thread's choice, held as the thread's record would hold it. */
@@ -70,6 +71,16 @@ const agentsRow = () => screen.getByRole("button", { name: /^Agents: / });
 /** The picker while its list chooses the agents' model: the popup takes that title. */
 const agentsList = () => screen.queryByRole("dialog", { name: "Agents' model" });
 const findAgentsList = () => screen.findByRole("dialog", { name: "Agents' model" });
+
+/** The open menu's choices, each with the line under it. */
+async function expectChoices(expected: ReadonlyArray<readonly [name: string, line: string]>) {
+  const items = await screen.findAllByRole("menuitemradio");
+  expect(items).toHaveLength(expected.length);
+  expected.forEach(([name, line], index) => {
+    expect(items[index]).toHaveAccessibleName(name);
+    expect(items[index]).toHaveAccessibleDescription(line);
+  });
+}
 
 describe("the Agents row of a thread's model picker", () => {
   beforeEach(() => {
@@ -147,11 +158,12 @@ describe("the Agents row of a thread's model picker", () => {
     await openPicker(user);
     expect(agentsRow()).toHaveAccessibleName("Agents: Use Settings (model roles)");
     await user.click(agentsRow());
-    expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
-      "Use Settings (model roles)",
-      "The thread's model",
-      "Model roles",
-      "Choose a model…",
+    // One line each: the first two can run the agents on the same model today.
+    await expectChoices([
+      ["Use Settings (model roles)", "Changes when you change the choice in Settings."],
+      ["The thread's model", "Stays this way, whatever Settings says."],
+      ["Model roles", "Picks the model for each kind of work."],
+      ["Choose a model…", "Runs every agent on one model you pick."],
     ]);
     await user.keyboard("{Escape}");
     withRoles.unmount();
@@ -159,10 +171,10 @@ describe("the Agents row of a thread's model picker", () => {
     const noRoles = render(<Picker settings={{ ...switchOn, rolesSetUp: false }} />);
     await openPicker(user);
     await user.click(agentsRow());
-    expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
-      "Use Settings (the thread's model)",
-      "The thread's model",
-      "Choose a model…",
+    await expectChoices([
+      ["Use Settings (the thread's model)", "Changes when you change the choice in Settings."],
+      ["The thread's model", "Stays this way, whatever Settings says."],
+      ["Choose a model…", "Runs every agent on one model you pick."],
     ]);
     await user.keyboard("{Escape}");
     noRoles.unmount();

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode, type RefObject } from "react";
 import {
   Tooltip,
   TooltipPopup,
@@ -13,6 +13,14 @@ export interface OctantTooltipProps {
   readonly label: ReactNode;
   readonly align?: "start" | "center" | "end";
   readonly side?: "top" | "right" | "bottom" | "left";
+  /**
+   * The element whose outer side a tip on the left or right belongs to, such
+   * as a picker with a rail along its edge. A tip without room there goes above
+   * the whole element, or below it, and may be as wide as it is; by itself it
+   * would flip back across the names beside the rail. With no room there
+   * either it moves in over the element, so that its words stay whole.
+   */
+  readonly outsideOf?: RefObject<HTMLElement | null>;
   /**
    * `"inverted"` is the compact label chip. `"card"` puts structured content
    * on the ordinary raised surface instead: content that paints its own
@@ -63,6 +71,22 @@ function markWrapped(popup: HTMLElement | null): (() => void) | undefined {
   observer.observe(popup);
   return () => observer.disconnect();
 }
+
+/** The widest short label (octant.css), its gap to the trigger and the window's margin. */
+const ROOM_BESIDE = 280 + 8 + 6;
+
+/** Asked of the element, not of each label, so all the tips of one rail stand in one place. */
+function hasRoomBeside(
+  element: HTMLElement | null | undefined,
+  side: OctantTooltipProps["side"],
+): boolean {
+  if (element === null || element === undefined) return true;
+  const box = element.getBoundingClientRect();
+  if (side === "left") return box.left >= ROOM_BESIDE;
+  if (side === "right") return window.innerWidth - box.right >= ROOM_BESIDE;
+  return true;
+}
+
 const NAVIGATION_KEYS = new Set([
   "Tab",
   "ArrowUp",
@@ -110,6 +134,10 @@ function useWatchInputModality(): void {
 export function OctantTooltip(props: OctantTooltipProps) {
   useWatchInputModality();
   const [open, setOpen] = useState(false);
+  const [beside, setBeside] = useState(true);
+  const [inTheWay, setInTheWay] = useState(false);
+  // What the tip stands above or below, where it has no room beside it.
+  const frame = beside ? undefined : props.outsideOf;
   const visible = open && props.disabled !== true;
   // Escape closes it from wherever focus is; a press and pointer leave are
   // the library's own closes (closeOnClick and the hover hook).
@@ -126,9 +154,11 @@ export function OctantTooltip(props: OctantTooltipProps) {
   }, [visible]);
   return (
     <Tooltip
+      disableHoverablePopup={inTheWay}
       onOpenChange={(next, details) => {
         if (next && props.disabled === true) return;
         if (next && details.reason === "trigger-focus" && lastInput !== "navigation") return;
+        if (next) setBeside(hasRoomBeside(props.outsideOf?.current, props.side));
         setOpen(next);
       }}
       open={visible}
@@ -144,15 +174,36 @@ export function OctantTooltip(props: OctantTooltipProps) {
           className="octant-tooltip__positioner"
           side={props.side ?? "bottom"}
           sideOffset={props.compact === true ? 6 : 8}
+          {...(frame === undefined
+            ? {}
+            : {
+                align: "start",
+                anchor: frame,
+                // With an alignment that flips, the library first tries above
+                // and below; `sticky` then moves a tip that fits in neither
+                // into the window.
+                collisionAvoidance: { side: "flip", align: "flip", fallbackAxisSide: "none" },
+                side: "top",
+                sticky: true,
+              })}
         >
           <TooltipPopup
             className={[
               "octant-tooltip",
               props.surface === "card" ? "octant-tooltip--card" : "",
               props.compact === true ? "octant-tooltip--compact" : "",
+              frame === undefined ? "" : "octant-tooltip--wide",
             ]
               .filter((name) => name !== "")
               .join(" ")}
+            onPointerMove={(event) => {
+              // Moved in over the element, it lets the pointer through to what
+              // it covers: the rail's first button could not be reached.
+              const box = frame?.current?.getBoundingClientRect();
+              if (box !== undefined && event.clientY > box.top && event.clientY < box.bottom) {
+                setInTheWay(true);
+              }
+            }}
             ref={markWrapped}
             role="tooltip"
           >

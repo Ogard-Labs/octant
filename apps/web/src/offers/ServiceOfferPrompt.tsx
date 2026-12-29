@@ -18,6 +18,7 @@ import {
 } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
+  useRequestRereadMs,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
@@ -125,11 +126,13 @@ export function ServiceOfferPrompt(props: {
   useVisibleRefresh(
     refresh,
     revision,
-    turnActive
-      ? ACTIVE_OFFER_POLL_MS
-      : revision === undefined
-        ? IDLE_OFFER_POLL_MS
-        : THREAD_ACTIVITY_RECOVERY_MS,
+    useRequestRereadMs(
+      turnActive
+        ? ACTIVE_OFFER_POLL_MS
+        : revision === undefined
+          ? IDLE_OFFER_POLL_MS
+          : THREAD_ACTIVITY_RECOVERY_MS,
+    ),
   );
 
   // An offer this build cannot show waits for a build that can; the thread's

@@ -41,15 +41,31 @@ export function providerGlyphColorForKind(
 }
 
 /**
- * Hues for a provider's usage marks (a rail ring, a limit bar, a history
- * series) where its logo is an ink mark by its owner's design. Such a logo has
- * no glyph colour, so without this table its usage would draw in the same grey
- * as every other ink-mark provider and two accounts could not be told apart at
- * a glance.
+ * Hues for a provider's usage marks (a rail ring, a limit bar) where its logo
+ * is an ink mark by its owner's design. Such a logo has no glyph colour, so
+ * without this table its usage would draw in the same grey as every other
+ * ink-mark provider and two accounts could not be told apart at a glance.
  */
 export const PROVIDER_USAGE_COLOR_FALLBACKS: Readonly<Record<string, string>> = {
   codex: "#10a37f",
   "openai-image": "#10a37f",
+};
+
+/**
+ * The hues of the usage history's chart, where any two providers can stand on
+ * each other. The marks' exact colours cannot all be told apart there, least
+ * of all with red-green colour blindness, so each is the nearest shade of the
+ * mark's own hue that can and that stands at 3:1 on every bundled theme's page
+ * and card. The test measures every pair and every ground.
+ */
+export const PROVIDER_HISTORY_COLOR_FALLBACKS: Readonly<
+  Record<string, { readonly light: string; readonly dark: string }>
+> = {
+  codex: { light: "#04775c", dark: "#10a480" },
+  claude: { light: "#ca6d2f", dark: "#d87b44" },
+  opencode: { light: "#4c8bbe", dark: "#87beed" },
+  "oh-my-pi": { light: "#b64f8a", dark: "#e677b6" },
+  pi: { light: "#1668ff", dark: "#4f8ef7" },
 };
 
 /** Whether a provider's usage marks have a hue of their own. */
@@ -67,4 +83,12 @@ export function providerUsageColorForKind(
   const color =
     PROVIDER_USAGE_COLOR_FALLBACKS[driverKind] ?? PROVIDER_GLYPH_COLOR_FALLBACKS[driverKind];
   return `var(--octant-glyph-${driverKind}, ${color ?? fallback})`;
+}
+
+/** A provider's colour in the history chart; undefined for one with no hue there. */
+export function providerHistoryColorForKind(driverKind: string): string | undefined {
+  const shade = PROVIDER_HISTORY_COLOR_FALLBACKS[driverKind];
+  return shade === undefined
+    ? undefined
+    : `var(--octant-glyph-${driverKind}, light-dark(${shade.light}, ${shade.dark}))`;
 }
