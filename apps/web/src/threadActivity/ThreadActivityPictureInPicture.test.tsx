@@ -632,6 +632,7 @@ describe("ThreadActivityPictureInPicture", () => {
     await screen.findByRole("button", { name: "Approve once" });
     secondPress("Approve once");
     secondPress("Deny");
+    secondPress("Stop Computer Use");
     await user.click(screen.getByRole("button", { name: "Hide activity preview" }));
     secondPress("Approve once");
     secondPress("Deny");

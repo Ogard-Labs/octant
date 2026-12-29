@@ -516,7 +516,7 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
               disabled={busy}
               icon={Stop}
               label="Stop Computer Use"
-              onClick={() => void stopComputerUse()}
+              onClick={onFirstPress(() => void stopComputerUse())}
             />
           </span>
         </div>
