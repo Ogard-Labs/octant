@@ -3,7 +3,7 @@ import {
   type ProviderExecutionPolicy,
   type FolderThreadAccess,
 } from "@octant/contracts";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { accessLevelName } from "@octant/domain/access-level-names";
@@ -115,11 +115,6 @@ function preventHeldEnter(event: KeyboardEvent<HTMLButtonElement>) {
   if (event.key === "Enter" && event.repeat) event.preventDefault();
 }
 
-/** Back stands where the denying answer does, so a double click on it ends there. */
-function endsDoubleClick(event: MouseEvent): boolean {
-  return event.detail > 1;
-}
-
 export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
   const { busy, error, run } = useApprovalAction();
   const declineStep = useFieldStep();
@@ -214,9 +209,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         <>
           <AskAnswer
             disabled={busy}
-            onClick={(event) => {
-              if (!endsDoubleClick(event)) void run(() => props.onAnswer("denied"));
-            }}
+            onClick={() => void run(() => props.onAnswer("denied"))}
             tone="way-out"
           >
             Deny
@@ -360,9 +353,7 @@ function LevelChangePrompt(props: {
         <>
           <AskAnswer
             disabled={busy}
-            onClick={(event) => {
-              if (!endsDoubleClick(event)) void run(() => props.onAnswer("denied"));
-            }}
+            onClick={() => void run(() => props.onAnswer("denied"))}
             tone="way-out"
           >
             {entering ? "Keep working" : "Keep planning"}

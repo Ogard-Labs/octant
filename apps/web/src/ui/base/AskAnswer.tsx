@@ -13,6 +13,25 @@ export function preventPermissionEnter(event: KeyboardEvent<HTMLButtonElement>) 
   event.stopPropagation();
 }
 
+type ButtonPress = NonNullable<ComponentProps<typeof OctantButton>["onClick"]>;
+
+/**
+ * An answer to an ask takes no second press of a double click: what stands
+ * under the pointer by then is another answer, the card's next step or another
+ * request, which nobody has read. Neither the form it would send nor the row it
+ * stands in takes that press.
+ */
+export function onFirstPress(answer: ButtonPress | undefined): ButtonPress {
+  return (event) => {
+    if (event.detail < 2) {
+      answer?.(event);
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
+}
+
 /**
  * One answer to an ask (maintainer decision, 2026-12-26). The answer that
  * proceeds is the card's one primary button; a further choice (such as "Allow
@@ -26,12 +45,13 @@ export function AskAnswer(
     readonly grantsAccess?: boolean;
   },
 ) {
-  const { tone, className, grantsAccess, ...rest } = props;
+  const { tone, className, grantsAccess, onClick, ...rest } = props;
   return (
     <OctantButton
       {...rest}
       className={cn("ask-card__answer", className)}
       data-ask-answer={tone}
+      onClick={onFirstPress(onClick)}
       onKeyDown={
         grantsAccess
           ? (event) => {

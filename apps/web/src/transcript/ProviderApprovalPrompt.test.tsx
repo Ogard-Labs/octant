@@ -494,11 +494,14 @@ describe("provider approval prompt", () => {
       const user = userEvent.setup();
       const onAnswer = vi.fn();
       const declineWithReason = vi.fn();
+      const keepsAnswer = vi.fn();
       render(
         <ProviderApprovalPrompt
           {...step.props}
           declineWithReason={declineWithReason}
+          onAllowForSession={keepsAnswer}
           onAnswer={onAnswer}
+          onRememberForProject={keepsAnswer}
         />,
       );
       const opener = () => screen.getByRole("button", { name: step.opener });
@@ -521,12 +524,20 @@ describe("provider approval prompt", () => {
       await user.keyboard("[Space]");
       expect(opener()).toHaveFocus();
 
-      // A double click on Back ends on the answer that stands in its place.
-      const denies = screen.getByRole("button", { name: step.denies });
-      fireEvent.click(denies, { detail: 2 });
+      // A double click on Back or on the opener ends on whichever answer has
+      // moved in under it, in a wide card or a narrow one, and answers nothing.
+      for (const answer of screen.getAllByRole("button")) fireEvent.click(answer, { detail: 2 });
+      expect(screen.queryByLabelText(step.field)).toBeNull();
+      await user.click(opener());
+      expect(screen.getByLabelText(step.field)).toHaveFocus();
+      for (const answer of screen.getAllByRole("button")) fireEvent.click(answer, { detail: 2 });
+      expect(screen.getByLabelText(step.field)).toBeInTheDocument();
       expect(onAnswer).not.toHaveBeenCalled();
       expect(declineWithReason).not.toHaveBeenCalled();
-      await user.click(denies);
+      expect(keepsAnswer).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      fireEvent.click(screen.getByRole("button", { name: step.denies }));
       expect(onAnswer).toHaveBeenCalledExactlyOnceWith("denied");
     },
   );

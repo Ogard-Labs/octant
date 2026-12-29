@@ -1983,7 +1983,10 @@ is granted in place of what was taken away.
   keeps nothing. Focus then returns to the button that opened the field, on the
   plan's card too: in a card whose answers change under the person, no button
   takes the place of the one they pressed, so a key held down or pressed twice
-  answers nothing, and neither does a double click on Back (2026-12-29). In the window and a paired browser the heading becomes **Decline this command** where the tool's name
+  answers nothing. In the window and a paired browser neither does the second
+  press of a double click, on any card or in any row that answers in place:
+  another answer, step or request may stand under the pointer by then
+  (2026-12-29). There the heading becomes **Decline this command** where the tool's name
   says it is one, and **Decline this request** otherwise, the whole question stands
   on the line under it, and the field is labelled **Reason for the agent (optional)** (2026-12-29). The phone keeps Deny in view
   above its field, so what it sends from the field always carries a written

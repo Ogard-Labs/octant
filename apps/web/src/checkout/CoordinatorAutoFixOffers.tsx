@@ -16,7 +16,7 @@ import {
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { preventPermissionEnter } from "../ui/base/AskAnswer";
+import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { startAutoFix, type AutoFixOfferClient } from "./AutoFixOffer";
 import type { CoordinatorWorkerRow } from "./coordinatorWorkerPanel";
@@ -232,7 +232,7 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
                       <OctantButton
                         aria-label={`Start Auto-fix for ${name}`}
                         disabled={busy}
-                        onClick={() => void answer([offer], true)}
+                        onClick={onFirstPress(() => void answer([offer], true))}
                         onKeyDown={preventPermissionEnter}
                         size="sm"
                         type="button"
@@ -243,7 +243,7 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
                       <OctantButton
                         aria-label={`Not now for ${name}`}
                         disabled={busy}
-                        onClick={() => void answer([offer], false)}
+                        onClick={onFirstPress(() => void answer([offer], false))}
                         size="sm"
                         type="button"
                         variant="ghost"

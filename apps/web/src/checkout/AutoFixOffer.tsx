@@ -6,7 +6,7 @@ import {
   type CodeProjectPullRequestSwitchTarget,
   type ThreadId,
 } from "@octant/contracts";
-import { preventPermissionEnter } from "../ui/base/AskAnswer";
+import { onFirstPress, preventPermissionEnter } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
 import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
 
@@ -133,7 +133,7 @@ export function AutoFixOffer({
             aria-label={`Start Auto-fix for ${ref}`}
             disabled={busy}
             onKeyDown={preventPermissionEnter}
-            onClick={() => void answer(true)}
+            onClick={onFirstPress(() => void answer(true))}
           >
             Start Auto-fix
           </OctantButton>
@@ -143,7 +143,7 @@ export function AutoFixOffer({
             variant="ghost"
             aria-label={`Not now for ${ref}`}
             disabled={busy}
-            onClick={() => void answer(false)}
+            onClick={onFirstPress(() => void answer(false))}
           >
             Not now
           </OctantButton>
