@@ -474,16 +474,17 @@ function useSheetGrid(
   };
 
   // The open cell of a range that can be edited. Its draft lives in the field.
-  const [open, setOpen] = useState<Cell & { readonly start: string }>();
+  const [open, setOpen] = useState<Cell & { readonly start: string; readonly replace: boolean }>();
   const draft = useRef("");
   const dragging = useRef(false);
   const held = editing?.held ?? true;
-  const openCell = (cell: Cell, start = String(rows[cell.row]?.[cell.col] ?? "")) => {
+  const openCell = (cell: Cell, typed?: string, replace = false) => {
+    const start = typed ?? String(rows[cell.row]?.[cell.col] ?? "");
     if (held) return;
     draft.current = start;
     setExtension(undefined);
     setActiveCell(cell);
-    setOpen({ ...cell, start });
+    setOpen({ ...cell, start, replace });
   };
   const stepFrom = (cell: Cell, step: SheetStep) => {
     moveFocus(
@@ -552,6 +553,12 @@ function useSheetGrid(
       return cell !== undefined;
     }
     if (held) return false;
+    if (event.key === "Dead" || event.key === "Process") {
+      // An accent key or an input method has begun a text that isn't known yet.
+      // It goes on in the field and replaces what stands there, if any comes.
+      openCell(activeCell, undefined, true);
+      return false;
+    }
     if (event.key === "Enter" || event.key === "F2") openCell(activeCell);
     else if (event.key === "Delete" || event.key === "Backspace") editing.write(selectedArea, "");
     else {
@@ -766,6 +773,7 @@ function useSheetGrid(
                       moveFocus(r, c);
                     }}
                     onWrite={writeOpen}
+                    replace={open.replace}
                     start={open.start}
                   />
                 </>

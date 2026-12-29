@@ -19,6 +19,8 @@ function stillTyping(field: HTMLElement) {
 export function SheetCellField(props: {
   readonly address: string;
   readonly start: string;
+  /** Selects the start text, so that what is typed takes its place. */
+  readonly replace: boolean;
   /** What is typed so far, for a grid that has to close the cell itself. */
   readonly draft: RefObject<string>;
   readonly onWrite: (value: string, step?: SheetStep) => void;
@@ -26,11 +28,12 @@ export function SheetCellField(props: {
 }) {
   const [value, setValue] = useState(props.start);
   const field = useRef<HTMLInputElement>(null);
+  const { replace } = props;
   useLayoutEffect(() => {
     // The grid brings the cell into view itself, clear of the letters and numbers.
     field.current?.focus({ preventScroll: true });
-    field.current?.setSelectionRange(TEXT_LIMIT, TEXT_LIMIT);
-  }, []);
+    field.current?.setSelectionRange(replace ? 0 : TEXT_LIMIT, TEXT_LIMIT);
+  }, [replace]);
   return (
     <OctantInput
       aria-label={`Edit cell ${props.address}`}
