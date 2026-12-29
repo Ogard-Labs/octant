@@ -920,6 +920,8 @@ export const ProjectCommand = Schema.Union([
     name: NonEmptyTrimmedString,
     receiptId: BindingReceiptId,
     hostId: HostId,
+    /** As on a checkout Project: an active folder Project on the folder is named, not doubled. */
+    skipIfAlreadyAProject: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     kind: Schema.Literal(PROJECT_CREATION.createCheckout),
@@ -936,8 +938,9 @@ export const ProjectCommand = Schema.Union([
     /**
      * When true and an active checkout Project already holds the chosen folder,
      * nothing is created and the result names that Project. Adding several
-     * folders at once sets it, so a folder added before is not added twice;
-     * one folder chosen on its own still makes a new Project as before.
+     * folders at once and the command line set it, so a folder added before is
+     * not added twice; one folder chosen on its own in the app still makes a
+     * new Project as before.
      */
     skipIfAlreadyAProject: Schema.optional(Schema.Boolean),
   }),
@@ -1221,6 +1224,11 @@ export const ProjectCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal(PROJECT_CREATION.checkoutAlreadyAdded),
     project: CheckoutProject,
+  }),
+  /** The same answer for an active folder Project. */
+  Schema.Struct({
+    kind: Schema.Literal(PROJECT_CREATION.folderAlreadyAdded),
+    project: FolderProject,
   }),
   Schema.Struct({
     kind: Schema.Literal("default-project-ensured"),

@@ -1060,17 +1060,16 @@ export class ProjectService implements ProjectServiceApi {
             projectType: type,
             now: this.#now(),
           });
-          const skipIfAdded =
-            command.kind === PROJECT_CREATION.createCheckout &&
-            command.skipIfAlreadyAProject === true;
+          const skipIfAdded = command.skipIfAlreadyAProject === true;
+          const alreadyAddedKind =
+            type === THREAD_ROUTE.folder
+              ? PROJECT_CREATION.folderAlreadyAdded
+              : PROJECT_CREATION.checkoutAlreadyAdded;
           const alreadyAdded = skipIfAdded
-            ? this.#activeCodeProjectAt(binding.canonicalRoot)
+            ? this.#activeProjectAt(type, binding.canonicalRoot)
             : undefined;
           if (alreadyAdded !== undefined) {
-            return decodeProjectCommandResult({
-              kind: PROJECT_CREATION.checkoutAlreadyAdded,
-              project: alreadyAdded,
-            });
+            return decodeProjectCommandResult({ kind: alreadyAddedKind, project: alreadyAdded });
           }
           if (
             type === THREAD_ROUTE.checkout &&
@@ -1089,11 +1088,11 @@ export class ProjectService implements ProjectServiceApi {
             // symlink. Nothing awaits between here and the journal append, so
             // this second look decides.
             const addedMeanwhile = skipIfAdded
-              ? this.#activeCodeProjectAt(binding.canonicalRoot)
+              ? this.#activeProjectAt(type, binding.canonicalRoot)
               : undefined;
             if (addedMeanwhile !== undefined) {
               return decodeProjectCommandResult({
-                kind: PROJECT_CREATION.checkoutAlreadyAdded,
+                kind: alreadyAddedKind,
                 project: addedMeanwhile,
               });
             }
@@ -1798,13 +1797,12 @@ export class ProjectService implements ProjectServiceApi {
     });
   }
 
-  #activeCodeProjectAt(canonicalRoot: string): CheckoutProject | undefined {
+  #activeProjectAt(type: BoundProject["type"], canonicalRoot: string): BoundProject | undefined {
     return this.#persistence
-      .readProjects({ type: THREAD_ROUTE.checkout, lifecycle: "active" })
+      .readProjects({ type, lifecycle: "active" })
       .find(
-        (candidate): candidate is CheckoutProject =>
-          candidate.type === THREAD_ROUTE.checkout &&
-          candidate.binding.canonicalRoot === canonicalRoot,
+        (candidate): candidate is BoundProject =>
+          candidate.type === type && candidate.binding.canonicalRoot === canonicalRoot,
       );
   }
 
