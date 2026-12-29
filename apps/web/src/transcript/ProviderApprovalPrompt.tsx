@@ -48,6 +48,8 @@ export interface ProviderApprovalPromptProps {
    * person to approve when it asks to leave Plan.
    */
   readonly levelChange?: LevelChange;
+  /** Underlying request/approval identifier so `AskStack` can select and focus this exact card. */
+  readonly requestId?: string | undefined;
 }
 
 interface LevelChange {
@@ -126,6 +128,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         {...(props.declineWithReason === undefined
           ? {}
           : { declineWithReason: props.declineWithReason })}
+        {...(props.requestId === undefined ? {} : { requestId: props.requestId })}
         levelChange={props.levelChange}
         onAnswer={props.onAnswer}
         summary={props.summary}
@@ -193,6 +196,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         // question carries, such as that it would run outside the sandbox.
         detail={props.summary}
         {...(error === undefined ? {} : { error })}
+        {...(props.requestId === undefined ? {} : { requestId: props.requestId })}
         kind="permission"
         label="Provider approval"
         summary={props.kind === "command" ? "Decline this command" : "Decline this request"}
@@ -260,6 +264,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       }
       {...(props.reason === undefined ? {} : { detail: props.reason })}
       {...(error === undefined ? {} : { error })}
+      {...(props.requestId === undefined ? {} : { requestId: props.requestId })}
       kind="permission"
       label="Provider approval"
       summary={props.summary}
@@ -276,6 +281,7 @@ function LevelChangePrompt(props: {
   readonly onAnswer: (decision: "approved" | "denied") => void | boolean | Promise<void | boolean>;
   readonly declineWithReason?: (reason: string) => void | boolean | Promise<void | boolean>;
   readonly levelChange: LevelChange;
+  readonly requestId?: string | undefined;
 }) {
   const { busy, error, run } = useApprovalAction();
   const changesStep = useFieldStep();
@@ -341,6 +347,7 @@ function LevelChangePrompt(props: {
         }
         detail="The thread stays in Plan so the agent can revise its plan."
         {...(error === undefined ? {} : { error })}
+        {...(props.requestId === undefined ? {} : { requestId: props.requestId })}
         kind="permission"
         label="Approve the plan"
         summary={props.summary}
@@ -388,6 +395,7 @@ function LevelChangePrompt(props: {
           : `This turn ends; the next one runs at ${level}.`
       }
       {...(error === undefined ? {} : { error })}
+      {...(props.requestId === undefined ? {} : { requestId: props.requestId })}
       kind="permission"
       label={entering ? "Plan first" : "Approve the plan"}
       summary={props.summary}

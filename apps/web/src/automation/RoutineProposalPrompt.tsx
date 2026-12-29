@@ -6,7 +6,7 @@ import type {
   RoutineFinishWaitProposal,
 } from "@octant/contracts/automation";
 import { accessLevelPhrase } from "@octant/domain/access-level-names";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useRequestRereadMs,
@@ -15,6 +15,7 @@ import {
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { useSayInThread } from "../shell/threadNotices";
+import { ThreadFocusRequestContext } from "../transcript/threadAsks";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import {
   automationMissedRunPolicyLabel,
@@ -106,7 +107,12 @@ export function RoutineProposalPrompt(props: {
     ),
   );
 
-  const pending = proposals[0];
+  const focusRequestId = useContext(ThreadFocusRequestContext)?.requestId;
+  const pending =
+    (focusRequestId === undefined
+      ? undefined
+      : proposals.find((proposal) => String(proposal.proposalId) === focusRequestId)) ??
+    proposals[0];
   if (client === undefined || pending === undefined) return null;
 
   async function decide(decision: "confirm" | "decline") {
@@ -211,6 +217,7 @@ export function RoutineProposalPrompt(props: {
       error={error}
       kind="proposal"
       label={followUp ? "Follow-up proposal" : "Automation proposal"}
+      requestId={String(pending.proposalId)}
       summary={pending.displayName}
     />
   );
@@ -280,6 +287,7 @@ function RoutineFinishWaitCard(
       error={props.error}
       kind="proposal"
       label="Follow-up proposal for another thread"
+      requestId={String(proposal.proposalId)}
       summary={proposal.displayName}
     />
   );
@@ -331,6 +339,7 @@ function RoutineChangeCard(props: RoutineCardProps & { readonly request: Routine
       error={props.error}
       kind="proposal"
       label={`${action} request`}
+      requestId={String(request.proposalId)}
       summary={request.displayName}
     />
   );

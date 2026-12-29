@@ -84,6 +84,7 @@ function createJournalDb() {
 }
 
 interface MutableWorld {
+  enabledModes?: ReadonlyArray<"chat" | "work" | "code">;
   projects: NavigatorFollowingProjectFacts[];
   codeThreads: NavigatorFollowingThreadFacts[];
   workThreads: NavigatorFollowingThreadFacts[];
@@ -91,13 +92,15 @@ interface MutableWorld {
   projectConversations: Map<string, ThreadId>;
   pendingRequests: PendingRequestList;
   remoteHosts: NavigatorFollowingRemoteHost[];
+  remoteEntryReader?: NavigatorSavedFollowingDataPort["readRemoteSavedEntry"];
+  remoteCandidates?: NavigatorSavedFollowingDataPort["listRemoteCandidates"];
 }
 
 function makePort(world: MutableWorld): NavigatorSavedFollowingDataPort {
   return {
     localHostId: LOCAL_HOST_ID,
     localHostName: () => "This Mac",
-    enabledModes: () => ["chat", "work", "code"],
+    enabledModes: () => world.enabledModes ?? ["chat", "work", "code"],
     listProjects: () => world.projects,
     listCodeThreads: () => world.codeThreads,
     listWorkThreads: () => world.workThreads,
@@ -107,6 +110,12 @@ function makePort(world: MutableWorld): NavigatorSavedFollowingDataPort {
     listActiveWork: () => [],
     listPendingRequests: () => world.pendingRequests,
     listRemoteHosts: () => world.remoteHosts,
+    ...(world.remoteEntryReader === undefined
+      ? {}
+      : { readRemoteSavedEntry: world.remoteEntryReader }),
+    ...(world.remoteCandidates === undefined
+      ? {}
+      : { listRemoteCandidates: world.remoteCandidates }),
   };
 }
 
@@ -975,6 +984,166 @@ describe("NavigatorSavedFollowingService", () => {
         expect(JSON.stringify(blocked.stateSnapshot)).not.toContain("Draft release notes");
         expect(JSON.stringify(blocked.stateSnapshot)).not.toContain("Approve subagent git diff");
       }
+    } finally {
+      host.connection.close();
+    }
+  });
+
+  it("enforces disabled Work and Code modes on linked-computer selections across save, Saved read, Browse, Report back, cached-briefing scrub, and resolveOpen", async () => {
+    const db = createJournalDb();
+    const REMOTE_WORK_THREAD = decodeThreadId("20000000-0000-4000-8000-000000000091");
+    const REMOTE_CODE_THREAD = decodeThreadId("20000000-0000-4000-8000-000000000092");
+    const REMOTE_WORK_PROJECT = decodeProjectId("10000000-0000-4000-8000-000000000091");
+    const REMOTE_CODE_PROJECT = decodeProjectId("10000000-0000-4000-8000-000000000092");
+
+    const world: MutableWorld = {
+      enabledModes: ["chat", "work", "code"],
+      projects: [],
+      codeThreads: [],
+      workThreads: [],
+      chatThreads: [],
+      projectConversations: new Map(),
+      pendingRequests: { requests: [], truncated: false },
+      remoteHosts: [{ hostId: REMOTE_HOST, name: "Studio Mac", reach: "ready" }],
+      remoteEntryReader: async (_windowId, _hostId, target) => {
+        if (target.kind === "thread" && String(target.threadId) === String(REMOTE_WORK_THREAD)) {
+          return {
+            access: "accessible",
+            hostName: "Studio Mac",
+            role: "thread",
+            projectName: "Confidential Finance Folder",
+            title: "Secret Remote Work Audit",
+            state: "working",
+            updatedAt: T2,
+          };
+        }
+        if (target.kind === "thread" && String(target.threadId) === String(REMOTE_CODE_THREAD)) {
+          return {
+            access: "accessible",
+            hostName: "Studio Mac",
+            role: "coordinator",
+            projectName: "Remote Infra Repo",
+            title: "Secret Remote Code Release",
+            state: "working",
+            updatedAt: T2,
+          };
+        }
+        return { access: "unavailable" };
+      },
+      remoteCandidates: async () => [
+        {
+          hostId: REMOTE_HOST,
+          hostName: "Studio Mac",
+          mode: "work",
+          projectId: REMOTE_WORK_PROJECT,
+          projectName: "Confidential Finance Folder",
+          threadId: REMOTE_WORK_THREAD,
+          role: "thread",
+          title: "Secret Remote Work Audit",
+          state: "working",
+          updatedAt: T2,
+        },
+        {
+          hostId: REMOTE_HOST,
+          hostName: "Studio Mac",
+          mode: "code",
+          projectId: REMOTE_CODE_PROJECT,
+          projectName: "Remote Infra Repo",
+          threadId: REMOTE_CODE_THREAD,
+          role: "coordinator",
+          title: "Secret Remote Code Release",
+          state: "working",
+          updatedAt: T2,
+        },
+      ],
+    };
+
+    const host = db.open();
+    try {
+      const store = new JournalNavigatorSavedFollowingStore({ journal: host.journal });
+      const service = new NavigatorSavedFollowingService({
+        store,
+        data: () => makePort(world),
+        clock: () => T3,
+      });
+
+      const remoteWorkTarget = {
+        kind: "thread" as const,
+        hostId: REMOTE_HOST,
+        mode: "work" as const,
+        projectId: REMOTE_WORK_PROJECT,
+        threadId: REMOTE_WORK_THREAD,
+      };
+      const remoteCodeTarget = {
+        kind: "thread" as const,
+        hostId: REMOTE_HOST,
+        mode: "code" as const,
+        projectId: REMOTE_CODE_PROJECT,
+        threadId: REMOTE_CODE_THREAD,
+      };
+
+      // Save both while Work and Code modes are enabled, and generate a briefing.
+      await service.save(WINDOW_A, remoteWorkTarget);
+      await service.save(WINDOW_A, remoteCodeTarget);
+      const initialBriefing = await service.requestBriefing(WINDOW_A);
+      expect(initialBriefing.entries.every((e) => e.access === "accessible")).toBe(true);
+      expect(initialBriefing.briefing?.updates.map((u) => u.title)).toEqual([
+        "Secret Remote Code Release",
+        "Secret Remote Work Audit",
+      ]);
+
+      // Disable Work mode: remote Work thread must disappear from Saved, Browse, cached briefing,
+      // fresh Report back, resolveOpen, and save — while remote Code stays accessible.
+      world.enabledModes = ["chat", "code"];
+
+      const savedAfterDisableWork = await service.readState(WINDOW_A);
+      const workEntry = savedAfterDisableWork.entries.find(
+        (e) =>
+          e.target.kind === "thread" && String(e.target.threadId) === String(REMOTE_WORK_THREAD),
+      );
+      expect(workEntry?.access).toBe("unavailable");
+      expect(workEntry?.state).toBe("unavailable");
+      expect(JSON.stringify(savedAfterDisableWork)).not.toContain("Secret Remote Work Audit");
+      expect(JSON.stringify(savedAfterDisableWork)).not.toContain("Confidential Finance Folder");
+      expect(savedAfterDisableWork.briefing?.unavailableCount).toBe(1);
+      expect(savedAfterDisableWork.briefing?.scrubbedForAccessChange).toBe(true);
+
+      const candidatesAfterDisableWork = await service.listCandidates(WINDOW_A);
+      expect(candidatesAfterDisableWork.candidates.map((c) => c.title)).toEqual([
+        "Secret Remote Code Release",
+      ]);
+
+      const reportAfterDisableWork = await service.requestBriefing(WINDOW_A);
+      expect(JSON.stringify(reportAfterDisableWork)).not.toContain("Secret Remote Work Audit");
+      expect(JSON.stringify(reportAfterDisableWork)).not.toContain("Confidential Finance Folder");
+      expect(reportAfterDisableWork.briefing?.unavailableCount).toBe(1);
+      expect(reportAfterDisableWork.briefing?.updates.map((u) => u.title)).toEqual([
+        "Secret Remote Code Release",
+      ]);
+
+      const openWork = await service.resolveOpen(WINDOW_A, { target: remoteWorkTarget });
+      expect(openWork.kind).toBe("navigator-saved-open-unavailable");
+      if (openWork.kind === "navigator-saved-open-unavailable") {
+        expect(openWork.state).toBe("unavailable");
+        expect(JSON.stringify(openWork.stateSnapshot)).not.toContain("Secret Remote Work Audit");
+      }
+
+      await expect(service.save(WINDOW_A, remoteWorkTarget)).rejects.toThrow(
+        /mode is not enabled/i,
+      );
+
+      // Disable Code mode too: remote Code thread is also hidden and refused everywhere.
+      world.enabledModes = ["chat"];
+      const savedAfterDisableCode = await service.readState(WINDOW_A);
+      expect(savedAfterDisableCode.entries.every((e) => e.access === "unavailable")).toBe(true);
+      expect(JSON.stringify(savedAfterDisableCode)).not.toContain("Secret Remote Code Release");
+      expect(JSON.stringify(savedAfterDisableCode)).not.toContain("Remote Infra Repo");
+
+      const openCode = await service.resolveOpen(WINDOW_A, { target: remoteCodeTarget });
+      expect(openCode.kind).toBe("navigator-saved-open-unavailable");
+      await expect(service.save(WINDOW_A, remoteCodeTarget)).rejects.toThrow(
+        /mode is not enabled/i,
+      );
     } finally {
       host.connection.close();
     }

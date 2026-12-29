@@ -68,6 +68,7 @@ import type { useShellController } from "../shell/useShellController";
 import type { useWorkspaceSurfaceDrag } from "../shell/useWorkspaceTabDrag";
 import {
   WorkspaceView,
+  type RequestedThreadAsk,
   type RevealedThreadTurn,
   type WorkspaceViewProps,
 } from "../shell/WorkspaceView";
@@ -92,8 +93,10 @@ import { useHostPlatform } from "../platform";
 import { OctantContextMenuGroup, OctantContextMenuItem } from "../ui/base/OctantContextMenu";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Bookmark, FolderPlus, Monitor } from "../ui/icons";
-import { buildNavigatorSavedTarget } from "../navigator/NavigatorFollowing";
-import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
+import {
+  buildNavigatorSavedTarget,
+  useNavigatorSavedFollowingContext,
+} from "../navigator/useNavigatorSavedFollowing";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { THREAD_MOVE_ASKED_EVENT } from "../shell/environmentCardHost";
 import { checkoutThreadCoordinatorActions } from "./checkoutThreadCoordinatorActions";
@@ -314,6 +317,10 @@ export interface ThreadPaneContainerProps {
   readonly revealTurn?: RevealedThreadTurn;
   /** Shows a turn of a thread that is already open, as a search hit does, and opens its Find. */
   readonly onRevealThreadTurn: (turn: RevealedThreadTurn) => void;
+  /** One-shot request to select and focus a specific pending ask card in the matching thread pane. */
+  readonly requestedThreadAsk?: RequestedThreadAsk;
+  /** Called once the matching thread pane's `AskStack` has handled `requestedThreadAsk`. */
+  readonly onRequestedThreadAskHandled?: (sequence: number) => void;
   /** Reads the host's index of one thread for Find; absent, Find counts the loaded rows only. */
   readonly threadSearchClient?: ThreadSearchClient;
   readonly serverUrl: string;
@@ -414,6 +421,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     providerController,
     revealTurn,
     onRevealThreadTurn,
+    requestedThreadAsk,
+    onRequestedThreadAskHandled,
     threadSearchClient,
     serverUrl,
     settings,
@@ -1150,6 +1159,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
                       {...(revealTurn === undefined ? {} : { revealTurn })}
                       onTurnRevealed={spendRevealTurn}
+                      {...(requestedThreadAsk === undefined ? {} : { requestedThreadAsk })}
+                      {...(onRequestedThreadAskHandled === undefined
+                        ? {}
+                        : { onRequestedThreadAskHandled })}
                       {...(zen.enabled
                         ? {
                             onPinTerminal: (request: Parameters<typeof zen.pinTerminal>[0]) =>

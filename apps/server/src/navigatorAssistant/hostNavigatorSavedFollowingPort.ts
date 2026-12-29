@@ -288,6 +288,10 @@ export function createHostNavigatorSavedFollowingPort(
       hostId: HostId,
       target: NavigatorSavedTarget,
     ): Promise<NavigatorFollowingRemoteResolution | undefined> => {
+      const enabled = new Set(enabledModes(deps.readSettings()));
+      if (!enabled.has(target.mode)) {
+        return { access: "unavailable" };
+      }
       const remote = deps.remoteThreads?.();
       if (remote === undefined) return { access: "unavailable" };
       const member = remote.members().find((entry) => String(entry.memberId) === String(hostId));

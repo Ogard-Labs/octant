@@ -238,6 +238,9 @@ function ChildRequest(
             <OctantAlert tone="warning">Reconnect to answer this request.</OctantAlert>
           ) : null}
           <ProviderQuestionCard
+            requestId={String(request.id)}
+            requestKind="child-question"
+            childRunId={String(source.runId)}
             meta={
               <>
                 <span className="ask-card__meta-text" title={who}>

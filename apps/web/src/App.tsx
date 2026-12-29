@@ -27,7 +27,7 @@ import {
   threadDraftScope,
   typedSendClaim,
 } from "@octant/client-runtime/typed-composer-text";
-import type { RevealedThreadTurn } from "./shell/WorkspaceView";
+import type { RequestedThreadAsk, RevealedThreadTurn } from "./shell/WorkspaceView";
 import { attachmentMediaType } from "./composer/attachmentMediaType";
 import { OctantEmpty } from "./ui/base/OctantEmpty";
 import { AgentThreadAttributionProvider } from "./agentAccess/agentThreadAttribution";
@@ -1771,6 +1771,25 @@ function LaunchedShell(
   // the newest messages, or Jump to latest followed by Load earlier) does not
   // jump the reader back to it.
   const spendRevealTurn = useCallback(() => setRevealTurn(undefined), []);
+  // One-shot pending request to select and focus in the owning thread's
+  // AskStack (e.g. from Navigator's "Open original request").
+  const [requestedThreadAsk, setRequestedThreadAsk] = useState<RequestedThreadAsk | undefined>(
+    undefined,
+  );
+  const focusNavigatorThreadRequest = useCallback(
+    (mode: ThreadRoute, threadId: string, requestId: string) => {
+      setRequestedThreadAsk((current) => ({
+        mode,
+        threadId,
+        requestId,
+        sequence: (current?.sequence ?? 0) + 1,
+      }));
+    },
+    [],
+  );
+  const spendRequestedThreadAsk = useCallback((sequence: number) => {
+    setRequestedThreadAsk((current) => (current?.sequence === sequence ? undefined : current));
+  }, []);
   const openThreadSearch = useCallback(() => {
     setSearchQuery("");
     setRevealTurn(undefined);
@@ -2226,6 +2245,13 @@ function LaunchedShell(
       if (current === undefined) return current;
       const left = previous[current.mode];
       return left !== undefined && left === String(current.threadId) && left !== now[current.mode]
+        ? undefined
+        : current;
+    });
+    setRequestedThreadAsk((current) => {
+      if (current === undefined) return current;
+      const left = previous[current.mode];
+      return left !== undefined && left === current.threadId && left !== now[current.mode]
         ? undefined
         : current;
     });
@@ -5997,13 +6023,20 @@ function LaunchedShell(
         return;
       }
       if (target.mode === THREAD_ROUTE.text) {
-        selectThread(THREAD_ROUTE.text, String(target.threadId));
+        const threadId = String(target.threadId);
+        const requestId = target.requestId === undefined ? undefined : String(target.requestId);
+        selectThread(THREAD_ROUTE.text, threadId);
+        if (requestId !== undefined) {
+          focusNavigatorThreadRequest(THREAD_ROUTE.text, threadId, requestId);
+          revealNavigatorDecisionTurn(THREAD_ROUTE.text, threadId, requestId);
+        }
         return;
       }
       showNavigatorThread(
         target.mode,
         String(target.threadId),
         target.childRunId === undefined ? undefined : String(target.childRunId),
+        target.requestId === undefined ? undefined : String(target.requestId),
       );
     };
   });
@@ -6020,8 +6053,51 @@ function LaunchedShell(
     readonly mode: FolderBoundRoute;
     readonly threadId: string;
     readonly childRunId?: string;
+    readonly requestId?: string;
     readonly refreshed: boolean;
   }>();
+  function revealNavigatorDecisionTurn(
+    mode: ThreadRoute,
+    threadId: string,
+    requestId: string,
+  ): void {
+    const read = windowPendingRequestRead.read;
+    if (read.status !== "ready") return;
+    const matchedDecision = read.requests.find((candidate) => {
+      if (candidate.kind !== "decision") return false;
+      if (candidate.mode !== mode || String(candidate.threadId) !== threadId) return false;
+      const decisionTurnId =
+        candidate.mode === THREAD_ROUTE.checkout
+          ? String(candidate.answer.operationId)
+          : String(candidate.answer.turnId);
+      return decisionTurnId === requestId;
+    });
+    if (matchedDecision === undefined) return;
+    try {
+      const decodedThreadId = decodeThreadId(threadId);
+      if (mode === THREAD_ROUTE.text) {
+        setRevealTurn({
+          mode,
+          threadId: decodedThreadId,
+          turnId: decodeFolderlessTurnId(requestId),
+        });
+      } else if (mode === THREAD_ROUTE.folder) {
+        setRevealTurn({
+          mode,
+          threadId: decodedThreadId,
+          turnId: decodeFolderTurnId(requestId),
+        });
+      } else {
+        setRevealTurn({
+          mode,
+          threadId: decodedThreadId,
+          operationId: decodeCodeOperationId(requestId),
+        });
+      }
+    } catch {
+      // Non-turn request identifiers are selected in AskStack via requestedThreadAsk.
+    }
+  }
   function revealNavigatorChildRun(mode: FolderBoundRoute, threadId: string, childRunId: string) {
     const key = threadUtilityDockKey(mode, threadId);
     setAddAgentInvokedByThread((current) => {
@@ -6042,12 +6118,14 @@ function LaunchedShell(
     mode: FolderBoundRoute,
     threadId: string,
     childRunId?: string,
+    requestId?: string,
   ): void {
     if (!windowListsThread(mode, threadId)) {
       setAwaitedNavigatorOpen({
         mode,
         threadId,
         ...(childRunId === undefined ? {} : { childRunId }),
+        ...(requestId === undefined ? {} : { requestId }),
         refreshed: false,
       });
       const reread =
@@ -6062,16 +6140,24 @@ function LaunchedShell(
       return;
     }
     selectThread(mode, threadId);
+    if (requestId !== undefined) {
+      focusNavigatorThreadRequest(mode, threadId, requestId);
+      revealNavigatorDecisionTurn(mode, threadId, requestId);
+    }
     if (childRunId !== undefined) {
       revealNavigatorChildRun(mode, threadId, childRunId);
     }
   }
   useEffect(() => {
     if (awaitedNavigatorOpen === undefined) return;
-    const { mode, threadId, childRunId, refreshed } = awaitedNavigatorOpen;
+    const { mode, threadId, childRunId, requestId, refreshed } = awaitedNavigatorOpen;
     if (windowListsThread(mode, threadId)) {
       setAwaitedNavigatorOpen(undefined);
       selectThread(mode, threadId);
+      if (requestId !== undefined) {
+        focusNavigatorThreadRequest(mode, threadId, requestId);
+        revealNavigatorDecisionTurn(mode, threadId, requestId);
+      }
       if (childRunId !== undefined) {
         revealNavigatorChildRun(mode, threadId, childRunId);
       }
@@ -13658,6 +13744,8 @@ function LaunchedShell(
                             providerController={providerController}
                             {...(revealTurn === undefined ? {} : { revealTurn })}
                             onRevealThreadTurn={setRevealTurn}
+                            {...(requestedThreadAsk === undefined ? {} : { requestedThreadAsk })}
+                            onRequestedThreadAskHandled={spendRequestedThreadAsk}
                             {...(threadSearchClient === undefined ? {} : { threadSearchClient })}
                             serverUrl={props.launch.serverUrl}
                             settings={controller.settings}

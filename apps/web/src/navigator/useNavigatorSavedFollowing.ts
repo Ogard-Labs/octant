@@ -1,10 +1,15 @@
 import type { NavigatorAssistantClient } from "@octant/client-runtime";
-import type {
-  NavigatorSavedFollowingState,
-  NavigatorSavedOpenTarget,
-  NavigatorSavedSelectionId,
-  NavigatorSavedTarget,
+import {
+  LOCAL_HOST_ID,
+  decodeProjectId,
+  decodeThreadId,
+  type NavigatorSavedFollowingState,
+  type NavigatorSavedOpenTarget,
+  type NavigatorSavedSelectionId,
+  type NavigatorSavedTarget,
+  type ProjectId,
 } from "@octant/contracts";
+import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { navigatorSavedSelectionId } from "@octant/domain";
 import {
   createContext,
@@ -40,6 +45,25 @@ export interface NavigatorSavedFollowingController {
   readonly loading: boolean;
   readonly busy: boolean;
   readonly error: string | undefined;
+  /**
+   * Monotonic counter bumped on every 401/403 authorization failure, client
+   * change, disable, or sibling auth-failure notification so Browse and Recent
+   * immediately abort in-flight reads and drop cached titles even without an
+   * `accessRevision` change.
+   */
+  readonly authInvalidationEpoch?: number;
+  /**
+   * Broadcast a 401/403 authorization failure discovered by Browse or Recent so
+   * Saved clears its cache, invalidates in-flight reads/briefings, and bumps
+   * `authInvalidationEpoch`.
+   */
+  readonly notifyAuthFailure?: (message?: string) => void;
+  /**
+   * Synchronously observe shared authorization invalidations so sibling
+   * surfaces can abort in-flight requests and advance their epochs before any
+   * queued microtask can restore revoked content.
+   */
+  readonly subscribeAuthInvalidation?: (listener: () => void) => () => void;
   readonly isSaved: (target: NavigatorSavedTarget) => boolean;
   readonly follow: (target: NavigatorSavedTarget) => Promise<boolean>;
   readonly unfollow: (selectionId: NavigatorSavedSelectionId) => Promise<boolean>;
@@ -72,6 +96,41 @@ export function isNavigatorAuthFailure(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("status" in error)) return false;
   const status = (error as { readonly status?: unknown }).status;
   return status === 401 || status === 403;
+}
+
+/** Build a stable Saved target for a thread or permanent Project conversation from UI metadata. */
+export function buildNavigatorSavedTarget(input: {
+  readonly mode: ThreadRoute;
+  readonly threadId?: string | undefined;
+  readonly projectId?: string | undefined;
+  readonly projectConversation?: boolean | undefined;
+}): NavigatorSavedTarget | undefined {
+  try {
+    if (
+      input.projectConversation === true &&
+      input.projectId !== undefined &&
+      (input.mode === "code" || input.mode === "work")
+    ) {
+      return {
+        kind: "project-conversation",
+        hostId: LOCAL_HOST_ID,
+        mode: input.mode,
+        projectId: decodeProjectId(input.projectId),
+      };
+    }
+    if (input.threadId === undefined) return undefined;
+    const projectId: ProjectId | null =
+      input.projectId === undefined ? null : decodeProjectId(input.projectId);
+    return {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: input.mode,
+      projectId,
+      threadId: decodeThreadId(input.threadId),
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -113,11 +172,15 @@ export function useNavigatorSavedFollowing(
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const [authInvalidationEpoch, setAuthInvalidationEpoch] = useState(0);
   const toolApprovalsRevision = useThreadActivityRevision("toolApprovals");
   const accessRevision = options?.accessRevision;
   const mounted = useRef(true);
   const epochRef = useRef(0);
+  const authInvalidationEpochRef = useRef(0);
+  const authInvalidationListenersRef = useRef<Set<() => void>>(new Set());
   const clientRef = useRef(client);
+  const enabledRef = useRef(enabled);
   const accessRevisionRef = useRef(accessRevision);
   const busyCountRef = useRef(0);
   const prevAccessRevisionRef = useRef(accessRevision);
@@ -129,15 +192,53 @@ export function useNavigatorSavedFollowing(
     };
   }, []);
 
+  const broadcastAuthInvalidation = useCallback(() => {
+    epochRef.current += 1;
+    authInvalidationEpochRef.current += 1;
+    setAuthInvalidationEpoch(authInvalidationEpochRef.current);
+    for (const listener of authInvalidationListenersRef.current) {
+      listener();
+    }
+  }, []);
+
+  const notifyAuthFailure = useCallback(
+    (message?: string) => {
+      if (!mounted.current) return;
+      broadcastAuthInvalidation();
+      setState(EMPTY_STATE);
+      setError(
+        message !== undefined && message.trim().length > 0
+          ? message
+          : "Navigator is not authorized for this window.",
+      );
+    },
+    [broadcastAuthInvalidation],
+  );
+
+  const subscribeAuthInvalidation = useCallback((listener: () => void) => {
+    authInvalidationListenersRef.current.add(listener);
+    return () => {
+      authInvalidationListenersRef.current.delete(listener);
+    };
+  }, []);
+
   // Invalidate any in-flight read or Report back synchronously on commit
   // whenever client identity, enabled state, or accessRevision changes.
   useLayoutEffect(() => {
-    if (clientRef.current !== client || accessRevisionRef.current !== accessRevision || !enabled) {
+    const clientChanged = clientRef.current !== client;
+    const disabledNow = enabledRef.current !== enabled && !enabled;
+    const accessChanged = accessRevisionRef.current !== accessRevision;
+    if (clientChanged || enabledRef.current !== enabled || accessChanged || !enabled) {
       clientRef.current = client;
+      enabledRef.current = enabled;
       accessRevisionRef.current = accessRevision;
-      epochRef.current += 1;
+      if (clientChanged || disabledNow) {
+        broadcastAuthInvalidation();
+      } else {
+        epochRef.current += 1;
+      }
     }
-  }, [accessRevision, client, enabled]);
+  }, [accessRevision, broadcastAuthInvalidation, client, enabled]);
 
   useEffect(() => {
     setState(EMPTY_STATE);
@@ -172,11 +273,12 @@ export function useNavigatorSavedFollowing(
           !mounted.current ||
           signal?.aborted === true ||
           clientRef.current !== requestClient ||
-          requestEpoch !== epochRef.current
+          accessRevisionRef.current !== requestAccessRevision
         ) {
           return;
         }
         if (isNavigatorAuthFailure(caught)) {
+          broadcastAuthInvalidation();
           setState(EMPTY_STATE);
           setError(
             caught instanceof Error && caught.message.trim().length > 0
@@ -186,7 +288,7 @@ export function useNavigatorSavedFollowing(
         }
       }
     },
-    [applyState, client, enabled],
+    [applyState, broadcastAuthInvalidation, client, enabled],
   );
 
   useVisibleRefresh(
@@ -246,12 +348,22 @@ export function useNavigatorSavedFollowing(
         if (
           !mounted.current ||
           clientRef.current !== requestClient ||
-          requestEpoch !== epochRef.current
+          accessRevisionRef.current !== requestAccessRevision
         ) {
           return false;
         }
         if (isNavigatorAuthFailure(caught)) {
+          broadcastAuthInvalidation();
           setState(EMPTY_STATE);
+          setError(
+            caught instanceof Error && caught.message.trim().length > 0
+              ? caught.message
+              : fallbackMessage,
+          );
+          return false;
+        }
+        if (requestEpoch !== epochRef.current) {
+          return false;
         }
         setError(
           caught instanceof Error && caught.message.trim().length > 0
@@ -264,7 +376,7 @@ export function useNavigatorSavedFollowing(
         if (mounted.current && busyCountRef.current === 0) setBusy(false);
       }
     },
-    [applyState],
+    [applyState, broadcastAuthInvalidation],
   );
 
   const follow = useCallback(
@@ -354,12 +466,22 @@ export function useNavigatorSavedFollowing(
         if (
           !mounted.current ||
           clientRef.current !== requestClient ||
-          requestEpoch !== epochRef.current
+          accessRevisionRef.current !== requestAccessRevision
         ) {
           return undefined;
         }
         if (isNavigatorAuthFailure(caught)) {
+          broadcastAuthInvalidation();
           setState(EMPTY_STATE);
+          setError(
+            caught instanceof Error && caught.message.trim().length > 0
+              ? caught.message
+              : "Could not verify access to open this selection.",
+          );
+          return undefined;
+        }
+        if (requestEpoch !== epochRef.current) {
+          return undefined;
         }
         setError(
           caught instanceof Error && caught.message.trim().length > 0
@@ -372,7 +494,7 @@ export function useNavigatorSavedFollowing(
         if (mounted.current && busyCountRef.current === 0) setBusy(false);
       }
     },
-    [applyState, client],
+    [applyState, broadcastAuthInvalidation, client],
   );
 
   const refresh = useCallback(async (): Promise<void> => {
@@ -391,6 +513,9 @@ export function useNavigatorSavedFollowing(
       loading,
       busy,
       error,
+      authInvalidationEpoch,
+      notifyAuthFailure,
+      subscribeAuthInvalidation,
       isSaved,
       follow,
       unfollow,
@@ -402,6 +527,7 @@ export function useNavigatorSavedFollowing(
       refresh,
     }),
     [
+      authInvalidationEpoch,
       busy,
       clearSaved,
       dismissBriefing,
@@ -409,10 +535,12 @@ export function useNavigatorSavedFollowing(
       follow,
       isSaved,
       loading,
+      notifyAuthFailure,
       refresh,
       requestBriefing,
       resolveOpen,
       state,
+      subscribeAuthInvalidation,
       supported,
       toggle,
       unfollow,

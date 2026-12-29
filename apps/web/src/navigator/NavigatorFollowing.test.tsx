@@ -1255,4 +1255,229 @@ describe("Navigator Saved following and on-demand briefings", () => {
     expect(openSaved).not.toHaveBeenCalled();
     expect(screen.getAllByText("Access unavailable").length).toBeGreaterThan(0);
   });
+
+  it.each([401, 403] as const)(
+    "immediately clears cached Browse candidates and discards late in-flight Browse responses when Saved refresh hits %d without an accessRevision change",
+    async (status) => {
+      const user = userEvent.setup();
+      const { release, siteConv } = section11Targets();
+      const releaseId = navigatorSavedSelectionId(release);
+
+      const initialSavedState: NavigatorSavedFollowingState = {
+        kind: "navigator-saved-following-state",
+        entries: [
+          {
+            access: "accessible",
+            selectionId: releaseId,
+            target: release,
+            savedAt: TS,
+            role: "coordinator",
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            projectId: PROJECT_OCTANT,
+            projectName: "Octant",
+            title: "Release 2.0",
+            state: "working",
+            pendingDecisionCount: 0,
+            openTarget: {
+              kind: "thread",
+              hostId: LOCAL_HOST_ID,
+              mode: "code",
+              threadId: THREAD_RELEASE,
+              projectId: PROJECT_OCTANT,
+            },
+          },
+        ],
+        uniqueDecisionCount: 0,
+        briefing: null,
+      };
+
+      const initialCandidates: NavigatorSavedCandidate[] = [
+        {
+          selectionId: navigatorSavedSelectionId(siteConv),
+          target: siteConv,
+          role: "project-conversation",
+          hostId: LOCAL_HOST_ID,
+          hostName: "This Mac",
+          projectId: PROJECT_SITE,
+          projectName: "Revoked Secret Project",
+          title: "Revoked Secret Conversation",
+          state: "idle",
+          saved: false,
+        },
+      ];
+
+      let failSaved = false;
+      let browseCall = 0;
+      let resolveDelayedBrowse!: (candidates: ReadonlyArray<NavigatorSavedCandidate>) => void;
+      let delayedBrowseSignal: AbortSignal | undefined;
+
+      const sharedClient: NavigatorFollowingClients["client"] = {
+        listFollowed: vi.fn(async () => []),
+        clearFollowed: vi.fn(async () => []),
+        readSavedFollowing: vi.fn(async () => {
+          if (failSaved) {
+            throw new NavigatorAssistantClientFailure(
+              `Navigator authorization failed (${String(status)}).`,
+              status,
+            );
+          }
+          return initialSavedState;
+        }),
+        listSavedFollowingCandidates: vi.fn((signal?: AbortSignal) => {
+          browseCall += 1;
+          if (browseCall === 1) {
+            return Promise.resolve(initialCandidates);
+          }
+          delayedBrowseSignal = signal;
+          return new Promise<ReadonlyArray<NavigatorSavedCandidate>>((resolve) => {
+            resolveDelayedBrowse = resolve;
+          });
+        }),
+        saveFollowing: vi.fn(async () => initialSavedState),
+        removeSavedFollowing: vi.fn(async () => initialSavedState),
+        clearSavedFollowing: vi.fn(async () => initialSavedState),
+        requestFollowingBriefing: vi.fn(async () => {
+          if (failSaved) {
+            throw new NavigatorAssistantClientFailure(
+              `Navigator authorization failed (${String(status)}).`,
+              status,
+            );
+          }
+          return initialSavedState;
+        }),
+        dismissFollowingBriefing: vi.fn(async () => initialSavedState),
+      };
+      const activeWork = {
+        read: vi.fn(async () => ({
+          status: "answered" as const,
+          work: { rows: [], truncated: false },
+        })),
+      };
+
+      // Part 1: Browse has already cached candidate titles; Saved refresh hits 401/403
+      // with NO accessRevision change -> BOTH Saved AND Browse clear immediately.
+      render(
+        <NavigatorFollowing
+          following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 1 }}
+          onReport={vi.fn(async () => true)}
+          turnActive={false}
+        />,
+      );
+
+      expect(await screen.findByText("Release 2.0")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Browse" }));
+      const browse = await screen.findByLabelText("Browse conversations to follow");
+      expect(await within(browse).findByText("Revoked Secret Project")).toBeVisible();
+      expect(within(browse).getByText("Revoked Secret Conversation")).toBeVisible();
+
+      failSaved = true;
+      // Trigger Saved refresh via visibility change with ZERO accessRevision change.
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        value: "visible",
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      await waitFor(() => {
+        expect(screen.queryByText("Release 2.0")).toBeNull();
+        expect(within(browse).queryByText("Revoked Secret Project")).toBeNull();
+        expect(within(browse).queryByText("Revoked Secret Conversation")).toBeNull();
+      });
+
+      // Part 2: Re-open Browse so a delayed Browse request is in flight while Saved
+      // hits 401/403 with NO accessRevision change -> Browse aborts & late response
+      // resolving AFTER the auth failure CANNOT restore revoked titles!
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      await user.click(screen.getByRole("button", { name: "Browse" }));
+      expect(browseCall).toBe(2);
+      expect(delayedBrowseSignal?.aborted).toBe(false);
+
+      // Saved hits 401/403 again while the 2nd Browse request is still in flight.
+      document.dispatchEvent(new Event("visibilitychange"));
+
+      await waitFor(() => expect(delayedBrowseSignal?.aborted).toBe(true));
+
+      // Even if the late in-flight Browse promise ignores AbortSignal and resolves
+      // with revoked titles, it must be discarded completely.
+      resolveDelayedBrowse(initialCandidates);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const browseAfter = screen.getByLabelText("Browse conversations to follow");
+      expect(within(browseAfter).queryByText("Revoked Secret Project")).toBeNull();
+      expect(within(browseAfter).queryByText("Revoked Secret Conversation")).toBeNull();
+    },
+  );
+
+  it("clears Saved state when Browse itself hits 403 without an accessRevision change", async () => {
+    const user = userEvent.setup();
+    const { release } = section11Targets();
+    const releaseId = navigatorSavedSelectionId(release);
+
+    const savedState: NavigatorSavedFollowingState = {
+      kind: "navigator-saved-following-state",
+      entries: [
+        {
+          access: "accessible",
+          selectionId: releaseId,
+          target: release,
+          savedAt: TS,
+          role: "coordinator",
+          hostId: LOCAL_HOST_ID,
+          hostName: "This Mac",
+          projectId: PROJECT_OCTANT,
+          projectName: "Octant",
+          title: "Release 2.0",
+          state: "working",
+          pendingDecisionCount: 0,
+          openTarget: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: THREAD_RELEASE,
+            projectId: PROJECT_OCTANT,
+          },
+        },
+      ],
+      uniqueDecisionCount: 0,
+      briefing: null,
+    };
+
+    const sharedClient: NavigatorFollowingClients["client"] = {
+      listFollowed: vi.fn(async () => []),
+      clearFollowed: vi.fn(async () => []),
+      readSavedFollowing: vi.fn(async () => savedState),
+      listSavedFollowingCandidates: vi.fn(async () => {
+        throw new NavigatorAssistantClientFailure(
+          "Navigator is not authorized for this window.",
+          403,
+        );
+      }),
+      saveFollowing: vi.fn(async () => savedState),
+      removeSavedFollowing: vi.fn(async () => savedState),
+      clearSavedFollowing: vi.fn(async () => savedState),
+      requestFollowingBriefing: vi.fn(async () => savedState),
+      dismissFollowingBriefing: vi.fn(async () => savedState),
+    };
+    const activeWork = {
+      read: vi.fn(async () => ({
+        status: "answered" as const,
+        work: { rows: [], truncated: false },
+      })),
+    };
+
+    render(
+      <NavigatorFollowing
+        following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 1 }}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    expect(await screen.findByText("Release 2.0")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+
+    await waitFor(() => expect(screen.queryByText("Release 2.0")).toBeNull());
+    const browse = screen.getByLabelText("Browse conversations to follow");
+    expect(within(browse).getByText(/not authorized/i)).toBeVisible();
+  });
 });

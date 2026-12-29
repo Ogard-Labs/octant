@@ -1,6 +1,6 @@
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ProjectMemoryProposal } from "@octant/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
@@ -10,6 +10,7 @@ import {
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { useSayInThread } from "../shell/threadNotices";
+import { ThreadFocusRequestContext } from "../transcript/threadAsks";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
@@ -72,7 +73,12 @@ export function ProjectMemoryProposalPrompt(props: {
     ),
   );
 
-  const pending = proposals[0];
+  const focusRequestId = useContext(ThreadFocusRequestContext)?.requestId;
+  const pending =
+    (focusRequestId === undefined
+      ? undefined
+      : proposals.find((proposal) => String(proposal.proposalId) === focusRequestId)) ??
+    proposals[0];
   if (client === undefined || pending === undefined) return null;
 
   async function decide(decision: "confirm" | "decline") {
@@ -138,6 +144,7 @@ export function ProjectMemoryProposalPrompt(props: {
       error={message}
       kind="proposal"
       label="Project memory change"
+      requestId={String(pending.proposalId)}
       summary={proposalSummary(change)}
     >
       {pending.outsideContent === undefined ? null : (

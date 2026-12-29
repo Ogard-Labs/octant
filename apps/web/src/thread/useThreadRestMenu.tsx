@@ -1,7 +1,9 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useContext } from "react";
-import { buildNavigatorSavedTarget } from "../navigator/NavigatorFollowing";
-import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
+import {
+  buildNavigatorSavedTarget,
+  useNavigatorSavedFollowingContext,
+} from "../navigator/useNavigatorSavedFollowing";
 import { snoozeRow, threadRowRestState } from "../projects/threadRowRest";
 import { useSnoozeDialog } from "../projects/ThreadSnooze";
 import { ThreadRestMenuContext } from "../shell/draftHeaderTools";

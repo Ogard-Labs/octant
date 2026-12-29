@@ -533,4 +533,99 @@ describe("hostNavigatorSavedFollowingPort", () => {
       connection.close();
     }
   });
+
+  it("hides and refuses a saved remote Work thread when Work mode is disabled in settings", async () => {
+    const { connection, journal } = openTempJournal();
+    try {
+      let folderThreadsEnabled = true;
+      const remoteWorkRef = remoteSiblingThreadReference({
+        memberId: REMOTE_MEMBER_ID,
+        projectId: REMOTE_PROJECT,
+        threadId: decodeSiblingThreadId(String(REMOTE_THREAD_ID)),
+      });
+      const listSpy = vi.fn(async () => ({
+        status: "listed" as const,
+        response: {
+          threads: [
+            {
+              reference: remoteWorkRef,
+              title: "Remote Budget Review",
+              state: "working" as const,
+              stateChangedAt: T2,
+              mode: "work" as const,
+              projectTitle: "Finance Folder",
+            },
+          ],
+          truncated: false,
+        },
+      }));
+      const remoteThreads: HostNavigatorRemoteThreadsPort = {
+        members: () => [{ memberId: REMOTE_MEMBER_ID, name: "Studio Mac" }],
+        list: listSpy,
+        state: async () => ({ status: "refused", kind: "unauthorized" }),
+      };
+
+      const port = createHostNavigatorSavedFollowingPort({
+        journal,
+        localHostName: () => "Laptop",
+        readSettings: () => ({
+          ...defaultShellSettings(),
+          folderThreadsEnabled,
+        }),
+        readProjects: () => [],
+        windowCanReachProject: () => true,
+        codeNavigation: () => ({ threads: [], runtime: [], activity: [] }),
+        workNavigation: () => ({ threads: [], runtime: [] }),
+        chatNavigation: () => ({ threads: [] }),
+        listActiveWork: async () => [],
+        listPendingRequests: async () => ({ requests: [], truncated: false }),
+        remoteThreads: () => remoteThreads,
+      });
+
+      const store = new JournalNavigatorSavedFollowingStore({ journal });
+      const service = new NavigatorSavedFollowingService({
+        store,
+        data: () => port,
+        clock: () => T2,
+      });
+
+      const target = {
+        kind: "thread" as const,
+        hostId: REMOTE_HOST_ID,
+        mode: "work" as const,
+        projectId: REMOTE_PROJECT,
+        threadId: REMOTE_THREAD_ID,
+      };
+      await service.save(WINDOW_A, target);
+      const before = await service.requestBriefing(WINDOW_A);
+      expect(before.entries[0]?.access).toBe("accessible");
+
+      // Disable Work mode in settings.
+      folderThreadsEnabled = false;
+      listSpy.mockClear();
+
+      const afterRead = await service.readState(WINDOW_A);
+      expect(afterRead.entries[0]?.access).toBe("unavailable");
+      expect(afterRead.entries[0]?.state).toBe("unavailable");
+      expect(JSON.stringify(afterRead)).not.toContain("Remote Budget Review");
+      expect(JSON.stringify(afterRead)).not.toContain("Finance Folder");
+
+      expect((await service.listCandidates(WINDOW_A)).candidates).toEqual([]);
+
+      const afterReport = await service.requestBriefing(WINDOW_A);
+      expect(afterReport.briefing?.updates).toEqual([]);
+      expect(afterReport.briefing?.unavailableCount).toBe(1);
+      expect(JSON.stringify(afterReport)).not.toContain("Remote Budget Review");
+
+      const openResult = await service.resolveOpen(WINDOW_A, { target });
+      expect(openResult.kind).toBe("navigator-saved-open-unavailable");
+
+      // Also verify the port itself fails closed for disabled modes.
+      expect(await port.readRemoteSavedEntry?.(WINDOW_A, REMOTE_HOST_ID, target)).toEqual({
+        access: "unavailable",
+      });
+    } finally {
+      connection.close();
+    }
+  });
 });

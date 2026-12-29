@@ -384,4 +384,67 @@ describe("the card every ask is drawn on", () => {
     expect(writeText).toHaveBeenCalledWith("git push -u origin feature/ask-card-material-match");
     expect(copy).toHaveAccessibleName("Copied");
   });
+
+  it("unfolds and selects a specific pending card by requestId when focusRequest is given, including late-mounting cards", async () => {
+    const user = userEvent.setup();
+    const onHandled = vi.fn();
+
+    function Stack(props: {
+      readonly includeThird?: boolean;
+      readonly focusRequest?: {
+        readonly requestId: string;
+        readonly sequence: number;
+        readonly onHandled?: () => void;
+      };
+    }) {
+      return (
+        <AskStack focusRequest={props.focusRequest}>
+          <OctantApprovalCard
+            label="First approval"
+            requestId="req-1"
+            summary="Allow first command?"
+          />
+          <OctantApprovalCard
+            label="Second approval"
+            requestId="req-2"
+            summary="Allow second command?"
+          />
+          {props.includeThird === true ? (
+            <OctantApprovalCard
+              label="Third approval"
+              requestId="req-3"
+              summary="Allow third command?"
+            />
+          ) : null}
+        </AskStack>
+      );
+    }
+
+    const { rerender } = render(<Stack />);
+    expect(screen.getByRole("group", { name: "First approval" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Second approval" })).toBeNull();
+
+    // Fold the stack first, then focus req-2 directly.
+    await user.click(screen.getByRole("button", { name: "Fold this request" }));
+    expect(screen.getByRole("button", { name: /Waiting for you, 1 of 2$/ })).toBeVisible();
+
+    rerender(<Stack focusRequest={{ requestId: "req-2", sequence: 1, onHandled }} />);
+    const second = screen.getByRole("group", { name: "Second approval" });
+    expect(second).toBeVisible();
+    expect(second).toHaveTextContent("2 of 2 waiting on you");
+    expect(second.contains(document.activeElement)).toBe(true);
+    await Promise.resolve();
+    expect(onHandled).toHaveBeenCalledTimes(1);
+
+    // Focusing a card that mounts slightly later selects and focuses it as soon as it arrives.
+    rerender(<Stack focusRequest={{ requestId: "req-3", sequence: 2, onHandled }} />);
+    expect(screen.getByRole("group", { name: "Second approval" })).toBeVisible();
+    rerender(<Stack includeThird focusRequest={{ requestId: "req-3", sequence: 2, onHandled }} />);
+    const third = screen.getByRole("group", { name: "Third approval" });
+    expect(third).toBeVisible();
+    expect(third).toHaveTextContent("3 of 3 waiting on you");
+    expect(third.contains(document.activeElement)).toBe(true);
+    await Promise.resolve();
+    expect(onHandled).toHaveBeenCalledTimes(2);
+  });
 });

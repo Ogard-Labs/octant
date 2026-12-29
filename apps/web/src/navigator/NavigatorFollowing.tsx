@@ -1,11 +1,10 @@
-import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
+import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import "../styles/board.css";
 import "../activeWork/active-work.css";
 import type { NavigatorAssistantClient } from "@octant/client-runtime";
 import type { ActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import {
   LOCAL_HOST_ID,
-  decodeProjectId,
   decodeThreadId,
   type NavigatorBriefing,
   type NavigatorBriefingDecision,
@@ -16,7 +15,6 @@ import {
   type NavigatorSavedEntryState,
   type NavigatorSavedOpenTarget,
   type NavigatorSavedTarget,
-  type ProjectId,
   type ThreadId,
 } from "@octant/contracts";
 import type { ActiveWorkRow } from "@octant/contracts/active-work";
@@ -39,6 +37,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { MessageSquare, Network, Plus, Search, X } from "../ui/icons";
 import { StateWord, StatusMark } from "../ui/StatusMark";
 import {
+  buildNavigatorSavedTarget,
   isNavigatorAuthFailure,
   useNavigatorSavedFollowing,
   useNavigatorSavedFollowingContext,
@@ -156,14 +155,43 @@ export function NavigatorFollowing(props: {
   const client = following?.client;
   const clientRef = useRef(client);
   const browseEpochRef = useRef(0);
+  const browseAbortRef = useRef<AbortController | null>(null);
   const browseAccessRevisionRef = useRef(accessRevision);
+  const authInvalidationEpoch = saved.authInvalidationEpoch ?? 0;
+  const prevAuthInvalidationEpochRef = useRef(authInvalidationEpoch);
+  const notifyAuthFailureRef = useRef(saved.notifyAuthFailure);
+  notifyAuthFailureRef.current = saved.notifyAuthFailure;
+
+  const invalidateBrowseOnAuthChange = useCallback(() => {
+    browseEpochRef.current += 1;
+    browseAbortRef.current?.abort();
+    browseAbortRef.current = null;
+    setCandidates([]);
+    setCandidatesLoading(false);
+    setRecentThreads([]);
+    setRecentStates({});
+  }, []);
 
   useLayoutEffect(() => {
     if (clientRef.current !== client) {
       clientRef.current = client;
       browseEpochRef.current += 1;
+      browseAbortRef.current?.abort();
+      browseAbortRef.current = null;
     }
   }, [client]);
+
+  useLayoutEffect(() => {
+    if (saved.subscribeAuthInvalidation === undefined) return;
+    return saved.subscribeAuthInvalidation(invalidateBrowseOnAuthChange);
+  }, [invalidateBrowseOnAuthChange, saved.subscribeAuthInvalidation]);
+
+  useLayoutEffect(() => {
+    if (prevAuthInvalidationEpochRef.current !== authInvalidationEpoch) {
+      prevAuthInvalidationEpochRef.current = authInvalidationEpoch;
+      invalidateBrowseOnAuthChange();
+    }
+  }, [authInvalidationEpoch, invalidateBrowseOnAuthChange]);
 
   useEffect(() => {
     setRecentThreads([]);
@@ -186,6 +214,11 @@ export function NavigatorFollowing(props: {
         if (!signal.aborted && isNavigatorAuthFailure(caught)) {
           setRecentThreads([]);
           setRecentStates({});
+          notifyAuthFailureRef.current?.(
+            caught instanceof Error && caught.message.trim().length > 0
+              ? caught.message
+              : "Navigator is not authorized for this window.",
+          );
         }
         return;
       }
@@ -218,6 +251,8 @@ export function NavigatorFollowing(props: {
     browseAccessRevisionRef.current = accessRevision;
     if (!browseOpen) {
       browseEpochRef.current += 1;
+      browseAbortRef.current?.abort();
+      browseAbortRef.current = null;
       setCandidates([]);
       setCandidatesError(undefined);
       setCandidatesLoading(false);
@@ -226,6 +261,8 @@ export function NavigatorFollowing(props: {
     const listCandidates = client?.listSavedFollowingCandidates;
     if (listCandidates === undefined) return;
     const controller = new AbortController();
+    browseAbortRef.current?.abort();
+    browseAbortRef.current = controller;
     const requestEpoch = ++browseEpochRef.current;
     const requestClient = client;
     // Clear stale candidates immediately on access change so revoked titles
@@ -254,22 +291,29 @@ export function NavigatorFollowing(props: {
         ) {
           return;
         }
-        if (isNavigatorAuthFailure(caught)) {
-          setCandidates([]);
-        }
-        setCandidatesError(
+        const message =
           caught instanceof Error && caught.message.trim().length > 0
             ? caught.message
-            : "Could not load available conversations. Try again.",
-        );
+            : "Could not load available conversations. Try again.";
+        if (isNavigatorAuthFailure(caught)) {
+          setCandidates([]);
+          notifyAuthFailureRef.current?.(message);
+        }
+        setCandidatesError(message);
       })
       .finally(() => {
+        if (browseAbortRef.current === controller) {
+          browseAbortRef.current = null;
+        }
         if (requestEpoch === browseEpochRef.current && clientRef.current === requestClient) {
           setCandidatesLoading(false);
         }
       });
     return () => {
       controller.abort();
+      if (browseAbortRef.current === controller) {
+        browseAbortRef.current = null;
+      }
     };
   }, [accessRevision, browseOpen, client, revision]);
 
@@ -1150,39 +1194,4 @@ function followedStates(
   );
 }
 
-/** Build a stable Saved target for a thread or permanent Project conversation from UI metadata. */
-export function buildNavigatorSavedTarget(input: {
-  readonly mode: ThreadRoute;
-  readonly threadId?: string | undefined;
-  readonly projectId?: string | undefined;
-  readonly projectConversation?: boolean | undefined;
-}): NavigatorSavedTarget | undefined {
-  try {
-    if (
-      input.projectConversation === true &&
-      input.projectId !== undefined &&
-      (input.mode === "code" || input.mode === "work")
-    ) {
-      return {
-        kind: "project-conversation",
-        hostId: LOCAL_HOST_ID,
-        mode: input.mode,
-        projectId: decodeProjectId(input.projectId),
-      };
-    }
-    if (input.threadId === undefined) return undefined;
-    const projectId: ProjectId | null =
-      input.projectId === undefined ? null : decodeProjectId(input.projectId);
-    return {
-      kind: "thread",
-      hostId: LOCAL_HOST_ID,
-      mode: input.mode,
-      projectId,
-      threadId: decodeThreadId(input.threadId),
-    };
-  } catch {
-    return undefined;
-  }
-}
-
-export { navigatorSavedSelectionId };
+export { buildNavigatorSavedTarget, navigatorSavedSelectionId };

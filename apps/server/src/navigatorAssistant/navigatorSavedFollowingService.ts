@@ -471,6 +471,15 @@ export class NavigatorSavedFollowingService {
     }
 
     const { target, decisionId } = input;
+    if (!snapshot.enabledModeSet.has(target.mode)) {
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-unavailable",
+        state: "unavailable",
+        reason: "Access unavailable",
+        stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+      });
+    }
+
     if (String(target.hostId) !== String(snapshot.port.localHostId)) {
       const host = snapshot.remoteHostsById.get(String(target.hostId));
       if (host === undefined || host.reach === "unavailable") {
@@ -550,15 +559,6 @@ export class NavigatorSavedFollowingService {
       return decodeNavigatorResolveOpenResult({
         kind: "navigator-saved-open-authorized",
         openTarget: authorizedTarget,
-      });
-    }
-
-    if (!snapshot.enabledModeSet.has(target.mode)) {
-      return decodeNavigatorResolveOpenResult({
-        kind: "navigator-saved-open-unavailable",
-        state: "unavailable",
-        reason: "Access unavailable",
-        stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
       });
     }
 
@@ -1103,6 +1103,10 @@ export class NavigatorSavedFollowingService {
     target: NavigatorSavedTarget,
     snapshot: LiveHostSnapshot,
   ): Promise<NavigatorSavedTarget> {
+    if (!snapshot.enabledModeSet.has(target.mode)) {
+      throw new NavigatorAssistantServiceError("unavailable", "That mode is not enabled.");
+    }
+
     if (String(target.hostId) !== String(snapshot.port.localHostId)) {
       const remoteHost = snapshot.remoteHostsById.get(String(target.hostId));
       if (remoteHost === undefined || remoteHost.reach !== "ready") {
@@ -1119,10 +1123,6 @@ export class NavigatorSavedFollowingService {
         );
       }
       return target;
-    }
-
-    if (!snapshot.enabledModeSet.has(target.mode)) {
-      throw new NavigatorAssistantServiceError("unavailable", "That mode is not enabled.");
     }
 
     if (target.kind === "project-conversation") {
@@ -1182,15 +1182,15 @@ export class NavigatorSavedFollowingService {
     snapshot: LiveHostSnapshot,
   ): Promise<ResolvedSelectionContext> {
     const { target } = record;
-    if (String(target.hostId) !== String(snapshot.port.localHostId)) {
-      return await this.#resolveRemoteRecord(windowId, record, snapshot);
-    }
-
     if (!snapshot.enabledModeSet.has(target.mode)) {
       return {
         entry: unavailableEntry(record, "unavailable", "Access unavailable"),
         decisions: [],
       };
+    }
+
+    if (String(target.hostId) !== String(snapshot.port.localHostId)) {
+      return await this.#resolveRemoteRecord(windowId, record, snapshot);
     }
 
     if (target.kind === "project-conversation") {

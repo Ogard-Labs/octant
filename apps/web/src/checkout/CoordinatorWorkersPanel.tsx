@@ -3,8 +3,10 @@ import type { NavigatorSavedTarget } from "@octant/contracts";
 import { ChevronDown, Network } from "../ui/icons";
 import { Suspense, useContext, useId, useReducer, useRef, useState } from "react";
 import { placeByTurn, type ThreadTurnSpan } from "../canvas/threadCanvasPlacement";
-import { buildNavigatorSavedTarget } from "../navigator/NavigatorFollowing";
-import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
+import {
+  buildNavigatorSavedTarget,
+  useNavigatorSavedFollowingContext,
+} from "../navigator/useNavigatorSavedFollowing";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { coordinatorMenuChoices, type ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";

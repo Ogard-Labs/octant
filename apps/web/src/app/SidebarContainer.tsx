@@ -67,8 +67,10 @@ import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import type { FederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
-import { buildNavigatorSavedTarget } from "../navigator/NavigatorFollowing";
-import { useNavigatorSavedFollowingContext } from "../navigator/useNavigatorSavedFollowing";
+import {
+  buildNavigatorSavedTarget,
+  useNavigatorSavedFollowingContext,
+} from "../navigator/useNavigatorSavedFollowing";
 import type { useProjectController } from "../projects/useProjectController";
 import { resolveSidebarDestinationContributions } from "../shell/contributionRegistry";
 import { describeChord } from "@octant/domain";
