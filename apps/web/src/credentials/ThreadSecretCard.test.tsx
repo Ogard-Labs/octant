@@ -349,7 +349,7 @@ describe("the secret card", () => {
     ["Deploy token", "token", "Paste token"],
     ["Password", "token", "Enter password"],
     ["Login for this Mac", "account-password", "Enter password"],
-    ["Search API key", "api-key", "Paste key"],
+    ["Search API key", "token", "Paste key"],
     ["Verification code", "token", "Enter code"],
     ["Client secret", "token", "Enter value"],
   ] as const)("says in an empty %s field what goes there", (label, kind, hint) => {
