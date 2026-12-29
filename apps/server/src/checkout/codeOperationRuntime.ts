@@ -8890,9 +8890,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       options.agentGone === true
         ? this.#interruptOwner(threadId, owner, AGENT_GONE_FAILURE, "failed")
         : this.#interruptOwner(threadId, owner, RESTART_FAILURE);
-    return settled === "interrupted"
-      ? { status: "settled" }
-      : { status: "append-failed" };
+    return settled === "interrupted" ? { status: "settled" } : { status: "append-failed" };
   }
 
   /**
