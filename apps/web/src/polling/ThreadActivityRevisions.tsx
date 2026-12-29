@@ -57,11 +57,14 @@ const RequestChangesContext = createContext<number | undefined>(undefined);
 
 /**
  * Stands round a thread on the Zen desk, where several are live at once. What
- * the thread waits with is read again when a notice comes or when `reading`,
- * the window's own list of what waits, is another one: never on a timer.
+ * the thread waits with is read again when a notice comes, when `reading`, the
+ * window's own list of what waits, is another one, or when `revision` moves.
+ * Beside that it is read as seldom as for a thread at rest.
  */
 export function RequestsFollowChanges(props: {
   readonly reading: unknown;
+  /** Another notice this thread's requests come with. */
+  readonly revision?: number | undefined;
   readonly children: ReactNode;
 }) {
   const notices = useThreadActivityRevision("toolApprovals") ?? 0;
@@ -69,7 +72,7 @@ export function RequestsFollowChanges(props: {
   if (last.current.reading !== props.reading) {
     last.current = { reading: props.reading, count: last.current.count + 1 };
   }
-  const changes = notices + last.current.count;
+  const changes = notices + last.current.count + (props.revision ?? 0);
   return (
     <RequestChangesContext.Provider value={changes}>
       <ToolApprovalsRevisionContext.Provider value={changes}>
@@ -79,12 +82,17 @@ export function RequestsFollowChanges(props: {
   );
 }
 
-/** Counts the changes that say when to read again; undefined where a timer does too, as in a pane. */
+/** Counts the changes that say when to read again; undefined in a pane, where the thread's turn does. */
 export function useRequestChanges(): number | undefined {
   return useContext(RequestChangesContext);
 }
 
-/** How soon a thread reads again what it waits with; undefined where changes alone say when. */
-export function useRequestRereadMs(intervalMs: number): number | undefined {
-  return useRequestChanges() === undefined ? intervalMs : undefined;
+/**
+ * How soon a thread reads again what it waits with. On the Zen desk changes say
+ * when, and the slow read stays for one that failed or came without a notice.
+ */
+export function useRequestRereadMs(intervalMs: number): number {
+  return useRequestChanges() === undefined
+    ? intervalMs
+    : Math.max(intervalMs, THREAD_ACTIVITY_RECOVERY_MS);
 }

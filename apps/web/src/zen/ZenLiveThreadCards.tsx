@@ -223,7 +223,11 @@ function ZenCardThread({
     </ThreadAsksContext>
   );
   return (
-    <RequestsFollowChanges reading={windowRequests?.shared.read}>
+    <RequestsFollowChanges
+      reading={windowRequests?.shared.read}
+      // The window's list leaves out what a text thread's subagents ask.
+      revision={thread.mode === THREAD_ROUTE.text ? windowRequests?.textRevision : undefined}
+    >
       {nativeHarnessClient === undefined ? (
         view
       ) : (

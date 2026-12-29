@@ -92,8 +92,6 @@ export function useThreadMessageQueue(options: {
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   readonly client?: ThreadMessageQueueClient | undefined;
-  /** Reads the queue again when a notice comes, with no timer beside it. */
-  readonly onNoticesOnly?: boolean;
 }): ThreadMessageQueue {
   const { mode, threadId, serverUrl, windowCapability } = options;
   const host = options.hostId ?? "local";
@@ -218,11 +216,10 @@ export function useThreadMessageQueue(options: {
   }, [refresh, scope]);
   const queueRevision = useThreadActivityRevision("threadMessageQueue");
   const refreshWithSignal = useCallback(async (signal: AbortSignal) => refresh(signal), [refresh]);
-  const rereadMs = queueRevision === undefined ? 3_000 : THREAD_ACTIVITY_RECOVERY_MS;
   useVisibleRefresh(
     refreshWithSignal,
     queueRevision,
-    options.onNoticesOnly === true ? undefined : rereadMs,
+    queueRevision === undefined ? 3_000 : THREAD_ACTIVITY_RECOVERY_MS,
   );
 
   const execute = useCallback(

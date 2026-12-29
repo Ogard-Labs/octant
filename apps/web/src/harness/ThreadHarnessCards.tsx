@@ -14,7 +14,7 @@ import {
   createThreadMessageQueueClient,
   type ThreadMessageQueueClient,
 } from "../messageQueue/threadMessageQueueClient";
-import { useRequestChanges } from "../polling/ThreadActivityRevisions";
+import { THREAD_ACTIVITY_RECOVERY_MS, useRequestChanges } from "../polling/ThreadActivityRevisions";
 import { threadLeadQuestion, ThreadHarnessAnsweredQuestions } from "./ThreadHarnessQuestion";
 import { leadApproval, ThreadHarnessRecovery } from "./ThreadHarnessRecovery";
 import { ThreadHarnessSteering } from "./ThreadHarnessSteering";
@@ -86,11 +86,11 @@ export function ThreadHarnessSession(props: ThreadHarnessSessionProps) {
     shown: shown > 0,
     // A turn starting, ending, or parking on the person reads at once, so a
     // card or the notes the lead never reached show without waiting a tick.
-    // On the Zen desk such changes are all that say when.
+    // On the Zen desk other changes say when, and the slow read stays.
     readAgainOn: `${running}:${waiting}:${changes ?? ""}`,
     refreshEvery: (current) =>
       changes !== undefined
-        ? undefined
+        ? THREAD_ACTIVITY_RECOVERY_MS
         : refreshInterval(current, {
             waiting,
             running,

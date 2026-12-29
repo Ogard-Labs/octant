@@ -450,6 +450,7 @@ describe("what a thread on the Zen desk waits with", () => {
               ]),
               refresh: vi.fn(),
             },
+            textRevision: 0,
           },
         }}
         mode="code"
@@ -477,7 +478,7 @@ describe("reading what a card on the Zen desk waits with", () => {
   });
 
   it.each(["chat", "work", "code"] as const)(
-    "reads it again in a %s card when something changes, and never on a timer",
+    "reads it again in a %s card when something changes, and otherwise twice a minute",
     async (mode) => {
       const fetched = vi.fn<(url: string) => Response>(() => Response.json({}, { status: 404 }));
       vi.stubGlobal("fetch", async (url: string | URL) => fetched(String(url)));
@@ -499,29 +500,73 @@ describe("reading what a card on the Zen desk waits with", () => {
         serviceOfferClient: { offers: lists.offers },
         nativeHarnessClient: { session: lists.agent },
       } as unknown as ZenLiveThreadClients;
-      const windowRead = () =>
+      const windowRead = (textRevision = 0, read = windowList([])) =>
         ({
-          windowRequests: { answerClients: {}, shared: { read: windowList([]) } },
+          windowRequests: { answerClients: {}, shared: { read }, textRevision },
         }) as unknown as ZenLiveThreadClients;
       const { pictures, ...asked } = lists;
       const times = () => Object.values(asked).map((list) => list.mock.calls.length);
-      const first = windowRead();
+      const list = windowList([]);
+      const first = windowRead(0, list);
       const { rerender } = render(<LiveCard lent={first} mode={mode} own={own} />);
       await settled();
       await waitFor(() => expect(times()).toEqual([1, 1, 1, 1, 1, 1]));
 
-      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      await act(() => vi.advanceTimersByTimeAsync(20_000));
       expect(times()).toEqual([1, 1, 1, 1, 1, 1]);
-
       rerender(<LiveCard lent={first} mode={mode} own={own} toolApprovals={1} />);
       await waitFor(() => expect(times()).toEqual([2, 2, 2, 2, 2, 2]));
       rerender(<LiveCard lent={windowRead()} mode={mode} own={own} toolApprovals={1} />);
       await waitFor(() => expect(times()).toEqual([3, 3, 3, 3, 3, 3]));
+
+      const before = times();
+      await act(() => vi.advanceTimersByTimeAsync(120_000));
+      expect(times().map((read, kind) => read - (before[kind] ?? 0))).toEqual([4, 4, 4, 4, 4, 4]);
       expect(pictures).not.toHaveBeenCalled();
     },
   );
 
-  it("gives a text card its thread's queue, and asks the computer again on a notice alone", async () => {
+  it.each([
+    ["chat", 2],
+    ["work", 1],
+    ["code", 1],
+  ] as const)(
+    "reads what the agent asks in a %s card %i times when a text thread's notice comes",
+    async (mode, reads) => {
+      const agent = vi.fn(async () => null);
+      const nativeHarnessClient = { session: agent };
+      const read = windowList([]);
+      const lent = (textRevision: number) =>
+        ({
+          nativeHarnessClient,
+          windowRequests: { answerClients: {}, shared: { read }, textRevision },
+        }) as unknown as ZenLiveThreadClients;
+      const own = threadClients(mode);
+      const { rerender } = render(<LiveCard lent={lent(0)} mode={mode} own={own} />);
+      await settled();
+      await waitFor(() => expect(agent).toHaveBeenCalledTimes(1));
+      rerender(<LiveCard lent={lent(1)} mode={mode} own={own} />);
+      await act(() => vi.advanceTimersByTimeAsync(5_000));
+      expect(agent).toHaveBeenCalledTimes(reads);
+    },
+  );
+
+  it("brings a request back after one reading of it failed", async () => {
+    const extensionClient = extensions(THREAD_IDS.code);
+    const lent = { extensionClient: extensionClient as never };
+    const own = threadClients("code");
+    const { rerender } = render(<LiveCard lent={lent} mode="code" own={own} />);
+    await settled();
+    const name = "Extension tool approval";
+    expect(await screen.findByRole("group", { name })).toBeInTheDocument();
+    extensionClient.listToolApprovals.mockRejectedValueOnce(new Error("The host was busy."));
+    rerender(<LiveCard lent={lent} mode="code" own={own} toolApprovals={1} />);
+    await waitFor(() => expect(screen.queryByRole("group", { name })).not.toBeInTheDocument());
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(await screen.findByRole("group", { name })).toBeInTheDocument();
+  });
+
+  it("gives a text card its thread's queue, and reads it again on a notice", async () => {
     const asked = vi.fn<(path: string, key: string | null) => void>();
     vi.stubGlobal("fetch", async (url: string | URL, init?: RequestInit) => {
       const path = String(url);
@@ -557,10 +602,8 @@ describe("reading what a card on the Zen desk waits with", () => {
       ],
     ]);
 
-    const before = asked.mock.calls.length;
-    await act(() => vi.advanceTimersByTimeAsync(120_000));
-    expect(asked).toHaveBeenCalledTimes(before);
-
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(queueReads()).toHaveLength(1);
     rerender(<LiveCard mode="chat" own={own} queueNotices={1} />);
     await waitFor(() => expect(queueReads()).toHaveLength(2));
   });

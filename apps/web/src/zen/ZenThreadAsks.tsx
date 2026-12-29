@@ -32,8 +32,11 @@ export interface ZenThreadAskClients {
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
   readonly serviceOfferClient?: ServiceOfferClient;
-  /** The window's own list of what waits, and the clients it answers through. */
-  readonly windowRequests?: Pick<SidebarPendingRequestSource, "answerClients" | "shared">;
+  /** The window's own list of what waits, the clients it answers through and the notice of text threads. */
+  readonly windowRequests?: Pick<
+    SidebarPendingRequestSource,
+    "answerClients" | "shared" | "textRevision"
+  >;
 }
 
 export interface ZenThreadAsksProps {

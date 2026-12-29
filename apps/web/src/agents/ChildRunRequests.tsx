@@ -6,8 +6,8 @@ import type {
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { AskPresentationState } from "@octant/theme/status-presentation";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { useRequestChanges, useRequestRereadMs } from "../polling/ThreadActivityRevisions";
+import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { HarnessApprovalPanel } from "../harness/HarnessApprovalPanel";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
@@ -68,17 +68,13 @@ export function ChildRunRequests(props: ChildRunRequestsProps) {
       if (reading.current === props.threadId) reading.current = undefined;
     }
   }, [props.client, props.threadId]);
-  const changes = useRequestChanges();
-  const rereadMs = useRequestRereadMs(1_500);
-  useEffect(() => {
-    void reload();
-    const stop = scheduleVisibleInterval(() => void reload(), rereadMs);
-    return () => {
+  useVisibleRefresh(reload, useRequestChanges(), useRequestRereadMs(1_500));
+  useEffect(
+    () => () => {
       generation.current += 1;
-      reading.current = undefined;
-      stop();
-    };
-  }, [changes, reload, rereadMs]);
+    },
+    [reload],
+  );
   const view = read?.threadId === props.threadId ? read.view : undefined;
   const requests = [...(view?.approvals ?? []), ...(view?.questions ?? [])].filter(
     (item) =>

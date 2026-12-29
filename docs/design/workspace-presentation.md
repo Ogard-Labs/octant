@@ -2693,15 +2693,22 @@ browser wants to open, an automation or a change to Project memory the agent
 proposes, an image or another offer, what Octant's own agent or one of its
 subagents asks, and what a coordinator's worker asked its person (2026-12-28; a
 thread that waited for one of these looked busy on the desk). The card is lent
-what a request needs and no other part of a pane. Who may answer is the host's
-to say and the same as in a pane: a proposal or an offer is listed and answered
-only in the window whose turn raised it, and a paired device gains nothing. A
-card reads its requests as it opens and when something changes, which is a
-notice from the host or another reading of the window's list of what waits. It
-reads none of them on a timer, because several cards are live at once, so a
-read that failed waits for the next change. A coordinator's rows for its
-workers, its proposals to start workers, and a request to move a thread or to
-link a computer stay in the thread's own pane.
+what a request needs. For a text conversation that is the host's address, which
+gives its card checkpoints, thread mentions and the review of linked threads too.
+Who may answer is the host's to say and the same as in a pane. A proposal, an
+offer, a tool's request, and a site's that names no Browser profile are listed and
+answered in the window whose turn raised them. Any window that can open the thread
+answers a tool's or a site's that a routine raised, and a tool's that a paired
+device did. A paired device gains nothing.
+
+A card reads its requests as it opens and when something changes, which is a
+notice from the host or another reading of the window's list of what waits.
+Several cards are live at once, so beside that it reads them only every 30 seconds,
+as a thread at rest does. That brings back what a failed read left out, and shows
+the question of a text conversation's subagent, which comes without a notice. A
+folder thread's card is given no notice of its own requests and reads them every
+second. A coordinator's rows for its workers, its proposals to start workers, and a
+request to move a thread or to link a computer stay in the thread's own pane.
 
 A card is a reading of one thread. A card that is not streaming reads its
 computer, mode and Project, and why it is paused; its head has said the rest. It

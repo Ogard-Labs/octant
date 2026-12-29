@@ -192,7 +192,6 @@ import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApproval
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
-  useRequestChanges,
   useRequestRereadMs,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
@@ -593,8 +592,6 @@ function OrdinaryFolderlessWorkspace(
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
-    // A text thread on the Zen desk reads nothing on a timer.
-    onNoticesOnly: useRequestChanges() !== undefined,
   });
   const turnSendPreference = useTurnSendPreference();
   const queueKeys = useQueueComposerKeys(messageQueue);
