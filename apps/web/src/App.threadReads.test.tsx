@@ -142,6 +142,41 @@ describe("reads behind a page", () => {
     expect(notice).toBeVisible();
   });
 
+  it("keeps the thread covered by Inbox unread when another thread opens from the sidebar", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    writeInAppNotices(true);
+    const checkoutThreadClient = await twoThreads();
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={checkoutThreadClient}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    const sidebar = await screen.findByRole("navigation", { name: "Projects" });
+    const row = (name: RegExp) => within(sidebar).getByRole("button", { name });
+    await waitFor(() => expect(row(/^Synthetic thread 1,/)).toBeVisible());
+
+    await user.click(screen.getByRole("button", { name: /^Inbox/ }));
+    await screen.findByRole("heading", { level: 1, name: "Inbox" });
+    await user.pointer({ target: row(/^Controller foundation,/), keys: "[MouseRight]" });
+    await user.click(await screen.findByRole("menuitem", { name: "Mark as unread" }));
+    await waitFor(() => expect(row(/^Controller foundation,.*Finished/)).toBeVisible());
+
+    await user.click(row(/^Synthetic thread 1,/));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { level: 1, name: "Inbox" })).toBeNull(),
+    );
+    await waitFor(() => expect(row(/^Synthetic thread 1,/)).toHaveAttribute("aria-current"));
+
+    expect(row(/^Controller foundation,.*Finished/)).toBeVisible();
+  });
+
   it("reads the thread a Zen card shows, while Zen covers the panes", async () => {
     const user = userEvent.setup();
     const checkoutThreadClient = await twoThreads();

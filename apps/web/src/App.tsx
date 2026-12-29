@@ -117,6 +117,7 @@ import { threadPaneActions } from "./app/threadPaneActions";
 import { useNewThreadDraftSession } from "./app/useNewThreadDraftSession";
 import { useRailPins } from "./app/useRailPins";
 import { readerPresentation, useWorkspaceReaders } from "./app/useWorkspaceReaders";
+import { useWindowReturnFocus } from "./app/useWindowReturnFocus";
 import { useFolderSettings } from "./folder/useFolderSettings";
 import { draftFolderMode } from "./folder/draftFolderThreadAccess";
 import { folderThreadAccessOfMode } from "./folder/workPermissionModes";
@@ -1012,10 +1013,6 @@ const ReaderPagesContainer = lazy(() =>
     default: ReaderPagesContainer,
   })),
 );
-// Where focus only passes through: what opened it had focus before.
-const PASSING_FOCUS =
-  '.settings-layer, [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]';
-
 const SettingsContainer = lazy(() =>
   import("./app/SettingsContainer").then(({ SettingsContainer }) => ({
     default: SettingsContainer,
@@ -1624,34 +1621,6 @@ function LaunchedShell(
   // above, so New thread's unsent text waits under it; moving between modes
   // keeps it, as it keeps the Inbox.
   const [homeOpen, setHomeOpen] = useState(false);
-  // What had focus in the workspace when Home covered it, for the window's
-  // Back to give back.
-  const homeReturnFocus = useRef<HTMLElement | null>(null);
-  // What last had focus in the workspace, whatever has it now. A press on the
-  // rail's Home moves focus to the rail before Home opens (Chromium focuses a
-  // pressed button), so Back returned to the pane, not to the composer the
-  // person had been typing in.
-  const lastWorkspaceFocus = useRef<HTMLElement | null>(null);
-  // What Settings took focus from: the composer a shortcut was pressed in, or
-  // the control whose menu held the row that opened it. A phone's drawer goes
-  // with that control, so what last had focus on the page under it comes next.
-  const settingsReturn = useRef<{
-    readonly focus: ReadonlyArray<HTMLElement | null>;
-    readonly over: "zen" | "usage" | undefined;
-  }>(undefined);
-  const lastLastingFocus = useRef<HTMLElement | null>(null);
-  const lastPageFocus = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const remember = (event: FocusEvent) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (target.closest(PASSING_FOCUS) === null) lastLastingFocus.current = target;
-      if (target.closest(".primary-workspace-layer") !== null) lastPageFocus.current = target;
-      if (target.closest("main.workspace") !== null) lastWorkspaceFocus.current = target;
-    };
-    document.addEventListener("focusin", remember);
-    return () => document.removeEventListener("focusin", remember);
-  }, []);
   const { destination, actions: readerActions } = useWorkspaceReaders(
     homeOpen,
     setHomeOpen,
@@ -1677,12 +1646,6 @@ function LaunchedShell(
     setSelectedProjectPullRequest,
   } = readerActions;
   const railPlaceholder = destination.page === "placeholder" ? destination.placeholder : undefined;
-  const codePullRequestsOpen = destination.page === "pull-requests";
-  const inboxOpen = destination.page === "inbox";
-  const todosOpen = destination.page === "todos";
-  const reviewOpen = destination.page === "review";
-  const projectsListOpen = destination.page === "projects";
-  const githubIssuesOpen = destination.page === "github-issues";
   const [pendingIssue, setPendingIssue] = useState<RepositoryIssueRow>();
   // A Linear issue a row on Home handed to New thread with its words.
   const [pendingCreateFrom, setPendingCreateFrom] = useState<NewTaskCreateFromSelection>();
@@ -1719,7 +1682,6 @@ function LaunchedShell(
   const [githubRepositoryCatalogueCapability, setGithubRepositoryCatalogueCapability] = useState<
     RepositoryCatalogueCapability | undefined
   >(undefined);
-  const linearIssuesOpen = destination.page === "linear-issues";
   const [linearIssuesRead, setLinearIssuesRead] = useState(false);
   const [linearAccounts, setLinearAccounts] = useState<ReadonlyArray<IntegrationAccountEntry>>([]);
   const linearAvailabilityGenerationRef = useRef(0);
@@ -1729,22 +1691,17 @@ function LaunchedShell(
     selectedProjectPullRequest === undefined
       ? undefined
       : projectPullRequestKey(selectedProjectPullRequest);
-  const automationCenterOpen = destination.page === "automations";
   const [automationCenterFocusId, setAutomationCenterFocusId] = useState<string>();
   const [workflowRunFocus, setWorkflowRunFocus] = useState<WorkflowRunTarget | "history">();
   // The focus is a one-shot request; keeping it past closing would reselect
   // the routine, or reopen the workflow run, the next time the center opens
   // from the sidebar.
   useEffect(() => {
-    if (!automationCenterOpen) {
+    if (destination.page !== "automations") {
       setAutomationCenterFocusId(undefined);
       setWorkflowRunFocus(undefined);
     }
-  }, [automationCenterOpen]);
-  const agentsCenterOpen = destination.page === "agents";
-  const archiveOpen = destination.page === "archive";
-  const artifactLibraryOpen = destination.page === "artifact-library";
-  const imageLibraryOpen = destination.page === "image-library";
+  }, [destination.page]);
   const [draftProviderInstanceId, setDraftProviderInstanceId] = useState<
     import("@octant/contracts/providers").ProviderInstanceId | undefined
   >(() => readLastModelChoice()?.providerInstanceId);
@@ -2632,6 +2589,7 @@ function LaunchedShell(
     machineChanges.extensions,
   );
   const zenSwitchedOn = firstPartyPluginsEffective.get("zen") === true;
+  const githubPluginEffective = firstPartyPluginsEffective.get("github-integration") === true;
   // Switching the Board plugin off hides the board layers and every opener;
   // the request flags keep their value so a board that was open closes with
   // the plugin and the thread data underneath is untouched.
@@ -2675,11 +2633,6 @@ function LaunchedShell(
   // A window with no Navigator client has nothing to open; every other state,
   // the one with no model chosen included, is somewhere the person can act.
   const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
-  const reader = readerPresentation(destination, threadBoardAvailable, navigatorAvailable);
-  const threadBoardOpen = reader.page === "thread-board";
-  // By default Navigator opens as a full-width primary thread in the main
-  // workspace; it can also be added as a tab inside any thread's side dock.
-  const navigatorWorkspaceOpen = reader.page === "navigator";
   // The one Zen plugin switch. Every Zen entry point below reads `zen.enabled`
   // (derived from `zenSwitchedOn`) rather than the plugin map again.
   const zen = useZenController({
@@ -2694,16 +2647,51 @@ function LaunchedShell(
     if (!zen.active) return;
     void zen.refreshThreads();
   }, [zen.active, zen.refreshThreads]);
+  const reader = readerPresentation(destination, threadBoardAvailable, navigatorAvailable, {
+    settingsOpen: controller.settingsOpen,
+    usageOpen,
+    zenActive: zen.active,
+    projectTabOpen: selectedProjectTabId !== undefined,
+    githubAvailable: githubPluginEffective,
+  });
+  const codePullRequestsOpen = reader.page === "pull-requests";
+  const inboxOpen = reader.page === "inbox";
+  const todosOpen = reader.page === "todos";
+  const reviewOpen = reader.page === "review";
+  const projectsListOpen = reader.page === "projects";
+  const githubIssuesOpen = reader.page === "github-issues";
+  const linearIssuesOpen = reader.page === "linear-issues";
+  const automationCenterOpen = reader.page === "automations";
+  const agentsCenterVisible = reader.page === "agents";
+  const archiveOpen = reader.page === "archive";
+  const artifactLibraryOpen = reader.page === "artifact-library";
+  const imageLibraryOpen = reader.page === "image-library";
+  const threadBoardOpen = reader.page === "thread-board";
+  // By default Navigator opens as a full-width primary thread in the main
+  // workspace; it can also be added as a tab inside any thread's side dock.
+  const navigatorWorkspaceOpen = reader.page === "navigator";
+  const {
+    pageOpen,
+    readerOpen,
+    pageKey,
+    threadsCovered,
+    composersCovered,
+    activeSidebarDestination,
+    homeActive,
+    accountPageOpen,
+    workspacePage,
+    historyPage,
+    noticeSurface,
+  } = reader;
+  const returnFocus = useWindowReturnFocus(pageOpen);
   // Settings is a page in the stage, which Zen and the Usage page cover, so
   // opening it leaves them and leaving it goes back to them.
   const openSettings = useCallback<typeof controller.openSettings>(
     (target) => {
-      if (!controller.settingsOpen) {
-        settingsReturn.current = {
-          focus: [lastLastingFocus.current, lastPageFocus.current],
-          over: zen.active ? "zen" : usageOpen ? "usage" : undefined,
-        };
-      }
+      returnFocus.rememberSettingsReturn(
+        controller.settingsOpen,
+        zen.active ? "zen" : usageOpen ? "usage" : undefined,
+      );
       // The desktop app's menu opens Settings over a menu left open here.
       closeOpenMenus();
       if (zen.active) zen.exitZen();
@@ -2712,7 +2700,14 @@ function LaunchedShell(
       setSidebarDrawerOpen(false);
       return controller.openSettings(target);
     },
-    [controller.openSettings, controller.settingsOpen, usageOpen, zen.active, zen.exitZen],
+    [
+      controller.openSettings,
+      controller.settingsOpen,
+      returnFocus,
+      usageOpen,
+      zen.active,
+      zen.exitZen,
+    ],
   );
   const [threadSearchFocusRequest, setThreadSearchFocusRequest] = useState(0);
   useThreadSearchShortcut(() => {
@@ -2727,35 +2722,6 @@ function LaunchedShell(
   useEffect(() => {
     if (zen.active) latestCloseSettings.current();
   }, [zen.active]);
-  const agentsCenterVisible = agentsCenterOpen;
-  // Keep the dock, pane visibility, phone drawer and reader error boundary in
-  // sync. Switching between two readers need not pass through an empty state.
-  const readerPages = [
-    homeOpen,
-    projectsListOpen,
-    railPlaceholder !== undefined,
-    threadBoardOpen,
-    codePullRequestsOpen,
-    inboxOpen,
-    todosOpen,
-    reviewOpen,
-    githubIssuesOpen,
-    linearIssuesOpen,
-    archiveOpen,
-    automationCenterOpen,
-    agentsCenterVisible,
-    artifactLibraryOpen,
-    imageLibraryOpen,
-    navigatorWorkspaceOpen,
-  ];
-  const pageOpen = readerPages.some(Boolean);
-  // Settings stands over the workspace as a reader does, and over a reader
-  // too, which is still there when the person leaves it.
-  const readerOpen = pageOpen || controller.settingsOpen;
-  const readerKey = readerPages.map(Number).join("");
-  // Whatever covers the panes: the threads behind it are open, and nobody is
-  // looking at them.
-  const threadsCovered = readerOpen || usageOpen || zen.active;
   // The threads whose panes are on screen, for the sidebar's inline answers.
   // A page that covers the workspace keeps the panes behind it, so their
   // threads stay open in the sidebar while none of their cards can be seen.
@@ -3219,7 +3185,6 @@ function LaunchedShell(
             })),
     };
   }, [linearClient, readyLinearAccountList]);
-  const githubPluginEffective = firstPartyPluginsEffective.get("github-integration") === true;
   useEffect(() => {
     if (!githubPluginEffective) {
       setGithubIssuesReadAvailable(false);
@@ -4138,7 +4103,6 @@ function LaunchedShell(
   };
   // The composer pickers' chords reach a composer on screen, never one a
   // covering page hides, unless that composer itself holds focus.
-  const composersCovered = pageOpen || controller.settingsOpen || usageOpen || zen.active;
   useEffect(() => noteWorkspaceCovered(composersCovered), [composersCovered]);
   useReplyDetailShortcut(() => {
     const setThreadLevel = replyDetailSource.setThreadLevel;
@@ -8428,7 +8392,7 @@ function LaunchedShell(
           )?.surface.id ?? "",
         ),
     searchOpen,
-    readerKey,
+    pageKey,
     selectedProjectTabId ?? "",
     controller.settingsOpen,
   ].join(":");
@@ -9357,13 +9321,6 @@ function LaunchedShell(
       ) ?? document.activeElement;
     if (opener instanceof HTMLElement) toggleDock(opener);
   });
-  const projectsDestinationActive =
-    projectsListOpen || (selectedProjectTabId !== undefined && !pageOpen);
-  // The place the workspace shows, under Settings while that is open.
-  const workspaceDestination: SidebarNavigationDescriptorId | undefined = projectsDestinationActive
-    ? "projects"
-    : reader.sidebar;
-  const activeSidebarDestination = controller.settingsOpen ? undefined : workspaceDestination;
   // Back and forward step through the pages and tabs this window opened.
   // A window still loading or recovering has no workspace yet, so no place.
   const historyPane =
@@ -9375,22 +9332,8 @@ function LaunchedShell(
         );
   const historyPaneId = historyPane?.paneId;
   const historyTabId = historyPane?.surface.id;
-  useNoticeLeavesWithPage(
-    windowNotice,
-    zen.active
-      ? "zen"
-      : controller.settingsOpen
-        ? "settings"
-        : usageOpen
-          ? "usage"
-          : homeOpen
-            ? "home"
-            : archiveOpen
-              ? "archive"
-              : navigatorWorkspaceOpen
-                ? "navigator"
-                : (activeSidebarDestination ?? historyTabId),
-    () => setWindowNotice(undefined),
+  useNoticeLeavesWithPage(windowNotice, noticeSurface ?? historyTabId, () =>
+    setWindowNotice(undefined),
   );
   // A to-do's source belongs to the one draft its Start opened: the first
   // draft in front for the same mode and Project. That may be a draft that was
@@ -9422,10 +9365,6 @@ function LaunchedShell(
     }
     if (frontDraft !== start.draft || activeMode !== start.mode) setTodoStart(undefined);
   }, [frontPlace, todoStart]);
-  // Home, Review, the archive and Settings are pages too, opened from elsewhere
-  // than the sidebar; without their own place, Back skipped straight past them.
-  const workspacePage: WindowPage | undefined = reader.history ?? workspaceDestination;
-  const historyPage = controller.settingsOpen ? "settings" : workspacePage;
   const currentWindowPlace = useMemo<WindowPlace | undefined>(
     () =>
       historyPage !== undefined
@@ -9506,7 +9445,7 @@ function LaunchedShell(
         : findWorkspacePane(controller.workspace.layouts[place.mode], place.paneId)?.surface;
     const under = shown !== undefined && String(shown.id) === String(place.tabId);
     if (under && controller.settingsOpen && workspacePage === undefined) leaveSettings();
-    else if (under && homeOpen) closeHome();
+    else if (under && pageOpen) closeReaderToWorkspace();
     else closeWorkspaceReaders();
     if (under) return true;
     return controller.activateContentTab(place.paneId, place.tabId);
@@ -10076,7 +10015,7 @@ function LaunchedShell(
       todos: openTodos,
       ...(threadBoardAvailable ? { "thread-board": openThreadBoard } : {}),
       "pull-requests": openPullRequests,
-      "github-issues": openGithubIssues,
+      ...(githubPluginEffective ? { "github-issues": openGithubIssues } : {}),
       "linear-issues": openLinearIssues,
       agents: openAgentsCenter,
       automations: openAutomationCenter,
@@ -10846,22 +10785,15 @@ function LaunchedShell(
   // Home is one page over the workspace, the same in every mode and Project:
   // what waits, what works and what has finished.
   function openHome() {
-    // Asked for again over Home, the first answer stands.
-    if (!homeOpen) homeReturnFocus.current = lastWorkspaceFocus.current;
+    returnFocus.rememberWorkspaceReturn(pageOpen);
     readerActions.showHome();
   }
 
-  // The window's Back from Home to the workspace under it. Focus was on the
-  // page, which unmounting dropped on the body, and the composer whose unsent
-  // text waited under the page never had it back: its own focus runs only when
-  // it mounts. It goes back to what had it in the workspace, else to the
-  // active pane. A person who pressed Back with the keyboard keeps the button:
-  // their next Enter would otherwise send the text.
-  function closeHome() {
-    flushSync(closeWorkspaceReaders);
-    const returning = homeReturnFocus.current;
-    homeReturnFocus.current = null;
-    giveFocusBack([returning]);
+  // The window's Back from a reader page (including Home) to the workspace
+  // under it restores what had focus there, else the active pane, while
+  // letting a keyboard user keep Back focused so a second Enter sends nothing.
+  function closeReaderToWorkspace() {
+    returnFocus.returnToWorkspace(closeWorkspaceReaders);
   }
 
   /**
@@ -10870,25 +10802,14 @@ function LaunchedShell(
    * focus.
    */
   function leaveSettings() {
-    const returning = settingsReturn.current;
-    settingsReturn.current = undefined;
-    flushSync(closeSettings);
-    // Zen switched off on its own page has nothing to go back to.
-    if (returning?.over === "zen" && zen.enabled) void zen.enterZen();
-    else if (returning?.over === "usage") setUsageOpen(true);
-    else giveFocusBack(returning?.focus ?? []);
-  }
-
-  /** Focus goes to the first of these still on screen, else to the active pane. */
-  function giveFocusBack(returning: ReadonlyArray<HTMLElement | null>) {
-    const focused = document.activeElement;
-    if (focused?.closest("[hidden]") === null && focused.matches(":focus-visible")) return;
-    const target =
-      returning.find(
-        (element) => element?.isConnected === true && element.closest("[hidden]") === null,
-      ) ??
-      document.querySelector<HTMLElement>('main.workspace .workspace-pane[data-active="true"]');
-    target?.focus({ preventScroll: true });
+    returnFocus.returnFromSettings({
+      closeSettings,
+      zenEnabled: zen.enabled,
+      onReturnToZen: () => {
+        void zen.enterZen();
+      },
+      onReturnToUsage: () => setUsageOpen(true),
+    });
   }
 
   // The destinations a plugin's sidebar row may open, and the readers the
@@ -13102,11 +13023,9 @@ function LaunchedShell(
                   coordinatorFilter={coordinatorFilter}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                  homeActive={
-                    !controller.settingsOpen && (homeOpen || (reviewOpen && !threadBoardAvailable))
-                  }
+                  homeActive={homeActive}
                   pageOpen={readerOpen}
-                  accountPageOpen={archiveOpen || controller.settingsOpen}
+                  accountPageOpen={accountPageOpen}
                   {...(activeFolderThreadId === undefined ? {} : { activeFolderThreadId })}
                   allProjects={projectController.allProjects}
                   availabilityByProject={projectController.availabilityByProject}
@@ -13188,7 +13107,7 @@ function LaunchedShell(
                 <div
                   className="primary-workspace-layer"
                   hidden={controller.settingsOpen}
-                  inert={sidePanelMaximized || undefined}
+                  inert={controller.settingsOpen || sidePanelMaximized || undefined}
                 >
                   <BehindSettings covered={controller.settingsOpen}>
                     {navigatorAvailable ? (
@@ -13216,7 +13135,7 @@ function LaunchedShell(
                         }
                         hidden={!githubIssuesOpen || navigatorWorkspaceOpen}
                       >
-                        <DockModuleBoundary resetKey={readerKey}>
+                        <DockModuleBoundary resetKey={pageKey}>
                           <Suspense
                             fallback={
                               githubIssuesOpen ? (
@@ -13259,7 +13178,7 @@ function LaunchedShell(
                       </div>
                     ) : null}
                     {pageOpen && !githubIssuesOpen && !navigatorWorkspaceOpen ? (
-                      <DockModuleBoundary resetKey={readerKey}>
+                      <DockModuleBoundary resetKey={pageKey}>
                         <Suspense
                           fallback={
                             homeOpen ? (
