@@ -5108,6 +5108,9 @@ html[data-octant-reduced-motion="true"]
   .composer-row:not([data-start]) .composer-mark:not([data-place]) .composer-mark__name {
     display: none;
   }
+  .composer-row:not([data-start]) .composer-model-picker__level-what {
+    display: none;
+  }
   .composer-row[data-start],
   .composer-row[data-start] > .composer-row__how {
     flex-wrap: wrap;

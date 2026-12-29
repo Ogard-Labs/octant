@@ -1793,7 +1793,17 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           variant="ghost"
         >
           <EffortBars filled={effortBarsFilled(levelValue, levelOption?.values ?? [])} />
-          {triggerLevel}
+          {triggerLevel === DEFAULT_LEVEL_TRIGGER ? (
+            <span>
+              {DEFAULT_LEVEL_LABEL}
+              {/* Gives way first in a narrow composer, before the model's name is cut. */}
+              <span className="composer-model-picker__level-what">
+                {DEFAULT_LEVEL_TRIGGER.slice(DEFAULT_LEVEL_LABEL.length)}
+              </span>
+            </span>
+          ) : (
+            triggerLevel
+          )}
         </OctantButton>
       ) : null}
     </div>

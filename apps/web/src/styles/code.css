@@ -1337,7 +1337,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 /* The two places: the shared described menu row, with the branch under the
    name and a check at the end of the one chosen, as the Access menu beside
    this one draws its levels. */
-.code-where__row--choice {
+.code-where__row--choice,
+.code-where__row--check {
   justify-content: flex-start;
   gap: var(--oct-menu-row-gap);
   height: auto;
@@ -1355,6 +1356,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
    ellipsis, so this is where the whole name is read. */
 .code-where__choice-place {
   overflow-wrap: anywhere;
+  /* A button keeps its label on one line; this one may take two. */
+  white-space: normal;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);

@@ -206,7 +206,10 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
                   <span>{candidate.label}</span>
                   <span className="code-where__choice-place">{value}</span>
                 </span>
-                {candidate.id === props.workspace ? <Check aria-hidden="true" size={16} /> : null}
+                {/* The tick's room is kept on both, so choosing never re-wraps a long branch. */}
+                <span aria-hidden="true" className="code-where__tick">
+                  {candidate.id === props.workspace ? <Check size={16} /> : null}
+                </span>
               </OctantRadioGroupItem>
             );
           })}

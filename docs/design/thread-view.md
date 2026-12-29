@@ -2329,7 +2329,7 @@ choices at the default size. When the actual labels and font need more width
 than the strip has, a single menu row shows the current level and opens the
 same choices. **Default** leaves the level to the provider. The picker shows
 that word; the composer's button, which has no label before it, says **Default
-reasoning**. A chosen value shows at once without snapping back while it saves. When a model offers a
+reasoning**, and **Default** alone in a thread whose composer is 600px or narrower. A chosen value shows at once without snapping back while it saves. When a model offers a
 faster tier alongside standard (`priority` or `fast`), the tier is a switch on
 the same 32px row (**Priority speed** or **Fast mode** with a lightning icon
 and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other

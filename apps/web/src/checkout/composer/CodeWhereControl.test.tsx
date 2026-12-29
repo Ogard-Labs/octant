@@ -97,13 +97,17 @@ describe("CodeWhereControl", () => {
     const checkout = menu.getByRole("radio", { name: new RegExp(`This checkout.*On ${branch}`) });
     const value = checkout.querySelector(".code-where__choice-place");
     expect(value).toHaveTextContent(`On ${branch}`);
+    // Both choices keep the tick's room, so choosing one never re-wraps the other.
+    for (const choice of menu.getAllByRole("radio")) {
+      expect(choice.querySelector(".code-where__tick")).not.toBeNull();
+    }
     expect(menu.getByTitle(branch)).toHaveClass("code-where__row-value-text");
     // The ellipsis lives on the value's text; the name keeps its width, or it
     // was drawn over the branch beside it.
     const css = readFileSync(join(process.cwd(), "src/styles/code.css"), "utf8");
     const place = /\.code-where__choice-place \{([^}]*)\}/.exec(css)?.[1];
     expect(place).toContain("overflow-wrap: anywhere;");
-    expect(place).not.toContain("nowrap");
+    expect(place).toContain("white-space: normal;");
     expect(/\.code-where__row-name \{([^}]*)\}/.exec(css)?.[1]).toContain("flex: none;");
     expect(/\.code-where__row-value-text \{([^}]*)\}/.exec(css)?.[1]).toContain(
       "text-overflow: ellipsis;",
