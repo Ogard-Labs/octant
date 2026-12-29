@@ -6,6 +6,7 @@ import {
   webhookReplayKey,
   readWebhookExpression,
   readWebhookRoutineRules,
+  splitWebhookCondition,
   webhookDeliveryMatches,
   webhookFoldKey,
   webhookLeftOutReason,
@@ -34,6 +35,21 @@ function matches(conditions: ReadonlyArray<string>, request: WebhookRequest = pu
 }
 
 describe("webhook routine conditions", () => {
+  it("splits a condition into its parts, whether or not they can be read", () => {
+    expect(splitWebhookCondition("  body.action   is  opened, reopened ")).toEqual({
+      field: "body.action",
+      test: "is",
+      argument: "opened, reopened",
+    });
+    expect(splitWebhookCondition("body.ref is-not")).toEqual({
+      field: "body.ref",
+      test: "is-not",
+      argument: "",
+    });
+    expect(splitWebhookCondition("action exists")).toMatchObject({ test: "exists" });
+    expect(splitWebhookCondition("body.action contains bug")).toBeUndefined();
+  });
+
   it("matches a header, a body path and a path through an array, and fails a missing path", () => {
     expect(matches(["headers.x-github-event is pull_request, push"])).toBe(true);
     expect(matches(["headers.X-GitHub-Event is pull_request"])).toBe(true);

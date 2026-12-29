@@ -9,6 +9,7 @@ import {
 } from "@octant/contracts";
 import type { AutomationTriggerFormValue } from "./automationCenterModel";
 import { localInputFromUtcInstant, utcInstantFromLocalInput } from "./localDateTime";
+import { withWebhookConditionEdits, type WebhookConditionEdits } from "./webhookConditionForm";
 
 /**
  * The schedule and missed-run choices of an automation as a person enters
@@ -22,6 +23,8 @@ export interface RoutineScheduleFormState {
   readonly sourceLabel: string;
   readonly sourceIdentity: string;
   readonly eventFilters: Readonly<Record<string, string>>;
+  /** The Webhook conditions the person changed as rows; `eventFilters` keeps the stored text beside them. */
+  readonly conditionEdits: WebhookConditionEdits;
   readonly pollMinutes: string;
   readonly kind: AutomationTriggerFormValue["kind"];
   readonly onceLocal: string;
@@ -69,6 +72,7 @@ export function initialRoutineScheduleState(
     sourceLabel: "",
     sourceIdentity: "",
     eventFilters: {},
+    conditionEdits: {},
     pollMinutes: "1",
     kind: "once",
     fileDirectory: "",
@@ -146,7 +150,7 @@ export function routineScheduleFormValue(
         kind: "integration-event",
         integrationId: trigger.integrationId,
         sourceId: trigger.sourceId,
-        filters: trigger.eventFilters,
+        filters: withWebhookConditionEdits(trigger.eventFilters, trigger.conditionEdits),
         pollMinutes: Number(trigger.pollMinutes),
         // An empty field is no limit.
         ...(trigger.automaticStartLimit.trim() === ""
@@ -266,6 +270,7 @@ export function withRoutineEventSource(
     sourceLabel: source.label,
     sourceIdentity: "",
     eventFilters: {},
+    conditionEdits: {},
     // A source that reads back starts every new event; others keep the
     // allowance of eight.
     automaticStartLimit: source.readsBack === true ? "" : "8",

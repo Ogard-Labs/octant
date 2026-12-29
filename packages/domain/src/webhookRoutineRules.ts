@@ -173,14 +173,33 @@ export function readWebhookExpression(text: string): WebhookExpression | undefin
   return { kind: "body", path };
 }
 
-/** Reads `<expression> <test>`; tests are `is a, b`, `is-not a, b`, `starts-with text` and `exists`. */
-export function readWebhookCondition(text: string): WebhookCondition | undefined {
+/** A condition's three parts as they stand in its text, before anything checks the field or the argument. */
+export interface WebhookConditionParts {
+  readonly field: string;
+  readonly test: WebhookConditionTest["kind"];
+  /** What follows the test, without the space around it. */
+  readonly argument: string;
+}
+
+/** Splits `<expression> <test>` into its parts, or nothing when no test word follows the first one. */
+export function splitWebhookCondition(text: string): WebhookConditionParts | undefined {
   const match = /^(\S+)\s+(is-not|is|starts-with|exists)(?:\s+(.*))?$/s.exec(text.trim());
   if (match?.[1] === undefined || match[2] === undefined) return undefined;
-  const expression = readWebhookExpression(match[1]);
+  return {
+    field: match[1],
+    test: match[2] as WebhookConditionParts["test"],
+    argument: match[3]?.trim() ?? "",
+  };
+}
+
+/** Reads `<expression> <test>`; tests are `is a, b`, `is-not a, b`, `starts-with text` and `exists`. */
+export function readWebhookCondition(text: string): WebhookCondition | undefined {
+  const parts = splitWebhookCondition(text);
+  if (parts === undefined) return undefined;
+  const expression = readWebhookExpression(parts.field);
   if (expression === undefined) return undefined;
-  const argument = match[3]?.trim() ?? "";
-  switch (match[2]) {
+  const { argument } = parts;
+  switch (parts.test) {
     case "exists":
       return argument === "" ? { expression, test: { kind: "exists" } } : undefined;
     case "starts-with":
@@ -192,9 +211,7 @@ export function readWebhookCondition(text: string): WebhookCondition | undefined
         .split(",")
         .map((value) => value.trim())
         .filter((value) => value !== "");
-      return values.length === 0
-        ? undefined
-        : { expression, test: { kind: match[2] === "is" ? "is" : "is-not", values } };
+      return values.length === 0 ? undefined : { expression, test: { kind: parts.test, values } };
     }
   }
 }

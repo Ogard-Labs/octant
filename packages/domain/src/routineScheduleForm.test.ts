@@ -1,5 +1,6 @@
 import {
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  decodeAutomationTrigger,
   type AutomationEventSourceChoice,
 } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
@@ -103,6 +104,54 @@ describe("the event source fields", () => {
     expect(
       withRoutineEventSource(before, { ...webhook, readsBack: true } as never).automaticStartLimit,
     ).toBe("");
+  });
+
+  it.each([
+    ["octant.github", { repository: "owner/name ", kind: "issues" }],
+    ["octant.gitlab", { project: " group/name", "hold-own-merge-requests": "yes" }],
+    ["octant.linear", { team: "OCT" }],
+    [
+      AUTOMATION_WEBHOOK_INTEGRATION_ID,
+      {
+        endpoint: "deploys",
+        "when-1": "  body.action   is opened,reopened ",
+        "when-2": "body.labels[0].name contains bug",
+        "when-7": "headers.X-GitHub-Event exists",
+      },
+    ],
+  ])("stores what %s had when the person changes nothing", (integrationId, filters) => {
+    const trigger = decodeAutomationTrigger({
+      kind: "integration-event",
+      integrationId,
+      sourceId: "events",
+      filters,
+      pollMinutes: 5,
+    });
+    const form = initialRoutineScheduleState(trigger);
+    expect(routineScheduleFormValue(form)).toEqual(trigger);
+    // A change of something else leaves the filters as they were too.
+    expect(routineScheduleFormValue({ ...form, pollMinutes: "7" })).toEqual({
+      ...trigger,
+      pollMinutes: 7,
+    });
+  });
+
+  it("stores the conditions the person changed, and drops them with the source", () => {
+    const form = {
+      ...withRoutineEventSource(initialRoutineScheduleState(undefined), webhook),
+      kind: "integration-event" as const,
+      eventFilters: { path: "build", "when-1": "body.action is opened" },
+      conditionEdits: {
+        "when-2": { kind: "parts", field: "body.ref", comparison: "exists", value: "" },
+      } as const,
+    };
+    expect(routineScheduleFormValue(form)).toMatchObject({
+      filters: { path: "build", "when-1": "body.action is opened", "when-2": "body.ref exists" },
+    });
+    expect(withRoutineEventSource(form, webhook)).toMatchObject({
+      eventFilters: {},
+      conditionEdits: {},
+    });
   });
 
   it("shows a webhook condition once the one before it is filled", () => {
