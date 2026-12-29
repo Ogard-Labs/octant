@@ -715,6 +715,12 @@ describe("the shell's edges and gaps", () => {
     expect(rule(inbox, ".inbox-group__head")).not.toContain("padding");
   });
 
+  it("holds the Inbox's open question to 680px, so Reply stands near the choice it sends", () => {
+    expect(rule(inbox, ".inbox-card .inbox-row.inbox-row[data-open]")).toMatch(
+      /max-width:\s*680px;/,
+    );
+  });
+
   it("starts a table's heads and names on the left edge of the page or the panel around it", () => {
     // The table's rows are inset 12px for their wash, and the table reaches
     // back as far, so its words start under the title and the search field.

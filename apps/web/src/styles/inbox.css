@@ -144,6 +144,7 @@
 /* The open question is one bounded card: its words, its choices and Reply under
    them, within reach of each other however wide the page is. */
 .inbox-card .inbox-row.inbox-row[data-open] {
+  max-width: 680px;
   margin: var(--oct-space-3) var(--oct-space-3) var(--oct-space-2);
   padding: var(--oct-space-4);
   border-radius: var(--oct-radius-lg);
