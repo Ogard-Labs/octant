@@ -96,6 +96,35 @@ describe("AgentRunHierarchy", () => {
     },
   );
 
+  it("keeps the files and checks of an attempt that waits, and drops one that left none", async () => {
+    const packet = resultPacketFixture();
+    const none = { status: "unavailable" as const, items: [] };
+    const waiting = { ...packet, lifecycleStatus: "waiting" as const };
+    const review = vi.fn();
+    const results = (shown: typeof waiting) => (
+      <AgentRunResults packets={[shown]} truncated={false} onReviewChanges={review} />
+    );
+    const view = render(
+      results({
+        ...waiting,
+        files: { ...packet.files, reviewStatus: "available" },
+        review: {
+          capturedAt: packet.occurredAt,
+          baseTree: "a".repeat(40),
+          resultTree: "b".repeat(40),
+          changedPaths: ["src/parser.ts"],
+          truncated: false,
+        },
+      }),
+    );
+    expect(screen.getByRole("heading", { name: "Files" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "What stopped it" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Review changes" }));
+    expect(review).toHaveBeenCalledOnce();
+    view.rerender(results({ ...waiting, files: { ...packet.files, ...none }, checks: none }));
+    expect(screen.queryByRole("region", { name: "Results" })).toBeNull();
+  });
+
   it("inspects an observed child without sending its identity to managed conversation or controls", async () => {
     const user = userEvent.setup();
     const child = observedChildFixture({

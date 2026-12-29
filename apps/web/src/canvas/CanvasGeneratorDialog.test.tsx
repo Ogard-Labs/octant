@@ -208,6 +208,35 @@ describe("CanvasGeneratorDialog", () => {
       );
     });
 
+    it("keeps the pictures named in a Project for that Project alone", async () => {
+      const other = {
+        ...project,
+        projectId: "90000000-0000-4000-8000-000000000002" as ProjectId,
+        name: "Harbor",
+      };
+      const dialog = (shown: CanvasGeneratorProject) => (
+        <CanvasGeneratorDialog
+          groups={groups}
+          initialKind="look"
+          onClose={vi.fn()}
+          onStart={vi.fn(async () => undefined)}
+          project={shown}
+        />
+      );
+      const first = render(dialog(project));
+      await userEvent.type(
+        screen.getByRole("textbox", { name: "Picture in this Project" }),
+        "assets/logo.png{Enter}",
+      );
+      first.unmount();
+      const second = render(dialog(other));
+      expect(screen.queryByText("assets/logo.png")).toBeNull();
+      second.unmount();
+      render(dialog(project));
+      expect(screen.getByText("assets/logo.png")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    });
+
     it("can start in Chat instead, with Chat's models, and leaves the Project's pictures out", async () => {
       const onStart = vi.fn(async () => undefined);
       render(

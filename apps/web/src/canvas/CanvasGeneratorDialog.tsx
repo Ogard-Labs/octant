@@ -139,7 +139,11 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
   const [chosen, setChosen] = useState<ReadonlyArray<ChosenPicture>>([]);
   const [list, setList] = useState<PictureList>({ status: "closed" });
   const [fetching, setFetching] = useState<string | undefined>(undefined);
-  const [files, setFiles, dropFiles] = useKeptDraft<ReadonlyArray<string>>(`${draftKey}:files`, []);
+  // A path names a file only in its own Project, so each Project keeps its own.
+  const [files, setFiles, dropFiles] = useKeptDraft<ReadonlyArray<string>>(
+    `${draftKey}:files:${project === undefined ? "" : String(project.projectId)}`,
+    [],
+  );
   const dropDrafts = () => {
     dropDescription();
     dropFiles();

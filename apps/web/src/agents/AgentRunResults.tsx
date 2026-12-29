@@ -26,8 +26,11 @@ export function AgentRunResults(props: {
   };
   readonly onReviewChanges?: (request: AgentResultReviewRequest) => void;
 }) {
-  // A waiting attempt has left nothing yet; the page says what it waits for.
-  const packets = (props.packets ?? []).filter((packet) => packet.lifecycleStatus !== "waiting");
+  // The page says what an attempt waits for. One that stopped partway may have
+  // changed files or run checks, and those are to be read before it goes on.
+  const packets = (props.packets ?? []).filter(
+    (packet) => packet.lifecycleStatus !== "waiting" || hasEvidence(packet),
+  );
   if (packets.length === 0 && !props.truncated) return null;
   const latest = latestResultPacket(packets);
   const attempts = packets.length > 1;
@@ -57,6 +60,14 @@ export function AgentRunResults(props: {
         ),
       )}
     </section>
+  );
+}
+
+function hasEvidence(packet: AgentRunResultPacket): boolean {
+  return (
+    packet.files.items.length > 0 ||
+    packet.checks.items.length > 0 ||
+    (packet.files.reviewStatus === "available" && packet.review !== undefined)
   );
 }
 
@@ -112,9 +123,15 @@ function AttemptBody(props: AttemptProps) {
     summary.status === "available" &&
     summary.text !== undefined &&
     summary.text.trim() !== shown?.reply?.trim();
-  const stops = [
-    ...new Set(packet.blockers.items.map((item) => agentRunRecoveryLabel(item.text) ?? item.text)),
-  ].filter((text) => text !== shown?.reason);
+  // What a waiting attempt waits for stands at the top of the page already.
+  const stops =
+    packet.lifecycleStatus === "waiting"
+      ? []
+      : [
+          ...new Set(
+            packet.blockers.items.map((item) => agentRunRecoveryLabel(item.text) ?? item.text),
+          ),
+        ].filter((text) => text !== shown?.reason);
   const references = [
     ...(summary.reference === undefined ? [] : [{ of: "Summary", reference: summary.reference }]),
     ...packet.files.items.map((file) => ({ of: file.path, reference: file.reference })),
@@ -122,12 +139,7 @@ function AttemptBody(props: AttemptProps) {
     ...packet.blockers.items.map((item) => ({ of: "Stop", reference: item.reference })),
   ];
   // An attempt still under way that has recorded nothing has only ids to show.
-  const recorded =
-    saysMore ||
-    summary.truncated ||
-    stops.length > 0 ||
-    packet.files.items.length > 0 ||
-    packet.checks.items.length > 0;
+  const recorded = saysMore || summary.truncated || stops.length > 0 || hasEvidence(packet);
   if (!recorded && isActiveAgentHierarchyStatus(packet.lifecycleStatus)) return null;
   return (
     <div className="agent-result__body">
