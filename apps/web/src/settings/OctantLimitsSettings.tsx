@@ -118,7 +118,7 @@ interface LimitRow {
 }
 
 /** What a Strict-only limit's More says: the row's sentence already names Strict. */
-const STRICT_ONLY = "Outside Strict there is no limit.";
+const STRICT_ONLY = "With Strict off there is no limit.";
 
 /**
  * Octant's own limits that protect no hard line, each a host setting the
@@ -137,8 +137,9 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           key: "toolStepsPerTurn",
           id: "tool-steps-per-turn",
           label: "Tool steps kept per turn",
-          description: "How many tool calls Octant shows and records per turn below Full access.",
-          more: `A turn that calls more still runs; its later calls have no row. A turn stops after ${String(RUNTIME_EVENTS_PER_TOOL_STEP)} runtime events for each step kept.`,
+          description:
+            "How many tool steps Octant shows and saves for each turn, below Full access.",
+          more: `A turn that takes more steps still runs, but the later ones are not shown. With Strict on, and in text conversations, a turn stops once its provider has sent more than ${String(RUNTIME_EVENTS_PER_TOOL_STEP)} updates for each step kept.`,
           defaultValue: DEFAULT_THREAD_TOOL_STEPS_PER_TURN,
           max: MAX_THREAD_TOOL_STEPS_SETTING,
         },
@@ -146,9 +147,8 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           key: "fullAccessToolStepsPerTurn",
           id: "tool-steps-per-turn-full-access",
           label: "Tool steps kept per turn at Full access",
-          description:
-            "At Full access, 0 means no limit on the tool calls Octant shows and records per turn.",
-          more: "With no limit every call is kept, no event count stops the turn, and the spend ceiling is what bounds it.",
+          description: "The same number for threads at Full access, where 0 keeps every step.",
+          more: "With no limit, the number of steps never stops the turn. A spend ceiling, if you set one, refuses the next turn once it is used up.",
           defaultValue: 0,
           zeroMeans: "no limit",
           min: 0,
@@ -157,10 +157,10 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "runtimeTurnsPerTurn",
           id: "runtime-turns-per-turn",
-          label: "Turns a runtime starts by itself",
+          label: "Extra turns an agent may start by itself",
           description:
-            "How many turns a runtime may start by itself inside one of your turns below Full access.",
-          more: "A runtime starts one when a background command ends or a watch reports. Past the limit your turn completes and its session stops. Full access has no such count, and a message you send meanwhile goes into the turn.",
+            "How many times an agent may start again by itself after one message from you, below Full access.",
+          more: "An agent does this when a background command ends or something it watches has news. Past the limit your turn ends and its session stops. Full access has no such limit, and a message you send meanwhile goes into the turn.",
           defaultValue: DEFAULT_RUNTIME_TURNS_PER_TURN,
           max: MAX_RUNTIME_TURNS_PER_TURN_SETTING,
         },
@@ -172,17 +172,17 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "threadWakeupsWaitingLimit",
           id: "thread-wakeups-waiting",
-          label: "Wake-ups waiting per thread",
+          label: "Wake-ups an agent may set in one thread",
           description:
-            "How many wake-ups an agent may have waiting in one thread, missed ones included.",
-          more: "A recurring wake-up may fire as often as every minute.",
+            "A wake-up starts the thread again at a set time. This is how many may wait, missed ones included.",
+          more: "One that repeats may run as often as every minute.",
           defaultValue: DEFAULT_THREAD_WAKEUPS_WAITING,
           max: MAX_THREAD_WAKEUPS_WAITING_SETTING,
         },
         {
           key: "messageWakesPerHour",
           id: "message-wakes-per-hour",
-          label: "Message wakes per hour",
+          label: "Times messages may start a thread in an hour",
           description:
             "How many turns messages from other threads may start in one thread in an hour.",
           more: "A coordinator may set its own number for its threads, which applies instead.",
@@ -192,17 +192,18 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "messageWakeRounds",
           id: "message-wake-rounds",
-          label: "Rounds of replies that wake",
-          description: "Then a message between threads waits for the next turn.",
+          label: "Replies back and forth before threads pause",
+          description:
+            "After this many, a message between two threads waits for the next turn instead of starting one.",
           defaultValue: DEFAULT_COORDINATOR_ROUNDS,
           max: MAX_COORDINATOR_ROUNDS,
         },
         {
           key: "threadMessagesPerTurn",
           id: "thread-messages-per-turn",
-          label: "Thread messages per turn",
+          label: "Questions to other threads per turn",
           description:
-            "Under Strict, how many times one turn may ask another thread you mentioned.",
+            "With Strict on, how many times one turn may ask another thread you mentioned.",
           more: STRICT_ONLY,
           strictOnly: true,
           defaultValue: DEFAULT_THREAD_MESSAGES_PER_TURN,
@@ -211,9 +212,9 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "siblingThreadReadsPerTurn",
           id: "sibling-thread-reads-per-turn",
-          label: "Sibling thread reads per turn",
+          label: "Reads of other threads per turn",
           description:
-            "Under Strict, how many times one turn may read another open thread in the same Project.",
+            "With Strict on, how many times one turn may read another open thread in the same Project.",
           more: STRICT_ONLY,
           strictOnly: true,
           defaultValue: DEFAULT_SIBLING_THREAD_READS_PER_TURN,
@@ -222,9 +223,9 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "siblingThreadWaitsPerTurn",
           id: "sibling-thread-waits-per-turn",
-          label: "Sibling thread waits per turn",
+          label: "Waits for other threads per turn",
           description:
-            "Under Strict, how many times one turn may wait on another open thread in the same Project.",
+            "With Strict on, how many times one turn may wait for another open thread in the same Project.",
           more: STRICT_ONLY,
           strictOnly: true,
           defaultValue: DEFAULT_SIBLING_THREAD_WAITS_PER_TURN,
@@ -240,7 +241,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "shield-denials-in-a-row",
           label: "Denials in a row before you decide",
           description:
-            "After Octant Shield denies this many calls in a row in one thread, the next call comes to you.",
+            "After Octant Shield refuses this many actions in a row in one thread, the next one comes to you.",
           defaultValue: DEFAULT_SHIELD_DENIALS_IN_A_ROW,
           max: MAX_SHIELD_DENIALS_IN_A_ROW_SETTING,
         },
@@ -249,7 +250,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "shield-denials-per-thread",
           label: "Denials per thread before you decide",
           description:
-            "After Octant Shield denies this many calls in one thread, every later call there comes to you.",
+            "After Octant Shield refuses this many actions in one thread, every later one there comes to you.",
           defaultValue: DEFAULT_SHIELD_DENIALS_PER_THREAD,
           max: MAX_SHIELD_DENIALS_PER_THREAD_SETTING,
         },
@@ -261,9 +262,9 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "pullRequestWatchWakeLimit",
           id: "pull-request-watch-wakes",
-          label: "Wakes per pull-request watch",
-          description:
-            "Limits turns started by a pull-request watch and feedback turns started by a babysitter.",
+          label: "Turns per pull-request watch",
+          description: "How many turns a watch may start in its thread.",
+          more: "Babysitting a pull request counts the turns that answer review feedback by themselves, against the same number.",
           defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_MAX_WAKES,
           max: MAX_CODE_PROJECT_PULL_REQUEST_WATCH_WAKES_SETTING,
         },
@@ -271,7 +272,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           key: "pullRequestWatchDays",
           id: "pull-request-watch-days",
           label: "How long a pull-request watch lasts",
-          description: "A watch ends this many days after it began.",
+          description: "An agent stops watching a pull request this many days after it began.",
           suffix: "d",
           unit: "days",
           defaultValue: CODE_PROJECT_PULL_REQUEST_WATCH_LIFETIME_DAYS,
@@ -296,8 +297,8 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "browser-wait-limit",
           label: "Longest Browser wait",
           description:
-            "Under Strict, how long an agent's Browser may wait for a page to show something.",
-          more: "Outside Strict there is no wait limit. A Claude Code thread still ends any one tool call after eleven minutes.",
+            "With Strict on, how long an agent's Browser may wait for a page to show something.",
+          more: "With Strict off there is no wait limit, but Claude Code ends any one tool step after eleven minutes.",
           strictOnly: true,
           suffix: "min",
           unit: "minutes",
@@ -307,9 +308,10 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "followUpLatenessLimitHours",
           id: "follow-up-lateness-limit",
-          label: "Latest a follow-up still runs",
-          description: "When this computer was asleep or the thread was busy.",
-          more: "A follow-up later than that is recorded as missed.",
+          label: "How late a follow-up may run",
+          description:
+            "A follow-up held up by sleep or a busy thread still runs if it is no later than this.",
+          more: "After that it is marked as missed.",
           suffix: "hr",
           unit: "hours",
           defaultValue: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
@@ -318,8 +320,8 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
         {
           key: "toolingCommandConfirmMinutes",
           id: "tooling-command-confirm",
-          label: "Time to run a shown provider command",
-          description: "How long Run this command once stays after a command is shown.",
+          label: "How long a provider command waits for you",
+          description: "How long you can press Run this command once after Octant shows it.",
           more: "A secret held for the command is deleted when the time runs out.",
           suffix: "min",
           unit: "minutes",
@@ -335,7 +337,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           key: "workflowRunsActiveLimit",
           id: "workflow-runs-active",
           label: "Workflow runs at once",
-          description: "A new workflow run waits in line until one of the running ones ends.",
+          description: "Past this many, a new workflow run waits in line until one ends.",
           defaultValue: DEFAULT_WORKFLOW_RUNS_ACTIVE,
           max: MAX_WORKFLOW_RUNS_ACTIVE_SETTING,
         },
@@ -344,7 +346,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "workflow-steps-per-run",
           label: "Steps per workflow run",
           description: "A run that reaches this many steps pauses until you continue it.",
-          more: "Continue resumes a run paused at this limit once it is raised. At the top of the range only Stop run is left.",
+          more: "Raise the limit and press Continue to go on. At the highest number you can only stop the run.",
           defaultValue: DEFAULT_WORKFLOW_STEPS_PER_RUN,
           min: MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
           max: MAX_WORKFLOW_STEPS_PER_RUN_SETTING,
@@ -354,7 +356,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "workflow-agent-turns-per-run",
           label: "Agent turns per workflow run",
           description:
-            "A run that has started this many agent turns, counting those of the runs it starts, pauses.",
+            "A run pauses after starting this many agent turns, those of runs it starts included.",
           defaultValue: DEFAULT_WORKFLOW_AGENT_TURNS_PER_RUN,
           max: MAX_WORKFLOW_AGENT_TURNS_PER_RUN_SETTING,
         },
@@ -378,7 +380,8 @@ const COORDINATORS_PER_PROJECT: LimitRow = {
   key: "coordinatorsPerProject",
   id: "coordinators-per-project",
   label: "Coordinators per Project",
-  description: "Counts the one that surveys the board, and lowering it stops none.",
+  description: "How many coordinators one Project may have at a time.",
+  more: "The one that goes over the board counts too. Lowering this stops none that are already working.",
   defaultValue: MAX_COORDINATORS_PER_PROJECT,
   max: MAX_COORDINATORS_PER_PROJECT_SETTING,
 };
@@ -388,7 +391,8 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "childRunWaitLimitSeconds",
     id: "child-run-wait-limit",
     label: "Longest wait for an agent",
-    description: "Then the thread hears that the agent is still working.",
+    description: "How long a thread waits for one of its agents before it goes on.",
+    more: "It is then told that the agent is still working.",
     suffix: "s",
     unit: "seconds",
     defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
@@ -398,7 +402,8 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "siblingThreadWaitLimitSeconds",
     id: "sibling-thread-wait-limit",
     label: "Longest wait for another thread",
-    description: "A provider may end it sooner, as Claude Code does after 11 minutes.",
+    description: "How long a thread waits for another thread before it goes on.",
+    more: "A provider may end the wait sooner, as Claude Code does after 11 minutes.",
     suffix: "s",
     unit: "seconds",
     defaultValue: DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
@@ -410,16 +415,16 @@ const PICK_ELEMENT_ROWS: ReadonlyArray<LimitRow> = [
   {
     key: "pickComponentPropertyReads",
     id: "pick-component-property-reads",
-    label: "Property reads per picked element",
-    description: "Past this many, the element is added without its component.",
+    label: "Properties to look through",
+    description: "Past this many, Octant adds the element without naming its component.",
     defaultValue: DEFAULT_PICK_COMPONENT_PROPERTY_READS,
     max: MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
   },
   {
     key: "pickComponentDepth",
     id: "pick-component-depth",
-    label: "Objects deep per picked element",
-    description: "Past this depth, the element is added without its component.",
+    label: "Levels to look through",
+    description: "Past this depth, Octant adds the element without naming its component.",
     defaultValue: DEFAULT_PICK_COMPONENT_DEPTH,
     max: MAX_PICK_COMPONENT_DEPTH_SETTING,
   },
@@ -611,8 +616,9 @@ export function OctantLimitsSettings(
               ))}
               {missed ? (
                 <LimitLine
-                  description="Runs once when Octant is back. Off, it waits for you to run or cancel it."
+                  description="Runs a wake-up that was due while Octant was closed, once, when it opens again."
                   focusedSetting={props.focusedSetting}
+                  more="Off, it waits for you to run or cancel it."
                   id="thread-wakeups-run-missed"
                   label={MISSED_WAKEUPS.label}
                   startsAt={
@@ -660,8 +666,8 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
     <SettingsSection title="Automations">
       <div className="setgroup">
         <SettingRow
-          description="Off, one an agent suggests waits for you to turn it on."
-          more="One you asked for starts enabled either way. Below Full access a suggested one starts paused, or asks with a card under Strict. Outside content does the same, unless the thread runs at Full access with this on."
+          description="Lets an automation an agent sets up by itself at Full access start right away."
+          more="Off, it waits until you turn it on. Below Full access, one on a schedule or a webhook waits either way, and one that follows new issues, pull requests or merge requests starts at once. One on a schedule or a webhook that you asked for starts at once, unless its thread has read outside content. A follow-up and a wait for another thread can start at once too. With Plan access or Strict on, none of these starts without you, except a schedule or a webhook at Full access with this switch on. One that repeats in the agent's own thread has its own rule, in the switch below."
           focused={props.focusedSetting === settingId("agent-routines-start-active")}
           label="Start agent-created automations active at Full access"
           scope="host"
@@ -676,7 +682,8 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
           />
         </SettingRow>
         <SettingRow
-          description="Off, it starts at once with that turn's access, except under Strict."
+          description="Makes agents ask you before they repeat something in their own thread."
+          more="Off, the automation starts at once with the access of the turn that made it, and at Full access the switch above decides that. With Strict on, agents ask either way. With Plan access they cannot set one up."
           focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
           label="Confirm automations an agent repeats in its own thread"
           scope="host"
@@ -706,7 +713,7 @@ export function BrowserCaptureLimitSettings(props: LimitSettingsProps) {
               props.settings.browserRecordingFrameRate === DEFAULT_BROWSER_RECORDING_FRAME_RATE
             }
             defaultValue={`${String(DEFAULT_BROWSER_RECORDING_FRAME_RATE)} fps`}
-            description="60 makes the video about twice as large."
+            description="60 looks smoother and makes the video about twice as large."
             focused={props.focusedSetting === settingId("browser-recording-frame-rate")}
             label="Browser recording, frames a second"
             scope="host"
@@ -734,7 +741,7 @@ export function BrowserCaptureLimitSettings(props: LimitSettingsProps) {
               DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES
             }
             defaultValue={`${DEFAULT_BROWSER_RECORDING_SIZE_LIMIT_MEGABYTES} MiB`}
-            description="A recording that reaches it stops and is kept up to there."
+            description="A recording stops when it reaches this size, and you keep what was recorded."
             focused={props.focusedSetting === settingId("browser-recording-size-limit")}
             label="Browser recording, size limit"
             scope="host"
@@ -765,7 +772,10 @@ export function BrowserCaptureLimitSettings(props: LimitSettingsProps) {
           </SettingRow>
         </div>
       </SettingsSection>
-      <SettingsSection title="Pick element">
+      <SettingsSection
+        description="When you pick an element on a page, Octant looks for the part of the code that drew it."
+        title="Pick element"
+      >
         <div className="setgroup">
           <LimitRows {...props} rows={PICK_ELEMENT_ROWS} />
         </div>

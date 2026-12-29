@@ -11,10 +11,11 @@ import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
 import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
 import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
+import { EMPTY_PAGE_SCENES } from "./emptyPageSceneList";
 import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
 import { DAY_PAGE_SCENES } from "./dayPageSceneList";
 import { THREAD_TOOL_SCENES } from "./threadToolSceneList";
-import { ZEN_SCENES } from "./zenSceneList";
+import { SMALL_DESKS, ZEN_SCENES } from "./zenSceneList";
 import { MENU_SCENES } from "./menuSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
@@ -184,6 +185,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
   },
   { id: "first-run", narrow: true },
+  { id: "first-run-no-provider" },
   { id: "code-side-panel", narrow: true },
   // A Word paragraph edited beside its thread, refused because the file changed.
   { id: "office-preview", waitFor: '.preview-document [data-selected="true"]' },
@@ -222,12 +224,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     waitFor: '[data-setting-id="next-message-suggestions-folder"]',
   },
+  { id: "settings-background-picture" },
   {
     id: "settings-background-custom",
     open: ".settings-app-background__adjust > summary",
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
+  // Data & storage on the computer itself: the backup's name field and its button.
+  { id: "settings-data", narrow: true, waitFor: '[data-setting-id="host-backup"]' },
   // Orchestration scrolled to its review flows: the four example flows as
   // strips, with the last flow's last stage pressed open under its strip.
   {
@@ -236,6 +241,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '[data-stage="flow-3-2-0"]',
     waitFor: ".review-flow__stage",
   },
+  // Its first card on a computer with no model roles, where Automatic worker
+  // review asks for a Builder first.
+  { id: "settings-coordinators", narrow: true },
   // The same roles and flows as a paired browser's page draws them.
   { id: "remote-review-flows", narrow: true, waitFor: "[data-stage='flow-0-0-0']" },
   // The Advisor's row among the model endpoints it belongs to.
@@ -245,6 +253,19 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "project-page-models", narrow: true },
   // What its agents remember, on the page's second tab.
   { id: "project-page-memory" },
+  // A folder Project's page, and further down it the row for its coordinator.
+  { id: "project-page-folder" },
+  {
+    id: "project-page-folder-coordinator",
+    scrollTo: ".folder-overview .project-overview-inspector",
+    open: 'button[aria-label="Manage Coordinator and workers"]',
+    waitFor: ".code-project-planner__controls",
+  },
+  // How its workers start and are reviewed, where no Builder is chosen.
+  { id: "project-page-workers", narrow: true },
+  // The reviewer of a Project on GitLab, where it does not run, and one that was left on there.
+  { id: "project-page-reviewer-gitlab" },
+  { id: "project-page-reviewer-gitlab-on" },
   // Which way each computer is reached, and then what one card opens to say.
   { id: "settings-connections-map", narrow: true, waitFor: "path[data-line][d]" },
   {
@@ -261,6 +282,17 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "settings-phone-notifications-own-keys",
     waitFor: '[data-setting-id="host-push-apple"]',
+  },
+  // Computer use on a Linux computer, on and then off: the switch still decides
+  // whether disposable desktops may run there.
+  {
+    id: "settings-computer-use-linux",
+    narrow: true,
+    waitFor: '[data-setting-id="desktop-spend-cap"] input',
+  },
+  {
+    id: "settings-computer-use-linux-off",
+    waitFor: '[data-setting-id="desktop-spend-cap"] input',
   },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
@@ -311,6 +343,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     open: CONNECT_DELETE,
     waitFor: ".octant-dialog__popup input",
+  },
+  // A sign-in another computer asked for, checked before it is finished: the
+  // answer is a plain notice, neither done nor failed.
+  {
+    id: "settings-sign-in-check",
+    scrollTo: '[aria-label="Incoming sign-in requests"]',
+    open: '[aria-label="Incoming sign-in requests"] button',
+    waitFor: ".settings-section .callout--row",
   },
   // Artifacts kept in step through Octant Connect, then what is asked before a
   // code is made and before anything is sent.
@@ -374,9 +414,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...WORKFLOW_QUESTION_SCENES,
   // The Board, the Inbox and Active work, each with finished threads to settle.
   ...FINISHED_THREAD_SCENES,
+  ...EMPTY_PAGE_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },
   { id: "routine-webhook-detail" },
+  { id: "routine-file-detail" },
   {
     id: "routine-webhook-delivery",
     open: 'button[aria-label^="Open delivery"]',
@@ -436,6 +478,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   // A quiet Home, which is open to the ground as a start screen is.
   { id: "ground-characters-quiet-home", tolerance: GROUND_TOLERANCE },
+  { id: "ground-photo-quiet-home", tolerance: GROUND_TOLERANCE },
+  { id: "ground-photo-quiet-home-everywhere-strong", tolerance: GROUND_TOLERANCE },
+  { id: "ground-pixels-empty-home", tolerance: GROUND_TOLERANCE },
   // A busy Home over a ground: its rows and hairlines flat on the page's veil.
   { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
@@ -486,6 +531,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "sign-in-card", narrow: true },
   { id: "sign-in-card-fields", narrow: true },
   { id: "token-card", narrow: true },
+  { id: "thread-wait-card", narrow: true },
   { id: "harness-approval", narrow: true },
   // The same card above a transcript many windows long. In the running app
   // the card was squeezed to its heading at these sizes (98px of 178 at
@@ -566,7 +612,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // Home while its page's code loads: the composer's box, and a place held
   // only for what the window counts.
   { id: "home-board-outline", narrow: true },
-  // Home with nothing waiting, working or finished: the question and the composer.
+  // Home with nothing on it: its title and what it will show.
   { id: "home-empty", narrow: true },
   // Home while the person arranges it: the same page, with a grip and Hide on
   // each section and the empty ones saying what they would hold.
@@ -780,6 +826,9 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   // the margin: the thread keeps its whole pane (2026-12-27).
   { id: "shell-environment-browser-brief", waitFor: ".rail-usage-ring", measureAt: [FULL] },
   { id: "shell-environment-margin", waitFor: ".rail-usage-ring", measureAt: [FULL] },
+  // An edit, a question and a sign-in that wait on Zen's desk at once, and a
+  // thread that waits in a paused card, in windows with room for some of them.
+  { id: "zen-requests", waitFor: ".zen-el .ask-card", measureAt: SMALL_DESKS },
   // Usage on a plan: requests were counted and none has a price.
   { id: "settings-usage-unpriced", measureAt: [NARROW] },
   // The connectors a person can add, which the Settings page's own scene has none of.

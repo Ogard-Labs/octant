@@ -193,7 +193,7 @@ function run(
 const MESSAGES: Readonly<Record<CloudMachinesRefusalReason, string>> = {
   "needs-person": "Only a person can create, suspend, resume or destroy a cloud machine.",
   "needs-local-window": "Cloud machines can be changed only at this computer.",
-  "provisioning-disabled": "Turn on Cloud machine provisioning in Settings › Experimental first.",
+  "provisioning-disabled": "Turn on Create cloud machines in Settings › Experimental first.",
   "target-not-offered":
     "This cloud provider is unavailable in Octant. Manage existing machines directly in your cloud account.",
   "credential-unavailable":

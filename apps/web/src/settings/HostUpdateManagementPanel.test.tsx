@@ -42,6 +42,58 @@ function makeClient(snapshot: HostUpdateManagementSnapshot): HostUpdateClient {
 }
 
 describe("HostUpdateManagementPanel", () => {
+  it("says in one line that a computer has no updates set up, and draws no rows to set them", async () => {
+    const base = makeSnapshot();
+    const reason = "No installed Octant at /private/octant/current.";
+    const client = makeClient(
+      makeSnapshot({
+        capabilities: {
+          ...base.capabilities,
+          owner: "none",
+          canCheck: false,
+          canSelfUpdate: false,
+          canChangePolicy: false,
+          canSchedule: false,
+          skipReason: reason,
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    render(<HostUpdateManagementPanel client={client} hostId="here" />);
+
+    expect(await screen.findByText("Updates are not set up on this computer.")).toBeVisible();
+    expect(screen.queryByText(/managed by|idle|none/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check for updates" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Automatic updates")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // The reason, with its path, is one press away.
+    expect(screen.getByText(reason)).not.toBeVisible();
+    await user.click(screen.getByLabelText(/^More about/));
+    expect(screen.getByText(reason)).toBeVisible();
+  });
+
+  it("says a computer that can only look for versions does not install them, beside its button", async () => {
+    const base = makeSnapshot();
+    const client = makeClient(
+      makeSnapshot({
+        capabilities: { ...base.capabilities, owner: "none", canCheck: true, canSelfUpdate: false },
+      }),
+    );
+    const view = render(<HostUpdateManagementPanel client={client} hostId="here" />);
+
+    expect(
+      await screen.findByText(
+        "Octant can look for new versions, but not install them on this computer.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeEnabled();
+    expect(screen.queryByText(/not set up/)).not.toBeInTheDocument();
+
+    view.unmount();
+    render(<HostUpdateManagementPanel client={client} hostLabel="Hawthorn" />);
+    expect(await screen.findByText(/but not install them on that computer\.$/)).toBeVisible();
+  });
+
   it("masks host details across inspection, history and a refused update without changing requests", async () => {
     const base = makeSnapshot();
     const snapshot = makeSnapshot({

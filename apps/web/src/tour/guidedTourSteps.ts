@@ -151,7 +151,7 @@ export interface TourCardPlacement {
 const GAP = 16 + TOUR_RING_PAD;
 const MARGIN = 12;
 
-function overlaps(
+export function overlaps(
   card: {
     readonly left: number;
     readonly top: number;
@@ -175,6 +175,11 @@ function overlaps(
  * in `avoid`, text the tour must leave readable: a card that would is slid
  * along its side until it clears, and a side where nothing clears is passed
  * over. When no side fits it takes the one with the most room.
+ *
+ * `asks` are the cards that wait for the person's answer. They are kept clear
+ * first of all: where no preferred side clears them, any side will do, then
+ * any place in the window that clears them and the control, then any that
+ * clears them alone.
  */
 export function placeTourCard(
   target: TourPlacementRect,
@@ -183,6 +188,7 @@ export function placeTourCard(
   sides: GuidedTourStep["sides"],
   align: NonNullable<GuidedTourStep["align"]> = "center",
   avoid: ReadonlyArray<TourPlacementRect> = [],
+  asks: ReadonlyArray<TourPlacementRect> = [],
 ): TourCardPlacement {
   const sideTop =
     align === "start"
@@ -222,15 +228,13 @@ export function placeTourCard(
       }),
     },
   } as const;
-  const keepClear: ReadonlyArray<TourPlacementRect> = [
-    {
-      left: target.left - TOUR_RING_PAD,
-      top: target.top - TOUR_RING_PAD,
-      width: target.width + 2 * TOUR_RING_PAD,
-      height: target.height + 2 * TOUR_RING_PAD,
-    },
-    ...avoid,
-  ];
+  const ring: TourPlacementRect = {
+    left: target.left - TOUR_RING_PAD,
+    top: target.top - TOUR_RING_PAD,
+    width: target.width + 2 * TOUR_RING_PAD,
+    height: target.height + 2 * TOUR_RING_PAD,
+  };
+  const keepClear: ReadonlyArray<TourPlacementRect> = [ring, ...avoid, ...asks];
   const cleared = (spot: TourCardPlacement) =>
     keepClear.every((other) => !overlaps({ ...spot, ...card }, other));
   // Slides a spot along its side's free axis to the nearest place that clears
@@ -276,7 +280,9 @@ export function placeTourCard(
     const spot = options[side].at();
     return slide(side, { left: clampX(spot.left), top: clampY(spot.top) });
   };
-  const fitting = sides.find((side) => options[side].room >= 0 && place(side) !== undefined);
+  const allowed: ReadonlyArray<keyof typeof options> =
+    asks.length === 0 ? sides : [...sides, "above", "below", "left", "right"];
+  const fitting = allowed.find((side) => options[side].room >= 0 && place(side) !== undefined);
   if (fitting !== undefined) {
     const spot = place(fitting);
     if (spot !== undefined) return spot;
@@ -284,10 +290,33 @@ export function placeTourCard(
   const roomiest = sides.reduce((best, side) =>
     options[side].room > options[best].room ? side : best,
   );
+  const covering = {
+    left: clampX(options[roomiest].at().left),
+    top: clampY(options[roomiest].at().top),
+  };
   return (
-    place(roomiest) ?? {
-      left: clampX(options[roomiest].at().left),
-      top: clampY(options[roomiest].at().top),
-    }
+    place(roomiest) ??
+    (asks.length === 0
+      ? covering
+      : (nearestClear(covering, [ring, ...asks]) ?? nearestClear(covering, asks) ?? covering))
   );
+
+  /** The nearest place in the whole window that clears these, against an edge of one of them. */
+  function nearestClear(
+    from: TourCardPlacement,
+    others: ReadonlyArray<TourPlacementRect>,
+  ): TourCardPlacement | undefined {
+    const lefts = [from.left, MARGIN, viewport.width - card.width - MARGIN];
+    const tops = [from.top, MARGIN, viewport.height - card.height - MARGIN];
+    for (const other of others) {
+      lefts.push(other.left - GAP - card.width, other.left + other.width + GAP);
+      tops.push(other.top - GAP - card.height, other.top + other.height + GAP);
+    }
+    const distance = (spot: TourCardPlacement) =>
+      Math.abs(spot.left - from.left) + Math.abs(spot.top - from.top);
+    return lefts
+      .flatMap((left) => tops.map((top) => ({ left: clampX(left), top: clampY(top) })))
+      .filter((spot) => others.every((other) => !overlaps({ ...spot, ...card }, other)))
+      .sort((first, second) => distance(first) - distance(second))[0];
+  }
 }

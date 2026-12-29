@@ -67,4 +67,22 @@ describe("VideoGenerationSettingsView", () => {
     await user.click(screen.getByRole("button", { name: "Add video provider" }));
     expect(screen.getByRole("form", { name: "Add Gemini video profile" })).toBeVisible();
   });
+
+  it("says that a Project set to ask again asks before every clip, at Full access too", () => {
+    const snapshot = providerSnapshot();
+    render(
+      <VideoGenerationSettingsView
+        onSettingsChange={vi.fn()}
+        providerController={providerController(snapshot)}
+        providerSnapshot={snapshot}
+        settings={{} as VideoGenerationSettings}
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        "With Strict on, an agent shows you the price and asks before it makes a clip, except at Full access or where you chose Don't ask again. A clip made from images always asks, and so does every clip in a Project set to ask again.",
+      ),
+    ).toBeVisible();
+  });
 });

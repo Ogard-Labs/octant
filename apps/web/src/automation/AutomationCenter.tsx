@@ -53,6 +53,7 @@ import {
 } from "@octant/domain/automation-table";
 import { RoutineCalendar } from "./RoutineCalendar";
 import { RoutineComposer } from "./RoutineComposer";
+import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
 import {
   ROUTINE_REQUEST_SUGGESTIONS,
   type RoutineRequestDraft,
@@ -85,7 +86,6 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { AutomationFileSourceStatus } from "./AutomationFileSourceStatus";
 import { AutomationEventSourceStatus } from "./AutomationEventSourceStatus";
 import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
-import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
 import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
 import {
   automationAuthoritySummary,
@@ -1378,7 +1378,7 @@ function AutomationDetail(props: {
                               waitId: wait.waitId,
                               runNowRequestId: props.generateId() as never,
                             },
-                            "Missed finish wait started.",
+                            "Run requested.",
                           )
                         }
                         type="button"

@@ -1064,7 +1064,7 @@ Octant operates no hosted machines of its own; an Octant-operated hosted
 service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 
-- **Cloud machine provisioning** in Settings › Experimental starts off on each
+- **Create cloud machines** in Settings › Experimental starts off on each
   host. Creating a machine can start billing the person's cloud account. The
   host checks the switch before storing a new cloud account key or creating a
   machine, including on requests from paired devices. It checks again after

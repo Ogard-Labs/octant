@@ -215,15 +215,15 @@ helper is sandboxed when either keeps the sandbox, as a Code parent is
 clamped: a helper never keeps Full access after the person lowered the thread
 mid-turn. Under Strict a Work parent's helpers
 stay approval-gated with no shell, Git or network. Outside Strict the
-person's answer to a helper's request is kept as the parent's persistence
-setting says, while a reviewer's allow covers that one call; under Strict
-every answer covers one call. A helper's turn has no event budget of its own
-(the fixed 256-event stop is removed). The concurrency, depth and
-unfinished-run caps are unchanged.
+person's answer to a helper's request is kept as the host's How long approvals
+last says, whatever the parent thread keeps itself, while a reviewer's allow
+covers that one call; under Strict every answer covers one call. A helper's
+turn has no event budget of its own (the fixed 256-event stop is removed). The
+concurrency, depth and unfinished-run caps are unchanged.
 
 A managed child's lifecycle moves from Starting to Running once its workspace
 is verified and its provider session starts, not at completion. One turn,
-from provider acquisition to its terminal event, has a default 120-minute working-time limit, and none by default under a parent thread at Full access (maintainer decision, 2026-11-25, replacing the opt-in of 2026-11-12: a Full access thread's own turn has no such limit). None is one Helper agents setting (`noWorkingTimeLimitAtFullAccess`), on unless the person turns it off, and absent reads as on outside Strict (under Strict an absent value keeps the minute limit, and only the person's explicit choice lifts it): it applies to a child whose thread has Full access when the attempt starts (a Code thread's `executionPolicy` or a Work thread's `access`), never to a child of any other thread, and such an attempt records its working time with no limit. With no limit nothing local ends a child whose provider goes silent after startup: it keeps its capacity slot until it is cancelled or the host restarts, which the setting's description says. The person can choose 1–240 minutes in Helper agents settings before the next attempt; agents cannot change that setting. Retry and Resume each read the current setting and start a fresh timer, never inherit the old attempt's remainder. Provider acquisition and startup each have an independent two-minute readiness bound, so raising the task limit does not enlarge a stuck startup. A turn that reaches its working-time bound
+from provider acquisition to its terminal event, has a default 120-minute working-time limit, and none by default under a parent thread at Full access (maintainer decision, 2026-11-25, replacing the opt-in of 2026-11-12: a Full access thread's own turn has no such limit). None is **No time limit at Full access** in Settings › Orchestration › Agents (`noWorkingTimeLimitAtFullAccess`), on unless the person turns it off, and absent reads as on outside Strict (under Strict an absent value keeps the minute limit, and only the person's explicit choice lifts it): it applies to a child whose thread has Full access when the attempt starts (a general thread's `executionPolicy` or a folder thread's `access`), never to a child of any other thread, and such an attempt records its working time with no limit. With no limit nothing local ends a child whose provider goes silent after startup: it keeps its capacity slot until it is cancelled or the host restarts, which the setting's description says. The person can choose 1–240 minutes in Settings › Orchestration › Agents before the next attempt; agents cannot change that setting. Retry and Resume each read the current setting and start a fresh timer, never inherit the old attempt's remainder. Provider acquisition and startup each have an independent two-minute readiness bound, so raising the task limit does not enlarge a stuck startup. A turn that reaches its working-time bound
 is recorded as Interrupted and releases its capacity. The bound counts working
 time only: it pauses while the child waits for a person's approval or answer and
 resumes with the remaining time once every pending request is answered, because

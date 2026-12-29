@@ -44,6 +44,7 @@ import {
   useBoardFiltersBar,
   useBoardRefresh,
   cardViewExtras,
+  EMPTY_BOARD_DETAIL,
   ThreadBoardBody,
 } from "../threadBoard/ThreadBoardView";
 import {
@@ -338,9 +339,9 @@ export function FolderBoard(props: FolderBoardProps) {
         }
         copy={{
           eyebrow: "Threads",
-          emptyTitle: "No threads yet",
+          emptyTitle: "No open threads",
           emptyFilteredTitle: "No threads match these filters",
-          emptyDetail: "Create a thread to see it here.",
+          emptyDetail: EMPTY_BOARD_DETAIL,
         }}
         groupCards={(cards) =>
           needsYouColumnOldestFirst(

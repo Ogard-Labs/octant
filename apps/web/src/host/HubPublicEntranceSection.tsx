@@ -23,7 +23,7 @@ function field(value: unknown, key: string): unknown {
  * closed section was one row with nothing else saying what it was for.
  */
 export const PUBLIC_ENTRANCE_INTRO =
-  "One door from the internet to this computer, for visitor links, webhooks and your devices while away.";
+  "Lets visitor links, webhooks and your own devices reach this computer from the internet.";
 
 export function readPublicEntrance(value: unknown): PublicEntranceView | undefined {
   const enabled = field(value, "enabled");

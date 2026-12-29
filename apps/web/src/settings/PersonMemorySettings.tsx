@@ -36,12 +36,15 @@ export interface PersonMemorySettingsProps {
   readonly focusedSetting?: string | undefined;
 }
 
-/** What the section says memory is, in the person's words. */
-export const PERSON_MEMORY_FACT =
-  "Your preferences, how you work and what you worked on, learned from what you write. New threads start knowing them, and it stays on this computer by default.";
+/** What the notes are. It holds whatever the switches on the page say, so it promises nothing they decide. */
+const PERSON_MEMORY_NOTES =
+  "Your preferences, how you work and what you worked on, learned from what you write.";
+
+/** What the section says memory is, on the computer that keeps it. */
+export const PERSON_MEMORY_FACT = `${PERSON_MEMORY_NOTES} They are saved on this computer, and on your other computers only if you turn on sync.`;
 
 export const PERSON_MEMORY_PROVIDER_NOTE =
-  "New threads on any provider get these notes, so what a thread on one provider learned can reach another.";
+  "Learns from your threads and gives the notes to new ones, on any provider.";
 
 const KIND_LABEL: Record<PersonMemoryKind, string> = {
   preference: "Preference",
@@ -154,7 +157,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
 
   if (client === undefined) {
     return (
-      <SettingsSection description={PERSON_MEMORY_FACT} title="What Octant remembers">
+      <SettingsSection description={PERSON_MEMORY_NOTES} title="What Octant remembers">
         <SettingsState kind="empty">
           Memory is shown on the computer running Octant only.
         </SettingsState>
@@ -321,6 +324,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             description={PERSON_MEMORY_PROVIDER_NOTE}
             focused={props.focusedSetting === "person-memory"}
             label="Remember across threads"
+            more="Memory learned in a thread on one provider can reach a thread on another. Turning this off keeps the notes you have, and threads get none of them."
             scope="host"
             settingId="person-memory"
           >
@@ -332,7 +336,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Short excerpts from other Projects, never files or whole conversations."
+            description="Lets agents search notes on past threads, never files or whole conversations."
             focused={props.focusedSetting === "past-thread-search"}
             label="Search past threads"
             scope="host"

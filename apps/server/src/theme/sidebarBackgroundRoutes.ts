@@ -205,7 +205,10 @@ async function handleDelete(
     );
   }
   const ground = currentAppBackground();
-  if (ground !== null && ground.kind === "photo" && ground.backgroundId === id) {
+  // The pixel ground prints a photo in one of its scenes; in the others it only remembers it.
+  const showsPhoto =
+    ground?.kind === "photo" || (ground?.kind === "pixels" && ground.scene === "picture");
+  if (showsPhoto && ground.backgroundId === id) {
     return failure(
       "conflict",
       "The background is showing this photo, so it cannot be deleted.",

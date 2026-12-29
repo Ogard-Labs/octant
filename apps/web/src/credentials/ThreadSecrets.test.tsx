@@ -157,10 +157,12 @@ describe("secret requests in a thread", () => {
     render(
       <ThreadSecrets threadId="thread" paired={{ baseUrl: "http://127.0.0.1", fetch: session }} />,
     );
-    await user.click(await screen.findByRole("combobox", { name: "Source for Deploy token" }));
+    await user.click(
+      await screen.findByRole("combobox", { name: "Where Deploy token comes from" }),
+    );
     const options = (await screen.findAllByRole("option")).map((option) => option.textContent);
-    expect(options).toEqual(["Value", "Remembered"]);
-    await user.click(screen.getByRole("option", { name: "Value" }));
+    expect(options).toEqual(["Enter here", "Remembered"]);
+    await user.click(screen.getByRole("option", { name: "Enter here" }));
     expect(screen.queryByRole("button", { name: /Pick a 1Password item/ })).toBeNull();
     // Only the device's own path is asked, never this window's host.
     expect(fetch).not.toHaveBeenCalled();

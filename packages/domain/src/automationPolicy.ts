@@ -1345,7 +1345,7 @@ export function decideRoutineFromAgent(input: {
   /** The posture the turn runs at when the call is made, not the thread's stored level. */
   readonly posture: "full-access" | "auto-accept-edits" | "approval-gated" | "plan" | undefined;
   /**
-   * Settings' "Start agent-created routines active at Full access". On, a
+   * Settings' "Start agent-created automations active at Full access". On, a
    * routine the agent suggested while its turn runs at Full access starts
    * enabled; off or absent, or below Full access, it starts paused.
    */
@@ -1404,7 +1404,7 @@ export function decideEventTriggerFromAgent(input: {
   readonly posture: "full-access" | "auto-accept-edits" | "approval-gated" | "plan" | undefined;
   /** Strict as the host resolves it for the thread; a caller that cannot tell passes true. */
   readonly strict: boolean;
-  /** Settings' "Start agent-created routines active at Full access"; absent is off. */
+  /** Settings' "Start agent-created automations active at Full access"; absent is off. */
   readonly startActiveAtFullAccess?: boolean;
 }): "create-active" | "create-paused" | "ask-on-card" | "refused-in-plan" {
   if (input.posture === "plan") return "refused-in-plan";

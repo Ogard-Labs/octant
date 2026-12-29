@@ -175,19 +175,20 @@ function differentSettings(
   });
 }
 
+/** Each rule under the name its row has in Settings, so the person can find it there. */
 function labels(s: ConnectThreadSettingsPart): Readonly<Record<string, string>> {
   const on = (enabled: boolean | undefined) => (enabled ? "On" : "Off");
   const days = (n: number) => (n === 1 ? "1 day" : `${n} days`);
   const minutes = (n: number | null) => (n === null ? "Off" : `${n} min`);
-  const percent = (n: number | null) => (n === null ? "Off" : `${n}%`);
+  const percent = (n: number | null) => (n === null ? "Never" : `${n}%`);
   switch (s.group) {
     case "settle": {
       const rules = s.threadSettleRules;
       return {
-        "Settle automatically": on(s.putAwayThreadsWhenDone),
-        "Pull request merges": on(rules.whenPullRequestMerges),
-        "Pull request closes without merging": on(rules.whenPullRequestClosesUnmerged),
-        "Keep threads with an open pull request": on(rules.keepWithOpenPullRequest),
+        "Settle threads automatically": on(s.putAwayThreadsWhenDone),
+        "When its pull request merges": on(rules.whenPullRequestMerges),
+        "When its pull request closes without merging": on(rules.whenPullRequestClosesUnmerged),
+        "Keep threads that have an open pull request": on(rules.keepWithOpenPullRequest),
         "Settle after no activity":
           rules.afterInactiveDays === undefined ? "Off" : days(rules.afterInactiveDays),
       };
@@ -203,24 +204,25 @@ function labels(s: ConnectThreadSettingsPart): Readonly<Record<string, string>> 
       return {
         "Stalled-turn limit": minutes(s.stalledTurnLimitMinutes),
         "Stalled-turn limit at Full access": minutes(s.fullAccessStalledTurnLimitMinutes),
-        "Tool-call pause limit": minutes(s.providerToolCallPauseLimitMinutes),
+        "Time allowed for a running tool": minutes(s.providerToolCallPauseLimitMinutes),
         "Background work limit": minutes(s.backgroundSessionIdleLimitMinutes),
       };
     case "compaction":
       return {
-        "Octant compaction": percent(s.autoCompactOctantWindowPercent),
-        "Runtime compaction":
+        "Compact threads on Octant's agent": percent(s.autoCompactOctantWindowPercent),
+        "Compact threads on a provider's agent":
           s.autoCompactRuntimeWindowPercent === null
-            ? "Runtime decides"
+            ? "Provider decides"
             : percent(s.autoCompactRuntimeWindowPercent),
-        "Idle compaction": minutes(s.autoCompactIdleMinutes),
-        "Plan limit compaction": percent(s.autoCompactLimitPercent),
-        "Claude Code after a pause": {
+        "Compact quiet threads":
+          s.autoCompactIdleMinutes === null ? "Never" : minutes(s.autoCompactIdleMinutes),
+        "Compact near a usage limit": percent(s.autoCompactLimitPercent),
+        "Compact Claude threads after a break": {
           "when-you-return": "When you return",
-          "before-cache-expiry": "Before the cache expires",
+          "before-cache-expiry": "Before it costs more",
           never: "Never",
         }[s.claudeQuietCompaction],
-        "Claude Code on a schedule": on(s.claudeScheduleCompaction),
+        "Claude threads between scheduled runs": on(s.claudeScheduleCompaction),
         "Background compaction": on(s.backgroundCompaction),
       };
   }

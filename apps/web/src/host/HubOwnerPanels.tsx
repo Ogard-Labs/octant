@@ -193,8 +193,9 @@ export function OwnerDevices(props: {
             restoreFocus={reviewOpener}
             title={`Add ${reviewing.name} as an owner of this computer?`}
           >
-            With a fresh unlock, an owner device can do here what you could do at this window. Add
-            it only if both fingerprints match the ones on the device.
+            An owner device can do here what you could do at this window, with no unlock unless you
+            require one. Changing the owners or the hub always needs one. Add it only if both
+            fingerprints match the ones on the device.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
@@ -212,7 +213,7 @@ export function OwnerDevices(props: {
             restoreFocus={removeOpener}
             title={`Remove ${removing.name} as an owner of this computer?`}
           >
-            It stays a member of the hub but can no longer act here with an unlock.
+            It stays a member of the hub but can no longer act here as an owner.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
@@ -221,8 +222,10 @@ export function OwnerDevices(props: {
 }
 
 /**
- * Whether a paired phone or web client's merge here needs a fresh unlock on one
- * of this computer's owner devices first. Only this window sets it.
+ * Whether a merge from a device that only the hub introduced needs a fresh
+ * unlock on one of this computer's owner devices first. The host refuses such a
+ * device's merge before it reads this switch, so for now it decides nothing and
+ * its sentences say so. Only this window sets it.
  */
 export function PairedMergeUnlockSwitch(props: {
   readonly enabled: boolean;
@@ -232,8 +235,8 @@ export function PairedMergeUnlockSwitch(props: {
   return (
     <div className="setgroup">
       <SettingRow
-        description="Asks for a fresh unlock on an owner device before a paired device merges."
-        more="A phone or browser paired with this computer then merges a pull request only after a fresh unlock on one of the owner devices above. A merge from this window needs none. Off by default."
+        description="A device that only the hub introduced can't merge here yet, so this changes nothing."
+        more="This window, a device paired here at Full access and an owner device you don't require an unlock of merge without one. No other device can merge here."
         label="Owner unlock before a phone or browser merges"
         scope="host"
         settingId="hub-paired-merge-unlock"
@@ -262,8 +265,8 @@ export function OwnerApprovalAnswerUnlockSwitch(props: {
   return (
     <div className="setgroup">
       <SettingRow
-        description="An owner device unlocks again before each Allow once or Deny it answers here."
-        more="Without it, an owner device can answer a waiting file or Shell approval here after one unlock, good for five minutes. Off by default."
+        description="Asks an owner device you require an unlock of to unlock for each Allow once or Deny."
+        more="Off, one unlock covers the file and Shell approvals it answers here for five minutes. An owner device you don't require an unlock of can answer without one either way, and so can any device that may answer in the thread itself."
         label="Owner unlock for each approval answer"
         scope="host"
         settingId="hub-owner-approval-answer-unlock"
@@ -370,8 +373,8 @@ export function NewMemberChecks(props: {
     <div className="settings-panel__stack">
       <div className="setgroup">
         <SettingRow
-          description="A member added later only sees status until you confirm it."
-          more="Off by default."
+          description="Lets a new member see only status until you confirm it."
+          more="Off, a member the hub introduces here is a full member at once. You get an alert about every new member either way."
           label="Confirm new members"
           scope="host"
           settingId="hub-confirm-new-members"

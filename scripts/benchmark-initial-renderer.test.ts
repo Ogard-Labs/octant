@@ -54,6 +54,15 @@ describe("modules kept off the first load", () => {
     ).toEqual(["apps/web/src/agents/ObservedChildActivity.tsx"]);
   });
 
+  it("allows Home's columns at startup and flags what keeps a background clear of its words", () => {
+    expect(
+      keptOffModulesInFirstLoad([
+        "/checkout/apps/web/src/home/HomeColumns.tsx",
+        "/checkout/apps/web/src/home/homeGround.ts",
+      ]),
+    ).toEqual(["apps/web/src/home/homeGround.ts"]);
+  });
+
   it("names the Canvas contract when the first load renders it", () => {
     expect(
       keptOffModulesInFirstLoad([

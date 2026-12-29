@@ -177,7 +177,8 @@ describe("automationCenterModel labels", () => {
 
   it("summarizes effective authority as named text without secrets", () => {
     const summary = automationAuthoritySummary(definition.authorityProfile);
-    expect(summary).toBe("Ask first · filesystem, shell, git, tools · this session only");
+    // How long an approval lasts is the run's own thread's or the computer's to say.
+    expect(summary).toBe("Ask first · filesystem, shell, git, tools");
     expect(summary).not.toContain("digest");
   });
 });

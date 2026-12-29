@@ -108,13 +108,17 @@ export function DesktopLeaseSettings(props: {
           : undefined;
 
   return (
-    <SettingsSection title="Disposable desktops">
+    <SettingsSection
+      description="Throwaway Linux desktops that agents work on instead of yours."
+      title="Disposable desktops"
+    >
       <div className="setgroup">
         {props.spendCap}
         <SettingRow
           settingId="desktop-confirm-billed"
           label="Confirm each billed desktop"
-          description="Also asks before each file sent; off, they start within your monthly cap."
+          description="Asks you before a billed desktop starts and before each file sent to one."
+          more="Off, a thread's access decides, and no desktop starts past your monthly cap."
           scope="host"
           focused={props.focusedSetting === "desktop-confirm-billed"}
         >
@@ -129,7 +133,7 @@ export function DesktopLeaseSettings(props: {
         <SettingRow
           settingId="desktop-leases-per-thread"
           label="Desktops per thread"
-          description="Lowering it ends none already running."
+          description="How many desktops one thread may have at once; lowering it ends none."
           scope="host"
           focused={props.focusedSetting === "desktop-leases-per-thread"}
         >
@@ -145,7 +149,7 @@ export function DesktopLeaseSettings(props: {
         <SettingRow
           settingId="desktop-leases-on-host"
           label="Desktops on this computer"
-          description="At once across all threads, not counting cloud desktops."
+          description="How many may run here at once, for all threads, besides cloud desktops."
           scope="host"
           focused={props.focusedSetting === "desktop-leases-on-host"}
         >
@@ -162,7 +166,7 @@ export function DesktopLeaseSettings(props: {
           <SettingRow
             settingId="desktop-cua-spaces"
             label="Cua Spaces"
-            description="Not running on this computer, so start it and sign in to lease Spaces here."
+            description="Start Cua Spaces on this computer and sign in to use its desktops."
             scope="host"
             focused={props.focusedSetting === "desktop-cua-spaces"}
           >

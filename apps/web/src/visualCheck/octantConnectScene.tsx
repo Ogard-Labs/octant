@@ -278,6 +278,40 @@ const NOT_SYNCING = library({
   deleted: { at: ago(26 * 60 * 60_000), on: "Studio" },
 });
 
+/** Another computer asked this one to sign in, and the sign-in is not finished yet. */
+const SIGNING_IN: typeof ANSWERS = {
+  ...ANSWERS,
+  status: () => ({
+    hub: { enabled: false },
+    spoke: { membership: "none" },
+    provision: {
+      hub: { enabled: false, offers: [] },
+      direct: { enabled: true, offers: [] },
+      targets: [{ memberId: "studio", name: "Studio" }],
+      spoke: { offering: false, autoApply: [], proposals: [] },
+    },
+    signIn: {
+      hub: [],
+      targets: [],
+      spoke: {
+        accepting: true,
+        direct: true,
+        requests: [
+          {
+            from: "Studio",
+            requestId: "99999999-9999-4999-8999-999999999999",
+            state: "accepted",
+            kind: "codex-subscription",
+            guidance: "Open a terminal on this computer and run codex login.",
+            expiresAt: ago(-10 * 60_000),
+          },
+        ],
+      },
+    },
+  }),
+  "sign-in-check": () => ({ status: "pending" }),
+};
+
 const NEARLY_FULL = {
   ...library({
     standing: "in-step",
@@ -295,6 +329,7 @@ const STATES = {
   leaving: LEAVING,
   syncing: SYNCING,
   "not-syncing": NOT_SYNCING,
+  "signing-in": SIGNING_IN,
   "nearly-full": NEARLY_FULL,
 };
 
@@ -372,6 +407,7 @@ export function OctantConnectScene(props: { readonly state?: keyof typeof STATES
         initialDeepLink={{
           section: "remote-access",
           ...(isSection ? { setting: settingId("connect-address") } : {}),
+          ...(props.state === "signing-in" ? { setting: settingId("direct-setup-offers") } : {}),
           ...(isSync ? { setting: settingId("sync-store") } : {}),
         }}
         nativeBoundsAvailable

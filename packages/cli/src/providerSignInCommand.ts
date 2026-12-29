@@ -228,7 +228,7 @@ function describeRefusal(
     case "no-organization-sign-in":
       return `"${command.instance}" does not sign in with an organization account, so there is nothing to sign in.`;
     case "device-code-not-enabled":
-      return `"${command.instance}" does not allow signing in with a code from this host's terminal. In Octant Settings, open the endpoint, turn on "Allow sign-in with a code from this host's terminal" under Name and address, save, and run this command again.`;
+      return `"${command.instance}" does not allow signing in with a code from this computer's terminal. In Octant, open the endpoint in Settings › Providers & Models, turn on "Allow sign-in with a code from this computer's terminal" under Connection, save, and run this command again. If its page has no such choice, sign in from that page instead.`;
     case "sign-in-refused":
       switch (body.reason) {
         case "denied":
@@ -245,7 +245,7 @@ function describeRefusal(
           return "The sign-in did not finish, so nothing was saved.";
       }
     case "sign-in-unavailable":
-      return "Nothing was signed in: Octant could not reach your organization's directory or this host's credential store. Check the network and that the keyring is unlocked, then try again.";
+      return "Nothing was signed in: Octant could not reach your organization's directory or this computer's credential store. Check the network and that the keyring is unlocked, then try again.";
     case "unknown-attempt":
       return "Octant no longer knows this sign-in. Run the command again.";
     case "unauthorized":

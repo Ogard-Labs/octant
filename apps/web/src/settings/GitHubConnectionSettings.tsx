@@ -56,6 +56,22 @@ const STATE_TONES: Readonly<
   unavailable: "failed",
 };
 
+const READS = "Repositories, issues and pull requests.";
+
+/** The line beside the state: what Octant reads, or what brings it back. */
+const STATE_DETAILS: Readonly<Record<GithubAuthenticationState, string>> = {
+  ready: READS,
+  "scope-limited": READS,
+  unauthorized: "Connect to read repositories, issues and pull requests.",
+  "insecure-storage": "Move the sign-in to secure storage to connect.",
+  "external-token": "Start Octant without a GitHub token in its environment to connect.",
+  "rate-limited": "GitHub asks Octant to wait. Refresh the status later under Manage.",
+  // Also a sign-in over SSH or one kept where Octant does not read it, so it
+  // names what is needed, not what went wrong.
+  unavailable:
+    "Octant needs the GitHub CLI, signed in to github.com over HTTPS. Refresh the status under Manage.",
+};
+
 const CAPABILITY_LABELS: Readonly<Record<GithubCapabilityKind, string>> = {
   "repository-catalogue": "Repositories",
   "issues-read": "Issues",
@@ -444,12 +460,7 @@ export function GitHubConnectionSettings({
         (focusedSetting !== undefined && focusedSetting.startsWith("github"))
       }
       danger={danger}
-      detail={
-        snapshot.remediation ??
-        (connected
-          ? "Repositories, issues and pull requests."
-          : "Connect to read repositories, issues and pull requests.")
-      }
+      detail={snapshot.remediation ?? STATE_DETAILS[snapshot.state]}
       id="settings-github"
       mark="github"
       name="GitHub"

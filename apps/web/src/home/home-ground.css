@@ -1,0 +1,83 @@
+/* Home with nothing waiting, working or finished is open to the ground, as a
+   start screen is, and has no box in its middle to clear. The ground keeps
+   clear of its words in one shape: from the stage's top edge, under the title
+   and the sections, and out softly past the last of them, below and at both
+   sides, so the picture stands free where nothing is written. The page says
+   where its words are and brings this sheet with it (homeGround.ts): no other
+   page draws the shape. It is the sides laid over what is below, which has no
+   corner; it is cut out of the ground and not painted over it, so it is the
+   window's own tone, opaque or glass. */
+.app-backdrop[data-over] {
+  --oct-ground-fade: linear-gradient(currentColor, currentColor);
+  --oct-ground-foot: var(--oct-ground-fade);
+  --oct-home-soft: 240px;
+  --oct-home-side: max(var(--oct-home-soft), 16vw);
+  --oct-home-note: linear-gradient(currentColor, currentColor);
+  /* The five steps every soft edge comes in by, each named for the share of the
+     ground it lets through. */
+  --oct-home-3: color-mix(in srgb, currentColor 3%, transparent);
+  --oct-home-16: color-mix(in srgb, currentColor 16%, transparent);
+  --oct-home-50: color-mix(in srgb, currentColor 50%, transparent);
+  --oct-home-84: color-mix(in srgb, currentColor 84%, transparent);
+  --oct-home-97: color-mix(in srgb, currentColor 97%, transparent);
+  mask-image:
+    var(--oct-home-note),
+    linear-gradient(
+      to bottom,
+      transparent var(--oct-home-end),
+      var(--oct-home-3) calc(var(--oct-home-end) + var(--oct-home-soft) * 0.1),
+      var(--oct-home-16) calc(var(--oct-home-end) + var(--oct-home-soft) * 0.25),
+      var(--oct-home-50) calc(var(--oct-home-end) + var(--oct-home-soft) * 0.5),
+      var(--oct-home-84) calc(var(--oct-home-end) + var(--oct-home-soft) * 0.75),
+      var(--oct-home-97) calc(var(--oct-home-end) + var(--oct-home-soft) * 0.9),
+      currentColor calc(var(--oct-home-end) + var(--oct-home-soft))
+    ),
+    linear-gradient(
+      to right,
+      currentColor calc(var(--oct-home-left) - var(--oct-home-side)),
+      var(--oct-home-97) calc(var(--oct-home-left) - var(--oct-home-side) * 0.9),
+      var(--oct-home-84) calc(var(--oct-home-left) - var(--oct-home-side) * 0.75),
+      var(--oct-home-50) calc(var(--oct-home-left) - var(--oct-home-side) * 0.5),
+      var(--oct-home-16) calc(var(--oct-home-left) - var(--oct-home-side) * 0.25),
+      var(--oct-home-3) calc(var(--oct-home-left) - var(--oct-home-side) * 0.1),
+      transparent var(--oct-home-left) var(--oct-home-right),
+      var(--oct-home-3) calc(var(--oct-home-right) + var(--oct-home-side) * 0.1),
+      var(--oct-home-16) calc(var(--oct-home-right) + var(--oct-home-side) * 0.25),
+      var(--oct-home-50) calc(var(--oct-home-right) + var(--oct-home-side) * 0.5),
+      var(--oct-home-84) calc(var(--oct-home-right) + var(--oct-home-side) * 0.75),
+      var(--oct-home-97) calc(var(--oct-home-right) + var(--oct-home-side) * 0.9),
+      currentColor calc(var(--oct-home-right) + var(--oct-home-side))
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(var(--oct-pane-header-h) * 3),
+      var(--oct-home-3) calc(var(--oct-pane-header-h) * 3 + 560px * 0.1),
+      var(--oct-home-16) calc(var(--oct-pane-header-h) * 3 + 560px * 0.25),
+      var(--oct-home-50) calc(var(--oct-pane-header-h) * 3 + 560px * 0.5),
+      var(--oct-home-84) calc(var(--oct-pane-header-h) * 3 + 560px * 0.75),
+      var(--oct-home-97) calc(var(--oct-pane-header-h) * 3 + 560px * 0.9),
+      currentColor calc(var(--oct-pane-header-h) * 3 + 560px)
+    );
+  mask-composite: intersect, add, intersect, add;
+}
+
+/* The sentence an empty Home says in its middle has a clearing of its own, the
+   size of its words: a crest ran through its last line. */
+.app-backdrop[data-over="home-note"] {
+  --oct-home-note: radial-gradient(
+    ellipse calc(var(--oct-home-note-w) * 2 + var(--oct-space-12) * 2)
+      calc(var(--oct-home-note-h) * 2 + var(--oct-space-12) * 2) at var(--oct-home-note-x)
+      var(--oct-home-note-y),
+    transparent 45%,
+    var(--oct-home-16) 59%,
+    var(--oct-home-50) 72%,
+    var(--oct-home-84) 86%,
+    currentColor 100%
+  );
+}
+
+/* No oval for a box that is not there. */
+.app-backdrop[data-over][data-placement="welcome"] > * {
+  mask-image:
+    var(--oct-ground-fade), var(--oct-ground-head, linear-gradient(currentColor, currentColor));
+}

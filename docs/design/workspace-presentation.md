@@ -394,10 +394,14 @@ preview shows where the Computer field stands. A chip's moves stand on a small b
 is pointed at or holds focus, so a hover moves no other chip. The customizer
 offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
 layout from the other view (stripping the Activity-only Project fields when copying
-into Projects), editable display pickers on hidden chips, half-chip drag
+into Projects), editable display pickers on hidden chips (the choice is stored with the layout
+and holds through a preset; only **Reset** clears it, 2026-12-28), half-chip drag
 insertion with a draggable **+ Spacer**, keyboard left/right/up/down reordering,
 and a live preview that switches between curated samples and the current
-sidebar's real threads. Available tokens cover Thread title (required on one
+sidebar's real threads. An older build cannot read a hidden chip's display, so
+the store version advances with it, and a window on
+[an older host](host-protocol.md#request-and-response-decoding) saves the row
+without it (2026-12-28). Available tokens cover Thread title (required on one
 line), Time and status, Project icon and Project name (Activity only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Working agents, Provider, and Live step. A hidden item is omitted
@@ -475,13 +479,15 @@ line instead.
    stand out before their colour is read.
 3. The computer opens the third line, this one included, by the name the window
    gives it: a server Project's alias, the remote computer's name or this
-   computer's. The working agent count, the pull request, the size of its stack, the
-   issue and the provider's mark close the line, in that order. A thread that worked
+   computer's. The working agent count, the pull request, the issue, the size of the
+   pull request's stack and the provider's mark close the line, in that order. A thread that worked
    through several pull requests shows how many more there are beside the newest one's
    mark ("+15"), whose number is in the tooltip and the hover card.
-   Let a long computer name shorten before a reference is dropped. In a narrow
-   sidebar the computer's mark stands for its name, and at the narrowest the issue's
-   "+N" is in its tooltip alone, so the pull request and the issue stay. A branch explicitly enabled in older
+   A busy line shows whole things (2026-12-28; it once read "This …", "PLAT…"). A
+   computer's name that does not fit whole, or by its first twelve characters when it
+   is longer, leaves the line, and its mark stands alone with the name in its tooltip.
+   Next go the stack's size and the issue's "+N", so the pull request's count and the
+   issue's key can be read. A branch explicitly enabled in older
    preferences stays beside the computer. A line a person arranged themselves
    keeps their order, except that a spacer with nothing left before it moves to
    the marks that end the line (the age, the provider); a line they start with a
@@ -490,7 +496,7 @@ line instead.
 At the default interface size and density, titles in
 the list use the row label size on one line. The lines over and under it use
 13px regular type on 18px lines in the muted ink, with an extra step of contrast on the selected surface. The row grows with its lines, 2px gaps
-and 8px top and bottom insets (4px in Compact). Scale the lines with the
+and 8px top and bottom insets (4px in Compact, 12px in Spacious). Scale the lines with the
 interface type, round each to a whole pixel and measure the resulting row
 for scrolling.
 
@@ -655,10 +661,10 @@ the number or key of a pull request or issue. An unknown state stays neutral.
 Checks keep their own colour. Drawing either surface uses the navigation
 entry alone and asks no forge or tracker for more. The row's **Pull request** property shows or
 hides all three, and the details card below keeps the full lists. In a narrow
-sidebar the issue key truncates first, so its "+N" and the counts after it stay
-whole; its tooltip and name keep the whole key. Where the short key and its
-"+N" no longer fit, the list folds them together and keeps the ticket, so a
-linked issue does not leave the row while its glyph has room.
+sidebar the stack's size leaves the line first and the issue's "+N" next. A key
+that is still too long gives up the start of its team prefix, never its number
+("…FORM-12345"), and the whole prefix where a whole ellipsis no longer fits before
+it ("12345", 2026-12-28); its tooltip and name keep the whole key.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. A row that arrives under a pointer at rest (a pin or a
@@ -1173,7 +1179,7 @@ in strong ink when selected. The button is its face, and faces sit 4px apart,
 selected place keeps its glyph and takes the borderless
 face fill and strong ink; how many wait stands on the glyph's
 upper trailing corner as a 16px pill in the accent with the number in it, ringed 2px in the
-rail's own ground, and the accessible name and the tooltip say it in words (maintainer
+rail's own ground and clear of all but the glyph's corner, and the accessible name and the tooltip say it in words (maintainer
 decision, 2026-12-26: a bare dot said that something waited and not how much). A
 Project's mark carries an 8px dot at the same corner for what its threads come to, one at a
 time: amber where one asks, green where one finished unread, the accent while one
@@ -2089,8 +2095,10 @@ and the phone says both. The desktop has no control for it yet.
 header names the branch and keeps **Pull** and **Refresh changes** as named
 icon buttons. Each changed file is a row marked as Files and Review mark it: a
 checkbox, the change's letter in its colour (A, M, D, R, and ! for a conflict),
-its name before its folder, and its green and red line counts at the trailing
-edge. The word (new, changed, deleted, renamed, conflict, and "partly included"
+its name, its folder right after the name (2026-12-28: at the row's end the
+folders stood against counts of any width and lined up on neither side), and its
+green and red line counts at the trailing edge. A narrow pane cuts the folder
+first, from its start. The word (new, changed, deleted, renamed, conflict, and "partly included"
 when only some of the file is staged) is in the letter's and the name's tooltip
 and in the row's accessible name, so colour and a letter are never the only
 sign. A file Git gives no lines for (an untracked or binary one) has no counts,
@@ -2567,12 +2575,86 @@ glyph to decode. Its calm ground, pictures and timer are how the
 desk looks, not what it is for (maintainer decision, 2026-11-30). Every card is a window: its title bar moves it, every edge and
 corner resizes it, the arrow keys nudge it and Alt with the arrows resizes it,
 and it stays exactly where it was left. There is no pan or zoom; everything is
-on the one screen. **Tidy**, top right, re-tiles every window in reading order
-into the room the surface has, leaving the spaces bar and the Navigator bar
-their own edges; the column count follows the window count and drops when the
-area is too narrow for a readable measure. A space that has never been arranged
-is tiled once when it opens and that tiling is written down as each window's
-own geometry, so nothing jumps when a person first drags one.
+on the one screen, and a drag or a resize stops at its edge. A folded window is
+resized in width alone and opens as high as it was (2026-12-28). A press that
+slips by less than 4px is still a press.
+
+A window smaller than the one the desk was arranged in squeezes it: the cards
+come closer together by one share until all of them stand inside. Where that
+would draw a conversation, a terminal or an artifact under 310 by 240px, or any
+card under the 200 by 100px it can be stored at, the cards are tiled instead.
+Both are drawn and not stored. The person's arrangement returns with the larger
+window, and a move in the small one never replaces it (2026-12-28). A card moved
+or sized on a squeezed desk is stored alone, at the place the same share gives it
+in the arrangement and inside the arrangement's edges. The share is held while the
+window keeps its size and the space its cards, so no other card shifts. A place
+on a tiled desk belongs to that window: it is not stored, and it is kept, also
+while Zen is closed, until the window's size or the space's cards change. The
+arrow keys follow the same rules.
+
+A new card neither squeezes nor tiles a desk that stands whole in its window
+(2026-12-28). The host puts it below the last ones and knows no window, so its
+place can run past the edge. The window then gives that card the nearest place
+that stands whole inside, above the Navigator bar's row where the card is low
+enough, and stores it, once. A person's own drag still stops at the window's
+edge. The new card may stand over others, and steps 32px right and up where one
+has its corner on that very spot. From the top right corner it goes back along the
+top edge. No two cards then have one corner, but one can still be out of sight behind
+the others until **Tidy**. No other card moves. On a desk arranged in a larger
+window it keeps the place it came with, until the window has room for the others and
+gives it one. A card already there when a window first draws the desk counts as
+part of the arrangement.
+
+A conversation that waits for an answer has the height to be answered in
+(2026-12-28). On a tiled desk the rows of timers, notes, lists and links give
+height, down to 154px, until every row with a conversation has 360px, room for an
+ordinary request. A higher request takes what it lacks from the other rows: from
+those light ones down to 100px, then from terminals and artifacts down to 154px,
+then from other conversations down to 178px and only as much as its answers need. A
+squeezed desk is tiled where its tiles show more of what waits. The heights stay
+once a request is answered, so nothing moves under the pointer that answered it,
+unless that gives another request room for its answers. A card the person has
+placed on a tiled desk holds them all, also what a request was given while that
+card was being dragged. A desk drawn whole is the person's own, and no request
+lays it out again.
+
+In the card the request comes before the rest of its thread. The conversation
+gives way first, then the composer, though never while a message is being written
+in it, and folding the request brings both back. Options or a plan higher than the
+room for them scroll, and end in the middle of a line, since a cut between two
+reads as the end. Where the question and its answers do not fit, one line in the
+request's place says what is asked and opens the thread: nobody answers what they
+cannot read. At 760 by 800px a request had stood in a strip 23px high with its
+answers out of view. A timer too low for its keys has them beside the clock.
+
+A message is being written while the caret is in the composer and the composer holds
+something a person put there: words, a pill or an attachment. An empty field holds no
+request back (2026-12-28). A dictation is a message being written wherever the caret is,
+because a microphone that records is never out of sight, and so is a composer with one
+of its menus open, because the menu stands on it. A menu, a dialog or the command
+palette over the desk has the caret on loan and gives it back, so a message stands there
+as it closes, also when the request came meanwhile. Nor is a message left by a control
+that drops the caret, as the **+** does while it takes in a chosen file, and a file as
+it is taken out (2026-12-29). The caret of a field that gives way waits on the card's
+own content, where a key answers nothing, sends nothing and moves nothing, or with the
+dialog that has it. It is in the field again when the composer is back, once the request
+is answered or folded, unless the person has gone elsewhere on the desk. A thread takes
+no caret as its card opens: with several on the desk the last one had it, and its
+request stood as one line over an empty field.
+
+**Tidy**, top right, re-tiles every window in reading order into the room the
+surface has, and that becomes the arrangement. Its tiles are the ones a small
+window draws by itself: by the same heights, and in columns of 310px or more
+(2026-12-28). It leaves the spaces bar and the Navigator bar their own edges; the
+column count follows the window count, drops when the area is too narrow for
+those columns, and rises where the rows would run past its foot, down to columns
+of 200px. Where that still leaves too many rows, the windows stand 8px apart and
+not 16 (2026-12-28). All twenty a space can hold then stand inside the smallest
+window, 900 by 600px, none over another; past sixteen, the last row there reaches
+under the Navigator bar. A request in the middle of that row is read once its card
+is moved up. A space that has never been arranged is tiled the same way once, when
+it opens, and that tiling is written down as each window's own geometry, so
+nothing jumps when a person first drags one.
 
 A window's title bar is one 42px line: a mark, its name, what places it, and one
 ×. A thread's mark is its Project's, whose tooltip says the computer, the mode
@@ -2613,9 +2695,53 @@ the host does not answer. The desk's thread list also offers a Code
 thread whose folder nobody has checked since the host started; opening the
 thread checks it. A thread whose folder is known to be gone stays off the list.
 
+A live card draws what its thread waits with, in the stack a pane draws it in
+and answered over the same connections: a tool of an extension, a site the
+browser wants to open, an automation or a change to Project memory the agent
+proposes, an image or another offer, what Octant's own agent or one of its
+subagents asks, and what a coordinator's worker asked its person (2026-12-28; a
+thread that waited for one of these looked busy on the desk). The card is lent
+what a request needs. For a text conversation that is the host's address, which
+gives its card checkpoints, thread mentions and the review of linked threads too.
+Who may answer is the host's to say and the same as in a pane. A proposal, an
+offer, a tool's request, and a site's that names no Browser profile are listed and
+answered in the window whose turn raised them. Any window that can open the thread
+answers a tool's or a site's that a routine raised, and a tool's that a paired
+device did. A paired device gains nothing.
+
+A card reads its requests as it opens and when something changes, which is a
+notice from the host or another reading of the window's list of what waits.
+Several cards are live at once, so beside that it reads them only every 30
+seconds, as a thread at rest does. That brings back what a failed read left out,
+and shows the question of a text conversation's subagent, which comes without a
+notice. A folder thread's card is given no notice of its own requests and reads
+them every second. What a coordinator's worker asked its person is in the window's
+list alone, so when a reading of that list fails it waits for the next change. A
+coordinator's rows for its workers, its proposals to start workers, and a request
+to move a thread or to link a computer stay in the thread's own pane.
+
 A card is a reading of one thread. A card that is not streaming reads its
 computer, mode and Project, and why it is paused; its head has said the rest. It
 does not print a stored ISO timestamp or a provider instance id.
+
+A card that is paused or folded draws no request, so it says that its thread
+waits (2026-12-28; of five threads that waited, two read "Paused while other
+cards are streaming"). In its title line the state's word, **Needs you**, stands
+in the model's place, with the mark of what is asked and in the colour it has in
+the sidebar. A small window leaves the age out, and the smallest keeps the mark
+alone, so the thread's name has its room. A paused card reads "This thread is
+waiting for your answer." and not why it is paused, on the request's one line,
+and a press on it opens the thread. A press beside the line selects the card. A
+live card draws the request itself and has neither. What waits does not change
+which cards are live. The desk is told by what the window knows already: the
+sidebar's marks, and the host's list of what waits, which the window reads once
+more as the desk opens, closes or changes its threads and never on a timer. The
+Inbox behind the desk keeps its rows meanwhile, and an answer half written in one.
+A closed desk is told nothing. A wait that neither holds gives no mark: one past
+the list's first 128, a proposal, an offer, a tool's request or a site's that
+another window is to answer, what a subagent of a text conversation asks, and what
+stays in the thread's own pane.
+A decision that a finished turn left gives none either, as nothing waits for it.
 
 The small windows say only what a person put in them. Notes are the note, and a
 checklist is its lines behind the to-do's round tick, a done one in the quiet
@@ -2641,10 +2767,10 @@ hung from the top corner before).
 One is open at a time: opening another takes its place, and pressing the key of
 the open one closes it. A sheet is as tall as what it holds up to the spaces bar and
 scrolls under its head. On a wall the cards stand beside it; in a window under
-880px wide a card beside it would be narrower than the wall allows, so the wall
-keeps the whole width and the sheet lies over it. In the middle of the desk, a
-sheet covered the windows it was opened for, and four sheets in three places
-each had to be looked for.
+880px wide it would leave them less than 432px, so the wall keeps the whole
+width and the sheet lies over it. In the middle of the desk, a sheet covered the
+windows it was opened for, and four sheets in three places each had to be looked
+for.
 
 The Threads sheet lists threads in the rows every list page uses: the Project's
 mark, the thread's name over its Project, mode and model (in words, with the id
@@ -3089,7 +3215,8 @@ diff tokens, the folder muted and the name strong, the counts at the right) that
 takes the diff to that file: a 240px left column when the pane is at least 840px
 wide, a short scrolling list above the diffs when narrower (at 760px the column
 squeezed the diff). In both the list and diff headings the folder gives way
-first, cut from its start ("…composer/"). If the name alone is too long, its
+first, cut from its start ("…composer/"), and leaves the row when only a few
+letters of it would fit. If the name alone is too long, its
 ending stays visible, including suffixes such as `.test.tsx`. The list keeps
 counts outside the shortened path and shows the full path on hover or
 keyboard focus. The
@@ -3249,7 +3376,11 @@ composer's card stands under the start screen's composer and the line of where
 and how the thread runs, where the window is empty (above it the card covered the composer's notice, and slid aside it
 covered the sidebar at 900), and above a thread's composer, which ends the pane.
 A notice in the window's stack is kept clear the same way: the card moves off it,
-and back when it goes. It takes the desktop's dense float fill, so no text shows
+and back when it goes. A request that waits for the person's answer is never
+covered (2026-12-28: the composer's card lay over an approval and its answers):
+the card stands above it, or beside it, or on any side with room, and in a low
+window with a tall request the card gives up its picture and keeps its words.
+It takes the desktop's dense float fill, so no text shows
 through it.
 
 | Step | Points at                                            | Says                                                                        |
@@ -3294,7 +3425,8 @@ the offer returns on a later start. Where the storage cannot be read the offer m
 come back too, which is harmless. The account
 menu's Help group offers "Take the tour" at any time, in any window with the
 sidebar showing, whatever the tour's record says; it always starts at step 1
-and records nothing else.
+and records nothing else. Chosen beside an open Settings, it closes Settings first,
+since the controls it points at are under it (2026-12-28).
 
 ## Mode-specific utility chrome
 

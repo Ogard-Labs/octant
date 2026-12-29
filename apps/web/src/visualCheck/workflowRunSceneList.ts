@@ -12,6 +12,7 @@ export const WORKFLOW_RUN_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "workflow-run-waiting-turn", narrow: true },
   { id: "workflow-run-needs-you", narrow: true },
   { id: "workflow-run-suspended", narrow: true },
+  { id: "workflow-run-suspended-waits", narrow: true },
   { id: "workflow-run-revoked", narrow: true },
   { id: "workflow-run-signal", narrow: true },
   { id: "workflow-run-pauses-1", narrow: true },

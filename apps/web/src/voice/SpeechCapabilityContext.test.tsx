@@ -131,7 +131,7 @@ describe("speech capability", () => {
       const status = hostStatus({
         ...unavailable,
         reason:
-          "Apple's speech model for this language is not on this Mac. Download it in Voice settings.",
+          "Apple's speech model for this language is not on this Mac. Download it in Settings › Voice, images & video.",
       });
       show(status, true);
       await waitFor(() => expect(status).toHaveBeenCalledOnce());

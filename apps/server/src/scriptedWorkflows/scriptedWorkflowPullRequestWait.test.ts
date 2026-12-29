@@ -488,7 +488,7 @@ describe("a workflow waiting on a pull request", () => {
       replay.wait("merge", options, form);
       await h.settle(run);
       const [demand] = demands.values();
-      if (demand === undefined) throw new Error("The wait was not armed.");
+      if (demand === undefined) throw new Error("The wait was not set up.");
       expect(await demand.authorize("deliver")).toBe(true);
       h.store.projection.forget({ linkIds: [scriptedWorkflowThreadLinkId(run, 1, 1)] });
       await demand.onObservation(observed(undefined, { state: "merged" }), h.clock.now());

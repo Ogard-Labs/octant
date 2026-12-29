@@ -504,10 +504,18 @@
   box-shadow: inset 0 0 0 1px var(--oct-border);
 }
 
+/* One line high, with the lines after it out of sight below. A folder with no
+   room for a few letters beside the name wraps, and the reversed order leaves
+   the name on the line that shows: squeezed further, its "…" was cut in half
+   and the row began with a stray dot. */
 .code-diff-pane__file-path {
   display: flex;
+  height: 1lh;
   min-width: 0;
   flex: 1;
+  flex-wrap: wrap-reverse;
+  align-content: flex-end;
+  overflow: hidden;
   white-space: nowrap;
 }
 
@@ -1643,7 +1651,8 @@ html[data-octant-increased-contrast="true"] .code-editor-pane__warning {
 }
 
 .code-diff-pane__file-folder {
-  flex: 0 1 auto;
+  max-width: max-content;
+  flex: 1 1 5ch;
   color: var(--oct-muted);
 }
 

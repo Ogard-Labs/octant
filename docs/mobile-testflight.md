@@ -244,12 +244,12 @@ physical Android phone, plus the Android items at its end.
   phone, and that each action already opened to a paired device works there. The
   local-host-required class is removed (maintainer decision, 2026-11-12) and is
   built in steps, so check the build's notes for which is which.
-- Dictation: with no transcription endpoint in the host's Settings › Voice,
-  confirm no microphone shows; set one, return to the app, and confirm it
-  does. Grant and then deny the microphone. Dictate a short clip and confirm
-  the words land in the draft unsent; let a clip run to sixty seconds and
-  confirm it stops and transcribes; background the app mid-clip and confirm
-  nothing is sent. On a development build, confirm the app's cache directory
+- Dictation: with **Transcribe with** set to Off in the host's Settings › Voice,
+  images & video, confirm no microphone shows; choose a provider there, return to
+  the app, and confirm it does. Grant and then deny the microphone. Dictate a
+  short clip and confirm the words land in the draft unsent; let a clip run to
+  sixty seconds and confirm it stops and transcribes; background the app mid-clip
+  and confirm nothing is sent. On a development build, confirm the app's cache directory
   holds no `.m4a` afterwards (Xcode's container download on iOS, or
   `adb shell run-as` on Android).
 - Background the app, let the session age, return, and verify reconnect/replay

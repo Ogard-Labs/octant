@@ -33,6 +33,28 @@
   font-size: var(--oct-text-sm);
 }
 
+/* A window too low for the keys under the clock has them beside it, in the
+   whole height under the title bar, so neither scrolls out of view. */
+.zen-el-body:has(> .zen-timer) {
+  container: zen-timer / size;
+}
+
+@container zen-timer (height < 5rem) {
+  .zen-el-body > .zen-timer {
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--oct-space-4);
+    height: calc(100% + 2 * var(--oct-space-4));
+    min-height: 0;
+    margin-block: calc(-1 * var(--oct-space-4));
+  }
+
+  .zen-timer .zen-timer-clock {
+    font-size: var(--oct-text-2xl);
+  }
+}
+
 .zen-notes,
 .zen-checklist {
   display: flex;
@@ -264,10 +286,128 @@
   --oct-thread-column: calc(100% - var(--oct-thread-gutter));
 }
 
-.zen-thread-element__surface .thread-composer {
+.zen-el .zen-thread-element__surface .thread-composer {
   width: calc(100% - var(--oct-space-5));
   max-width: none;
   margin-block-end: var(--oct-space-2);
+}
+
+/* ─── a thread that waits for an answer ────────────────────────────────
+   In a pane a request has 60% of the height and scrolls past that. A window
+   here may be lower than the request itself, so the request has all of it, and
+   what there is no room for beside it gives way: the conversation, then the
+   composer, then the request to one line. `data-shows` names what is left
+   (zenRequest.tsx). The card is the one every pane draws. */
+.zen-el .zen-thread-element__surface[data-shows] .ask-stack.thread-pending-requests {
+  max-height: none;
+}
+
+.zen-el
+  .zen-thread-element__surface[data-shows]:not([data-shows~="conversation"])
+  :is(.transcript-scroll, .transcript-jump-anchor, .conversation-workspace__conversation) {
+  padding-block: 0;
+  visibility: hidden;
+}
+
+.zen-thread-element__surface:not([data-shows~="line"], [data-measured]) .zen-request,
+.zen-thread-element__surface[data-shows~="line"] .ask-stack > :not(.thread-pill, .visually-hidden) {
+  display: none;
+}
+
+.zen-el
+  .zen-thread-element__surface[data-shows]:not([data-shows~="composer"], [data-measured])
+  .thread-composer {
+  display: none;
+}
+
+/* With the composer gone the request stands at the window's own foot, and with
+   nothing else left, in the middle of the window. */
+.zen-el
+  .zen-thread-element__surface[data-shows]:not([data-shows~="composer"])
+  .ask-stack.thread-pending-requests {
+  margin-bottom: 0;
+  padding-bottom: var(--oct-space-4);
+}
+
+.zen-el
+  .zen-thread-element__surface[data-shows]:not(
+    [data-shows~="composer"],
+    [data-shows~="conversation"]
+  )
+  .ask-stack.thread-pending-requests {
+  margin-block: auto;
+  padding-block: var(--oct-space-1);
+}
+
+.zen-el
+  .zen-thread-element__surface[data-shows]:not(
+    [data-shows~="composer"],
+    [data-shows~="conversation"]
+  )
+  :is(.transcript-scroll, .conversation-workspace__conversation) {
+  flex-grow: 0;
+}
+
+/* The line stands where a folded request's does: 8px over the composer, and
+   24px under the conversation, or 8px under the title bar without one. */
+.zen-el
+  .zen-thread-element__surface[data-shows~="line"][data-shows~="composer"]
+  .ask-stack.thread-pending-requests {
+  padding-block: var(--oct-space-2) var(--oct-space-4);
+}
+
+.zen-el
+  .zen-thread-element__surface[data-shows~="line"][data-shows~="composer"][data-shows~="conversation"]
+  .ask-stack.thread-pending-requests {
+  padding-top: var(--oct-space-6);
+}
+
+.zen-el
+  .zen-thread-element__surface[data-shows~="line"]
+  .composer.thread-composer
+  .composer-progress {
+  bottom: calc(100% + 36px + var(--oct-space-2));
+}
+
+/* What there is no room for of a request scrolls, and is cut through a line
+   (zenRequest.tsx), so a short fade says that it goes on and the line can
+   still be read. */
+.zen-el .ask-card__body.scroll-fade:is([data-more="start"], [data-more="both"]) {
+  --scroll-fade-start: var(--oct-space-3);
+}
+
+.zen-el .ask-card__body.scroll-fade:is([data-more="end"], [data-more="both"]) {
+  --scroll-fade-end: var(--oct-space-3);
+}
+
+/* The question is cut before what the line does. */
+.zen-request__open {
+  flex: none;
+  color: var(--oct-fg-2);
+}
+
+/* Each way to draw it is measured at its own height, without the conversation.
+   What a way leaves out only leaves the flow: hidden, the composer would lose
+   the caret, and the line and the composer's pills would come in anew at every
+   size a window passes. */
+.zen-thread-element__surface[data-measured] {
+  align-self: start;
+  height: max-content;
+}
+
+.zen-el
+  .zen-thread-element__surface[data-measured]
+  :is(.transcript-scroll, .conversation-workspace__conversation) {
+  flex: none;
+  height: 0;
+  padding-block: 0;
+}
+
+.zen-thread-element__surface[data-measured]:not([data-shows~="line"]) .zen-request,
+.zen-el
+  .zen-thread-element__surface[data-measured]:not([data-shows~="composer"])
+  .composer.thread-composer {
+  position: absolute;
 }
 
 /* ─── spaces ───────────────────────────────────────────────────────────
@@ -447,8 +587,12 @@
   text-transform: capitalize;
 }
 
+/* One box for every tile, whether a button or the label round a file input:
+   the column fills it, not the longest word in it, so App background and Your
+   picture stand on the same grid as the pictures under them. */
 .zen-appearance__preset-grid > .zen-appearance__preset {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   height: auto;
   min-width: 0;
@@ -489,9 +633,8 @@
 }
 
 .zen-appearance__upload {
-  display: grid;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-1);
+  /* The room a button's border takes. */
+  border: 1px solid transparent;
   cursor: default;
 }
 
@@ -820,10 +963,23 @@
   container: zen-window / inline-size;
 }
 
-/* In a small window the name keeps the room, and the model gives way first. */
+/* In a small window the name keeps the room, and the model gives way first. Where
+   the thread waits for its person, the state's word stands there and the age gives
+   way, and in the smallest the word does, to its mark. */
 @container zen-window (width < 380px) {
-  .zen-el-model {
+  .zen-el-model,
+  .zen-el-state > .state-word + time {
     display: none;
+  }
+}
+
+@container zen-window (width < 270px) {
+  .zen-el-state > .state-word > :last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

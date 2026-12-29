@@ -192,7 +192,6 @@
     ". meta meta"
     ". status status";
   column-gap: var(--oct-space-2);
-  padding: var(--oct-space-2) var(--oct-space-2);
 }
 
 .pr-page .work-list__status-cell {
@@ -1263,6 +1262,11 @@
   flex: 0 0 auto;
 }
 
+/* Single checks start where the words of the line that counts them do. */
+.pr-detail__readiness [data-under-summary="true"] {
+  margin-inline-start: calc(var(--oct-icon-md) + var(--oct-space-2));
+}
+
 .pr-detail__line[data-tone="good"] svg,
 .pr-detail__list [data-tone="good"] {
   color: var(--oct-pr-open);
@@ -1754,7 +1758,10 @@
   display: none;
 }
 
+/* With its chips under it the row ends 4px under its words, and those lines set
+   its height at every density. */
 .pr-page__watch-row:has(.pr-page__row-controls > :not(.pr-page__row-actions)) .work-list__row {
+  min-height: 0;
   padding-bottom: var(--oct-space-1);
 }
 
@@ -1762,7 +1769,7 @@
    last line. On a line of their own, hidden at rest, they left a 50px gap
    under the draft that no other row had. */
 .pr-page__row-controls:not(:has(> :not(.pr-page__row-actions))) {
-  margin-top: calc(-1 * round(2rem, 2px) - var(--oct-space-2));
+  margin-top: calc(-1 * round(2rem, 2px) - var(--oct-list-row-pad, var(--oct-space-2)));
   pointer-events: none;
 }
 
@@ -1780,7 +1787,7 @@
 }
 
 .pr-page__row-controls {
-  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--pr-row-inset);
+  padding: 0 var(--oct-space-2) var(--oct-list-row-pad, var(--oct-space-2)) var(--pr-row-inset);
 }
 
 .pr-page__row-actions {
@@ -1851,7 +1858,7 @@
 
 .pr-page__watch-progress {
   margin: 0;
-  padding: 0 var(--oct-space-2) var(--oct-space-2) var(--pr-row-inset);
+  padding: 0 var(--oct-space-2) var(--oct-list-row-pad, var(--oct-space-2)) var(--pr-row-inset);
   color: var(--oct-muted);
   overflow-wrap: anywhere;
 }

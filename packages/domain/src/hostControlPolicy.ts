@@ -108,14 +108,14 @@ export function deriveHostLifecycleControls(
     const startup: HostLifecycleControlAvailability = {
       kind: "unavailable",
       reason:
-        "On Windows, automatic startup is the logon entry the CLI writes. Use `octant server enable` or `octant server disable` from a local terminal.",
+        "On Windows this is changed from a terminal. Use `octant server enable` or `octant server disable`.",
     };
     return {
       stop: AVAILABLE,
       restart: {
         kind: "unavailable",
         reason:
-          "On Windows nothing starts the host again until sign-in. Use `octant server restart` from a local terminal.",
+          "On Windows nothing starts Octant again until you sign in. Use `octant server restart` in a terminal.",
       },
       enable: startup,
       disable: startup,
@@ -136,7 +136,7 @@ export function deriveHostLifecycleControls(
         : {
             kind: "unavailable",
             reason:
-              "Restart requires the per-user service manager. Use `octant server restart` from a local terminal.",
+              "Restart works only while Octant runs as a background service. Use `octant server restart` in a terminal.",
           },
     enable: policyMutation,
     disable: policyMutation,

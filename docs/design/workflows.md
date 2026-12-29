@@ -567,7 +567,8 @@ Deadlines are absolute timestamps in `step-requested`, `attempt-authorized` and
   driver got to it. The command that ends the pause records a new deadline: the
   time left from now, or the full timeout for Retry and Run again. A Revoked or
   Suspended run is not paused, so its agent deadlines keep running and still
-  interrupt.
+  interrupt. A pause answered while Workflows is off is over as well, so the
+  step can run out of time before the switch is on.
 - Sleep deadlines are wall-clock times and keep running during a pause.
 - **The time rule.** The winner is decided when the step settles, inside that
   transaction, after draining, by comparing durable times: a receiver's end
@@ -1855,7 +1856,9 @@ workflow client over `/api/workflows`.
   [state table](../../DESIGN.md#colour-roles-and-surfaces) (Working, Input,
   Waiting for what, Paused, Finished, Failed), as an agent and an automation run do: Revoked and Suspended come from the overlay, a
   pause reads as Paused with its reason, and a running run says what it waits
-  on. A `turn` wait reads Needs you in its thread only when the window's pending
+  on. The host names the overlay for every run, but one that has ended or is
+  being stopped waits for nothing, so it reads as that (2026-12-28: every finished
+  run read Suspended while Workflows was off). A `turn` wait reads Needs you in its thread only when the window's pending
   requests list a request in that turn's own thread, and Working otherwise.
 - **Run detail.** It stands beside the list in the page's own 960px column,
   behind one plain line and with no box, so opening a run moves neither the
@@ -1870,24 +1873,42 @@ workflow client over `/api/workflows`.
   printed nothing says so inside Details. Why a run is paused is said once, in
   one block under a heading of five: "Needs your answer", "Needs permission
   again", "Hit a limit", "Interrupted" and "A step failed". A Revoked run says
-  its own reason under "Needs permission again", and a Suspended one under
-  "Workflows is off". The state beside the
+  its own reason under "Needs permission again", and a pause that lies under it
+  is not said beside it. A Suspended run stands under "Workflows is off", and the
+  same block says why it is paused too, because the host takes the answer while
+  Workflows is off. It says once what an answer does then: Octant keeps it,
+  nothing starts until Workflows is on, and a step's time limit counts from it.
+  **Open Settings** comes first there and is the filled button, the answers the
+  host admits stand outlined after it, and Stop run comes last (2026-12-28: a
+  filled Continue there did nothing a person could see, and a page without it hid
+  answers the host takes). An open signal wait counts as an answer until its
+  deadline, and beside it, as beside a question, Open Settings is outlined and
+  Send is the filled button. A run with nothing to answer says only that nothing
+  new starts in it until Workflows is on, because that ends no sleep or wait. At
+  a limit the block says to turn Workflows on and then raise the limit, which
+  Settings shows only while Workflows is on, and offers no Continue: the host
+  keeps one, and the run then stops at the same limit (2026-12-28). While that run is
+  open the page's own "Workflows is off" line is not drawn above it. The state beside the
   name then adds no reason, a host message that only repeats the heading is left
   out, and a button has a line of its own only when it does something its name
   does not say (a retry that may repeat work). Buttons are drawn only from the run's
-  `admits`; the page never decides one. A button that answers a pause sends the
+  `admits`; the page adds none, and leaves out only that Continue. A button that answers a pause sends the
   pause's `version` as `pausedAt`; Stop run (the `cancel` command) sends none. Run
   again, and Retry on a cut-off turn, ask first, because what they start may
   repeat work. Stop run asks first too, because an ended run cannot go on: "Stop
   run?", "Ends the run. Nothing more of it runs.", with a destructive **Stop run**
   and **Cancel**. Reauthorize opens the sheet below. A paused run fills
   exactly one button, the first action the table above lists for its reason
-  (Continue where it is offered), and outlines the rest. On a run that only goes on,
+  (Continue where it is offered), and outlines the rest; at a limit that is
+  **Open Limits in Settings**, since the limit has to be raised first
+  (2026-12-28). A Revoked run fills Reauthorize, whatever pause lies under it. On a run that only goes on,
   or waits for its question, Stop run is an outlined button at the head's end,
   and the run has no row of buttons; on a paused run it stands last,
   apart from them and a `ghost`, whatever order the host lists; it is never
   filled, so a pause that offers it alone fills none. An open question is answered in place with one of its
-  choices, and the first choice is the filled one; a choice that needs a reason asks for it. An open signal wait
+  choices, and the first choice is the page's one filled button; a choice that needs a reason is off until
+  it has one, and the field says which choice it is for ("Reason, needed for
+  “Hold”"). An open signal wait
   takes a JSON value; a send whose answer was lost reads the run again and
   resends under the same `signalId`, and a wait past its deadline reads Expired.
   A thread step links to its thread. A pull-request wait names its condition and

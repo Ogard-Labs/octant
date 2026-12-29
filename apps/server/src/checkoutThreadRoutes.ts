@@ -1727,6 +1727,22 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
               origin,
             );
           }
+          // A merge is the person's: the merge routes admit no other device, and
+          // sending the same merge as an operation is no way around them.
+          if (
+            operation.kind === "merge-pull-request" &&
+            (callerAuthority !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message:
+                  "Only you, from a window or a device paired at Full access, can merge a pull request.",
+              },
+              403,
+              origin,
+            );
+          }
           const operationActRefusal = hubIntroduced
             ? await hubActOperationRefusal(operation)
             : undefined;
@@ -2560,7 +2576,7 @@ export function createCheckoutThreadRouteHandler(dependencies: CheckoutThreadRou
               {
                 category: "unauthorized",
                 message:
-                  "Only you, from a window or a device you paired, can designate a coordinator for board surveys.",
+                  "Only you, from a window or a device you paired, can choose which thread surveys the board.",
               },
               origin,
             );

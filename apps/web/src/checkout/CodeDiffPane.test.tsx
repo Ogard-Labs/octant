@@ -434,6 +434,25 @@ describe("CodeDiffPane", () => {
     expect(body).toMatch(/unicode-bidi:\s*isolate/);
   });
 
+  it("leaves the folder out of a path when only a sliver of it would fit beside the name", () => {
+    // The folder asks for a few letters' room and wraps without it. Reversed
+    // and packed at the end, the wrapped lines leave the name on the one line
+    // that shows. Shrunk to nothing instead, its "…" was cut in half.
+    const css = readFileSync(resolve(import.meta.dirname, "../styles/code.css"), "utf8");
+    const rule = (selector: string) => {
+      const from = css.indexOf(`\n${selector} {`);
+      return css.slice(from, css.indexOf("}", from));
+    };
+    const path = rule(".code-diff-pane__file-path");
+    expect(path).toMatch(/height:\s*1lh/);
+    expect(path).toMatch(/overflow:\s*hidden/);
+    expect(path).toMatch(/flex-wrap:\s*wrap-reverse/);
+    expect(path).toMatch(/align-content:\s*flex-end/);
+    const folder = rule(".code-diff-pane__file-folder");
+    expect(folder).toMatch(/flex:\s*1 1 5ch/);
+    expect(folder).toMatch(/max-width:\s*max-content/);
+  });
+
   it("keeps the selected captured path and editor identity across reordered versions, and explicitly refuses to retarget a missing path", async () => {
     const code = client();
     const fixture = runtime();

@@ -36,7 +36,7 @@ export function ThreadGroupsSettings(props: {
       {on ? (
         <>
           <SettingRow
-            description="Agents can read the titles of your open threads and suggest groups you approve."
+            description="Lets agents read the titles of your open threads and suggest groups you approve."
             focused={focusedSetting === settingId("thread-folders-agent-proposals")}
             label="Let agents suggest groups"
             scope="host"
@@ -51,7 +51,7 @@ export function ThreadGroupsSettings(props: {
             />
           </SettingRow>
           <SettingRow
-            description="New threads go to the first group whose rule they match."
+            description="Puts new threads in the first group whose rule they match."
             focused={focusedSetting === settingId("thread-folders-auto-file")}
             label="Sort new threads into groups"
             more="A rule never moves a pinned thread, or one you grouped yourself. Set a rule from the group’s menu."

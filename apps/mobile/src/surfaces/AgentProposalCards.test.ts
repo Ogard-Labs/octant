@@ -460,6 +460,39 @@ describe("Routine proposal on the phone", () => {
     );
   });
 
+  it.each([
+    ["same-thread", { taskPrompt: "Summarise what it found." }],
+    ["run-routine", { targetRoutineId: "68000000-0000-4000-8000-000000000031" }],
+  ])("offers to wait for another thread before a %s follow-up", async (action, does) => {
+    const { transport, answers } = routineHost({
+      kind: "routine-finish-wait-proposal",
+      mode: "work",
+      displayName: "Continue after build",
+      action,
+      ...does,
+      targetThreadId: "68000000-0000-4000-8000-000000000002",
+      targetMode: "code",
+      targetProjectId: projectId,
+      condition: "turn-finished",
+      expiresAt: "2026-11-27T09:00:00.000Z",
+    });
+    const container = await render(
+      createElement(RoutineProposalCard, {
+        transport,
+        threadId,
+        actsAsHostPerson: true,
+        authenticator: confirming(),
+        refreshIntervalMs: 60_000,
+      }),
+    );
+
+    expect(choices(container)).toEqual(["Decline", "Wait for thread"]);
+
+    await press(container, "Wait for thread");
+
+    expect(answers.map((entry) => entry.body)).toEqual([{ proposalId, decision: "confirm" }]);
+  });
+
   it("asks before pausing a routine and keeps it when the person declines", async () => {
     const { transport, answers } = routineHost({
       kind: "routine-change-request",

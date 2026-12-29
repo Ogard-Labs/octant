@@ -51,7 +51,7 @@ export interface ProviderToolingPanelProps {
   readonly accounts: ReadonlyArray<ProviderToolingAccount>;
   /** Whether this is the Octant window on the host; a paired device can only read this page. */
   readonly localHost: boolean;
-  /** Opens the account's "Run as itself" switch in Settings › Providers. */
+  /** Opens the account's "Run as itself" switch in Settings › Providers & Models. */
   readonly onOpenRunAsItself: (accountId: string) => void;
 }
 
@@ -227,7 +227,8 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
           title="Claude and Codex"
         >
           <SettingsState kind="empty">
-            No Claude Code or Codex account is set up yet. Add one in Settings › Providers first.
+            No Claude Code or Codex account is set up yet. Add one in Settings › Providers &amp;
+            Models first.
           </SettingsState>
         </SettingsSection>
         {/* Plan's server marks cover other providers too, so they need no account here. */}

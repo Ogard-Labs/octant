@@ -13,6 +13,7 @@ import {
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
+import { ComputerUseOnLinuxScene } from "./computerUseScene";
 import { ConnectionsMapScene } from "./connectionsMapScene";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
@@ -21,6 +22,7 @@ import { THREAD_MESSAGE_RENDERERS } from "./threadMessageScenes";
 import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
+import { EMPTY_PAGE_RENDERERS } from "./emptyPageScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
 import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
 import { AGENT_TOOL_RENDERERS } from "./agentToolScenes";
@@ -114,6 +116,7 @@ import {
   ARTIFACT_LISTING,
   automationCatalog,
   automationClient,
+  heldFileRoutine,
   loadWebhookRoutineDeliveries,
   webhookRoutine,
   WEBHOOK_ROUTINE_SOURCE,
@@ -126,7 +129,9 @@ import {
   CODE_TRACKER_PORTS,
   FIELD_NOTES,
   FIRST_RUN_READINESS,
+  FIRST_RUN_READINESS_WITHOUT_PROVIDER,
   FIRST_RUN_SETUP,
+  FIRST_RUN_SETUP_WITHOUT_PROVIDER,
   codeProjectClient,
   localUsageHistoryFixture,
   unpricedUsageHistoryFixture,
@@ -157,6 +162,7 @@ import {
   usageLimitsClient,
   VISUAL_NOW,
 } from "./fixtures";
+import { FolderProjectScene } from "./folderProjectScene";
 import { DIRECTORY_PROJECTS } from "./projectPageFixtures";
 import { ComposerInput } from "../composer/ComposerInput";
 import type { OctantCommand } from "../palette/commandModel";
@@ -173,7 +179,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
-import { BusyHome, drawn, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
+import { BusyHome, drawn, EmptyHome, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -797,7 +803,7 @@ function AgentsModelPicker() {
   const picked = models[0];
   return (
     <AgentsModelSettingsContext
-      value={{ perThread: true, settings: "thread-model", rolesSetUp: true }}
+      value={{ perThread: true, settings: "thread-model", rolesSetUp: true, builderSetUp: true }}
     >
       <ComposerModelPicker
         agentsChoice={{
@@ -988,7 +994,7 @@ function RailBesideScene() {
         sidebar={
           <ShellSidebar
             navigation={{ actions }}
-            inboxCount={3}
+            inboxCount={12}
             onAddFolder={noop}
             onOpenArchive={noop}
             onOpenNavigator={noop}
@@ -1118,35 +1124,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     // A usable provider opens a draft with no required folder.
     id: "first-run",
-    render: () => (
-      <FirstRunOnboarding
-        allowNoProject
-        codeModelGroups={modelPickerGroups()}
-        controller={{
-          pending: true,
-          visible: true,
-          submitting: undefined,
-          blockedMessage: undefined,
-          refused: false,
-          complete: noop,
-          skip: noop,
-          defer: noop,
-        }}
-        onCreateProject={noop}
-        onOpenProviderSettings={noop}
-        onRescan={async () => undefined}
-        onSelectModel={async () => true}
-        onSetDefaultMode={async () => true}
-        onSetProviderEnabled={async () => true}
-        onStartThread={noop}
-        projects={[]}
-        providerSetup={FIRST_RUN_SETUP}
-        readiness={FIRST_RUN_READINESS}
-        scanning={false}
-        folderThreadsEnabled
-        workModelGroups={[]}
-      />
-    ),
+    render: () => <FirstRunScene />,
+  },
+  {
+    // A new person whose computer has no provider that can answer yet.
+    id: "first-run-no-provider",
+    render: () => <FirstRunScene withProvider={false} />,
   },
   {
     // The side panel is the dock's Environment tool. The panel renders in place
@@ -1256,6 +1239,33 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
+    // A dark picture behind the preview's question, and the neutral desktop its
+    // sidebar lets through.
+    id: "settings-background-picture",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "appearance", setting: "app-background" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController({
+          ...DEFAULT_THEME_SETTINGS,
+          appBackground: {
+            ...DEFAULT_THEME_SETTINGS.appBackground,
+            kind: "builtin",
+            presetId: "lofoten-night",
+            effect: "none",
+          },
+        })}
+      />
+    ),
+  },
+  {
     // The character field's Adjust fold, open, with a set of its own.
     id: "settings-background-custom",
     render: () => (
@@ -1322,6 +1332,34 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       />
     ),
   },
+  {
+    id: "settings-data",
+    render: () => (
+      <SettingsView
+        hostControlClient={
+          {
+            status: async () => ({
+              lastBackup: { at: "2026-08-17T21:30:00.000Z", byteLength: 48_234_496 },
+            }),
+            readDataMap: async () => {
+              throw new Error("This computer's data map is unreachable.");
+            },
+            readThreadRetention: async () => ({ windows: [], tombstones: [] }),
+          } as never
+        }
+        initialDeepLink={{ section: "data" }}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        themeController={themeController()}
+      />
+    ),
+  },
   { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
   { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
   {
@@ -1331,6 +1369,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "settings-phone-notifications-own-keys",
     render: () => <PhoneNotificationScene sender="own-keys" />,
+  },
+  { id: "settings-computer-use-linux", render: () => <ComputerUseOnLinuxScene enabled /> },
+  {
+    id: "settings-computer-use-linux-off",
+    render: () => <ComputerUseOnLinuxScene enabled={false} />,
   },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
   {
@@ -1376,6 +1419,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "settings-octant-connect-delete",
     render: () => <OctantConnectScene state="leaving" />,
     settled: drawn(CONNECT_DELETE),
+  },
+  {
+    id: "settings-sign-in-check",
+    render: () => <OctantConnectScene state="signing-in" />,
+    settled: drawn('[aria-label="Incoming sign-in requests"] button'),
   },
   {
     id: "settings-sync-connect",
@@ -1619,6 +1667,27 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     },
   },
   {
+    // A file automation opened the same way while it holds files for review.
+    id: "routine-file-detail",
+    render: () => (
+      <Pane>
+        <AutomationCenter
+          catalog={automationCatalog()}
+          client={automationClient(heldFileRoutine())}
+          displayTimeZone="UTC"
+          localHostId="local"
+          now={() => VISUAL_NOW}
+        />
+      </Pane>
+    ),
+    settled: async () => {
+      await drawn(".automation-row__open")();
+      if (document.querySelector(".automation-detail") === null)
+        document.querySelector<HTMLElement>(".automation-row__open")?.click();
+      await drawn(".automation-detail .automation-file-source")();
+    },
+  },
+  {
     // The detail's recent deliveries with one opened: the request as the
     // spoke kept it, and the prompt its run received.
     id: "routine-webhook-delivery",
@@ -1717,6 +1786,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...groundRenderers({
     start: () => <NewThreadScene />,
     home: (options) => (options.quiet ? <QuietHome /> : <BusyHome />),
+    emptyHome: () => <EmptyHome />,
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),
@@ -1831,7 +1901,9 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: `${SETTINGS_PAGE_SCENE}${section}`,
     render: () => (
       <SettingsView
+        githubIssuesReadAvailable={false}
         initialDeepLink={{ section }}
+        linearIssuesRead={false}
         nativeBoundsAvailable
         onResetLayout={noop}
         onResetNativeBounds={noop}
@@ -1851,6 +1923,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...MESSAGE_SENDER_RENDERERS,
   ...THREAD_MESSAGE_RENDERERS,
   ...REVIEW_FLOWS_RENDERERS,
+  { id: "project-page-folder", render: () => <FolderProjectScene /> },
+  { id: "project-page-folder-coordinator", render: () => <FolderProjectScene /> },
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
   ...MENU_RENDERERS,
@@ -1867,6 +1941,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...CANVAS_CHART_RENDERERS,
   ...WORKFLOW_QUESTION_RENDERERS,
   ...FINISHED_THREAD_RENDERERS,
+  ...EMPTY_PAGE_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
   ...CLOUD_DOCUMENT_RENDERERS,
   ...OFFICE_EDIT_RENDERERS,
@@ -2035,6 +2110,38 @@ function SubagentProgressScene() {
         />
       </ThreadSubagentsContext>
     </Pane>
+  );
+}
+
+function FirstRunScene({ withProvider = true }: { readonly withProvider?: boolean }) {
+  return (
+    <FirstRunOnboarding
+      allowNoProject
+      codeModelGroups={withProvider ? modelPickerGroups() : []}
+      controller={{
+        pending: true,
+        visible: true,
+        submitting: undefined,
+        blockedMessage: undefined,
+        refused: false,
+        complete: noop,
+        skip: noop,
+        defer: noop,
+      }}
+      onCreateProject={noop}
+      onOpenProviderSettings={noop}
+      onRescan={async () => undefined}
+      onSelectModel={async () => true}
+      onSetDefaultMode={async () => true}
+      onSetProviderEnabled={async () => true}
+      onStartThread={noop}
+      projects={[]}
+      providerSetup={withProvider ? FIRST_RUN_SETUP : FIRST_RUN_SETUP_WITHOUT_PROVIDER}
+      readiness={withProvider ? FIRST_RUN_READINESS : FIRST_RUN_READINESS_WITHOUT_PROVIDER}
+      scanning={false}
+      folderThreadsEnabled
+      workModelGroups={[]}
+    />
   );
 }
 

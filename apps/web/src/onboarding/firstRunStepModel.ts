@@ -1,5 +1,6 @@
 import type { HostPlatform } from "@octant/contracts/host";
 import { thisComputerName } from "../platform";
+import type { FirstRunHandoffFact } from "./firstRunHandoffModel";
 
 export type FirstRunStepId = "first-thread" | "providers" | "project" | "model";
 
@@ -19,12 +20,12 @@ export function firstRunStep(
   return selected ?? (modelAvailable ? "first-thread" : "providers");
 }
 
+/** In the order they are taken: what a first thread needs, then the thread. */
 export function buildFirstRunSteps(
   hostPlatform: HostPlatform | undefined,
   modelAvailable: boolean,
 ): ReadonlyArray<FirstRunSection> {
   const sections: FirstRunSection[] = [
-    { id: "first-thread", title: "First thread", summary: "Review your starting choices." },
     {
       id: "providers",
       title: "Providers",
@@ -35,5 +36,22 @@ export function buildFirstRunSteps(
   if (modelAvailable) {
     sections.push({ id: "model", title: "Model", summary: "Choose a starting model." });
   }
+  sections.push({
+    id: "first-thread",
+    title: "First thread",
+    summary: "Review your starting choices.",
+  });
   return sections;
+}
+
+/** The steps whose answer a first thread can already use, which the rail ticks.
+ * First thread is where they lead, so it is never ticked itself. */
+export function readyFirstRunSteps(
+  facts: ReadonlyArray<Pick<FirstRunHandoffFact, "id" | "ready">>,
+): ReadonlySet<FirstRunStepId> {
+  return new Set(
+    facts
+      .filter((fact) => fact.ready)
+      .map((fact) => (fact.id === "provider" ? "providers" : fact.id)),
+  );
 }

@@ -173,7 +173,7 @@
 }
 
 .memory-row > .page-row {
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-list-row-pad, var(--oct-space-2));
 }
 
 /* What a replaced or moved entry carries stands under its line. */

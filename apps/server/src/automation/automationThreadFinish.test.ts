@@ -403,7 +403,7 @@ function createHarness(options?: {
       });
       return armed.kind === "automation-created" || armed.kind === "automation-updated"
         ? { status: "confirmed", automationId: armed.automation.id }
-        : { status: "not-created", message: "The wait was not armed." };
+        : { status: "not-created", message: "The wait was not set up." };
     },
     ({ windowId, threadId }) => {
       if (turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;
@@ -631,6 +631,48 @@ describe("thread-finished follow-ups and routine waits", () => {
       },
     })) as { readonly body: AutomationCommandResult };
     expect(allowed.body.kind).toBe("automation-created");
+  });
+
+  it("refuses a wait on a scheduled automation that runs in its own thread, and says which can have one", async () => {
+    const h = createHarness();
+    const wait = async (targetPolicy: "same-thread" | "new-thread") => {
+      const created = (await h.requestJson("/api/automations/thread-routines", {
+        method: "POST",
+        body: {
+          kind: "create-thread-routine",
+          threadId: ORIGIN_THREAD,
+          mode: "work",
+          projectId: PROJECT,
+          displayName: "Hourly check",
+          taskPrompt: "Check the open work.",
+          trigger: { kind: "interval", anchorAt: NOW, intervalMinutes: 60 },
+          missedRunPolicy: "skip",
+          targetPolicy,
+        },
+      })) as { readonly body: AutomationCommandResult };
+      if (created.body.kind !== "automation-created") throw new Error("expected created");
+      expect(created.body.automation.targetPolicy).toBe(targetPolicy);
+      const { body } = (await h.requestJson("/api/automations/follow-ups", {
+        method: "POST",
+        body: {
+          kind: "arm-routine-finish-wait",
+          automationId: created.body.automation.id,
+          expectedVersion: created.body.automation.version,
+          targetThreadId: TARGET_THREAD,
+          targetMode: "code",
+          targetProjectId: TARGET_PROJECT,
+          condition: "turn-finished",
+        },
+      })) as { readonly body: AutomationCommandResult };
+      return body;
+    };
+    expect(await wait("same-thread")).toMatchObject({
+      kind: "automation-command-failed",
+      reason: "unsupported",
+      message:
+        "Only an automation that starts on a schedule, from files or from events, and in a new thread each time, can also wait for another thread.",
+    });
+    expect(await wait("new-thread")).toMatchObject({ kind: "automation-updated" });
   });
 
   it("refuses self-waits, child-run waits, and waits beyond the per-thread and per-host bounds", async () => {
@@ -1313,6 +1355,28 @@ describe("thread-finished follow-ups and routine waits", () => {
     if (runMissed.kind === "automation-run-accepted") {
       await h.dispatchService.dispatchNow(automationId, runMissed.run.id);
       expect(h.dispatched).toHaveLength(1);
+    }
+    for (const [choice, message] of [
+      [
+        {
+          kind: "run-missed-finish-wait",
+          runNowRequestId: decodeAutomationRunNowRequestId(h.uuid()),
+        },
+        "Only a missed wait can be run now.",
+      ],
+      [{ kind: "cancel-finish-wait" }, "That wait is already over."],
+    ] as const) {
+      const late = h.commands.execute(
+        decodeAutomationCommand({
+          ...choice,
+          automationId,
+          expectedVersion: h.projection.getDefinition(automationId)!.version,
+          waitId: wait!.waitId,
+          principal: { kind: "local-window", windowId: String(WINDOW_ID), capabilityGeneration: 0 },
+          origin: { kind: "interactive" },
+        }),
+      );
+      expect(late).toMatchObject({ kind: "automation-command-failed", message });
     }
 
     // 2. Expired wait transitions to expired after 7 days and never fires.

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { LIGHT_SEARCH_HIT } from "@octant/theme/editor-colors";
 import { describe, expect, it } from "vitest";
 import {
   CONTEXT_CATEGORY_ORDER,
@@ -2344,6 +2345,44 @@ describe("the public-block visual language", () => {
       }
     });
 
+    it("marks a search hit one way in light: the marker's yellow, wherever the app finds words", () => {
+      // Mixed from the warning ink, the mark was brown behind the word.
+      const system = readFileSync(join(webRoot, "styles", "octant.css"), "utf8");
+      expect(system).toMatch(new RegExp(`--oct-hit: light-dark\\(\\s*${LIGHT_SEARCH_HIT.match},`));
+      expect(system).toMatch(
+        new RegExp(`--oct-hit-current: light-dark\\(\\s*${LIGHT_SEARCH_HIT.current},`),
+      );
+      const marks: ReadonlyArray<readonly [file: string, selector: string]> = [
+        ["sidebar-search-results.css", "\\.sidebar-search-result__mark"],
+        ["thread-search.css", "\\.thread-search__result-mark"],
+        ["settings.css", "\\.settings-search-results__match"],
+        ["conversation.css", "::highlight\\(transcript-find\\)"],
+      ];
+      for (const [file, selector] of marks) {
+        const css = readFileSync(join(webRoot, "styles", file), "utf8");
+        expect(css, file).toMatch(
+          new RegExp(`${selector} \\{[^}]*background(?:-color)?:[^;]*var\\(--oct-hit\\)`),
+        );
+      }
+    });
+
+    it("rules a floating surface in the float's own line, the palette's footer included", () => {
+      // The soft line is mixed for the page: on a dark float it was one step
+      // from the fill, so the palette's list ran straight into its key hints.
+      const rebased = components.match(
+        /\.palette,\n\.toast \{([^}]*--octant-control:[^}]*)\}/,
+      )?.[1];
+      for (const line of ["--border", "--oct-border", "--oct-border-soft"]) {
+        expect(rebased, line).toContain(`${line}: var(--octant-float-line);`);
+      }
+      const palette = readFileSync(join(webRoot, "styles", "palette.css"), "utf8");
+      expect(palette).toMatch(
+        /\.command-palette__footer \{[^}]*border-top: 1px solid var\(--oct-border-soft\);/,
+      );
+      // The air above the line stands outside the scroll, so a long list keeps it.
+      expect(palette).toMatch(/\.command-palette__results \{[^}]*margin-bottom: 8px;/);
+    });
+
     it("draws every menu as one row: 32px, a 16px icon column, one gap, the Menu option type", () => {
       // The words stood 36px from a menu's edge in More tools, 40 in a thread's
       // context menu and 12 in the mode menu, in 12px and 13px type, behind
@@ -2815,6 +2854,31 @@ describe("shared recipes against the global stylesheets", () => {
       'styles/shell.css .sidebar-navigation__thread[aria-current="page"]',
       'styles/sidebar-row-layout.css .sidebar-row-layout-preview__row[data-active="true"]',
     ]);
+  });
+
+  it("draws the debugger's stop square as large as the step arrows beside it", () => {
+    const css = readFileSync(join(webRoot, "styles/debug.css"), "utf8");
+    expect(css).toMatch(/\.run-debug__stop svg \{\s*transform:\s*scale\(1\.5\);\s*\}/);
+  });
+
+  it("puts a changed file's folder right after its name, and cuts the folder first", () => {
+    const css = readFileSync(join(webRoot, "checkout/code-git-pane.css"), "utf8");
+    const rule = (name: string) =>
+      new RegExp(`\\n\\.code-git-pane__${name} \\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    expect(rule("name")).toMatch(/flex:\s*none;/);
+    // Growing, it held to the row's end and lined up with nothing.
+    expect(rule("folder")).toMatch(/flex:\s*0 1 auto;/);
+    expect(rule("folder")).toMatch(/min-width:\s*0;/);
+  });
+
+  it("draws a recording's length on the solid card surface", () => {
+    // The chip lies on a picture of a page. The card token is a thin wash under
+    // Glass, so a white page showed through and the length could not be read.
+    const css = readFileSync(join(webRoot, "browser/browser-captures.css"), "utf8");
+    const chip = /\n\.browser-capture__badge \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(chip).toMatch(/background:\s*var\(--octant-card-surface\);/);
+    expect(chip).toMatch(/border:\s*1px solid var\(--octant-border\);/);
+    expect(chip).toMatch(/color:\s*var\(--oct-fg\);/);
   });
 
   it("draws every in-page card with shared depth, edge and corner settings", () => {

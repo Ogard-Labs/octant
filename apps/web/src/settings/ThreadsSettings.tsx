@@ -72,7 +72,8 @@ export function ThreadsSettings(props: ThreadsSettingsProps) {
         <div className="setgroup">
           <SettingRow
             label="Stream replies"
-            description="Off waits for the full answer; reasoning stays expandable."
+            description="Shows a reply while it is being written."
+            more="Off, the answer appears once it is complete. You can open the agent's reasoning either way."
             scope="app"
             settingId="stream-replies"
             focused={focusedSetting === settingId("stream-replies")}
@@ -121,7 +122,7 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
   const { focusedSetting, settings } = props;
   const showTextThreads = (
     <SettingRow
-      description="They have no file or shell access, and hidden ones stay saved."
+      description="They cannot use your files or run commands, and hidden ones stay saved."
       focused={focusedSetting === settingId("enable-text-threads")}
       label="Show text conversations"
       scope="app"
@@ -136,7 +137,7 @@ function ThreadVisibilitySettings(props: ThreadsSettingsProps) {
   );
   const showFolderThreads = (
     <SettingRow
-      description="Threads that work in one folder, which stay saved while hidden."
+      description="They work in one folder, and hidden ones stay saved."
       focused={focusedSetting === settingId("enable-folder-threads")}
       label="Show folder threads"
       scope="app"
@@ -234,14 +235,16 @@ const SETTLE_RULE_ROWS = [
     key: "whenPullRequestClosesUnmerged",
     field: "closed",
     label: "When its pull request closes without merging",
-    description: "May settle an agent that is replacing its pull request.",
+    description: "May settle a thread before its agent has opened the replacement pull request.",
   },
   {
     settingId: "keep-with-open-pr",
     key: "keepWithOpenPullRequest",
     field: "keepOpen",
     label: "Keep threads that have an open pull request",
-    description: "You can still settle one yourself.",
+    description:
+      "Stops the no-activity rule from settling a thread whose pull request is still open.",
+    more: "The thread can still settle when another of its pull requests merges, and you can settle it yourself.",
   },
 ] as const;
 
@@ -325,7 +328,8 @@ export function SettledThreadSettings({
     <SettingsSection title="Settled threads">
       <div className="setgroup">
         <SettingRow
-          description="Un-settle brings a thread back."
+          description="Moves finished threads out of the main list."
+          more="Un-settle brings one back."
           focused={focusedSetting === settingId("put-away-when-done")}
           label="Settle threads automatically"
           scope="host"
@@ -343,6 +347,7 @@ export function SettledThreadSettings({
           <SettingRow
             dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
             {...("description" in rule ? { description: rule.description } : {})}
+            {...("more" in rule ? { more: rule.more } : {})}
             focused={focusedSetting === settingId(rule.settingId)}
             key={rule.settingId}
             label={rule.label}
@@ -366,7 +371,8 @@ export function SettledThreadSettings({
         ))}
         <SettingRow
           dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
-          description="Queued follow-ups, wake-ups and automations keep a thread open."
+          description="How long a thread must be quiet before it settles by itself."
+          more="A queued follow-up, a wake-up, an automation or a question waiting for your answer keeps the thread open."
           focused={focusedSetting === settingId("put-away-when-inactive")}
           label="Settle after no activity"
           scope="host"
@@ -386,7 +392,7 @@ export function SettledThreadSettings({
           />
         </SettingRow>
         <SettingRow
-          description="Archiving keeps everything."
+          description="When settled threads move to Archive, where everything in them is kept."
           focused={focusedSetting === settingId("completed-thread-archive")}
           label="Archive settled threads"
           scope="host"

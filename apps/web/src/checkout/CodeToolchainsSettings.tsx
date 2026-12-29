@@ -29,8 +29,8 @@ const LAUNCH_CLASS_OPTIONS: ReadonlyArray<{
   readonly id: ExtensionLanguageServerClass;
   readonly label: string;
 }> = [
-  { id: "static", label: "Static (read-only, no network)" },
-  { id: "repo-tooling", label: "Project tooling (requires approval)" },
+  { id: "static", label: "Only read the project, without network" },
+  { id: "repo-tooling", label: "Run the project's own tools, after asking you" },
 ];
 
 const DEFAULT_DEBUG_LAUNCH_JSON = JSON.stringify(
@@ -208,7 +208,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
       executablePath.length === 0 ||
       (!executablePath.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(executablePath))
     ) {
-      setFeedback("Language server executable must be an absolute path.");
+      setFeedback("Enter the full path of the language server.");
       return;
     }
     const rawLanguages = parseList(lspLanguages);
@@ -260,7 +260,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
       executablePath.length === 0 ||
       (!executablePath.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(executablePath))
     ) {
-      setFeedback("Debug adapter executable must be an absolute path.");
+      setFeedback("Enter the full path of the debug adapter.");
       return;
     }
     let launchArguments: unknown;
@@ -280,7 +280,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
       });
     } catch {
       setFeedback(
-        "Debug adapter declaration is invalid. Launch JSON must include {{program}} and valid runtimes.",
+        "The debug adapter could not be added. The JSON must contain {{program}}, and every name under Runtimes must be valid.",
       );
       return;
     }
@@ -316,7 +316,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
   return (
     <>
       <SettingsSection
-        description="Octant uses the ones on this computer's PATH and installs none."
+        description="Octant uses the language servers already on this computer and installs none."
         title="Language servers"
       >
         <div className="setgroup" id="code-toolchains-language-servers">
@@ -366,7 +366,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
             );
           })}
           <SettingRow
-            description="Point Octant at a local language-server binary by absolute path."
+            description="Adds a language server of your own, by the full path of its program."
             label="Custom language server"
             scope="host"
             settingId="code-toolchains-language-servers"
@@ -392,7 +392,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="An absolute path."
+                description="The full path of the program."
                 label="Executable path"
                 scope="host"
                 settingId="code-toolchains-language-servers"
@@ -407,7 +407,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="Optional space-separated flags."
+                description="Leave this empty, or separate them with spaces."
                 label="Arguments"
                 scope="host"
                 settingId="code-toolchains-language-servers"
@@ -422,7 +422,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="Comma-separated LSP language ids."
+                description="The languages it handles, separated by commas, such as python or lua."
                 label="Languages"
                 scope="host"
                 settingId="code-toolchains-language-servers"
@@ -437,7 +437,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                label="Confinement class"
+                label="What it may do"
                 scope="host"
                 settingId="code-toolchains-language-servers"
               >
@@ -462,7 +462,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
       </SettingsSection>
 
       <SettingsSection
-        description="They run inside the checkout's sandbox and ask before they start."
+        description="They run inside the checkout's sandbox and ask you before they start."
         title="Debug adapters"
       >
         <div className="setgroup" id="code-toolchains-debug-adapters">
@@ -507,7 +507,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
             );
           })}
           <SettingRow
-            description="Point Octant at a local DAP debug adapter binary by absolute path."
+            description="Adds a debug adapter of your own, by the full path of its program."
             label="Custom debug adapter"
             scope="host"
             settingId="code-toolchains-debug-adapters"
@@ -533,7 +533,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="An absolute path."
+                description="The full path of the program."
                 label="Executable path"
                 scope="host"
                 settingId="code-toolchains-debug-adapters"
@@ -548,7 +548,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="Optional space-separated flags."
+                description="Leave this empty, or separate them with spaces."
                 label="Arguments"
                 scope="host"
                 settingId="code-toolchains-debug-adapters"
@@ -563,7 +563,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="Comma-separated runtime labels."
+                description="The runtimes it handles, separated by commas, such as python."
                 label="Runtimes"
                 scope="host"
                 settingId="code-toolchains-debug-adapters"
@@ -578,7 +578,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="launch.json types matched when importing configurations."
+                description="The launch.json types it takes over when you import configurations."
                 label="Import types"
                 scope="host"
                 settingId="code-toolchains-debug-adapters"
@@ -593,7 +593,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
                 />
               </SettingRow>
               <SettingRow
-                description="DAP launch request JSON containing {{program}}."
+                description="What Octant sends to start the program, as JSON that contains {{program}}."
                 label="Launch template JSON"
                 scope="host"
                 settingId="code-toolchains-debug-adapters"

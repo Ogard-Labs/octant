@@ -32,18 +32,35 @@ const LABELS: Readonly<Record<Exclude<AgentsMenuValue, "settings">, string>> = {
 };
 
 /**
+ * What each choice means, under its label. While Settings says the thread's
+ * model, Use Settings and The thread's model run the agents on the same model
+ * now, so each line says what a later change does to it.
+ */
+const HELP: Readonly<Record<AgentsMenuValue, string>> = {
+  settings: "Changes when you change the choice in Settings.",
+  "thread-model": "Stays this way, whatever Settings says.",
+  "model-roles": "Picks the model for each kind of work.",
+  model: "Runs every agent on one model you pick.",
+};
+
+/**
  * The row's choices. Model roles is offered once roles are set up, and stays
  * listed while it is the thread's choice so the row can still name it.
  */
 export function agentsMenuItems(
   settings: AgentsModelSettings,
   choice: ThreadHelperModel | undefined,
-): ReadonlyArray<{ readonly value: AgentsMenuValue; readonly label: string }> {
+): ReadonlyArray<{
+  readonly value: AgentsMenuValue;
+  readonly label: string;
+  readonly description: string;
+}> {
   return threadHelperModelOptions({
     rolesSetUp: settings.rolesSetUp || choice?.kind === "model-roles",
   }).map((value) => ({
     value,
     label: value === "settings" ? agentsUseSettingsLabel(settings.settings) : LABELS[value],
+    description: HELP[value],
   }));
 }
 
@@ -72,7 +89,7 @@ export function agentsRowValue(input: {
  * menu.
  */
 export function AgentsSettingRow(props: {
-  readonly items: ReadonlyArray<{ readonly value: AgentsMenuValue; readonly label: string }>;
+  readonly items: ReturnType<typeof agentsMenuItems>;
   readonly value: AgentsMenuValue;
   readonly valueText: string;
   readonly disabled: boolean;

@@ -238,7 +238,11 @@ describe("sidebar background routes", () => {
     expect(list.backgrounds).toHaveLength(1);
   });
 
-  it("rejects deletion of a photo the application background is showing", async () => {
+  it.each([
+    ["a photo", { kind: "photo" }, 409],
+    ["pixels that print it", { kind: "pixels", scene: "picture" }, 409],
+    ["pixels in another scene", { kind: "pixels", scene: "ridges" }, 204],
+  ])("keeps a photo the application background shows, with %s", async (_, ground, status) => {
     const png = makePng(2, 2, 48);
     const uploadRes = await handler(
       authedRequest("POST", "/api/theme/sidebar-backgrounds", {
@@ -254,18 +258,20 @@ describe("sidebar background routes", () => {
       store,
       windowAuthorityStore,
       currentSidebarBackground: () => DEFAULT_SIDEBAR_BACKGROUND,
-      currentAppBackground: () => decodeAppBackground({ kind: "photo", backgroundId: uploaded.id }),
+      currentAppBackground: () => decodeAppBackground({ ...ground, backgroundId: uploaded.id }),
       now: () => 1_000,
     });
     const delRes = await guarded(
       authedRequest("DELETE", `/api/theme/sidebar-backgrounds/${uploaded.id}`),
     );
-    expect(delRes?.status).toBe(409);
-    const body = await delRes!.json();
-    expect(body.message).toContain("showing this photo");
+    expect(delRes?.status).toBe(status);
+    if (status === 409) {
+      const body = await delRes!.json();
+      expect(body.message).toContain("showing this photo");
+    }
     const listRes = await guarded(authedRequest("GET", "/api/theme/sidebar-backgrounds"));
     const list = await listRes!.json();
-    expect(list.backgrounds).toHaveLength(1);
+    expect(list.backgrounds).toHaveLength(status === 409 ? 1 : 0);
   });
 
   it("returns 404 for unknown background", async () => {

@@ -23,10 +23,10 @@ export const YOUR_INSTRUCTIONS_MORE =
   "Which provider or model takes which job, and when to use threads, artifacts, automations, or the board. A provider's own instruction files still apply and come first on how it works.";
 
 export const ORCHESTRATION_PURPOSE =
-  "Instructions for coordinators, including those designated for board surveys. Sent after your instructions.";
+  "Rules for coordinators, the threads that hand work to others. Sent after your instructions.";
 
 export const ORCHESTRATION_MORE =
-  "When to start a worker, which provider and model suits which task, how workers report back, and when to stop and ask. It grants nothing; a coordinator's start setting and bounds still apply.";
+  "When to start a worker, which provider and model suits which task, how workers report back, and when to stop and ask. A coordinator you picked to go over the board gets them too. These rules give no access; what a coordinator may start is set under Orchestration.";
 
 export const PROJECT_INSTRUCTIONS_PURPOSE =
   "Rules for this Project's threads in Octant, sent after your instructions with every new turn here.";
@@ -228,7 +228,7 @@ export function OctantInstructionsSettings(props: OctantInstructionsSettingsProp
       >
         <SettingsState kind={client !== undefined && !loadFailed ? "loading" : "empty"}>
           {client === undefined
-            ? "Shown where Octant runs."
+            ? "Your instructions are shown on the computer running Octant."
             : loadFailed
               ? "Your instructions could not be read from this computer."
               : "Reading your instructions…"}

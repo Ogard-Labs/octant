@@ -73,6 +73,12 @@
   font-size: var(--oct-text-xs);
 }
 
+/* What opens a thread is its whole row. It is a control's height already, so
+   Compact leaves it and Spacious takes its step. */
+.memory-project-overview__items .project-button {
+  min-height: calc(round(2rem, 2px) + max(0px, var(--oct-list-row-step, 0px)));
+}
+
 /* Pin or Unpin ends an active thread's row, as on a Work Project's page. */
 .memory-project-overview__items li > .memory-project-overview__pin {
   align-self: center;

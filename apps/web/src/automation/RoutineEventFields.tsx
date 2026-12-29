@@ -1,8 +1,13 @@
-import { useId } from "react";
-import type { AutomationEventSourceChoice } from "@octant/contracts";
+import { Fragment, useId } from "react";
+import {
+  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  type AutomationEventSourceChoice,
+} from "@octant/contracts";
 import {
   routineEventFieldNote,
   routineEventFieldShown,
+  routineEventOwnItem,
   routineEventSourceKey as key,
   routineWaitingEventsPlaceholder,
   withRoutineEventSource,
@@ -10,6 +15,19 @@ import {
 } from "@octant/domain/routine-schedule-form";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+
+/** How a condition is written, once, above the first: it stands for them all. */
+const CONDITION_NOTE =
+  "The automation runs when every condition holds. Write each like “body.action is opened, reopened”: a part of the body, headers or query, then is, is-not or starts-with and a value, or exists with nothing after it.";
+
+/** What a run opens at the source it watches is found there like anybody else's. */
+const OWN_ITEM_NOTES = {
+  issue: "An issue the automation opens itself can start its next run.",
+  "pull-request":
+    "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.",
+  "merge-request":
+    "A merge request the automation opens itself can start its next run, unless you hold its own merge requests above.",
+} as const;
 
 export function RoutineEventFields(props: {
   readonly trigger: RoutineScheduleFormState;
@@ -21,6 +39,7 @@ export function RoutineEventFields(props: {
   const id = useId();
   const selected = props.sources.find((source) => key(source) === key(props.trigger));
   const waitingPlaceholder = routineWaitingEventsPlaceholder(selected);
+  const ownItem = routineEventOwnItem(selected, props.trigger.eventFilters);
   return (
     <>
       <div className="automation-editor__field">
@@ -44,7 +63,8 @@ export function RoutineEventFields(props: {
           </p>
         ) : (
           <p className="automation-editor__note" id={`${id}-source-hint`}>
-            What an event says is outside text. It cannot change this automation or what it may do.
+            An event can start this automation. Nothing written in the event can change the
+            automation or what it may do.
           </p>
         )}
       </div>
@@ -57,39 +77,56 @@ export function RoutineEventFields(props: {
               : undefined;
           const current = props.trigger.eventFilters[field.id] ?? "";
           const note = routineEventFieldNote(field, props.trigger.eventFilters);
-          const noteId = note === undefined ? undefined : `${id}-${field.id}-note`;
+          const condition =
+            selected.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID &&
+            field.id.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX);
+          const firstCondition =
+            condition && field.id === `${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}1`;
+          const noteId =
+            note !== undefined
+              ? `${id}-${field.id}-note`
+              : condition
+                ? `${id}-condition-note`
+                : undefined;
           return (
-            <div className="automation-editor__field" key={field.id}>
-              <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
-              <OctantInput
-                id={`${id}-${field.id}`}
-                {...(listId === undefined ? {} : { list: listId })}
-                {...(noteId === undefined ? {} : { "aria-describedby": noteId })}
-                value={current}
-                required={field.required}
-                maxLength={256}
-                placeholder={field.placeholder}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  props.onChange((previous) => ({
-                    ...previous,
-                    eventFilters: { ...previous.eventFilters, [field.id]: value },
-                  }));
-                }}
-              />
-              {listId === undefined || field.options === undefined ? null : (
-                <datalist id={listId}>
-                  {field.options.map((option) => (
-                    <option key={option.value} label={option.label} value={option.value} />
-                  ))}
-                </datalist>
-              )}
-              {noteId === undefined ? null : (
-                <p id={noteId} className="automation-editor__note">
-                  {note}
+            <Fragment key={field.id}>
+              {firstCondition ? (
+                <p id={`${id}-condition-note`} className="automation-editor__note">
+                  {CONDITION_NOTE}
                 </p>
-              )}
-            </div>
+              ) : null}
+              <div className="automation-editor__field">
+                <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
+                <OctantInput
+                  id={`${id}-${field.id}`}
+                  {...(listId === undefined ? {} : { list: listId })}
+                  {...(noteId === undefined ? {} : { "aria-describedby": noteId })}
+                  value={current}
+                  required={field.required}
+                  maxLength={256}
+                  placeholder={field.placeholder}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    props.onChange((previous) => ({
+                      ...previous,
+                      eventFilters: { ...previous.eventFilters, [field.id]: value },
+                    }));
+                  }}
+                />
+                {listId === undefined || field.options === undefined ? null : (
+                  <datalist id={listId}>
+                    {field.options.map((option) => (
+                      <option key={option.value} label={option.label} value={option.value} />
+                    ))}
+                  </datalist>
+                )}
+                {note === undefined ? null : (
+                  <p id={noteId} className="automation-editor__note">
+                    {note}
+                  </p>
+                )}
+              </div>
+            </Fragment>
           );
         })}
       <div className="automation-editor__field">
@@ -108,8 +145,9 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-poll-hint`}>
-          Octant has to be running on this computer. The first check only notes what is there and
-          starts nothing. After a gap, the missed-run choice covers the events it can still see.
+          Octant checks only while it runs on this computer. The first check starts nothing: it only
+          notes what is already there. If Octant was closed, Missed runs decides what happens to the
+          events that came meanwhile.
         </p>
       </div>
       <div className="automation-editor__field">
@@ -128,7 +166,8 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-limit-hint`}>
-          Leave it empty for no limit. Re-arming starts the count again.
+          Leave it empty for no limit. Once the automation has stopped, turning it on again starts a
+          new count.
         </p>
       </div>
       <div className="automation-editor__field">
@@ -147,8 +186,9 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-waiting-hint`}>
-          Events that arrive during a run, or that a run may have caused, always wait for you.
-          Re-arming skips the ones that wait.
+          Events that Octant finds while a run is active wait until you have looked at them. Turning
+          the automation on again skips the ones that wait.
+          {ownItem === undefined ? null : ` ${OWN_ITEM_NOTES[ownItem]}`}
         </p>
       </div>
     </>

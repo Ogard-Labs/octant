@@ -92,6 +92,46 @@ const FIXTURE: MachineConnectionMapInput = {
   unconfirmedByMemberIds: ["member-held"],
 };
 
+const reachedBy = (hostId: string, displayName: string, way: MachineRoutesInput) => ({
+  hostId,
+  displayName,
+  origin: "https://192.168.1.40:8443",
+  state: "ready" as const,
+  routes: {
+    origins: ["https://192.168.1.40:8443", "https://100.101.102.105:8443"],
+    connect: "standby" as const,
+    ...way,
+  },
+});
+
+/** Two computers with three paths each, one path of each in use. */
+const SEVERAL_PATHS: MachineConnectionMapInput = {
+  local: { hostId: "local", displayName: "Laptop", role: "standalone" },
+  registry: [
+    reachedBy("away", "Away Mac", { relay: "connect" }),
+    reachedBy("home", "Home Mac", { activeOrigin: "https://192.168.1.40:8443" }),
+  ],
+  roster: [],
+};
+
+/** The same two and a third computer that is reached over one path alone. */
+const SEVERAL_PATHS_AND_LAN: MachineConnectionMapInput = {
+  ...SEVERAL_PATHS,
+  registry: [
+    ...SEVERAL_PATHS.registry,
+    {
+      hostId: "desk",
+      displayName: "Desk PC",
+      origin: "https://192.168.1.41:8443",
+      state: "ready",
+      routes: {
+        origins: ["https://192.168.1.41:8443"],
+        activeOrigin: "https://192.168.1.41:8443",
+      },
+    },
+  ],
+};
+
 function hubBridge() {
   const calls: Array<{ readonly operation: HubAdministrationOperation; readonly body: unknown }> =
     [];
@@ -893,36 +933,15 @@ describe("MachineConnectionsMap", () => {
     expect(list).toHaveTextContent("Both in the hub (from roster; not a measured connection)");
   });
 
-  it("draws one stop for each path, with a line to every computer it leads to", () => {
-    const routes = {
-      origins: ["https://192.168.1.40:8443", "https://100.101.102.105:8443"],
-      connect: "standby",
-    } as const;
-    const computer = (hostId: string, displayName: string, way: MachineRoutesInput) => ({
-      hostId,
-      displayName,
-      origin: "https://192.168.1.40:8443",
-      state: "ready" as const,
-      routes: { ...routes, ...way },
-    });
-    const { container } = render(
-      <MachineConnectionsMap
-        fixture={{
-          local: { hostId: "local", displayName: "Laptop", role: "standalone" },
-          registry: [
-            computer("away", "Away Mac", { relay: "connect" }),
-            computer("home", "Home Mac", { activeOrigin: "https://192.168.1.40:8443" }),
-          ],
-          roster: [],
-        }}
-      />,
-    );
+  it("draws one stop for each path, with a line to every computer it leads to", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<MachineConnectionsMap fixture={SEVERAL_PATHS} />);
     const stops = screen.getByRole("list", { name: "Paths to your computers" });
     expect(
       within(stops)
         .getAllByRole("listitem")
         .map((stop) => stop.textContent),
-    ).toEqual(["LAN", "Tailscale", "Octant Connect"]);
+    ).toEqual(["LAN", "TailscaleStandby", "Octant Connect"]);
     const lines = (kind: string) =>
       [...container.querySelectorAll<SVGPathElement>(`path[data-line="${kind}"]`)]
         .map(({ dataset }) =>
@@ -938,6 +957,37 @@ describe("MachineConnectionsMap", () => {
       "tailscale away offline",
       "tailscale home standby",
     ]);
+    // At rest only the lines in use are drawn; the rest wait for their card.
+    const drawn = () =>
+      [...container.querySelectorAll<SVGPathElement>('path[data-line][data-shown="true"]')]
+        .map(({ dataset }) => [dataset.path, dataset.computer ?? "trunk"].join(" "))
+        .toSorted();
+    const inUse = ["connect away", "connect trunk", "lan home", "lan trunk"];
+    expect(drawn()).toEqual(inUse);
+    const home = screen.getByLabelText("Home Mac map node");
+    fireEvent.pointerEnter(home);
+    expect(drawn()).toEqual(
+      [...inUse, "connect home", "tailscale home", "tailscale trunk"].toSorted(),
+    );
+    expect(
+      container.querySelector('path[data-computer="away"][data-path="connect"]'),
+    ).toHaveAttribute("data-dim", "true");
+    fireEvent.pointerLeave(home);
+    expect(drawn()).toEqual(inUse);
+    const tailscale = within(stops).getByRole("listitem", {
+      name: "Tailscale: Home Mac standby, Away Mac offline",
+    });
+    act(() => screen.getByRole("checkbox", { name: "Select Laptop" }).focus());
+    document.documentElement.dataset.octantInput = "keyboard";
+    await user.tab();
+    await user.tab();
+    delete document.documentElement.dataset.octantInput;
+    expect(tailscale).toHaveFocus();
+    expect(drawn()).toEqual(
+      [...inUse, "tailscale away", "tailscale home", "tailscale trunk"].toSorted(),
+    );
+    act(() => tailscale.blur());
+    expect(drawn()).toEqual(inUse);
     const away = screen.getByLabelText("Away Mac map node");
     expect(away).toHaveTextContent("Connected through Octant Connect");
     fireEvent.click(within(away).getByRole("button", { name: "Show details of Away Mac" }));
@@ -951,6 +1001,137 @@ describe("MachineConnectionsMap", () => {
     expect(screen.getByRole("list", { name: "Connections list" })).toHaveTextContent(
       "Paired by you · LAN · Connected · Standby: Tailscale, Octant Connect",
     );
+  });
+
+  it("draws a computer's other paths on a tap, until a second tap or a press elsewhere", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<MachineConnectionsMap fixture={SEVERAL_PATHS} />);
+    const otherPaths = () =>
+      [
+        ...container.querySelectorAll<SVGPathElement>(
+          'path[data-line="branch"][data-shown="true"]:not([data-state="in-use"])',
+        ),
+      ]
+        .map(({ dataset }) => `${dataset.path} ${dataset.computer}`)
+        .toSorted();
+    const tap = (target: Element) => user.pointer({ keys: "[TouchA]", target });
+    const home = screen.getByLabelText("Home Mac map node");
+    const title = screen.getByRole("heading", { name: "Connections" });
+    const ofHome = ["connect home", "tailscale home"];
+    expect(screen.getByText("Choose a computer to see its other paths")).toBeVisible();
+    expect(otherPaths()).toEqual([]);
+    await tap(home);
+    expect(otherPaths()).toEqual(ofHome);
+    await tap(home);
+    expect(otherPaths()).toEqual([]);
+    await tap(home);
+    await tap(title);
+    expect(otherPaths()).toEqual([]);
+
+    // The name selects the computer as well, and the two go together.
+    const selected = within(home).getByRole("checkbox", { name: "Select Home Mac" });
+    await tap(home);
+    await tap(within(home).getByText("Home Mac"));
+    expect(selected).toBeChecked();
+    expect(otherPaths()).toEqual(ofHome);
+    await tap(within(home).getByText("Home Mac"));
+    expect(selected).not.toBeChecked();
+    expect(otherPaths()).toEqual([]);
+
+    // The card's own button opens the details and leaves the lines to read beside them.
+    await tap(home);
+    await tap(within(home).getByRole("button", { name: "Show details of Home Mac" }));
+    expect(screen.getByRole("list", { name: "Paths to Home Mac" })).toBeVisible();
+    expect(otherPaths()).toEqual(ofHome);
+
+    await tap(screen.getByRole("listitem", { name: /^Tailscale:/ }));
+    expect(otherPaths()).toEqual(["tailscale away", "tailscale home"]);
+    await user.click(title);
+    expect(otherPaths()).toEqual([]);
+  });
+
+  it.each([
+    [
+      "tapped",
+      async (home: HTMLElement) => {
+        await userEvent.setup().pointer({ keys: "[TouchA]", target: home });
+      },
+    ],
+    [
+      "pointed at",
+      async (home: HTMLElement) => {
+        fireEvent.pointerEnter(home);
+      },
+    ],
+    [
+      "reached by keyboard",
+      async (home: HTMLElement) => {
+        document.documentElement.dataset.octantInput = "keyboard";
+        act(() => within(home).getByRole("checkbox").focus());
+        delete document.documentElement.dataset.octantInput;
+      },
+    ],
+  ] as const)(
+    "dims no line for a computer that was %s and has left the map",
+    async (_way, trace) => {
+      const { container, rerender } = render(<MachineConnectionsMap fixture={SEVERAL_PATHS} />);
+      const lines = () =>
+        [...container.querySelectorAll<SVGPathElement>('path[data-line][data-shown="true"]')]
+          .map(({ dataset }) =>
+            [dataset.path, dataset.computer ?? "trunk", dataset.dim === "true" && "dimmed"]
+              .filter(Boolean)
+              .join(" "),
+          )
+          .toSorted();
+      const away = ["connect away", "connect trunk"];
+      const ofHome = [
+        "connect away dimmed",
+        "connect home",
+        "connect trunk",
+        "lan home",
+        "lan trunk",
+        "tailscale home",
+        "tailscale trunk",
+      ];
+      await trace(screen.getByLabelText("Home Mac map node"));
+      expect(lines()).toEqual(ofHome);
+
+      // Left out by the search, with the pointer and the focus where they were.
+      const search = screen.getByRole("searchbox", { name: "Find a computer" });
+      fireEvent.change(search, { target: { value: "away" } });
+      expect(screen.queryByLabelText("Home Mac map node")).toBeNull();
+      expect(lines()).toEqual(away);
+
+      // Back on the map, it is traced again only when someone asks for it.
+      fireEvent.change(search, { target: { value: "" } });
+      expect(lines()).toEqual([...away, "lan home", "lan trunk"]);
+      await trace(screen.getByLabelText("Home Mac map node"));
+      expect(lines()).toEqual(ofHome);
+      // Removed.
+      rerender(
+        <MachineConnectionsMap
+          fixture={{ ...SEVERAL_PATHS, registry: SEVERAL_PATHS.registry.slice(0, 1) }}
+        />,
+      );
+      expect(screen.queryByLabelText("Home Mac map node")).toBeNull();
+      expect(lines()).toEqual(away);
+    },
+  );
+
+  it("dims no line for a path that has left the map", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<MachineConnectionsMap fixture={SEVERAL_PATHS_AND_LAN} />);
+    const dimmed = () => container.querySelectorAll('path[data-line][data-dim="true"]').length;
+    await user.pointer({
+      keys: "[TouchA]",
+      target: screen.getByRole("listitem", { name: /^Tailscale:/ }),
+    });
+    expect(dimmed()).toBeGreaterThan(0);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Find a computer" }), {
+      target: { value: "Desk" },
+    });
+    expect(screen.queryByRole("listitem", { name: /^Tailscale:/ })).toBeNull();
+    expect(dimmed()).toBe(0);
   });
 
   it("starts direct pairing when dragging this computer onto a hub-introduced member", async () => {
