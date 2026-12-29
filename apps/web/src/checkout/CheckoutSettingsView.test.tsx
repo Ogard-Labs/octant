@@ -307,10 +307,12 @@ describe("CheckoutSettingsView", () => {
     const auto = access({ defaultExecutionPolicy: "approval-gated", defaultAutoApprove: true });
     const fullAccess = access({ defaultExecutionPolicy: "full-access", defaultStrict: false });
     const strict = access({ defaultExecutionPolicy: "full-access", defaultStrict: true });
+    const askFirst = access({ defaultExecutionPolicy: "approval-gated" });
+    const acceptEdits = access({ defaultExecutionPolicy: "auto-accept-edits" });
     const sentences = [
       auto,
-      access({ defaultExecutionPolicy: "approval-gated" }),
-      access({ defaultExecutionPolicy: "auto-accept-edits" }),
+      askFirst,
+      acceptEdits,
       access({ defaultExecutionPolicy: "plan" }),
       fullAccess,
       strict,
@@ -318,7 +320,7 @@ describe("CheckoutSettingsView", () => {
     expect(sentences).toEqual([
       "A reviewer approves actions for you, and you decide when it cannot.",
       "You approve each command and file change.",
-      "Agents change files in the thread's folder, and you approve each command.",
+      "Agents change files in the thread's folder, and may ask you before a command.",
       "Agents only read and propose a plan, and change nothing until you approve it.",
       "Agents change any file and run any command without asking, with no sandbox.",
       "Agents change files and run commands without asking, inside a sandbox.",
@@ -326,6 +328,10 @@ describe("CheckoutSettingsView", () => {
     // Held in a record, so the check that reads every row's source cannot see them.
     for (const sentence of sentences) expect(sentence.length).toBeLessThanOrEqual(84);
     expect(auto.row).toContain("Auto is recommended.");
+    // Outside Strict a provider can run a command unasked, so neither level promises more.
+    expect(askFirst.row).toContain("can let some actions run without asking");
+    expect(acceptEdits.row).toContain("Codex runs them in its own sandbox");
+    expect(auto.row).not.toContain("Strict");
     expect(fullAccess.row).toContain("read protected files such as SSH and cloud keys");
     expect(strict.row).not.toContain("no sandbox");
   });
