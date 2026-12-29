@@ -3401,6 +3401,8 @@ with the list's head, because below it the card covered the rows it explains. Th
 composer's card stands under the start screen's composer and the line of where
 and how the thread runs, where the window is empty (above it the card covered the composer's notice, and slid aside it
 covered the sidebar at 900), and above a thread's composer, which ends the pane.
+The tools' card stands beside a side panel that shows its list of tools, since over
+the panel it covered the tools it names.
 A notice in the window's stack is kept clear the same way: the card moves off it,
 and back when it goes. A request that waits for the person's answer is never
 covered (2026-12-28: the composer's card lay over an approval and its answers):

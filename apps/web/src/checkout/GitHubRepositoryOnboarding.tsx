@@ -362,6 +362,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
   }, [activeProfileFilter, allReadyProfileList, readyProfiles.length]);
 
   const selectedKeys = useMemo(() => new Set(queue.map((item) => item.key)), [queue]);
+  // "This computer" opens a line; inside one it is written small.
+  const hostInSentence = props.hostName === "This computer" ? "this computer" : props.hostName;
   const effectiveDefaultDestId = useHostManagedFolder ? undefined : defaultDestinationId;
   const folderCollisions = useMemo(
     () => detectBatchFolderCollisions(queue, effectiveDefaultDestId),
@@ -1192,9 +1194,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                 </div>
                 {useHostManagedFolder ? (
                   <p className="github-onboarding__note">
-                    Clones into {props.hostName}&apos;s default Repositories folder (
-                    <code>&lt;host&gt;/&lt;owner&gt;/&lt;repo&gt;</code>). You can still assign a
-                    custom folder per repository below.
+                    Repositories go in the Repositories folder on {hostInSentence}, in one folder
+                    for each owner. You can choose another folder for a repository below.
                   </p>
                 ) : (
                   <>
@@ -1234,8 +1235,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
               </div>
             ) : (
               <p className="github-onboarding__note">
-                Each repository clones into its own subfolder under {props.hostName}&apos;s
-                Repositories folder.
+                Repositories go in the Repositories folder on {hostInSentence}, in one folder for
+                each owner.
               </p>
             )}
 

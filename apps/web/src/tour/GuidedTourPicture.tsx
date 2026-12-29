@@ -3,6 +3,7 @@ import {
   ArrowUp,
   File,
   Globe,
+  Monitor,
   Palette,
   Plug,
   Plus,
@@ -53,34 +54,32 @@ const PICTURES: Record<GuidedTourPictureId, ReactNode> = {
       <ArrowUp className="gt-on-accent" x={258} y={83} />
     </>
   ),
+  // Two of the list's rows: the Project and the thread's state, the title, the computer.
   threads: (
     <>
       <rect className="gt-card" height="140" rx="12" width="223" x="44.5" y="14.5" />
-      <rect className="gt-selected" height="38" rx="8" width="211" x="51" y="21" />
-      <text className="gt-text" x="62" y="37">
-        Round the order total
-      </text>
-      <path className="gt-working" d="M247 28.5a5.5 5.5 0 1 0 5.5 5.5" />
-      <rect className="gt-mark" height="10" rx="3" width="10" x="62" y="43" />
-      <text className="gt-text gt-quiet" x="78" y="52">
+      <rect className="gt-selected" height="66" rx="8" width="211" x="51" y="21" />
+      <rect className="gt-mark" height="12" rx="3" width="12" x="62" y="29" />
+      <text className="gt-text gt-quiet" x="80" y="39">
         Storefront
       </text>
-      <text className="gt-text" x="62" y="77">
-        Plan the release notes
+      <path className="gt-working" d="M247 29.5a5.5 5.5 0 1 0 5.5 5.5" />
+      <text className="gt-text" x="62" y="58">
+        Round the order total
       </text>
-      <text className="gt-text gt-quiet" textAnchor="end" x="253" y="77">
-        4m
+      <Monitor className="gt-icon" x={60} y={65} />
+      <text className="gt-text gt-quiet" x="80" y="77">
+        This computer
       </text>
-      <rect className="gt-mark gt-mark--other" height="10" rx="3" width="10" x="62" y="83" />
-      <text className="gt-text gt-quiet" x="78" y="92">
+      <rect className="gt-mark gt-mark--other" height="12" rx="3" width="12" x="62" y="97" />
+      <text className="gt-text gt-quiet" x="80" y="107">
         Handbook
       </text>
-      <path className="gt-divider" d="M45 105.5h222" />
-      <text className="gt-text gt-name" x="62" y="125">
-        Working
+      <text className="gt-text gt-quiet" textAnchor="end" x="253" y="107">
+        4m
       </text>
-      <text className="gt-text gt-quiet" textAnchor="end" x="253" y="125">
-        1
+      <text className="gt-text" x="62" y="126">
+        Plan the release notes
       </text>
     </>
   ),

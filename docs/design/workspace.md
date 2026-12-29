@@ -4275,9 +4275,9 @@ repositories" lists the clones still queued or running, and cancelling one remov
 A restart fails a clone that was still queued (`restart-interrupted`) rather than starting it
 unasked. One repository picked on its own still confirms and binds in the window that asked.
 
-**Several local folders.** Code's Add Project dialog offers "Add several folders…" (the
-quiet action at the start of its footer, as Import HTML… is in the New canvas dialog), and
-the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
+**Several local folders.** Code's Add Project dialog offers "Add several folders…" (a
+small outlined button under the dialog's sentence, or at the end of the Folder line, never in the
+footer, whose leading edge says why the answer waits), and the Command Palette has "Add folders as Projects". On desktop the native sheet allows several
 folders (at most 64 per pick); elsewhere, and on a paired computer's Code start ("Add several
 folders…"), the host folder browser lets the person tick folders, including every Git repository in
 the folder they are viewing. The host issues one binding receipt per folder, and each folder becomes

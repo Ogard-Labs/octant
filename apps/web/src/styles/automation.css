@@ -718,6 +718,13 @@
   color: var(--oct-fg-2);
 }
 
+/* The three choices are wider than the form in a narrow window: they wrap, as
+   the segmented controls of Settings do. */
+.automation-editor__field > [data-slot="toggle-group"] {
+  max-inline-size: 100%;
+  flex-wrap: wrap;
+}
+
 .automation-editor__weekdays {
   margin: 0;
   padding: 0;

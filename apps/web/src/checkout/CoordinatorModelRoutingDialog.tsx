@@ -102,9 +102,10 @@ interface Refusal {
 const KEEPS_NONE_SENTENCE: Readonly<
   Record<NonNullable<CoordinatorModelRoutingDialogProps["keepsNone"]>, string>
 > = {
-  "project-conversation": "The Project conversation uses the Project's models and review flows.",
+  "project-conversation":
+    "The Project conversation uses the Project's models and review flows. They are changed in Settings.",
   "designated-planner":
-    "The thread that surveys the board uses the Project's models and review flows.",
+    "The thread that surveys the board uses the Project's models and review flows. They are changed in Settings.",
 };
 
 /**
@@ -184,7 +185,6 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
   }, [load]);
 
   const readOnly = props.keepsNone !== undefined;
-  const locked = saving || readOnly;
 
   const nameOf = (candidate: NativeHarnessSlotCandidate) =>
     findPickerModel(props.groups, {
@@ -294,7 +294,7 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
       return (
         <div className="coordinator-model-routing__role" key={id}>
           <ModelRoleEditor
-            disabled={locked}
+            disabled={saving}
             groups={props.groups}
             hostId={props.hostId}
             {...(props.readiness === undefined ? {} : { readiness: props.readiness })}
@@ -306,7 +306,7 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
                 <OctantSelectField
                   aria-label={`${role.label} for this coordinator`}
                   className="coordinator-model-routing__choice"
-                  disabled={locked}
+                  disabled={saving}
                   onValueChange={(value) => {
                     if (value === CHOOSE && !chosen) {
                       // It starts from the list in force, the Project's or Settings'.
@@ -403,6 +403,36 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
     }
     const document = loaded.flows;
     const settingsDefault = defaultReviewFlow(document);
+    if (readOnly) {
+      // A thread that keeps no choices has none to hold: each row says what is
+      // in force, in words.
+      const rows = [
+        {
+          name: "Review flows",
+          value: props.projectReviewFlowsOff ? "Off" : "On",
+          source: "From the Project",
+        },
+        {
+          name: "Default flow",
+          value: settingsDefault?.name ?? "None",
+          source: document.flows.length === 0 ? "Settings has no review flows." : "From Settings",
+        },
+      ];
+      return rows.map((row) => (
+        <div
+          aria-label={row.name}
+          className="coordinator-model-routing__row coordinator-model-routing__row--said"
+          key={row.name}
+          role="group"
+        >
+          <span>{row.name}</span>
+          <span>
+            {row.value}
+            <span className="model-role__source">{row.source}</span>
+          </span>
+        </div>
+      ));
+    }
     const stored = choices.defaultFlow === undefined ? undefined : String(choices.defaultFlow);
     const named = stored === undefined ? undefined : findReviewFlow(document, stored);
     const gone = stored !== undefined && named === undefined;
@@ -438,7 +468,7 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
               : { "aria-describedby": reviewFlowsDetailId })}
             aria-label="Review flows for this coordinator"
             className="coordinator-model-routing__choice"
-            disabled={locked}
+            disabled={saving}
             onValueChange={(value) => {
               if ((value === FLOWS_OFF) === off) return;
               const { reviewFlows: _previous, ...rest } = latest.current.choices;
@@ -467,7 +497,7 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
               : { "aria-describedby": defaultFlowDetailId })}
             aria-label="Default flow for this coordinator"
             className="coordinator-model-routing__choice"
-            disabled={locked || document.flows.length === 0}
+            disabled={saving || document.flows.length === 0}
             onValueChange={(value) => {
               if (value === (named?.name ?? stored ?? SETTINGS_DEFAULT)) return;
               const { defaultFlow: _previous, ...rest } = latest.current.choices;
@@ -554,9 +584,8 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
               props.onClose();
               props.onEditInSettings();
             }}
-            size="sm"
             type="button"
-            variant="ghost"
+            variant="outline"
           >
             Edit in Settings
           </OctantButton>

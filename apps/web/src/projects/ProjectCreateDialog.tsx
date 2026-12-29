@@ -483,9 +483,9 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     );
   }
 
-  // A second way in, at the end of the Folder label's line: in the answers'
-  // row it took the leading edge, where the footer says why Add Project
-  // waits.
+  // A second way in, at the end of the Folder label's line, or under the
+  // sentence where no folder has a line yet: in the answers' row it took the
+  // leading edge, where the footer says why Add Project waits.
   const addSeveral =
     addCodeFolders === undefined ? null : (
       <OctantButton
@@ -493,7 +493,8 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
         disabled={choosing || submitting}
         onClick={() => setAddingSeveral(true)}
         type="button"
-        variant="link"
+        size="sm"
+        variant="outline"
       >
         Add several folders…
       </OctantButton>
@@ -566,8 +567,9 @@ function BoundProjectAddFolderDialog(props: ProjectCreateDialogProps) {
     ) : (
       <>
         <p className="project-dialog__about">{FOLDER_SENTENCE}</p>
+        {addSeveral}
         <AddProjectFailure>{failure}</AddProjectFailure>
-        <OctantDialogFooter {...(addSeveral === null ? {} : { leading: addSeveral })}>
+        <OctantDialogFooter>
           <OctantButton onClick={requestClose} type="button" variant="outline">
             Cancel
           </OctantButton>
