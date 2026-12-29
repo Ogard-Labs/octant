@@ -3565,7 +3565,7 @@
   "Run now starts a separate thread. The held files still wait for your review.": "Uruchom teraz rozpoczyna osobny wątek. Wstrzymane pliki nadal czekają na Twój przegląd.",
   "Run once": "Uruchom raz",
   "Run once and turn on": "Uruchom raz i włącz",
-  "Run once starts one new thread with the confirmed settings. Skip records these files as the new baseline without a run. Either starts a new allowance of {0} automatic runs.": "Uruchom raz rozpoczyna jeden nowy wątek z potwierdzonymi ustawieniami. Pomiń zapisuje te pliki jako nowy punkt odniesienia bez uruchomienia. Obie opcje przyznają nową pulę {0} automatycznych uruchomień.",
+  "Run once starts one new thread with these settings. Skip only notes what is there now and starts nothing. Either way its count of runs starts again, up to {0}.": "Uruchom raz rozpoczyna jeden nowy wątek z tymi ustawieniami. Pomiń tylko zapisuje obecny stan i nic nie uruchamia. W obu przypadkach liczenie uruchomień zaczyna się od nowa, do {0}.",
   "Run one surviving final-state batch after a gap": "Po luce uruchom jedną partię ze stanem końcowym",
   "Run output is unavailable.": "Wyjście uruchomienia jest niedostępne.",
   "Run preview": "Uruchom podgląd",
@@ -4744,7 +4744,7 @@
   "There is no protected place here to keep the sign-in key.": "Brak tu chronionego miejsca na klucz logowania.",
   "There is nobody to assign.": "Nie ma kogo przypisać.",
   "These answers can include up to {0} files.": "Te odpowiedzi mogą zawierać maksymalnie {0} plików.",
-  "These changes may be outside arrivals or automation output; Octant cannot identify their writer.": "Te zmiany mogą pochodzić z zewnątrz lub z wyników automatyzacji; Octant nie potrafi ustalić autora.",
+  "These changes may come from outside or from the automation itself. Octant cannot tell which program wrote them.": "Te zmiany mogą pochodzić z zewnątrz lub z samej automatyzacji. Octant nie potrafi ustalić, który program je zapisał.",
   "These images will be sent to the selected image provider:": "Te obrazy zostaną wysłane do wybranego dostawcy obrazów:",
   "These threads are no longer open here. You can copy or discard your replies.": "Te wątki nie są tu już otwarte. Możesz skopiować lub odrzucić swoje odpowiedzi.",
   "These views have different profiles. Choose one to replace them all on this device.": "Te widoki mają różne profile. Wybierz jeden, aby zastąpić je wszystkie na tym urządzeniu.",
@@ -6104,15 +6104,26 @@
   "{0} bytes · Sent to {1} ({2}). Your provider may charge for transcription.": "Bajty: {0} · Wysłane do {1} ({2}). Dostawca może naliczyć opłatę za transkrypcję.",
   "{0} can't be reached. Your thread waits on this phone and starts when it is back.": "Brak połączenia z {0}. Wątek czeka na tym telefonie i ruszy, gdy {0} wróci.",
   "{0} cancelled — biometric confirmation required.": "Anulowano {0} — wymagane potwierdzenie biometryczne.",
+  "{0} changed file that still exists": {
+    "one": "{0} zmieniony plik, który nadal istnieje",
+    "few": "{0} zmienione pliki, które nadal istnieją",
+    "many": "{0} zmienionych plików, które nadal istnieją",
+    "other": "{0} zmienionego pliku, który nadal istnieje"
+  },
   "{0} changed files": {
     "one": "{0} zmieniony plik",
     "few": "{0} zmienione pliki",
     "many": "{0} zmienionych plików",
     "other": "{0} zmienione pliki"
   },
+  "{0} changed files that still exist": {
+    "one": "{0} zmieniony plik, który nadal istnieje",
+    "few": "{0} zmienione pliki, które nadal istnieją",
+    "many": "{0} zmienionych plików, które nadal istnieją",
+    "other": "{0} zmienionego pliku, który nadal istnieje"
+  },
   "{0} changed from {1} to {2}": "{0}: zmiana z {1} na {2}",
   "{0} changed on the computer. Look again and try once more.": "{0} zmienił się na komputerze. Sprawdź i spróbuj jeszcze raz.",
-  "{0} changed surviving files in this review": "Zmienione istniejące pliki w tym przeglądzie: {0}",
   "{0} changes are still uncommitted.": {
     "one": "{0} zmiana nadal nie ma commita.",
     "few": "{0} zmiany nadal nie mają commita.",
@@ -6405,7 +6416,7 @@
   "{0} minute": "{0} min",
   "{0} minutes": "{0} min",
   "{0} more": "Jeszcze {0}",
-  "{0} more files are retained in the batch.": "W partii zachowano jeszcze {0} plików.",
+  "{0} more in this review.": "Jeszcze {0} w tym przeglądzie.",
   "{0} ms": "{0} ms",
   "{0} must be {1} characters or fewer.": "{0}: maksymalna liczba znaków to {1}.",
   "{0} need you": "Czeka na Ciebie: {0}",

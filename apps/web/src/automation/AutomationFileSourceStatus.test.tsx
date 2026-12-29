@@ -200,7 +200,13 @@ describe("file input status and person review", () => {
     await userEvent.click(screen.getByRole("button", { name: "Review and turn on again" }));
     const dialog = screen.getByRole("dialog", { name: "Review file input" });
     expect(dialog).toHaveTextContent("invoice.txt");
-    expect(dialog).toHaveTextContent("new allowance of 8 automatic runs");
+    expect(dialog).toHaveTextContent("1 changed file that still exists:");
+    expect(dialog).toHaveTextContent(
+      "These changes may come from outside or from the automation itself. Octant cannot tell which program wrote them.",
+    );
+    expect(dialog).toHaveTextContent(
+      "Run once starts one new thread with these settings. Skip only notes what is there now and starts nothing. Either way its count of runs starts again, up to 8.",
+    );
     await waitFor(() => expect(screen.getByRole("button", { name: "Close review" })).toHaveFocus());
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

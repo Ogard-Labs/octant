@@ -178,12 +178,15 @@ export const AUTOMATIONS_COPY = {
   review: t("Review and turn on again"),
   reviewFiles: t("Review file input"),
   reviewFilesOrigin: t(
-    "These changes may be outside arrivals or automation output; Octant cannot identify their writer.",
+    "These changes may come from outside or from the automation itself. Octant cannot tell which program wrote them.",
   ),
   reviewFilesChoice: (starts: number) =>
-    t`Run once starts one new thread with the confirmed settings. Skip records these files as the new baseline without a run. Either starts a new allowance of ${String(starts)} automatic runs.`,
-  reviewFilesCount: (count: number) => t`${String(count)} changed surviving files in this review`,
-  reviewFilesMore: (count: number) => t`${String(count)} more files are retained in the batch.`,
+    t`Run once starts one new thread with these settings. Skip only notes what is there now and starts nothing. Either way its count of runs starts again, up to ${String(starts)}.`,
+  reviewFilesCount: (count: number) =>
+    count === 1
+      ? t`${String(count)} changed file that still exists`
+      : t`${String(count)} changed files that still exist`,
+  reviewFilesMore: (count: number) => t`${String(count)} more in this review.`,
   reviewFilesNone: t("No changed files remain. Choose Skip to turn it on again without a run."),
   reviewChanged: t(
     "This input review changed. Close it and review the current batch before choosing.",
