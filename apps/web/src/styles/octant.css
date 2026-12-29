@@ -2630,6 +2630,11 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   position: relative;
   z-index: var(--oct-z-popup);
 }
+/* A notice about the computer waits out of sight while a dialog or a sheet is
+   open: over one, it covered the question the person was answering. */
+body:has(.octant-dialog__backdrop, .octant-sheet__backdrop) .toast[data-waits-for-dialog="true"] {
+  display: none;
+}
 /* The passing ⌘Q hint is the one message drawn at the window's true centre: it
    asks nothing and has no button, so it takes no press. */
 .quit-hint {

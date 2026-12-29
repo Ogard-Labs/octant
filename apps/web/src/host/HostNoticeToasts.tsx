@@ -105,6 +105,7 @@ export function HostNoticeToasts(props: {
           detail={restart.detail}
           onDismiss={dismissRestart}
           title={restart.title}
+          waitsForDialog
           tone={restart.needsYou ? "warning" : "neutral"}
         />
       )}
@@ -117,6 +118,7 @@ export function HostNoticeToasts(props: {
           {...(memory.transient ? { leavesAfterMs: TRANSIENT_NOTICE_MS } : {})}
           onDismiss={dismissMemory}
           title={memory.title}
+          waitsForDialog
         />
       )}
       {connectHub === undefined ? null : (

@@ -3746,6 +3746,10 @@ it, a search field leads, a picture fills it):
   are kept apart from the window's single notice slot, so the next notice never
   replaces one before it is read, at most three are held, and a newer one
   pushes the oldest out.
+- **Notices about the computer** (it restarted, it is short of memory) wait out
+  of sight while a dialog or a sheet is open and stand again once it closes. Over
+  a dialog they covered the question the person was answering. A notice that
+  answers what the person just did stays where it is.
 - **Thread notices** go with their thread (maintainer request, 2026-12-10): what
   happened in the thread the person is looking at (a link that opened outside
   Octant, a terminal that could not be stopped, a failed command, the Reply
