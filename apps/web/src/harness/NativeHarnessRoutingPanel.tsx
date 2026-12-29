@@ -240,7 +240,8 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
       }
     : {
         title: "Model roles",
-        description: "Coordinators, their workers and the agents of both use these roles.",
+        description:
+          "A role is a job, such as Builder, and the model coordinators and agents use for it.",
       };
   // The heading stands from the first frame, over the loading rows and over a
   // failure, so the page keeps its shape and a failure says what failed.

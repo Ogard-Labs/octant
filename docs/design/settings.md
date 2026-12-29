@@ -270,7 +270,10 @@ something, and a row whose control is not ready takes focus itself.
   run at once, how long they work), Waiting for agents, Coordinator playbooks,
   Stalled turns (how long a silent provider may stall), and Automations, those
   agents make. A coordinator, its workers and the models they run on are set on
-  one page (maintainer decision, 2026-12-23).
+  one page (maintainer decision, 2026-12-23). A section that brings a word of
+  its own (agent, role, playbook) says what it means under its heading. Its
+  limit on agents at once and the one under Limits both apply, the lower
+  winning, and each of the two says so.
 - **Editor & terminal** holds the language services, the diff layout, the
   external editor, the apps Open in offers, the terminal's shell on Windows,
   and the terminal's own settings. Those are this client's own, kept with it

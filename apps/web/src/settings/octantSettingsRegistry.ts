@@ -1273,7 +1273,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("subagent-working-minutes"),
-          label: "Working minutes per agent attempt",
+          label: "Working time per agent attempt",
           scope: "app",
           keywords:
             "helper agents subagents working time minutes limit budget retry resume approval question waits",

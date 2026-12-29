@@ -303,7 +303,9 @@ describe("NativeHarnessRoutingPanel roles", () => {
     expect(screen.queryByRole("group", { name: "Planner" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Small jobs" })).not.toBeInTheDocument();
     expect(
-      screen.getByText("Coordinators, their workers and the agents of both use these roles."),
+      screen.getByText(
+        "A role is a job, such as Builder, and the model coordinators and agents use for it.",
+      ),
     ).toBeVisible();
     // The Advisor is the built-in harness's own and sits with its endpoints;
     // with no role of the person's own there is nothing under Other roles.

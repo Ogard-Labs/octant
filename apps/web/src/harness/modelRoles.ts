@@ -106,7 +106,7 @@ export const MODEL_ROLES: ReadonlyArray<ModelRolePresentation> = [
     label: "Hard problems",
     meaning: "Hard debugging, architecture, security-sensitive work and anything a Builder failed.",
   },
-  { id: "slow", label: "Reviewer", meaning: "Checks a finished change with a stronger model." },
+  { id: "slow", label: "Reviewer", meaning: "Checks a finished change." },
   {
     id: "vision",
     label: "Sees images",
