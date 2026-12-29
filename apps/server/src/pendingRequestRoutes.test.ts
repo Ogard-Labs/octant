@@ -526,6 +526,90 @@ describe("pending request route", () => {
     ]);
   });
 
+  it("strips internal harness requestId from child and lead rows across all five existing HTTP representations", async () => {
+    const leadApproval = decodeThreadPendingRequest({
+      mode: "work",
+      kind: "lead-approval",
+      projectId,
+      threadId: "00000000-0000-4000-8000-000000000902",
+      threadTitle: "Quarterly report",
+      text: "edit: summary.md",
+      requestedAt: "2026-10-06T08:00:05.000Z",
+    });
+    const leadQuestion = decodeThreadPendingRequest({
+      mode: "work",
+      kind: "lead-question",
+      projectId,
+      threadId: "00000000-0000-4000-8000-000000000902",
+      threadTitle: "Quarterly report",
+      text: "Which report should I update?",
+      requestedAt: "2026-10-06T08:00:20.000Z",
+    });
+    const withRequestIds = [
+      decodeThreadPendingRequest({ ...workChildApproval, requestId: "child-approval-1" }),
+      decodeThreadPendingRequest({ ...codeChildQuestion, requestId: "child-question-1" }),
+      decodeThreadPendingRequest({ ...leadApproval, requestId: "lead-approval-1" }),
+      decodeThreadPendingRequest({ ...leadQuestion, requestId: "lead-question-1" }),
+    ];
+    const { route } = fixture({
+      work: [],
+      code: [],
+      chat: [],
+      children: withRequestIds,
+      workflowQuestions: [workflowQuestion],
+    });
+
+    const representations: ReadonlyArray<string | undefined> = [
+      undefined,
+      PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE,
+      PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+      PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE,
+      PENDING_REQUEST_DECISIONS_MEDIA_TYPE,
+    ];
+
+    for (const accept of representations) {
+      const sent = request();
+      if (accept !== undefined) sent.headers.set("accept", accept);
+      const response = await route(sent);
+      expect(response?.status).toBe(200);
+      const body = await response?.json();
+      expect(body.requests).toEqual([
+        leadApproval,
+        codeChildQuestion,
+        leadQuestion,
+        workChildApproval,
+      ]);
+      for (const entry of body.requests) {
+        expect(entry).not.toHaveProperty("requestId");
+        expect("requestId" in entry).toBe(false);
+      }
+    }
+
+    // Opting into workflow questions keeps workflow-question.requestId intact
+    // while still stripping internal harness requestIds from child and lead rows.
+    for (const accept of representations) {
+      const sent = request(`?reads=${WORKFLOW_QUESTIONS_READ}`);
+      if (accept !== undefined) sent.headers.set("accept", accept);
+      const response = await route(sent);
+      expect(response?.status).toBe(200);
+      const body = await response?.json();
+      expect(body.requests).toEqual([
+        leadApproval,
+        codeChildQuestion,
+        leadQuestion,
+        workChildApproval,
+        workflowQuestion,
+      ]);
+      for (const entry of body.requests) {
+        if (entry.kind === "workflow-question") {
+          expect(entry.requestId).toBe(workflowQuestion.requestId);
+        } else {
+          expect("requestId" in entry).toBe(false);
+        }
+      }
+    }
+  });
+
   it("lists for a device the host's own person paired what its own scope could answer, asks included", async () => {
     const { route, sources } = fixture({ code: [codeDecision], asks: [toolAsk] });
     const deviceScope = decodeWindowId("22222222-2222-4222-8222-222222222222");

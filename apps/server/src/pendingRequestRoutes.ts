@@ -151,10 +151,17 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       const withSubjects = subjects
         ? listed
         : { ...listed, requests: listed.requests.map(withoutApprovalSubject) };
-      const list =
+      const withAnswers =
         words?.approvalAnswers === true && !agent
           ? withSubjects
           : withoutApprovalAnswers(withSubjects);
+      // Every existing HTTP representation predates internal harness
+      // `requestId` on child and lead rows; strict pre-change clients reject
+      // excess properties, so keep it off the wire across all five.
+      const list = {
+        ...withAnswers,
+        requests: withAnswers.requests.map(withoutHarnessRequestId),
+      };
       if (shared) {
         return decodePendingRequestList(list);
       }
@@ -162,7 +169,6 @@ export function createPendingRequestRouteHandler(dependencies: PendingRequestRou
       const { offerHostRun: _offerHostRun, asks, ...rest } = list;
       return decodePendingRequestList({
         ...rest,
-        requests: rest.requests.map(withoutHarnessRequestId),
         ...(asks === undefined
           ? {}
           : {

@@ -281,7 +281,7 @@ describe("App openSaved forwards requestId from Navigator Open original request"
     });
     // Initially card 1 of 2 (Extension tool approval) is visible, NOT the memory proposal.
     expect(
-      await within(pane).findByRole("group", { name: "Extension tool approval" }),
+      await within(pane).findByRole("group", { name: "Extension tool approval" }, DOCK_WAIT),
     ).toBeVisible();
     expect(within(pane).queryByRole("group", { name: "Project memory change" })).toBeNull();
 
@@ -747,7 +747,7 @@ describe("App openSaved forwards requestId from Navigator Open original request"
       name: "Workspace pane: Controller foundation",
     });
     expect(
-      await within(pane).findByRole("group", { name: "Extension tool approval" }),
+      await within(pane).findByRole("group", { name: "Extension tool approval" }, DOCK_WAIT),
     ).toBeVisible();
 
     await openNavigatorAndClickOriginalRequest(user);
@@ -882,7 +882,7 @@ describe("App openSaved forwards requestId from Navigator Open original request"
       name: "Workspace pane: Controller foundation",
     });
     expect(
-      await within(pane).findByRole("group", { name: "Extension tool approval" }),
+      await within(pane).findByRole("group", { name: "Extension tool approval" }, DOCK_WAIT),
     ).toBeVisible();
 
     // 1. Open request 2 -> selected and focused.
