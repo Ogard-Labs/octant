@@ -647,4 +647,99 @@ describe("keeping the folder turn snapshot", () => {
     runTimers();
     expect(saved()).toBeUndefined();
   });
+
+  it("rejects legacy snapshots missing turnLastSequences and rebuilds identical per-request sequences before a routine turn", () => {
+    const userReq = id("1");
+    const routineReq = id("2");
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: id("9"), change: "finished" as const },
+    };
+    const baseRows: ReadonlyArray<Row> = [
+      {
+        globalSequence: 2,
+        aggregateType: "work-turn",
+        aggregateVersion: 1,
+        eventName: "thread.folder.turn-accepted@1",
+        eventVersion: 1,
+        payload: accepted(threads.a, userReq, "Coordinate the pass", now),
+      },
+      {
+        globalSequence: 4,
+        aggregateType: "work-turn",
+        aggregateVersion: 2,
+        eventName: "thread.folder.turn-updated@1",
+        eventVersion: 1,
+        payload: {
+          kind: "turn-updated",
+          ...turnKeys(threads.a, userReq),
+          status: "completed",
+          response: "User reply finished.",
+          updatedAt: now,
+        },
+      },
+    ];
+    const withRoutineRows: ReadonlyArray<Row> = [
+      ...baseRows,
+      {
+        globalSequence: 6,
+        aggregateType: "work-turn",
+        aggregateVersion: 1,
+        eventName: "thread.folder.turn-accepted@1",
+        eventVersion: 1,
+        payload: {
+          ...accepted(threads.a, routineReq, "Worker finished", later),
+          sender: routineSender,
+        },
+      },
+      {
+        globalSequence: 8,
+        aggregateType: "work-turn",
+        aggregateVersion: 2,
+        eventName: "thread.folder.turn-updated@1",
+        eventVersion: 1,
+        payload: {
+          kind: "turn-updated",
+          ...turnKeys(threads.a, routineReq),
+          status: "completed",
+          response: "Noted.",
+          updatedAt: later,
+        },
+      },
+    ];
+
+    // 1. Live / full replay reference.
+    const fullReplay = rebuild(withRoutineRows);
+    expect(fullReplay.turnLastSequenceOf(decodeFolderTurnRequestId(userReq))).toBe(4);
+    expect(fullReplay.turnLastSequenceOf(decodeFolderTurnRequestId(routineReq))).toBe(8);
+
+    // 2. Current snapshot restore followed by routine turn replay.
+    const baseSnapshotState = rebuild(baseRows).snapshotState();
+    const fromCurrentSnapshot = new FolderTurnProjection();
+    expect(
+      hydrateFolderTurnProjectionFromJournal({
+        replay: replayOf(withRoutineRows),
+        projection: fromCurrentSnapshot,
+        snapshot: { throughSequence: 4, state: baseSnapshotState },
+      }),
+    ).toBe("ok");
+    expect(fromCurrentSnapshot.turnLastSequenceOf(decodeFolderTurnRequestId(userReq))).toBe(4);
+    expect(fromCurrentSnapshot.turnLastSequenceOf(decodeFolderTurnRequestId(routineReq))).toBe(8);
+
+    // 3. Legacy snapshot missing `turnLastSequences` must be rejected and trigger full journal rebuild.
+    const { turnLastSequences: _omitted, ...legacyState } = baseSnapshotState;
+    expect(() => new FolderTurnProjection().restore(legacyState)).toThrow();
+    const seenFromLegacy: number[] = [];
+    const fromLegacySnapshot = new FolderTurnProjection();
+    expect(
+      hydrateFolderTurnProjectionFromJournal({
+        replay: replayOf(withRoutineRows, seenFromLegacy),
+        projection: fromLegacySnapshot,
+        snapshot: { throughSequence: 4, state: legacyState },
+      }),
+    ).toBe("ok");
+    expect(seenFromLegacy).toContain(2);
+    expect(fromLegacySnapshot.turnLastSequenceOf(decodeFolderTurnRequestId(userReq))).toBe(4);
+    expect(fromLegacySnapshot.turnLastSequenceOf(decodeFolderTurnRequestId(routineReq))).toBe(8);
+  });
 });

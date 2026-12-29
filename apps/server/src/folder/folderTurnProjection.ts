@@ -197,8 +197,20 @@ export class FolderTurnProjection {
       for (const [threadId, sequence] of snapshot.lastSequences) {
         this.#lastSequence.set(threadId, sequence);
       }
-      for (const [requestId, sequence] of snapshot.turnLastSequences ?? []) {
+      for (const [requestId, sequence] of snapshot.turnLastSequences) {
         this.#turnLastSequence.set(requestId, sequence);
+      }
+      if (this.#lastSequence.size > 0) {
+        for (const [requestId, turn] of this.#byRequest) {
+          if (
+            this.#lastSequence.has(String(turn.threadId)) &&
+            !this.#turnLastSequence.has(String(requestId))
+          ) {
+            throw new Error(
+              "The folder turn snapshot is missing per-request sequence positions for stored turns.",
+            );
+          }
+        }
       }
     } catch (error) {
       this.clear();
@@ -660,7 +672,7 @@ export interface FolderTurnProjectionState {
   readonly rewinds: ReadonlyArray<FolderThreadRewound>;
   readonly rewoundSinceLatest: ReadonlyArray<string>;
   readonly lastSequences: ReadonlyArray<readonly [string, number]>;
-  readonly turnLastSequences?: ReadonlyArray<readonly [string, number]>;
+  readonly turnLastSequences: ReadonlyArray<readonly [string, number]>;
 }
 
 /**
@@ -673,7 +685,7 @@ function readProjectionState(state: unknown): {
   readonly rewinds: ReadonlyArray<unknown>;
   readonly rewoundSinceLatest: ReadonlyArray<string>;
   readonly lastSequences: ReadonlyArray<readonly [string, number]>;
-  readonly turnLastSequences?: ReadonlyArray<readonly [string, number]>;
+  readonly turnLastSequences: ReadonlyArray<readonly [string, number]>;
 } {
   const refused = () => new Error("The folder turn snapshot does not hold a projection state.");
   if (typeof state !== "object" || state === null) throw refused();
@@ -687,7 +699,7 @@ function readProjectionState(state: unknown): {
     !rewoundSinceLatest.every(isString) ||
     !Array.isArray(threads) ||
     !Array.isArray(lastSequences) ||
-    (turnLastSequences !== undefined && !Array.isArray(turnLastSequences))
+    !Array.isArray(turnLastSequences)
   )
     throw refused();
   const threadOrders: Array<readonly [string, ReadonlyArray<string>]> = [];
@@ -707,7 +719,7 @@ function readProjectionState(state: unknown): {
     sequences.push([threadId, sequence]);
   }
   const turnSequences: Array<readonly [string, number]> = [];
-  for (const entry of (turnLastSequences ?? []) as ReadonlyArray<unknown>) {
+  for (const entry of turnLastSequences as ReadonlyArray<unknown>) {
     if (!Array.isArray(entry) || entry.length !== 2) throw refused();
     const [requestId, sequence] = entry as ReadonlyArray<unknown>;
     if (!isString(requestId) || typeof sequence !== "number" || !Number.isSafeInteger(sequence))
@@ -720,7 +732,7 @@ function readProjectionState(state: unknown): {
     rewinds,
     rewoundSinceLatest,
     lastSequences: sequences,
-    ...(turnLastSequences === undefined ? {} : { turnLastSequences: turnSequences }),
+    turnLastSequences: turnSequences,
   };
 }
 

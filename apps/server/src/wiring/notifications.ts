@@ -17,8 +17,12 @@ import {
   activePaneContext,
   defaultShellSettings,
   enabledModes,
+  extractFolderTurnMaterialOutcome,
+  isCredentialToolName,
+  isPlanChangeToolName,
   isSilentCoordinatorTurnCompletion,
 } from "@octant/domain";
+import { readCodeProviderTurnQuietFacts } from "../checkout/codeProviderTurnRecordedState";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { readLastPushDeliveryPerDevice } from "../persistence/pushDeliveryRecentProjection";
 import {
@@ -352,6 +356,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     };
 
     const turnSenders = new Map<string, MessageSender>();
+    const materialTurns = new Set<string>();
     const rememberTurnSender = (
       threadId: string,
       turnId: string | undefined,
@@ -363,7 +368,20 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       turnSenders.set(key, sender);
       if (turnSenders.size > 512) {
         const oldest = turnSenders.keys().next().value;
-        if (oldest !== undefined) turnSenders.delete(oldest);
+        if (oldest !== undefined) {
+          turnSenders.delete(oldest);
+          materialTurns.delete(oldest);
+        }
+      }
+    };
+    const markTurnMaterial = (threadId: string, turnId: string | undefined) => {
+      if (turnId === undefined) return;
+      const key = `${threadId}:${turnId}`;
+      materialTurns.delete(key);
+      materialTurns.add(key);
+      if (materialTurns.size > 512) {
+        const oldest = materialTurns.values().next().value;
+        if (oldest !== undefined) materialTurns.delete(oldest);
       }
     };
 
@@ -402,16 +420,79 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       return false;
     };
 
-    const isRoutineCoordinatorTurn = (threadId: string, turnId: string | undefined): boolean => {
+    const isRoutineCoordinatorTurn = (
+      threadId: string,
+      turnId: string | undefined,
+      extraMaterial?: {
+        readonly mode?: "checkout" | "folder";
+        readonly payload?: Readonly<Record<string, unknown>>;
+      },
+    ): boolean => {
       if (turnId === undefined) return false;
-      const sender = turnSenders.get(`${threadId}:${turnId}`);
-      if (sender === undefined) return false;
       if (!isCoordinatorThread(threadId)) return false;
+      const key = `${threadId}:${turnId}`;
+      if (materialTurns.has(key)) return false;
+      if (deps.coordinatorEscalations.openFor(threadId).length > 0) return false;
+      if (pendingAskOf(threadId) !== undefined) return false;
+      let sender = turnSenders.get(key);
+      if (extraMaterial?.mode === "checkout" || sender === undefined) {
+        const recorded = readCodeProviderTurnQuietFacts(persistence.journal, turnId);
+        if (recorded !== undefined) {
+          sender ??= recorded.sender;
+          if (
+            recorded.state === "failed" ||
+            recorded.state === "waiting" ||
+            recorded.state === "interrupted"
+          ) {
+            return false;
+          }
+          return isSilentCoordinatorTurnCompletion({
+            isCoordinator: true,
+            sender,
+            ...recorded.quietSignals,
+          });
+        }
+      }
+      if (sender === undefined) return false;
+      if (extraMaterial?.mode === "folder" && extraMaterial.payload !== undefined) {
+        const folderOutcome = extractFolderTurnMaterialOutcome({
+          status:
+            (stringField(extraMaterial.payload, "status") as
+              | "accepted"
+              | "running"
+              | "completed"
+              | "cancelled"
+              | "failed"
+              | "waiting"
+              | undefined) ?? "completed",
+          failure: recordField(extraMaterial.payload, "failure") as never,
+          response: stringField(extraMaterial.payload, "response"),
+          transcript: Array.isArray(extraMaterial.payload["transcript"])
+            ? (extraMaterial.payload["transcript"] as ReadonlyArray<{
+                readonly role: string;
+                readonly text: string;
+              }>)
+            : undefined,
+          toolSteps: Array.isArray(extraMaterial.payload["toolSteps"])
+            ? (extraMaterial.payload["toolSteps"] as never)
+            : undefined,
+          tasks: Array.isArray(extraMaterial.payload["tasks"])
+            ? (extraMaterial.payload["tasks"] as never)
+            : undefined,
+        });
+        const silent = isSilentCoordinatorTurnCompletion({
+          isCoordinator: true,
+          sender,
+          ...folderOutcome,
+        });
+        if (!silent) markTurnMaterial(threadId, turnId);
+        return silent;
+      }
       return isSilentCoordinatorTurnCompletion({
         isCoordinator: true,
         sender,
         failed: false,
-        hasPendingRequest: pendingAskOf(threadId) !== undefined,
+        hasPendingRequest: false,
       });
     };
 
@@ -435,6 +516,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           if (threadId === undefined || requestId === undefined) return;
           const askKey = `${THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.folder]}:${requestId}`;
           if (kind === "requested") {
+            const turnId = stringField(request, "turnId");
+            markTurnMaterial(threadId, turnId);
             const detailKind = stringField(recordField(request, "detail"), "kind");
             if (detailKind === "approval") {
               return addPendingAsk(threadId, askKey, "approval-needed", nowIso);
@@ -460,7 +543,17 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           if (status === "completed" || status === "failed" || status === "cancelled") {
             clearPendingAsksWithPrefix(threadId, `${THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.folder]}:`);
             if (status === "cancelled") observedOutcomes.delete(threadId);
-            else if (status === "completed" && isRoutineCoordinatorTurn(threadId, turnId)) return;
+            else if (
+              status === "completed" &&
+              isRoutineCoordinatorTurn(threadId, turnId, {
+                mode: "folder",
+                payload:
+                  typeof event.payload === "object" && event.payload !== null
+                    ? (event.payload as Readonly<Record<string, unknown>>)
+                    : {},
+              })
+            )
+              return;
             else recordOutcome(threadId, status === "completed" ? "done" : "failed", nowIso);
           } else if (status === "waiting") {
             recordOutcome(threadId, "needs-input", nowIso);
@@ -491,7 +584,35 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             );
             return;
           }
+          if (kind === "approval-reviewed") {
+            markTurnMaterial(threadId, operationId);
+            return;
+          }
+          if (kind === "tool-activity") {
+            const toolState = stringField(frame, "state");
+            const toolName = stringField(frame, "toolName") ?? "";
+            if (
+              toolState === "failed" ||
+              recordField(frame, "published") !== undefined ||
+              recordField(frame, "routine") !== undefined ||
+              recordField(frame, "canvasPreview") !== undefined ||
+              recordField(frame, "connectorApp") !== undefined ||
+              isPlanChangeToolName(toolName) ||
+              isCredentialToolName(toolName)
+            ) {
+              markTurnMaterial(threadId, operationId);
+            }
+            return;
+          }
+          if (kind === "task-progress") {
+            const taskState = stringField(frame, "state");
+            if (taskState === "failed" || taskState === "waiting") {
+              markTurnMaterial(threadId, operationId);
+            }
+            return;
+          }
           if (kind === "approval-requested" || kind === "input-requested") {
+            markTurnMaterial(threadId, operationId);
             // A harness question also has its own ask and settlement events.
             if (kind === "input-requested" && recordField(frame, "harness") === true) return;
             const ask = kind === "approval-requested" ? "approval" : "input";
@@ -561,7 +682,11 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             clearPendingAsksWithPrefix(threadId, `${owner}input:`);
           } else if (state === "completed" || state === "failed") {
             clearPendingAsksWithPrefix(threadId, owner);
-            if (state === "completed" && isRoutineCoordinatorTurn(threadId, operationId)) return;
+            if (
+              state === "completed" &&
+              isRoutineCoordinatorTurn(threadId, operationId, { mode: "checkout" })
+            )
+              return;
             recordOutcome(threadId, state === "completed" ? "done" : "failed", nowIso);
           } else if (state === "interrupted" || state === "ambiguous") {
             clearPendingAsksWithPrefix(threadId, owner);

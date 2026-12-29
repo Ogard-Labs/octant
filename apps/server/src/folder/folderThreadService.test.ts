@@ -483,6 +483,125 @@ describe("FolderThreadService", () => {
     expect(onlyRoutineRow?.notableLastSequence).toBeUndefined();
   });
 
+  it("keeps in-flight routine Work coordinator turns quiet, promotes on failure/approval/material outcomes, and never treats self-wakes as routine", async () => {
+    const coord = thread({ id: "72000000-0000-4000-8000-000000000031" as never });
+    const worker = thread({
+      id: "72000000-0000-4000-8000-000000000032" as never,
+      title: "Secret docs worker",
+      coordinatorThreadId: coord.id,
+      updatedAt: "2026-07-27T09:00:00.000Z" as UtcTimestamp,
+    });
+    const userReq = "73000000-0000-4000-8000-000000000011" as never;
+    const routineReq = "73000000-0000-4000-8000-000000000012" as never;
+    const workerReq = "73000000-0000-4000-8000-000000000013" as never;
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: String(worker.id), change: "finished" as const },
+    };
+    let latestTurn: Record<string, unknown> = {
+      requestId: routineReq,
+      status: "running",
+      sender: routineSender,
+      updatedAt: "2026-07-27T08:01:00.000Z",
+    };
+    let workerTurns: Array<Record<string, unknown>> = [];
+    let awaiting = false;
+    let executing = true;
+    const turnSeq = new Map<string, number>([
+      [String(userReq), 5],
+      [String(routineReq), 9],
+    ]);
+    const fixture = serviceFixture({
+      threads: [coord, worker],
+      coordinatorThreadIds: () => [coord.id],
+      observeRuntime: (threadId) =>
+        threadId === coord.id
+          ? {
+              executing,
+              ...(awaiting ? { awaitingInput: true, awaitingKind: "approval" as const } : {}),
+            }
+          : { executing: false },
+      turnProjection: {
+        listForThread: (threadId) =>
+          threadId === coord.id
+            ? ([
+                {
+                  requestId: userReq,
+                  status: "completed",
+                  updatedAt: "2026-07-27T08:00:00.000Z",
+                },
+                latestTurn,
+              ] as never)
+            : (workerTurns as never),
+        lastSequenceOf: (threadId) => (threadId === coord.id ? 9 : undefined),
+        turnLastSequenceOf: (requestId) => turnSeq.get(String(requestId)),
+      },
+    });
+
+    // While running, routine turn does NOT flip unread: routineBackgroundOnly is true and notableLastSequence stays at 5.
+    // Also, worker with no completed turn must NOT emit "finished".
+    const whileRunning = await fixture.service.navigation(ids.window);
+    const runningRow = whileRunning.runtime.find((row) => row.threadId === coord.id);
+    expect(runningRow).toMatchObject({
+      executing: true,
+      lastSequence: 9,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
+    expect(runningRow?.coordinatorProgress?.text).not.toContain("finished");
+
+    // Asking for approval during the in-flight turn immediately promotes it.
+    awaiting = true;
+    const whileAwaiting = await fixture.service.navigation(ids.window);
+    expect(
+      whileAwaiting.runtime.find((row) => row.threadId === coord.id)?.routineBackgroundOnly,
+    ).toBeUndefined();
+
+    // A scheduled self-wake (wake with no worker payload) is never silenced.
+    awaiting = false;
+    executing = false;
+    latestTurn = {
+      requestId: routineReq,
+      status: "completed",
+      sender: { kind: "wake", threadId: String(coord.id) },
+      updatedAt: "2026-07-27T08:02:00.000Z",
+    };
+    const afterSelfWake = await fixture.service.navigation(ids.window);
+    expect(
+      afterSelfWake.runtime.find((row) => row.threadId === coord.id)?.routineBackgroundOnly,
+    ).toBeUndefined();
+
+    // A worker turn with a credential tool step stays notable even when completed.
+    latestTurn = {
+      requestId: routineReq,
+      status: "completed",
+      sender: { kind: "worker", threadId: String(worker.id) },
+      toolSteps: [{ toolCallId: "t-1", toolName: "octant_request_secret", state: "completed" }],
+      updatedAt: "2026-07-27T08:02:30.000Z",
+    };
+    const afterCredential = await fixture.service.navigation(ids.window);
+    expect(
+      afterCredential.runtime.find((row) => row.threadId === coord.id)?.routineBackgroundOnly,
+    ).toBeUndefined();
+
+    // Once the worker positively completes a turn, progress emits generic finished text (hiding worker title) with the turn completion timestamp.
+    workerTurns = [
+      {
+        requestId: workerReq,
+        status: "completed",
+        updatedAt: "2026-07-27T08:03:00.000Z",
+      },
+    ];
+    const afterWorkerDone = await fixture.service.navigation(ids.window);
+    expect(
+      afterWorkerDone.runtime.find((row) => row.threadId === coord.id)?.coordinatorProgress,
+    ).toEqual({
+      text: "1 worker finished",
+      kind: "changed",
+      updatedAt: "2026-07-27T08:03:00.000Z",
+    });
+  });
+
   it("marks only the Project's newest open thread when a status date is due", async () => {
     const older = thread();
     const newest = thread({

@@ -119,6 +119,8 @@ export interface CodeApprovalCardsProps {
   readonly refreshIntervalMs?: number;
   /** Confirms approving decisions on this phone; the device's own biometrics when absent. */
   readonly authenticator?: BiometricAuthenticator;
+  /** Optional single approvalId filter so coordinator pagers render one request at a time. */
+  readonly onlyRequestId?: string;
   /** Called after an answer settles or is accepted so surrounding views refresh. */
   readonly onSettled?: () => void;
 }
@@ -143,7 +145,12 @@ export function CodeApprovalCards(props: CodeApprovalCardsProps) {
     () => codeApprovalsOf(resource.value?.requests ?? [], props.threadId),
     [resource.value, props.threadId],
   );
-  const approvals = waiting.filter((entry) => !settled.has(String(entry.answer.approvalId)));
+  const approvals = waiting.filter(
+    (entry) =>
+      !settled.has(String(entry.answer.approvalId)) &&
+      (props.onlyRequestId === undefined ||
+        String(entry.answer.approvalId) === props.onlyRequestId),
+  );
   if (approvals.length === 0) return null;
 
   return (

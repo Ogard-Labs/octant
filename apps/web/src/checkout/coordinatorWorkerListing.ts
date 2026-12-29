@@ -78,14 +78,20 @@ export function sidebarThreadsWithWorkers(
       continue;
     }
     const projectConversation = conversations.has(coordinatorId);
-    const countsOwner = projectConversation ? thread.projectId : coordinatorId;
-    const countsByOwner = projectConversation ? hiddenProjectWorkers : hidden;
-    if (countsOwner === undefined) continue;
-    const counts = countsByOwner.get(countsOwner) ?? { working: 0, attention: 0 };
     const facts = threadRowStatusInput(thread);
+    if (projectConversation && thread.projectId !== undefined) {
+      const projectCounts = hiddenProjectWorkers.get(thread.projectId) ?? {
+        working: 0,
+        attention: 0,
+      };
+      if (facts.working) projectCounts.working += 1;
+      if (facts.attention) projectCounts.attention += 1;
+      hiddenProjectWorkers.set(thread.projectId, projectCounts);
+    }
+    const counts = hidden.get(coordinatorId) ?? { working: 0, attention: 0 };
     if (facts.working) counts.working += 1;
     if (facts.attention) counts.attention += 1;
-    countsByOwner.set(countsOwner, counts);
+    hidden.set(coordinatorId, counts);
   }
   return {
     threads:

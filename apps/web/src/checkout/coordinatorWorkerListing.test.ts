@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { sidebarThreads } from "../app/sidebarThreads";
+import { groupCoordinatorThreads } from "../projects/projectThreadGrouping";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
   DEFAULT_SIDEBAR_COORDINATOR_VISIBILITY,
@@ -203,5 +205,71 @@ describe("coordinator sidebar visibility and worker listing", () => {
       onlyCoordinators: false,
       visibility: DEFAULT_SIDEBAR_COORDINATOR_VISIBILITY,
     });
+  });
+
+  it("controls permanent Project conversations and named coordinators independently across all four combinations in sidebarThreads without duplicates", () => {
+    const projectId = "proj-1";
+    const allCodeThreads = [
+      {
+        threadId: "proj-conv-code",
+        title: "Project conversation",
+        projectId,
+        coordinator: true,
+        projectConversation: true,
+      },
+      {
+        threadId: "named-coord-code",
+        title: "Release coordinator",
+        projectId,
+        coordinator: true,
+      },
+      {
+        threadId: "worker-of-proj-conv",
+        title: "Background worker",
+        projectId,
+        coordinatorThreadId: "proj-conv-code",
+      },
+      {
+        threadId: "ordinary-code",
+        title: "Ordinary bugfix",
+        projectId,
+      },
+    ];
+    const { threads: checkoutSidebarThreads } = sidebarThreadsWithWorkers(
+      allCodeThreads,
+      { coordinatorWorkerListing: { sidebar: false, board: false } },
+      ["proj-conv-code"],
+    );
+    const run = (projectConversations: boolean, namedCoordinators: boolean) => {
+      const result = sidebarThreads({
+        readyModes: ["code"],
+        navigation: {
+          markedFolderlessThreadNavigation: [],
+          folderProjectThreads: [],
+          folderSidebarThreads: [],
+          checkoutSidebarThreads,
+          withProviderMark: (row) => row,
+        },
+        server: { projects: [], folderProjects: [], allProjects: [], catalog: "ready" },
+        allProjects: [{ id: projectId } as never],
+        coordinators: false,
+        coordinatorVisibility: { projectConversations, namedCoordinators },
+      });
+      const ids = result.local.map((row) => row.threadId);
+      // No duplicate rows and clean coordinator grouping.
+      expect(new Set(ids).size).toBe(ids.length);
+      const grouped = groupCoordinatorThreads(result.local);
+      const groupedIds = [
+        ...grouped.coordinators.map((g) => g.coordinator.threadId),
+        ...grouped.others.map((t) => t.threadId),
+      ];
+      expect(new Set(groupedIds).size).toBe(groupedIds.length);
+      return ids;
+    };
+
+    expect(run(true, true)).toEqual(["proj-conv-code", "named-coord-code", "ordinary-code"]);
+    expect(run(true, false)).toEqual(["proj-conv-code", "ordinary-code"]);
+    expect(run(false, true)).toEqual(["named-coord-code", "ordinary-code"]);
+    expect(run(false, false)).toEqual(["ordinary-code"]);
   });
 });

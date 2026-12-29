@@ -34,6 +34,14 @@ export const CoordinatorProgressLine = Schema.Struct({
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_COORDINATOR_PROGRESS_LENGTH),
   ),
+  /**
+   * Viewer-safe generic count/activity wording with worker titles and live
+   * tool arguments omitted, used whenever worker titles are hidden or display
+   * masking is active.
+   */
+  genericText: Schema.optional(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_COORDINATOR_PROGRESS_LENGTH)),
+  ),
   updatedAt: UtcTimestamp,
   kind: CoordinatorProgressKind,
 });

@@ -7893,7 +7893,7 @@ function LaunchedShell(
     // still in the list; an archived one leaves the worker an ordinary row.
     const codeCoordinatorTitles = new Map(
       checkoutThreadController.navigation
-        .filter((thread) => thread.coordinator === true)
+        .filter((thread) => thread.coordinator === true || thread.projectConversation === true)
         .map((thread) => [String(thread.threadId), thread.title]),
     );
     const workerLineage = (
@@ -7906,9 +7906,9 @@ function LaunchedShell(
         ...(coordinatorTitle === undefined ? {} : { coordinatorTitle }),
       };
     };
-    const checkoutProjectThreads: ReadonlyArray<ThreadNavigationItem> =
+    const allCheckoutNavigationThreads: ReadonlyArray<ThreadNavigationItem> =
       checkoutThreadController.status === "ready"
-        ? listedCheckoutThreads.map((thread) => ({
+        ? checkoutThreadController.navigation.map((thread) => ({
             threadId: String(thread.threadId),
             title: thread.title,
             projectId: String(thread.projectId),
@@ -7952,7 +7952,9 @@ function LaunchedShell(
             ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
             ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
             ...(thread.markedDone === true ? { markedDone: true } : {}),
-            ...(thread.coordinator === true ? { coordinator: true } : {}),
+            ...(thread.coordinator === true || thread.projectConversation === true
+              ? { coordinator: true }
+              : {}),
             ...(thread.projectConversation === true ? { projectConversation: true } : {}),
             ...(thread.planner === true ? { planner: true } : {}),
             ...(thread.coordinatorProgress === undefined
@@ -7974,6 +7976,8 @@ function LaunchedShell(
             }),
           }))
         : [];
+    const checkoutProjectThreads: ReadonlyArray<ThreadNavigationItem> =
+      allCheckoutNavigationThreads.filter((thread) => thread.projectConversation !== true);
     // Work rows rest the same way Code rows do; the host's runtime says when a
     // thread waits on the person, which the builder already turned into
     // "attention".
@@ -7988,11 +7992,14 @@ function LaunchedShell(
     const folderPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
     // Workers the person has not asked to see in the sidebar stay out of the
     // list but still count on their coordinator's row, consistently across
-    // Code and Work. Everything else that reads threads (Needs you, search,
-    // Inbox, the Agents dock) keeps the full list.
+    // Code and Work. Permanent Project conversation rows stay in the sidebar
+    // pipeline so the independent Project conversations visibility toggle
+    // controls them in Projects, Activity, and Groups. Everything else that
+    // reads threads (Needs you, search, Inbox, the Agents dock) keeps the
+    // non-sidebar lists.
     const { threads: checkoutSidebarThreads, hiddenProjectWorkers: checkoutHiddenWorkers } =
       sidebarThreadsWithWorkers(
-        checkoutProjectThreads,
+        allCheckoutNavigationThreads,
         checkoutThreadController.bootstrap?.settings,
         checkoutThreadController.bootstrap?.projectConversationIds,
       );
@@ -8001,7 +8008,7 @@ function LaunchedShell(
       .map((thread) => thread.threadId);
     const { threads: folderSidebarThreads, hiddenProjectWorkers: folderHiddenWorkers } =
       sidebarThreadsWithWorkers(
-        folderProjectThreads,
+        folderPaneThreads,
         checkoutThreadController.bootstrap?.settings,
         folderProjectConversationIds,
       );
@@ -12816,7 +12823,12 @@ function LaunchedShell(
     read: () =>
       (
         [
-          [THREAD_ROUTE.checkout, navigationModel.checkoutSidebarThreads],
+          [
+            THREAD_ROUTE.checkout,
+            navigationModel.checkoutSidebarThreads.filter(
+              (thread) => thread.projectConversation !== true,
+            ),
+          ],
           [THREAD_ROUTE.text, navigationModel.markedFolderlessThreadNavigation],
           [THREAD_ROUTE.folder, navigationModel.folderProjectThreads],
         ] as const

@@ -85,7 +85,10 @@ import {
   deriveCoordinatorProgress,
   type CoordinatorProgressThreadFacts,
 } from "@octant/domain/coordinator-progress-policy";
-import { isSilentCoordinatorTurnCompletion } from "@octant/domain/coordinator-quiet-policy";
+import {
+  extractFolderTurnMaterialOutcome,
+  isSilentCoordinatorTurnCompletion,
+} from "@octant/domain/coordinator-quiet-policy";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { selectCompletionReceiptId } from "@octant/domain/finished-receipt-policy";
 import {
@@ -387,6 +390,11 @@ export interface FolderThreadServiceDependencies {
   /** Active designated Work coordinator thread ids, included in bootstrap and navigation. */
   readonly coordinatorThreadIds?: () => ReadonlyArray<ThreadId>;
   /**
+   * Whether coordinator progress lines may include worker titles and live tool
+   * arguments for a destination Project. Defaults to false (fail-closed).
+   */
+  readonly allowWorkerTitles?: (projectId: ProjectId) => boolean;
+  /**
    * Whether model roles are set up for helpers, read when a thread's helper
    * choice names them. Absent, none are.
    */
@@ -512,6 +520,7 @@ export class FolderThreadService {
   readonly #runningSubagentCounts: FolderThreadServiceDependencies["runningSubagentCounts"];
   readonly #runningTerminalCounts: FolderThreadServiceDependencies["runningTerminalCounts"];
   readonly #coordinatorThreadIds: FolderThreadServiceDependencies["coordinatorThreadIds"];
+  readonly #allowWorkerTitles: FolderThreadServiceDependencies["allowWorkerTitles"];
   readonly #helperModelRolesSetUp: FolderThreadServiceDependencies["helperModelRolesSetUp"];
 
   constructor(dependencies: FolderThreadServiceDependencies) {
@@ -524,6 +533,7 @@ export class FolderThreadService {
     this.#runningSubagentCounts = dependencies.runningSubagentCounts;
     this.#runningTerminalCounts = dependencies.runningTerminalCounts;
     this.#coordinatorThreadIds = dependencies.coordinatorThreadIds;
+    this.#allowWorkerTitles = dependencies.allowWorkerTitles;
     this.#helperModelRolesSetUp = dependencies.helperModelRolesSetUp;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
@@ -956,17 +966,37 @@ export class FolderThreadService {
         const thread = threads[index];
         const runtimeRow = runtime[index];
         if (thread === undefined || runtimeRow === undefined) continue;
+        const latestTurn = this.#turnProjection.listForThread(thread.id).at(-1);
+        const lastTurnCompletedAt =
+          latestTurn !== undefined && latestTurn.status === "completed"
+            ? latestTurn.updatedAt
+            : undefined;
+        const hasObservedLiveState =
+          runtimeRow.executing ||
+          runtimeRow.awaitingKind !== undefined ||
+          runtimeRow.limited !== undefined;
+        const observedAt =
+          runtimeRow.lastTurnAt ??
+          runtimeRow.waitingSince ??
+          runtimeRow.turnStartedAt ??
+          (hasObservedLiveState ? thread.updatedAt : undefined);
+        const allowTitlesForThread = this.#allowWorkerTitles?.(thread.projectId) === true;
+        const redactedLiveStep =
+          !allowTitlesForThread && runtimeRow.liveStep?.kind === "tool"
+            ? { kind: "tool" as const, tool: runtimeRow.liveStep.tool }
+            : runtimeRow.liveStep;
         const facts: CoordinatorProgressThreadFacts = {
           threadId: String(thread.id),
-          title: thread.title,
+          title: allowTitlesForThread ? thread.title : undefined,
           executing: runtimeRow.executing,
           awaitingKind: runtimeRow.awaitingKind,
-          liveStep: runtimeRow.liveStep,
+          liveStep: redactedLiveStep,
           latestTurnFailed: runtimeRow.latestTurnFailed === true,
           limited: runtimeRow.limited !== undefined,
           waitingSince: runtimeRow.waitingSince,
           completedAt: thread.completedAt,
-          updatedAt: runtimeRow.lastTurnAt ?? thread.updatedAt,
+          lastTurnCompletedAt,
+          updatedAt: observedAt,
         };
         factsByThread.set(String(thread.id), facts);
         if (thread.coordinatorThreadId !== undefined) {
@@ -984,9 +1014,14 @@ export class FolderThreadService {
         if (!coordinatorSet.has(id) && !conversationSet.has(id)) continue;
         const coordinatorFacts = factsByThread.get(id);
         if (coordinatorFacts === undefined) continue;
+        const workers = workersByCoordinator.get(id) ?? [];
+        const allowWorkerTitles =
+          this.#allowWorkerTitles?.(thread.projectId) === true ||
+          workers.some((worker) => worker.title !== undefined);
         const progress = deriveCoordinatorProgress({
           coordinator: coordinatorFacts,
-          workers: workersByCoordinator.get(id) ?? [],
+          workers,
+          allowWorkerTitles,
         });
         const mutableRuntime = runtimeRow as {
           -readonly [K in keyof FolderThreadNavigationRuntime]: FolderThreadNavigationRuntime[K];
@@ -996,16 +1031,19 @@ export class FolderThreadService {
         }
         const turns = this.#turnProjection.listForThread(thread.id);
         const latestTurn = turns.at(-1);
-        if (
+        const latestEligible =
           latestTurn !== undefined &&
-          latestTurn.status === "completed" &&
-          !runtimeRow.executing &&
+          (latestTurn.status === "accepted" ||
+            latestTurn.status === "running" ||
+            latestTurn.status === "completed");
+        if (
+          latestEligible &&
           runtimeRow.awaitingInput !== true &&
+          runtimeRow.latestTurnFailed !== true &&
           isSilentCoordinatorTurnCompletion({
             isCoordinator: true,
             sender: latestTurn.sender,
-            failed: runtimeRow.latestTurnFailed === true,
-            hasPendingRequest: false,
+            ...extractFolderTurnMaterialOutcome(latestTurn),
           })
         ) {
           mutableRuntime.routineBackgroundOnly = true;
@@ -1014,12 +1052,10 @@ export class FolderThreadService {
             if (prior === undefined) continue;
             const priorSilent =
               prior.status === "completed" &&
-              prior.failure === undefined &&
               isSilentCoordinatorTurnCompletion({
                 isCoordinator: true,
                 sender: prior.sender,
-                failed: false,
-                hasPendingRequest: false,
+                ...extractFolderTurnMaterialOutcome(prior),
               });
             if (!priorSilent) {
               const priorSequence = this.#turnProjection.turnLastSequenceOf?.(prior.requestId);

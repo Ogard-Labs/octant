@@ -96,6 +96,14 @@ export interface MobileThreadRuntimeReport extends MobileThreadRuntimeFacts {
   readonly awaitingInput?: boolean | undefined;
 }
 
+/** Typed host reason an ask stays protected / requires opening the originating worker or host. */
+export type MobileWaitingAskProtectedKind =
+  | "secret"
+  | "browser-sign-in"
+  | "browser-approval"
+  | "originating-worker-only"
+  | "unsupported";
+
 /**
  * A waiting ask as a row names it: what kind of ask, and the host's own line
  * about it when this build could read one. A row only finds the ask; its
@@ -106,6 +114,8 @@ export interface MobileWaitingAsk {
   readonly requestId?: string;
   /** Retain the identity for ordered review even if this request has no native answer. */
   readonly reviewId?: string;
+  /** Typed host ask/request kind so clients route without text heuristics. */
+  readonly askKind?: string;
   readonly label: string;
   readonly text?: string;
   /** A choice the person makes (a decision or a proposal); any other wait is absent here. */
@@ -114,10 +124,26 @@ export interface MobileWaitingAsk {
   readonly question?: true;
   /** The agent marked the decision urgent. */
   readonly urgent?: true;
+  /** True when the host marked this question as requesting a secret (`secret: true`). */
+  readonly secret?: true;
+  /** Set strictly from typed host facts when inline coordinator answering is disallowed. */
+  readonly protectedKind?: MobileWaitingAskProtectedKind;
+  /** True when this ask requires opening the originating worker or host surface. */
+  readonly requiresHostHandOff?: true;
+  /** Timestamp the host recorded when this ask began waiting. */
+  readonly requestedAt?: string;
 }
 
-/** How a row's detail line names its waiting ask. */
+/** How a row's detail line names its waiting ask. Protected/secret asks suppress preview text. */
 export function mobileWaitingAskLine(ask: MobileWaitingAsk): string {
+  if (
+    ask.secret === true ||
+    ask.protectedKind === "secret" ||
+    ask.protectedKind === "browser-sign-in" ||
+    ask.protectedKind === "unsupported"
+  ) {
+    return ask.label;
+  }
   return ask.text === undefined ? ask.label : `${ask.label}: ${ask.text}`;
 }
 
@@ -194,6 +220,8 @@ export interface MobileInboxRow {
   readonly restored?: true;
   /** The oldest approval, question or other ask the host says waits on the person here. */
   readonly waitingAsk?: MobileWaitingAsk;
+  /** Every pending request or waiting ask on this thread, ordered oldest-first. */
+  readonly waitingAsks?: ReadonlyArray<MobileWaitingAsk>;
   /** The thread's aggregate version, which a row action sends as its expected version. */
   readonly version?: number;
   /** Put away (completed) at this time; absent while the thread is on the active list. */
@@ -942,21 +970,22 @@ function unknownAsk(item: unknown): MobileListedAsk | undefined {
   if (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
     return undefined;
   if (typeof threadId !== "string" || threadId.trim().length === 0) return undefined;
-  const text = fields["text"];
   const title = fields["threadTitle"];
   const requestedAt = fields["requestedAt"];
   const projectId = fields["projectId"];
+  const requestedAtStr = typeof requestedAt === "string" ? requestedAt : "";
   return {
     mode,
     threadId,
     threadTitle: typeof title === "string" && title.trim().length > 0 ? title : "Thread",
-    requestedAt: typeof requestedAt === "string" ? requestedAt : "",
+    requestedAt: requestedAtStr,
     ...(typeof projectId === "string" ? { projectId } : {}),
     ask: {
+      askKind: "unknown",
       label: UNKNOWN_ASK_LABEL,
-      ...(typeof text === "string" && text.trim().length > 0
-        ? { text: text.trim().slice(0, MAX_WAITING_ASK_TEXT_LENGTH) }
-        : {}),
+      protectedKind: "unsupported",
+      requiresHostHandOff: true,
+      ...(requestedAtStr.length > 0 ? { requestedAt: requestedAtStr } : {}),
     },
   };
 }
@@ -967,12 +996,26 @@ function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
     // A workflow question has no thread to open, and the phone shows no row
     // for it until it can answer one.
     if (request.kind === "workflow-question") return undefined;
-    const label =
+    const isBrowserApproval =
       request.mode === THREAD_ROUTE.checkout &&
       request.kind === "approval" &&
-      request.browserOrigin !== undefined
-        ? WAITING_ASK_LABELS["browser-approval"]
-        : PENDING_REQUEST_LABELS[request.kind];
+      request.browserOrigin !== undefined;
+    const isSecretQuestion = request.kind === "question" && request.secret === true;
+    const isOriginatingWorkerOnly =
+      request.kind === "child-approval" ||
+      request.kind === "child-question" ||
+      request.kind === "lead-approval" ||
+      request.kind === "lead-question";
+    const protectedKind: MobileWaitingAskProtectedKind | undefined = isSecretQuestion
+      ? "secret"
+      : isBrowserApproval
+        ? "browser-approval"
+        : isOriginatingWorkerOnly
+          ? "originating-worker-only"
+          : undefined;
+    const label = isBrowserApproval
+      ? WAITING_ASK_LABELS["browser-approval"]
+      : PENDING_REQUEST_LABELS[request.kind];
     const requestId =
       request.kind === "approval"
         ? String(
@@ -994,8 +1037,9 @@ function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
     return listedAsk(request, {
       ...(requestId === undefined ? {} : { requestId }),
       reviewId: JSON.stringify([request.kind, reviewId]),
+      askKind: request.kind,
       label,
-      text: request.text,
+      ...(isSecretQuestion ? {} : { text: request.text }),
       ...(request.kind === "decision" ? { decision: true } : {}),
       ...(request.kind === "decision" && request.urgent === true ? { urgent: true } : {}),
       ...(request.kind === "question" ||
@@ -1003,6 +1047,10 @@ function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
       request.kind === "lead-question"
         ? { question: true }
         : {}),
+      ...(isSecretQuestion ? { secret: true as const } : {}),
+      ...(protectedKind === undefined ? {} : { protectedKind, requiresHostHandOff: true as const }),
+      ...(request.kind === "decision" ? { requiresHostHandOff: true as const } : {}),
+      requestedAt: request.requestedAt,
     });
   } catch {
     return unknownAsk(item);
@@ -1012,14 +1060,24 @@ function pendingRequestAsk(item: unknown): MobileListedAsk | undefined {
 function waitingAskItem(item: unknown): MobileListedAsk | undefined {
   try {
     const ask = decodeWaitingAskItem(item);
+    const protectedKind: MobileWaitingAskProtectedKind | undefined =
+      ask.kind === "browser-sign-in"
+        ? "browser-sign-in"
+        : ask.kind === "browser-approval"
+          ? "browser-approval"
+          : undefined;
     return listedAsk(ask, {
       reviewId: JSON.stringify([ask.kind, ask.askId]),
+      askKind: ask.kind,
       ...(ask.kind === "browser-sign-in" ? {} : { requestId: String(ask.askId) }),
       label: WAITING_ASK_LABELS[ask.kind],
-      text: ask.text,
+      ...(ask.kind === "browser-sign-in" ? {} : { text: ask.text }),
       ...(ask.kind === "memory-proposal" || ask.kind === "routine-proposal"
         ? { decision: true }
         : {}),
+      ...(protectedKind === undefined ? {} : { protectedKind }),
+      requiresHostHandOff: true,
+      requestedAt: ask.requestedAt,
     });
   } catch {
     return unknownAsk(item);
@@ -1028,23 +1086,23 @@ function waitingAskItem(item: unknown): MobileListedAsk | undefined {
 
 /**
  * Every approval, question, decision and other waiting ask the host lists for
- * this device, the oldest per thread. Each item is read on its own, so one
- * kind a newer host adds lists that thread under a generic label instead of
- * hiding every other ask the list holds.
+ * this device, ordered oldest-first per thread. Each item is read on its own,
+ * so one kind a newer host adds lists that thread under a generic label
+ * instead of hiding every other ask the list holds.
  */
 async function readMobileWaitingAsks(
   transport: MobileRemoteTransport,
-): Promise<ReadonlyMap<string, MobileListedAsk>> {
-  const asks = new Map<string, MobileListedAsk>();
+): Promise<ReadonlyMap<string, ReadonlyArray<MobileListedAsk>>> {
+  const byThread = new Map<string, MobileListedAsk[]>();
   try {
     const response = await transport.authenticatedFetch({
       method: "GET",
       path: "/api/pending-requests",
       headers: { accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE },
     });
-    if (!response.ok) return asks;
+    if (!response.ok) return byThread;
     const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null) return asks;
+    if (typeof body !== "object" || body === null) return byThread;
     const { requests, asks: otherAsks } = body as Readonly<Record<string, unknown>>;
     const listed = [
       ...(Array.isArray(requests) ? requests.map(pendingRequestAsk) : []),
@@ -1053,13 +1111,51 @@ async function readMobileWaitingAsks(
     for (const entry of listed) {
       if (entry === undefined) continue;
       const key = `${entry.mode}:${entry.threadId}`;
-      const held = asks.get(key);
-      if (held === undefined || entry.requestedAt < held.requestedAt) asks.set(key, entry);
+      const existing = byThread.get(key);
+      if (existing === undefined) {
+        byThread.set(key, [entry]);
+      } else {
+        const dup = existing.some(
+          (held) =>
+            (entry.ask.reviewId !== undefined && held.ask.reviewId === entry.ask.reviewId) ||
+            (entry.ask.requestId !== undefined &&
+              held.ask.requestId === entry.ask.requestId &&
+              held.ask.askKind === entry.ask.askKind),
+        );
+        if (!dup) existing.push(entry);
+      }
+    }
+    for (const entries of byThread.values()) {
+      entries.sort((left, right) => {
+        const diff = left.requestedAt.localeCompare(right.requestedAt);
+        if (diff !== 0) return diff;
+        return (left.ask.reviewId ?? left.ask.requestId ?? "").localeCompare(
+          right.ask.reviewId ?? right.ask.requestId ?? "",
+        );
+      });
     }
   } catch {
     // An older or restricted host may not offer this read at all.
   }
-  return asks;
+  return byThread;
+}
+
+/**
+ * Reads all individual pending asks from `/api/pending-requests`, keyed by
+ * `${mode}:${threadId}` and ordered oldest-first per thread.
+ */
+export async function readMobilePendingAsks(
+  transport: MobileRemoteTransport,
+): Promise<ReadonlyMap<string, ReadonlyArray<MobileWaitingAsk>>> {
+  const byThread = await readMobileWaitingAsks(transport);
+  const result = new Map<string, ReadonlyArray<MobileWaitingAsk>>();
+  for (const [key, entries] of byThread) {
+    result.set(
+      key,
+      entries.map((entry) => entry.ask),
+    );
+  }
+  return result;
 }
 
 /**
@@ -1067,17 +1163,22 @@ async function readMobileWaitingAsks(
  * bootstrap failed, or it changed between the reads) is still listed, from
  * the ask's own thread title, so the ask is never hidden.
  */
-function askOnlyRow(hostId: string, entry: MobileListedAsk): MobileInboxRow {
+function askOnlyRow(
+  hostId: string,
+  first: MobileListedAsk,
+  entries: ReadonlyArray<MobileListedAsk>,
+): MobileInboxRow {
   return {
     hostId,
-    mode: entry.mode,
-    threadId: entry.threadId,
-    title: entry.threadTitle,
+    mode: first.mode,
+    threadId: first.threadId,
+    title: first.threadTitle,
     status: "active",
-    freshness: entry.requestedAt,
-    ...(entry.projectId === undefined ? {} : { projectId: entry.projectId }),
+    freshness: first.requestedAt,
+    ...(first.projectId === undefined ? {} : { projectId: first.projectId }),
     live: "needs-input",
-    waitingAsk: entry.ask,
+    waitingAsk: first.ask,
+    waitingAsks: entries.map((entry) => entry.ask),
   };
 }
 
@@ -1122,17 +1223,29 @@ const threadListAbsent = new WeakSet<MobileRemoteTransport>();
 function withWaitingAsks(
   hostId: string,
   listed: ReadonlyArray<MobileInboxRow>,
-  waitingAsks: ReadonlyMap<string, MobileListedAsk>,
+  waitingAsks: ReadonlyMap<string, ReadonlyArray<MobileListedAsk>>,
 ): ReadonlyArray<MobileInboxRow> {
   const unlisted = new Map(waitingAsks);
   const rows = listed.map((row) => {
     const key = `${row.mode}:${row.threadId}`;
-    const entry = waitingAsks.get(key);
-    if (entry === undefined) return row;
+    const entries = waitingAsks.get(key);
+    const first = entries?.[0];
+    if (entries === undefined || first === undefined) return row;
     unlisted.delete(key);
-    return { ...row, live: "needs-input" as const, waitingAsk: entry.ask };
+    return {
+      ...row,
+      live: "needs-input" as const,
+      waitingAsk: first.ask,
+      waitingAsks: entries.map((entry) => entry.ask),
+    };
   });
-  return [...rows, ...[...unlisted.values()].map((entry) => askOnlyRow(hostId, entry))];
+  return [
+    ...rows,
+    ...[...unlisted.values()].flatMap((entries) => {
+      const first = entries[0];
+      return first === undefined ? [] : [askOnlyRow(hostId, first, entries)];
+    }),
+  ];
 }
 
 /** What one read of a computer returns: its rows, and which modes they replace. */
@@ -1178,7 +1291,11 @@ export async function readMobileHostInbox(
         const asks =
           modes === undefined
             ? waitingAsks
-            : new Map([...waitingAsks].filter(([, entry]) => modes.has(entry.mode)));
+            : new Map(
+                [...waitingAsks].filter(([, entries]) =>
+                  entries[0] !== undefined ? modes.has(entries[0].mode) : false,
+                ),
+              );
         return {
           hostId: transport.hostId,
           rows: withWaitingAsks(

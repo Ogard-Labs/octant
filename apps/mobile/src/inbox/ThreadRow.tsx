@@ -27,6 +27,7 @@ import {
   type ThemeColors,
 } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { resolveCoordinatorProgressText } from "@octant/domain/coordinator-progress-policy";
 import { MOBILE_COPY } from "../copy";
 import { useOutbox } from "../outbox/OutboxContext";
 import { PointerHover } from "../ui/PointerHover";
@@ -123,6 +124,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
    * that holds rows of its own (Archived) reads them again here.
    */
   readonly onChanged?: (() => void) | undefined;
+  readonly progressAllowWorkerTitles?: boolean;
 }) {
   const { row, hidden } = props;
   const { customImageUri, picture: groundPicture, threadDensity } = useAppearance().preferences;
@@ -229,10 +231,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
         : undefined;
   const progressLine = useMemo(() => {
     if (row.coordinator !== true || row.coordinatorProgress === undefined) return undefined;
-    const masked = formatScreenshotSafeLabel(row.coordinatorProgress.text);
+    const raw = resolveCoordinatorProgressText(row.coordinatorProgress, {
+      allowWorkerTitles: props.progressAllowWorkerTitles !== false,
+    });
+    if (raw === undefined) return undefined;
+    const masked = formatScreenshotSafeLabel(raw);
     const age = shortAge(row.coordinatorProgress.updatedAt, now.getTime());
     return age === "" ? masked : `${masked} · ${age}`;
-  }, [now, row.coordinator, row.coordinatorProgress]);
+  }, [now, props.progressAllowWorkerTitles, row.coordinator, row.coordinatorProgress]);
   const computer = hidden?.includes("computer")
     ? undefined
     : formatScreenshotSafeLabel(hostLabel(row.hostId));

@@ -884,6 +884,18 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         : { threadsWaitingSince: deps.threadsWaitingSince }),
       runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
       coordinatorThreadIds: () => workCoordinatorProjection.designatedThreadIds(),
+      allowWorkerTitles: (projectId) => {
+        const settings = persistence.readCheckoutSettings()?.settings;
+        const own = (
+          settings?.coordinatorWorkerListingByProject as
+            | Readonly<
+                Record<string, { readonly sidebar?: boolean; readonly board?: boolean } | undefined>
+              >
+            | undefined
+        )?.[String(projectId)];
+        const listing = own ?? settings?.coordinatorWorkerListing;
+        return listing?.sidebar === true || listing?.board === true;
+      },
       runningTerminalCounts: () => {
         const counts = new Map<string, number>();
         const terminals = deps.codeOperationRuntime?.terminals;

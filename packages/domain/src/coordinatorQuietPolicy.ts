@@ -1,4 +1,11 @@
-import type { MessageSender, ReplyDetailLevel } from "@octant/contracts";
+import type {
+  FolderTurnState,
+  MessageSender,
+  ReplyDetailLevel,
+  ThreadTaskProgress,
+  ThreadToolStep,
+} from "@octant/contracts";
+import { parseTurnDecision } from "./turnDecisionPolicy";
 
 /**
  * Quiet coordinator presentation rules.
@@ -16,26 +23,57 @@ export function isQuietCoordinatorReplyDetail(level: ReplyDetailLevel): boolean 
 }
 
 /**
- * Whether a message sender represents a routine background worker exchange
- * (a non-error worker wake or worker update) rather than the person or a
- * decision/failure escalation.
+ * Whether a message sender carries positive host evidence of a routine
+ * background worker exchange (an explicit routine worker state-change wake or
+ * worker message) rather than the person, a scheduled self-wake, a mailbox or
+ * unclassified wake, or a failure/escalation.
  */
 export function isRoutineCoordinatorSender(sender: MessageSender | undefined): boolean {
   if (sender === undefined || sender.confirmedByPerson === true) return false;
-  if (sender.kind === "worker") return true;
+  if (sender.kind === "worker") {
+    return sender.threadId !== undefined;
+  }
   if (sender.kind === "wake") {
-    const change = sender.worker?.change;
-    if (change === "failed" || change === "needs-person" || change === "asked") {
-      return false;
-    }
-    return true;
+    if (sender.worker === undefined) return false;
+    const change = sender.worker.change;
+    return change === "finished" || change === "settled" || change === "changed-model";
   }
   return false;
 }
 
-export interface CoordinatorTurnVisibilityInput {
-  readonly level: ReplyDetailLevel;
-  readonly sender: MessageSender | undefined;
+function baseToolName(toolName: string): string {
+  const trimmed = toolName.trim().toLowerCase();
+  const segments = trimmed.split(/(?:__|[:/.])/u);
+  return segments.at(-1) ?? trimmed;
+}
+
+const PLAN_CHANGE_TOOL_NAMES = new Set([
+  "octant_propose_plan",
+  "propose_plan",
+  "enterplanmode",
+  "exitplanmode",
+  "update_plan",
+]);
+
+const CREDENTIAL_TOOL_NAMES = new Set([
+  "octant_request_secret",
+  "octant_credential",
+  "request_secret",
+  "request_credential",
+]);
+
+/** Whether a tool call name represents a plan or level-change step. */
+export function isPlanChangeToolName(toolName: string): boolean {
+  return PLAN_CHANGE_TOOL_NAMES.has(baseToolName(toolName));
+}
+
+/** Whether a tool call name represents a credential or secret step. */
+export function isCredentialToolName(toolName: string): boolean {
+  return CREDENTIAL_TOOL_NAMES.has(baseToolName(toolName));
+}
+
+export interface CoordinatorTurnMaterialOutcome {
+  readonly failed?: boolean | undefined;
   readonly hasFailure?: boolean | undefined;
   readonly hasPendingRequest?: boolean | undefined;
   readonly hasSafetyDecision?: boolean | undefined;
@@ -43,30 +81,110 @@ export interface CoordinatorTurnVisibilityInput {
   readonly hasPlanChange?: boolean | undefined;
   readonly hasDeliverable?: boolean | undefined;
   readonly hasImageResult?: boolean | undefined;
+  readonly hasDecision?: boolean | undefined;
+  readonly hasEscalation?: boolean | undefined;
+  readonly hasPersonReply?: boolean | undefined;
 }
 
-export type CoordinatorTurnVisibility = "visible" | "routine-activity";
-
-/**
- * Classifies one turn or message in a coordinator transcript under the active
- * Reply detail level. User messages, replies intended for the person, failures,
- * safety decisions, credentials, material plan changes, deliverables and
- * questions always stay visible.
- */
-export function classifyCoordinatorTurnVisibility(
-  input: CoordinatorTurnVisibilityInput,
-): CoordinatorTurnVisibility {
-  if (!isQuietCoordinatorReplyDetail(input.level)) return "visible";
-  if (!isRoutineCoordinatorSender(input.sender)) return "visible";
-  if (
+export function hasMaterialCoordinatorOutcome(input: CoordinatorTurnMaterialOutcome): boolean {
+  return (
+    input.failed === true ||
     input.hasFailure === true ||
     input.hasPendingRequest === true ||
     input.hasSafetyDecision === true ||
     input.hasCredential === true ||
     input.hasPlanChange === true ||
     input.hasDeliverable === true ||
-    input.hasImageResult === true
-  ) {
+    input.hasImageResult === true ||
+    input.hasDecision === true ||
+    input.hasEscalation === true ||
+    input.hasPersonReply === true
+  );
+}
+
+/**
+ * Extracts material-outcome flags from a Work (folder) turn's durable state so
+ * server unread tracking, notifications, and Work transcript quiet folding
+ * apply the exact same criteria.
+ */
+export function extractFolderTurnMaterialOutcome(
+  turn: Pick<FolderTurnState, "status"> & {
+    readonly failure?: FolderTurnState["failure"] | undefined;
+    readonly response?: string | undefined;
+    readonly transcript?:
+      | ReadonlyArray<{ readonly role: string; readonly text: string }>
+      | undefined;
+    readonly toolSteps?: ReadonlyArray<ThreadToolStep> | undefined;
+    readonly tasks?: ReadonlyArray<ThreadTaskProgress> | undefined;
+  },
+): CoordinatorTurnMaterialOutcome {
+  let hasFailure = turn.status === "failed" || turn.failure !== undefined;
+  let hasPendingRequest = turn.status === "waiting";
+  let hasSafetyDecision = false;
+  let hasCredential = false;
+  let hasPlanChange = false;
+  let hasDeliverable = false;
+  if (turn.toolSteps !== undefined) {
+    for (const step of turn.toolSteps) {
+      if (step.state === "failed") hasFailure = true;
+      if (step.shield !== undefined) hasSafetyDecision = true;
+      if (
+        step.published !== undefined ||
+        step.routine !== undefined ||
+        step.canvasPreview !== undefined ||
+        step.connectorApp !== undefined
+      ) {
+        hasDeliverable = true;
+      }
+      if (isPlanChangeToolName(step.toolName)) hasPlanChange = true;
+      if (isCredentialToolName(step.toolName)) hasCredential = true;
+    }
+  }
+  if (turn.tasks !== undefined) {
+    for (const task of turn.tasks) {
+      if (task.state === "failed") hasFailure = true;
+      if (task.state === "waiting") hasPendingRequest = true;
+    }
+  }
+  const replyText =
+    turn.response ??
+    turn.transcript?.findLast((entry) => entry.role === "assistant" && entry.text.trim().length > 0)
+      ?.text;
+  const hasDecision =
+    replyText !== undefined && replyText.trim().length > 0
+      ? parseTurnDecision(replyText) !== undefined
+      : false;
+  return {
+    ...(hasFailure ? { hasFailure: true } : {}),
+    ...(hasPendingRequest ? { hasPendingRequest: true } : {}),
+    ...(hasSafetyDecision ? { hasSafetyDecision: true } : {}),
+    ...(hasCredential ? { hasCredential: true } : {}),
+    ...(hasPlanChange ? { hasPlanChange: true } : {}),
+    ...(hasDeliverable ? { hasDeliverable: true } : {}),
+    ...(hasDecision ? { hasDecision: true } : {}),
+  };
+}
+
+export interface CoordinatorTurnVisibilityInput extends CoordinatorTurnMaterialOutcome {
+  readonly level: ReplyDetailLevel;
+  readonly sender: MessageSender | undefined;
+}
+
+export type CoordinatorTurnVisibility = "visible" | "routine-activity";
+
+/**
+ * Classifies one turn or message in a coordinator transcript under the active
+ * Reply detail level. User messages, scheduled/mailbox/unclassified wakes,
+ * replies intended for the person, failures, safety decisions, credentials,
+ * material plan changes, deliverables, decisions, escalations and questions
+ * always stay visible.
+ */
+export function classifyCoordinatorTurnVisibility(
+  input: CoordinatorTurnVisibilityInput,
+): CoordinatorTurnVisibility {
+  if (!isQuietCoordinatorReplyDetail(input.level)) return "visible";
+  if (!isRoutineCoordinatorSender(input.sender)) return "visible";
+  if (hasMaterialCoordinatorOutcome(input)) {
     return "visible";
   }
   return "routine-activity";
@@ -123,15 +241,22 @@ export function groupCoordinatorTranscriptItems<T>(
     const first = pending[0];
     if (first === undefined) return;
     const exchangeIds = new Set<string>();
+    const runningExchangeIds = new Set<string>();
     let unpaired = 0;
-    let runningCount = 0;
+    let unpairedRunning = 0;
     for (const item of pending) {
-      if (options.isRunning?.(item) === true) runningCount += 1;
+      const running = options.isRunning?.(item) === true;
       const exchangeId = options.exchangeIdOf?.(item);
-      if (exchangeId !== undefined) exchangeIds.add(exchangeId);
-      else unpaired += 1;
+      if (exchangeId !== undefined) {
+        exchangeIds.add(exchangeId);
+        if (running) runningExchangeIds.add(exchangeId);
+      } else {
+        unpaired += 1;
+        if (running) unpairedRunning += 1;
+      }
     }
     const exchangeCount = Math.max(1, exchangeIds.size + unpaired);
+    const runningCount = runningExchangeIds.size + unpairedRunning;
     result.push({
       kind: "routine-group",
       key: `routine:${options.keyOf(first)}`,
@@ -179,30 +304,22 @@ export function resolveCoordinatorTranscriptRevealKey<T>(
   return targetKey;
 }
 
-export interface CoordinatorTurnCompletionInput {
+export interface CoordinatorTurnCompletionInput extends CoordinatorTurnMaterialOutcome {
   readonly isCoordinator: boolean;
   readonly sender: MessageSender | undefined;
-  readonly failed?: boolean | undefined;
-  readonly hasPendingRequest?: boolean | undefined;
-  readonly hasSafetyDecision?: boolean | undefined;
-  readonly hasCredential?: boolean | undefined;
 }
 
 /**
- * Whether a completed coordinator turn is a routine background exchange alone
- * and must not create an unread conversation, badge, push notification or sound.
- * Failures, decisions, credentials, escalations and user-initiated turns still
- * alert through the existing policy.
+ * Whether a coordinator turn is a routine background exchange alone and must
+ * not create an unread conversation, badge, push notification or sound.
+ * Unclassified/scheduled/mailbox wakes, failures, decisions, credentials,
+ * deliverables, plan changes, escalations and user-initiated turns still alert
+ * through the existing policy.
  */
 export function isSilentCoordinatorTurnCompletion(input: CoordinatorTurnCompletionInput): boolean {
   if (!input.isCoordinator) return false;
   if (!isRoutineCoordinatorSender(input.sender)) return false;
-  if (
-    input.failed === true ||
-    input.hasPendingRequest === true ||
-    input.hasSafetyDecision === true ||
-    input.hasCredential === true
-  ) {
+  if (hasMaterialCoordinatorOutcome(input)) {
     return false;
   }
   return true;

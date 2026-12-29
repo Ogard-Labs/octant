@@ -6212,4 +6212,150 @@ describe("FolderWorkspace quiet coordinator reveal and image results", () => {
     expect(screen.getByText("Diagram is attached below.")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Generated images" })).toBeNull();
   });
+
+  it("keeps Work turns with failed tools, safety reviews, waiting tasks, deliverables, plan changes, or credentials visible in quiet mode", async () => {
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "80000000-0000-4000-8000-000000000310", change: "finished" as const },
+    };
+    const makeTurn = (suffix: string, reply: string, extra: Record<string, unknown>) =>
+      decodeFolderTurnState(
+        folderTurn({
+          requestId: `80000000-0000-4000-8000-0000000004${suffix}`,
+          turnId: `80000000-0000-4000-8000-0000000005${suffix}`,
+          prompt: `Prompt ${suffix}`,
+          sender: routineSender,
+          transcript: [
+            { role: "user", text: `Prompt ${suffix}` },
+            { role: "assistant", text: reply },
+          ],
+          acceptedAt: `2026-08-01T20:0${suffix[0]}:00.000Z`,
+          updatedAt: `2026-08-01T20:0${suffix[0]}:30.000Z`,
+          ...extra,
+        }),
+      );
+    const turns = [
+      makeTurn("11", "Failed tool reply", {
+        toolSteps: [{ toolCallId: "t-fail", toolName: "shell", state: "failed" }],
+      }),
+      makeTurn("12", "Safety review reply", {
+        toolSteps: [
+          {
+            toolCallId: "t-shield",
+            toolName: "shell",
+            state: "completed",
+            shield: {
+              reviewer: "octant-shield",
+              verdict: "deny",
+              stage: "hard-line",
+              reason: "Blocked outside write",
+              latencyMs: 5,
+              decidedAt: "2026-08-01T20:01:10.000Z",
+            },
+          },
+        ],
+      }),
+      makeTurn("13", "Waiting task reply", {
+        tasks: [{ taskId: "task-1", state: "waiting", summary: "Wait for review" }],
+      }),
+      makeTurn("14", "Plan change reply", {
+        toolSteps: [{ toolCallId: "t-plan", toolName: "octant_propose_plan", state: "completed" }],
+      }),
+      makeTurn("15", "Credential step reply", {
+        toolSteps: [
+          { toolCallId: "t-cred", toolName: "octant_request_secret", state: "completed" },
+        ],
+      }),
+      makeTurn("16", "Deliverable step reply", {
+        toolSteps: [
+          {
+            toolCallId: "t-pub",
+            toolName: "publish_page",
+            state: "completed",
+            published: {
+              title: "Release Report",
+              url: "https://example.com/report",
+            },
+          },
+        ],
+      }),
+    ];
+    const clients = queuedFolderThreadClients("completed");
+    vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+      decodeFolderThreadTranscript({ threadId, turns }),
+    );
+    vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns,
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <FolderWorkspace
+          initialThread={folderThread()}
+          projectConversation
+          {...clients}
+          threadId={threadId}
+          title="Project conversation"
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(await screen.findByText("Failed tool reply")).toBeVisible();
+    expect(screen.getByText("Safety review reply")).toBeVisible();
+    expect(screen.getByText("Waiting task reply")).toBeVisible();
+    expect(screen.getByText("Plan change reply")).toBeVisible();
+    expect(screen.getByText("Credential step reply")).toBeVisible();
+    expect(screen.getByText("Deliverable step reply")).toBeVisible();
+    expect(screen.queryByText(/routine worker update/i)).toBeNull();
+  });
+
+  it("renders the unanswered-turn notice once for a header-only settled user turn with no assistant entry", async () => {
+    const headerOnlyTurn = decodeFolderTurnState(
+      folderTurn({
+        requestId: "80000000-0000-4000-8000-000000000499",
+        turnId: "80000000-0000-4000-8000-000000000599",
+        prompt: "Summarize the rollout",
+        status: "completed",
+        response: undefined,
+        transcript: [{ role: "user", text: "Summarize the rollout" }],
+        acceptedAt: "2026-08-01T20:10:00.000Z",
+        updatedAt: "2026-08-01T20:11:00.000Z",
+      }),
+    );
+    const clients = queuedFolderThreadClients("completed");
+    vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+      decodeFolderThreadTranscript({ threadId, turns: [headerOnlyTurn] }),
+    );
+    vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [headerOnlyTurn],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <FolderWorkspace
+          initialThread={folderThread()}
+          projectConversation
+          {...clients}
+          threadId={threadId}
+          title="Project conversation"
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(await screen.findAllByText("Turn finished with no visible reply")).toHaveLength(1);
+  });
 });

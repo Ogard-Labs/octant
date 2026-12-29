@@ -19,6 +19,13 @@ export interface CoordinatorProgressThreadFacts {
   readonly waitingSince?: string | undefined;
   readonly waitingForCoordinator?: boolean | undefined;
   readonly completedAt?: string | undefined;
+  /**
+   * Positively observed completion timestamp of the thread's latest successful
+   * turn. Absent when no completed turn has been observed, so unfinished or
+   * newly created workers are never reported as finished.
+   */
+  readonly lastTurnCompletedAt?: string | undefined;
+  /** Observed turn/check/wait timestamp (never an unrelated metadata update). */
   readonly updatedAt?: string | undefined;
   readonly hasFailingChecks?: boolean | undefined;
   readonly hasPendingChecks?: boolean | undefined;
@@ -30,8 +37,9 @@ export interface CoordinatorProgressInput {
   /** Visible workers owned by this coordinator for the current viewer. */
   readonly workers: ReadonlyArray<CoordinatorProgressThreadFacts>;
   /**
-   * When false (restricted viewer or title privacy), worker titles and live
-   * tool arguments are omitted from the generated progress line.
+   * Defaults to `false` (fail-closed). Only when explicitly `true` may worker
+   * titles and live tool arguments appear in `text` (while `genericText` still
+   * carries the viewer-safe generic fallback).
    */
   readonly allowWorkerTitles?: boolean | undefined;
 }
@@ -106,13 +114,21 @@ function buildLine(
   text: string,
   kind: CoordinatorProgressKind,
   updatedAt: string | undefined,
+  genericText?: string | undefined,
 ): CoordinatorProgressLine | undefined {
   if (updatedAt === undefined) return undefined;
   const trimmed = cleanSingleLine(text, MAX_COORDINATOR_PROGRESS_LENGTH);
   if (trimmed.length === 0) return undefined;
+  const trimmedGeneric =
+    genericText === undefined
+      ? undefined
+      : cleanSingleLine(genericText, MAX_COORDINATOR_PROGRESS_LENGTH);
   try {
     return {
       text: trimmed,
+      ...(trimmedGeneric !== undefined && trimmedGeneric.length > 0 && trimmedGeneric !== trimmed
+        ? { genericText: trimmedGeneric }
+        : {}),
       kind,
       updatedAt: decodeUtcTimestamp(updatedAt),
     };
@@ -122,17 +138,24 @@ function buildLine(
 }
 
 /**
- * Derives a concise, timestamped progress line for a coordinator strictly from
- * existing host and turn facts. Never invokes a model, never settles work, and
- * never clears a pending request. Returns undefined when live state alone is
- * clearer (for example, a settled coordinator or one with no active facts).
+ * Selects the viewer-safe text from a host-derived progress line: when worker
+ * titles or live tool details are not permitted (hidden workers, restricted
+ * viewer, or display/broadcast masking), returns `genericText` when present.
  */
-export function deriveCoordinatorProgress(
+export function resolveCoordinatorProgressText(
+  progress: CoordinatorProgressLine | undefined,
+  options: { readonly allowWorkerTitles: boolean },
+): string | undefined {
+  if (progress === undefined) return undefined;
+  return options.allowWorkerTitles ? progress.text : (progress.genericText ?? progress.text);
+}
+
+function deriveProgressWithVisibility(
   input: CoordinatorProgressInput,
+  allowTitles: boolean,
 ): CoordinatorProgressLine | undefined {
   const { coordinator, workers } = input;
   if (coordinator.completedAt !== undefined) return undefined;
-  const allowTitles = input.allowWorkerTitles !== false;
   const activeWorkers = workers.filter((worker) => worker.completedAt === undefined);
   const coordUpdatedAt = coordinator.updatedAt;
 
@@ -370,12 +393,18 @@ export function deriveCoordinatorProgress(
     );
   }
 
-  const finishedWorkers = newestFirst(activeWorkers);
+  const finishedWorkers = activeWorkers
+    .filter((worker) => worker.lastTurnCompletedAt !== undefined)
+    .sort((left, right) => {
+      const diff = parseTimeMs(right.lastTurnCompletedAt) - parseTimeMs(left.lastTurnCompletedAt);
+      if (diff !== 0) return diff;
+      return left.threadId.localeCompare(right.threadId);
+    });
   if (finishedWorkers.length > 0) {
     const first = finishedWorkers[0];
     const updatedAt = newestTimestamp(
-      finishedWorkers.map((worker) => worker.updatedAt),
-      coordUpdatedAt,
+      finishedWorkers.map((worker) => worker.lastTurnCompletedAt),
+      undefined,
     );
     if (finishedWorkers.length === 1 && first !== undefined) {
       const label = workerLabel(first, allowTitles);
@@ -386,6 +415,31 @@ export function deriveCoordinatorProgress(
   }
 
   return undefined;
+}
+
+/**
+ * Derives a concise, timestamped progress line for a coordinator strictly from
+ * existing host and turn facts. Never invokes a model, never settles work, and
+ * never clears a pending request. Defaults to hiding worker titles and tool
+ * arguments unless `allowWorkerTitles: true` is explicitly passed, and always
+ * preserves a viewer-safe `genericText` fallback when titles or tool details
+ * are included. Returns undefined when live state alone is clearer (for
+ * example, a settled coordinator or one with no positively observed facts).
+ */
+export function deriveCoordinatorProgress(
+  input: CoordinatorProgressInput,
+): CoordinatorProgressLine | undefined {
+  const allowTitles = input.allowWorkerTitles === true;
+  if (!allowTitles) {
+    return deriveProgressWithVisibility(input, false);
+  }
+  const detailed = deriveProgressWithVisibility(input, true);
+  if (detailed === undefined) return undefined;
+  const generic = deriveProgressWithVisibility(input, false);
+  if (generic !== undefined && generic.text !== detailed.text) {
+    return buildLine(detailed.text, detailed.kind, detailed.updatedAt, generic.text);
+  }
+  return detailed;
 }
 
 function contradictsLiveState(

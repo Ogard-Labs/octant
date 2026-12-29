@@ -1001,3 +1001,262 @@ it("releases only unanswered requests outside the open native conversation", asy
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+describe("wireThreadNotifications quiet coordinator turn classification", () => {
+  it("silences confirmed routine worker check-ins while still alerting scheduled self-wakes, unclassified wakes, and material worker turns", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-notify-quiet-test-"));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
+      const deviceId = "22222222-2222-4222-8222-222222222222";
+      const coordId = "44444444-4444-4444-8444-444444444441";
+      const workCoordId = "44444444-4444-4444-8444-444444444442";
+      const workerId = "44444444-4444-4444-8444-444444444449";
+      const projectId = "55555555-5555-4555-8555-555555555555";
+      const nowIso = "2026-11-28T12:00:00.000Z" as UtcTimestamp;
+
+      let committedListener:
+        | ((append: {
+            readonly events: ReadonlyArray<{
+              readonly eventName: string;
+              readonly aggregateId: string;
+              readonly payload: unknown;
+            }>;
+          }) => void)
+        | undefined;
+
+      const store = createPushNotificationTokenStore({
+        dataDirectory: dir,
+        journal: {
+          append: (_entry, hooks) => {
+            hooks?.beforeEvents?.({} as never);
+            return { globalSequences: [1], aggregateVersion: 1 } as never;
+          },
+          aggregateVersions: () => [],
+        },
+        uuid: () => "00000000-0000-4000-8000-000000000001",
+        hostActorId: "00000000-0000-4000-8000-000000000002",
+      });
+      store.registerLiveStatus({
+        hostId,
+        deviceId,
+        platform: "ios",
+        activityToken: "aabbccdd11223344",
+        threadTitles: false,
+        now: nowIso,
+      });
+
+      const sent: Array<CheckedPushMessageV2> = [];
+      const transport: PushDeliveryTransport = {
+        providerDelivery: () => "available",
+        send: async ({ message }) => {
+          sent.push(message);
+          return { kind: "delivered" };
+        },
+      };
+
+      const persistence = {
+        readShellSettings: () => undefined,
+        readProjects: () => [{ id: projectId, name: "Octant" }],
+        readFolderlessThreadNavigation: () => [],
+        readThreadWithoutFolder: () => undefined,
+        readThreadsWithCheckout: () => [
+          {
+            id: coordId,
+            projectId,
+            title: "Release coordinator",
+            coordinator: true,
+            updatedAt: nowIso,
+          },
+        ],
+        readThreadWithCheckout: (id: unknown) =>
+          String(id) === coordId
+            ? {
+                id: coordId,
+                projectId,
+                title: "Release coordinator",
+                coordinator: true,
+                updatedAt: nowIso,
+              }
+            : undefined,
+        journal: {
+          append: () => ({ globalSequences: [1], aggregateVersion: 1 }),
+          replayAggregate: () => [],
+          subscribeCommitted: (listener: typeof committedListener) => {
+            committedListener = listener;
+            return () => {
+              committedListener = undefined;
+            };
+          },
+        },
+      };
+
+      const workCoordProjection = {
+        readDesignation: (id: unknown) =>
+          String(id) === projectId
+            ? { kind: "designated" as const, coordinatorThreadId: workCoordId }
+            : undefined,
+      };
+      const folderThreadProjection = {
+        list: () => [
+          {
+            id: workCoordId,
+            projectId,
+            title: "Work coordinator",
+            lifecycle: "active",
+            updatedAt: nowIso,
+          },
+        ],
+        read: (id: unknown) =>
+          String(id) === workCoordId
+            ? {
+                id: workCoordId,
+                projectId,
+                title: "Work coordinator",
+                lifecycle: "active",
+                updatedAt: nowIso,
+              }
+            : undefined,
+      };
+
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const notifications = yield* wireThreadNotifications({
+              persistence: persistence as never,
+              windowAuthorityStore: { listDesktopWindowIds: () => [] },
+              shellService: { readBootstrap: () => undefined },
+              hasPushStanding: () => true,
+              heldSecretValues: { read: async () => ({ status: "ready", values: [] }) } as never,
+              pushComputerLabel: () => "Studio Mac",
+              pushDeliveryTransport: transport,
+              pushNotificationTokenStore: store,
+              pushRateWindows: new RemotePushRateWindows(),
+              pushReceivingDevicesSlot: createPushReceivingDevicesSlot(),
+              folderlessThreadHiddenThreadIds: () => new Set<string>(),
+              folderlessThreadService: { hasOpenQuestion: () => false },
+              codeOperationRuntime: { hasOpenTurnRequest: () => false },
+              coordinatorEscalations: { openFor: () => [] },
+              coordinatorService: { answerWaits: () => false },
+              workCoordinatorProjection: workCoordProjection as never,
+              folderThreadProjection: folderThreadProjection as never,
+              liveTurns: { read: () => undefined },
+            });
+
+            const redraw = () =>
+              Effect.promise(async () => {
+                vi.setSystemTime(Date.now() + LIVE_STATUS_LIMITS.normalMinIntervalMs);
+                notifications.liveStatusNotifications.refreshDevice({
+                  hostId,
+                  deviceId,
+                  forceRedraw: true,
+                });
+                await notifications.liveStatusNotifications.flush();
+                const liveMessages = sent.filter((m) => m.type === "live-status");
+                const latest = liveMessages.at(-1);
+                return latest !== undefined && latest.type === "live-status"
+                  ? latest.liveStatus.counts.done
+                  : 0;
+              });
+
+            // 1. Confirmed routine worker wake in Work -> stays silent (done count remains 0).
+            committedListener?.({
+              events: [
+                {
+                  eventName: "thread.folder.turn-accepted@1",
+                  aggregateId: "turn-routine",
+                  payload: {
+                    threadId: workCoordId,
+                    turnId: "turn-routine",
+                    sender: {
+                      kind: "wake",
+                      worker: { threadId: workerId, change: "finished" },
+                    },
+                  },
+                },
+                {
+                  eventName: "thread.folder.turn-updated@1",
+                  aggregateId: "turn-routine",
+                  payload: {
+                    threadId: workCoordId,
+                    turnId: "turn-routine",
+                    status: "completed",
+                    response: "Noted.",
+                  },
+                },
+              ],
+            });
+            expect(yield* redraw()).toBe(0);
+
+            // 2. Worker turn with material plan change in Work -> alerts (done count becomes 1).
+            committedListener?.({
+              events: [
+                {
+                  eventName: "thread.folder.turn-accepted@1",
+                  aggregateId: "turn-plan",
+                  payload: {
+                    threadId: workCoordId,
+                    turnId: "turn-plan",
+                    sender: { kind: "worker", threadId: workerId },
+                  },
+                },
+                {
+                  eventName: "thread.folder.turn-updated@1",
+                  aggregateId: "turn-plan",
+                  payload: {
+                    threadId: workCoordId,
+                    turnId: "turn-plan",
+                    status: "completed",
+                    toolSteps: [
+                      {
+                        toolCallId: "call-1",
+                        toolName: "octant_propose_plan",
+                        state: "completed",
+                      },
+                    ],
+                  },
+                },
+              ],
+            });
+            expect(yield* redraw()).toBe(1);
+
+            // 3. Scheduled self-wake (wake without worker payload) in Code -> alerts (done count becomes 2).
+            committedListener?.({
+              events: [
+                {
+                  eventName: "thread.checkout.operation-event-recorded@1",
+                  aggregateId: "op-self-wake",
+                  payload: {
+                    threadId: coordId,
+                    operationId: "op-self-wake",
+                    cursor: 1,
+                    event: {
+                      kind: "conversation-turn-started",
+                      sender: { kind: "wake", threadId: coordId },
+                    },
+                  },
+                },
+                {
+                  eventName: "thread.checkout.runtime-work-updated@1",
+                  aggregateId: "op-self-wake",
+                  payload: {
+                    work: {
+                      id: "op-self-wake",
+                      threadId: coordId,
+                      kind: "provider-turn",
+                      state: "completed",
+                    },
+                  },
+                },
+              ],
+            });
+            expect(yield* redraw()).toBe(2);
+          }),
+        ),
+      );
+    } finally {
+      vi.useRealTimers();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

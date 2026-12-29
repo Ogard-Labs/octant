@@ -193,11 +193,14 @@ import { ReplyDetailContext } from "../transcript/replyDetail";
 import {
   classifyCoordinatorTurnVisibility,
   groupCoordinatorTranscriptItems,
+  isCredentialToolName,
+  isPlanChangeToolName,
   isQuietCoordinatorReplyDetail,
   resolveCoordinatorTranscriptRevealKey,
   unansweredUserTurnNotice,
   type CoordinatorTranscriptEntry,
 } from "@octant/domain/coordinator-quiet-policy";
+import { parseTurnDecision } from "@octant/domain/turn-decision-policy";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { ChildResultCards, SteeredChildResults } from "../agents/ChildResultCards";
 import { SideTaskReportCards } from "../agents/SideTaskReportCards";
@@ -1877,32 +1880,69 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       const turnUser = opKey === undefined ? undefined : userByOp.get(opKey);
       const turnAssistant = opKey === undefined ? undefined : assistantByOp.get(opKey);
       const recorded = opKey === undefined ? undefined : props.controller.turnActivity.get(opKey);
+      const isLastTurn = turnAssistant !== undefined && turnAssistant === lastReply;
+      const rowIds = [m.id, turnUser?.id, turnAssistant?.id].filter(
+        (id): id is string => id !== undefined,
+      );
       const hasFailure =
         turnAssistant?.status === "failed" ||
-        (recorded?.rows.some((r) => r.kind === "tool" && r.state === "failed") ?? false);
+        (recorded?.rows.some(
+          (r) =>
+            (r.kind === "tool" && r.state === "failed") ||
+            (r.kind === "task" && r.state === "failed"),
+        ) ??
+          false);
       const hasPendingRequest =
         turnAssistant?.status === "waiting" ||
-        (turnAssistant !== undefined &&
-          turnAssistant === lastReply &&
-          props.controller.providerRequests.length > 0);
+        (recorded?.rows.some((r) => r.kind === "task" && r.state === "waiting") ?? false) ||
+        (isLastTurn && props.controller.providerRequests.length > 0);
       const hasSafetyDecision = recorded?.rows.some((r) => r.kind === "review") === true;
-      const hasDeliverable =
-        (canvasPlacement.byRow.get(m.id)?.length ?? 0) > 0 ||
-        (canvasPlacement.beforeReply.get(m.id)?.length ?? 0) > 0 ||
-        (recorded?.rows.some(
-          (r) => r.kind === "tool" && (r.published !== undefined || r.routine !== undefined),
-        ) ??
+      const hasPlanChange =
+        (recorded?.rows.some((r) => r.kind === "tool" && isPlanChangeToolName(r.toolName)) ??
           false) ||
-        (workerGroups?.afterRow(m.id) !== null && workerGroups?.afterRow(m.id) !== undefined);
-      const hasImageResult = (imagePlacement.byRow.get(m.id)?.length ?? 0) > 0;
+        (isLastTurn &&
+          props.controller.providerRequests.some(
+            (req) => req.kind === "approval" && req.levelChange !== undefined,
+          ));
+      const hasCredential =
+        (recorded?.rows.some((r) => r.kind === "tool" && isCredentialToolName(r.toolName)) ??
+          false) ||
+        (isLastTurn &&
+          props.controller.providerRequests.some(
+            (req) => req.kind === "input" && req.secret === true,
+          ));
+      const hasDeliverable =
+        rowIds.some(
+          (id) =>
+            (canvasPlacement.byRow.get(id)?.length ?? 0) > 0 ||
+            (canvasPlacement.beforeReply.get(id)?.length ?? 0) > 0 ||
+            (workerGroups?.afterRow(id) !== null && workerGroups?.afterRow(id) !== undefined),
+        ) ||
+        (recorded?.rows.some(
+          (r) =>
+            r.kind === "tool" &&
+            (r.published !== undefined ||
+              r.routine !== undefined ||
+              r.canvasPreview !== undefined ||
+              r.connectorApp !== undefined),
+        ) ??
+          false);
+      const hasImageResult = rowIds.some((id) => (imagePlacement.byRow.get(id)?.length ?? 0) > 0);
+      const hasDecision =
+        turnAssistant !== undefined &&
+        turnAssistant.text.trim().length > 0 &&
+        parseTurnDecision(turnAssistant.text) !== undefined;
       return classifyCoordinatorTurnVisibility({
         level: replyDetailLevel,
         sender: turnUser?.sender ?? m.sender,
         hasFailure,
         hasPendingRequest,
         hasSafetyDecision,
+        hasPlanChange,
+        hasCredential,
         hasDeliverable,
         hasImageResult,
+        hasDecision,
       });
     },
   });

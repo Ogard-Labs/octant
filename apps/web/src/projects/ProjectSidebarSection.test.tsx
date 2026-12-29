@@ -28,6 +28,7 @@ import {
 import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRules";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ProjectHuesContext } from "./ProjectIcon";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { PROJECT_COLOR_HUES, projectMarkHues } from "./projectMarkHues";
 import { ProjectSidebarSection, type ProjectSidebarSectionProps } from "./ProjectSidebarSection";
 import { ProjectThreadStatus } from "./ProjectThreadList";
@@ -255,6 +256,11 @@ describe("ProjectSidebarSection thread nesting", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       /No threads match\. Nothing was deleted\./,
     );
+    // Project headers and menus remain visible and usable under visibility-only filtering!
+    expect(screen.getByText(memoryProjectA.name)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: `Project actions for ${memoryProjectA.name}` }),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(onReset).toHaveBeenCalledTimes(1);
 
@@ -270,6 +276,88 @@ describe("ProjectSidebarSection thread nesting", () => {
 
     await user.click(screen.getByRole("menuitemcheckbox", { name: "Show workers in sidebar" }));
     expect(onWorkersInSidebar).toHaveBeenCalledWith(true);
+  });
+
+  it("hides worker titles in sidebar progress lines when workers are hidden or display masking is active", () => {
+    const nowIso = new Date().toISOString();
+    const project = {
+      ...memoryProjectA,
+      type: "code",
+      binding: { canonicalRoot: "/workspace/alpha" },
+    } as ProjectSummary;
+    const progress = {
+      text: "Payroll migration: shell cat secret.env",
+      genericText: "1 worker running",
+      updatedAt: decodeUtcTimestamp(nowIso),
+      kind: "working" as const,
+    };
+
+    const { rerender } = render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showWorkersInSidebar: false,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[project]}
+        threads={[
+          {
+            threadId: "coord-priv",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: progress,
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
+
+    // Even with Show workers on, display/broadcast masking suppresses worker titles and tool arguments.
+    rerender(
+      <SettingsDisplayMaskContext.Provider value={{ enabled: true }}>
+        <ProjectSidebarSection
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          coordinatorFilter={{
+            active: false,
+            onChange: vi.fn(),
+            showWorkersInSidebar: true,
+          }}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[project]}
+          threads={[
+            {
+              threadId: "coord-priv",
+              title: "Release coordinator",
+              projectId: String(project.id),
+              coordinator: true,
+              coordinatorProgress: progress,
+              updatedAt: nowIso,
+            },
+          ]}
+        />
+      </SettingsDisplayMaskContext.Provider>,
+    );
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
   });
 
   it("keeps one empty Projects affordance and hides an empty Archive", () => {

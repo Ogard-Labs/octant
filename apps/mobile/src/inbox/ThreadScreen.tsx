@@ -4700,7 +4700,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 <CoordinatorWorkerAsksBar
                   actsAsHostPerson={standing.actsAsHostPerson}
                   offline={unreachable || transport === undefined || saved.shown !== undefined}
-                  onAnswered={() => void refresh()}
+                  onAnswered={() => {
+                    void refreshThreads();
+                    void refresh();
+                  }}
                   onOpenThread={props.onOpenThread}
                   rows={allThreadRows}
                   selected={

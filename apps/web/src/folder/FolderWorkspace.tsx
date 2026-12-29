@@ -268,6 +268,7 @@ import {
 import { ReplyDetailContext } from "../transcript/replyDetail";
 import {
   classifyCoordinatorTurnVisibility,
+  extractFolderTurnMaterialOutcome,
   groupCoordinatorTranscriptItems,
   isQuietCoordinatorReplyDetail,
   resolveCoordinatorTranscriptRevealKey,
@@ -3528,6 +3529,23 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     (job) => String(job.createdAt),
     (job) => String(job.id),
   );
+  const turnsWithRowDeliverable = new Set<string>();
+  const turnsWithImageResult = new Set<string>();
+  for (const row of transcriptRows) {
+    if (!("turn" in row) || row.turn === undefined) continue;
+    const turnId = String(row.turn.turnId);
+    if (
+      (canvasPlacement.byRow.get(row.key)?.length ?? 0) > 0 ||
+      (canvasPlacement.beforeReply.get(row.key)?.length ?? 0) > 0 ||
+      (workerGroups?.afterRow(row.key) !== null && workerGroups?.afterRow(row.key) !== undefined)
+    ) {
+      turnsWithRowDeliverable.add(turnId);
+    }
+    if ((imagePlacement.byRow.get(row.key)?.length ?? 0) > 0) {
+      turnsWithImageResult.add(turnId);
+    }
+  }
+  const latestTurnId = latestTurn === undefined ? undefined : String(latestTurn.turnId);
   const groupedTranscriptRows = groupCoordinatorTranscriptItems(transcriptRows, {
     enabled: isCoordinatorConversation && isQuietCoordinatorReplyDetail(replyDetailLevel),
     keyOf: workRowKey,
@@ -3540,19 +3558,36 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     classify: (row) => {
       if (!("turn" in row) || row.turn === undefined) return "visible";
       const turn = row.turn;
+      const turnId = String(turn.turnId);
       const sender = turnSender(turn);
-      const hasFailure = turn.status === "failed" || turn.failure !== undefined;
-      const hasPendingRequest = turn.status === "waiting";
+      const turnOutcome = extractFolderTurnMaterialOutcome(turn);
+      const turnPendingRequests =
+        latestTurnId !== undefined && turnId === latestTurnId
+          ? pendingRequests.filter((request) => request.status === "pending")
+          : [];
+      const hasPendingRequest =
+        turnOutcome.hasPendingRequest === true || turnPendingRequests.length > 0;
+      const hasPlanChange =
+        turnOutcome.hasPlanChange === true ||
+        turnPendingRequests.some(
+          (request) =>
+            request.detail.kind === "approval" && request.detail.levelChange !== undefined,
+        );
+      const hasCredential =
+        turnOutcome.hasCredential === true ||
+        turnPendingRequests.some(
+          (request) => request.detail.kind === "user-input" && request.detail.secret === true,
+        );
       const hasDeliverable =
-        (canvasPlacement.byRow.get(row.key)?.length ?? 0) > 0 ||
-        (canvasPlacement.beforeReply.get(row.key)?.length ?? 0) > 0 ||
-        (workerGroups?.afterRow(row.key) !== null && workerGroups?.afterRow(row.key) !== undefined);
-      const hasImageResult = (imagePlacement.byRow.get(row.key)?.length ?? 0) > 0;
+        turnOutcome.hasDeliverable === true || turnsWithRowDeliverable.has(turnId);
+      const hasImageResult = turnsWithImageResult.has(turnId);
       return classifyCoordinatorTurnVisibility({
         level: replyDetailLevel,
         sender,
-        hasFailure,
+        ...turnOutcome,
         hasPendingRequest,
+        hasPlanChange,
+        hasCredential,
         hasDeliverable,
         hasImageResult,
       });
@@ -4267,10 +4302,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                                   hasPendingWork:
                                     status === "incomplete" ||
                                     status === "waiting" ||
-                                    heldOn !== undefined,
+                                    heldOn !== undefined ||
+                                    (row.turn.tasks?.some((task) => task.state !== "completed") ??
+                                      false),
                                   hasDeliverables:
-                                    (canvasPlacement.byRow.get(row.key)?.length ?? 0) > 0 ||
-                                    (canvasPlacement.beforeReply.get(row.key)?.length ?? 0) > 0,
+                                    turnsWithRowDeliverable.has(String(row.turn.turnId)) ||
+                                    extractFolderTurnMaterialOutcome(row.turn).hasDeliverable ===
+                                      true,
                                 });
                                 return unanswered === undefined ? null : (
                                   <UnansweredTurnNotice notice={unanswered} />
@@ -4330,6 +4368,37 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                               ? {}
                               : { canvasClient: props.canvasClient })}
                           />
+                          {(() => {
+                            const status =
+                              row.turn.status === "completed"
+                                ? "completed"
+                                : row.turn.status === "failed"
+                                  ? "failed"
+                                  : row.turn.status === "cancelled"
+                                    ? "interrupted"
+                                    : row.turn.status === "waiting"
+                                      ? "waiting"
+                                      : "incomplete";
+                            const unanswered = unansweredUserTurnNotice({
+                              isCoordinator: isCoordinatorConversation,
+                              sender: turnSender(row.turn),
+                              status,
+                              stoppedByPerson: row.turn.status === "cancelled",
+                              answerText: row.turn.response ?? "",
+                              hasPendingWork:
+                                status === "incomplete" ||
+                                status === "waiting" ||
+                                heldOn !== undefined ||
+                                (row.turn.tasks?.some((task) => task.state !== "completed") ??
+                                  false),
+                              hasDeliverables:
+                                turnsWithRowDeliverable.has(String(row.turn.turnId)) ||
+                                extractFolderTurnMaterialOutcome(row.turn).hasDeliverable === true,
+                            });
+                            return unanswered === undefined ? null : (
+                              <UnansweredTurnNotice notice={unanswered} />
+                            );
+                          })()}
                           {folderTurnActions(row.turn, undefined)}
                         </div>,
                       );

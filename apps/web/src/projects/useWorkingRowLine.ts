@@ -1,4 +1,6 @@
+import { createContext, useContext } from "react";
 import type { CoordinatorProgressLine, ThreadLiveStep } from "@octant/contracts";
+import { resolveCoordinatorProgressText } from "@octant/domain/coordinator-progress-policy";
 import { useHostNetworkName } from "../platform";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { useTranscriptDisplayMask } from "../transcript/displayMask";
@@ -6,6 +8,15 @@ import type { SidebarThreadRowEnvironment } from "./SidebarThreadRowContent";
 import { liveStepWords } from "./liveStepWords";
 import { serverCodeProjectFor, useServerCodeProjects } from "./serverProjectEntries";
 import { threadRowShortAge } from "./threadRowShortAge";
+
+/**
+ * Controls whether coordinator progress lines in a surface may display worker
+ * titles and live tool arguments. Hidden-worker views and display/broadcast
+ * masking always fall back to `genericText`.
+ */
+export const CoordinatorProgressPrivacyContext = createContext<{
+  readonly allowWorkerTitles: boolean;
+}>({ allowWorkerTitles: true });
 
 /** What a working row's last line says, and the server it names. */
 export interface WorkingRowLine {
@@ -32,16 +43,23 @@ export function useThreadRowEnvironment(projectId: unknown): SidebarThreadRowEnv
 
 /**
  * Formats a host-derived coordinator progress line with its short relative
- * timestamp and applies active display/broadcast masking when present.
+ * timestamp and applies worker-title visibility and active display/broadcast
+ * masking before rendering.
  */
 export function useMaskedProgressLine(
   progress: CoordinatorProgressLine | undefined,
   now: number,
+  options?: { readonly allowWorkerTitles?: boolean | undefined },
 ): string | undefined {
   const settingsDisplay = useSettingsDisplay();
   const transcriptMask = useTranscriptDisplayMask();
+  const privacy = useContext(CoordinatorProgressPrivacyContext);
   if (progress === undefined) return undefined;
-  let text = progress.text;
+  const maskActive = settingsDisplay.enabled || transcriptMask !== undefined;
+  const allowWorkerTitles =
+    !maskActive && (options?.allowWorkerTitles ?? privacy.allowWorkerTitles);
+  let text = resolveCoordinatorProgressText(progress, { allowWorkerTitles });
+  if (text === undefined) return undefined;
   if (settingsDisplay.enabled) text = settingsDisplay.label(text);
   if (transcriptMask !== undefined) text = transcriptMask(text);
   const age = threadRowShortAge(progress.updatedAt, now);

@@ -7218,4 +7218,129 @@ describe("CheckoutWorkspace quiet coordinator reveal and image results", () => {
     expect(screen.getByText("Rendered image ready.")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Generated images" })).toBeNull();
   });
+
+  it("keeps Code routine worker turns with plan changes, credentials, or failed tasks visible in quiet mode", async () => {
+    const planOp = "77777777-7777-4777-8777-777777777781";
+    const credOp = "77777777-7777-4777-8777-777777777782";
+    const taskOp = "77777777-7777-4777-8777-777777777783";
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "w-3", change: "finished" as const },
+    };
+    const base = controller();
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <CheckoutWorkspace
+          controller={controller({
+            activeView: {
+              ...base.activeView!,
+              thread: { ...base.activeView!.thread, coordinator: true },
+            },
+            turnActivity: new Map([
+              [
+                planOp,
+                {
+                  reasoning: "",
+                  rows: [
+                    {
+                      kind: "tool",
+                      id: "c-plan",
+                      toolName: "octant_propose_plan",
+                      state: "completed",
+                    },
+                  ],
+                },
+              ],
+              [
+                credOp,
+                {
+                  reasoning: "",
+                  rows: [
+                    {
+                      kind: "tool",
+                      id: "c-cred",
+                      toolName: "octant_request_secret",
+                      state: "completed",
+                    },
+                  ],
+                },
+              ],
+              [
+                taskOp,
+                {
+                  reasoning: "",
+                  rows: [
+                    {
+                      kind: "task",
+                      id: "c-task",
+                      state: "failed",
+                      summary: "Smoke test failed",
+                    },
+                  ],
+                },
+              ],
+            ]),
+            conversation: [
+              {
+                id: "plan:user",
+                role: "user",
+                text: "Worker finished plan update",
+                operationId: planOp as never,
+                sender: routineSender,
+                at: "2026-07-27T09:00:00.000Z",
+              },
+              {
+                id: "plan:assistant",
+                role: "assistant",
+                text: "Proposed updated plan",
+                status: "completed",
+                operationId: planOp as never,
+                at: "2026-07-27T09:01:00.000Z",
+              },
+              {
+                id: "cred:user",
+                role: "user",
+                text: "Worker needed credential",
+                operationId: credOp as never,
+                sender: routineSender,
+                at: "2026-07-27T09:02:00.000Z",
+              },
+              {
+                id: "cred:assistant",
+                role: "assistant",
+                text: "Requested signing credential",
+                status: "completed",
+                operationId: credOp as never,
+                at: "2026-07-27T09:03:00.000Z",
+              },
+              {
+                id: "task:user",
+                role: "user",
+                text: "Worker task failed",
+                operationId: taskOp as never,
+                sender: routineSender,
+                at: "2026-07-27T09:04:00.000Z",
+              },
+              {
+                id: "task:assistant",
+                role: "assistant",
+                text: "Failed task needs attention",
+                status: "completed",
+                operationId: taskOp as never,
+                at: "2026-07-27T09:05:00.000Z",
+              },
+            ],
+            conversationHistory: "loaded",
+          })}
+          providerGroups={[providerGroup()]}
+          threadId={threadId}
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(await screen.findByText("Proposed updated plan")).toBeVisible();
+    expect(screen.getByText("Requested signing credential")).toBeVisible();
+    expect(screen.getByText("Failed task needs attention")).toBeVisible();
+    expect(screen.queryByText(/routine worker update/i)).toBeNull();
+  });
 });

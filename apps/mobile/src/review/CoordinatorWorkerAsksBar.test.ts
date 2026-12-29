@@ -330,7 +330,14 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
 
     const protectedWorker: MobileInboxRow = {
       ...worker1,
-      waitingAsk: { label: "Credential required", text: "super-secret-value" },
+      waitingAsk: {
+        label: "Question",
+        text: "super-secret-value",
+        question: true,
+        secret: true,
+        protectedKind: "secret",
+        requiresHostHandOff: true,
+      },
     };
     expect(isProtectedWorkerAsk(protectedWorker.waitingAsk)).toBe(true);
     const protectedView = renderNode(
@@ -347,6 +354,9 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
       )?.textContent,
     ).toContain("Open this worker to answer this protected request safely.");
     expect(protectedView.container.textContent).not.toContain("super-secret-value");
+    expect(
+      protectedView.container.querySelector('[data-testid="mobile-code-question"]'),
+    ).toBeNull();
 
     const readonlyView = renderNode(
       createElement(CoordinatorWorkerAsksBar, {
@@ -363,5 +373,202 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
         `[data-testid="mobile-coordinator-worker-readonly-${WORKER_1_ID}"]`,
       )?.textContent,
     ).toContain("Read-only access on this device.");
+  });
+
+  it("pages individual requests on one worker (2 questions + 1 approval) and advances after settlement", async () => {
+    const q1Id = "77777777-7777-4777-8777-777777777771";
+    const q2Id = "77777777-7777-4777-8777-777777777772";
+    const a1Id = "77777777-7777-4777-8777-777777777773";
+    let pendingRequests: Array<Record<string, unknown>> = [
+      {
+        mode: "code",
+        kind: "question",
+        projectId: PROJECT_ID,
+        threadId: WORKER_1_ID,
+        threadTitle: worker1.title,
+        requestedAt: "2026-12-29T10:00:01.000Z",
+        text: "First question prompt?",
+        options: [{ label: "Alpha" }],
+        answer: {
+          threadId: WORKER_1_ID,
+          checkoutId: CHECKOUT_1_ID,
+          requestId: q1Id,
+        },
+      },
+      {
+        mode: "code",
+        kind: "question",
+        projectId: PROJECT_ID,
+        threadId: WORKER_1_ID,
+        threadTitle: worker1.title,
+        requestedAt: "2026-12-29T10:00:02.000Z",
+        text: "Second question prompt?",
+        options: [{ label: "Beta" }],
+        answer: {
+          threadId: WORKER_1_ID,
+          checkoutId: CHECKOUT_1_ID,
+          requestId: q2Id,
+        },
+      },
+      {
+        mode: "code",
+        kind: "approval",
+        projectId: PROJECT_ID,
+        threadId: WORKER_1_ID,
+        threadTitle: worker1.title,
+        requestedAt: "2026-12-29T10:00:03.000Z",
+        text: "Approve release command",
+        answer: {
+          threadId: WORKER_1_ID,
+          checkoutId: CHECKOUT_1_ID,
+          approvalId: a1Id,
+        },
+      },
+    ];
+    const onAnswered = vi.fn();
+    const transport: MobileRemoteTransport = {
+      hostId: HOST_ID,
+      authenticatedFetch: vi.fn(async (input) => {
+        if (input.method === "GET" && input.path.startsWith("/api/pending-requests")) {
+          return new Response(JSON.stringify({ requests: pendingRequests, truncated: false }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (input.method === "POST") {
+          const command = JSON.parse(String(input.body ?? "{}")) as Record<string, unknown>;
+          if (command.kind === "answer-provider-approval") {
+            pendingRequests = pendingRequests.filter(
+              (req) => (req.answer as Record<string, unknown>)?.approvalId !== command.approvalId,
+            );
+          }
+          return new Response(
+            JSON.stringify({
+              kind: "provider-turn-state",
+              operationId: command.operationId,
+              state: "running",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    };
+
+    const { container } = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, worker1],
+        onOpenThread: vi.fn(),
+        transport,
+        actsAsHostPerson: true,
+        authenticator: {
+          hasDeviceCredential: async () => true,
+          authenticate: async () => "confirmed" as const,
+        },
+        onAnswered,
+      }),
+    );
+    await flush();
+
+    // Pager shows 1 of 3 individual requests and renders ONLY request 1.
+    expect(
+      container.querySelector('[data-testid="mobile-coordinator-ask-position"]')?.textContent,
+    ).toBe("1 of 3");
+    expect(container.querySelectorAll('[data-testid="mobile-code-question"]')).toHaveLength(1);
+    expect(container.querySelector('[data-testid="mobile-code-approval-card"]')).toBeNull();
+    expect(container.textContent).toContain("First question prompt?");
+    expect(container.textContent).not.toContain("Second question prompt?");
+    expect(container.textContent).not.toContain("Approve release command");
+
+    // Advancing shows ONLY request 2.
+    const next = container.querySelector<HTMLElement>(
+      '[data-testid="mobile-coordinator-ask-next"]',
+    );
+    await act(async () => next?.click());
+    await flush();
+    expect(
+      container.querySelector('[data-testid="mobile-coordinator-ask-position"]')?.textContent,
+    ).toBe("2 of 3");
+    expect(container.querySelectorAll('[data-testid="mobile-code-question"]')).toHaveLength(1);
+    expect(container.textContent).toContain("Second question prompt?");
+    expect(container.textContent).not.toContain("First question prompt?");
+
+    // Advancing again shows ONLY request 3 (the approval).
+    await act(async () => next?.click());
+    await flush();
+    expect(
+      container.querySelector('[data-testid="mobile-coordinator-ask-position"]')?.textContent,
+    ).toBe("3 of 3");
+    expect(container.querySelectorAll('[data-testid="mobile-code-approval-card"]')).toHaveLength(1);
+    expect(container.querySelector('[data-testid="mobile-code-question"]')).toBeNull();
+    expect(container.textContent).toContain("Approve release command");
+
+    // Settling request 3 refreshes the authoritative pending list and clamps cleanly to 2 of 2.
+    const allow = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find(
+      (button) => button.textContent?.trim() === "Allow once",
+    );
+    expect(allow).toBeTruthy();
+    await act(async () => allow?.click());
+    await flush();
+    expect(onAnswered).toHaveBeenCalled();
+    expect(
+      container.querySelector('[data-testid="mobile-coordinator-ask-position"]')?.textContent,
+    ).toBe("2 of 2");
+    expect(container.textContent).toContain("Second question prompt?");
+  });
+
+  it("classifies a secret: true question labeled Question as protected from host payload and suppresses preview text", async () => {
+    const secretQId = "88888888-8888-4888-8888-888888888881";
+    const transport: MobileRemoteTransport = {
+      hostId: HOST_ID,
+      authenticatedFetch: vi.fn(async (input) => {
+        if (input.method === "GET" && input.path.startsWith("/api/pending-requests")) {
+          return new Response(
+            JSON.stringify({
+              requests: [
+                {
+                  mode: "code",
+                  kind: "question",
+                  projectId: PROJECT_ID,
+                  threadId: WORKER_1_ID,
+                  threadTitle: worker1.title,
+                  requestedAt: NOW,
+                  text: "Enter signing passphrase xyz-secret-999",
+                  options: [],
+                  secret: true,
+                  answer: {
+                    threadId: WORKER_1_ID,
+                    checkoutId: CHECKOUT_1_ID,
+                    requestId: secretQId,
+                  },
+                },
+              ],
+              truncated: false,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    };
+
+    const { container } = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, worker1],
+        onOpenThread: vi.fn(),
+        transport,
+      }),
+    );
+    await flush();
+
+    expect(
+      container.querySelector(`[data-testid="mobile-coordinator-worker-protected-${WORKER_1_ID}"]`)
+        ?.textContent,
+    ).toContain("Open this worker to answer this protected request safely.");
+    expect(container.textContent).toContain("Question");
+    expect(container.textContent).not.toContain("xyz-secret-999");
+    expect(container.querySelector('[data-testid="mobile-code-question"]')).toBeNull();
   });
 });

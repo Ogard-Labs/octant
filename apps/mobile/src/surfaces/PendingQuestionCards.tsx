@@ -206,6 +206,8 @@ export interface PendingQuestionCardsProps {
   readonly harnessQuestionIds?: ReadonlyArray<string>;
   readonly watchingOnly?: boolean;
   readonly refreshIntervalMs?: number;
+  /** Optional single requestId filter so coordinator pagers render one request at a time. */
+  readonly onlyRequestId?: string;
   /** Called after a question answer attempt finishes so surrounding views refresh. */
   readonly onSettled?: () => void;
 }
@@ -243,9 +245,14 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
     );
   }, [complete, waitingKeys, props.transport, props.mode, props.threadId]);
 
+  const visibleQuestions =
+    props.onlyRequestId === undefined
+      ? questions
+      : questions.filter((request) => String(request.answer.requestId) === props.onlyRequestId);
+
   return (
     <>
-      {questions.map((request) => {
+      {visibleQuestions.map((request) => {
         if (
           request.mode === THREAD_ROUTE.checkout &&
           props.harnessQuestionIds?.includes(String(request.answer.requestId))

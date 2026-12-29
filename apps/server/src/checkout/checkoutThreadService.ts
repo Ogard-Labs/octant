@@ -276,7 +276,10 @@ import {
 } from "@octant/domain/thread-helper-model-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
-import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
+import {
+  readCodeProviderTurnQuietFacts,
+  readCodeProviderTurnRecordedState,
+} from "./codeProviderTurnRecordedState";
 import {
   ConcurrencyConflict,
   JournalWriteFailed,
@@ -2935,26 +2938,60 @@ export class CheckoutThreadService {
     });
     const plannerSet = new Set((plannerThreadIds ?? []).map(String));
     const conversationSet = new Set((projectConversationIds ?? []).map(String));
+    const checkoutSettings = this.#persistence.readCheckoutSettings?.()?.settings;
+    const workerTitlesAllowedFor = (projectId: string): boolean => {
+      const own = (
+        checkoutSettings?.coordinatorWorkerListingByProject as
+          | Readonly<
+              Record<string, { readonly sidebar?: boolean; readonly board?: boolean } | undefined>
+            >
+          | undefined
+      )?.[projectId];
+      const listing = own ?? checkoutSettings?.coordinatorWorkerListing;
+      return listing?.sidebar === true || listing?.board === true;
+    };
     const progressFactsByThread = new Map<string, CoordinatorProgressThreadFacts>();
     const workersByCoordinator = new Map<string, CoordinatorProgressThreadFacts[]>();
     for (let index = 0; index < threads.length; index += 1) {
       const thread = threads[index];
       const runtimeRow = rows[index];
       if (thread === undefined || runtimeRow === undefined) continue;
+      const works = worksByThread.get(String(thread.id)) ?? [];
+      const latestProviderTurn = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
+      const lastTurnCompletedAt =
+        latestProviderTurn !== undefined && latestProviderTurn.state === "completed"
+          ? latestProviderTurn.updatedAt
+          : undefined;
       const prs = (runtimeRow.threadPullRequests ?? runtimeRow.pullRequestSummaries)?.items ?? [];
       const openPrs = prs.filter((pr) => pr.state === "open" || pr.state === "draft");
+      const hasObservedLiveState =
+        runtimeRow.executing ||
+        runtimeRow.awaitingKind !== undefined ||
+        openPrs.length > 0 ||
+        runtimeRow.limited !== undefined;
+      const observedAt =
+        latestProviderTurn?.updatedAt ??
+        runtimeRow.waitingSince ??
+        runtimeRow.turnStartedAt ??
+        (hasObservedLiveState ? thread.updatedAt : undefined);
+      const allowTitlesForThread = workerTitlesAllowedFor(String(thread.projectId));
+      const redactedLiveStep =
+        !allowTitlesForThread && runtimeRow.liveStep?.kind === "tool"
+          ? { kind: "tool" as const, tool: runtimeRow.liveStep.tool }
+          : runtimeRow.liveStep;
       const facts: CoordinatorProgressThreadFacts = {
         threadId: String(thread.id),
-        title: thread.title,
+        title: allowTitlesForThread ? thread.title : undefined,
         executing: runtimeRow.executing,
         awaitingKind: runtimeRow.awaitingKind,
-        liveStep: runtimeRow.liveStep,
+        liveStep: redactedLiveStep,
         latestTurnFailed: runtimeRow.latestTurnFailed === true,
         limited: runtimeRow.limited !== undefined,
         waitingSince: runtimeRow.waitingSince,
         waitingForCoordinator: runtimeRow.waitingForCoordinator === true,
         completedAt: thread.completedAt,
-        updatedAt: thread.updatedAt,
+        lastTurnCompletedAt,
+        updatedAt: observedAt,
         hasFailingChecks: openPrs.some((pr) => pr.checks === "failing"),
         hasPendingChecks: openPrs.some((pr) => pr.checks === "pending"),
         openPullRequestCount: openPrs.length,
@@ -2977,9 +3014,14 @@ export class CheckoutThreadService {
       if (!isCoordinator) continue;
       const coordinatorFacts = progressFactsByThread.get(id);
       if (coordinatorFacts === undefined) continue;
+      const workers = workersByCoordinator.get(id) ?? [];
+      const allowWorkerTitles =
+        workerTitlesAllowedFor(String(thread.projectId)) ||
+        workers.some((worker) => worker.title !== undefined);
       const progress = deriveCoordinatorProgress({
         coordinator: coordinatorFacts,
-        workers: workersByCoordinator.get(id) ?? [],
+        workers,
+        allowWorkerTitles,
       });
       const mutableRuntime = runtimeRow as {
         -readonly [K in keyof CheckoutThreadNavigationRuntime]: CheckoutThreadNavigationRuntime[K];
@@ -3000,9 +3042,12 @@ export class CheckoutThreadService {
   }
 
   /**
-   * Whether a coordinator thread's latest completed provider turn was a routine
-   * background exchange, and — if so — the journal sequence of the latest
-   * non-routine turn before it so an earlier unread reply is never suppressed.
+   * Whether a coordinator thread's latest provider turn (while in flight or
+   * completed) is a routine background worker exchange alone, and — if so —
+   * the journal sequence of the latest non-routine turn before it so an
+   * earlier unread reply is never suppressed and an in-flight routine turn
+   * never creates temporary unread activity. Any failure, pending ask, safety
+   * review, credential, plan change, or deliverable promotes immediately.
    */
   #coordinatorQuietFact(
     threadId: string,
@@ -3014,48 +3059,58 @@ export class CheckoutThreadService {
   } {
     const providerTurns = works.filter(({ work }) => work.kind === "provider-turn");
     const latestTurn = providerTurns.at(-1)?.work;
+    const eligibleState =
+      latestTurn !== undefined &&
+      (latestTurn.state === "completed" || latestTurn.state === "running");
     if (
-      latestTurn === undefined ||
-      latestTurn.state !== "completed" ||
-      runtimeRow.executing ||
+      !eligibleState ||
       runtimeRow.awaitingInput === true ||
       runtimeRow.latestTurnFailed === true
     ) {
       this.#coordinatorQuietActivity.delete(threadId);
       return { routineBackgroundOnly: false, notableLastSequence: undefined };
     }
+    const isCompleted = latestTurn.state === "completed" && !runtimeRow.executing;
     const key = `${String(latestTurn.id)} ${String(latestTurn.updatedAt)} ${String(providerTurns.length)}`;
-    const cached = this.#coordinatorQuietActivity.get(threadId);
-    if (cached !== undefined && cached.key === key) {
-      return {
-        routineBackgroundOnly: cached.routineBackgroundOnly,
-        notableLastSequence: cached.notableLastSequence,
-      };
+    if (isCompleted) {
+      const cached = this.#coordinatorQuietActivity.get(threadId);
+      if (cached !== undefined && cached.key === key) {
+        return {
+          routineBackgroundOnly: cached.routineBackgroundOnly,
+          notableLastSequence: cached.notableLastSequence,
+        };
+      }
     }
-    const recorded = readCodeProviderTurnRecordedState(this.#persistence.journal, latestTurn.id);
-    const routineBackgroundOnly = isSilentCoordinatorTurnCompletion({
-      isCoordinator: true,
-      sender: recorded?.sender,
-      failed: false,
-      hasPendingRequest: false,
-    });
+    const recorded = readCodeProviderTurnQuietFacts(this.#persistence.journal, latestTurn.id);
+    const routineBackgroundOnly =
+      recorded !== undefined &&
+      recorded.state !== "failed" &&
+      recorded.state !== "waiting" &&
+      recorded.state !== "interrupted" &&
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: recorded.sender,
+        ...recorded.quietSignals,
+      });
     let notableLastSequence: number | undefined;
     if (routineBackgroundOnly) {
       for (let index = providerTurns.length - 2; index >= 0; index -= 1) {
         const priorWork = providerTurns[index]?.work;
         if (priorWork === undefined) continue;
-        const priorRecorded = readCodeProviderTurnRecordedState(
+        const priorRecorded = readCodeProviderTurnQuietFacts(
           this.#persistence.journal,
           priorWork.id,
         );
         const priorSilent =
           priorWork.state === "completed" &&
-          priorRecorded?.state !== "failed" &&
+          priorRecorded !== undefined &&
+          priorRecorded.state !== "failed" &&
+          priorRecorded.state !== "waiting" &&
+          priorRecorded.state !== "interrupted" &&
           isSilentCoordinatorTurnCompletion({
             isCoordinator: true,
-            sender: priorRecorded?.sender,
-            failed: false,
-            hasPendingRequest: false,
+            sender: priorRecorded.sender,
+            ...priorRecorded.quietSignals,
           });
         if (!priorSilent && priorRecorded?.lastSequence !== undefined) {
           notableLastSequence = priorRecorded.lastSequence;
@@ -3063,11 +3118,15 @@ export class CheckoutThreadService {
         }
       }
     }
-    this.#coordinatorQuietActivity.set(threadId, {
-      key,
-      routineBackgroundOnly,
-      notableLastSequence,
-    });
+    if (isCompleted) {
+      this.#coordinatorQuietActivity.set(threadId, {
+        key,
+        routineBackgroundOnly,
+        notableLastSequence,
+      });
+    } else {
+      this.#coordinatorQuietActivity.delete(threadId);
+    }
     return { routineBackgroundOnly, notableLastSequence };
   }
 

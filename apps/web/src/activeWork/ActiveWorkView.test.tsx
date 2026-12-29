@@ -6,6 +6,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { threadBoardStatusReasonLabel } from "../threadBoard/threadBoardGrouping";
 import { ActiveWorkView, type ActiveWorkViewProps } from "./ActiveWorkView";
 import type { ActiveWorkHost } from "./useActiveWork";
@@ -443,5 +444,35 @@ describe("the active-work overview", () => {
       ]),
     );
     expect(await screen.findByText(/Installer review is waiting on checks/)).toBeVisible();
+  });
+
+  it("falls back to viewer-safe genericText on coordinator progress lines when display masking is enabled", async () => {
+    render(
+      <SettingsDisplayMaskContext.Provider value={{ enabled: true }}>
+        {view([
+          host({
+            hostId: String(LOCAL_HOST_ID),
+            client: client(
+              answered([
+                row({
+                  kind: "coordinator",
+                  threadId: id("78"),
+                  title: "Release coordinator",
+                  coordinatorProgress: {
+                    text: "Payroll worker: shell cat secret.env",
+                    genericText: "1 worker running",
+                    updatedAt: "2026-11-18T11:55:00.000Z",
+                    kind: "working",
+                  },
+                }),
+              ]),
+            ),
+          }),
+        ])}
+      </SettingsDisplayMaskContext.Provider>,
+    );
+    expect(await screen.findByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll worker/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
   });
 });

@@ -18,14 +18,44 @@ describe("coordinator quiet policy", () => {
     expect(isQuietCoordinatorReplyDetail("high")).toBe(false);
   });
 
-  it("identifies routine worker wakes and keeps failures, escalations, and person turns visible", () => {
+  it("identifies routine worker wakes and keeps failures, escalations, unclassified/scheduled/mailbox wakes, and person turns visible", () => {
     expect(
       isRoutineCoordinatorSender({
         kind: "wake",
         worker: { threadId: "w-1", change: "finished" },
       }),
     ).toBe(true);
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "wake",
+        worker: { threadId: "w-1", change: "settled" },
+      }),
+    ).toBe(true);
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "wake",
+        worker: { threadId: "w-1", change: "changed-model" },
+      }),
+    ).toBe(true);
     expect(isRoutineCoordinatorSender({ kind: "worker", threadId: "w-1" })).toBe(true);
+    // Worker sender without explicit worker thread origin is not routine.
+    expect(isRoutineCoordinatorSender({ kind: "worker" })).toBe(false);
+    // Unclassified wakes, scheduled self-wakes, and mailbox wakes are NEVER routine.
+    expect(isRoutineCoordinatorSender({ kind: "wake" })).toBe(false);
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "wake",
+        threadId: "coord-1",
+        textAt: { start: 10, end: 40 },
+      }),
+    ).toBe(false);
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "wake",
+        threadId: "other-1",
+        textNotKept: true,
+      }),
+    ).toBe(false);
     expect(
       isRoutineCoordinatorSender({
         kind: "wake",
@@ -52,6 +82,27 @@ describe("coordinator quiet policy", () => {
         confirmedByPerson: true,
       }),
     ).toBe(false);
+  });
+
+  it("deduplicates running count by exchange identity when two rows share one running exchange", () => {
+    const items = [
+      { id: "m-user", op: "op-running", routine: true, running: true },
+      { id: "m-assistant", op: "op-running", routine: true, running: true },
+    ];
+    const grouped = groupCoordinatorTranscriptItems(items, {
+      enabled: true,
+      keyOf: (item) => item.id,
+      exchangeIdOf: (item) => item.op,
+      classify: () => "routine-activity",
+      isRunning: (item) => item.running,
+    });
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toMatchObject({
+      kind: "routine-group",
+      exchangeCount: 1,
+      runningCount: 1,
+      label: "1 routine worker update · 1 running",
+    });
   });
 
   it("groups consecutive routine worker exchanges with live running counts and expands for Find", () => {
@@ -209,6 +260,62 @@ describe("coordinator quiet policy", () => {
         isCoordinator: true,
         sender: routineWake,
         hasPendingRequest: true,
+      }),
+    ).toBe(false);
+    // Unclassified wakes, scheduled self-wakes, and mailbox wakes never stay silent.
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: { kind: "wake" },
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: { kind: "wake", threadId: "coord-1", textAt: { start: 10, end: 25 } },
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: { kind: "wake", threadId: "w-1", textNotKept: true },
+      }),
+    ).toBe(false);
+    // Worker turns with deliverables, plan changes, credentials, or decisions stay visible and alert.
+    const workerSender = { kind: "worker" as const, threadId: "w-1" };
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: workerSender,
+        hasDeliverable: true,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: workerSender,
+        hasPlanChange: true,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: workerSender,
+        hasCredential: true,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: workerSender,
+        hasDecision: true,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: workerSender,
+        hasSafetyDecision: true,
       }),
     ).toBe(false);
   });
