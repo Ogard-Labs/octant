@@ -105,8 +105,8 @@ export class SharedComputer {
   /** The acceptance that each card of this person's was stated for. */
   readonly #entries: Map<string, string>;
   readonly #keys = new Map<string, Map<number, Buffer>>();
-  /** What came of each version that was read, by the digest of its entry. */
-  readonly #versions = new Map<string, SharedVersionRead>();
+  /** What came of each version that was read, by share and the digest of its entry. */
+  readonly #versions = new Map<string, Map<string, SharedVersionRead>>();
 
   constructor(options: {
     readonly store: SharedStore;
@@ -388,6 +388,14 @@ export class SharedComputer {
     this.#store.together(() => {
       this.#store.put(kept);
       this.#store.keepTexts(share, new Set(book.versions.map(({ file }) => file.digest)));
+      const cached = this.#versions.get(share);
+      if (cached !== undefined) {
+        const retained = new Set(book.versions.map(({ entry }) => entry));
+        for (const entry of cached.keys()) {
+          if (!retained.has(entry)) cached.delete(entry);
+        }
+        if (cached.size === 0) this.#versions.delete(share);
+      }
       for (const number of this.#keysOf(share).keys()) {
         if (keys[number] !== undefined) continue;
         this.#keysOf(share).delete(number);
@@ -531,6 +539,7 @@ export class SharedComputer {
       }
       if (!isLong && needs(share)) continue;
       this.#keys.delete(share);
+      this.#versions.delete(share);
       this.#store.empty(share, shown(share));
       if (!isLong || end.before === undefined) continue;
       const { before: _before, ...rest } = end;
@@ -540,6 +549,7 @@ export class SharedComputer {
 
   #forget(share: string): void {
     this.#keys.delete(share);
+    this.#versions.delete(share);
     this.#store.forget(share);
   }
 
@@ -624,15 +634,21 @@ export class SharedComputer {
    * a key that the present one does not hold is lost.
    */
   version(kept: KeptShare, at: SharedVersion): SharedVersionRead | undefined {
-    const known = this.#versions.get(at.entry);
-    if (known !== undefined) return known;
     const { book } = kept;
-    const key = this.#keysOf(book.share).get(at.key);
+    const { share } = book;
+    const known = this.#versions.get(share)?.get(at.entry);
+    if (known !== undefined) return known;
+    const key = this.#keysOf(share).get(at.key);
     if (key === undefined) return this.hasPresentKey(kept) ? { kind: "broken" } : undefined;
-    const file = this.#store.text(book.share, at.file.digest);
+    const file = this.#store.text(share, at.file.digest);
     if (file === undefined) return undefined;
     const read = readSharedVersion(book, at, key, file);
-    this.#versions.set(at.entry, read);
+    let ofShare = this.#versions.get(share);
+    if (ofShare === undefined) {
+      ofShare = new Map();
+      this.#versions.set(share, ofShare);
+    }
+    ofShare.set(at.entry, read);
     return read;
   }
 

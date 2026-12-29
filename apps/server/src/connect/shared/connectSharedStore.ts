@@ -90,6 +90,15 @@ export interface SharedGuestKept {
   readonly lastSent?: SharedGuestLastSent;
   /** What the last concurrent merge left for the person to look at. */
   readonly both?: SharedBoth;
+  /**
+   * Highest local sequence already seen when a multi-save draft was sent or folded
+   * onto `entry`, keeping synthetic Canvas sequences monotonic across background sends.
+   */
+  readonly floor?: {
+    readonly entry: string;
+    readonly place: number;
+    readonly sequence: number;
+  };
 }
 
 /** What a person wrote on this computer, kept for 30 days after a share ended or moved on. */

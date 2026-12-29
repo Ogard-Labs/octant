@@ -80,7 +80,12 @@ import {
   connectSharedReply,
   readConnectSharedArtifact,
 } from "@octant/domain/connect-shared-artifact";
-import { SHARED_OWNER, sharedBookUse, type SharedBook } from "@octant/domain/connect-shared-book";
+import {
+  SHARED_OWNER,
+  sharedBookUse,
+  type SharedBook,
+  type SharedVersion,
+} from "@octant/domain/connect-shared-book";
 import { sharedIdOf } from "@octant/domain/connect-shared-forms";
 import { mergeConnectShared, sameConnectShared } from "@octant/domain/connect-shared-merge";
 import type { CanvasDesignRunTickets } from "../../canvas/canvasDesignPage";
@@ -475,15 +480,23 @@ export class SharedGuest {
       // If the merged result equals what already stands in the book, drop the draft cleanly.
       if (stands !== undefined && sameConnectShared(stands.artifact, outgoing)) {
         const { draft: _drop, ...restGuest } = kept.guest ?? {};
+        const currentPlace = stands.at.place;
+        const floor =
+          draft.sequence > currentPlace
+            ? { entry: currentEntry, place: currentPlace, sequence: draft.sequence }
+            : restGuest.floor;
         const next: SharedGuestKept = {
           ...restGuest,
+          ...(floor === undefined ? {} : { floor }),
           ...(pendingBoth === undefined
             ? {}
             : { both: { versionId: sharedEntryVersionId(currentEntry), ...pendingBoth } }),
         };
         computer.setGuest(
           share,
-          next.lastSent === undefined && next.both === undefined ? undefined : next,
+          next.lastSent === undefined && next.both === undefined && next.floor === undefined
+            ? undefined
+            : next,
         );
         this.#problems.delete(share);
         return { state: "sent" };
@@ -511,6 +524,10 @@ export class SharedGuest {
         updated !== undefined && addedRead?.kind === "good"
           ? keptShowsFrom(updated.book, addedRead.text.shows.values())
           : [];
+      const floor =
+        added !== undefined && draft.sequence > added.place
+          ? { entry: added.entry, place: added.place, sequence: draft.sequence }
+          : updated?.guest?.floor;
       const nextGuest: SharedGuestKept = {
         ...(added === undefined
           ? {}
@@ -523,6 +540,7 @@ export class SharedGuest {
                 shows: sentShows,
               },
             }),
+        ...(floor === undefined ? {} : { floor }),
         ...(pendingBoth === undefined || added === undefined
           ? {}
           : { both: { versionId: sharedEntryVersionId(added.entry), ...pendingBoth } }),
@@ -573,10 +591,10 @@ export class SharedGuest {
       passedOver: [],
       authors: {},
     };
-    if (kept === undefined || kept.isMet !== true) return empty;
+    if (kept === undefined || kept.isMet !== true || kept.end !== undefined) return empty;
     const person = computer.personIn(kept);
-    const book = kept.end?.before ?? kept.book;
-    if (person === undefined && kept.end === undefined) return empty;
+    const book = kept.book;
+    if (person === undefined) return empty;
 
     // Ensure kept version texts are fetched while live so history diffs and titles work.
     const { head, trouble } = sync.there(share);
@@ -637,7 +655,7 @@ export class SharedGuest {
           schemaVersion: CANVAS_SCHEMA_VERSION,
           canvasId,
           versionId,
-          sequence: at.place,
+          sequence: this.#sequenceOf(kept, at),
           definition: def,
           createdBy: GUEST_ACTOR,
           createdAt: at.at as UtcTimestamp,
@@ -880,7 +898,7 @@ export class SharedGuest {
         ? sharedDraftVersionId(share, existingDraft.revision)
         : sharedEntryVersionId(standsText.at.entry);
     const currentSequence =
-      existingDraft !== undefined ? existingDraft.sequence : standsText.at.place;
+      existingDraft !== undefined ? existingDraft.sequence : this.#sequenceOf(kept, standsText.at);
     const currentVersion = decodeCanvasVersion({
       schemaVersion: CANVAS_SCHEMA_VERSION,
       canvasId,
@@ -948,7 +966,7 @@ export class SharedGuest {
         schemaVersion: CANVAS_SCHEMA_VERSION,
         canvasId,
         versionId: sharedEntryVersionId(targetEntry.entry),
-        sequence: targetEntry.place,
+        sequence: this.#sequenceOf(kept, targetEntry),
         definition: targetDef,
         createdBy: GUEST_ACTOR,
         createdAt: targetEntry.at as UtcTimestamp,
@@ -1136,8 +1154,11 @@ export class SharedGuest {
     }
 
     const goesNow = goesAt();
-    const nextSequence =
-      Math.max(kept.book.versions.at(-1)?.place ?? 0, currentVersion.sequence) + 1;
+    const latestBookSequence = kept.book.versions.reduce(
+      (max, entry) => Math.max(max, this.#sequenceOf(kept, entry)),
+      0,
+    );
+    const nextSequence = Math.max(latestBookSequence, currentVersion.sequence) + 1;
     const draft: SharedGuestDraft = {
       revision: nextRevision,
       sequence: nextSequence,
@@ -1465,11 +1486,11 @@ export class SharedGuest {
     const { share, versionId } = target;
     const canvasId = sharedCanvasIdOf(share);
     const kept = computer.share(share);
-    if (kept === undefined || kept.isMet !== true) {
-      return { canvasId, unavailable: "This shared artifact is not on this computer." };
+    if (kept === undefined || kept.isMet !== true || kept.end !== undefined) {
+      return { canvasId, unavailable: "This shared artifact is no longer open." };
     }
     const person = computer.personIn(kept);
-    const book = kept.end?.before ?? kept.book;
+    const book = kept.book;
     const may = person === undefined ? "view" : (book.people[person]?.may ?? "view");
     const from = people.who(kept, SHARED_OWNER);
     const { head, trouble } = sync.there(share);
@@ -1668,7 +1689,7 @@ export class SharedGuest {
       share,
       canvasId,
       versionId: sharedEntryVersionId(text.at.entry),
-      sequence: text.at.place,
+      sequence: this.#sequenceOf(kept, text.at),
       createdAt: text.at.at as UtcTimestamp,
       artifact: text.artifact,
       definition,
@@ -1683,6 +1704,16 @@ export class SharedGuest {
         },
       }),
     };
+  }
+
+  #sequenceOf(kept: KeptShare, at: SharedVersion): number {
+    const floor = kept.guest?.floor;
+    if (floor === undefined || at.place < floor.place) return at.place;
+    const shift = Math.max(0, floor.sequence - floor.place);
+    if (at.place === floor.place && at.entry !== floor.entry) {
+      return Math.max(at.place, floor.sequence) + 1;
+    }
+    return at.place + shift;
   }
 
   #standingFor(kept: KeptShare, person: number | undefined): ConnectSharedHostStanding {

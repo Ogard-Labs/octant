@@ -643,4 +643,75 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     expect(keptCopy.copied).toBeDefined();
     expect(texts(ben.copies.at(-1)!.definition)).toMatchObject({ t1: "Ben unsent local draft" });
   });
+
+  it("preserves monotonic local edit sequences across background sends without false stale-version conflicts", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit");
+
+    const initial = await ben.shares.pageGet({ kind: "share", share });
+    if (initial.outcome.kind !== "ready") throw new Error("expected ready");
+    const cid = String(initial.outcome.version.canvasId);
+    const s0 = initial.outcome.version.sequence;
+
+    // Two consecutive local edits before background send advance sequence twice (s0 + 1, s0 + 2).
+    const edit1 = await ben.shares.pageEdit(share, docEdit(cid, s0, [paragraph("t1", "Save 1")]));
+    expect(edit1.result.kind).toBe("accepted");
+    const s1 =
+      edit1.result.kind === "accepted" && "sequence" in edit1.result ? edit1.result.sequence : 0;
+    expect(s1).toBe(s0 + 1);
+
+    const edit2 = await ben.shares.pageEdit(share, docEdit(cid, s1, [paragraph("t1", "Save 2")]));
+    expect(edit2.result.kind).toBe("accepted");
+    const s2 =
+      edit2.result.kind === "accepted" && "sequence" in edit2.result ? edit2.result.sequence : 0;
+    expect(s2).toBe(s0 + 2);
+
+    // Background send pushes one book entry; exposed sequence stays at s2 (never goes backwards).
+    await ben.passes(70_000);
+    const afterSend = await ben.shares.pageGet({ kind: "share", share });
+    expect(afterSend.outcome.kind).toBe("ready");
+    if (afterSend.outcome.kind === "ready") {
+      expect(afterSend.outcome.version.sequence).toBe(s2);
+    }
+
+    // Continuing to edit from the editor's pinned s2 succeeds instead of tripping stale-version.
+    const edit3 = await ben.shares.pageEdit(share, docEdit(cid, s2, [paragraph("t1", "Save 3")]));
+    expect(edit3.result.kind).toBe("accepted");
+    const s3 =
+      edit3.result.kind === "accepted" && "sequence" in edit3.result ? edit3.result.sequence : 0;
+    expect(s3).toBe(s2 + 1);
+
+    // Send Save 3, then have Anna write a newer version; Ben's stale s3 IS genuinely rejected.
+    await ben.passes(70_000);
+    await anna.looks();
+    await anna.has.write("Anna newer edit", { canvasId });
+    await anna.passes(70_000);
+    await ben.looks();
+
+    const staleAfterAnna = await ben.shares.pageEdit(
+      share,
+      docEdit(cid, s3, [paragraph("t1", "Stale write")]),
+    );
+    expect(staleAfterAnna.result.kind).toBe("denied");
+    if (staleAfterAnna.result.kind === "denied") {
+      expect(staleAfterAnna.result.denialCode).toBe("stale-version");
+    }
+  });
+
+  it("evicts decoded versions when a share ends so the owner's artifact is no longer readable on the guest", async () => {
+    const { anna, ben, share } = await shareBetweenHosts("view");
+
+    // Ben opens the share, populating SharedComputer's decoded version cache.
+    const beforeEnd = await ben.shares.pageGet({ kind: "share", share });
+    expect(beforeEnd.outcome.kind).toBe("ready");
+
+    // Anna stops sharing; Ben sees the signed close and sweeps the share.
+    await anna.does({ kind: "stop", share });
+    await ben.looks();
+
+    // Neither pageGet nor pageHistory can return the owner's artifact after removal.
+    const afterEnd = await ben.shares.pageGet({ kind: "share", share });
+    expect(afterEnd.outcome.kind).toBe("unavailable");
+    const historyAfterEnd = await ben.shares.pageHistory(share);
+    expect(historyAfterEnd.outcome.kind).toBe("unavailable");
+  });
 });
