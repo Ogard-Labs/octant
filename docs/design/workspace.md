@@ -2040,41 +2040,46 @@ renderer never receives a host path, every open is authorized again, scripts,
 remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
-In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
-**Document** offers the connected accounts, each with its service and access on
-one line and the account and whose sign-in reaches it ("Your Google sign-in")
-under them. Choosing one opens its files or primary mailbox, and a folder's row
-ends in an arrow. A search stays with that account and folder. Mail is plain
-text, attachments open read-only and a linked attachment requires separate Files
-access. The reader can open a Google paragraph, cell range or slide shape and
-edit that selection where allowed. **Save** applies one change to the original.
-On conflict, show the current selection beside the proposed change when access
-still permits. **Save a copy…** requires a name and an authorized destination
-that supports the displayed format. **Check result** checks an unconfirmed
-operation without sending it again. Every field keeps a visible label, an
-unavailable **Create copy** or **Create document** names what it waits for, and
-a pane with nothing to list says so in its middle: an empty folder or mailbox, a
-search with no match and its **Clear search**, or a listing that could not be
-loaded. While account names are hidden, each account is numbered and its own
-name is revealed on the line under it. Changing the active pane, binding or
-grant retires the previous view. Cloud documents stay out of Canvas, artifacts
-and replicas.
+In an active local Work or Code thread with [cloud document
+access](connectors.md#operation-authority-and-handoff), **Document** offers the
+connected accounts, each with its service and access on one line and the account
+and whose sign-in reaches it ("Your Google sign-in") under them. The account's
+own page says the same. An opened folder, file or message says the service, the
+account and the access on one line and leaves the person's own sign-in out; any
+other route stays named. No such line starts with a dot (2026-12-29: four facts
+and a note stood as four grey lines). Choosing one opens its files or primary
+mailbox, and a folder's row ends in an arrow. A search stays with that account
+and folder. Mail is plain text, attachments open read-only and a linked
+attachment requires separate Files access. The reader can open a Google
+paragraph, cell range or slide shape and edit that selection where allowed.
+**Save** applies one change to the original. On conflict, show the current
+selection beside the proposed change when access still permits. **Save a copy…**
+requires a name and an authorized destination that supports the displayed
+format. **Check result** checks an unconfirmed operation without sending it
+again. Every field keeps a visible label, an unavailable **Create copy** or
+**Create document** names what it waits for, and a pane with nothing to list
+says so in its middle: an empty folder or mailbox, a search with no match and
+its **Clear search**, or a listing that could not be loaded. While account names
+are hidden, each account is numbered and its own name is revealed on the line
+under it. Changing the active pane, binding or grant retires the previous view.
+Cloud documents stay out of Canvas, artifacts and replicas.
 
 A Google Doc or Slides file opens as its own text, to read: every paragraph in
 order with its title, headings and list marks, or each slide's texts under the
-slide's number. Say that layout, pictures and formatting are omitted. The text
-comes with the selection from the same provider read, to the person's window
-only and never to an agent, and requests nothing more. Pressing a passage (or
-**Edit** at its end, one Tab stop that the arrows move through) opens it as the
-selection and puts its editor where it stood, with **Save**, **Save a copy…**
-and **Cancel**. The page keeps its place, and the other passages wait while an
-edit is unfinished. A passage holding a picture or a suggestion is read here and
-never opened, since a text edit would lose it. A text of more than 2,000
-passages or 262,144 characters is not sent. Then show the opened paragraph
-number or shape ID with its text, and keep the opened text in place while
-another address is typed. Only **Open selection** or Enter in the address field
-requests that selection. In the read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
-the selection without moving focus.
+slide's number. Say on a line of its own, apart from the account, that layout,
+pictures and formatting aren't shown. The text comes with the selection from the
+same provider read, to the person's window only and never to an agent, and
+requests nothing more. Pressing a passage (or **Edit** at its end, one Tab stop
+that the arrows move through) opens it as the selection and puts its editor
+where it stood, with **Save**, **Save a copy…** and **Cancel**. The page keeps
+its place, and the other passages wait while an edit is unfinished. A passage
+holding a picture or a suggestion is read here and never opened, since a text
+edit would lose it. A text of more than 2,000 passages or 262,144 characters is
+not sent. Then show the opened paragraph number or shape ID with its text, and
+keep the opened text in place while another address is typed. Only **Open
+selection** or Enter in the address field requests that selection. In the
+read-only text field, Ctrl+Home and Ctrl+End reach the start and end of the
+selection without moving focus.
 
 For OneDrive files and mail attachments, show the byte count and read-only
 status. Show plain text only for valid UTF-8 up to 65,536 bytes without a

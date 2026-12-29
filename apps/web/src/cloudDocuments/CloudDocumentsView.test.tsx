@@ -189,6 +189,46 @@ describe("cloud documents in the Document tool", () => {
     expect(screen.getByText("Costs fell. Again.")).toBeVisible();
   });
 
+  it("says whose sign-in it is on the account's page and not over an opened document", async () => {
+    const { user, documents, dock } = setup();
+    const line = () => screen.getByText(/Read and write$/).textContent;
+    render(dock(documents));
+    await user.click(button(/^Drive/));
+    // The dot stays with the fact before it, so no line starts with one.
+    expect(line()).toBe("Lea\u00a0· Your Google sign-in\u00a0· Read and write");
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    await screen.findByDisplayValue("Draft");
+    expect(line()).toBe("Drive\u00a0· Lea\u00a0· Read and write");
+  });
+
+  it("keeps naming a sign-in that isn't the person's own over an opened document", async () => {
+    const { user, documents, dock } = setup();
+    const roots = documents.roots.map((root) => ({ ...root, route: "Company access" }));
+    render(dock({ ...documents, roots }));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    await screen.findByDisplayValue("Draft");
+    expect(screen.getByText("Drive · Lea · Company access · Read and write")).toBeVisible();
+  });
+
+  it.each([
+    ["paragraph", "Page layout, pictures and formatting aren't shown."],
+    ["shape", "Slide layout, pictures and formatting aren't shown."],
+  ] as const)("says on a line of its own what the text of a %s leaves out", async (kind, note) => {
+    const { user, client, documents, dock } = setup();
+    client.open.mockResolvedValue({
+      ...opened,
+      content: { kind, anchor: "1", text: "Draft" },
+      passages: [{ anchor: "1", text: "Draft" }],
+    });
+    render(dock(documents));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    const line = await screen.findByText(note);
+    expect(line.parentElement).toHaveClass("cloud-document-body");
+    expect(line.previousElementSibling).toHaveTextContent("Drive · Lea · Read and write");
+  });
+
   it("says how a copy went with no passage open, and keeps an unconfirmed one checkable", async () => {
     const { user, client, documents, dock, copy } = setup();
     client.open.mockResolvedValue({ ...opened, passages: [{ anchor: "1", text: "Draft" }] });
@@ -558,7 +598,7 @@ describe("cloud documents in the Document tool", () => {
     await user.click(button(/^Drive/));
     await user.click(await screen.findByRole("button", { name: /Forecast/ }));
     await screen.findByRole("grid", { name: content.anchor });
-    expect(screen.getByText(/Your Google sign-in · Read and write$/)).toBeVisible();
+    expect(screen.getByText("Drive · Lea · Read and write")).toBeVisible();
     // One short line over the table. The account can write, so nothing says read only.
     expect(screen.getByText("Formats and formula results aren't shown.")).toBeVisible();
     expect(screen.queryByRole("heading", { name: /Costs!/ })).toBeNull();

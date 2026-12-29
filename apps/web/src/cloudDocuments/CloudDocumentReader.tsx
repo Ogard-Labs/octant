@@ -721,16 +721,14 @@ function Selection(
         ) : null
       }
     >
-      <div className="oct-meta">
-        <p>{props.detail}</p>
-        {shown && (
-          <p>
-            {edit.kind === "shape"
-              ? "Text only. Slide layout, pictures and formatting aren't shown."
-              : "Text only. Page layout, pictures and formatting aren't shown."}
-          </p>
-        )}
-      </div>
+      <p className="oct-meta">{props.detail}</p>
+      {shown && (
+        <p className="oct-meta">
+          {edit.kind === "shape"
+            ? "Slide layout, pictures and formatting aren't shown."
+            : "Page layout, pictures and formatting aren't shown."}
+        </p>
+      )}
       {edit.kind === "bytes" ? (
         <>
           {reviewFile && <h3 className="oct-meta">Earlier version</h3>}
