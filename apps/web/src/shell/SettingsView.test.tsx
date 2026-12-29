@@ -2293,10 +2293,30 @@ describe("SettingsView", () => {
     expect(control).toHaveAttribute("aria-checked", "true");
     expect(control).toHaveAttribute("aria-describedby", "sidebar-more-description");
     expect(document.getElementById("sidebar-more-description")).toHaveTextContent(
-      "Off keeps the destinations you use less in the account menu.",
+      "Puts destinations you use less under a More button instead of in the account menu.",
     );
     await user.click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ sidebarMoreEnabled: false });
+  });
+
+  it("says on the Sidebar page what each choice changes on screen", () => {
+    renderSettings();
+    navigateTo("Sidebar");
+    const sentences = {
+      "sidebar-list-headings":
+        "Groups threads under Needs you, Finished and Earlier instead of in one list.",
+      "sidebar-usage":
+        "Shows what is left of your plan as a ring around your picture, or as a button.",
+      "project-view-switcher":
+        "How you switch between the Project views you saved: one menu, or a button for each.",
+    };
+    for (const [id, sentence] of Object.entries(sentences)) {
+      expect(document.getElementById(`${id}-description`)).toHaveTextContent(sentence);
+    }
+    // The ring and the button are the icon rail's, so the row says when neither shows.
+    expect(screen.getByRole("group", { name: "Plan usage setting" })).toHaveTextContent(
+      "they show only while the rail does",
+    );
   });
 
   it("says in the row what the chosen Transparency lets through", () => {

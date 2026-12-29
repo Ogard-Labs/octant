@@ -3512,7 +3512,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-more") ? (
             <SettingRow
-              description="Off keeps the destinations you use less in the account menu."
+              description="Puts destinations you use less under a More button instead of in the account menu."
               focused={focusedSetting === settingId("sidebar-more")}
               label="More row in the sidebar"
               scope="app"
@@ -3530,9 +3530,10 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Off, the thread list is one list, with what waits on you first."
+              description="Groups threads under Needs you, Finished and Earlier instead of in one list."
               focused={focusedSetting === settingId("sidebar-list-headings")}
               label="Headings in the thread list"
+              more="The Activity view uses these headings. Without them, the threads that wait on you come first and the rest follow, newest first."
               scope="app"
               settingId="sidebar-list-headings"
             >
@@ -3577,9 +3578,10 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-usage") ? (
             <SettingRow
-              description="For the plan that runs out first."
+              description="Shows what is left of your plan as a ring around your picture, or as a button."
               focused={focusedSetting === settingId("sidebar-usage")}
               label="Plan usage"
+              more="The ring shows the plan that runs out first. The button opens Usage, and pointing at it lists every account. Both stand at the foot of the icon rail, so they show only while the rail does."
               scope="app"
               settingId="sidebar-usage"
             >
@@ -3600,6 +3602,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
             </SettingRow>
           ) : null}
           <SettingRow
+            description="How you switch between the Project views you saved: one menu, or a button for each."
             focused={focusedSetting === settingId("project-view-switcher")}
             label="Project view switcher"
             scope="app"
