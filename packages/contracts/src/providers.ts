@@ -3276,6 +3276,11 @@ export const ProviderRuntimeEvent = Schema.Union([
      * allow. Absent where a kept answer would change no later ask.
      */
     sessionAnswer: Schema.optional(Schema.Literals(["offered", "only"])),
+    /**
+     * The description for a card that offers the longer answer, where keeping
+     * it allows more than the call asked about. The host shows it only there.
+     */
+    sessionDescription: Schema.optional(NonEmptyTrimmedString),
   }),
   Schema.Struct({
     ...ProviderRuntimeEventFields,

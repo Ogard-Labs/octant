@@ -724,7 +724,9 @@ Below Full access a call from such a directory asks through the
 outside-path ask, whatever the tool. The directory becomes one the session
 holds only when the person keeps the allow; an allow that covers one call (a
 one-call answer, a helper's included, or an automatic reviewer's) leaves the
-next call from it asking, so no call nobody reviewed runs there unasked. Plan, Chat, Strict and a Full access thread that keeps its
+next call from it asking, so no call nobody reviewed runs there unasked. The
+card says that allowing once covers this call only, and what allowing for the
+session adds only where it offers that. Plan, Chat, Strict and a Full access thread that keeps its
 sandbox still refuse it, and a shell call whose own `cwd` input names an
 outside folder is refused at every level. Rationale: the port used to refuse
 every hook whose working directory was not the Project root, so one `cd` into

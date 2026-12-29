@@ -3743,7 +3743,10 @@ function makeConnection(
               outsideProject: true as const,
               event: {
                 ...item.approval.event,
-                description: `Codex asks to reach outside the Project's folders: ${approvalOutsideReach(item.approval)}. Approval applies to this request only.`,
+                description:
+                  item.approval.kind === "permissions"
+                    ? widerAccessAsk(item.approval, state.projectRoot, true)
+                    : `Codex asks to reach outside the Project's folders: ${approvalOutsideReach(item.approval)}. Approval applies to this request only.`,
               },
             }
           : keepable && item.approval.event.kind === "approval-request"
@@ -3751,7 +3754,16 @@ function makeConnection(
                 ...item.approval,
                 event: { ...item.approval.event, sessionAnswer: "offered" as const },
               }
-            : item.approval;
+            : item.approval.kind === "permissions" &&
+                item.approval.event.kind === "approval-request"
+              ? {
+                  ...item.approval,
+                  event: {
+                    ...item.approval.event,
+                    description: widerAccessAsk(item.approval, state.projectRoot, false),
+                  },
+                }
+              : item.approval;
       state.pendingApprovals.set(approval.requestId, approval);
       pendingApprovalOwners.set(approval.requestId, state.sessionId);
       if (message.kind === "request") {
@@ -4937,29 +4949,86 @@ export function approvalRequestIsProjectConfined(
   });
 }
 
-/** What an approval outside the Project's folders asks to reach, for the person's card. */
-function approvalOutsideReach(pending: CodexApprovalScope): string {
+/** What a command or a file change outside the Project's folders asks to reach, for the person's card. */
+function approvalOutsideReach(
+  pending: Exclude<CodexApprovalScope, { readonly kind: "permissions" }>,
+): string {
   if (pending.kind === "command") {
     return typeof pending.requestedCwd === "string"
       ? `a command in ${pending.requestedCwd}`
       : "a command with no working directory";
   }
-  if (pending.kind === "file-change") return `file changes under ${String(pending.grantRoot)}`;
-  const fileSystem = pending.permissions.fileSystem;
-  const paths = [
-    ...(fileSystem?.read ?? []),
-    ...(fileSystem?.write ?? []),
-    ...(fileSystem?.entries ?? []).map(({ path }) =>
-      path.type === "path"
-        ? path.path
-        : path.type === "glob_pattern"
-          ? path.pattern
-          : path.value.kind,
-    ),
+  return `file changes under ${String(pending.grantRoot)}`;
+}
+
+type CodexPermissionsScope = Extract<CodexApprovalScope, { readonly kind: "permissions" }>;
+
+/**
+ * The card's sentence on an ask for wider access. Codex holds what it is
+ * given for the rest of the turn, so the card says that and names each part.
+ * How long comes first: a card that cuts a long list still shows it.
+ */
+function widerAccessAsk(
+  pending: CodexPermissionsScope,
+  projectRoot: string,
+  outsideProject: boolean,
+): string {
+  const { network, fileSystem } = pending.permissions;
+  const entries = fileSystem?.entries ?? [];
+  const named = (
+    listed: ReadonlyArray<string> | null | undefined,
+    access: "read" | "write",
+  ): string =>
+    [
+      ...new Set([
+        ...(listed ?? []).map((path) => resolve(pending.requestedCwd, path)),
+        ...entries
+          .filter((entry) => entry.access === access)
+          .map(({ path }) => widerAccessPath(path, pending.requestedCwd)),
+      ]),
+    ].join(", ");
+  const read = named(fileSystem?.read, "read");
+  const write = named(fileSystem?.write, "write");
+  const parts = [
+    ...(network?.enabled === true ? ["to use the network"] : []),
+    ...(read === "" ? [] : [`to read ${read}`]),
+    ...(write === "" ? [] : [`to change ${write}`]),
   ];
-  return paths.length === 0
-    ? `permissions in ${pending.requestedCwd}`
-    : `permissions for ${paths.join(", ")}`;
+  const access = outsideProject ? "access outside the Project's folders" : "wider access";
+  const asked = `Codex asks for ${access} until this turn ends${
+    parts.length === 0 ? ", and does not say to what" : `: ${parts.join("; ")}`
+  }.`;
+  return pending.requestedCwd === projectRoot
+    ? asked
+    : `${asked} It is working in ${pending.requestedCwd}.`;
+}
+
+type CodexWiderAccessPath = NonNullable<
+  NonNullable<CodexPermissionsScope["permissions"]["fileSystem"]>["entries"]
+>[number]["path"];
+
+/** One place a wider-access ask names, as a person reads it. */
+function widerAccessPath(path: CodexWiderAccessPath, cwd: string): string {
+  if (path.type === "path") return resolve(cwd, path.path);
+  if (path.type === "glob_pattern") return path.pattern;
+  switch (path.value.kind) {
+    case "root":
+      return "every folder on this computer";
+    case "minimal":
+      return "the system folders programs need";
+    case "project_roots":
+      return path.value.subpath === null
+        ? "the Project's folders"
+        : `${path.value.subpath} in the Project's folders`;
+    case "tmpdir":
+      return "the temporary folder";
+    case "slash_tmp":
+      return "/tmp";
+    case "unknown":
+      return path.value.subpath === null
+        ? path.value.path
+        : `${path.value.path}/${path.value.subpath}`;
+  }
 }
 
 function pathIsProjectConfined(path: string, projectRoot: string, cwd: string): boolean {

@@ -45,8 +45,15 @@ run every command unasked (below).
   2026-11-25; built). A one-call answer, a reviewer's answer and an ask that
   reaches outside the Project's folders are answered `accept` and nothing is
   remembered. Under Strict every approval is answered `accept`.
+- Codex's ask for wider access (`item/permissions/requestApproval`) is the
+  exception: an allow is answered with exactly what it asked for and
+  `scope: "turn"`, so Codex holds it until the turn ends, whatever the
+  person's setting. The card says so, on a thread and for a helper, and names
+  the network and each folder it would read or change, or says that Codex did
+  not say. It offers no longer answer (2026-12-29).
 - An approval that reaches outside the Project's folders is put to the
-  person below Full access, for that one request and never remembered
+  person below Full access, for that one request (wider access: until the
+  turn ends, as above) and never remembered
   (maintainer decision, 2026-11-25; built). At Full access Codex starts with
   its approval policy at `never`; an approval request it sends anyway is
   accepted and the turn continues. Under Strict the first is declined unseen

@@ -1423,7 +1423,12 @@ function normalizeProviderEvent(
         status: event.status,
         text: text(event.summary),
       });
-    case "approval-request":
+    case "approval-request": {
+      const description =
+        event.sessionDescription !== undefined &&
+        input.thread.permissionPersistence === "current-session"
+          ? event.sessionDescription
+          : event.description;
       return Effect.succeed({
         ...base,
         category: "approval",
@@ -1435,9 +1440,7 @@ function normalizeProviderEvent(
         // again; "Edit: Claude requests permission to use Edit." said the same
         // word twice on every prompt.
         text: text(
-          namesAction(event.description, event.action)
-            ? event.description
-            : `${event.action}: ${event.description}`,
+          namesAction(description, event.action) ? description : `${event.action}: ${description}`,
         ),
         executionPolicy: input.thread.executionPolicy,
         permissionPersistence: input.thread.permissionPersistence,
@@ -1453,6 +1456,7 @@ function normalizeProviderEvent(
               },
             }),
       });
+    }
     case "review-verdict":
       return Effect.succeed({
         ...base,

@@ -217,7 +217,8 @@ mid-turn. Under Strict a Work parent's helpers
 stay approval-gated with no shell, Git or network. Every answer
 to a helper's request covers that one action, a person's as a reviewer's
 (maintainer decision, 2026-12-29, replacing the one of 2026-11-25); a debug
-session's covers that session, as its card says. A runtime with no one-call
+session's covers that session, and wider access for Codex lasts until its turn
+ends, as their cards say. A runtime with no one-call
 allow is the other exception: outside Strict, while the host's How long
 approvals last is Up to the whole session, whatever the parent thread keeps
 itself, its card offers Deny and Allow for this session, and the answer holds

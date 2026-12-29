@@ -668,6 +668,9 @@ export class WorkRequestRuntime {
       }
       const optionValues =
         event.kind === "user-input-request" ? requestOptions(event.options) : undefined;
+      const keepsAnswers =
+        event.kind === "approval-request" &&
+        this.#readPermissionPersistence() === "current-session";
       const record = decodeWorkRequestRecordInput({
         requestId: decodeWorkRequestId(this.#uuid()),
         projectId: input.projectId,
@@ -684,7 +687,10 @@ export class WorkRequestRuntime {
                 description: sanitizeApprovalText(
                   event.levelChange === undefined
                     ? approvalRequestText({
-                        text: event.description,
+                        text:
+                          event.sessionDescription !== undefined && keepsAnswers
+                            ? event.sessionDescription
+                            : event.description,
                         call: pendingCall(this.#connections.get(String(input.sessionId)), event),
                         root: input.projectRoot,
                         files: "names",
@@ -699,8 +705,7 @@ export class WorkRequestRuntime {
                     {
                       answers: {
                         reason: true,
-                        ...(event.sessionAnswer !== undefined &&
-                        this.#readPermissionPersistence() === "current-session"
+                        ...(event.sessionAnswer !== undefined && keepsAnswers
                           ? { session: event.sessionAnswer }
                           : {}),
                       },

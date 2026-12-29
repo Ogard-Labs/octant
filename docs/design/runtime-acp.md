@@ -334,7 +334,9 @@ ask stands, and sends persistence only for an ask that offered it; a
 conforming driver remembers nothing for the session otherwise
 (`runApprovalAnswerConformance`). A kept answer ends with the provider
 session. A level change stops a kept session before the next turn, so its
-kept answers end with it. Within a Claude Code turn that enters Plan in
+kept answers end with it. Where keeping an answer allows more than the call
+asked about, the event's `sessionDescription` says so, and the host shows it in
+place of `description` only on a card that offers the longer answer. Within a Claude Code turn that enters Plan in
 place, the gate refuses whatever Plan would not hold before it reuses a kept
 answer, in its tool hook as well as its permission callback.
 

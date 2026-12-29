@@ -5169,7 +5169,15 @@ describe("Codex execution authority and approvals", () => {
       );
       const event = takeEvents(acquired.connection, 1);
       f.emit(permissionsApproval({ permissions }));
-      await event;
+      // The yes lasts until the turn ends, so the card names all it opens and
+      // says so, and it offers no longer answer.
+      const [asked] = await event;
+      expect(asked).toMatchObject({
+        kind: "approval-request",
+        action: "permissions",
+        description: `Codex asks for wider access until this turn ends: to use the network; to read ${projectRoot}; to change ${projectRoot}/src.`,
+      });
+      expect(asked).not.toHaveProperty("sessionAnswer");
       await Effect.runPromise(
         acquired.connection.answerApproval({ sessionId, requestId: "request-1", approved: true }),
       );
@@ -5177,6 +5185,61 @@ describe("Codex execution authority and approvals", () => {
         providerRequestId: "provider-permissions-request",
         result: { permissions, scope: "turn" },
       });
+      await acquired.close();
+    },
+  );
+
+  it.each([
+    {
+      asks: "folders beside the Project's",
+      permissions: {
+        network: null,
+        fileSystem: {
+          read: ["../shared"],
+          write: ["/private/outside"],
+          entries: [
+            { path: { type: "special", value: { kind: "tmpdir" } }, access: "write" },
+            { path: { type: "glob_pattern", pattern: "/etc/*.conf" }, access: "read" },
+            { path: { type: "path", path: "/private/kept" }, access: "deny" },
+          ],
+        },
+      },
+      cwd: projectRoot,
+      description:
+        "Codex asks for access outside the Project's folders until this turn ends: to read /tmp/shared, /etc/*.conf; to change /private/outside, the temporary folder.",
+    },
+    {
+      asks: "the network from a folder outside the Project",
+      permissions: { network: { enabled: true }, fileSystem: null },
+      cwd: "/private/outside",
+      description:
+        "Codex asks for access outside the Project's folders until this turn ends: to use the network. It is working in /private/outside.",
+    },
+    {
+      asks: "nothing it names",
+      permissions: { network: { enabled: null }, fileSystem: null },
+      cwd: projectRoot,
+      description: "Codex asks for wider access until this turn ends, and does not say to what.",
+    },
+  ] as const)(
+    "names $asks on a wider-access card and never calls it one request",
+    async ({ permissions, cwd, description }) => {
+      const f = fixture();
+      const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "approval-gated",
+          strict: false,
+        }),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "permissions", attachments: [], tools: [] }),
+      );
+      const event = takeEvents(acquired.connection, 1);
+      f.emit(permissionsApproval({ permissions, cwd }));
+      expect(await event).toMatchObject([{ kind: "approval-request", description }]);
       await acquired.close();
     },
   );

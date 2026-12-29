@@ -106,11 +106,11 @@ describe("WorkRequestRuntime", () => {
   });
 
   it.each([
-    ["current-session", { reason: true, session: "only" }],
-    ["project-default", { reason: true }],
+    ["current-session", { reason: true, session: "only" }, "Run a command. A longer yes holds."],
+    ["project-default", { reason: true }, "Run a command"],
   ] as const)(
     "says what the driver can keep only where the host keeps answers for the session (%s)",
-    async (persistence, answers) => {
+    async (persistence, answers, description) => {
       const record = vi.fn((_input: unknown) => ({ status: "ok" as const, request: {} as never }));
       const runtime = new WorkRequestRuntime({
         requests: { record } as never,
@@ -133,6 +133,7 @@ describe("WorkRequestRuntime", () => {
                   action: "run-terminal-command",
                   description: "Run a command",
                   sessionAnswer: "only",
+                  sessionDescription: "Run a command. A longer yes holds.",
                 },
               ]),
             ),
@@ -146,7 +147,7 @@ describe("WorkRequestRuntime", () => {
           sessionId,
         }),
       );
-      expect(record.mock.lastCall?.[0]).toMatchObject({ detail: { answers } });
+      expect(record.mock.lastCall?.[0]).toMatchObject({ detail: { answers, description } });
       if (persistence === "project-default")
         expect(JSON.stringify(record.mock.lastCall?.[0])).not.toContain('"session"');
     },

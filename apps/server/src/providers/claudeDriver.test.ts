@@ -1175,7 +1175,13 @@ describe("Claude execution policy", () => {
       });
       const raised = Option.getOrUndefined(await approvalEvent);
       if (raised?.kind !== "approval-request") throw new Error("Expected an approval card");
-      expect(raised.description).toContain(elsewhere);
+      expect(raised.description).toBe(
+        `Claude is working in ${elsewhere}, outside the Project's folders. Allowing once covers this call only. Bash · git status`,
+      );
+      expect(raised.sessionAnswer).toBe("offered");
+      expect(raised.sessionDescription).toBe(
+        `Claude is working in ${elsewhere}, outside the Project's folders. Allowing once covers this call only. Allowing for the session lets Claude keep working there. Bash · git status`,
+      );
       await Effect.runPromise(
         gated.acquired.connection.answerApproval({
           sessionId,

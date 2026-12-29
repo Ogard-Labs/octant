@@ -1244,6 +1244,49 @@ describe("CheckoutTurnRunner", () => {
   });
 
   it.each([
+    ["current-session", "Edit: Change a file. A longer yes holds."],
+    ["project-default", "Edit: Change a file."],
+  ] as const)(
+    "says what a kept answer adds only where the thread keeps answers for its session (%s)",
+    async (permissionPersistence, text) => {
+      const connection = fakeConnection({
+        subscribe: Effect.succeed(
+          Stream.fromIterable([
+            event({
+              kind: "approval-request",
+              requestId: "request-1",
+              action: "Edit",
+              description: "Change a file.",
+              sessionAnswer: "offered",
+              sessionDescription: "Change a file. A longer yes holds.",
+            }),
+            event({ kind: "completed" }),
+          ]),
+        ),
+      });
+      const observed: CheckoutTurnEvent[] = [];
+      const base = input({
+        provider: { acquire: () => Effect.succeed(connection) },
+        persistEvent: (next) => Effect.sync(() => observed.push(next)),
+        persistOutcome: () => Effect.void,
+      });
+
+      await Effect.runPromise(
+        Effect.scoped(
+          new CheckoutTurnRunner().run({
+            ...base,
+            thread: { ...base.thread, permissionPersistence },
+          }),
+        ),
+      );
+
+      expect(observed.filter((next) => next.category === "approval")).toEqual([
+        expect.objectContaining({ text }),
+      ]);
+    },
+  );
+
+  it.each([
     {
       name: "the tool name in another case",
       action: "Edit",

@@ -5125,31 +5125,33 @@ function makeConnection(
             });
             return deny("Claude approval request was duplicated.");
           }
+          const fromOutside =
+            grant.outsideWorkingDirectory === true
+              ? `Claude is working in ${grant.workingDirectory}, outside the Project's folders. Allowing once covers this call only.`
+              : undefined;
           const asked: ClaudePendingApprovalState = {
             ...mapped.request,
-            ...(grant.outsideWorkingDirectory === true &&
-            mapped.request.event.kind === "approval-request"
+            ...(fromOutside !== undefined && mapped.request.event.kind === "approval-request"
               ? {
                   event: {
                     ...mapped.request.event,
-                    description: `Claude is working in ${grant.workingDirectory}, outside the Project's folders. Allowing lets this session work there. ${mapped.request.event.description}`,
+                    description: `${fromOutside} ${mapped.request.event.description}`,
+                    sessionDescription: `${fromOutside} Allowing for the session lets Claude keep working there. ${mapped.request.event.description}`,
                   },
                 }
               : {}),
             ...(grant.unsandboxed === true
               ? {
                   unsandboxed: true as const,
-                  event:
-                    mapped.request.event.kind === "approval-request"
-                      ? {
+                  ...(input.strict === true && mapped.request.event.kind === "approval-request"
+                    ? {
+                        event: {
                           ...mapped.request.event,
-                          ...(input.strict === true ? { requiresUser: true } : {}),
-                          description:
-                            input.strict === true
-                              ? `This command leaves Strict's command sandbox and can access personal files and host services. Approval applies to this command only. ${mapped.request.event.description}`
-                              : mapped.request.event.description,
-                        }
-                      : mapped.request.event,
+                          requiresUser: true,
+                          description: `This command leaves Strict's command sandbox and can access personal files and host services. Approval applies to this command only. ${mapped.request.event.description}`,
+                        },
+                      }
+                    : {}),
                 }
               : {}),
             // Outside Strict, in Work and Code outside Plan, a kept approval

@@ -1953,9 +1953,10 @@ is granted in place of what was taken away.
   Space activates the focused permission button.
   Allow once covers the one thing its card asks about and is never kept for a
   later ask, on a helper's card as on the thread's own, whatever How long
-  approvals last says (maintainer decision, 2026-12-29). Two answers cover more
+  approvals last says (maintainer decision, 2026-12-29). Three answers cover more
   than one action, and each card says so: a debug session's
-  ([Debugger](debugger.md)), and OpenCode's in a folder thread where it
+  ([Debugger](debugger.md)), wider access for Codex, which lasts until the turn
+  ends ([Codex](runtime-codex.md)), and OpenCode's in a folder thread where it
   runs as itself ([Provider runtimes](provider-runtimes.md#key-providers)). A
   longer answer is never the default. This is a hard line, with Strict off too:
   a card never says once and means longer. So a helper whose runtime has no
