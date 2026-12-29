@@ -122,7 +122,11 @@ export const SETTINGS_TOPICS = {
   },
   connect: {
     label: MOBILE_COPY.settingsConnect,
-    holds: [[t("Sign in"), t("away relay remote devices email code account")]],
+    holds: [
+      [t("Sign in"), t("away relay remote devices email code account")],
+      [t("Terms"), t("accept privacy notice policy")],
+      [t("Delete my account…"), t("remove close personal data gdpr")],
+    ],
   },
   about: {
     label: t("About"),

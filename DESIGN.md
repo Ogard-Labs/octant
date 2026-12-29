@@ -2237,7 +2237,9 @@ is costly to render mounts only while open.
   children, `details` for the fields, `confirmLabel`, `cancelLabel` ("Close"
   once the work is done or under way), `pending`, `confirmDisabled`,
   `confirmReason` (why the answer is held, in one line at the footer's leading
-  edge), `restoreFocus`, `onCancel`, `onConfirm`; the shared header and footer.
+  edge), `destructive` (the answer cannot be taken back, so it is the one filled
+  red, as a [question's](#octantconfirmdialog) is), `restoreFocus`, `onCancel`,
+  `onConfirm`; the shared header and footer.
 - **Tokens.** 560px wide. The fields scroll between the title and the answers,
   12px apart, and both stay in view. While they scroll, a hairline stands over
   the answers and the rows still below fade into it; a form that fits has

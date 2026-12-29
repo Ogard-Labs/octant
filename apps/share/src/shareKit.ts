@@ -38,8 +38,13 @@ export {
   type CanvasPublicShareRefusalCode,
   type CanvasPublicShareReportReason,
 } from "@octant/contracts/canvas-public-share";
-export { CONNECT_SHARE_PASS_HEADER } from "@octant/contracts/octant-connect";
 export {
+  CONNECT_SHARE_PASS_HEADER,
+  decodeConnectShareEndRequest,
+} from "@octant/contracts/octant-connect";
+export {
+  CONNECT_SHARE_END_PATH,
+  connectShareEndPayload,
   connectSharePassIsTimely,
   connectSharePassPayload,
   type ConnectSharePassFacts,

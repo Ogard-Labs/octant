@@ -751,7 +751,8 @@ describe("the account", () => {
     const file = join(folder(), "backup.sqlite");
     expect(admin("backup", file).code).toBe(0);
     expect(statSync(file).mode & 0o077).toBe(0);
-    admin("delete-account", ME);
+    const since = { ...profile, displayName: "Grace" };
+    await ask("PUT", "/v1/profile", { baseRevision: 1, profile: since }, key);
     admin("add", "later@example.com");
     const restored = admin("restore", file);
     expect(restored.code).toBe(0);
@@ -1905,7 +1906,11 @@ describe("what keeps one from taking the place of others", () => {
 });
 
 describe("a pass for the share service", () => {
-  const share = { origin: "https://share.octant.example.com", passKey: "k".repeat(43) };
+  const share = {
+    origin: "https://share.octant.example.com",
+    reachedAt: "https://share.octant.example.com",
+    passKey: "k".repeat(43),
+  };
   const signed = (text: string) =>
     createHmac("sha256", share.passKey).update(text).digest("base64url");
 
@@ -1969,6 +1974,35 @@ describe("a pass for the share service", () => {
       expect([mine.mark, theirs.mark]).not.toContain(
         signed(`octant/connect-share-mark/v1|${email}`),
       );
+    }
+  });
+
+  test("made links that end with its account, also when that is deleted by a command", async () => {
+    const asked: Array<Record<string, unknown>> = [];
+    const shares = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: async (request) => {
+        asked.push({ path: new URL(request.url).pathname, ...((await request.json()) as object) });
+        return Response.json({ ended: 1 });
+      },
+    });
+    try {
+      // Reached inside the server, while the pass and the order name what people see.
+      start({ share: { ...share, reachedAt: `http://127.0.0.1:${String(shares.port)}` } });
+      const computer = await signIn("computer");
+      const { pass } = (await ask("POST", "/v1/share-pass", { shareId: "s".repeat(22) }, computer))
+        .body;
+      const mark = String(pass).split(".")[3] ?? "";
+      expect(admin("delete-account", "me@example.com").code).toBe(0);
+      for (let tries = 0; asked.length === 0 && tries < 100; tries += 1) await Bun.sleep(50);
+      const expiresAt = now + 2 * MINUTE;
+      const signature = signed(
+        `octant/connect-share-end/v1|${share.origin}|${mark}|${String(expiresAt)}`,
+      );
+      expect(asked).toEqual([{ path: "/api/v1/accounts/end", mark, expiresAt, signature }]);
+    } finally {
+      await shares.stop(true);
     }
   });
 });

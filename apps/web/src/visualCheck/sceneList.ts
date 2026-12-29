@@ -101,6 +101,8 @@ export const OPEN_IN_MENU = "[aria-label='Choose the application to open in']";
 export const CONNECT_CONTINUE =
   '[data-setting-id="connect-address"] .setadd__line > button:last-child';
 
+export const CONNECT_DELETE = '[data-setting-id="connect-delete-account"] button';
+
 export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "qa-remote-access",
@@ -326,6 +328,26 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "settings-octant-connect-sign-in",
     open: CONNECT_CONTINUE,
     waitFor: '[data-setting-id="connect-provider"]',
+  },
+  // Nobody signed in: what signing in accepts, and then the ways to do it.
+  {
+    id: "settings-octant-connect-signed-out",
+    narrow: true,
+    scrollTo: '[data-setting-id="connect-email"]',
+  },
+  // New terms, and an account that goes in some days: in Settings, in a window
+  // on any page, and what is said before one is deleted.
+  {
+    id: "settings-octant-connect-terms",
+    narrow: true,
+    scrollTo: '[data-setting-id="connect-terms"]',
+  },
+  { id: "octant-connect-terms", narrow: true, waitFor: ".toast + .toast" },
+  {
+    id: "settings-octant-connect-delete",
+    narrow: true,
+    open: CONNECT_DELETE,
+    waitFor: ".octant-dialog__popup input",
   },
   // A sign-in another computer asked for, checked before it is finished: the
   // answer is a plain notice, neither done nor failed.

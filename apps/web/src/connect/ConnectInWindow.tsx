@@ -5,10 +5,12 @@ import { useContext, useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { HostFederationStack } from "../host/useHostFederationLifecycle";
 import type { HubAdministrationBridge, OctantHostBridge } from "../shell/hostBridge";
+import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { WindowNoticeContext, type WindowNotice } from "../shell/windowNotice";
 import { OctantToast } from "../ui/base/OctantToast";
 import { useConnectAcceptDialog } from "./ConnectAcceptDialog";
 import { connectComputersInWindow } from "./connectComputersInWindow";
+import { ConnectDataNotices } from "./ConnectTermsAndData";
 import { connectConfirmWords, connectReplacedWords } from "./connectWindowWords";
 import { useConnectAnswers } from "./useConnectAnswers";
 import {
@@ -27,14 +29,18 @@ const COMPUTERS_REFRESH_MS = 60_000;
 /**
  * Octant Connect in a desktop window, whatever page is open: it asks whether a
  * new phone or computer is the person's own, keeps their computers in the
- * window, and says when little room is left for their artifacts. Rules:
- * docs/design/octant-connect.md, "Accept once", and
- * docs/design/connect-allowances.md, "When a number is reached".
+ * window, and says when little room is left for their artifacts, when there are
+ * new terms and when the account was asked to be deleted. Rules:
+ * docs/design/octant-connect.md, "Accept once",
+ * docs/design/connect-allowances.md, "When a number is reached", and
+ * docs/design/connect-terms-and-data.md.
  */
 export default function ConnectInWindow(props: {
   readonly hub: HubAdministrationBridge;
   readonly stack: HostFederationStack | undefined;
   readonly addComputerThroughConnect: OctantHostBridge["addComputerThroughConnect"];
+  /** Opens a service's terms in the person's browser. */
+  readonly externalUrlHost?: ExternalUrlHost | undefined;
   /** Opens Settings › Computers & devices where this computer waits to be accepted. */
   readonly onOpenSettings: () => void;
   /** Opens what takes up the room there, under Sync. */
@@ -47,6 +53,7 @@ export default function ConnectInWindow(props: {
   const { status } = connect;
   // Kept here, so a question put away stays away once the page has been open.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(new Set());
+  const putOneAway = (key: string) => setPutAway((all) => new Set(all).add(key));
   const [listPutAway, setListPutAway] = useState<string>();
   // It may happen again once this computer is on a list, and then it is asked anew.
   const replaced = status?.standing.kind === "replaced";
@@ -81,14 +88,22 @@ export default function ConnectInWindow(props: {
   return (
     <>
       {connect.pageOpen ? null : (
-        <ConnectQuestions
-          connect={connect}
-          listPutAway={listPutAway}
-          onOpenSettings={props.onOpenSettings}
-          onPutAway={(key) => setPutAway((all) => new Set(all).add(key))}
-          onPutListAway={setListPutAway}
-          putAway={putAway}
-        />
+        <>
+          <ConnectQuestions
+            connect={connect}
+            listPutAway={listPutAway}
+            onOpenSettings={props.onOpenSettings}
+            onPutAway={putOneAway}
+            onPutListAway={setListPutAway}
+            putAway={putAway}
+          />
+          <ConnectDataNotices
+            connect={connect}
+            externalUrlHost={props.externalUrlHost}
+            onPutAway={putOneAway}
+            putAway={putAway}
+          />
+        </>
       )}
       {signedOut ? null : <ConnectRoomNotice hub={hub} onOpen={props.onOpenRoom} />}
     </>

@@ -44,8 +44,12 @@ type Answer = object | "offline";
 
 /** A phone, the service it asks and what that service was asked. */
 function phone(answers: Readonly<Record<string, Answer>> = {}) {
-  const asked: Array<{ readonly path: string; readonly body: string; readonly proof?: string }> =
-    [];
+  const asked: Array<{
+    readonly method: string;
+    readonly path: string;
+    readonly body: string;
+    readonly proof?: string;
+  }> = [];
   const said: Record<string, Answer> = {
     [CONNECT_ROUTES.about]: about,
     [CONNECT_ROUTES.signInEmail]: {
@@ -87,13 +91,16 @@ function phone(answers: Readonly<Record<string, Answer>> = {}) {
       now: () => now,
       fetch: async (url, init) => {
         const path = url.slice(ADDRESS.length);
+        const method = init.method ?? "GET";
         const proof = (init.headers as Record<string, string>)[CONNECT_PROOF_HEADER];
         asked.push({
+          method,
           path,
           body: typeof init.body === "string" ? init.body : "",
           ...(proof === undefined ? {} : { proof }),
         });
-        const answer = said[path];
+        // One address may answer each method in its own way.
+        const answer = said[`${method} ${path}`] ?? said[path];
         if (answer === undefined || answer === "offline") throw new TypeError("offline");
         return Response.json(answer);
       },
@@ -495,6 +502,96 @@ describe("a phone signed in to Octant Connect", () => {
     expect(await app.device.account()).toEqual(refusal("not-signed-in"));
     expect((await app.open().status()).signedIn).toMatchObject({ address: ADDRESS, ended: true });
     expect(await app.device.open(request)).toBeUndefined();
+  });
+
+  const terms = {
+    terms: "https://example.com/terms",
+    privacy: "https://example.com/privacy",
+    from: "2027-02-01",
+  };
+  const notFound = refusal("not-found");
+
+  it("reads what signing in accepts without a sign-in, and nothing where there are no terms", async () => {
+    const app = phone({ [CONNECT_ROUTES.terms]: { status: "ok", terms } });
+    expect(await app.device.terms(ADDRESS)).toEqual(terms);
+    expect(app.asked).toEqual([{ method: "GET", path: CONNECT_ROUTES.terms, body: "" }]);
+    for (const none of [{ status: "ok" }, notFound, "offline"]) {
+      app.say(CONNECT_ROUTES.terms, none as Answer);
+      expect(await app.device.terms(ADDRESS)).toBeUndefined();
+    }
+  });
+
+  it("accepts the terms it was shown, and says so when others stand there by now", async () => {
+    const app = await signedIn();
+    const says = (value: object) => ({ status: "ok", ...value });
+    app.say(CONNECT_ROUTES.notices, says({ terms }));
+    expect(await app.device.notices()).toEqual({ status: "ok", value: says({ terms }) });
+    app.say(CONNECT_ROUTES.terms, { status: "done" });
+    expect(await app.device.acceptTerms(terms.from as never)).toBeUndefined();
+    expect(app.asked.at(-1)).toMatchObject({
+      method: "POST",
+      path: CONNECT_ROUTES.terms,
+      body: JSON.stringify({ from: "2027-02-01" }),
+      proof: expect.any(String),
+    });
+    app.say(CONNECT_ROUTES.terms, notFound);
+    expect(await app.device.acceptTerms(terms.from as never)).toBe("terms-changed");
+    // Taken away altogether: there is nothing left to accept.
+    app.say(CONNECT_ROUTES.notices, says({}));
+    expect(await app.device.acceptTerms(terms.from as never)).toBeUndefined();
+    app.say(CONNECT_ROUTES.terms, "offline");
+    expect(await app.device.acceptTerms(terms.from as never)).toBe("unreachable");
+  });
+
+  it("deletes the account and forgets its key, or stays signed in while the account waits", async () => {
+    const app = await signedIn();
+    const leave = CONNECT_ROUTES.leave;
+    app.say(`GET ${leave}`, { status: "ok", may: "later" });
+    app.say(`POST ${leave}`, { status: "done" });
+    expect(await app.device.leaving()).toEqual({ status: "ok", value: "later" });
+    expect(await app.device.deleteAccount("later")).toBeUndefined();
+    expect(app.asked.at(-1)).toMatchObject({
+      method: "POST",
+      body: JSON.stringify({ when: "later" }),
+      proof: expect.any(String),
+    });
+    expect((await app.device.status()).signedIn?.entryId).toBe(ENTRY);
+
+    expect(await app.device.deleteAccount("now")).toBeUndefined();
+    expect(await app.device.status()).toEqual({});
+    expect(await app.kept()).toBeNull();
+  });
+
+  it("keeps its sign-in when the account was not deleted, and says when the service cannot do it", async () => {
+    const app = await signedIn();
+    app.say(CONNECT_ROUTES.leave, "offline");
+    expect(await app.device.leaving()).toEqual(refusal("unreachable"));
+    expect(await app.device.deleteAccount("now")).toBe("unreachable");
+    app.say(CONNECT_ROUTES.leave, refusal("not-allowed"));
+    expect(await app.device.deleteAccount("now")).toBe("not-allowed");
+    app.say(CONNECT_ROUTES.leave, notFound);
+    expect(await app.device.leaving()).toEqual(refusal("service-older"));
+    expect(await app.device.deleteAccount("now")).toBe("service-older");
+    expect((await app.device.status()).signedIn?.entryId).toBe(ENTRY);
+  });
+
+  it("stops a deletion that waits, also when a computer stopped it a moment before", async () => {
+    const app = await signedIn();
+    app.say(`DELETE ${CONNECT_ROUTES.leave}`, { status: "done" });
+    expect(await app.device.keepAccount()).toBeUndefined();
+    expect(app.asked.at(-1)).toMatchObject({
+      method: "DELETE",
+      path: CONNECT_ROUTES.leave,
+      proof: expect.any(String),
+    });
+    app.say(`DELETE ${CONNECT_ROUTES.leave}`, notFound);
+    app.say(CONNECT_ROUTES.notices, { status: "ok" });
+    expect(await app.device.keepAccount()).toBeUndefined();
+    app.say(CONNECT_ROUTES.notices, {
+      status: "ok",
+      goesAt: new Date(NOW + 604_800_000).toISOString(),
+    });
+    expect(await app.device.keepAccount()).toBe("service-older");
   });
 
   it("signs the sign-in it replaces out", async () => {

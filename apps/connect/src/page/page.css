@@ -37,6 +37,9 @@ button,
   font: inherit;
   cursor: pointer;
 }
+a {
+  color: LinkText;
+}
 .button {
   display: inline-flex;
   align-items: center;

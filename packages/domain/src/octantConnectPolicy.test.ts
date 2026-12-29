@@ -16,6 +16,7 @@ import {
   connectEmailKey,
   connectEntryIsIdle,
   connectNameBeforeAccepted,
+  connectMayLeave,
   connectNameFrom,
   connectPageIsOwn,
   connectProofIsTimely,
@@ -30,6 +31,7 @@ import {
   sameThreadSettingsPart,
   decideConnectThreadSettingsStep,
   connectServerCode,
+  connectShareEndPayload,
   connectSharePassIsTimely,
   connectSharePassPayload,
   connectSignInMay,
@@ -201,6 +203,7 @@ describe("what a sign-in may do", () => {
     ["sync-profile", "desktop device computer", "desktop device computer", NOBODY, NOBODY],
     ["sync-thread-settings", NOBODY, LISTED, NOBODY, NOBODY],
     ["ask-share-pass", LISTED, LISTED, NOBODY, NOBODY],
+    ["take-copy", PERSON, PERSON, NOBODY, PERSON],
   ];
   it.each(rows)(
     "%s: only what its role may, and next to nothing while it waits",
@@ -218,6 +221,46 @@ describe("what a sign-in may do", () => {
       expect(who("in", true)).toBe(isIn);
     },
   );
+
+  describe("about the end of its account", () => {
+    const phone = {
+      role: "device",
+      standing: "no-list",
+      isAnythingLeft: false,
+      wasOnEveryList: true,
+      mayDeleteEach: false,
+      proven: false,
+    } as const;
+    const desktop = { ...phone, role: "desktop", standing: "in", mayDeleteEach: true } as const;
+    const left = { isAnythingLeft: true, wasOnEveryList: false, mayDeleteEach: false } as const;
+
+    it.each([
+      ["a computer that could delete all of it by itself", desktop, "now"],
+      ["a computer where another left something it has no right to", { ...desktop, ...left }, "no"],
+      [
+        "a computer that was there all along, without that right",
+        { ...desktop, ...left, wasOnEveryList: true },
+        "later",
+      ],
+      ["an app where nobody has a computer and nothing was left", phone, "now"],
+      [
+        "an app where nobody has a computer any more, and something was left",
+        { ...phone, ...left },
+        "no",
+      ],
+      ["a phone beside a computer", { ...phone, standing: "in" }, "later"],
+      ["a phone that came later than what is there", { ...phone, standing: "in", ...left }, "no"],
+      ["one that waits", { ...phone, standing: "waiting" }, "no"],
+      [
+        "one that waits and showed who the person is",
+        { ...phone, standing: "waiting", proven: true },
+        "later",
+      ],
+      ["a computer without a window", { ...desktop, role: "computer", proven: true }, "no"],
+    ] as const)("%s", (_who, asking, may) => {
+      expect(connectMayLeave(asking)).toBe(may);
+    });
+  });
 
   it("asks again after 90 days unused", () => {
     const day = 86_400_000;
@@ -312,6 +355,17 @@ describe("a share pass", () => {
     ]) {
       expect(parseConnectSharePass(wrong)).toBeUndefined();
     }
+  });
+});
+
+describe("the end of an account's links", () => {
+  it("is asked for one account, at one service, for a short time", () => {
+    const mark = "m".repeat(43);
+    const asked = { shareOrigin: "https://share.example.com", mark, expiresAt: 300_000 };
+    // It can be taken for no pass, whose text begins otherwise.
+    expect(connectShareEndPayload(asked)).toBe(
+      `octant/connect-share-end/v1|https://share.example.com|${mark}|300000`,
+    );
   });
 });
 
