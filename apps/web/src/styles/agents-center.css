@@ -100,11 +100,25 @@
 
 /* Open thread comes in the age's place, so it does not cover Acknowledge. */
 @media (hover: hover) {
-  .agents-center__rows.page-list
-    > li
-    .page-row:has(> .agents-center-row__action)
-    > .page-row__actions--quiet {
-    inset-inline-end: calc(8.5rem + var(--oct-space-3));
+  @container page-list (width >= 560px) {
+    .agents-center__rows.page-list
+      > li
+      .page-row:has(> .agents-center-row__action)
+      > .page-row__actions--quiet {
+      inset-inline-end: calc(8.5rem + var(--oct-space-3));
+    }
+  }
+}
+
+/* A narrow list stacks the row, and its middle is words: Open thread takes the
+   free end of the last line instead. */
+@media (hover: hover) {
+  @container page-list (width < 560px) {
+    .agents-center__rows.page-list > li .page-row > .page-row__actions--quiet {
+      inset-block: auto var(--oct-space-1);
+      inset-inline-end: 0;
+      transform: none;
+    }
   }
 }
 
@@ -180,9 +194,18 @@
   font-size: var(--oct-text-xs);
 }
 
+/* As many lines as the card has room for beside its facts. */
 .agents-center-graph__title {
+  display: -webkit-box;
+  overflow: hidden;
   color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.agents-center-graph__card[data-kind="thread"] .agents-center-graph__title {
+  -webkit-line-clamp: 1;
 }
 
 .agents-center-graph__meta {

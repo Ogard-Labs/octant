@@ -85,7 +85,9 @@ function GraphCard(props: {
           variant="ghost"
         >
           <span className="agents-center-graph__eyebrow">Parent thread</span>
-          <span className="agents-center-graph__title">{box.thread.title}</span>
+          <span className="agents-center-graph__title" title={box.thread.title}>
+            {box.thread.title}
+          </span>
         </OctantButton>
       </div>
     );
@@ -119,7 +121,9 @@ function GraphCard(props: {
             {RUN_STATUS_PRESENTATION[box.summary.lifecycleStatus].label}
           </span>
         </span>
-        <span className="agents-center-graph__title">{box.summary.task}</span>
+        <span className="agents-center-graph__title" title={box.summary.task}>
+          {box.summary.task}
+        </span>
         <span className="agents-center-graph__meta">
           {subagentRoleWord(box.summary.role)}
           {box.summary.normalizedReasoning === undefined

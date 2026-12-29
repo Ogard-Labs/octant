@@ -953,7 +953,8 @@ carries the task, the provider's mark and the model, the effort and
 role, and the state in words, which reads "Waiting on N" while the host holds
 the run for N unfinished runs. The task takes up to three lines, and the model and
 the state wrap to a second line rather than being cut. A card opens the page a row opens, and Back returns
-to the graph. A row of cards wider than the dock scrolls sideways.
+to the graph. Runs with no links between them wrap onto more
+rows in a narrow dock; a linked row wider than the dock scrolls sideways.
 Provider-observed children have no such links and stay a list above the graph.
 The host names a run another run waits for only when the window may read that
 run. A row opens
