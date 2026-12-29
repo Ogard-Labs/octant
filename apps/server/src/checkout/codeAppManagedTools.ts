@@ -3184,37 +3184,73 @@ async function terminalTool(
   return terminalSnapshot(await terminal.read());
 }
 
-/** Keys a program reads that type no text, by the name a person knows them by. */
-const TERMINAL_KEYS: ReadonlyMap<string, string> = new Map([
+/** A key that types no text, as a terminal sends it: a Return, a sequence, or a control mark. */
+const TERMINAL_KEY =
+  // oxlint-disable-next-line no-control-regex -- the keys this names
+  /\r\n|\u001b(?:\[[A-DFHZ]|\[[1-6]~|O[A-DFH])|[\u0000-\u001f\u007f]/g;
+
+/** The keys a person knows by a name of their own; any other mark is Ctrl and its letter. */
+const TERMINAL_KEY_NAMES: ReadonlyMap<string, string> = new Map([
   ["\r\n", "Return"],
   ["\r", "Return"],
   ["\n", "Return"],
   ["\t", "Tab"],
-  [" ", "Space"],
-  ["\u0003", "Ctrl-C"],
-  ["\u0004", "Ctrl-D"],
-  ["\u001b[A", "Up arrow"],
-  ["\u001b[B", "Down arrow"],
-  ["\u001b[C", "Right arrow"],
-  ["\u001b[D", "Left arrow"],
   ["\u001b", "Escape"],
+  ["\u007f", "Backspace"],
+  ["\u001b[Z", "Shift-Tab"],
+  ...["\u001b[", "\u001bO"].flatMap((sequence) => [
+    [`${sequence}A`, "Up arrow"] as const,
+    [`${sequence}B`, "Down arrow"] as const,
+    [`${sequence}C`, "Right arrow"] as const,
+    [`${sequence}D`, "Left arrow"] as const,
+    [`${sequence}H`, "Home"] as const,
+    [`${sequence}F`, "End"] as const,
+  ]),
+  ["\u001b[1~", "Home"],
+  ["\u001b[2~", "Insert"],
+  ["\u001b[3~", "Delete"],
+  ["\u001b[4~", "End"],
+  ["\u001b[5~", "Page up"],
+  ["\u001b[6~", "Page down"],
 ]);
 
+function terminalKeyName(key: string): string {
+  return TERMINAL_KEY_NAMES.get(key) ?? `Ctrl-${String.fromCharCode(key.charCodeAt(0) + 64)}`;
+}
+
 /**
- * What the agent would type, as a person reads it before allowing it: the text,
- * without the Return that sends it, or the names of the keys where it types no
- * text. A card that holds only the input would otherwise show nothing.
+ * What the agent would type, as a person reads it before allowing it. The one
+ * Return that sends a line is left out and one between two lines breaks them;
+ * every other key stands where it is pressed, since a Tab can complete a name
+ * and a second Return can answer the next question. Input that types no text
+ * is named by its keys, and one nobody could see is written out.
  */
 function terminalInputText(input: string): string {
-  const keys: string[] = [];
-  let rest = input;
-  while (rest !== "") {
-    const key = [...TERMINAL_KEYS].find(([sent]) => rest.startsWith(sent));
-    if (key === undefined) return printableText(input.trim());
-    keys.push(key[1]);
-    rest = rest.slice(key[0].length);
+  const typed = input.replace(TERMINAL_KEY, "");
+  if (typed.replaceAll(" ", "") === "") {
+    const keys = input.match(new RegExp(`${TERMINAL_KEY.source}| `, "g")) ?? [];
+    return `Press ${keys.map((key) => (key === " " ? "Space" : terminalKeyName(key))).join(", ")}`;
   }
-  return `Press ${keys.join(", ")}`;
+  // No letter, digit or sign: only spaces and marks that take no room.
+  if (!/[^\s\p{Cf}]/u.test(typed))
+    return Array.from(
+      input,
+      (mark) => `\\u${(mark.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`,
+    ).join("");
+  // The text stands at the even places and the keys at the odd ones.
+  const parts = input
+    .replace(/([^\r\n])(?:\r\n|\r|\n)$/, "$1")
+    .split(new RegExp(`(${TERMINAL_KEY.source})`));
+  const isText = (part: string, at: number) => at % 2 === 0 && part !== "";
+  const first = parts.findIndex(isText);
+  const last = parts.findLastIndex(isText);
+  return parts
+    .map((part, at) => {
+      if (at % 2 === 0) return printableText(part);
+      const name = terminalKeyName(part);
+      return name === "Return" && at > first && at < last ? "\n" : `[${name}]`;
+    })
+    .join("");
 }
 
 async function waitForTerminalCommand(

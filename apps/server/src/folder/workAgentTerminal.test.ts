@@ -314,8 +314,20 @@ describe("a folder thread's terminal", () => {
       "\u001b[B\u001b[B\r",
       "Press Down arrow, Down arrow, Return",
     ],
+    [
+      "the same keys as some programs ask for them",
+      "\u001bOA\u001bOB",
+      "Press Up arrow, Down arrow",
+    ],
     ["Ctrl-C", "\u0003", "Press Ctrl-C"],
+    ["keys that JavaScript counts as space", "\f\u000b", "Press Ctrl-L, Ctrl-K"],
+    ["Space and Backspace", " \u007f", "Press Space, Backspace"],
+    ["a Tab that completes a name", "rm -rf bui\t\r", "rm -rf bui[Tab]"],
+    ["Returns that answer the next questions too", "y\r\r", "y[Return][Return]"],
+    ["keys before the text", "\r\u0003rm -rf x\r", "[Return][Ctrl-C]rm -rf x"],
+    ["several lines", "cd app\rnpm test\r", "cd app\nnpm test"],
     ["a mark among text, written out", "ls\u202etxt", "ls\\u202etxt"],
+    ["nothing a person could see", "\u00a0\u200b", "\\u00a0\\u200b"],
   ])("asks about input a person can read: %s", async (_name, command, shown) => {
     const ask = vi.fn(async (_command: string) => "approved" as const);
     const { set, service } = tools({ ask });
