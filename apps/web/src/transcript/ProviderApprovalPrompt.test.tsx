@@ -258,7 +258,17 @@ describe("provider approval prompt", () => {
     {
       ask: { kind: "command", summary: "Run this command?", command: "rm -rf dist" },
       heading: "Decline this command",
-      kept: ["This thread asks first.", "rm -rf dist"],
+      kept: ["Run this command?", "rm -rf dist"],
+    },
+    {
+      // What makes this call special stands only in the question, not in the well.
+      ask: {
+        kind: "command",
+        summary: "Bash outside the sandbox · git push origin main",
+        command: "git push origin main",
+      },
+      heading: "Decline this command",
+      kept: ["Bash outside the sandbox · git push origin main", "git push origin main"],
     },
     {
       // The question already said the whole call, so no well repeats it.

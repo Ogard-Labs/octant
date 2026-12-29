@@ -2782,8 +2782,8 @@ is costly to render mounts only while open.
   change reads Keep working or Keep planning, then Switch to Plan or Approve
   plan. Decline with a reason opens an `OctantTextarea` under the call and
   leaves Back and Deny in the foot. The step is headed **Decline this command** or
-  **Decline this request**, keeps what was asked in view and says that the reason
-  is optional (2026-12-29). Enter adds a line in that field.
+  **Decline this request**, keeps the whole question on the line under it and says
+  that the reason is optional (2026-12-29). Enter adds a line in that field.
 - **States.** The card stays opaque under Glass and reduced transparency.
   Increased contrast adds a strong border. Receiving a request keeps focus
   where the person was typing.

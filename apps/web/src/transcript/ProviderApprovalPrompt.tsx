@@ -121,10 +121,6 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       const text = declineReason.trim();
       return text === "" ? props.onAnswer("denied") : declineWithReason(text);
     };
-    // The heading says what this step does, so what was asked moves to the line
-    // under it, except where the well holds the whole command.
-    const command = props.kind === "command";
-    const asked = command && props.command !== undefined ? props.reason : props.summary;
     return (
       <OctantApprovalCard
         actions={
@@ -166,11 +162,14 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
             </label>
           </>
         }
-        {...(asked === undefined ? {} : { detail: asked })}
+        // The heading says what this step does, so the question moves whole to
+        // the line under it: the well holds the call, but not a fact only the
+        // question carries, such as that it would run outside the sandbox.
+        detail={props.summary}
         {...(error === undefined ? {} : { error })}
         kind="permission"
         label="Provider approval"
-        summary={command ? "Decline this command" : "Decline this request"}
+        summary={props.kind === "command" ? "Decline this command" : "Decline this request"}
       />
     );
   }
