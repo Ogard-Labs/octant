@@ -3,6 +3,11 @@
    (scripts/initial-renderer-budget.json), and it was 5,248 bytes over with
    these in styles/code.css. */
 
+/* A list shorter than its findings scrolls: a row never shrinks into the next one. */
+.code-review-pane__findings {
+  grid-auto-rows: max-content;
+}
+
 .code-review-pane__findings li {
   display: grid;
   gap: var(--oct-space-1);
@@ -48,4 +53,49 @@
   margin: 0;
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
+}
+
+.code-review-pane__select {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* The block's own action and note keep the panel's 12px inset, and the action its own width. */
+.code-review-pane > button {
+  align-self: flex-start;
+  margin: var(--oct-space-2) var(--oct-space-3) 0;
+}
+
+.code-review-pane > p {
+  margin: var(--oct-space-2) var(--oct-space-3);
+  color: var(--oct-meta);
+}
+
+/* Beside the code the findings take what they need, up to 45% of the tile, and their list scrolls
+   inside that, with the action and the note standing under it. Three findings used to take the
+   whole tile, with no line of code left to read them against. The block itself scrolls only when
+   a tile is too short for the list's least height. */
+.right-utility-dock__tool .git-history__list--changes .code-local-review {
+  max-height: 45%;
+  min-height: 0;
+  flex: 0 0 auto;
+}
+
+.right-utility-dock__tool .git-history__list--changes .code-local-review > .code-review-pane {
+  height: auto;
+  flex: 0 1 auto;
+  overflow: auto;
+}
+
+.right-utility-dock__tool
+  .git-history__list--changes
+  .code-local-review
+  > .code-review-pane:has(> .code-review-pane__findings) {
+  border-top: 1px solid var(--oct-border);
+}
+
+.right-utility-dock__tool .git-history__list--changes .code-review-pane__findings {
+  min-height: 96px;
+  flex: 0 1 auto;
 }

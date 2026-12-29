@@ -453,7 +453,7 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
             return (
               <li key={finding.id}>
                 {props.onPrepareCorrection !== undefined && finding.state === "open" ? (
-                  <label>
+                  <label className="code-review-pane__select">
                     <OctantCheckbox
                       aria-label={`Select finding: ${finding.summary}`}
                       checked={selected.has(finding.id)}
