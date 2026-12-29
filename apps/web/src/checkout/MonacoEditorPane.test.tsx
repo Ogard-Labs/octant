@@ -1065,19 +1065,21 @@ describe("MonacoEditorPane", () => {
 
   it("shows an open error over the mounted editor, as a failed refresh reports it", async () => {
     const fixture = runtime();
+    const onRequestRefresh = vi.fn();
     const code = client();
     render(
       <MonacoEditorPane
         client={code}
         file={textFile()}
         loadRuntime={fixture.loadRuntime}
-        openError="The file could not be opened. Reconnect and retry."
+        onRequestRefresh={onRequestRefresh}
+        openError="The file could not be opened."
       />,
     );
     await screen.findByRole("region", { name: "Editor for src/index.ts" });
-    expect(screen.getByRole("alert")).toHaveTextContent(
-      "The file could not be opened. Reconnect and retry.",
-    );
+    expect(screen.getByRole("alert")).toHaveTextContent("The file could not be opened.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRequestRefresh).toHaveBeenCalledOnce();
   });
 
   it("keeps the header's actions on one line beside the path in a narrow pane", () => {

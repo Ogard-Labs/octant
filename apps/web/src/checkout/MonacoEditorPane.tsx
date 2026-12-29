@@ -1255,8 +1255,20 @@ function AvailableEditor(
       ) : null}
 
       {props.openError === undefined ? null : (
-        /* ui-boundary-exception: compact-status */
-        <p role="alert">{props.openError}</p>
+        <div className="code-editor-pane__language">
+          {/* ui-boundary-exception: compact-status */}
+          <p role="alert">{props.openError}</p>
+          {props.onRequestRefresh === undefined ? null : (
+            <OctantButton
+              onClick={props.onRequestRefresh}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Try again
+            </OctantButton>
+          )}
+        </div>
       )}
 
       {message !== undefined ? (

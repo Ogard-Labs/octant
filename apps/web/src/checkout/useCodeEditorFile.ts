@@ -61,7 +61,13 @@ export function useCodeEditorFile(options: {
   const openedScope = useRef<string | undefined>(undefined);
   const { client, enabled, waitUntilReady, relativePath, threadId, checkoutId, executionPolicy } =
     options;
-  const refresh = useCallback(() => setRefreshGeneration((generation) => generation + 1), []);
+  const opened = file !== undefined;
+  const refresh = useCallback(() => {
+    // With no file on screen the error is all there is, so trying again shows
+    // the opening line rather than the same words until the answer comes.
+    if (!opened) setOpenError(undefined);
+    setRefreshGeneration((generation) => generation + 1);
+  }, [opened]);
 
   useEffect(() => {
     if (
@@ -156,7 +162,7 @@ export function useCodeEditorFile(options: {
  */
 function editorFileOpenError(error: unknown): string {
   if (error instanceof CheckoutThreadClientFailure) return checkoutUnreadableReason(error.message);
-  return "The file is unavailable. Reconnect and retry.";
+  return "The file is unavailable.";
 }
 
 /**
@@ -187,13 +193,13 @@ function editorFileFailureText(code: string): string {
     case "eof":
       return "The file changed while it was being opened. Try again.";
     case "malformed":
-      return "This computer's answer could not be read. Reconnect and retry.";
+      return "This computer's answer could not be read.";
     case "oversized":
-      return "This computer's answer was too large to read. Reconnect and retry.";
+      return "This computer's answer was too large to read.";
     default:
       return code.startsWith("content-")
-        ? "The file's content is unavailable. Reconnect and retry."
-        : "The file could not be opened. Reconnect and retry.";
+        ? "The file's content is unavailable."
+        : "The file could not be opened.";
   }
 }
 
