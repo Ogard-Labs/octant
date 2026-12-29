@@ -17,7 +17,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
-import { lastTurnTimes, threadActivityTime } from "@octant/domain";
+import { lastTurnTimes, nativeHarnessApprovalLine, threadActivityTime } from "@octant/domain";
 import {
   archiveAgentThread as archiveThread,
   restoreAgentThread as restoreThread,
@@ -1098,7 +1098,7 @@ async function harnessApprovals(
   if (view === null || view === undefined) return [];
   return (decodeHostAnswer(NativeHarnessSessionView)(view).approvals ?? [])
     .filter((approval) => approval.status === "pending")
-    .map((approval) => ({ kind: "lead-approval", text: approval.summary }));
+    .map((approval) => ({ kind: "lead-approval", text: nativeHarnessApprovalLine(approval) }));
 }
 
 function pause(ms: number, signal?: AbortSignal): Promise<void> {

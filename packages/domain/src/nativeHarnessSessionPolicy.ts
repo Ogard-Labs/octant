@@ -6,6 +6,7 @@ import type {
   NativeHarnessSessionStatus,
   NativeHarnessTodoItem,
 } from "@octant/contracts";
+import { printableText } from "./printableText";
 
 /**
  * A harness session's status as every surface names it. One table, so the
@@ -243,13 +244,14 @@ export function nativeHarnessApprovalSessionAnswer<Session extends string>(
  * The call itself: the host's summary, or the detail that keeps it whole where
  * the summary cut it. The name the host puts first goes where the card's
  * question says as much, so what is shown and copied is the command. Any other
- * name stays, since it may be all that tells whose tool it is.
+ * name stays, since it may be all that tells whose tool it is. A mark that
+ * would act on the reader's surface is written out, also from an older host.
  */
 export function nativeHarnessApprovalCall(
   approval: Pick<NativeHarnessApproval, "toolName" | "summary" | "detail" | "approvalClass">,
 ): string {
   const { toolName, summary, detail = summary, approvalClass } = approval;
-  const call = detail.startsWith(summary) ? detail : summary;
+  const call = printableText(detail.startsWith(summary) ? detail : summary);
   if (toolName !== "provider-action") {
     return call.startsWith(`${toolName}: `) ? call.slice(toolName.length + 2) : call;
   }
@@ -266,5 +268,18 @@ export function nativeHarnessApprovalDetail(
   approval: Pick<NativeHarnessApproval, "summary" | "detail">,
 ): string | undefined {
   const { summary, detail } = approval;
-  return detail?.startsWith(summary) === true ? undefined : detail;
+  return detail === undefined || detail.startsWith(summary) ? undefined : printableText(detail);
+}
+
+/**
+ * An approval in a line of its own, for a list or a record with no card around
+ * it: the card's question, then the start of the call. The call alone may say
+ * nothing there, such as the "y" an agent would type in a terminal.
+ */
+export function nativeHarnessApprovalLine(
+  approval: Pick<NativeHarnessApproval, "toolName" | "summary" | "approvalClass">,
+): string {
+  const { toolName, summary, approvalClass } = approval;
+  const call = nativeHarnessApprovalCall({ toolName, summary, approvalClass });
+  return `${nativeHarnessApprovalQuestion(approval)}: ${call}`;
 }

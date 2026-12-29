@@ -2,7 +2,7 @@ import type { FolderBoundRoute } from "@octant/contracts/thread-route";
 import { THREAD_WORKSPACE, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { WindowReach } from "@octant/domain/shell-policy";
 import { Schema } from "effect";
-import { validateQuestionnaireAnswer } from "@octant/domain";
+import { nativeHarnessApprovalLine, validateQuestionnaireAnswer } from "@octant/domain";
 import {
   decodeEventActor,
   decodeThreadPendingRequest,
@@ -255,7 +255,7 @@ export function pendingItem(
   }
   return {
     source: item.source,
-    text: "summary" in item ? item.summary : item.prompt,
+    text: "summary" in item ? nativeHarnessApprovalLine(item) : item.prompt,
     options: "options" in item ? item.options : [],
     ...("questionnaire" in item && item.questionnaire !== undefined
       ? { questionnaire: item.questionnaire }

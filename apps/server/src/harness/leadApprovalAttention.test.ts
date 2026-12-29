@@ -396,7 +396,7 @@ describe("the rows a window lists for a waiting harness approval", () => {
         projectId,
         threadId: thread,
         threadTitle: "Quarterly report",
-        text: "bash: bun run test",
+        text: "Run a shell command: bun run test",
         requestedAt: now,
       },
     ]);
@@ -461,7 +461,9 @@ describe("the rows a window lists for a waiting harness approval", () => {
       summary: "edit: /Users/me/report.md from https://example.com/x",
     });
     const [request] = await listLeadApprovalRequests(rowSources(stores), windowId);
-    expect(request?.text).toBe("edit: [redacted path] from [redacted reference]");
+    expect(request?.text).toBe(
+      "Run a shell command: edit: [redacted path] from [redacted reference]",
+    );
   });
 
   it("marks an approval a restart left behind as lost", async () => {

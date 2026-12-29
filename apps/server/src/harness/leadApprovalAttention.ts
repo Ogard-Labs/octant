@@ -8,6 +8,7 @@ import {
   type ThreadPendingRequest,
   type ProjectId,
 } from "@octant/contracts";
+import { nativeHarnessApprovalLine } from "@octant/domain";
 import { modeQuestionnaire, modeText } from "../agentRun/childPendingRequests";
 import type { NativeHarnessApprovalStore } from "./nativeHarnessApprovals";
 import type { NativeHarnessQuestionStore } from "./nativeHarnessQuestions";
@@ -223,7 +224,7 @@ export async function listLeadApprovalRequests(
   for (const lead of leadApprovals(sources)) {
     const thread = await findableThread(sources, lead, windowId);
     if (thread === undefined) continue;
-    const text = approvalText(lead.mode, lead.approval.summary);
+    const text = approvalText(lead.mode, nativeHarnessApprovalLine(lead.approval));
     if (text === undefined) continue;
     try {
       requests.push(

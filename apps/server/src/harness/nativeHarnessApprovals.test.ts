@@ -55,6 +55,18 @@ describe("an approval that names what it approves", () => {
     expect(asked[1]).not.toHaveProperty("detail");
   });
 
+  it("says where it cut a text longer than a card holds, marks written out included", async () => {
+    const { asked, ask } = store();
+    await ask({ summary: "a".repeat(9_000) });
+    // Short enough as it was sent, and too long once a reader can see each mark.
+    await ask({ summary: `${"b".repeat(5_000)}${"\u200f".repeat(1_000)}` });
+    for (const approval of asked) {
+      expect(approval.detail).toHaveLength(8_192);
+      expect(approval.detail?.startsWith(approval.summary)).toBe(true);
+      expect(approval.detail?.endsWith(" [truncated]")).toBe(true);
+    }
+  });
+
   it("refuses a command too long to show whole, rather than asking with part of it", async () => {
     const { asked, ask } = store();
     const command = "x".repeat(9_000);

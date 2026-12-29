@@ -121,6 +121,16 @@ function cardSummary(text: string): string {
   return cardText(text).slice(0, 240).trim();
 }
 
+/** The words under a summary at the length a card holds; cut ones say so. */
+function cutDetail(text: string): string {
+  if (text.length <= 8_192) return text;
+  // Never half a character.
+  const start = text.slice(0, 8_192 - DETAIL_CUT.length).replace(/[\uD800-\uDBFF]$/, "");
+  return `${start}${DETAIL_CUT}`;
+}
+
+const DETAIL_CUT = " [truncated]";
+
 function commandHostKey(host: string, port: number): string {
   return `${host} ${String(port)}`;
 }
@@ -310,8 +320,9 @@ export class NativeHarnessApprovalStore {
     const askedAt = decodeUtcTimestamp(this.#options.clock());
     const summary = cardSummary(text);
     // A summary the card cuts is shown whole under it: a message sent on this
-    // answer says the person confirmed it, so they must be able to read all of it.
-    const whole = detail ?? (text.length > 240 && text.length <= 8_192 ? text : undefined);
+    // answer says the person confirmed it, so they must be able to read all of
+    // it, or be told that there is more.
+    const whole = detail ?? (text.length > 240 ? cutDetail(text) : undefined);
     const approval = decodeNativeHarnessApproval({
       id: approvalId,
       toolName: input.toolName,

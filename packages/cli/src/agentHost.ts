@@ -15,7 +15,6 @@ import {
   nativeHarnessApprovalDetail,
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
-  printableText,
   threadActivityTime,
 } from "@octant/domain";
 import { randomUUID } from "node:crypto";
@@ -335,8 +334,7 @@ export async function interruptAgentTurn(
 /**
  * An approval in the words its card uses: what wants to happen, the whole
  * call with any text that goes with it, and the lines that say which agent
- * asks and why. A mark that would act on the terminal is written out, also
- * from an older host that sends it as it is.
+ * asks and why.
  */
 export function approvalText(approval: NativeHarnessApproval): {
   readonly question: string;
@@ -347,8 +345,8 @@ export function approvalText(approval: NativeHarnessApproval): {
   const detail = nativeHarnessApprovalDetail(approval);
   return {
     question: nativeHarnessApprovalQuestion(approval),
-    call: printableText(
-      [nativeHarnessApprovalCall(approval), ...(detail === undefined ? [] : [detail])].join("\n"),
+    call: [nativeHarnessApprovalCall(approval), ...(detail === undefined ? [] : [detail])].join(
+      "\n",
     ),
     why: [
       ...(source === undefined

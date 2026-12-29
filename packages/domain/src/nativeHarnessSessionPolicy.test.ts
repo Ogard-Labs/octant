@@ -5,6 +5,7 @@ import {
   agentProviderCallClass,
   nativeHarnessApprovalCall,
   nativeHarnessApprovalDetail,
+  nativeHarnessApprovalLine,
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
   nativeHarnessApprovalSessionAnswer,
@@ -137,6 +138,31 @@ describe("An approval's own words", () => {
     } as const;
     expect(nativeHarnessApprovalCall(asked)).toBe("Send this message to Release notes?");
     expect(nativeHarnessApprovalDetail(asked)).toBe(command);
+  });
+
+  it("writes out a mark an older host sends as it is", () => {
+    const approval = {
+      toolName: "provider-action",
+      approvalClass: "terminal",
+      summary: "cat a\u202etxt.sh",
+      detail: "Sends this:\n\u001b[2Khello",
+    } as const;
+    expect(nativeHarnessApprovalCall(approval)).toBe("cat a\\u202etxt.sh");
+    expect(nativeHarnessApprovalDetail(approval)).toBe("Sends this:\n\\u001b[2Khello");
+  });
+
+  it("puts the question before the call in a list, where the call alone may say nothing", () => {
+    const line = (approvalClass: string, summary: string) =>
+      nativeHarnessApprovalLine({ toolName: "provider-action", approvalClass, summary });
+    expect(line("terminal", "y")).toBe("Use the terminal: y");
+    expect(line("child-command", "Execute · npm test")).toBe("Run a shell command: npm test");
+    expect(
+      nativeHarnessApprovalLine({
+        toolName: "bash",
+        approvalClass: "shell-commands",
+        summary: "bash: npm test",
+      }),
+    ).toBe("Run a shell command: npm test");
   });
 
   it("still gives a reason for a class it has no words for", () => {

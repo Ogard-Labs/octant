@@ -258,7 +258,7 @@ describe("subagent pending requests", () => {
         projectId,
         threadId: parentThread,
         threadTitle: "Quarterly report",
-        text: "shell: bun run test",
+        text: "Take an action: shell: bun run test",
         requestedAt: now,
         child: {
           runId: childRunId,
@@ -469,7 +469,7 @@ describe("subagent pending requests", () => {
       summary: "edit /Users/me/report.md from https://example.com/x",
     });
     const [request] = await list();
-    expect(request?.text).toBe("edit [redacted path] from [redacted reference]");
+    expect(request?.text).toBe("Take an action: edit [redacted path] from [redacted reference]");
   });
 
   it("redacts a path or URL from a Work subagent's task, and leaves a Code task as written", async () => {
