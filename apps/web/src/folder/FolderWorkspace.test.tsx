@@ -3007,7 +3007,7 @@ describe("FolderWorkspace", () => {
     );
 
     await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
-    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Use brief.md.");
+    await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Use brief.md.");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() =>
       expect(requestClient.execute).toHaveBeenCalledWith({
@@ -3087,7 +3087,7 @@ describe("FolderWorkspace", () => {
     );
 
     await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
-    await user.type(screen.getByLabelText("Why you decline, for the agent"), "Use brief.md.");
+    await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Use brief.md.");
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() => expect(requestClient.execute).toHaveBeenCalledOnce());
     // The person goes on typing while the denial is on its way.
@@ -3151,7 +3151,7 @@ describe("FolderWorkspace", () => {
       const user = userEvent.setup();
       const { requestClient, host } = mount();
       await user.click(await screen.findByRole("button", { name: "Decline with a reason" }));
-      const reason = screen.getByLabelText("Why you decline, for the agent");
+      const reason = screen.getByLabelText("Reason for the agent (optional)");
       await user.type(reason, "Do not overwrite brief.md.");
       const composer = await send(user, "Use the draft folder.", "Send into the running turn");
       await waitFor(() => expect(composer).toHaveValue(""));

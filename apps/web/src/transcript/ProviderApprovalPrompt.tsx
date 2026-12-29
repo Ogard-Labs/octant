@@ -121,6 +121,10 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
       const text = declineReason.trim();
       return text === "" ? props.onAnswer("denied") : declineWithReason(text);
     };
+    // The heading says what this step does, so what was asked moves to the line
+    // under it, except where the well holds the whole command.
+    const command = props.kind === "command";
+    const asked = command && props.command !== undefined ? props.reason : props.summary;
     return (
       <OctantApprovalCard
         actions={
@@ -147,7 +151,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
               <AskWell copyable label="The call it asks about" text={props.command} />
             )}
             <label className="provider-approval__decline-reason" htmlFor={reasonFieldId}>
-              <span>Why you decline, for the agent</span>
+              <span>Reason for the agent (optional)</span>
               {/* Enter adds a line: only Deny answers, so a stray key never does. */}
               <OctantTextarea
                 disabled={busy}
@@ -162,11 +166,11 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
             </label>
           </>
         }
-        {...(props.reason === undefined ? {} : { detail: props.reason })}
+        {...(asked === undefined ? {} : { detail: asked })}
         {...(error === undefined ? {} : { error })}
         kind="permission"
         label="Provider approval"
-        summary={props.summary}
+        summary={command ? "Decline this command" : "Decline this request"}
       />
     );
   }
