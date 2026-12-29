@@ -712,54 +712,65 @@ export function useZenController(options: UseZenControllerOptions) {
       // The space as last loaded, which can be newer than this callback's
       // render: a restarted terminal pins its replacement and then removes the
       // ended card from the same closure, and the pin moved the version.
-      const current = presentationSpace.current ?? space;
-      if (client === undefined || current === null) return;
-      const previous = current;
-      const optimistic = {
-        ...current,
-        elements: current.elements.filter((element) => element.elementId !== elementId),
-      };
-      setSpace(optimistic);
-      presentationSpace.current = optimistic;
-      try {
-        const result = await client.command({
-          command: "remove-element",
-          spaceId: current.spaceId,
-          elementId,
-          expectedVersion: current.version,
-        });
-        if ("result" in result && result.result === "mutation" && mounted.current) {
-          setSpace(result.space);
-          presentationSpace.current = result.space;
-        }
-      } catch (error) {
-        if (!mounted.current) return;
-        if (isZenStaleConflict(error)) {
-          try {
-            const refreshed = await client.bootstrap();
-            if (mounted.current) setFocusZone(refreshed.focusZone);
-            if (refreshed.space !== null) {
-              setSpace(refreshed.space);
-              presentationSpace.current = refreshed.space;
-            }
-            setMessage("Zen changed elsewhere; refreshed the current space.");
-          } catch {
-            setSpace(previous);
-            presentationSpace.current = previous;
-            setMessage("Zen changed elsewhere and could not be refreshed.");
+      const pressed = presentationSpace.current ?? space;
+      if (client === undefined || pressed === null) return;
+      const without = (from: ZenSpace): ZenSpace => ({
+        ...from,
+        elements: from.elements.filter((element) => element.elementId !== elementId),
+      });
+      // The card goes at once. The host hears of it in turn, because the press
+      // that removes a card behind another raised it first, and the answer to
+      // that moves the version.
+      setSpace(without(pressed));
+      presentationSpace.current = without(pressed);
+      await enqueueSpaceMutation(async () => {
+        const current = presentationSpace.current ?? pressed;
+        const previous = current.elements.some((element) => element.elementId === elementId)
+          ? current
+          : pressed;
+        const optimistic = without(current);
+        setSpace(optimistic);
+        presentationSpace.current = optimistic;
+        try {
+          const result = await client.command({
+            command: "remove-element",
+            spaceId: current.spaceId,
+            elementId,
+            expectedVersion: current.version,
+          });
+          if ("result" in result && result.result === "mutation" && mounted.current) {
+            setSpace(result.space);
+            presentationSpace.current = result.space;
           }
-          return;
+        } catch (error) {
+          if (!mounted.current) return;
+          if (isZenStaleConflict(error)) {
+            try {
+              const refreshed = await client.bootstrap();
+              if (mounted.current) setFocusZone(refreshed.focusZone);
+              if (refreshed.space !== null) {
+                setSpace(refreshed.space);
+                presentationSpace.current = refreshed.space;
+              }
+              setMessage("Zen changed elsewhere; refreshed the current space.");
+            } catch {
+              setSpace(previous);
+              presentationSpace.current = previous;
+              setMessage("Zen changed elsewhere and could not be refreshed.");
+            }
+            return;
+          }
+          setSpace(previous);
+          presentationSpace.current = previous;
+          setMessage(
+            typeof error === "object" && error !== null && "message" in error
+              ? String(error.message)
+              : "Zen removal was rejected.",
+          );
         }
-        setSpace(previous);
-        presentationSpace.current = previous;
-        setMessage(
-          typeof error === "object" && error !== null && "message" in error
-            ? String(error.message)
-            : "Zen removal was rejected.",
-        );
-      }
+      });
     },
-    [client, space],
+    [client, enqueueSpaceMutation, space],
   );
 
   const updateViewport = useCallback(
