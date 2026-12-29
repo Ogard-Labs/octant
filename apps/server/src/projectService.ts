@@ -22,7 +22,6 @@ import {
   type ActiveMemoryEntry,
   type AgentAuthoredMemoryProvenance,
   type BoundProject,
-  type CheckoutProject,
   type ConnectedGitHubRepository,
   type GithubProfileRef,
   type ProjectGithubLogins,
