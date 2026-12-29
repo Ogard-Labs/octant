@@ -1,4 +1,3 @@
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
