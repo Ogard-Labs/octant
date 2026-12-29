@@ -83,26 +83,6 @@ export type HomeWidgetGlyph = typeof HomeWidgetGlyph.Type;
 export const HomeWidgetIcon = HomeWidgetGlyph;
 export type HomeWidgetIcon = HomeWidgetGlyph;
 
-export const HOME_WIDGET_GLYPH_LABELS: { readonly [Glyph in HomeWidgetGlyph]: string } = {
-  request: "Alerts",
-  running: "Activity",
-  gauge: "Gauge",
-  "pull-request": "Pull request",
-  clock: "Clock",
-  history: "History",
-  issue: "Issue",
-  chart: "Chart",
-  server: "Local server",
-  computer: "Computer",
-  automation: "Automation",
-  handover: "Handover",
-  "check-failed": "Failing check",
-  list: "List",
-  repository: "Repository",
-  branch: "Branch",
-  pin: "Pin",
-};
-
 export const HOME_WIDGET_READS = [
   "waiting-requests",
   "working-threads",

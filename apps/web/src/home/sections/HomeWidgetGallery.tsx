@@ -1,6 +1,4 @@
 import {
-  HOME_WIDGET_GLYPHS,
-  HOME_WIDGET_GLYPH_LABELS,
   HOME_WIDGET_READS,
   HOME_WIDGET_READ_DESCRIPTIONS,
   HOME_WIDGET_READ_SHAPES,
@@ -29,51 +27,9 @@ import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
-import {
-  Activity,
-  BellRing,
-  CalendarClock,
-  ChartNoAxesColumn,
-  CircleX,
-  Clock,
-  Folder,
-  Forward,
-  Gauge,
-  GitBranch,
-  GitPullRequest,
-  History,
-  Monitor,
-  List,
-  Pin,
-  Radio,
-  Search,
-  Issue,
-  Trash2,
-  type IconComponent,
-} from "../../ui/icons";
+import { Search, Trash2 } from "../../ui/icons";
 import { HomeWidgetPreview } from "./HomeWidgetPreview";
 import "./home-arrange.css";
-
-const WIDGET_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent } = {
-  request: BellRing,
-  running: Activity,
-  gauge: Gauge,
-  "pull-request": GitPullRequest,
-  clock: Clock,
-  history: History,
-  issue: Issue,
-  chart: ChartNoAxesColumn,
-  server: Radio,
-  computer: Monitor,
-  automation: CalendarClock,
-  handover: Forward,
-  "check-failed": CircleX,
-  list: List,
-  repository: Folder,
-  branch: GitBranch,
-  pin: Pin,
-};
 
 /** The widgets the person can add first, then those Home already shows, each in its own order. */
 function offeredFirst<Widget extends { readonly id: string }>(
@@ -86,7 +42,7 @@ function offeredFirst<Widget extends { readonly id: string }>(
   ];
 }
 
-const DEFAULT_READ_ICON: { readonly [Read in HomeWidgetRead]: HomeWidgetGlyph } = {
+const READ_ICON: { readonly [Read in HomeWidgetRead]: HomeWidgetGlyph } = {
   "waiting-requests": "request",
   "working-threads": "running",
   "finished-threads": "list",
@@ -334,7 +290,7 @@ function YoursSection(props: {
                 ? HOME_WIDGET_READ_DESCRIPTIONS[widget.read].summary
                 : `A block of ${widget.sourceLabel ?? "an artifact"}`;
             return (
-              <li className="home-gallery__card" key={widget.id}>
+              <li className="home-gallery__card home-gallery__card--yours" key={widget.id}>
                 <HomeWidgetPreview read={widget.kind === "read" ? widget.read : "canvas-block"} />
                 <span className="home-gallery__text">
                   <span className="home-gallery__name">{widget.title}</span>
@@ -393,8 +349,6 @@ function MakeWidgetForm(props: {
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
   const [read, setRead] = useState<HomeWidgetRead>("working-threads");
-  const [icon, setIcon] = useState<HomeWidgetGlyph>(DEFAULT_READ_ICON["working-threads"]);
-  const [iconCustomized, setIconCustomized] = useState(false);
   const [titleError, setTitleError] = useState<string | undefined>(undefined);
 
   useEffect(() => {
@@ -405,11 +359,7 @@ function MakeWidgetForm(props: {
 
   const handleReadChange = (next: string) => {
     const candidate = HOME_WIDGET_READS.find((entry) => entry === next);
-    if (candidate === undefined) return;
-    setRead(candidate);
-    if (!iconCustomized) {
-      setIcon(DEFAULT_READ_ICON[candidate]);
-    }
+    if (candidate !== undefined) setRead(candidate);
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -426,14 +376,14 @@ function MakeWidgetForm(props: {
       return;
     }
     setTitleError(undefined);
-    // The settings still name a widget's sizes, which Home has not read since
-    // its board became sections; a window from before that does.
+    // The settings still name a widget's sizes and icon, which Home has not
+    // drawn since its board became sections; a window from before that does.
     const { sizes } = HOME_WIDGET_READ_SHAPES[read];
     props.onCreate({
       id: `custom:${globalThis.crypto.randomUUID()}`,
       kind: "read",
       title: trimmed,
-      icon,
+      icon: READ_ICON[read],
       read,
       sizes: [...sizes],
       defaultSize: sizes[0] ?? "wide",
@@ -486,35 +436,9 @@ function MakeWidgetForm(props: {
         />
         <p className="home-gallery__maker-hint">{readInfo.summary}</p>
       </div>
-      <div className="home-gallery__maker-field">
-        <span className="home-gallery__maker-label">Icon</span>
-        <OctantToggleGroup<HomeWidgetGlyph>
-          aria-label="Widget icon"
-          className="home-gallery__maker-icons"
-          onValueChange={(values) => {
-            const next = values[0];
-            if (next !== undefined) {
-              setIcon(next);
-              setIconCustomized(true);
-            }
-          }}
-          value={[icon]}
-        >
-          {HOME_WIDGET_GLYPHS.map((candidate) => {
-            const Glyph = WIDGET_GLYPHS[candidate];
-            return (
-              <OctantToggleGroupItem
-                aria-label={HOME_WIDGET_GLYPH_LABELS[candidate]}
-                className="home-gallery__maker-icon"
-                key={candidate}
-                title={HOME_WIDGET_GLYPH_LABELS[candidate]}
-                value={candidate}
-              >
-                <Glyph aria-hidden="true" size={16} />
-              </OctantToggleGroupItem>
-            );
-          })}
-        </OctantToggleGroup>
+      <div className="home-gallery__maker-example">
+        <span className="home-gallery__name">{title.trim() || readInfo.label}</span>
+        <HomeWidgetPreview read={read} />
       </div>
       <div className="home-gallery__maker-actions">
         <OctantButton type="submit">Create &amp; add</OctantButton>

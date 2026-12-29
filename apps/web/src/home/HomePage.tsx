@@ -9,6 +9,7 @@ import {
 } from "@octant/domain";
 import { addHomeSection, homeSectionsOf, saveCustomHomeWidget } from "@octant/domain/home-sections";
 import { useEffect, useRef, useState } from "react";
+import { offerUndo } from "../app/threadRestUndoStore";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -164,8 +165,17 @@ export function HomePage(props: HomePageProps) {
                       onClick={() => {
                         // Reset leaves the header with the order it undid.
                         doneRef.current?.focus({ preventScroll: true });
+                        const before = { ...choices, sections };
                         setSections(resetTo);
                         change(reset);
+                        offerUndo({
+                          title: "Home reset",
+                          detail: "The sections are back to how Octant starts.",
+                          undo: () => {
+                            setSections(before.sections);
+                            change(before);
+                          },
+                        });
                       }}
                       type="button"
                       variant="ghost"

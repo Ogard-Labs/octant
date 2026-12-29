@@ -65,7 +65,8 @@
   --octant-dialog-width: var(--oct-dialog-lg);
   --octant-dialog-part-margin: 0px;
   display: grid;
-  max-height: min(80vh, 760px);
+  /* One height whatever the search leaves, so the field stays where it is. */
+  height: min(80vh, 760px);
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: var(--oct-space-3);
 }
@@ -91,6 +92,7 @@
 /* The cards fade out over the last 32px, so a row cut by the sheet's foot
    reads as more below, and the same room at the end clears the last row. */
 .home-gallery__body {
+  container-type: inline-size;
   overflow: hidden auto;
   min-height: 0;
   padding-bottom: var(--oct-space-8);
@@ -123,7 +125,7 @@
   min-width: 0;
   align-content: start;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--oct-space-3) var(--oct-space-2);
   padding: var(--oct-space-3);
   border-radius: var(--oct-radius-md);
@@ -238,6 +240,16 @@
   align-self: start;
 }
 
+/* A name the person wrote keeps the whole line, over Add and Delete. */
+.home-gallery__card--yours > .home-gallery__text {
+  grid-column: 1 / -1;
+}
+
+.home-gallery__card--yours > :is(.home-gallery__placed, .home-gallery__add) {
+  align-self: center;
+  justify-self: start;
+}
+
 .home-gallery__note {
   margin: var(--oct-space-1) 0;
   color: var(--oct-meta);
@@ -259,8 +271,7 @@
 
 .home-gallery__maker {
   display: grid;
-  gap: var(--oct-space-2);
-  max-width: 420px;
+  gap: var(--oct-space-3) var(--oct-space-4);
   margin: 0 0 var(--oct-space-3);
   padding: var(--oct-space-3);
   border: 1px solid var(--oct-border-faint);
@@ -268,8 +279,31 @@
   background: var(--octant-well);
 }
 
+.home-gallery__maker-example {
+  display: grid;
+  align-content: start;
+  gap: var(--oct-space-2);
+}
+
+/* An example of the widget stands beside the fields where there is room. */
+@container (min-width: 520px) {
+  .home-gallery__maker {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-gallery__maker > :not(.home-gallery__maker-example) {
+    grid-column: 1;
+  }
+
+  .home-gallery__maker-example {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}
+
 .home-gallery__maker-field {
   display: grid;
+  align-content: start;
   gap: var(--oct-space-1);
 }
 
@@ -283,16 +317,6 @@
   margin: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-}
-
-.home-gallery__maker-icons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-}
-
-.home-gallery__maker-icon {
-  min-width: 28px;
 }
 
 .home-gallery__maker-actions {

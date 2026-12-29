@@ -1270,6 +1270,7 @@ a drag or a press never opens a row; dimmed, a section that is shown looked hidd
   dragged by its grip or its heading onto the place of another, in either
   column, or to a column's end; the one picked up stays in its place at half
   strength and the place it would take carries the accent edge. The grip's menu
+  opens when a press is let go without moving, so a press that moves drags, and
   makes the same moves from the keyboard: **Move up**, **Move down**, and **Move
   to the side column** or **Move to the main column**. The activity strip's menu
   also holds where its counts come from (**History from**: Your GitHub account
@@ -1284,7 +1285,7 @@ A column with nothing in it says so and takes a section dropped on it. Every
 change is stored as it happens, starting from the person's last change rather
 than from settings that have not come back yet. **Reset** brings back Octant's
 own order and keeps the timeframe and source, which are not the order's. It then
-leaves the header, and focus goes to Done.
+leaves the header, focus goes to Done, and **Undo** is offered for five seconds.
 
 **Storage.** The order is the `sections` field of the `homeCards` shell setting,
 so the host's windows and paired browsers share it: a list of placements, each a
@@ -1312,7 +1313,8 @@ it looks like (maintainer decision, 2026-12-26; a 308px panel of names stood
 beside the page before). Its title is "Widgets" over "Add what you want to see
 on Home. A widget shows once it has something in it.", then a search field
 ("Search widgets", focused when the gallery opens) and a body that scrolls and
-fades its last 32px. Escape leaves the form of **Make a widget** first, then
+fades its last 32px. It keeps one height while a search shortens the list, so the
+field stays under the pointer. Escape leaves the form of **Make a widget** first, then
 closes the gallery, and focus returns to Add.
 
 **Yours** lists personal widgets and pinned Canvas blocks and offers
@@ -1320,7 +1322,8 @@ closes the gallery, and focus returns to Add.
 widgets still available to add first. The widgets are cards, three in a row
 where there is room: a small picture of two example rows, the name, a short
 description and **Add** or "On Home". The picture is drawn from words Octant
-ships and never from the person's own data. **Delete** in Yours removes a
+ships and never from the person's own data. A name in Yours keeps the card's
+whole line, over Add and Delete. **Delete** in Yours removes a
 personal widget from both Yours and Home.
 Search matches a widget's name, read label or source. With no match the
 gallery says "No widgets match." **Clear search** empties the field and
@@ -1335,7 +1338,9 @@ each read and every action keeps its own permission checks.
 
 Personal widgets are data only in `homeCards.customWidgets`:
 either a read widget created via **Make a widget** in the gallery's **Yours**
-part from a title, one of Octant's reads and an icon, or a read-only pinned
+part from a title and one of Octant's reads, beside an example of how it will
+look (no icon is asked for, since a section's heading has no mark), or a
+read-only pinned
 Canvas block created via **Pin to Home** on displayable blocks of a saved
 Canvas (never running prototype scripts or actions, and saying in one line, with
 Try again, that the Canvas could not be read;
