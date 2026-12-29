@@ -130,6 +130,7 @@ import {
   package16,
   paintbrush16,
   paperclip16,
+  paste16,
   pause16,
   pencil16,
   people16,
@@ -312,6 +313,7 @@ export const CirclePause = /* @__PURE__ */ makeIcon("circle-pause", {
 export const CircleSlash = /* @__PURE__ */ makeIcon("circle-slash", { 16: circleSlash16 });
 export const CircleX = /* @__PURE__ */ makeIcon("circle-x", { 12: xCircleFill12, 16: xCircle16 });
 export const ClipboardCheck = /* @__PURE__ */ makeIcon("clipboard-check", { 16: fileCheck16 });
+export const ClipboardPaste = /* @__PURE__ */ makeIcon("clipboard-paste", { 16: paste16 });
 export const Clock = /* @__PURE__ */ makeIcon("clock", { 12: clock16, 16: clock16 });
 export const ClockFading = /* @__PURE__ */ makeIcon("clock-fading", { 16: hourglass16 });
 export const Cloud = /* @__PURE__ */ makeIcon("cloud", { 16: cloud16 });

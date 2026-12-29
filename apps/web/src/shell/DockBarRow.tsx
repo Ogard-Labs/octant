@@ -26,6 +26,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { IconButton } from "./IconButton";
 import type { DockBarChoice, DockBarItem, DockBarText } from "./dockBarControls";
+import { menuIconColumn } from "../ui/shadcn/menu-row";
 
 /** A 24px control, and the 4px between two. */
 const CONTROL = 24;
@@ -317,6 +318,8 @@ function ActionMenu(props: { readonly item: Extract<DockBarItem, { kind: "menu" 
  */
 export function MenuEntries(props: { readonly item: Extract<DockBarItem, { kind: "menu" }> }) {
   const { item } = props;
+  // One icon column for every row when any row has an icon.
+  const hasIcons = item.items.some((entry) => entry.icon !== undefined);
   const out: ReactNode[] = [];
   for (let index = 0; index < item.items.length; index += 1) {
     const entry = item.items[index];
@@ -362,13 +365,20 @@ export function MenuEntries(props: { readonly item: Extract<DockBarItem, { kind:
         </OctantMenuCheckboxItem>,
       );
     } else {
+      if (entry.startsGroup === true) out.push(<OctantMenuSeparator key={`group:${entry.id}`} />);
       out.push(
         <OctantMenuItem
           className="workspace-disclosure__action window-no-drag"
+          {...(entry.destructive === true ? { destructive: true } : {})}
           disabled={entry.disabled === true}
           key={entry.id}
           onClick={() => item.onSelect(entry.id)}
         >
+          {hasIcons ? (
+            <span aria-hidden="true" className={menuIconColumn}>
+              {entry.icon}
+            </span>
+          ) : null}
           <span>{entry.label}</span>
         </OctantMenuItem>,
       );
