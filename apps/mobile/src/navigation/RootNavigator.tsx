@@ -978,7 +978,8 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
   const views = usePairedThreadViews();
   const folders = usePairedThreadFolders();
   const { arrangement } = useShell();
-  const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
+  const { environment, health, hosts, hostsLoaded, registry, transportForHost } =
+    useMobileSession();
   const { currentLists, keptListRead, projectName, rows } = useMobileThreads();
   useLiveStatusSync({
     currentLists,
@@ -998,6 +999,7 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
     permission: mobileNotificationPort,
     preferences: mobileLiveStatusPreferences(),
     registrations: mobilePushRegistrationBook(),
+    registry,
   });
   return (
     <ThreadViewsContext.Provider value={views}>

@@ -141,10 +141,13 @@ export class Library {
   mayAsk(asking: StoredEntry): May | Refused {
     return this.#asker(asking) === undefined
       ? refused("not-allowed")
-      : { status: "may", effort: this.#effort(asking.accountId) };
+      : { status: "may", effort: this.effort(asking.accountId) };
   }
 
-  #asker({ accountId, memberKey }: StoredEntry): Asker | undefined {
+  #asker({
+    accountId,
+    memberKey,
+  }: Pick<StoredEntry, "accountId" | "memberKey">): Asker | undefined {
     const stands = this.#store.standingCircle(accountId);
     if (memberKey === undefined || stands === undefined) return undefined;
     const list = libraryListOf(readStoredCircle(stands), keyFingerprint);
@@ -177,7 +180,7 @@ export class Library {
    * had been sent. It grows with what an account's own computers put there, so
    * it slows that account more than anybody else.
    */
-  #effort(accountId: string): number {
+  effort(accountId: string): number {
     const facts = this.#records.countFacts(accountId);
     return this.#store.circlesLength(accountId) * 16 + facts * 128;
   }
@@ -281,7 +284,7 @@ export class Library {
     const { accountId, own } = asker;
     const held = this.#records.row({ accountId, row: sent.row });
     const isSimple = sent.kind !== "keys" && held?.entry === own.entry;
-    const effort = isSimple ? 0 : this.#effort(accountId);
+    const effort = isSimple ? 0 : this.effort(accountId);
     // A key file is read as JSON, checked against its form, and its signatures too.
     return { status: "may", effort: effort + (sent.kind === "keys" ? bytes * 10 : 0) };
   }
@@ -575,7 +578,7 @@ export class Library {
   /** Whether that is somebody's to ask, before the account's share is spent on it. */
   mayOrder({ accountId }: StoredEntry, proof: LibraryProof | undefined): May | Refused {
     return this.#mayOrder(accountId, proof)
-      ? { status: "may", effort: this.#effort(accountId) }
+      ? { status: "may", effort: this.effort(accountId) }
       : refused("not-allowed");
   }
 
@@ -583,7 +586,7 @@ export class Library {
     if (this.#records.order(accountId) === undefined) return refused("not-found");
     const last = memberKey === undefined ? undefined : this.#lastIn(accountId, memberKey);
     if (last === undefined) return refused("not-allowed");
-    return { status: "may", effort: this.#effort(accountId) };
+    return { status: "may", effort: this.effort(accountId) };
   }
 
   /** Any computer with a right to a row there may stop it, also while its sign-in waits. */
@@ -612,6 +615,30 @@ export class Library {
     return isTakenOff ? undefined : last;
   }
 
+  // An account that goes, with all of it.
+
+  /** Without those from a list that an earlier one took the place of again, which was nothing of the person's. */
+  #rowsThatCount(accountId: string): ReadonlyArray<StoredLibraryRow> {
+    const counts = new Set(this.#listsThatCount(accountId).map(({ id }) => id));
+    return this.#records.rows(accountId).filter(({ list }) => counts.has(list));
+  }
+
+  /** The signed lists that there are rows of. */
+  listsWithRows(accountId: string): ReadonlySet<string> {
+    return new Set(this.#rowsThatCount(accountId).map(({ list }) => list));
+  }
+
+  /** Whether a computer could delete each row by itself, by the last time that it was in anywhere. */
+  mayDeleteEach(accountId: string, memberKey: string): boolean {
+    const rows = this.#rowsThatCount(accountId);
+    if (rows.length === 0) return true;
+    const rights = this.#rightsOfMember(accountId, memberKey);
+    // On the list that stands it may clear away what computers left behind that are off it.
+    const standing = this.#asker({ accountId, memberKey })?.list;
+    const isLeft = (entry: string) => standing?.computers.get(entry)?.off !== undefined;
+    return rows.every(({ entry, row }) => rights.has(row) || isLeft(entry));
+  }
+
   // What is done without anybody asking.
 
   /** Carries out what was ordered and is due. */
@@ -638,6 +665,10 @@ export class Library {
    */
   async lookOver(unnamedMs = UNNAMED_MS): Promise<void> {
     await this.#each(await this.#records.accountsAnywhere(), async (accountId) => {
+      // Its files may have outlived it, where the service was stopped or the disk did not answer.
+      if (this.#store.departures.isDeleted(accountId)) {
+        return this.#records.disk.removeAccount(accountId);
+      }
       await this.#records.removeUnnamed(accountId, unnamedMs);
       await this.#records.forgetLost(accountId);
     });

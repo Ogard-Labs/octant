@@ -109,6 +109,7 @@ import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { PAGE_RENDERERS } from "./pageScenes";
 import {
   CONNECT_CONTINUE,
+  CONNECT_DELETE,
   MEASURED_SCENES,
   SCENE_LIST,
   SETTINGS_PAGE_SCENE,
@@ -1462,6 +1463,25 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "settings-octant-connect-sign-in",
     render: () => <OctantConnectScene state="ended" />,
     settled: drawn(CONNECT_CONTINUE),
+  },
+  {
+    id: "settings-octant-connect-signed-out",
+    render: () => <OctantConnectScene state="signed-out" />,
+    settled: drawn('[data-setting-id="connect-email"]'),
+  },
+  {
+    id: "settings-octant-connect-terms",
+    render: () => <OctantConnectScene state="leaving" />,
+    settled: drawn('[data-setting-id="connect-terms"]'),
+  },
+  {
+    id: "octant-connect-terms",
+    render: () => <OctantConnectQuestionScene state="leaving" />,
+  },
+  {
+    id: "settings-octant-connect-delete",
+    render: () => <OctantConnectScene state="leaving" />,
+    settled: drawn(CONNECT_DELETE),
   },
   {
     id: "settings-sign-in-check",

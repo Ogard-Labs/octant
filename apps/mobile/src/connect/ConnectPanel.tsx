@@ -19,6 +19,12 @@ import { SkeletonRows } from "../ui/SkeletonRows";
 import { messageTime } from "../ui/turnTime";
 import { ConnectAcceptance, ConnectArrival } from "./ConnectAcceptance";
 import { ConnectSignIn } from "./ConnectSignIn";
+import {
+  ConnectDeleteAccount,
+  ConnectGoesSection,
+  ConnectTermsRows,
+  useConnectNotices,
+} from "./ConnectTermsAndData";
 import { dropSignInDraft } from "./signInDraft";
 import { askSignOutHere } from "./signOutHere";
 import { useConnectStatus } from "./useConnectStatus";
@@ -32,6 +38,7 @@ export type PhoneConnect = Pick<
   | "status"
   | "subscribe"
   | "look"
+  | "terms"
   | "askEmailCode"
   | "offersPasskey"
   | "askPasskey"
@@ -44,6 +51,11 @@ export type PhoneConnect = Pick<
   | "tryAgain"
   | "signOut"
   | "signOutEntry"
+  | "notices"
+  | "acceptTerms"
+  | "leaving"
+  | "deleteAccount"
+  | "keepAccount"
 >;
 
 export interface ConnectPanelProps {
@@ -83,8 +95,11 @@ export function ConnectPanel(props: ConnectPanelProps) {
     if (onTheWay) setArriving(true);
   }, [onTheWay]);
   const isSignedIn = inNow !== undefined;
+  const [deleting, setDeleting] = useState(false);
+  const { notices, refresh } = useConnectNotices(connect, inNow?.entryId);
   useEffect(() => {
     if (isSignedIn) dropSignInDraft(connect);
+    else setDeleting(false);
   }, [connect, isSignedIn]);
   if (status === undefined) return <SkeletonRows plain rows={2} />;
   if (problem !== undefined) {
@@ -104,8 +119,34 @@ export function ConnectPanel(props: ConnectPanelProps) {
       />
     );
   }
+  if (deleting) {
+    return (
+      <ConnectDeleteAccount
+        connect={connect}
+        onClose={() => {
+          setDeleting(false);
+          void refresh();
+        }}
+        signedIn={inNow}
+      />
+    );
+  }
+  const goes =
+    notices?.goesAt === undefined ? null : (
+      <ConnectGoesSection
+        address={inNow.address}
+        connect={connect}
+        goesAt={notices.goesAt}
+        onAnswered={refresh}
+      />
+    );
   if (!isIn) {
-    return <ConnectAcceptance connect={connect} signedIn={inNow} />;
+    return (
+      <>
+        {goes}
+        <ConnectAcceptance connect={connect} onDelete={() => setDeleting(true)} signedIn={inNow} />
+      </>
+    );
   }
   if (arriving && props.onDone !== undefined) {
     const { notificationStep, onDone } = props;
@@ -127,16 +168,27 @@ export function ConnectPanel(props: ConnectPanelProps) {
   }
   return (
     <>
+      {goes}
       <Entries {...props} />
       <ListSection testID="mobile-connect-account" title={t("Signed in")}>
         <ListRow detail={connectAddressName(inNow.address)} label={inNow.email} />
+        {notices?.terms === undefined ? null : (
+          <ConnectTermsRows connect={connect} onAnswered={refresh} terms={notices.terms} />
+        )}
         <ListRow
           accessory="none"
           label={t("Sign out")}
           labelTone={colors.danger}
-          last
           onPress={() => askSignOutHere(connect, inNow)}
           testID="mobile-connect-sign-out"
+        />
+        <ListRow
+          accessory="none"
+          label={t("Delete my account…")}
+          labelTone={colors.danger}
+          last
+          onPress={() => setDeleting(true)}
+          testID="mobile-connect-delete-account"
         />
       </ListSection>
     </>

@@ -369,6 +369,17 @@ These rules hold for every phase and are not reopened by any slice:
   the phone keeps the computers it has and asks its person first. The phone follows the
   list while the app is open: every three seconds while it waits, every minute
   after that. The demo has no Octant Connect.
+- **Octant Connect terms and account.** Where the service [has
+  terms](connect-terms-and-data.md), what signing in accepts stands above the
+  field for the email address, with links to them and to the privacy notice.
+  Signed in, the page has both, with the day they were accepted, and **Accept
+  the terms** for as long as new ones wait. **Delete my account…** stands last.
+  It asks the service whether this phone may do that and when it would happen,
+  says what goes and what stays, and takes the account's address before its
+  button works. A phone that waits to be accepted is offered it where no
+  computer answers or none is signed in, since the account may have none. An
+  account that is about to go says so first on the page, with **Keep my
+  account**. A copy of what is kept is saved on a computer.
 - **Changing layout.** When a window crosses 640 points, keep the open
   thread's Model, Attach, Thread details or Mode sheet in memory. Carry search,
   account and pending Chat choices. Recheck pairing, transport, session
@@ -1547,7 +1558,11 @@ or through a service; `packages/push-sender` takes no other readable message.
   The phone alone draws that card while Octant is open, registers nothing and
   says in the computer's settings that it cannot be updated afterwards. It
   reads out of date after ten minutes. An Android phone follows a computer
-  that can send to it, with Octant's notifications allowed. Both need a build
+  that can send to it, with Octant's notifications allowed. Android rechecks
+  that permission when the app comes forward and when preferences change.
+  A saved on choice survives a denial, but the phone stops following, clears
+  the computer's live registration and withholds its token until allowed again.
+  Both need a build
   with push. The **Live status** switch
   stores the person's own on or off. **Turn off for this computer** stores
   off, because no choice would mean on again, and marks that off as going

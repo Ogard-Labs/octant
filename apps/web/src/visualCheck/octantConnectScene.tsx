@@ -141,6 +141,45 @@ const standing = (now: Readonly<Record<string, unknown>>): typeof ANSWERS => ({
 const WAITING = standing({ kind: "waiting", code: "4829 1536" });
 const STARTED_OVER = standing({ kind: "replaced", at: ago(65 * 60_000), kept: false });
 
+const PAGES = {
+  terms: "https://octant.example.com/terms",
+  privacy: "https://octant.example.com/privacy",
+};
+
+/** New terms that nobody has accepted, on an account that somebody asked to have deleted. */
+const LEAVING: typeof ANSWERS = {
+  ...ANSWERS,
+  "connect-status": () => {
+    const status = ANSWERS["connect-status"]?.() as Readonly<Record<string, unknown>>;
+    return {
+      ...status,
+      asking: [],
+      signedIn: {
+        ...(status["signedIn"] as Readonly<Record<string, unknown>>),
+        goesAt: ago(-5 * 24 * 60 * 60_000),
+        terms: { ...PAGES, from: "2026-10-01" },
+      },
+    };
+  },
+  "connect-command": () => ({
+    status: "ok",
+    connect: LEAVING["connect-status"]?.(),
+    leaving: "now",
+  }),
+  "connect-library": () => ({ ...LIBRARY, standing: "off", computers: [] }),
+};
+
+/** Nobody signed in, where Octant comes with a service of its own. */
+const SIGNED_OUT: typeof ANSWERS = {
+  "connect-status": () => ({
+    standing: { kind: "unknown" },
+    asking: [],
+    reachable: true,
+    remoteAccess: "on",
+    profile: { kind: "off" },
+  }),
+};
+
 /** A sign-in that ended: the form again, with the address it had. */
 const ENDED: typeof ANSWERS = {
   "connect-status": () => ({
@@ -168,6 +207,7 @@ const ENDED: typeof ANSWERS = {
       email: true,
       provider: { name: "Google" },
     },
+    terms: { ...PAGES, from: "2026-10-01" },
   }),
 };
 
@@ -285,6 +325,8 @@ const STATES = {
   waiting: WAITING,
   "started-over": STARTED_OVER,
   ended: ENDED,
+  "signed-out": SIGNED_OUT,
+  leaving: LEAVING,
   syncing: SYNCING,
   "not-syncing": NOT_SYNCING,
   "signing-in": SIGNING_IN,
@@ -292,6 +334,8 @@ const STATES = {
 };
 
 const SYNC_STATES: ReadonlySet<string> = new Set(["syncing", "not-syncing", "nearly-full"]);
+/** Those looked at in the section itself, which stands on another tab than the list. */
+const SECTION_STATES: ReadonlySet<string> = new Set(["ended", "signed-out", "leaving"]);
 
 /** What the window asks on any page: about a new device, or about another list in place of its own. */
 export function OctantConnectQuestionScene(props: { readonly state?: keyof typeof STATES }) {
@@ -354,6 +398,7 @@ export function OctantConnectScene(props: { readonly state?: keyof typeof STATES
   const [hostBridge] = useState(() => bridge(STATES[props.state ?? "in"]));
   const [stack] = useState(connectStack);
   const isSync = props.state !== undefined && SYNC_STATES.has(props.state);
+  const isSection = props.state !== undefined && SECTION_STATES.has(props.state);
   return (
     <HostFederationStackContext.Provider value={stack}>
       <SettingsView
@@ -361,7 +406,7 @@ export function OctantConnectScene(props: { readonly state?: keyof typeof STATES
         hostBridge={hostBridge as OctantHostBridge}
         initialDeepLink={{
           section: "remote-access",
-          ...(props.state === "ended" ? { setting: settingId("connect-address") } : {}),
+          ...(isSection ? { setting: settingId("connect-address") } : {}),
           ...(props.state === "signing-in" ? { setting: settingId("direct-setup-offers") } : {}),
           ...(isSync ? { setting: settingId("sync-store") } : {}),
         }}

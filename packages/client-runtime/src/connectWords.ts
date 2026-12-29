@@ -58,6 +58,7 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "still-accepted": "Your other computers may still accept it. Take it off on one of them.",
   "service-older":
     "This Octant Connect is older than this app and cannot do that yet. Update it where it runs.",
+  "terms-changed": "The terms changed just now. Read them again before you accept.",
   "library-no-end":
     "This computer cannot check what that one sent last. Another of your computers that syncs artifacts can.",
   "library-last":
@@ -89,6 +90,30 @@ export function connectAddRefusalWords(kind: ConnectAddRefusal): string {
 /** `https://octant.example.com` as a person says it. */
 export function connectAddressName(address: string): string {
   return address.replace(/^https:\/\//, "");
+}
+
+/**
+ * What is said before anyone signs in where there are terms. The words in
+ * brackets are the links to them and to the privacy notice, in that order.
+ */
+export const connectTermsWords = (address: string): string =>
+  `By signing in you accept the [terms] of ${connectAddressName(address)}. Its [privacy notice] says what it keeps about you.`;
+
+/** What goes and what stays, said before a person deletes their account. */
+export const connectDeletionWords = (address: string): string =>
+  `${connectAddressName(address)} deletes your sign-ins, passkeys and profile, the artifacts kept there and your public links. Nothing brings them back. Every artifact on your computers stays, and so does what you paired with a code.`;
+
+/** A sentence in its parts, with what each of the bracketed ones opens. */
+export function connectLinkedWords(
+  words: string,
+  links: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly text: string; readonly opens?: string }> {
+  // Every other part stood in brackets.
+  return words.split(/[[\]]/).flatMap((text, place) => {
+    if (text === "") return [];
+    const opens = place % 2 === 1 ? links[(place - 1) / 2] : undefined;
+    return [opens === undefined ? { text } : { text, opens }];
+  });
 }
 
 /** What the account's public links may be, or nothing where there is no limit. */

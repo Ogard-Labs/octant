@@ -115,6 +115,8 @@ export function StepField(props: {
   readonly testID: string;
   /** A code is typed large and spaced, as it is read. */
   readonly code?: boolean;
+  /** What the button does cannot be taken back. */
+  readonly danger?: boolean;
   readonly input: Partial<ComponentProps<typeof TextInput>>;
 }) {
   const { colors } = useTheme();
@@ -177,6 +179,7 @@ export function StepField(props: {
       )}
       <StepButton
         busy={props.busy}
+        danger={props.danger === true}
         disabled={!ready}
         label={props.action}
         onPress={props.onSubmit}
@@ -194,16 +197,21 @@ export function StepButton(props: {
   readonly disabled?: boolean;
   /** The step's other full answer, beside the one most people give. */
   readonly secondary?: boolean;
+  readonly danger?: boolean;
 }) {
   const { colors } = useTheme();
-  const { busy = false, disabled = busy, secondary = false } = props;
-  const ink = secondary ? colors.textStrong : colors.sendLabel;
+  const { busy = false, danger = false, disabled = busy, secondary = false } = props;
+  const [fill, ink] = danger
+    ? [colors.danger, colors.statusForeground]
+    : secondary
+      ? [colors.control, colors.textStrong]
+      : [colors.send, colors.sendLabel];
   const styles = useMemo(
     () =>
       StyleSheet.create({
         button: {
           alignItems: "center",
-          backgroundColor: secondary ? colors.control : colors.send,
+          backgroundColor: fill,
           borderRadius: radii.md,
           justifyContent: "center",
           minHeight: 50,
@@ -217,7 +225,7 @@ export function StepButton(props: {
           textAlign: "center",
         },
       }),
-    [colors, ink, secondary],
+    [fill, ink],
   );
   return (
     <Pressable

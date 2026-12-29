@@ -159,9 +159,22 @@ export function NotificationsQuestion(props: NotificationsQuestionProps) {
     setProblem(undefined);
     let missed = false;
     for (const { deviceId, hostId, label, transport } of left) {
+      const lifecycleCancelled = book.lifecycle?.watch?.(hostId) ?? (() => false);
+      const hostGeneration = book.getHostGeneration?.(hostId);
+      if (book.isHostRemoving?.(hostId) === true) continue;
+      const resolvedDeviceId = await deviceId().catch(() => undefined);
+      if (
+        lifecycleCancelled() ||
+        book.isHostRemoving?.(hostId) === true ||
+        (hostGeneration !== undefined &&
+          book.getHostGeneration !== undefined &&
+          book.getHostGeneration(hostId) !== hostGeneration)
+      ) {
+        continue;
+      }
       const result = await enablePhoneNotifications({
         transport,
-        deviceId: await deviceId().catch(() => undefined),
+        deviceId: resolvedDeviceId,
         permission,
         book,
         decisionsOnly: props.decisionsOnly,
