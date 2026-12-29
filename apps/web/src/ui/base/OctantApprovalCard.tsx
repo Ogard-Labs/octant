@@ -52,6 +52,11 @@ export interface OctantApprovalCardProps {
   /** The question, in the strong ink: what the person is asked to decide. */
   readonly summary: ReactNode;
   /**
+   * What the card asks, for the line that stands in its place, on a step whose
+   * heading says what the person is doing instead of asking the question.
+   */
+  readonly asked?: string;
+  /**
    * Why it is asked, on its own line under the question in the quiet ink.
    */
   readonly detail?: ReactNode;
@@ -96,6 +101,7 @@ export function OctantApprovalCard(props: OctantApprovalCardProps) {
       aria-label={props.label}
       className={cn("ask-card approval-card", props.className)}
       data-ask-kind={props.kind ?? "permission"}
+      data-asked={props.asked}
       hidden={place?.hidden}
       ref={root}
       role="group"
@@ -559,7 +565,8 @@ export interface AskSummary {
 export function askOf(card: HTMLElement): AskSummary {
   const kind = askKindOf(card);
   const { icon, label } = ASK_KIND[kind];
-  const question = card.querySelector(".ask-card__title")?.textContent?.trim() ?? "";
+  const question =
+    card.dataset["asked"] ?? card.querySelector(".ask-card__title")?.textContent?.trim() ?? "";
   const asked = /[.?!]$/.test(question) ? question : `${question}.`;
   return { kind, icon, question, spoken: `${label}. ${asked}` };
 }

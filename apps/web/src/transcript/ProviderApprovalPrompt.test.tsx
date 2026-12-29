@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { AskStack } from "../ui/base/OctantApprovalCard";
 import { approvalReason } from "./approvalReason";
 import { ProviderApprovalPrompt } from "./ProviderApprovalPrompt";
 
@@ -305,6 +306,31 @@ describe("provider approval prompt", () => {
     await user.click(screen.getByRole("button", { name: "Back" }));
     expect(heading()).toBe(step.ask.summary);
     expect(within(card).getByText("This thread asks first.")).toBeVisible();
+  });
+
+  it("names what was asked, not the declining step, on the line it folds to", async () => {
+    const user = userEvent.setup();
+    render(
+      <AskStack>
+        <ProviderApprovalPrompt
+          command="rm -rf dist"
+          declineWithReason={vi.fn()}
+          kind="command"
+          onAnswer={vi.fn()}
+          summary="Bash · rm -rf dist"
+        />
+      </AskStack>,
+    );
+    await user.click(screen.getByRole("button", { name: "Decline with a reason" }));
+    await user.type(screen.getByLabelText("Reason for the agent (optional)"), "Keep it");
+    await user.click(screen.getByRole("button", { name: "Fold this request" }));
+    const line = screen.getByRole("button", {
+      name: "Permission. Bash · rm -rf dist. Waiting for you",
+    });
+    expect(line).toHaveTextContent("Bash · rm -rf dist");
+    expect(line).not.toHaveTextContent("Decline this command");
+    await user.click(line);
+    expect(screen.getByLabelText("Reason for the agent (optional)")).toHaveValue("Keep it");
   });
 
   it("adds a line on Enter and never answers", async () => {

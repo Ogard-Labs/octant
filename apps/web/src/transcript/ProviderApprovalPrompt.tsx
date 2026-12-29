@@ -162,6 +162,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
             </label>
           </>
         }
+        asked={props.summary}
         // The heading says what this step does, so the question moves whole to
         // the line under it: the well holds the call, but not a fact only the
         // question carries, such as that it would run outside the sandbox.
