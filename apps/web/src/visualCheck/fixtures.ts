@@ -1434,6 +1434,13 @@ export const SUBAGENT_TRAY_ENTRIES: ReadonlyArray<AgentHierarchyInputEntry> = [
     createdAt: "2026-08-18T08:57:00.000Z",
     updatedAt: "2026-08-18T08:59:00.000Z",
   }),
+  subagentEntry(7, {
+    role: "review",
+    task: "Check the release notes",
+    lifecycleStatus: "waiting",
+    createdAt: "2026-08-18T08:58:00.000Z",
+    updatedAt: "2026-08-18T08:59:00.000Z",
+  }),
 ];
 
 /** A host read that has answered with these children and nothing else. */

@@ -2083,11 +2083,16 @@ function SubagentProgressScene() {
         <ChildResultCards text={SUBAGENT_RESULT_DELIVERY} />
       </ThreadSubagentsContext>
       <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-        <EnvironmentSubagents
-          client={SCENE_SUBAGENTS_CLIENT}
-          onOpenAgents={noop}
-          threadId={String(CODE_TAB.threadId)}
-        />
+        {/* The card's own lists, whose insets put every value on one edge. */}
+        <div className="thread-environment-dock">
+          <div className="environment-list">
+            <EnvironmentSubagents
+              client={SCENE_SUBAGENTS_CLIENT}
+              onOpenAgents={noop}
+              threadId={String(CODE_TAB.threadId)}
+            />
+          </div>
+        </div>
       </ThreadSubagentsContext>
     </Pane>
   );

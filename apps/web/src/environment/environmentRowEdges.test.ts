@@ -30,12 +30,36 @@ describe("the Environment list's edges", () => {
     expect(styles).toMatch(
       /--environment-action-inset: calc\(\s*var\(--environment-row-inset\) - \(var\(--oct-rail-button-h\) - var\(--oct-icon-md\)\) \/ 2\s*\)/,
     );
-    for (const selector of [".environment-item__actions", ".environment-subagent-item"]) {
-      expect(rule(selector), selector).toContain(
-        "padding-inline-end: var(--environment-action-inset)",
-      );
-    }
+    expect(rule(".environment-item__actions")).toContain(
+      "padding-inline-end: var(--environment-action-inset)",
+    );
     expect(styles).not.toMatch(/var\(--oct-rail-button-h\) - var\(--oct-icon-lg\)/);
+  });
+
+  it("ends an agent's time on the edge its count ends on, and swaps in the menu there without moving anything", () => {
+    // The row kept 28px for a menu nobody saw, so times ended 22px short.
+    // The row's button carries the inset, so its focus edge stands clear of it.
+    expect(rule("\n.environment-subagent")).toContain("padding: 0 var(--environment-row-inset)");
+    expect(rule("\n.environment-subagent")).toContain("border: 0");
+    expect(rule(".environment-subagent-item")).not.toContain("padding");
+    const hover = styles.slice(
+      styles.lastIndexOf("@media", styles.indexOf(".environment-subagent-item:hover >")),
+      styles.indexOf(".environment-subagents__more {"),
+    );
+    expect(hover).toMatch(/^@media \(hover: hover\)/);
+    // At rest the menu stands over the time, drawn as nothing and taking no press.
+    expect(hover).toMatch(
+      /\.environment-subagent-item__more \{[^}]*position: absolute;[^}]*inset-inline-end: var\(--environment-action-inset\);[^}]*opacity: 0;[^}]*pointer-events: none;/,
+    );
+    // A time gives way only where a menu takes its place: under the pointer, or
+    // on the menu's own focus. Focus on the row leaves Waiting in view.
+    const hidden = /([^{}]+)\{\s*opacity: 0;\s*\}/.exec(hover)?.[1] ?? "";
+    expect(hidden).toContain(".environment-subagents__state");
+    expect(hidden.split(/,\s*(?=\.environment-subagent-item)/)).toHaveLength(2);
+    expect(hidden.match(/> \.environment-subagent-item__more/g)).toHaveLength(2);
+    expect(hover).not.toContain(":focus-within");
+    // Without a pointer that hovers, both stand side by side.
+    expect(rule(".environment-subagent-item__more")).not.toMatch(/position: absolute|opacity/);
   });
 
   it("stands glyphs, values and hairlines 16px from the card's edge, a fill 8px, in the adjustable row height", () => {

@@ -1966,7 +1966,10 @@ technology.
      servers** and their number. Hiding them never stops or removes them.
    - **Agents** leads with waiting runs, then other active runs. Show the
      task, provider mark or state glyph, and elapsed time. Keep Waiting
-     visible beside its time. The accessible name includes task, state,
+     visible beside its time. The time ends on the edge the count ends on, and
+     the row's menu takes the time's place under the pointer or on the menu's
+     own focus, so nothing moves and Waiting shows whenever the pointer is
+     elsewhere (2026-12-29). A touch screen shows both. The accessible name includes task, state,
      elapsed time, provider and model where reported. Each row opens that
      run in Agents and offers **Stop** in its menu when available. **Previous
      agents** folds completed, stopped and failed runs behind a count.
