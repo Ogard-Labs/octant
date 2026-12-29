@@ -718,7 +718,7 @@ function Selection(
               )}
               {sheet.changed && (
                 <OctantButton
-                  disabled={!sheet.canUndo || busy}
+                  disabled={!sheet.canUndo}
                   focusableWhenDisabled
                   onClick={sheet.undo}
                   variant="ghost"

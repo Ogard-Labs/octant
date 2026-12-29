@@ -725,10 +725,21 @@ describe("cloud documents in the Document tool", () => {
     expect(cell).toHaveAccessibleName("C8 A, was a");
     await user.click(button("Cancel"));
     expect(grid).not.toHaveAttribute("aria-readonly");
-    await user.click(button("Undo"));
-    await user.type(screen.getByRole("textbox", { name: "Cell or range" }), "0");
+    // Typed back by hand, there is a step to undo and nothing unsaved.
+    await user.click(cell);
+    await user.keyboard("a{Enter}");
+    const undo = button("Undo");
+    expect(undo).not.toHaveAttribute("aria-disabled", "true");
+    const address = screen.getByRole("textbox", { name: "Cell or range" });
+    await user.type(address, "0");
     await refusesTyping();
+    expect(undo).toHaveAttribute("aria-disabled", "true");
+    await user.click(undo);
     expect(cell).toHaveAccessibleName("C8 a");
+    expect(address).toBeEnabled();
+    await user.type(address, "{Backspace}");
+    await user.click(undo);
+    expect(cell).toHaveAccessibleName("C8 A, was a");
   });
 
   it.each([

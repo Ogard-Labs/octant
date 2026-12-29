@@ -97,7 +97,7 @@ export function useSheetRangeEdit(input: SheetRangeEditInput | undefined) {
     };
     const go = (index: number, at: Cell | undefined) => {
       const step = steps.steps[index];
-      if (!step || !at) return undefined;
+      if (held || !step || !at) return undefined;
       setRefusal(undefined);
       setHistory({ ...steps, index });
       onChange(step.text);
@@ -176,7 +176,7 @@ export function useSheetRangeEdit(input: SheetRangeEditInput | undefined) {
     refusal,
     /** Whether the table was ever changed here, so there is a step to speak of. */
     changed,
-    canUndo: steps.index > 0,
+    canUndo: !held && steps.index > 0,
     undo: () => void editing?.undo(),
   };
 }
