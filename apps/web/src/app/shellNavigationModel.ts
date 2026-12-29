@@ -1,3 +1,4 @@
+import type { CoordinatorProgressLine } from "@octant/contracts";
 import type { ThreadNavigationItem, ThreadProviderIdentity } from "../shell/navigationModel";
 import type { sidebarThreadGroupsForMode } from "../shell/shellModeRouting";
 
@@ -12,6 +13,8 @@ export interface ShellNavigationModel {
     string,
     NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
+  /** Host-derived progress line for each Project's permanent conversation, by Project id. */
+  readonly projectCoordinatorProgress?: ReadonlyMap<string, CoordinatorProgressLine>;
   /** Projects whose own conversation holds something unread, for the Project's mark. */
   readonly unreadProjects: ReadonlySet<string>;
   readonly checkoutProjectThreads: ReadonlyArray<ThreadNavigationItem>;
@@ -33,6 +36,8 @@ export interface ShellNavigationModel {
    * belongs to its Project, so it is not among them.
    */
   readonly folderProjectThreads: ReadonlyArray<ThreadNavigationItem>;
+  /** Work rows the sidebar lists: workers hidden by Show workers are left out consistently with Code. */
+  readonly folderSidebarThreads?: ReadonlyArray<ThreadNavigationItem>;
   /** Every Work row, with the Project conversations a pane may show or be asked about. */
   readonly folderPaneThreads: ReadonlyArray<ThreadNavigationItem>;
 }

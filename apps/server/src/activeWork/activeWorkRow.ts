@@ -9,6 +9,7 @@ import {
 import type {
   AgentRunLifecycleStatus,
   CodeBoardCard,
+  CoordinatorProgressLine,
   ThreadQuietUpdate,
   WorkBoardCard,
 } from "@octant/contracts";
@@ -64,6 +65,7 @@ export interface ActiveWorkFacts {
   readonly ownWorktree?: boolean;
   readonly pullRequests?: CheckoutThreadNavigationRuntime["threadPullRequests"];
   readonly issues?: CheckoutThreadNavigationRuntime["touchedIssues"];
+  readonly coordinatorProgress?: CoordinatorProgressLine;
 }
 
 /**
@@ -109,6 +111,9 @@ export function activeWorkRow(facts: ActiveWorkFacts): ActiveWorkRow {
           }
         : { forge: issue.forge, identifier: issue.identifier },
     ),
+    ...(facts.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: facts.coordinatorProgress }),
     updatedAt: facts.updatedAt,
   });
 }
@@ -145,6 +150,9 @@ export function codeActiveWork(input: {
       ? {}
       : { pullRequests: runtime.threadPullRequests }),
     ...(runtime?.touchedIssues === undefined ? {} : { issues: runtime.touchedIssues }),
+    ...(runtime?.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: runtime.coordinatorProgress }),
   };
 }
 
@@ -156,6 +164,8 @@ export function workActiveWork(input: {
   readonly updatedAt: string;
   /** The thread's quiet-update record: a pin or an Undo of a Settle leaves the age alone. */
   readonly quietUpdate?: ThreadQuietUpdate | undefined;
+  readonly coordinator?: boolean;
+  readonly coordinatorProgress?: CoordinatorProgressLine;
   readonly project?: ActiveWorkProject;
 }): ActiveWorkFacts {
   const { card } = input;
@@ -165,6 +175,10 @@ export function workActiveWork(input: {
     title: card.title,
     board: { status: card.status, reason: card.statusReason },
     updatedAt: later(card.lastMeaningfulActivityAt, threadActivityTime(input)),
+    ...(input.coordinator === true ? { coordinator: true } : {}),
+    ...(input.coordinatorProgress === undefined
+      ? {}
+      : { coordinatorProgress: input.coordinatorProgress }),
     ...(input.project === undefined ? {} : { project: input.project }),
   };
 }

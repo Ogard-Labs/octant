@@ -6203,5 +6203,8 @@
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Første kørsel {2}{3}. Hver kørsel starter en ny tråd i dette projekt med denne prompt{4}.{5}{6}",
   "“{0}” is ready": "“{0}” er klar",
   "↑ {0} in": "↑ {0} ind",
-  "↓ {0} out": "↓ {0} ud"
+  "↓ {0} out": "↓ {0} ud",
+  "Open this worker to answer this protected request safely.": "Åbn denne arbejder for at besvare denne beskyttede anmodning sikkert.",
+  "Read-only access on this device. Open the worker or use an authorized device to answer.": "Skrivebeskyttet adgang på denne enhed. Åbn arbejderen eller brug en godkendt enhed for at svare.",
+  "Reconnect to answer this worker's request.": "Opret forbindelse igen for at besvare denne arbejders anmodning."
 }

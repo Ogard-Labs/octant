@@ -6203,5 +6203,8 @@
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Första körningen {2}{3}. Varje körning startar en ny tråd i projektet med prompten{4}.{5}{6}",
   "“{0}” is ready": "”{0}” är klar",
   "↑ {0} in": "↑ {0} in",
-  "↓ {0} out": "↓ {0} ut"
+  "↓ {0} out": "↓ {0} ut",
+  "Open this worker to answer this protected request safely.": "Öppna den här arbetaren för att svara säkert på denna skyddade begäran.",
+  "Read-only access on this device. Open the worker or use an authorized device to answer.": "Skrivskyddad åtkomst på den här enheten. Öppna arbetaren eller använd en behörig enhet för att svara.",
+  "Reconnect to answer this worker's request.": "Återanslut för att svara på den här arbetarens begäran."
 }

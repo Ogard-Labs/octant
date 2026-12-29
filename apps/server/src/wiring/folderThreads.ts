@@ -741,9 +741,16 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     const unsubscribeFolderThreadActivity = persistence.journal.subscribeCommitted((append) => {
       for (const event of append.events) {
         if (event.aggregateType !== THREAD_PROTOCOL.folderTurn) continue;
-        const threadId = (event.payload as { readonly threadId?: unknown }).threadId;
-        if (typeof threadId === "string") {
-          folderTurnProjection.noteActivity(threadId, event.globalSequence);
+        const payload = event.payload as {
+          readonly threadId?: unknown;
+          readonly requestId?: unknown;
+        };
+        if (typeof payload.threadId === "string") {
+          folderTurnProjection.noteActivity(
+            payload.threadId,
+            event.globalSequence,
+            typeof payload.requestId === "string" ? payload.requestId : undefined,
+          );
         }
       }
     });
@@ -877,6 +884,19 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
         : { threadsWaitingSince: deps.threadsWaitingSince }),
       runningSubagentCounts: () => persistence.agentRunProjection.runningCountsByParent(),
       coordinatorThreadIds: () => workCoordinatorProjection.designatedThreadIds(),
+      readWorkerTitlePolicy: () => {
+        const settings = persistence.readCheckoutSettings()?.settings;
+        const byProject = settings?.coordinatorWorkerListingByProject as
+          | Readonly<
+              Record<string, { readonly sidebar?: boolean; readonly board?: boolean } | undefined>
+            >
+          | undefined;
+        const globalListing = settings?.coordinatorWorkerListing;
+        return (projectId) => {
+          const listing = byProject?.[String(projectId)] ?? globalListing;
+          return listing?.sidebar === true;
+        };
+      },
       runningTerminalCounts: () => {
         const counts = new Map<string, number>();
         const terminals = deps.codeOperationRuntime?.terminals;

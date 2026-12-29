@@ -684,6 +684,13 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         .filter((thread) => thread.completedAt === undefined)
         .map((thread) => [String(thread.id), thread] as const),
     );
+    const coordinatorIds = new Set([
+      ...(navigation.coordinatorThreadIds ?? []).map(String),
+      ...(navigation.projectConversationIds ?? []).map(String),
+    ]);
+    const runtimeByThread = new Map(
+      navigation.runtime.map((entry) => [String(entry.threadId), entry] as const),
+    );
     const board = await new FolderBoardService({
       threads: {
         list: () =>
@@ -714,16 +721,20 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     }).query({ version: 1 });
     return board.cards.flatMap((card) => {
       const thread = threads.get(String(card.threadId));
-      return thread === undefined
-        ? []
-        : [
-            workActiveWork({
-              card,
-              updatedAt: thread.updatedAt,
-              quietUpdate: thread.quietUpdate,
-              ...activeWorkProject(projectById.get(String(thread.projectId))),
-            }),
-          ];
+      if (thread === undefined) return [];
+      const runtime = runtimeByThread.get(String(card.threadId));
+      return [
+        workActiveWork({
+          card,
+          updatedAt: thread.updatedAt,
+          quietUpdate: thread.quietUpdate,
+          ...(coordinatorIds.has(String(card.threadId)) ? { coordinator: true } : {}),
+          ...(runtime?.coordinatorProgress === undefined
+            ? {}
+            : { coordinatorProgress: runtime.coordinatorProgress }),
+          ...activeWorkProject(projectById.get(String(thread.projectId))),
+        }),
+      ];
     });
   };
   const routineThreadIds = () =>

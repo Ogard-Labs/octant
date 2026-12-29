@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { MobileThreadDetail } from "@octant/contracts";
+import { decodeUtcTimestamp, type MobileThreadDetail } from "@octant/contracts";
 import type { MobileInboxRow, MobileThreadRestResult } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
@@ -106,6 +106,7 @@ async function renderRow(
   hidden: ReadonlyArray<MobileThreadDetail> = [],
   checked?: boolean,
   stateSaid?: boolean,
+  progressAllowWorkerTitles?: boolean,
 ) {
   await act(async () => {
     mounted?.root.render(
@@ -118,6 +119,7 @@ async function renderRow(
           hidden,
           last: true,
           onOpen: session.open,
+          ...(progressAllowWorkerTitles === undefined ? {} : { progressAllowWorkerTitles }),
           checked,
           stateSaid,
           onSelect: session.select,
@@ -626,4 +628,95 @@ it("leaves Finished to the heading over it, and still says it to a screen reader
   // The heading says nothing of a thread that reads something else.
   await renderRow({ ...finished, latestTurnFailed: true }, false, [], undefined, true);
   expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Failed");
+});
+
+it("shows a timestamped host-derived progress line on coordinator rows only", async () => {
+  const progress = {
+    text: "Installer review is waiting on checks",
+    updatedAt: decodeUtcTimestamp("2026-12-17T09:58:00.000Z"),
+    kind: "waiting" as const,
+  };
+  const host = await draw(
+    row({
+      coordinator: true,
+      coordinatorProgress: progress,
+    }),
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).toContain(
+    "Installer review is waiting on checks",
+  );
+  expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
+    "Installer review is waiting on checks",
+  );
+
+  await renderRow(
+    row({
+      coordinatorProgress: progress,
+    }),
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")).toBeNull();
+
+  // Default (omitted progressAllowWorkerTitles) fails closed to genericText so hidden workers never leak.
+  await renderRow(
+    row({
+      coordinator: true,
+      coordinatorProgress: {
+        text: "Secret payroll worker is running",
+        genericText: "1 worker running",
+        updatedAt: decodeUtcTimestamp("2026-12-17T09:58:00.000Z"),
+        kind: "working" as const,
+      },
+    }),
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).toContain(
+    "1 worker running",
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).not.toContain(
+    "Secret payroll worker",
+  );
+
+  // When worker titles are explicitly allowed, displays detailed text.
+  await renderRow(
+    row({
+      coordinator: true,
+      coordinatorProgress: {
+        text: "Secret payroll worker is running",
+        genericText: "1 worker running",
+        updatedAt: decodeUtcTimestamp("2026-12-17T09:58:00.000Z"),
+        kind: "working" as const,
+      },
+    }),
+    false,
+    [],
+    undefined,
+    undefined,
+    true,
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).toContain(
+    "Secret payroll worker is running",
+  );
+
+  // When worker titles are disallowed, falls back to genericText without leaking worker names.
+  await renderRow(
+    row({
+      coordinator: true,
+      coordinatorProgress: {
+        text: "Secret payroll worker is running",
+        genericText: "1 worker running",
+        updatedAt: decodeUtcTimestamp("2026-12-17T09:58:00.000Z"),
+        kind: "working" as const,
+      },
+    }),
+    false,
+    [],
+    undefined,
+    undefined,
+    false,
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).toContain(
+    "1 worker running",
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).not.toContain(
+    "Secret payroll worker",
+  );
 });

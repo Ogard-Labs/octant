@@ -275,6 +275,8 @@ export * from "./siblingThreadPolicy";
 export * from "./coordinatorDoneWhenPolicy";
 export * from "./coordinatorChoicesPolicy";
 export * from "./coordinatorPolicy";
+export * from "./coordinatorProgressPolicy";
+export * from "./coordinatorQuietPolicy";
 export * from "./workCoordinatorPolicy";
 export * from "./coordinatorWorkerChoicePolicy";
 export * from "./providerAvailabilityPolicy";

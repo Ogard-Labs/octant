@@ -13,7 +13,9 @@ import {
 } from "@octant/contracts";
 import {
   listMobileInbox,
+  mobileWaitingAskLine,
   readMobileHostInbox,
+  readMobilePendingAsks,
   loadMobileFolderlessThread,
   loadMobileFolderlessTail,
   loadMobileEarlierFolderlessTurns,
@@ -1427,12 +1429,189 @@ describe("mobileInboxClient", () => {
       byRoute: {
         [THREAD_ROUTE.folder]: {
           coordinatorThreadIds: new Set(["00000000-0000-4000-8000-000000000050"]),
+          runtime: [
+            {
+              threadId: String(workCoord.id),
+              executing: false,
+              routineBackgroundOnly: true,
+              notableLastSequence: 5,
+            },
+          ],
+          activity: new Map([[String(workCoord.id), 6]]),
         },
       },
     });
-    expect(rows.find((row) => row.threadId === String(workCoord.id))?.coordinator).toBe(true);
+    expect(rows.find((row) => row.threadId === String(workCoord.id))).toMatchObject({
+      coordinator: true,
+      lastSequence: 6,
+      routineBackgroundOnly: true,
+      notableLastSequence: 5,
+    });
     expect(rows.find((row) => row.threadId === String(workWorker.id))?.coordinatorThreadId).toBe(
       String(workCoord.id),
     );
+  });
+
+  it("preserves all individual pending requests per thread in waitingAsks and classifies secret questions from typed host facts", async () => {
+    const workerId = "00000000-0000-4000-8000-000000000060";
+    const checkoutId = "00000000-0000-4000-8000-000000000061";
+    const projectId = "20000000-0000-4000-8000-000000000001";
+    const q1Id = "00000000-0000-4000-8000-000000000071";
+    const q2Id = "00000000-0000-4000-8000-000000000072";
+    const a1Id = "00000000-0000-4000-8000-000000000073";
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: vi.fn(async (input) => {
+        if (input.path.startsWith("/api/pending-requests")) {
+          return new Response(
+            JSON.stringify({
+              requests: [
+                {
+                  mode: "code",
+                  kind: "question",
+                  projectId,
+                  threadId: workerId,
+                  threadTitle: "Release worker",
+                  requestedAt: "2026-06-01T10:00:01.000Z",
+                  text: "Enter production signing secret top-secret-42",
+                  options: [],
+                  secret: true,
+                  answer: { threadId: workerId, checkoutId, requestId: q1Id },
+                },
+                {
+                  mode: "code",
+                  kind: "question",
+                  projectId,
+                  threadId: workerId,
+                  threadTitle: "Release worker",
+                  requestedAt: "2026-06-01T10:00:02.000Z",
+                  text: "Publish notes?",
+                  options: [{ label: "Yes" }],
+                  answer: { threadId: workerId, checkoutId, requestId: q2Id },
+                },
+                {
+                  mode: "code",
+                  kind: "approval",
+                  projectId,
+                  threadId: workerId,
+                  threadTitle: "Release worker",
+                  requestedAt: "2026-06-01T10:00:03.000Z",
+                  text: "Run deploy script",
+                  answer: { threadId: workerId, checkoutId, approvalId: a1Id },
+                },
+              ],
+              truncated: false,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      }),
+    };
+
+    const result = await readMobileHostInbox(transport, { threadList: false });
+    const row = result.rows.find((entry) => entry.threadId === workerId);
+    expect(row?.waitingAsks).toHaveLength(3);
+    expect(row?.waitingAsks?.[0]).toMatchObject({
+      requestId: q1Id,
+      askKind: "question",
+      label: "Question",
+      secret: true,
+      protectedKind: "secret",
+      requiresHostHandOff: true,
+    });
+    // Secret question preview text is suppressed from both ask.text and mobileWaitingAskLine.
+    expect(row?.waitingAsks?.[0]?.text).toBeUndefined();
+    expect(mobileWaitingAskLine(row!.waitingAsks![0]!)).toBe("Question");
+    expect(row?.waitingAsks?.[1]).toMatchObject({
+      requestId: q2Id,
+      askKind: "question",
+      text: "Publish notes?",
+    });
+    expect(row?.waitingAsks?.[2]).toMatchObject({
+      requestId: a1Id,
+      askKind: "approval",
+      text: "Run deploy script",
+    });
+  });
+
+  it("rejects malformed or truncated /api/pending-requests responses in readMobilePendingAsks", async () => {
+    const transportFor = (body: unknown): MobileRemoteTransport => ({
+      hostId,
+      authenticatedFetch: vi.fn(
+        async () =>
+          new Response(JSON.stringify(body), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+      ),
+    });
+
+    await expect(readMobilePendingAsks(transportFor({}))).rejects.toThrow(
+      "Could not read a complete list of pending requests.",
+    );
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [], truncated: true })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [], asks: "bad", truncated: false })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [null], truncated: false })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [{}], truncated: false })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+    await expect(
+      readMobilePendingAsks(transportFor({ requests: [], asks: [{}], truncated: false })),
+    ).rejects.toThrow("Could not read a complete list of pending requests.");
+
+    // Intentionally excluded workflow questions and supported unknown-ask fallbacks stay complete.
+    const excludedOnly = await readMobilePendingAsks(
+      transportFor({
+        requests: [
+          {
+            kind: "workflow-question",
+            requestId: "q-ship",
+            runId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            attempt: 1,
+            workflow: "ship-release",
+            projectId: "20000000-0000-4000-8000-000000000001",
+            mode: "code",
+            step: "confirm",
+            title: "Ship the release?",
+            choices: [{ value: "ship" }, { value: "hold", requireReason: true }],
+            requestedAt: "2026-10-06T08:00:00.000Z",
+          },
+        ],
+        truncated: false,
+      }),
+    );
+    expect(excludedOnly.size).toBe(0);
+
+    const unknownFallback = await readMobilePendingAsks(
+      transportFor({
+        requests: [
+          {
+            mode: "code",
+            kind: "future-host-ask",
+            threadId: "00000000-0000-4000-8000-000000000099",
+            threadTitle: "Future worker",
+            requestedAt: "2026-06-01T10:00:00.000Z",
+          },
+        ],
+        truncated: false,
+      }),
+    );
+    expect(unknownFallback.get("code:00000000-0000-4000-8000-000000000099")).toEqual([
+      expect.objectContaining({
+        askKind: "unknown",
+        protectedKind: "unsupported",
+        requiresHostHandOff: true,
+      }),
+    ]);
+
+    const empty = await readMobilePendingAsks(transportFor({ requests: [], truncated: false }));
+    expect(empty.size).toBe(0);
   });
 });

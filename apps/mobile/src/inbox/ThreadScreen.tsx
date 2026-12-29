@@ -4698,6 +4698,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 style={{ paddingHorizontal: mobileSpacing.md, paddingBottom: mobileSpacing.xs }}
               >
                 <CoordinatorWorkerAsksBar
+                  actsAsHostPerson={standing.actsAsHostPerson}
+                  offline={unreachable || transport === undefined || saved.shown !== undefined}
+                  onAnswered={() => {
+                    void refreshThreads();
+                    void refresh();
+                  }}
                   onOpenThread={props.onOpenThread}
                   rows={allThreadRows}
                   selected={
@@ -4705,6 +4711,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       ? { ...selected, coordinator: true }
                       : selected
                   }
+                  transport={offlineDemo ? undefined : transport}
+                  watchingOnly={watchingOnly}
                 />
               </View>
             ) : null}

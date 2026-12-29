@@ -1,8 +1,24 @@
-import type { ThreadLiveStep } from "@octant/contracts";
+import { createContext, useContext } from "react";
+import type { CoordinatorProgressLine, ThreadLiveStep } from "@octant/contracts";
+import { resolveCoordinatorProgressText } from "@octant/domain/coordinator-progress-policy";
 import { useHostNetworkName } from "../platform";
+import { useSettingsDisplay } from "../privacy/displayMask";
+import { useTranscriptDisplayMask } from "../transcript/displayMask";
 import type { SidebarThreadRowEnvironment } from "./SidebarThreadRowContent";
 import { liveStepWords } from "./liveStepWords";
 import { serverCodeProjectFor, useServerCodeProjects } from "./serverProjectEntries";
+import { threadRowShortAge } from "./threadRowShortAge";
+
+/**
+ * Controls whether coordinator progress lines in a surface may display worker
+ * titles and live tool arguments. Defaults to fail-closed (`false`); hidden-worker
+ * views, per-Project sidebar overrides, and display/broadcast masking always
+ * fall back to `genericText`.
+ */
+export const CoordinatorProgressPrivacyContext = createContext<{
+  readonly allowWorkerTitles: boolean;
+  readonly allowWorkerTitlesForProject?: ((projectId: string | undefined) => boolean) | undefined;
+}>({ allowWorkerTitles: false });
 
 /** What a working row's last line says, and the server it names. */
 export interface WorkingRowLine {
@@ -25,6 +41,37 @@ export function useThreadRowEnvironment(projectId: unknown): SidebarThreadRowEnv
     serverCodeProjectFor(server.folderProjects, id)?.serverName;
   if (remoteHost !== undefined) return { label: remoteHost, kind: "remote" };
   return { label: localName ?? "This computer", kind: "local" };
+}
+
+/**
+ * Formats a host-derived coordinator progress line with its short relative
+ * timestamp and applies worker-title visibility and active display/broadcast
+ * masking before rendering.
+ */
+export function useMaskedProgressLine(
+  progress: CoordinatorProgressLine | undefined,
+  now: number,
+  options?: {
+    readonly allowWorkerTitles?: boolean | undefined;
+    readonly projectId?: string | undefined;
+  },
+): string | undefined {
+  const settingsDisplay = useSettingsDisplay();
+  const transcriptMask = useTranscriptDisplayMask();
+  const privacy = useContext(CoordinatorProgressPrivacyContext);
+  if (progress === undefined) return undefined;
+  const maskActive = settingsDisplay.enabled || transcriptMask !== undefined;
+  const contextAllowed =
+    privacy.allowWorkerTitlesForProject !== undefined
+      ? privacy.allowWorkerTitlesForProject(options?.projectId)
+      : privacy.allowWorkerTitles;
+  const allowWorkerTitles = !maskActive && (options?.allowWorkerTitles ?? contextAllowed);
+  let text = resolveCoordinatorProgressText(progress, { allowWorkerTitles });
+  if (text === undefined) return undefined;
+  if (settingsDisplay.enabled) text = settingsDisplay.label(text);
+  if (transcriptMask !== undefined) text = transcriptMask(text);
+  const age = threadRowShortAge(progress.updatedAt, now);
+  return age === "" ? text : `${text} · ${age}`;
 }
 
 /**

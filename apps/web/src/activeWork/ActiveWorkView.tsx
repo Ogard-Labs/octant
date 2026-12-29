@@ -13,6 +13,7 @@ import { useContext, useMemo, useState } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { ProjectNamed } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
+import { useMaskedProgressLine } from "../projects/useWorkingRowLine";
 import { revealRows } from "../threadBoard/revealRows";
 import {
   threadBoardGroupLabel,
@@ -245,6 +246,11 @@ export function ActiveWorkRowItem(props: {
 }) {
   const { host, row } = props;
   const at = props.at ?? row.updatedAt;
+  const progressLine = useMaskedProgressLine(
+    row.kind === "coordinator" ? row.coordinatorProgress : undefined,
+    props.now,
+    { projectId: row.projectId === undefined ? undefined : String(row.projectId) },
+  );
   const place = [
     KIND_LABEL[row.kind],
     row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
@@ -252,6 +258,7 @@ export function ActiveWorkRowItem(props: {
     isThisComputer(host) || props.onOpen === undefined ? undefined : host.name,
   ].filter((fact) => fact !== undefined);
   const details = [
+    progressLine,
     row.repository,
     row.branch === undefined
       ? undefined

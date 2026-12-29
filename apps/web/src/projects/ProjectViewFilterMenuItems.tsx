@@ -245,7 +245,13 @@ export function ProjectViewFilterMenuItems(props: {
               <OctantMenuSeparator />
               <OctantMenuActionItem
                 onClick={() => {
-                  props.coordinatorFilter?.onChange(false);
+                  if (props.coordinatorFilter?.onReset !== undefined) {
+                    props.coordinatorFilter.onReset();
+                  } else {
+                    props.coordinatorFilter?.onChange(false);
+                    props.coordinatorFilter?.onShowProjectConversationsChange?.(true);
+                    props.coordinatorFilter?.onShowNamedCoordinatorsChange?.(true);
+                  }
                   props.onChange(props.kit.normalizeFilters(undefined));
                 }}
               >

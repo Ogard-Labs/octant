@@ -2,6 +2,7 @@ import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import { agentThreadMessageText } from "../agents/agentThreadMessage.test-support";
 import { WindowConnectionContext } from "../transcript/ThreadConnectionNotice";
+import { ReplyDetailContext } from "../transcript/replyDetail";
 import { writeTurnSendPreference } from "../messageQueue/turnSendPreference";
 import {
   decodeCodeApprovalId,
@@ -7564,5 +7565,319 @@ describe("the Agents row in a checkout thread's model picker", () => {
     expect(
       screen.getByRole("button", { name: "Agents: Use Settings (the thread's model)" }),
     ).toBeVisible();
+  });
+});
+
+describe("CheckoutWorkspace quiet coordinator reveal and image results", () => {
+  it("maps a turn reveal targeting a grouped routine exchange to its containing group and expands it", async () => {
+    const routineOp = "66666666-6666-4666-8666-666666666666";
+    const onTurnRevealed = vi.fn();
+    const base = controller();
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <CheckoutWorkspace
+          controller={controller({
+            activeView: {
+              ...base.activeView!,
+              thread: { ...base.activeView!.thread, coordinator: true },
+            },
+            conversation: [
+              {
+                id: "turn-1:user",
+                role: "user",
+                text: "Start release checks",
+                operationId: "55555555-5555-4555-8555-555555555555" as never,
+                at: "2026-07-27T08:50:00.000Z",
+              },
+              {
+                id: "turn-1:assistant",
+                role: "assistant",
+                text: "Kickoff reply",
+                status: "completed",
+                operationId: "55555555-5555-4555-8555-555555555555" as never,
+                at: "2026-07-27T08:51:00.000Z",
+              },
+              {
+                id: "turn-2:user",
+                role: "user",
+                text: "Worker finished build check",
+                operationId: routineOp as never,
+                sender: {
+                  kind: "wake",
+                  worker: { threadId: "w-1", change: "finished" },
+                },
+                at: "2026-07-27T08:55:00.000Z",
+              },
+              {
+                id: "turn-2:assistant",
+                role: "assistant",
+                text: "Routine worker acknowledgement text",
+                status: "completed",
+                operationId: routineOp as never,
+                at: "2026-07-27T08:56:00.000Z",
+              },
+            ],
+            conversationHistory: "loaded",
+          })}
+          onTurnRevealed={onTurnRevealed}
+          providerGroups={[providerGroup()]}
+          revealOperationId={routineOp as never}
+          threadId={threadId}
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    await waitFor(() => expect(onTurnRevealed).toHaveBeenCalledOnce());
+    expect(screen.getByText("Routine worker acknowledgement text")).toBeVisible();
+  });
+
+  it("keeps a routine coordinator exchange visible when an image job is placed on it", async () => {
+    const routineOp = "77777777-7777-4777-8777-777777777777";
+    const base = controller();
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <CheckoutWorkspace
+          controller={controller({
+            activeView: {
+              ...base.activeView!,
+              thread: { ...base.activeView!.thread, coordinator: true },
+            },
+            conversation: [
+              {
+                id: "turn-img:user",
+                role: "user",
+                text: "Worker finished screenshot render",
+                operationId: routineOp as never,
+                sender: {
+                  kind: "wake",
+                  worker: { threadId: "w-2", change: "finished" },
+                },
+                at: "2026-07-27T08:59:00.000Z",
+              },
+              {
+                id: "turn-img:assistant",
+                role: "assistant",
+                text: "Rendered image ready.",
+                status: "completed",
+                operationId: routineOp as never,
+                at: "2026-07-27T09:01:00.000Z",
+              },
+            ],
+            conversationHistory: "loaded",
+          })}
+          imageGenerationClient={
+            {
+              list: async () => ({ jobs: [completedGeneratedJob()] }),
+              artifact: async () => new Blob([Uint8Array.from([1])], { type: "image/png" }),
+            } as never
+          }
+          imageGenerationProfiles={[imageProfile()]}
+          providerGroups={[providerGroup()]}
+          threadId={threadId}
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    const inline = await screen.findByRole("region", { name: "Images from this turn" });
+    expect(inline.closest(".checkout-workspace__transcript")).not.toBeNull();
+    expect(screen.getByText("Rendered image ready.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Generated images" })).toBeNull();
+  });
+
+  it("keeps Code routine worker turns with plan changes, credentials, or failed tasks visible in quiet mode", async () => {
+    const planOp = "77777777-7777-4777-8777-777777777781";
+    const credOp = "77777777-7777-4777-8777-777777777782";
+    const taskOp = "77777777-7777-4777-8777-777777777783";
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "w-3", change: "finished" as const },
+    };
+    const base = controller();
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <CheckoutWorkspace
+          controller={controller({
+            activeView: {
+              ...base.activeView!,
+              thread: { ...base.activeView!.thread, coordinator: true },
+            },
+            turnActivity: new Map([
+              [
+                planOp,
+                {
+                  reasoning: "",
+                  rows: [
+                    {
+                      kind: "tool",
+                      id: "c-plan",
+                      toolName: "octant_propose_plan",
+                      state: "completed",
+                    },
+                  ],
+                },
+              ],
+              [
+                credOp,
+                {
+                  reasoning: "",
+                  rows: [
+                    {
+                      kind: "tool",
+                      id: "c-cred",
+                      toolName: "octant_request_secret",
+                      state: "completed",
+                    },
+                  ],
+                },
+              ],
+              [
+                taskOp,
+                {
+                  reasoning: "",
+                  rows: [
+                    {
+                      kind: "task",
+                      id: "c-task",
+                      state: "failed",
+                      summary: "Smoke test failed",
+                    },
+                  ],
+                },
+              ],
+            ]),
+            conversation: [
+              {
+                id: "plan:user",
+                role: "user",
+                text: "Worker finished plan update",
+                operationId: planOp as never,
+                sender: routineSender,
+                at: "2026-07-27T09:00:00.000Z",
+              },
+              {
+                id: "plan:assistant",
+                role: "assistant",
+                text: "Proposed updated plan",
+                status: "completed",
+                operationId: planOp as never,
+                at: "2026-07-27T09:01:00.000Z",
+              },
+              {
+                id: "cred:user",
+                role: "user",
+                text: "Worker needed credential",
+                operationId: credOp as never,
+                sender: routineSender,
+                at: "2026-07-27T09:02:00.000Z",
+              },
+              {
+                id: "cred:assistant",
+                role: "assistant",
+                text: "Requested signing credential",
+                status: "completed",
+                operationId: credOp as never,
+                at: "2026-07-27T09:03:00.000Z",
+              },
+              {
+                id: "task:user",
+                role: "user",
+                text: "Worker task failed",
+                operationId: taskOp as never,
+                sender: routineSender,
+                at: "2026-07-27T09:04:00.000Z",
+              },
+              {
+                id: "task:assistant",
+                role: "assistant",
+                text: "Failed task needs attention",
+                status: "completed",
+                operationId: taskOp as never,
+                at: "2026-07-27T09:05:00.000Z",
+              },
+            ],
+            conversationHistory: "loaded",
+          })}
+          providerGroups={[providerGroup()]}
+          threadId={threadId}
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(await screen.findByText("Proposed updated plan")).toBeVisible();
+    expect(screen.getByText("Requested signing credential")).toBeVisible();
+    expect(screen.getByText("Failed task needs attention")).toBeVisible();
+    expect(screen.queryByText(/routine worker update/i)).toBeNull();
+  });
+
+  it("keeps a routine worker turn with mixed sent and refused delivery receipts visible under answers detail", async () => {
+    const mixedOp = "30000000-0000-4000-8000-000000000399";
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "20000000-0000-4000-8000-000000000299", change: "finished" as const },
+    };
+    const base = controller();
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <CheckoutWorkspace
+          controller={controller({
+            activeView: {
+              ...base.activeView!,
+              thread: { ...base.activeView!.thread, coordinator: true },
+            },
+            turnActivity: new Map([
+              [
+                mixedOp,
+                {
+                  reasoning: "",
+                  rows: [
+                    {
+                      kind: "tool",
+                      id: "c-send",
+                      toolName: "octant_threads",
+                      state: "completed",
+                      sentMessages: [
+                        { threadId: "20000000-0000-4000-8000-000000000291", state: "sent" },
+                        {
+                          threadId: "20000000-0000-4000-8000-000000000292",
+                          state: "refused",
+                          reason: "Thread is closed",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            ]),
+            conversation: [
+              {
+                id: "mixed:user",
+                role: "user",
+                text: "Worker finished",
+                operationId: mixedOp as never,
+                sender: routineSender,
+                at: "2026-07-27T09:10:00.000Z",
+              },
+              {
+                id: "mixed:assistant",
+                role: "assistant",
+                text: "Partial delivery report with one refused target",
+                status: "completed",
+                operationId: mixedOp as never,
+                at: "2026-07-27T09:11:00.000Z",
+              },
+            ],
+            conversationHistory: "loaded",
+          })}
+          providerGroups={[providerGroup()]}
+          threadId={threadId}
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(
+      await screen.findByText("Partial delivery report with one refused target"),
+    ).toBeVisible();
+    expect(screen.queryByText(/routine worker update/i)).toBeNull();
   });
 });

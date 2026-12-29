@@ -375,6 +375,11 @@ describe("a folder turn's steered child results and messages", () => {
       version: 2,
     });
     expect(projection.lastSequenceOf(decodeThreadId(ids.thread))).toBe(9);
+    expect(projection.turnLastSequenceOf(decodeFolderTurnRequestId(ids.request))).toBe(9);
+
+    const restored = new FolderTurnProjection();
+    restored.restore(projection.snapshotState());
+    expect(restored.turnLastSequenceOf(decodeFolderTurnRequestId(ids.request))).toBe(9);
   });
 
   it("marks a turn a restart cut off with a restart cause that says whether it reached its provider", () => {
