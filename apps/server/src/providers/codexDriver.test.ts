@@ -47,6 +47,7 @@ import type {
   CodexThreadResult,
   RateLimitSnapshot,
 } from "./codexProtocol";
+import { approvalRequestText } from "./approvalRequestText";
 import {
   approvalRequestIsProjectConfined,
   codexExecutionSettings,
@@ -3580,6 +3581,15 @@ describe("Codex execution authority and approvals", () => {
       approvalRequestIsProjectConfined(files("/work/main/a.ts", "/work/other/b.md"), root, extra),
     ).toBe(false);
     expect(approvalRequestIsProjectConfined(files("../other/b.md"), root, extra)).toBe(false);
+    // Another path to the same folder is the same place, and a link out of the Project is not in it.
+    const followed = (path: string) =>
+      path.replace("/linked/main", root).replace(`${root}/out`, "/elsewhere");
+    expect(
+      approvalRequestIsProjectConfined(files("/linked/main/a.ts"), root, extra, followed),
+    ).toBe(true);
+    expect(
+      approvalRequestIsProjectConfined(files("/work/main/out/a.ts"), root, extra, followed),
+    ).toBe(false);
     const command = (requestedCwd: string) => ({
       kind: "command" as const,
       requestedCwd,
@@ -5657,24 +5667,13 @@ describe("Codex execution authority and approvals", () => {
       "one file inside the Project and one outside it",
       fileChangeStarted({ files: [`${projectRoot}/a.ts`, "/Users/person/notes/todo.md"] }),
       outsideOnly,
-      [`${projectRoot}/a.ts`, "/Users/person/notes/todo.md"],
+      ["/Users/person/notes/todo.md", `${projectRoot}/a.ts`],
     ],
     [
       "a file moved out of the Project",
       fileChangeStarted({ files: [`${projectRoot}/a.ts`], movedTo: "/Users/person/notes/a.ts" }),
       outsideOnly,
-      [`${projectRoot}/a.ts`, "/Users/person/notes/a.ts"],
-    ],
-    [
-      "more files than a card lists, one of them outside",
-      fileChangeStarted({
-        files: [
-          ...Array.from({ length: 70 }, (_unused, index) => `${projectRoot}/${String(index)}.ts`),
-          "/Users/person/notes/todo.md",
-        ],
-      }),
-      "Codex asks to change 71 files, too many to list here, some of them outside the Project's folders. Approval applies to this request only.",
-      undefined,
+      ["/Users/person/notes/a.ts", `${projectRoot}/a.ts`],
     ],
     [
       "a change Codex named no file for",
@@ -5723,28 +5722,59 @@ describe("Codex execution authority and approvals", () => {
     },
   );
 
-  it("counts the files of a change too large to list, and names the ones it can", async () => {
+  it("names the files outside the Project first in a change too large to list, and counts the rest", async () => {
     const f = fixture();
     const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
-    await startSession(acquired.connection);
+    await Effect.runPromise(
+      acquired.connection.start({
+        sessionId,
+        modelId: "gpt-5.4" as never,
+        executionPolicy: "approval-gated",
+        strict: false,
+      }),
+    );
     await Effect.runPromise(
       acquired.connection.send({ sessionId, prompt: "rename", attachments: [], tools: [] }),
     );
     const large = raisedApproval(acquired.connection);
+    const inside = Array.from({ length: 70 }, (_, index) => `${projectRoot}/${String(index)}.ts`);
     f.emit(
-      fileChangeStarted({
-        itemId: "large",
-        files: Array.from({ length: 65 }, (_unused, index) => `${projectRoot}/${String(index)}.ts`),
-      }),
+      fileChangeStarted({ itemId: "large", files: [...inside, "/Users/person/notes/todo.md"] }),
     );
     f.emit(fileApproval({ id: "ask-large", itemId: "large" }));
     const raised = await large;
-    expect(raised.description).toBe(
-      "Codex asks to change 65 files in the Project's folders, too many to list here.",
+    // No reviewer answers for a file the call had no room to show it.
+    expect(raised).toMatchObject({ description: outsideOnly, requiresUser: true });
+    const call = acquired.connection.approvalCall?.({ sessionId, requestId: raised.requestId });
+    expect(JSON.parse(call?.input ?? "")).toEqual({
+      paths: ["/Users/person/notes/todo.md", ...inside.slice(0, 63)],
+      morePaths: 7,
+    });
+    const text = approvalRequestText({
+      text: raised.description,
+      call,
+      root: projectRoot,
+      files: "paths",
+    });
+    expect(text).toContain(`${outsideOnly} · ~/notes/todo.md, 0.ts, 1.ts`);
+    expect(text).toMatch(/62\.ts and 7 more$/);
+    await acquired.close();
+  });
+
+  it("leaves a change that asks for a whole folder to the person", async () => {
+    const f = fixture();
+    const acquired = await acquireConnection(makeCodexDriver(f.options()), "code");
+    await startSession(acquired.connection);
+    await Effect.runPromise(
+      acquired.connection.send({ sessionId, prompt: "edit", attachments: [], tools: [] }),
     );
-    expect(
-      acquired.connection.approvalCall?.({ sessionId, requestId: raised.requestId }),
-    ).not.toHaveProperty("input");
+    const asked = raisedApproval(acquired.connection);
+    f.emit(fileChangeStarted());
+    f.emit(fileApproval({ grantRoot: `${projectRoot}/src` }));
+    expect(await asked).toMatchObject({
+      description: `Codex asks to change files under ${projectRoot}/src.`,
+      requiresUser: true,
+    });
     await acquired.close();
   });
 

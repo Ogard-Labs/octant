@@ -1985,8 +1985,10 @@ is granted in place of what was taken away.
   plan's card too: in a card whose answers change under the person, no button
   takes the place of the one they pressed, so a key held down or pressed twice
   answers nothing. In the window and a paired browser neither does the second
-  press of a double click, on any card or in any row that answers in place:
-  another answer, step or request may stand under the pointer by then
+  press of a double click, on any card or in any row that answers in place, a
+  proposed worker, a device that asks to pair and the Computer Use preview
+  included: another answer, step or request may stand under the pointer by then.
+  Next and Back in a set of questions answer nothing, so each press of them counts
   (2026-12-29). There the heading becomes **Decline this command** where the tool's name
   says it is one, and **Decline this request** otherwise, the whole question stands
   on the line under it, and the field is labelled **Reason for the agent (optional)** (2026-12-29). The phone keeps Deny in view
@@ -2005,23 +2007,26 @@ is granted in place of what was taken away.
 - **What an approval names.** A provider's tool-call approval names the whole
   call it gates, once: the tool, then the command with its line breaks, the
   files it would touch, or the address it would open. The provider's own cut
-  form of the call, or an agent's own title that starts as the call does, gives
-  way to it. The host words it from the pending
-  call the adapter holds, which is already redacted, and redacts it once more;
+  form of the call gives way to it, and so does an agent's own title that is
+  only the call again. Any other title is the agent's own word, so it never
+  stands in for the call: the call follows it. The host words both from what
+  the adapter holds, which is already redacted, and redacts them once more;
   the text is at most 2 KB and says when it was cut. A file in the Project reads
   as its path there and one outside as its full path, `~` for the home folder.
+  Files outside the Project are listed first, and a list with no room for them
+  all ends with how many more there are.
   Where a command holds the checkout's own path the text shows `…/` and the
   folder's name, never the adapter's placeholder, while Octant Shield still
   reads the path itself. A Work approval names files without their folders and
   hides a path inside a command, since no path reaches a Work window; it keeps
   the command's line breaks, so a command after a comment line does not read as
-  part of the comment. Control
-  and direction marks are written out everywhere in the text, an agent's own
-  title included, so a command cannot look like another
-  one. A card or row shows the start of a long call and holds the rest in a
+  part of the comment. Control and direction marks, and marks that take no room,
+  are written out everywhere in the text, an agent's own title included, so a
+  command cannot look like another one; an agent's card writes them out itself
+  too, for an older host. A card or row shows the start of a long call and holds the rest in a
   well. A runtime that names nothing in its call keeps its own sentence. Codex
-  names the files of a change apart from its request, and the card lists them or
-  says why it does not ([Codex runtime](runtime-codex.md)). A helper's
+  names the files of a change apart from its request
+  ([Codex runtime](runtime-codex.md)). A helper's
   approval is worded the same way, from the folder the helper works in, on the
   card where it is answered (2026-12-29). That card shows paths in Work too, as it
   already shows the helper's folder; a row in a list keeps its mode's own bounds.
@@ -2036,7 +2041,9 @@ is granted in place of what was taken away.
   "Take an action" and stays on the card, before the call (2026-12-29). The window, the phone and the
   terminal use the same words, show the same whole call, and name the agent that
   asks. In the terminal's line mode a bar stands before each further line of
-  the call, so no part of it reads as the prompt.
+  the call, so no part of it reads as the prompt. A row in a list and the record
+  of a thread's answers have no heading, so the same words stand before the call
+  there ("Use the terminal: y") (2026-12-29).
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,

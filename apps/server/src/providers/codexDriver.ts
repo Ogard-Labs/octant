@@ -3,9 +3,9 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import {
   CODEX_BLOCKABLE_TOOLS,
   mcpServerTool,
@@ -3696,10 +3696,13 @@ function makeConnection(
         );
         return "admitted";
       }
+      // A server's links are not this computer's to follow.
+      const followed = serverPlacement === undefined ? withLinksFollowed : undefined;
       const outsideProject = !approvalRequestIsProjectConfined(
         item.approval,
         state.projectRoot,
         extraFolders,
+        followed,
       );
       if (
         state.executionPolicy === "plan" ||
@@ -3757,6 +3760,12 @@ function makeConnection(
             : outsideProject
               ? outsideCommandAsk(item.approval)
               : undefined;
+      const files =
+        item.approval.kind === "file-change"
+          ? listedFiles(item.approval, (path) =>
+              changesInProject(path, state.projectRoot, extraFolders, followed),
+            )
+          : undefined;
       const { event } = item.approval;
       const approval = {
         ...item.approval,
@@ -3765,6 +3774,7 @@ function makeConnection(
           event.kind === "approval-request"
             ? {
                 ...event,
+                ...(files?.reviewable === false ? { requiresUser: true } : {}),
                 ...(description === undefined ? {} : { description }),
                 ...(keepable ? { sessionAnswer: "offered" as const } : {}),
               }
@@ -3773,7 +3783,7 @@ function makeConnection(
       state.pendingApprovals.set(approval.requestId, approval);
       pendingApprovalOwners.set(approval.requestId, state.sessionId);
       if (message.kind === "request") {
-        const call = codexApprovalCall(item.approval, approval.event, message.params);
+        const call = codexApprovalCall(approval.event, files?.arguments ?? message.params);
         if (call !== undefined) approvalCalls.set(approval.requestId, call);
       }
       offer(approval.event);
@@ -4929,6 +4939,8 @@ export function approvalRequestIsProjectConfined(
   pending: CodexApprovalScope,
   projectRoot: string,
   extraFolders: ReadonlyArray<string> = [],
+  /** Reads a changed file's path as the place it leads to, where the driver can. */
+  followed?: (path: string) => string,
 ): boolean {
   // An extra folder is inside the Project exactly as the main folder is.
   const inProject = (path: string, cwd: string) =>
@@ -4937,7 +4949,9 @@ export function approvalRequestIsProjectConfined(
     return typeof pending.requestedCwd === "string" && inProject(pending.requestedCwd, projectRoot);
   }
   if (pending.kind === "file-change") {
-    return fileChangeReach(pending).every((path) => inProject(path, projectRoot));
+    return fileChangeReach(pending).every((path) =>
+      changesInProject(path, projectRoot, extraFolders, followed),
+    );
   }
   if (pending.requestedCwd !== projectRoot) return false;
   const fileSystem = pending.permissions.fileSystem;
@@ -4970,6 +4984,39 @@ function outsideCommandAsk(
   return `Codex asks to reach outside the Project's folders: ${where}. ${ONE_CALL_ONLY}`;
 }
 
+/** Whether a changed file is in one of the Project's folders, by the place its path leads to. */
+function changesInProject(
+  path: string,
+  projectRoot: string,
+  extraFolders: ReadonlyArray<string>,
+  followed: (path: string) => string = (named) => named,
+): boolean {
+  const place = followed(resolve(projectRoot, path));
+  return [projectRoot, ...extraFolders].some((root) =>
+    pathIsProjectConfined(place, followed(root), projectRoot),
+  );
+}
+
+/**
+ * The place a path leads to: the links of its nearest folder that exists are
+ * followed. A person may name a file through another path to the same folder,
+ * and a link in the Project may lead out of it.
+ */
+function withLinksFollowed(path: string): string {
+  const missing: string[] = [];
+  let at = resolve(path);
+  for (;;) {
+    try {
+      return join(realpathSync.native(at), ...missing);
+    } catch {
+      const parent = dirname(at);
+      if (parent === at) return path;
+      missing.unshift(basename(at));
+      at = parent;
+    }
+  }
+}
+
 type CodexFileChangeScope = Extract<CodexApprovalScope, { readonly kind: "file-change" }>;
 
 /** Every place a file change would write to, as far as Codex named them; empty where it named none. */
@@ -4978,39 +5025,46 @@ function fileChangeReach(pending: CodexFileChangeScope): ReadonlyArray<string> {
 }
 
 /**
- * The files a change's card lists, or nothing where Codex named none or more
- * than the pending call holds: a list cut short would read as all of them.
+ * What the pending call holds of a file change, for its card and for a
+ * reviewer: the folder it asks for, and its files, those outside the Project's
+ * folders first, with a count of the ones there was no room for. No reviewer
+ * answers for what the call cannot show it: a whole folder, or a file left out.
  */
-function listedFiles(pending: CodexFileChangeScope): ReadonlyArray<string> | undefined {
-  const { files } = pending;
-  return files.length === 0 ||
-    files.length > MAX_JUDGED_ENTRIES ||
-    JSON.stringify(fileChangeReach(pending)).length > MAX_CODEX_LISTED_FILES_CHARACTERS
-    ? undefined
-    : files;
+function listedFiles(
+  pending: CodexFileChangeScope,
+  inProject: (path: string) => boolean,
+): { readonly arguments: object; readonly reviewable: boolean } {
+  const { files, grantRoot } = pending;
+  const ordered = [...new Set([...files.filter((path) => !inProject(path)), ...files])];
+  let room = MAX_CODEX_LISTED_FILES_CHARACTERS;
+  const over = ordered.findIndex(
+    (path, index) => index === MAX_JUDGED_ENTRIES || (room -= JSON.stringify(path).length + 1) < 0,
+  );
+  const paths = over === -1 ? ordered : ordered.slice(0, over);
+  const morePaths = ordered.length - paths.length;
+  return {
+    arguments: {
+      ...(grantRoot == null ? {} : { grantRoot }),
+      ...(paths.length === 0 ? {} : { paths }),
+      ...(morePaths === 0 ? {} : { morePaths }),
+    },
+    reviewable: grantRoot == null && morePaths === 0,
+  };
 }
 
 /**
  * The card's sentence on a file change, where the files it lists do not say
  * it all: one that reaches outside the Project's folders, one that asks for a
- * whole folder, and one whose files are unknown or too many to list.
+ * whole folder, and one whose files are unknown.
  */
 function fileChangeAsk(pending: CodexFileChangeScope, outsideProject: boolean): string | undefined {
   const { files, grantRoot } = pending;
-  const listed = listedFiles(pending) !== undefined;
-  const counted = `${String(files.length)} files`;
-  if (outsideProject) {
-    if (grantRoot != null)
-      return `Codex asks to reach outside the Project's folders: file changes under ${grantRoot}. ${ONE_CALL_ONLY}`;
-    return listed
+  if (outsideProject)
+    return grantRoot == null
       ? `Codex asks to change files outside the Project's folders. ${ONE_CALL_ONLY}`
-      : `Codex asks to change ${counted}, too many to list here, some of them outside the Project's folders. ${ONE_CALL_ONLY}`;
-  }
+      : `Codex asks to reach outside the Project's folders: file changes under ${grantRoot}. ${ONE_CALL_ONLY}`;
   if (grantRoot != null) return `Codex asks to change files under ${grantRoot}.`;
-  if (files.length === 0) return "Codex asks to change files and does not say which.";
-  return listed
-    ? undefined
-    : `Codex asks to change ${counted} in the Project's folders, too many to list here.`;
+  return files.length === 0 ? "Codex asks to change files and does not say which." : undefined;
 }
 
 type CodexPermissionsScope = Extract<CodexApprovalScope, { readonly kind: "permissions" }>;
@@ -5232,28 +5286,19 @@ function defaultSleep(milliseconds: number): Promise<void> {
 }
 
 /**
- * The call a Codex approval request is about, from its own params without the
- * identifiers that only correlate it: a command and its working directory, a
- * file change's grant root and the files its item named, or the permissions a
- * sandbox widening asks for.
+ * The call a Codex approval request is about, without the identifiers that only
+ * correlate it: a command and its working directory, the permissions a sandbox
+ * widening asks for, or what a file change's item named (`listedFiles`).
  */
 function codexApprovalCall(
-  pending: CodexPendingApproval,
   event: ProviderRuntimeEvent,
-  params: object,
+  asked: object,
 ): ProviderApprovalCall | undefined {
   if (event.kind !== "approval-request") return undefined;
-  const record = params as Record<string, unknown>;
-  const paths = pending.kind === "file-change" ? listedFiles(pending) : undefined;
+  const { cwd } = asked as { readonly cwd?: unknown };
   return providerApprovalCall({
     tool: event.action,
-    arguments:
-      pending.kind === "file-change"
-        ? {
-            ...(pending.grantRoot == null ? {} : { grantRoot: pending.grantRoot }),
-            ...(paths === undefined ? {} : { paths }),
-          }
-        : record,
-    workingDirectory: typeof record.cwd === "string" ? record.cwd : undefined,
+    arguments: asked,
+    workingDirectory: typeof cwd === "string" ? cwd : undefined,
   });
 }

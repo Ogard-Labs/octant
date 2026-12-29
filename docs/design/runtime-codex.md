@@ -58,9 +58,14 @@ run every command unasked (below).
   of a move, from the change's own item, which Codex sends first, also for a
   change one of its subagents makes. A change that names no file proves nothing
   about where it writes, so it is asked about at Accept edits too and never kept
-  for the session. The card lists the files, or says that Codex did not name
-  them, or that they are too many to list (more than 64, or more text than the
-  request holds), never only some of them (2026-12-29).
+  for the session. A file is where its path leads: links are followed, so another
+  path to the Project's folder is inside it and a link out of it is not (on a
+  server Octant goes by the path alone). The card lists the files, those outside
+  the Project's folders first, and says how many more there are where they don't
+  all fit, or that Codex did not name them. Octant Shield reads the same list. A
+  change that asks for a whole folder, or names more files than the request holds
+  (64, or 7,000 characters), is the person's to answer, since no reviewer can
+  judge a file it is not shown (2026-12-29).
 - An approval that reaches outside the Project's folders is put to the
   person below Full access, for that one request (wider access: until the
   turn ends, as above) and never remembered

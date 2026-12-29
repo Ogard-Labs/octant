@@ -40,8 +40,8 @@ describe("approvalRequestText", () => {
   it("shows a command once where an agent's own title is its start", () => {
     const command = `bun test\n  && ${"bun run build && ".repeat(80)}true`;
     const cut = `${command.replaceAll(/\s+/g, " ").slice(0, 1_000)}…`;
-    expect(ask(cut, "execute", { command })).toBe(command);
-    expect(ask(`execute: ${cut}`, "execute", { command })).toBe(`execute: ${command}`);
+    expect(ask(cut, "execute", { command })).toBe(`Execute · ${command}`);
+    expect(ask(`execute: ${cut}`, "execute", { command })).toBe(`Execute · ${command}`);
     // A title of its own that was cut is not the call.
     expect(ask("Runs every test in the repos…", "execute", { command: "npm test" })).toBe(
       "Runs every test in the repos… · npm test",
@@ -78,10 +78,10 @@ describe("approvalRequestText", () => {
     const paths = [`${root}/src/app.ts`, "/Users/dev/notes/todo.md"];
     expect(
       ask("file change: Approval is required for this action.", "file change", { paths }),
-    ).toBe("File change · src/app.ts, ~/notes/todo.md");
+    ).toBe("File change · ~/notes/todo.md, src/app.ts");
     const outside =
       "Codex asks to change files outside the Project's folders. Approval applies to this request only.";
-    expect(ask(outside, "file change", { paths })).toBe(`${outside} · src/app.ts, ~/notes/todo.md`);
+    expect(ask(outside, "file change", { paths })).toBe(`${outside} · ~/notes/todo.md, src/app.ts`);
   });
 
   it("keeps what the adapter says before a sentence that names nothing", () => {
@@ -94,12 +94,60 @@ describe("approvalRequestText", () => {
     ).toBe(`${outside} Write · /elsewhere/a.b/gen.py`);
   });
 
-  it("adds the call to a sentence of the agent's own, once", () => {
+  it("adds the call to a title of the agent's own, once", () => {
     expect(ask("execute: Run the tests", "execute", { command: "npm test" })).toBe(
       "execute: Run the tests · npm test",
     );
-    expect(ask("execute: npm  test", "execute", { command: "npm test" })).toBe(
-      "execute: npm  test",
+    for (const title of ["npm  test", "`npm test`", "Run npm test", "execute: Run: `npm test`"])
+      expect(ask(title, "execute", { command: "npm test" })).toBe("Execute · npm test");
+    for (const title of ["Edit src/app.ts", `edit: Write ${root}/src/app.ts`])
+      expect(ask(title, "edit", { path: `${root}/src/app.ts` })).toBe("Edit · src/app.ts");
+    // A sentence of the adapter's own that names the file says it already.
+    const publish = "Publish src/page.html to your claude.ai account. It leaves this computer.";
+    expect(ask(publish, "Artifact", { file_path: `${root}/src/page.html` })).toBe(publish);
+  });
+
+  it("never lets an agent's own title stand in for the call", () => {
+    // The letters of the call stand in each title, inside another word or among more.
+    expect(ask("execute: Show details", "execute", { command: "ls" })).toBe(
+      "execute: Show details · ls",
+    );
+    expect(ask("Not npm test, only a look", "execute", { command: "npm test" })).toBe(
+      "Not npm test, only a look · npm test",
+    );
+    expect(ask("read: Read the migrations", "read", { path: `${root}/a` })).toBe(
+      "read: Read the migrations · a",
+    );
+    // On one line the second command would read as part of the comment.
+    expect(
+      ask("execute: # tidy up rm -rf dist", "execute", { command: "# tidy up\nrm -rf dist" }),
+    ).toBe("Execute · # tidy up\nrm -rf dist");
+  });
+
+  it("shows a call that holds a middle dot whole, and once", () => {
+    const command = 'git log --format="%h · %s"';
+    expect(ask(`execute: ${command}`, "execute", { command })).toBe(`Execute · ${command}`);
+    expect(ask(`Bash · ${command}`, "Bash", { command })).toBe(`Bash · ${command}`);
+    expect(ask("execute: Deploy · production", "execute", { command: "./deploy.sh" })).toBe(
+      "execute: Deploy · production · ./deploy.sh",
+    );
+  });
+
+  it("lists as many files as the card holds, those outside the Project first, and counts the rest", () => {
+    const inside = Array.from(
+      { length: 50 },
+      (_, index) => `${root}/apps/server/src/providers/someProviderModule${String(index)}.test.ts`,
+    );
+    const shown = ask("file change: Approval is required for this action.", "file change", {
+      paths: [...inside, "/Users/dev/.zshrc"],
+    });
+    expect(shown.startsWith("File change · ~/.zshrc, apps/server/src/")).toBe(true);
+    expect(shown.length).toBeLessThan(1_700);
+    const listed = shown.split(", ").length;
+    expect(shown.endsWith(` and ${String(51 - listed)} more`)).toBe(true);
+    // What the call had no room for is counted too.
+    expect(ask("edit", "edit", { paths: [`${root}/a.ts`, `${root}/b.ts`], morePaths: 7 })).toBe(
+      "edit · a.ts, b.ts and 7 more",
     );
   });
 
@@ -112,10 +160,14 @@ describe("approvalRequestText", () => {
     );
   });
 
-  it("gives only a file's name where no path may be shown", () => {
+  it("gives only a file's name where no path may be shown, and once for both ends of a move", () => {
     expect(
       ask("Edit · docs/report.md", "Edit", { file_path: `${root}/docs/report.md` }, "names"),
     ).toBe("Edit · report.md");
+    const paths = [`${root}/docs/report.md`, "/Users/dev/notes/report.md"];
+    expect(ask("Approval is required for this action.", "file change", { paths }, "names")).toBe(
+      "File change · report.md",
+    );
   });
 
   it("keeps a secret out of the command it shows", () => {
@@ -124,6 +176,11 @@ describe("approvalRequestText", () => {
     });
     expect(shown).toContain("select 1");
     expect(shown).not.toContain("fixture-must-not-cross");
+    // Nor in a title an agent wrote for it.
+    const command = "curl --token fixture-must-not-cross https://example.com";
+    expect(ask(`Fetch it with ${command}`, "execute", { command })).not.toContain(
+      "fixture-must-not-cross",
+    );
   });
 
   it("writes out a mark that would draw another command than the one that runs", () => {
@@ -135,7 +192,7 @@ describe("approvalRequestText", () => {
   it("writes out a mark an agent puts in its own title, and still shows the call once", () => {
     const command = "npm test\rls\u001b[2K a\u202etxt.sh";
     const shown = "npm test\\u000dls\\u001b[2K a\\u202etxt.sh";
-    expect(ask(`execute: ${command}`, "execute", { command })).toBe(`execute: ${shown}`);
+    expect(ask(`execute: ${command}`, "execute", { command })).toBe(`Execute · ${shown}`);
     expect(approvalRequestText({ text: command, call: undefined, root, files: "paths" })).toBe(
       shown,
     );
