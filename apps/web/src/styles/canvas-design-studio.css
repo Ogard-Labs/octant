@@ -2,9 +2,10 @@
    and property inspector for static HTML/CSS/SVG design blocks. */
 
 .design-studio-dialog {
-  width: min(96vw, 1600px);
+  --octant-dialog-height: calc(100vh - 48px);
+  width: calc(100vw - 48px);
   max-width: none;
-  height: min(92vh, 1000px);
+  height: var(--octant-dialog-height);
   padding: 0;
   overflow: hidden;
 }

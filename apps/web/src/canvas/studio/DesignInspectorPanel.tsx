@@ -495,9 +495,7 @@ export function DesignInspectorPanel({
         return;
       }
       setFontStatus(
-        outcome.cached
-          ? `${outcome.family} applied from local cache.`
-          : `${outcome.family} downloaded and cached locally.`,
+        outcome.cached ? `${outcome.family} added.` : `${outcome.family} downloaded and added.`,
       );
       setGoogleFamilyInput("");
       const refreshed = await fontRuntime.listCatalog();
@@ -897,7 +895,7 @@ export function DesignInspectorPanel({
       {fontRuntime !== undefined ? (
         <section className="design-studio__section" data-testid="design-studio-google-fonts">
           <header className="design-studio__section-header">
-            <span className="oct-section-label">Google Fonts (local cache)</span>
+            <span className="oct-section-label">More fonts from Google</span>
           </header>
           <div className="design-studio__font-row">
             <OctantInput

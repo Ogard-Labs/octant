@@ -1,6 +1,5 @@
 import type { DesignLayerSummary } from "@octant/domain";
 import {
-  FileText,
   Diamond,
   Image,
   LayoutGrid,
@@ -27,7 +26,7 @@ const ROLE_OF_TAG: ReadonlyMap<string, StudioLayerRole> = new Map([
     (tag) => [tag, { name: "Heading", icon: Type }] as const,
   ),
   ...["p", "span", "strong", "em", "small", "label", "figcaption", "summary"].map(
-    (tag) => [tag, { name: "Text", icon: FileText }] as const,
+    (tag) => [tag, { name: "Text", icon: Type }] as const,
   ),
   ...["img", "picture"].map((tag) => [tag, { name: "Picture", icon: Image }] as const),
   ...["ul", "ol", "dl"].map((tag) => [tag, { name: "List", icon: List }] as const),
@@ -35,7 +34,7 @@ const ROLE_OF_TAG: ReadonlyMap<string, StudioLayerRole> = new Map([
   ["a", { name: "Link", icon: Link }],
   ["article", { name: "Article", icon: PanelsTopLeft }],
   ["aside", { name: "Aside", icon: PanelsTopLeft }],
-  ["blockquote", { name: "Quote", icon: FileText }],
+  ["blockquote", { name: "Quote", icon: Type }],
   ["button", { name: "Button", icon: MousePointerClick }],
   ["figure", { name: "Figure", icon: Image }],
   ["footer", { name: "Footer", icon: PanelsTopLeft }],
