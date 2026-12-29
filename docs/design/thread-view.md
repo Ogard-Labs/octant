@@ -862,7 +862,13 @@ when a card or a held queue stands between the transcript and the composer,
 the button keeps to the transcript's foot above it. Floating inside the
 transcript, it sat on the text, and over a held queue it rose to mid-pane. It
 returns to the end, resumes following, and goes away once the reader is back at
-the end.
+the end, or once the rows shrink until the end is in view. A thread that fits its
+frame, or that opens at its end, never shows it.
+
+A press that opens or closes something in the transcript (a fold of tool calls, a
+call, Thinking) leaves the pressed line where it is, also in a transcript that
+was following its end. The rows open below it, and the transcript follows again
+once the end is back in view.
 
 On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
