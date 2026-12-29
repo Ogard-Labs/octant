@@ -17,6 +17,8 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import {
+  AGENT_MCP_ERROR_CATEGORIES,
+  type AgentMcpErrorCategory,
   FolderlessThreadView,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
@@ -52,7 +54,51 @@ import type { OpenedLocalControlSession } from "./localControl";
  * line-mode `octant agent` and the terminal UI read and steer the same
  * thread through the same routes the app uses.
  */
-export type HostRefusal = { readonly kind: "refused"; readonly message: string };
+export type HostRefusal = {
+  readonly kind: "refused";
+  readonly message: string;
+  readonly category?: AgentMcpErrorCategory;
+};
+
+export function refusalCategoryFromResponse(response: {
+  readonly status: number;
+  readonly body: unknown;
+}): AgentMcpErrorCategory {
+  const body = response.body;
+  if (typeof body === "object" && body !== null) {
+    const record = body as Readonly<Record<string, unknown>>;
+    const category = record["category"];
+    if (
+      typeof category === "string" &&
+      (AGENT_MCP_ERROR_CATEGORIES as ReadonlyArray<string>).includes(category)
+    ) {
+      return category as AgentMcpErrorCategory;
+    }
+    const error = record["error"];
+    if (error === "rate-limited") return "rate-limited";
+    if (error === "unauthorized" || error === "forbidden") return "forbidden";
+    if (error === "not-found") return "not-found";
+    if (error === "unavailable") return "unavailable";
+  }
+  if (response.status === 401 || response.status === 403) return "forbidden";
+  if (response.status === 404) return "not-found";
+  if (response.status === 400 || response.status === 422) return "invalid-argument";
+  if (response.status === 429) return "rate-limited";
+  if (response.status === 0 || response.status >= 500) return "unavailable";
+  return "failed";
+}
+
+export function hostRefusalFromResponse(
+  response: { readonly status: number; readonly body: unknown },
+  fallback: string,
+  category?: AgentMcpErrorCategory,
+): HostRefusal {
+  return {
+    kind: "refused",
+    message: refusalMessage(response, fallback),
+    category: category ?? refusalCategoryFromResponse(response),
+  };
+}
 
 export function refusalMessage(
   response: { readonly status: number; readonly body: unknown },
@@ -127,7 +173,7 @@ export async function sendAgentPrompt(
     },
   });
   if (sent.status !== 200) {
-    return { kind: "refused", message: refusalMessage(sent, "The host refused the turn.") };
+    return hostRefusalFromResponse(sent, "The host refused the turn.");
   }
   return { kind: "sent" };
 }
@@ -161,7 +207,7 @@ export async function answerAgentTurnQuestion(
     },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The answer was refused.") };
+    return hostRefusalFromResponse(response, "The answer was refused.");
   }
   return { kind: "answered" };
 }
@@ -178,7 +224,7 @@ export async function answerAgentQuestion(
     body: { questionId, answer },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The answer was refused.") };
+    return hostRefusalFromResponse(response, "The answer was refused.");
   }
   return { kind: "answered" };
 }
@@ -198,10 +244,7 @@ export async function commandAgentSession(
     },
   });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, `The session could not be ${action}d.`),
-    };
+    return hostRefusalFromResponse(response, `The session could not be ${action}d.`);
   }
   return { kind: "done" };
 }
@@ -219,10 +262,7 @@ export async function previewAgentFollowUp(
     body: { suggestionId },
   });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, "The follow-up could not be previewed."),
-    };
+    return hostRefusalFromResponse(response, "The follow-up could not be previewed.");
   }
   return {
     kind: "previewed",
@@ -282,7 +322,7 @@ export async function interruptAgentTurn(
     },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The turn could not be stopped.") };
+    return hostRefusalFromResponse(response, "The turn could not be stopped.");
   }
   return { kind: "interrupted" };
 }
@@ -426,7 +466,7 @@ export async function steerAgent(
     body: command,
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The note was not queued.") };
+    return hostRefusalFromResponse(response, "The note was not queued.");
   }
   return { kind: "steered" };
 }
@@ -448,7 +488,7 @@ export async function takeAgentSteering(
     body: { kind: "take" },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The notes could not be taken.") };
+    return hostRefusalFromResponse(response, "The notes could not be taken.");
   }
   return {
     kind: "taken",
@@ -472,12 +512,18 @@ export async function openAgentSideChat(
     body: { kind: "open-side-chat", requestId, sourceThreadId },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "Side Chat could not open.") };
+    return hostRefusalFromResponse(response, "Side Chat could not open.");
   }
   const result = decodeHostAnswer(ThreadMentionCommandResult)(response.body);
   if (result.kind === "side-chat-opened") return { kind: "opened", sidecar: result.sidecar };
   return {
     kind: "refused",
+    category:
+      result.kind === "failed" && result.reason === "unavailable"
+        ? "unavailable"
+        : result.kind === "failed" && result.reason === "unsupported-mode"
+          ? "invalid-argument"
+          : "failed",
     message:
       result.kind === "failed" && result.reason === "unsupported-mode"
         ? "This thread has no Side Chat."
@@ -496,7 +542,7 @@ export async function readAgentGoal(
     method: "GET",
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The goal could not be read.") };
+    return hostRefusalFromResponse(response, "The goal could not be read.");
   }
   const goal = (response.body as { readonly goal?: unknown } | undefined)?.goal;
   return {
@@ -530,7 +576,7 @@ export async function reviseAgentGoal(
   if (response.status === 200) return { kind: "revised" };
   const category = (response.body as { readonly category?: unknown } | undefined)?.category;
   if (response.status === 409 && category === "stale") return { kind: "stale" };
-  return { kind: "refused", message: refusalMessage(response, "The goal was not revised.") };
+  return hostRefusalFromResponse(response, "The goal was not revised.");
 }
 
 export function isAgentTurnRunning(thread: FolderlessThreadView | undefined): boolean {
@@ -715,7 +761,7 @@ export async function changeAgentModel(
     },
   });
   if (response.status !== 200) {
-    return { kind: "refused", message: refusalMessage(response, "The model was not changed.") };
+    return hostRefusalFromResponse(response, "The model was not changed.");
   }
   return { kind: "changed" };
 }
@@ -766,7 +812,7 @@ export async function changeAgentThreadModel(
     body.thread.providerInstanceId !== choice.instanceId ||
     body.thread.modelId !== choice.modelId
   ) {
-    return { kind: "refused", message: refusalMessage(response, "The model was not changed.") };
+    return hostRefusalFromResponse(response, "The model was not changed.");
   }
   return { kind: "changed" };
 }
@@ -782,10 +828,7 @@ export async function archiveAgentThread(
   const changed = await sendAgentThreadLifecycle(session, thread, "archived");
   return changed.kind === "changed"
     ? { kind: "archived" }
-    : {
-        kind: "refused",
-        message: refusalMessage(changed.response, "The thread was not archived."),
-      };
+    : hostRefusalFromResponse(changed.response, "The thread was not archived.");
 }
 
 /** Puts an archived thread back: the same command as Archive, with `active`. */
@@ -796,10 +839,7 @@ export async function restoreAgentThread(
   const changed = await sendAgentThreadLifecycle(session, thread, "active");
   return changed.kind === "changed"
     ? { kind: "restored" }
-    : {
-        kind: "refused",
-        message: refusalMessage(changed.response, "The thread was not restored."),
-      };
+    : hostRefusalFromResponse(changed.response, "The thread was not restored.");
 }
 
 export interface AgentLifecycleThread {
@@ -867,13 +907,17 @@ export async function uploadAgentAttachment(
 ): Promise<HostRefusal | { readonly kind: "uploaded"; readonly attachmentId: string }> {
   const mediaType = attachmentMediaType(path);
   if (mediaType === undefined) {
-    return { kind: "refused", message: `${basename(path)} is not a file type a thread can carry.` };
+    return {
+      kind: "refused",
+      category: "invalid-argument",
+      message: `${basename(path)} is not a file type a thread can carry.`,
+    };
   }
   let bytes: Uint8Array;
   try {
     bytes = new Uint8Array(await readFile(path));
   } catch {
-    return { kind: "refused", message: `${path} could not be read.` };
+    return { kind: "refused", category: "unavailable", message: `${path} could not be read.` };
   }
   const attachmentId = randomUUID();
   const response = await session.send({
@@ -888,10 +932,7 @@ export async function uploadAgentAttachment(
     },
   });
   if (response.status !== 200) {
-    return {
-      kind: "refused",
-      message: refusalMessage(response, `${basename(path)} was not accepted.`),
-    };
+    return hostRefusalFromResponse(response, `${basename(path)} was not accepted.`);
   }
   return {
     kind: "uploaded",

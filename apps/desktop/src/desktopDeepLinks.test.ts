@@ -112,6 +112,11 @@ describe("parseDesktopDeepLink", () => {
 
   it("accepts thread links with a prompt for Code, Work and Chat, and pull request links with a repository and number", () => {
     for (const mode of ["code", "work", "chat"] as const) {
+      expect(parseDesktopDeepLink(`octant://${mode}/thread/${ids.thread}`)).toEqual({
+        kind: "thread",
+        mode,
+        threadId: ids.thread,
+      });
       expect(parseDesktopDeepLink(`octant://${mode}/thread/${ids.thread}?prompt=Carry+on`)).toEqual(
         {
           kind: "thread",
