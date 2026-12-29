@@ -520,7 +520,7 @@ function HeatmapLegend({
 }) {
   const steps = Array.from({ length: scaleSteps(scale) }, (_value, index) => index);
   return (
-    <div className="canvas-block__heatmap-legend" aria-label="Colour legend">
+    <div className="canvas-block__heatmap-legend" aria-label="Color legend">
       <span className="canvas-block__heatmap-legend-title">{block.valueLabel ?? "Value"}</span>
       <ol className="canvas-block__heatmap-scale">
         {steps.map((step) => (

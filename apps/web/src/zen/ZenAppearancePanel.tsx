@@ -321,9 +321,9 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
             pictures off the bottom of it. */}
         <OctantCollapsible className="zen-appearance__custom" summary="Custom fill">
           <label>
-            Solid colour
+            Solid color
             <OctantInput
-              aria-label="Solid colour"
+              aria-label="Solid color"
               onChange={(event) => setSolidColor(event.currentTarget.value)}
               type="color"
               value={HEX.test(solidColor) ? solidColor : ZEN_FILL_SEED_FROM}
@@ -337,7 +337,7 @@ export function ZenAppearancePanel(props: ZenAppearancePanelProps) {
             type="button"
             variant="secondary"
           >
-            Apply solid colour
+            Apply solid color
           </OctantButton>
           <label>
             Gradient style

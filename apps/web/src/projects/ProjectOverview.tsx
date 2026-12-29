@@ -556,7 +556,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 }}
                 trigger={pageMark}
                 triggerClassName="project-overview__color"
-                triggerLabel={`Project colour for ${props.project.name}`}
+                triggerLabel={`Project color for ${props.project.name}`}
                 value={projectColorMenuValue(props.project.color)}
               />
             )}

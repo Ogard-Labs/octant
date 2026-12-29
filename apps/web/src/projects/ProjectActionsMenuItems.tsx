@@ -122,7 +122,7 @@ export function ProjectActionsMenuItems(
           </OctantMenuActionItem>
           {onColorChange === undefined ? null : (
             <OctantMenuSub>
-              <OctantMenuSubTrigger>Colour</OctantMenuSubTrigger>
+              <OctantMenuSubTrigger>Color</OctantMenuSubTrigger>
               <OctantMenuSubPopup>
                 <OctantMenuRadioGroup
                   onValueChange={(value) => {

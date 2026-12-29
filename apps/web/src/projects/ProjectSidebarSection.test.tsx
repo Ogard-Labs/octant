@@ -5264,7 +5264,7 @@ describe("ProjectSidebarSection colour", () => {
     async function chooseColour(name: string) {
       screen.getByRole("button", { name: "Project actions for Test" }).focus();
       await user.keyboard("{ArrowDown}");
-      (await screen.findByRole("menuitem", { name: "Colour" })).focus();
+      (await screen.findByRole("menuitem", { name: "Color" })).focus();
       await user.keyboard("{ArrowRight}");
       const choice = await screen.findByRole("menuitemradio", { name });
       choice.focus();
@@ -5289,7 +5289,7 @@ describe("ProjectSidebarSection colour", () => {
     screen.getByRole("button", { name: "Project actions for Test" }).focus();
     await user.keyboard("{ArrowDown}");
     expect(await screen.findByRole("menuitem", { name: "Restore Project" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: "Colour" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Color" })).not.toBeInTheDocument();
   });
 });
 

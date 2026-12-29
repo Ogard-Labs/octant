@@ -101,7 +101,7 @@ describe("the drawing stage", () => {
   it("keeps the six inks behind one control: arrows move, Enter picks, Escape closes and returns focus", async () => {
     const user = userEvent.setup();
     await renderStage();
-    const trigger = screen.getByRole("button", { name: "Ink colour: Red" });
+    const trigger = screen.getByRole("button", { name: "Ink color: Red" });
     expect(screen.queryByRole("radio", { name: "Blue" })).toBeNull();
     await user.click(trigger);
     const radios = await screen.findAllByRole("radio");
@@ -118,13 +118,13 @@ describe("the drawing stage", () => {
     expect(screen.getByRole("radio", { name: "Green" })).toHaveFocus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(screen.queryByRole("radio", { name: "Green" })).toBeNull());
-    expect(screen.getByRole("button", { name: "Ink colour: Green" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Ink color: Green" })).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Ink colour: Green" }));
+    await user.click(screen.getByRole("button", { name: "Ink color: Green" }));
     await screen.findAllByRole("radio");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("radio", { name: "Green" })).toBeNull());
-    expect(screen.getByRole("button", { name: "Ink colour: Green" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Ink color: Green" })).toHaveFocus();
   });
 
   it("marks the chosen tool and width as pressed and keeps Add to thread and Discard as the last two controls", async () => {
