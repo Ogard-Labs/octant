@@ -105,10 +105,11 @@ export function resolveDockOwner(input: ResolveDockOwnerInput): DockOwnerResolut
     : undefined;
 
   const isLocalHost = hostId === String(LOCAL_HOST_ID);
+  const isRemoteHost = hostId !== undefined && !isLocalHost;
   const subjectKey =
-    thread === undefined || hostId === undefined
+    thread === undefined
       ? undefined
-      : `${hostId}:${thread.mode}:${thread.threadId}`;
+      : `${hostId ?? String(LOCAL_HOST_ID)}:${thread.mode}:${thread.threadId}`;
 
   const ownerKind: DockOwnerResolution["ownerKind"] =
     thread !== undefined
@@ -119,10 +120,10 @@ export function resolveDockOwner(input: ResolveDockOwnerInput): DockOwnerResolut
 
   // A remote/paired thread surface in a local pane has no local checkout/files
   // ownership; treat it as disconnected for local host-backed dock surfaces.
+  // Content tabs (subagent, file, canvas) on a local thread pane carry no
+  // `threadId` on the tab surface itself and remain local/connected.
   const connectionState: RightUtilityDockConnectionState =
-    input.baseConnectionState === "disconnected" || (thread !== undefined && !isLocalHost)
-      ? "disconnected"
-      : "connected";
+    input.baseConnectionState === "disconnected" || isRemoteHost ? "disconnected" : "connected";
 
   return {
     thread,

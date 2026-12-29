@@ -1,3 +1,4 @@
+import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import { decodeCodeCheckoutId } from "@octant/contracts/checkout-threads";
 import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
 import { decodeThreadId } from "@octant/contracts/thread-id";
@@ -222,5 +223,29 @@ describe("dockOwnership", () => {
     expect(narrow.dockTileColumns).toBe(1);
     expect(narrow.dockShownTabs.map((tab) => tab.surface)).toEqual(["review"]);
     expect(narrow.bottomPanelOpen).toBe(false);
+  });
+
+  it("keeps local dock tools connected while a pane shows a subagent content tab owned by the thread", () => {
+    const subagentTabSurface: WorkspaceTab = {
+      id: decodeWorkspaceTabId("40000000-0000-4000-8000-000000000009"),
+      kind: "agent-run",
+      mode: "code",
+      title: "Review parser",
+      parentThreadId: decodeAgentRunParentThreadId(String(threadIdA)),
+      runId: decodeAgentRunId("50000000-0000-4000-8000-000000000009"),
+    };
+    const owner = resolveDockOwner({
+      activeMode: "code",
+      activePaneSurface: subagentTabSurface,
+      dockThreadId: String(threadIdA),
+      dockCheckoutId: checkoutIdA,
+      projectPullRequestReviewOpen: false,
+      baseConnectionState: "connected",
+    });
+
+    expect(owner.ownerKind).toBe("thread");
+    expect(owner.hostId).toBeUndefined();
+    expect(owner.connectionState).toBe("connected");
+    expect(owner.subjectKey).toBe(`${String(LOCAL_HOST_ID)}:code:${String(threadIdA)}`);
   });
 });
