@@ -1925,4 +1925,261 @@ describe("a Chat message sent while the thread's turn runs", () => {
     expect(refused.record).not.toHaveBeenCalled();
     expect(failed.record).not.toHaveBeenCalled();
   });
+
+  it("dispatches queued Chat B once after A finishes and ignores a late targeted Stop for A", async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), "octant-queue-chat-handoff-"));
+    const runtime = ManagedRuntime.make(makePersistenceLive({ dataDirectory }));
+    const turnAEntered = Promise.withResolvers<void>();
+    const turnARelease = Promise.withResolvers<void>();
+    const turnBEntered = Promise.withResolvers<void>();
+    const turnBRelease = Promise.withResolvers<void>();
+    let sendCount = 0;
+    const interrupt = vi.fn(() => Effect.void);
+    let queueService: ThreadMessageQueueService | undefined;
+    let firstTurn: Promise<unknown> | undefined;
+    try {
+      const persistence = await runtime.runPromise(Persistence);
+      const now = thread.createdAt;
+      const clock = () => now;
+      const probe = decodeProviderObservedState({
+        instanceId: thread.providerInstanceId,
+        readiness: "ready",
+        processState: "running",
+        observedAt: now,
+        models: [
+          {
+            id: thread.modelId,
+            displayName: "Queue fixture",
+            contextLimit: 8_000,
+            reasoning: "unsupported",
+            inputModalities: ["text"],
+            options: [],
+            source: "discovered",
+            verification: "verified",
+          },
+        ],
+        capabilities: {
+          streaming: "supported",
+          resume: "unsupported",
+          interruption: "supported",
+          approvals: "unsupported",
+          userQuestions: "unsupported",
+          reasoning: "unsupported",
+          usage: "unsupported",
+          toolActivity: "unsupported",
+          fileChanges: "unsupported",
+          diffs: "unsupported",
+          taskProgress: "unsupported",
+          nativeChildAgents: "unsupported",
+          harnessAutoReview: "unsupported",
+          nativeAttachments: "unsupported",
+          nativeWebResearch: "unsupported",
+          appManagedTools: "unsupported",
+          citations: "unsupported",
+        },
+      });
+      const driver: ProviderDriver = {
+        kind: "openai-compatible",
+        probe: () => Effect.succeed(probe),
+        acquire: () =>
+          Effect.gen(function* () {
+            const events = yield* Queue.unbounded<ProviderRuntimeEvent>();
+            return {
+              subscribe: Effect.succeed(Stream.fromQueue(events)),
+              start: (input) => Effect.succeed({ sessionId: input.sessionId }),
+              resume: (input) => Effect.succeed({ sessionId: input.sessionId }),
+              send: (input) =>
+                Effect.gen(function* () {
+                  sendCount += 1;
+                  const turnNumber = sendCount;
+                  const common = {
+                    instanceId: probe.instanceId,
+                    sessionId: input.sessionId,
+                    correlationId: randomUUID(),
+                    occurredAt: now,
+                  };
+                  if (turnNumber === 1) {
+                    turnAEntered.resolve();
+                    yield* Effect.promise(() => turnARelease.promise);
+                  } else {
+                    turnBEntered.resolve();
+                    yield* Effect.promise(() => turnBRelease.promise);
+                  }
+                  yield* Queue.offer(
+                    events,
+                    decodeProviderRuntimeEvent({
+                      ...common,
+                      sequence: 1,
+                      kind: "text-delta",
+                      text: `Reply ${String(turnNumber)}`,
+                    }),
+                  );
+                  yield* Queue.offer(
+                    events,
+                    decodeProviderRuntimeEvent({
+                      ...common,
+                      sequence: 2,
+                      kind: "completed",
+                    }),
+                  );
+                }),
+              interrupt,
+              stop: () => Effect.void,
+              answerApproval: () => Effect.void,
+              answerUserInput: () => Effect.void,
+              answerTool: () => Effect.void,
+            };
+          }),
+      };
+      persistence.journal.append({
+        aggregate: {
+          aggregateType: "text-settings",
+          aggregateId: FOLDERLESS_SETTINGS_AGGREGATE_ID,
+        },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "text.settings-updated@1",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor: { kind: "system", actorId: windowId },
+            occurredAt: now,
+            payload: {
+              kind: "settings-updated",
+              settings: {
+                defaultProviderInstanceId: thread.providerInstanceId,
+                defaultModelId: thread.modelId,
+                defaultResearchEnabled: false,
+                defaultResearchRouting: "automatic",
+                defaultPersonalityInstructions: "Be concise.",
+                version: 1,
+                updatedAt: now,
+              },
+            },
+          },
+        ],
+      });
+      const options = { persistence, uuid: randomUUID, clock };
+      const chat = new FolderlessThreadService({
+        ...options,
+        dataDirectory,
+        driver: () => driver,
+        contextHarness: new ContextHarnessService(options),
+        threadWork: new ThreadWorkService(options),
+        capacityScheduler: makeProviderCapacityScheduler({
+          now: () => Date.parse(now),
+          random: () => 0.5,
+          maxRetryJitterMs: 0,
+          ambiguousReservationTtlMs: 60_000,
+        }),
+        researchRouter: new ResearchRouter({
+          webSearch: { search: async () => ({ query: "", backend: "searxng", results: [] }) },
+        }),
+        turnTimeoutMs: 5_000,
+      });
+      const created = await chat.execute({
+        kind: THREAD_COMMAND.text.create,
+        hostId: "local",
+        title: "Queue handoff",
+      });
+      if (created.kind !== "thread-created") throw new Error("Expected a text thread.");
+      const scope = {
+        mode: "chat" as const,
+        threadId: decodeMentionableThreadId(created.thread.id),
+      };
+      const { deps } = setup();
+      const port = createThreadMessageQueuePort({
+        ...deps,
+        persistence,
+        journal: persistence.journal,
+        chat,
+        turnUnderWay: () => chat.turnUnderWay(created.thread.id),
+      });
+      queueService = new ThreadMessageQueueService({
+        connection: persistence.connection,
+        journal: persistence.journal,
+        port,
+        actor: decodeEventActor({ kind: "system", actorId: windowId }),
+        clock,
+      });
+
+      // Start A and pause it at the provider send barrier.
+      firstTurn = chat.execute({
+        kind: THREAD_COMMAND.text.sendTurn,
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        prompt: "Turn A",
+      });
+      await turnAEntered.promise;
+
+      // Competing direct send cannot slip past active A.
+      await expect(
+        chat.execute({
+          kind: THREAD_COMMAND.text.sendTurn,
+          threadId: created.thread.id,
+          expectedVersion: chat.read(created.thread.id).thread.version,
+          prompt: "Competing start",
+        }),
+      ).rejects.toThrow();
+
+      // Queue B while A is running; tick must leave B unsent.
+      const messageB = decodeThreadQueueMessageId(randomUUID());
+      expect(
+        await queueService.execute(
+          windowId,
+          decodeThreadMessageQueueCommand({
+            kind: "enqueue",
+            scope,
+            expectedVersion: 0,
+            requestId: randomUUID(),
+            messageId: messageB,
+            payload: { mode: "chat", prompt: "Turn B" },
+          }),
+        ),
+      ).toMatchObject({ status: "applied" });
+      await queueService.tick(scope);
+      expect(sendCount).toBe(1);
+
+      const turnA = chat.read(created.thread.id).turns[0];
+      const attemptA = turnA?.attempts[0];
+      if (turnA === undefined || attemptA === undefined) throw new Error("Expected turn A");
+
+      // Release A to complete, then let the queue admit B once.
+      turnARelease.resolve();
+      await firstTurn;
+      await queueService.tick(scope);
+      await turnBEntered.promise;
+      expect(sendCount).toBe(2);
+
+      // Late targeted Stop for A is refused and never interrupts running B.
+      await expect(
+        chat.execute({
+          kind: THREAD_COMMAND.text.interruptTurn,
+          threadId: created.thread.id,
+          turnId: turnA.id,
+          attemptId: attemptA.id,
+        }),
+      ).rejects.toThrow();
+      expect(interrupt).not.toHaveBeenCalled();
+
+      turnBRelease.resolve();
+      await expect
+        .poll(() => chat.read(created.thread.id).turns[1]?.attempts.at(-1)?.outcome)
+        .toBe("completed");
+      await queueService.tick(scope);
+      expect(sendCount).toBe(2);
+      expect(await queueService.read(windowId, scope)).toMatchObject({
+        status: "ready",
+        snapshot: { items: [] },
+      });
+    } finally {
+      turnARelease.resolve();
+      turnBRelease.resolve();
+      await firstTurn?.catch(() => undefined);
+      await queueService?.dispose();
+      await runtime.dispose();
+      rmSync(dataDirectory, { recursive: true, force: true });
+    }
+  });
 });

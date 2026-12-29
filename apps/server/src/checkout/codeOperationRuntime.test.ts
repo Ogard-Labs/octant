@@ -38,6 +38,16 @@ import { BrowserToolApprovalService } from "../browser/browserToolApprovalServic
 import { ServiceOfferService } from "../offers/serviceOfferService";
 import type { TurnEndSummary } from "../metrics/turnEnd";
 import { createCheckoutThreadRouteHandler } from "../checkoutThreadRoutes";
+import { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
+import { createThreadMessageQueuePort } from "../messageQueue/threadMessageQueuePorts";
+import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
+import { ManagedRuntime } from "effect";
+import {
+  decodeEventActor,
+  decodeMentionableThreadId,
+  decodeThreadMessageQueueCommand,
+  decodeThreadQueueMessageId,
+} from "@octant/contracts";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
@@ -29437,6 +29447,324 @@ describe("coordinator host-turn admission", () => {
     expect(routine.created).toBe(0);
     expect(openSignIn).toHaveBeenCalledTimes(1);
     expect(contributed.at(-1)).toEqual({ routineRun: true });
+  });
+});
+
+describe("checkout turn ownership across queue dispatch, late Stop and retried checkout commands", () => {
+  it("dispatches queued Code B once after A completes and refuses a late targeted Stop for A while B runs", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const turnAEntered = Promise.withResolvers<void>();
+    const turnBEntered = Promise.withResolvers<void>();
+    let sendCount = 0;
+    const baseConnection = providerConnection(queue);
+    const connection: ProviderConnection = {
+      ...baseConnection,
+      send: vi.fn((input) =>
+        Effect.sync(() => {
+          sendCount += 1;
+          if (sendCount === 1) turnAEntered.resolve();
+          else turnBEntered.resolve();
+        }).pipe(Effect.andThen(baseConnection.send(input))),
+      ),
+    };
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      approvalValidator: false,
+    });
+    const queueDataDirectory = mkdtempSync(join(tmpdir(), "octant-code-queue-handoff-"));
+    const queueRuntime = ManagedRuntime.make(
+      makePersistenceLive({ dataDirectory: queueDataDirectory }),
+    );
+    let queueService: ThreadMessageQueueService | undefined;
+    try {
+      const queuePersistence = await queueRuntime.runPromise(Persistence);
+      const scope = {
+        mode: "code" as const,
+        threadId: decodeMentionableThreadId(String(threadId)),
+      };
+      const codeThread = thread();
+      const project = runtimeProject();
+      const checkoutIdentity = decodeCodeCheckoutIdentity({
+        id: checkoutId,
+        repositoryId: codeThread.repositoryId,
+        kind: "plain-folder",
+        availability: "available",
+        head: { kind: "none" },
+        observedAt: now,
+      });
+      const port = createThreadMessageQueuePort({
+        persistence: {
+          readThreadWithoutFolder: () => undefined,
+          readFolderlessThreadView: () => undefined,
+          readThreadWithCheckout: () => codeThread,
+          readCheckoutRuntimeWorks: (id) => readCheckoutRuntimeWorks(fixture.connection, id),
+          readCodeCheckout: () => checkoutIdentity,
+          readProject: () => project,
+          readProviderInstance: () => undefined,
+        },
+        journal: fixture.journal,
+        chat: {
+          read: () => {
+            throw new Error("unused");
+          },
+          execute: vi.fn(),
+        },
+        work: { readThread: () => undefined, listTurns: () => [], startFirstTurn: vi.fn() },
+        code: {
+          stageEvidence: () => fixture.prompt,
+          executeOperation: (callerWindowId, command, options) =>
+            fixture.runtime.execute(callerWindowId, command, options),
+        },
+        turnUnderWay: () => fixture.runtime.turnInProgress?.(String(threadId)) === true,
+        isModeEnabled: () => true,
+        isWindowLive: () => true,
+        canAccess: () => true,
+        attachments: {
+          retain: () => ({ status: "retained" }),
+          commit: () => undefined,
+          release: async () => ({ status: "released" }),
+          prepare: async () => true,
+        },
+      });
+      queueService = new ThreadMessageQueueService({
+        connection: queuePersistence.connection,
+        journal: queuePersistence.journal,
+        port,
+        actor: decodeEventActor({ kind: "system", actorId: windowId }),
+        clock: () => now,
+      });
+
+      const opA = operationId(9101);
+      const startA = {
+        kind: "start-provider-turn" as const,
+        operationId: opA,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      };
+      expect(await fixture.runtime.execute(windowId, startA)).toMatchObject({
+        kind: "provider-turn-state",
+        operationId: opA,
+        state: "running",
+      });
+      await turnAEntered.promise;
+
+      // Exact retry returns A's state without launching a second provider turn;
+      // a competing start with a different operationId is refused.
+      expect(await fixture.runtime.execute(windowId, startA)).toMatchObject({
+        kind: "provider-turn-state",
+        operationId: opA,
+        state: "running",
+      });
+      expect(
+        await fixture.runtime.execute(windowId, {
+          ...startA,
+          operationId: operationId(9102),
+        }),
+      ).toMatchObject({ kind: "provider-turn-state", state: "failed" });
+      expect(sendCount).toBe(1);
+
+      // Enqueue B while A is live; tick must not dispatch B yet.
+      const messageB = decodeThreadQueueMessageId(randomUUID());
+      expect(
+        await queueService.execute(
+          windowId,
+          decodeThreadMessageQueueCommand({
+            kind: "enqueue",
+            scope,
+            expectedVersion: 0,
+            requestId: randomUUID(),
+            messageId: messageB,
+            payload: { mode: "code", prompt: "Queued Code B" },
+          }),
+        ),
+      ).toMatchObject({ status: "applied" });
+      await queueService.tick(scope);
+      expect(sendCount).toBe(1);
+
+      // Complete A, wait for runtime release, then let the queue admit B once.
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "completed", sequence: 1 })),
+      );
+      await vi.waitFor(() =>
+        expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false),
+      );
+      await queueService.tick(scope);
+      await turnBEntered.promise;
+      expect(sendCount).toBe(2);
+
+      // Late targeted Stop naming A is refused and never interrupts running B.
+      expect(
+        await fixture.runtime.execute(windowId, {
+          kind: "cancel-provider-turn",
+          operationId: operationId(9103),
+          threadId,
+          checkoutId,
+          turnOperationId: opA,
+        }),
+      ).toMatchObject({ kind: "provider-turn-state", state: "failed" });
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(true);
+
+      // Complete B and confirm the queue drains cleanly with no extra starts.
+      await Effect.runPromise(
+        Queue.offer(queue, providerEvent({ kind: "completed", sequence: 2 })),
+      );
+      await vi.waitFor(() =>
+        expect(fixture.runtime.turnInProgress?.(String(threadId))).toBe(false),
+      );
+      await queueService.tick(scope);
+      expect(sendCount).toBe(2);
+      expect(await queueService.read(windowId, scope)).toMatchObject({
+        status: "ready",
+        snapshot: { items: [] },
+      });
+    } finally {
+      await queueService?.dispose();
+      await queueRuntime.dispose();
+      rmSync(queueDataDirectory, { recursive: true, force: true });
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("keeps an authorized checkout terminal and its approvals intact across refused retries and replay, matching rebuilt projections after observed exit", async () => {
+    const approvalStore = new CodeOperationApprovalStore({
+      uuid: randomUUID,
+      now: () => Date.parse(now),
+    });
+    const fixture = runtimeFixture({
+      approvalValidator: false,
+      approvalStore,
+      terminalExit: { exitCode: 0 },
+    });
+    try {
+      const terminalId = decodeCodeTerminalId("90000000-0000-4000-8000-000000009201");
+      const startOp = operationId(9202);
+      const startCommand = {
+        kind: "start-terminal" as const,
+        threadId,
+        checkoutId,
+        operationId: startOp,
+        terminalId,
+        columns: 100,
+        rows: 30,
+        credentialRefs: [],
+      };
+      const challenge = await fixture.runtime.prepareApproval(windowId, {
+        effect: { kind: "operation", command: startCommand },
+      });
+      if (challenge === undefined) throw new Error("Expected approval challenge");
+      const receipt = await fixture.runtime.confirmApproval(windowId, {
+        challengeId: challenge.challengeId,
+      });
+      if (receipt === undefined) throw new Error("Expected approval receipt");
+
+      // Execute the authorized terminal start.
+      const started = await fixture.runtime.execute(windowId, startCommand);
+      expect(started).toMatchObject({
+        kind: "terminal-state",
+        operationId: startOp,
+        terminalId,
+        state: "running",
+      });
+
+      // Exact replay returns the original operation result without starting another terminal.
+      const replayed = await fixture.runtime.execute(windowId, startCommand);
+      expect(replayed).toEqual(started);
+
+      // Refused retry from an unauthorized window and duplicate terminal start leave live work intact.
+      fixture.access.mockResolvedValueOnce(false);
+      await expect(
+        fixture.runtime.execute(windowId, {
+          ...startCommand,
+          operationId: operationId(9203),
+        }),
+      ).resolves.toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "unauthorized" },
+      });
+      await expect(
+        fixture.runtime.execute(windowId, {
+          ...startCommand,
+          operationId: operationId(9204),
+        }),
+      ).resolves.toMatchObject({ kind: "operation-failed" });
+
+      // A pending approval prepared for a follow-up operation remains valid while the refused retries happen.
+      const followUpOp = operationId(9205);
+      const followUpCommand = {
+        ...startCommand,
+        operationId: followUpOp,
+        terminalId: decodeCodeTerminalId("90000000-0000-4000-8000-000000009206"),
+      };
+      const followUpChallenge = await fixture.runtime.prepareApproval(windowId, {
+        effect: { kind: "operation", command: followUpCommand },
+      });
+      if (followUpChallenge === undefined) throw new Error("Expected follow-up approval challenge");
+      expect(
+        await fixture.runtime.confirmApproval(windowId, {
+          challengeId: followUpChallenge.challengeId,
+        }),
+      ).toMatchObject({ approvalId: expect.any(String) });
+
+      // Stale/refused attach against an unauthorized window leaves live work running.
+      fixture.access.mockResolvedValueOnce(false);
+      await expect(
+        fixture.runtime.execute(windowId, {
+          kind: "attach-terminal",
+          threadId,
+          checkoutId,
+          operationId: operationId(9207),
+          terminalId,
+        }),
+      ).resolves.toMatchObject({
+        kind: "operation-failed",
+        failure: { category: "unauthorized" },
+      });
+      expect(readCheckoutRuntimeWorks(fixture.connection, threadId)).toMatchObject([
+        { work: { id: terminalId, kind: "terminal", state: "running" } },
+      ]);
+
+      // Observed terminal exit settles live work once.
+      fixture.exitTerminal();
+      await expect(
+        fixture.runtime.execute(windowId, {
+          kind: "attach-terminal",
+          operationId: operationId(9208),
+          threadId,
+          checkoutId,
+          terminalId,
+        }),
+      ).resolves.toMatchObject({
+        kind: "terminal-state",
+        terminalId,
+        state: "exited",
+        exitCode: 0,
+      });
+      expect(readCheckoutRuntimeWorks(fixture.connection, threadId)).toMatchObject([
+        { work: { id: terminalId, kind: "terminal", state: "completed" } },
+      ]);
+
+      // Compare live projection rows and board activity against a full projection rebuild from the journal.
+      const liveWorks = readCheckoutRuntimeWorks(fixture.connection, threadId);
+      const liveBoard = fixture.boardActivity();
+      const rebuiltProjection = new CheckoutThreadProjection();
+      rebuiltProjection.reset(fixture.connection);
+      for (const envelope of fixture.journal.replayAggregateType({
+        aggregateType: "code-runtime",
+        afterSequence: 0,
+        limit: 1_000,
+      })) {
+        rebuiltProjection.apply(fixture.connection, envelope);
+      }
+      expect(readCheckoutRuntimeWorks(fixture.connection, threadId)).toEqual(liveWorks);
+      expect(fixture.boardActivity()).toEqual(liveBoard);
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
   });
 });
 
