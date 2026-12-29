@@ -55,6 +55,10 @@ import { PairingCodeQr } from "./PairingCodeQr";
 import { DeviceRows, PairingRequestRow } from "../remote/DeviceRows";
 import { relativeTimeLabel } from "../lib/relativeTime";
 
+/** What the listener is, under its name wherever the section stands. */
+export const REMOTE_LISTENER_NOTE =
+  "Lets the devices you pair reach this computer over your private network.";
+
 export interface RemoteAccessOptions {
   readonly bridge: RemoteAccessAdministrationBridge;
   readonly focusedSetting?: string | undefined;
@@ -799,7 +803,7 @@ export function RemoteAccess({
       </>
     ),
     listener: (
-      <SettingsSection title="Remote listener">
+      <SettingsSection description={REMOTE_LISTENER_NOTE} title="Remote listener">
         {listener.kind === "loading" ? (
           <SettingsState kind="loading">Reading the remote listener…</SettingsState>
         ) : listener.kind === "error" ? (

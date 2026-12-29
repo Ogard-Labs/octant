@@ -1821,7 +1821,7 @@ describe("SettingsView", () => {
     await user.click(await screen.findByRole("radio", { name: "Work in a server folder" }));
     await user.click(screen.getByRole("button", { name: "Continue to server Projects" }));
 
-    const form = await screen.findByRole("form", { name: "Bind a folder on a server" });
+    const form = await screen.findByRole("form", { name: "Use a folder on a server as a Project" });
     await waitFor(() => expect(within(form).getByLabelText("Project name")).toHaveFocus());
     expect(command).not.toHaveBeenCalled();
   });

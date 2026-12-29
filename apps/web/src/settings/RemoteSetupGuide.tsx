@@ -33,7 +33,7 @@ const CHOICES: ReadonlyArray<{
 const NEXT_STEP: Readonly<Record<RemoteSetupIntent, string>> = {
   "control-host": "Turn on this computer's remote listener and pair a device.",
   "server-command": "Register the server's SSH alias and login user.",
-  "server-folder": "Bind a folder on a registered server as a Project.",
+  "server-folder": "Use a folder on a server you added as a Project.",
 };
 
 /** Choosing a journey grants no access and starts no connection or command. */
@@ -66,7 +66,7 @@ export function RemoteSetupGuide(props: {
       ? "Files, providers and thread history stay on that computer."
       : intent === "server-command"
         ? "The thread and its history stay on this computer; the named SSH command runs on the server."
-        : "Only files and commands run on the server. Inference, approvals and thread history stay on this computer.";
+        : "Only files and commands run on the server. The model, approvals and thread history stay on this computer.";
   // One group: the choice and what it keeps where, how it works behind a fold,
   // the read-only checks and the next step as rows, then the two network
   // guides as folds. The steps and their notes stood open as a page of text,
@@ -221,15 +221,15 @@ export function RemoteSetupGuide(props: {
           )}
           <SettingsFold
             title="Connect with Tailscale"
-            state="Over your own tailnet"
+            state="Over your own Tailscale network"
             settingId="tailscale-setup"
             focused={props.focusedSetting === "tailscale-setup"}
           >
             <ol className="remote-setup__steps">
               <li>
                 Install Tailscale on both computers or devices. Sign in from each Tailscale app to
-                join the same tailnet. On a headless devbox, run <code>tailscale up</code> and open
-                the sign-in URL it prints.
+                join the same Tailscale network, or tailnet. On a headless devbox, run{" "}
+                <code>tailscale up</code> and open the sign-in URL it prints.
                 <SettingsSetupAction
                   host={props.externalUrlHost}
                   href="https://tailscale.com/download"
@@ -258,7 +258,7 @@ export function RemoteSetupGuide(props: {
           </SettingsFold>
           <SettingsFold
             title="Set up Cloudflare private routing"
-            state="Through Zero Trust"
+            state="Through your Cloudflare account"
             settingId="cloudflare-setup"
             focused={props.focusedSetting === "cloudflare-setup"}
           >
