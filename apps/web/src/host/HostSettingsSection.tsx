@@ -124,7 +124,7 @@ type BackupState =
 
 const OWNER_MODE_LABELS: Readonly<Record<HostControlStatus["identity"]["serviceMode"], string>> = {
   desktop: "Desktop app",
-  foreground: "Foreground run",
+  foreground: "octant server run",
   web: "Web session",
   service: "Managed service",
 };

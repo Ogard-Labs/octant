@@ -1493,7 +1493,9 @@ place, the field returns to the name that will be used and the line says why
 returns to the derived name. Choosing another Project or base branch forgets a
 typed or suggested name. When the host could not read every taken name the
 derived name is the id name. **Suggest name**, below it, is the only thing that
-calls a model: it says which model the draft goes to ("Sends words from your
+calls a model, unless **Branch name** is **Semantic prefix (model)**: then sending
+does too, and the line under the button says so. Otherwise it says which model the
+draft goes to ("Sends words from your
 message to <model> to name the branch. Nothing after a password, token or key
 goes, and no path or address. Nothing is sent unless you press the button."),
 is off while no words of the draft could be sent, and drops the answer, with a

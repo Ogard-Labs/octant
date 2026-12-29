@@ -525,7 +525,7 @@ describe("HostSettingsSection", () => {
   it("disables unavailable lifecycle controls and shows the reason", async () => {
     render(<HostSettingsSection client={makeClient({ status: async () => foregroundStatus })} />);
 
-    await screen.findByText("Foreground run");
+    await screen.findByText("octant server run");
     expect(screen.getByRole("button", { name: "Restart service" })).toBeDisabled();
     expect(
       screen

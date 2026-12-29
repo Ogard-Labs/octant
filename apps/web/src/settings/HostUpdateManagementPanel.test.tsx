@@ -72,6 +72,28 @@ describe("HostUpdateManagementPanel", () => {
     expect(screen.getByText(reason)).toBeVisible();
   });
 
+  it("says a computer that can only look for versions does not install them, beside its button", async () => {
+    const base = makeSnapshot();
+    const client = makeClient(
+      makeSnapshot({
+        capabilities: { ...base.capabilities, owner: "none", canCheck: true, canSelfUpdate: false },
+      }),
+    );
+    const view = render(<HostUpdateManagementPanel client={client} hostId="here" />);
+
+    expect(
+      await screen.findByText(
+        "Octant can look for new versions, but not install them on this computer.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeEnabled();
+    expect(screen.queryByText(/not set up/)).not.toBeInTheDocument();
+
+    view.unmount();
+    render(<HostUpdateManagementPanel client={client} hostLabel="Hawthorn" />);
+    expect(await screen.findByText(/but not install them on that computer\.$/)).toBeVisible();
+  });
+
   it("masks host details across inspection, history and a refused update without changing requests", async () => {
     const base = makeSnapshot();
     const snapshot = makeSnapshot({

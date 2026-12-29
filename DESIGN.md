@@ -3476,10 +3476,10 @@ The kit is `settings/primitives.tsx`; contents are in
   wide or more. It has no fill, no line and no slot in the column, so it never
   moves the page. A narrower Settings has none.
 - **Section**: a heading (15/600 primary, so it never reads as the 13px
-  secondary description under it), an optional one-line note, one hairline, then
-  rows on the page's own ground with their text on the heading's left edge and a
-  hairline between them. No fill, no outline and no inset: a grey box round every
-  group gave none of them meaning
+  secondary description under it), an optional note of at most two lines, one
+  hairline, then rows on the page's own ground with their text on the heading's
+  left edge and a hairline between them. No fill, no outline and no inset: a grey
+  box round every group gave none of them meaning
   ([Settings](docs/design/settings.md#settings-page-layout)). `boxed`
   (`--oct-radius-md`, `--oct-settings-card-fill`, one hairline, everything 16px
   in) is for what is not a list of plain rows: a live preview, the Thread rows

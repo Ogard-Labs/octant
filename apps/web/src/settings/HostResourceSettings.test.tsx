@@ -241,7 +241,9 @@ describe("computer resource settings", () => {
     await waitFor(() =>
       expect(screen.queryByText("Idle. No agent work is running.")).not.toBeInTheDocument(),
     );
-    expect(screen.queryByText("Checking sleep-prevention status…")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Checking whether the computer is kept awake…"),
+    ).not.toBeInTheDocument();
     view.unmount();
   });
 });

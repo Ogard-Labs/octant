@@ -55,7 +55,10 @@ export function ExperimentalProviderSettings(props: {
 
   return (
     <>
-      <SettingsSection title="Claude Code Mode">
+      <SettingsSection
+        description="Claude can run several tools from one short script, instead of one by one."
+        title="Claude Code Mode"
+      >
         <div className="setgroup">
           {accounts === undefined || !claude?.length ? (
             <MissingAccount

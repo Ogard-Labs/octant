@@ -496,7 +496,7 @@ const SECTION_PATHS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obje
 );
 
 const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
-  general: "Your profile, updates, and how Octant starts and quits.",
+  general: "Your profile, updates, and where Octant keeps files.",
   notifications: "What Octant tells you, on this computer and on your phone.",
   appearance: "Theme, colors, transparency, and what is drawn behind your work.",
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
@@ -509,7 +509,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   threads: "How a new thread starts, what sending does, and when a thread settles.",
   instructions: "Guidance for agents across threads.",
   orchestration: "How threads split work between agents, and the checks a change gets.",
-  compaction: "How a long thread's history is summarized to make room.",
+  compaction: "How and when a long thread is compacted to make room.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   editor: "Where files open, how changes are drawn, and what terminals keep.",
   connectors: "Connect services and MCP servers, and choose which tools agents can use.",

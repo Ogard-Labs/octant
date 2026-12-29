@@ -524,7 +524,7 @@ describe("CheckoutSettingsView", () => {
     expect(snapshotBoot).not.toBeChecked();
     // What each choice costs is on the row.
     expect(
-      screen.getByText("Without one, every boot is cold and takes about a minute."),
+      screen.getByText("Starts an emulator from a saved state, which saves about a minute."),
     ).toBeVisible();
 
     await userEvent.setup().click(snapshotBoot);

@@ -147,6 +147,11 @@ describe("CodeWorktreeSettingsSection", () => {
       expect.objectContaining({ worktrees: { branchPrefix: "henrik/", cleanup: {} } }),
     );
 
+    // That choice sends the prompt to a model, so the row never says it stays here.
+    expect(screen.getByText(/^Semantic prefix \(model\) sends your prompt to/)).toHaveTextContent(
+      "Secrets and file paths are left out first.",
+    );
+    expect(screen.queryByText(/stay on this computer/)).toBeNull();
     await chooseSelectFieldOption(
       user,
       screen.getByRole("combobox", { name: "Branch name" }),

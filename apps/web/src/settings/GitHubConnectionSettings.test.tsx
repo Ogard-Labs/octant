@@ -129,6 +129,25 @@ describe("GitHubConnectionSettings", () => {
     });
   });
 
+  it.each([
+    ["unavailable", "The GitHub sign-in could not be read. Refresh the status under Manage."],
+    ["rate-limited", "GitHub asks Octant to wait. Refresh the status later under Manage."],
+    ["external-token", "Start Octant without a GitHub token in its environment to connect."],
+  ] as const)(
+    "says what brings GitHub back while it is %s, with no Connect to press",
+    async (state, line) => {
+      render(
+        <GitHubConnectionSettings
+          client={makeClient({ authenticationSnapshot: async () => ({ state, capabilities: [] }) })}
+        />,
+      );
+
+      expect(await screen.findByText(line)).toBeInTheDocument();
+      expect(screen.queryByText(/^Connect to read/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Connect" })).not.toBeInTheDocument();
+    },
+  );
+
   it("requests the read:project scope through the exact refresh command", async () => {
     const executeAuthenticationCommand = vi.fn(async () => readySnapshot);
     render(<GitHubConnectionSettings client={makeClient({ executeAuthenticationCommand })} />);

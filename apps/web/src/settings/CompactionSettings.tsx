@@ -247,7 +247,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="When a thread that runs on Octant's own agent is summarized."
+            description="When a thread that runs on Octant's own agent is compacted."
             more="These are threads on a provider listed under Model endpoints, whether it uses a key, a plan or a cloud sign-in, or runs on your own computer."
             focused={focusedSetting === settingId("auto-compact-octant")}
             label="Compact threads on Octant's agent"
@@ -263,7 +263,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="When threads in Claude Code, Codex and similar are summarized."
+            description="When threads in Claude Code, Codex and similar are compacted."
             more={
               runtimeDefaults === undefined
                 ? RUNTIME_COMPACTION_MORE
@@ -287,7 +287,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="When a thread goes quiet">
         <div className="setgroup">
           <SettingRow
-            description="How long a thread is quiet before it is summarized."
+            description="How long a thread is quiet before it is compacted."
             more="It happens once each time a thread goes quiet. Short threads are left alone."
             focused={focusedSetting === settingId("auto-compact-idle")}
             label="Compact quiet threads"
@@ -303,8 +303,8 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="After a break your next message costs more, unless the thread is summarized first."
-            more="Claude Code remembers a thread for a limited time, which Octant estimates at one hour on a subscription and five minutes on other accounts. After that everything is read again at full price. When you return offers to summarize before your message goes. Before it costs more does it shortly before that time, whether or not you come back."
+            description="After a break your next message costs more unless the thread is compacted."
+            more="Claude Code remembers a thread for a limited time, which Octant estimates at one hour on a subscription and five minutes on other accounts. After that everything is read again at full price. When you return offers to compact before your message goes. Before it costs more does it shortly before that time, whether or not you come back."
             focused={focusedSetting === settingId("claude-quiet-compaction")}
             label="Compact Claude threads after a break"
             scope="host"
@@ -322,7 +322,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Summarizes the thread before the next scheduled run, which costs one model request."
+            description="Compacts the thread before its next scheduled run, for one model request."
             more="Only when that run comes too late for Claude Code to still remember the thread."
             focused={focusedSetting === settingId("claude-cache-compaction")}
             label="Claude threads between scheduled runs"
@@ -342,7 +342,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="Other rules">
         <div className="setgroup">
           <SettingRow
-            description="When a thread near a usage limit is summarized, so another account can go on."
+            description="When a thread near a usage limit is compacted, so another account can go on."
             focused={focusedSetting === settingId("auto-compact-limit")}
             label="Compact near a usage limit"
             more="It counts your provider's 5-hour and weekly limits. The summary itself uses a little of them."

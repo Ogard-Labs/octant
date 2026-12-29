@@ -988,7 +988,8 @@ Project and base branch it was made for, and is forgotten when either changes.
 A typed name that is refused is not shown as if it would be used: the field
 returns to the name Send will create and says why.
 
-A model is asked for words only when the person presses **Suggest name**:
+A model is asked for words only when the person presses **Suggest name**, or sends
+a new thread while **Branch name** is **Semantic prefix (model)**:
 `suggest-code-worktree-branch` carries the draft and the model the composer has
 selected, and nothing else about the Project or checkout. The client sends the
 draft after redaction and after the reduction above, so no dropped clause is

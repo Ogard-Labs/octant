@@ -659,7 +659,7 @@ function WorktreeSettingsControls(
           {/* No default note: at rest the value itself reads "Beside each
               repository", and the note's held width squeezed the sentence. */}
           <SettingRow
-            description="Beside each repository when none is set, and current worktrees stay put."
+            description="Where Octant puts new worktrees, while those you have stay where they are."
             focused={props.focusedSetting === "code-worktree-location"}
             label="Worktree location"
             scope="host"
@@ -741,7 +741,7 @@ function WorktreeSettingsControls(
             </div>
           </SettingRow>
           <SettingRow
-            description="Fetches first, then starts from the branch the base tracks on origin."
+            description="Starts new worktrees from the newest code on the remote, not the local copy."
             focused={props.focusedSetting === "code-worktree-start-from-origin"}
             label="Start from remote"
             scope="app"
@@ -838,9 +838,10 @@ function WorktreeSettingsControls(
             </span>
           </SettingRow>
           <SettingRow
-            description="After a fetch, when it is on its default branch, clean and pushed."
+            description="After each fetch, updates a Project's folder that has no changes of its own."
             focused={props.focusedSetting === "code-auto-pull-default-branch"}
             label="Pull the default branch"
+            more="A folder on another branch, or one where a thread is working, is left alone."
             scope="app"
             settingId="code-auto-pull-default-branch"
           >
@@ -886,8 +887,8 @@ function WorktreeSettingsControls(
             />
           </SettingRow>
           <SettingRow
-            description="Made from your prompt."
-            more="Semantic prefix (model) asks your title model, or your selected model without one, for a prefix such as feat/ or fix/. Your prompt words stay on this computer, with secrets and file paths left out."
+            description="How Octant names the branch of a new worktree."
+            more="Semantic prefix (model) sends your prompt to your title model, or to the model you selected without one, and gets a prefix such as feat/ or fix/ back. Secrets and file paths are left out first. The other choices ask a model only when you press Suggest name."
             focused={props.focusedSetting === "code-worktree-branch-naming"}
             label="Branch name"
             scope="app"
@@ -918,7 +919,7 @@ function WorktreeSettingsControls(
         <SettingsSection title="Cleanup">
           <div className="setgroup">
             <SettingRow
-              description="Only when all of it is committed and pushed or merged, keeping the branch."
+              description="Removes the worktree but not its branch, if all its work is pushed or merged."
               label="Clean up when a thread is archived"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-archive"}
@@ -932,7 +933,7 @@ function WorktreeSettingsControls(
               />
             </SettingRow>
             <SettingRow
-              description="A day after the last activity, on open threads too, keeping the branch."
+              description="Removes them after a quiet day, on open threads too, but keeps the branch."
               label="Clean up merged worktrees"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-merged"}
@@ -946,8 +947,9 @@ function WorktreeSettingsControls(
               />
             </SettingRow>
             <SettingRow
-              description="On open and archived threads, which take no new turn until you restore the folder."
+              description="Removes a quiet thread's worktree, on open threads too, until you restore it."
               label="Clean up after inactivity"
+              more="The thread takes no new turn until you restore the folder. The branch stays."
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-inactivity"}
               settingId="code-worktree-cleanup-inactivity"
@@ -1004,9 +1006,10 @@ function WorktreeSettingsControls(
             >
               <div className="setgroup">
                 <SettingRow
-                  description="Clean ones only, keeping the thread and the branch so you can restore the folder."
+                  description="Removes a settled thread's worktree when all its work is committed."
                   focused={props.focusedSetting === "code-worktree-cleanup-settled"}
                   label="Clean up settled worktrees"
+                  more="The thread and the branch stay, so you can restore the folder."
                   scope="app"
                   settingId="code-worktree-cleanup-settled"
                 >
@@ -1053,7 +1056,7 @@ function WorktreeSettingsControls(
                   </SettingRow>
                 ) : null}
                 <SettingRow
-                  description="Clean ones with no commits of their own, an hour after their last activity."
+                  description="Removes a worktree with no changes or commits after a quiet hour."
                   focused={props.focusedSetting === "code-worktree-cleanup-unchanged"}
                   label="Clean up unchanged worktrees"
                   scope="app"
@@ -1069,9 +1072,10 @@ function WorktreeSettingsControls(
                   />
                 </SettingRow>
                 <SettingRow
-                  description="Also deletes .env and caches, never a worktree with uncommitted edits."
+                  description="Keeping them keeps the worktree, and removing them deletes .env and caches."
                   focused={props.focusedSetting === "code-worktree-cleanup-ignored-files"}
                   label="Ignored files on automatic cleanup"
+                  more="A worktree with uncommitted edits is never removed."
                   scope="app"
                   settingId="code-worktree-cleanup-ignored-files"
                 >

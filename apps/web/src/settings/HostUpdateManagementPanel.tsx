@@ -488,6 +488,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
   // Nothing installed here can update itself, so the row says that and the
   // rows that set how it updates are not drawn.
   const notSetUp = caps.owner === "none";
+  const whichComputer = props.hostLabel === undefined ? "this computer" : "that computer";
   const ownerWords = OWNER_WORDS[caps.owner];
   const formatDate = (value: string) =>
     formatDateTime(value, { dateStyle: "medium", timeStyle: "short" }, timestampFormat);
@@ -507,7 +508,9 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
       <SettingRow
         description={
           notSetUp
-            ? `Updates are not set up on ${props.hostLabel === undefined ? "this" : "that"} computer.`
+            ? caps.canCheck
+              ? `Octant can look for new versions, but not install them on ${whichComputer}.`
+              : `Updates are not set up on ${whichComputer}.`
             : display.text(summaryParts.join(" · "))
         }
         label={hostLabel}
