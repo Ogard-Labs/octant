@@ -2538,7 +2538,10 @@ Each row shows the swatch, provider glyph and full name, with the primary
 reading aligned at the end. The session count, share and other measure sit
 below the name.
 
-Show how many distinct days have reports and the first and last such dates.
+Show how many distinct days have reports and the first and last such dates, beside
+the chart's title. The legend stands on a line of its own under the plot, and the line
+above the plot is empty until a day is read: title, dates, legend and an instruction
+over the plot were four things to read before the chart (2026-12-29).
 The plot reserves each calendar day of the returned range in its viewing
 time zone. A run of days nobody reported is a dotted baseline, named **No report** in the
 legend and in the reading above the plot: a grey block as tall as the plot was
@@ -2562,7 +2565,7 @@ shade that shows on every bundled theme and can be told from every other provide
 red-green colour blindness too: any provider can be missing from a day, so any two can meet
 ([Mono and custom themes](../../DESIGN.md#colour-roles-and-surfaces)). The dot on its row is the
 chart's legend, in the part's colour and texture. Providers without a colour of their own share
-one grey part with a fine diagonal hatch, named **Other** over the plot when there are several.
+one grey part with a fine diagonal hatch, named **Other** in the legend when there are several.
 Under Mono, increased contrast and forced colours a part is one of three steps of the ink, solid
 or hatched, the same for a provider in every period, so any two differ in the step or the hatch
 (2026-12-28). Round ticks start at zero and cover the largest day. A tick or cost under a cent keeps enough digits

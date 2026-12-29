@@ -171,6 +171,8 @@ export function ProviderUsageHistoryChart(props: {
         };
   });
   const others = series.filter((row) => row.part === "other");
+  const hasGap = days.length > reported.size;
+  const hasOpenDay = bars.some((day) => day?.open === true);
   const ticks = roundTicks(
     Math.max(
       0,
@@ -234,22 +236,6 @@ export function ProviderUsageHistoryChart(props: {
               : `${reported.size} days reported · ${formatDay(firstReport)} – ${formatDay(lastReport)}`}
           </span>
         )}
-        {known && days.length > reported.size ? (
-          <span className="provider-history__missing">No report</span>
-        ) : null}
-        {known && bars.some((day) => day?.open === true) ? (
-          <span className="provider-history__open">
-            <svg width={12} height={OPEN_END} aria-hidden="true">
-              <OpenEnd left={0} bottom={OPEN_END} width={12} />
-            </svg>
-            {OPEN_WORDS}
-          </span>
-        ) : null}
-        {others.length < 2 ? null : (
-          <span>
-            <HistorySwatch part="other" /> Other: {others.map((row) => row.name).join(", ")}
-          </span>
-        )}
       </figcaption>
       {!known ? (
         <div className="provider-history__chart-empty">
@@ -263,11 +249,10 @@ export function ProviderUsageHistoryChart(props: {
         </div>
       ) : (
         <>
-          {/* Each day's mark names its own readings, so this line is for sight. */}
+          {/* Each day's mark names its own readings, so this line is for sight. It
+              is empty until a day is read, and keeps its height. */}
           <p className="provider-history__readout" aria-hidden="true">
-            {readIndex < 0
-              ? "Point at a day, or use the arrow keys, for its readings"
-              : `${formatDay(days[readIndex] ?? "")} · ${readings(readIndex)}`}
+            {readIndex < 0 ? null : `${formatDay(days[readIndex] ?? "")} · ${readings(readIndex)}`}
           </p>
           <svg
             viewBox={`0 0 ${width} 240`}
@@ -427,6 +412,24 @@ export function ProviderUsageHistoryChart(props: {
               </text>
             )}
           </svg>
+          {hasGap || hasOpenDay || others.length > 1 ? (
+            <p className="provider-history__legend">
+              {hasGap ? <span className="provider-history__missing">No report</span> : null}
+              {hasOpenDay ? (
+                <span className="provider-history__open">
+                  <svg width={12} height={OPEN_END} aria-hidden="true">
+                    <OpenEnd left={0} bottom={OPEN_END} width={12} />
+                  </svg>
+                  {OPEN_WORDS}
+                </span>
+              ) : null}
+              {others.length < 2 ? null : (
+                <span>
+                  <HistorySwatch part="other" /> Other: {others.map((row) => row.name).join(", ")}
+                </span>
+              )}
+            </p>
+          ) : null}
         </>
       )}
       {props.data === undefined || props.data.days.length === 0 ? null : (
