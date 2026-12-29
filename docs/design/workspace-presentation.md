@@ -2395,6 +2395,12 @@ remembers which page's load failed, where it was going and the page it failed
 on. Once the agent has moved that page on, a failure of its own keeps the
 host's words: naming the person's old address there offered Try again on a
 load nobody had just made.
+A web pane draws no picture of the page before it under that row, and the
+address field keeps what was written, never the Browser's own error page
+address. An address written without a scheme is taken as `https`, except one on
+this computer (`localhost`, a name under `.localhost`, `127.x.x.x`, `0.0.0.0`
+or `[::1]`), which is taken as `http`: a server there rarely has a certificate.
+A page the person stops leaves no address behind.
 
 **Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
 Browser pane or in the page itself, opens one row between the toolbar and the

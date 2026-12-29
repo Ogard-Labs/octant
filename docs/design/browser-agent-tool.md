@@ -1065,6 +1065,11 @@ runs, not when it was recorded.
     `textWithheld: "credential-protected"`. Declining such a prompt is allowed.
   - **Flows.** A saved flow keeps no dialog answer, so a replay's dialogs take
     the rule and a flow never stores prompt text.
+- **A headless page's size.** A headless page reaches the person as a picture,
+  so one they open from a Browser pane takes the pane's size at the moment it
+  opens, within the plain sizes `resize` allows, and is read at full size. It
+  keeps that size when the pane is resized afterwards. A page an agent opens
+  is 1280 by 720, and the desktop app sizes its own view.
 - **Viewport and device.** `resize` makes the agent's page look like another
   device. Each field changes only what it names, and `resize` with none of them
   restores the page's own size, touch, and color scheme together.
@@ -1549,7 +1554,10 @@ control path was removed with this build.
   over the page, and while the tab shows a page outside the lease's document.
 - **Watching a headless page.** The Browser pane of a window that may see the
   thread, and a device the person paired, show the thread's headless page live
-  while the pane is visible, without taking it over. A watch holds nothing: it
+  while the pane is visible, without taking it over. A pane's watch is of the
+  page it shows and never another of the thread's pages; a page a tab opened
+  for itself is not watched, and its pane shows the still picture, read again
+  as the pane reads the page. A watch holds nothing: it
   is not an agent action, the agent keeps acting, and any number of windows and
   devices watch the one shared picture alongside a lease. It reads the same
   frames as a hold under the same frame rules, withheld while a page script
