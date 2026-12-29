@@ -552,6 +552,11 @@
   font-weight: var(--oct-weight-regular);
 }
 
+/* With no button around it, a title that wraps on a narrow page would touch the row's lines. */
+.page-row > .automation-delivery {
+  padding-block: var(--oct-space-1);
+}
+
 /* On the rows' own edge: the button's inset would step it in from them. */
 .automation-delivery__all {
   justify-self: start;
