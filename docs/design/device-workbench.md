@@ -1250,7 +1250,9 @@ it (`run` or `write`) asks the person in the thread with the command shown
 first; an approval for a command that starts the terminal also mints the
 host's one-use approval for that start. Reading and stopping it ask nothing.
 A host that cannot ask refuses it below Full access. The ask shows the whole
-command; one too long to show whole (over 8,192 characters) is refused. `run`
+command, with control marks written out, or names the keys where the input types
+no text ("Press Return", "Press Ctrl-C"). A blank command, and one too long to
+show whole (over 8,192 characters), are refused unasked (2026-12-29). `run`
 waits up to 30 seconds for its command to finish; one still running then,
 such as a dev server started in the foreground, is left running, and `run`
 returns its output so far with `commandCompleted: false`, in Code, Work and a

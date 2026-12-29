@@ -85,7 +85,7 @@ const ceiling: { current: WorkTerminalCeiling } = {
 function tools(
   overrides: {
     readonly posture?: "plan" | "approval-gated" | "auto-accept-edits" | "full-access";
-    readonly ask?: (summary: string, command: string) => Promise<"approved" | "denied">;
+    readonly ask?: (command: string) => Promise<"approved" | "denied">;
     readonly service?: ReturnType<typeof terminals>;
     readonly end?: () => Promise<void>;
   } = {},
@@ -132,11 +132,11 @@ describe("a folder thread's terminal", () => {
   });
 
   it("asks before each command below Full access, and runs it in the thread's folder at its level", async () => {
-    const ask = vi.fn(async (_summary: string) => "approved" as const);
+    const ask = vi.fn(async (_command: string) => "approved" as const);
     const { set, service } = tools({ ask });
     const run = call({ operation: "run", command: "npm run dev" });
     expect((await set.execute(run)).isError).toBe(false);
-    expect(ask.mock.calls[0]?.[0]).toContain("npm run dev");
+    expect(ask.mock.calls[0]?.[0]).toBe("npm run dev");
     expect(service.launch.mock.calls[0]?.[0]).toMatchObject({
       cwd: "/work/folder",
       executionPolicy: "approval-gated",
@@ -298,11 +298,45 @@ describe("a folder thread's terminal", () => {
     expect(typed).not.toContain("%ERRORLEVEL%");
   });
 
-  it("hands the approval the whole command apart from its question", async () => {
-    const ask = vi.fn(async (_summary: string, _command: string) => "approved" as const);
+  it("hands the approval the whole command and nothing beside it", async () => {
+    const ask = vi.fn(async (_command: string) => "approved" as const);
     const command = "x".repeat(8_192);
     await tools({ ask }).set.execute(call({ operation: "run", command }));
-    expect(ask.mock.calls[0]?.[1]).toBe(command);
+    expect(ask.mock.calls[0]?.[0]).toBe(command);
+  });
+
+  it.each([
+    ["an answer, without the Return that sends it", "y\r", "y"],
+    ["Return", "\r", "Press Return"],
+    ["a line break", "\n", "Press Return"],
+    [
+      "the keys a list is chosen with",
+      "\u001b[B\u001b[B\r",
+      "Press Down arrow, Down arrow, Return",
+    ],
+    ["Ctrl-C", "\u0003", "Press Ctrl-C"],
+    ["a mark among text, written out", "ls\u202etxt", "ls\\u202etxt"],
+  ])("asks about input a person can read: %s", async (_name, command, shown) => {
+    const ask = vi.fn(async (_command: string) => "approved" as const);
+    const { set, service } = tools({ ask });
+    await set.execute(call({ operation: "run", command: "npm create vite" }));
+    await set.execute(call({ operation: "write", command }));
+    expect(ask.mock.calls.at(-1)?.[0]).toBe(shown);
+    expect(service.write.mock.calls.at(-1)?.[1]).toBe(command);
+  });
+
+  it.each([
+    ["run", "  \n"],
+    ["write", ""],
+  ])("refuses a %s of nothing, rather than ask about it", async (operation, command) => {
+    const ask = vi.fn(async (_command: string) => "approved" as const);
+    const { set, service } = tools({ ask });
+    expect(await set.execute(call({ operation, command }))).toMatchObject({
+      isError: true,
+      result: { error: "terminal-command-required" },
+    });
+    expect(ask).not.toHaveBeenCalled();
+    expect(service.launch).not.toHaveBeenCalled();
   });
 
   it("is confined at the thread's level below Full access outside Strict, and runs natively only at Full access", async () => {
@@ -403,7 +437,7 @@ describe("a folder thread's terminal", () => {
 
   it("on Windows below Full access outside Strict, runs unconfined and asks for every run and write", async () => {
     const service = terminals();
-    const ask = vi.fn(async (_summary: string, _command: string) => "approved" as const);
+    const ask = vi.fn(async (_command: string) => "approved" as const);
     const set = createWorkTerminalTools({
       threadId: FOLDER_THREAD,
       projectId: "77777777-7777-4777-8777-777777777777",
@@ -427,7 +461,7 @@ describe("a folder thread's terminal", () => {
     // No Octant sandbox on Windows: the shell starts unconfined (maintainer decision, 2026-11-26)...
     expect(service.launch.mock.calls[0]?.[0]).toMatchObject({ strict: false });
     // ...so each command, and each input to a running program, asks first.
-    expect(ask.mock.calls.map(([, command]) => command)).toEqual([
+    expect(ask.mock.calls.map(([command]) => command)).toEqual([
       "Get-Location",
       "Get-Location",
       "y",

@@ -120,6 +120,7 @@ import {
   isAppleSimulatorInputKind,
   isDeviceLifecycleKind,
   isToolAllowedByAllowlist,
+  printableText,
 } from "@octant/domain";
 import type { DeviceOwnership, DeviceUse } from "../deviceOwnership";
 import { DeviceInputFeedback } from "../deviceScreen";
@@ -2940,9 +2941,10 @@ export interface AgentTerminalToolOptions {
   readonly authorityFailure: () => string | undefined;
   readonly posture: () => ProviderExecutionPolicy;
   /**
-   * Asks the person to let the agent type one command, naming it; `starts`
-   * says whether the same answer also starts the terminal. Absent where nobody
-   * can be asked, where the terminal then runs only at Full access.
+   * Asks the person to let the agent type one command, whose card holds `text`
+   * and nothing beside it; `starts` says whether the same answer also starts
+   * the terminal. Absent where nobody can be asked, where the terminal then
+   * runs only at Full access.
    */
   readonly approve?:
     | ((
@@ -3064,6 +3066,12 @@ async function terminalTool(
   if (input === undefined) return failure("invalid-terminal-input");
   const { terminal } = options;
   if (input.operation === "stop") return terminal.stop();
+  // Neither a command nor a key: nothing to run, or to ask a person about.
+  if (
+    (input.operation === "run" && input.command?.trim() === "") ||
+    (input.operation === "write" && input.command === "")
+  )
+    return failure("terminal-command-required");
 
   let snapshot: CodeOperationTerminalSnapshot | undefined;
   try {
@@ -3125,7 +3133,10 @@ async function terminalTool(
     options.posture() !== "full-access"
   ) {
     if (options.approve === undefined) return failure("terminal-approval-required");
-    const outcome = await options.approve({ text: input.command, starts }, signal);
+    const outcome = await options.approve(
+      { text: terminalInputText(input.command), starts },
+      signal,
+    );
     if (outcome !== "approved") return failure(`terminal-approval-${outcome}`);
     approvedStart = starts;
     const changed = options.authorityFailure();
@@ -3171,6 +3182,39 @@ async function terminalTool(
     if (!signal?.aborted && options.authorityFailure() === undefined) options.onActivity?.();
   }
   return terminalSnapshot(await terminal.read());
+}
+
+/** Keys a program reads that type no text, by the name a person knows them by. */
+const TERMINAL_KEYS: ReadonlyMap<string, string> = new Map([
+  ["\r\n", "Return"],
+  ["\r", "Return"],
+  ["\n", "Return"],
+  ["\t", "Tab"],
+  [" ", "Space"],
+  ["\u0003", "Ctrl-C"],
+  ["\u0004", "Ctrl-D"],
+  ["\u001b[A", "Up arrow"],
+  ["\u001b[B", "Down arrow"],
+  ["\u001b[C", "Right arrow"],
+  ["\u001b[D", "Left arrow"],
+  ["\u001b", "Escape"],
+]);
+
+/**
+ * What the agent would type, as a person reads it before allowing it: the text,
+ * without the Return that sends it, or the names of the keys where it types no
+ * text. A card that holds only the input would otherwise show nothing.
+ */
+function terminalInputText(input: string): string {
+  const keys: string[] = [];
+  let rest = input;
+  while (rest !== "") {
+    const key = [...TERMINAL_KEYS].find(([sent]) => rest.startsWith(sent));
+    if (key === undefined) return printableText(input.trim());
+    keys.push(key[1]);
+    rest = rest.slice(key[0].length);
+  }
+  return `Press ${keys.join(", ")}`;
 }
 
 async function waitForTerminalCommand(

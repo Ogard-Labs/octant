@@ -93,9 +93,8 @@ export function createWorkTerminalTools(input: {
   readonly ceiling: () => WorkTerminalCeiling;
   /** Whether the turn still speaks for the thread. */
   readonly current: () => boolean;
-  /** Asks the person, with the command apart so its own length is what is bounded. */
+  /** Asks the person about one command, or the input it names. */
   readonly ask?: (
-    summary: string,
     command: string,
     signal?: AbortSignal,
   ) => Promise<"approved" | "denied" | "cancelled">;
@@ -182,10 +181,7 @@ export function createWorkTerminalTools(input: {
     uuid: input.uuid,
     authorityFailure: stale,
     posture: input.posture,
-    approve:
-      ask === undefined
-        ? undefined
-        : ({ text }, signal) => ask(`Run this in the task's terminal?\n${text}`, text, signal),
+    approve: ask === undefined ? undefined : ({ text }, signal) => ask(text, signal),
     markResults: (tools) =>
       taintAppManagedToolResults({
         tools,
