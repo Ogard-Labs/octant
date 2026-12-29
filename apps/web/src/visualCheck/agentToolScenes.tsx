@@ -1,15 +1,21 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import { createAgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import { decodeNativeHarnessSessionView } from "@octant/contracts";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
-import { decodeThreadPendingRequest } from "@octant/contracts/pending-requests";
+import {
+  decodeThreadPendingRequest,
+  type ThreadPendingRequest,
+} from "@octant/contracts/pending-requests";
 import type { ReactNode } from "react";
 import { SubagentProvidersProvider } from "../agents/subagentProviders";
+import type { DecisionAccess } from "../decisions/decisionAccess";
 import { DecisionsView } from "../decisions/DecisionsView";
 import type { ThreadAnswer } from "../decisions/threadAnswers";
 import AgentsModule from "../dockModules/AgentsModule";
 import { ArtifactDockList } from "../dockModules/ArtifactsModule";
+import { InboxView } from "../inbox/InboxView";
 import type { PendingRequestAnswerClients } from "../pendingRequests/pendingRequests";
 import { ToolHead } from "../surface/ToolParts";
 import { ARTIFACT_LISTING, providersWithModels, VISUAL_NOW } from "./fixtures";
@@ -169,36 +175,74 @@ const ANSWERS: ReadonlyArray<ThreadAnswer> = [
   { id: "4", asked: "Delete the old rounding helper", answer: "Denied", at: 71 },
 ].map(({ at, ...answer }) => ({ ...answer, answeredAt: ago(at * 60) }));
 
-function Decisions() {
-  return (
-    <DecisionsView
-      answers={ANSWERS}
-      decisions={{
-        shared: {
-          read: {
-            status: "ready",
-            read: 1,
-            requests: [QUESTION],
-            asks: [],
-            workflowQuestions: [],
-            lostOfferModes: new Set(),
-          },
-          refresh: noop,
+/** A choice of four with what each leads to, which takes an answer of the person's own. */
+const FOUR_CHOICES = decodeThreadPendingRequest({
+  ...QUESTION,
+  text: "Which orders should the new rounding apply to?",
+  why: "Old invoices keep their totals whichever you pick.",
+  options: [
+    { label: "New orders only", recommended: true, detail: "Nothing already sent changes." },
+    { label: "Open orders too", recommended: false, detail: "Eleven carts get a new total." },
+    { label: "Everything from this month", recommended: false },
+    { label: "Ask me for each order", recommended: false },
+  ],
+  deferralKey: "d".repeat(64),
+  requestedAt: ago(400),
+});
+
+/** A question the agent waits on mid-turn, answered by one of its choices. */
+const PLAIN_QUESTION = decodeThreadPendingRequest({
+  mode: THREAD_ROUTE.checkout,
+  kind: "question",
+  projectId: id(60),
+  threadId: THREAD,
+  threadTitle: "Speed up the product search",
+  text: "Which branch should I base this on?",
+  options: [{ label: "main" }, { label: "release" }],
+  requestedAt: ago(60),
+  answer: { threadId: THREAD, checkoutId: id(61), requestId: "question-1" },
+});
+
+const DECISION_CLIENT: PendingRequestClient = {
+  list: never,
+  listDecisions: never,
+  defer: never,
+  resolveDecision: never,
+};
+
+function decisionAccess(
+  requests: ReadonlyArray<ThreadPendingRequest>,
+  pendingRequestClient?: PendingRequestClient,
+): DecisionAccess {
+  return {
+    decisions: {
+      shared: {
+        read: {
+          status: "ready",
+          read: 1,
+          requests,
+          asks: [],
+          workflowQuestions: [],
+          lostOfferModes: new Set(),
         },
-        answerClients: {} as PendingRequestAnswerClients,
-        pendingRequestClient: undefined,
-        feedRevision: 0,
-        settings: undefined,
-        workspace: undefined,
-        modes: [THREAD_ROUTE.checkout],
-        now: Date.parse(VISUAL_NOW),
-        projectNames: new Map(),
-        onOpenThread: noop,
-      }}
-      onOpenSource={noop}
-      threadId={THREAD}
-    />
-  );
+        refresh: noop,
+      },
+      answerClients: {} as PendingRequestAnswerClients,
+      pendingRequestClient,
+      feedRevision: 0,
+      settings: undefined,
+      workspace: undefined,
+      modes: [THREAD_ROUTE.checkout],
+      now: Date.parse(VISUAL_NOW),
+      projectNames: new Map([[id(60), "storefront"]]),
+      onOpenThread: noop,
+    },
+    onOpenSource: noop,
+  };
+}
+
+function Decisions() {
+  return <DecisionsView {...decisionAccess([QUESTION])} answers={ANSWERS} threadId={THREAD} />;
 }
 
 function Artifacts() {
@@ -242,5 +286,26 @@ export const AGENT_TOOL_RENDERERS = [
       await drawn(".agent-list-row")();
       await drawn(".native-harness-card__facts")();
     },
+  },
+  {
+    id: "tools-decisions",
+    render: () => (
+      <AgentTools>
+        {[
+          <DecisionsView
+            {...decisionAccess([FOUR_CHOICES], DECISION_CLIENT)}
+            key="four"
+            threadId={THREAD}
+          />,
+          <DecisionsView {...decisionAccess([PLAIN_QUESTION])} key="question" threadId={THREAD} />,
+          <InboxView
+            attentionItems={[]}
+            decisionAccess={decisionAccess([FOUR_CHOICES], DECISION_CLIENT)}
+            key="inbox"
+            onOpenThread={noop}
+          />,
+        ]}
+      </AgentTools>
+    ),
   },
 ];
