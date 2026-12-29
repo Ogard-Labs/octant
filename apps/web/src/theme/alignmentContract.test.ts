@@ -128,6 +128,18 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".sidebar-navigation__thread-spacer")).toMatch(/flex:\s*1 1 0/);
   });
 
+  it("starts a name right after its glyph in the Activity view too", () => {
+    // The view gives a name a longer floor. Its rule replaced the one that
+    // hands a glyph its own column, so the glyph took the name's and
+    // "Ship 2.0" started 54px after its coordinator mark.
+    const feed = shell.slice(
+      shell.indexOf("\n.project-nav[data-activity-feed] .sidebar-navigation__thread-project {"),
+    );
+    expect(feed).toMatch(
+      /^\n[^{]*\{\s*grid-template-columns:\s*minmax\(8ch, max-content\);[^{}]*&:has\(> :not\(\.sidebar-navigation__thread-project-label\)\)\s*\{\s*grid-template-columns:\s*auto minmax\(8ch, max-content\);/,
+    );
+  });
+
   it("keeps a linked issue's ticket on the list's row when its key no longer fits", () => {
     // The room kept before the provider's mark is the line's own gap. A wider
     // one left the fullest row a pixel short at the default width, and the

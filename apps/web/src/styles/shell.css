@@ -2080,6 +2080,12 @@ html[data-octant-density="compact"]
 .project-nav[data-activity-feed] .sidebar-navigation__thread-project {
   grid-template-columns: minmax(8ch, max-content);
 
+  /* A glyph before the name keeps its own column here too, or it would stand
+     in the name's column and the name would start eight letters after it. */
+  &:has(> :not(.sidebar-navigation__thread-project-label)) {
+    grid-template-columns: auto minmax(8ch, max-content);
+  }
+
   &[data-floor="none"] {
     grid-template-columns: max-content;
   }

@@ -767,7 +767,11 @@ chevron, then its mark and its name in the strong ink at the strong weight, sinc
 the name heads the rows under it (maintainer decision, 2026-12-26). A thread's
 words start under the Project's mark, 28px in, and that one step says whose
 thread it is; no rule is drawn beside it. Only the words step in: every row's fill sits the same
-distance from both edges of the sidebar. Projects stand 8px apart. In Code, a Project whose threads run
+distance from both edges of the sidebar. An owner row follows the same rule. Its fold control
+stands in the chevron's column, over the row's own inset, and is not painted when there is
+nothing to fold. Its worker counts follow its title, so its age and menu stay in the column
+every other row's stand in, and its listed workers take one more step of indent on their
+content. Projects stand 8px apart. In Code, a Project whose threads run
 in two or more checkouts nests them under one heading per checkout, primary
 checkouts first: a branch glyph, the branch in a small mono chip, and a quiet
 "Primary checkout" or "Worktree" label. The heading is inert text, not a

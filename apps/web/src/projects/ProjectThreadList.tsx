@@ -706,6 +706,8 @@ export interface ProjectThreadRowsProps {
   readonly indents?: ((thread: ThreadNavigationItem) => boolean) | undefined;
   /** Compact scope label for multi-Project coordinator rows. */
   readonly scopeForCoordinator?: ((thread: ThreadNavigationItem) => string | undefined) | undefined;
+  /** An owner's worker counts, drawn in its row beside the title. */
+  readonly workerCountsFor?: ((thread: ThreadNavigationItem) => ReactNode) | undefined;
   /** Destination Project name for workers folded under an owner in another Project or Across Projects. */
   readonly destinationProjectNameForThread?:
     | ((thread: ThreadNavigationItem) => string | undefined)
@@ -776,6 +778,8 @@ interface ProjectThreadRowProps {
   readonly coordinatorScope?: string;
   readonly destinationProjectName?: string;
   readonly showWorkerOwner?: boolean;
+  /** An owner's worker counts, drawn beside its title. */
+  readonly workerCounts?: ReactNode;
   /** Another thread in the list starts with the same two words. */
   readonly similarTitle?: boolean;
   /** A thread dropped on this one makes a group of the two. */
@@ -1071,6 +1075,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         {...workingLine}
         {...(coordinatorProgress === undefined ? {} : { coordinatorProgress })}
         {...(props.similarTitle === true ? { similarTitle: true } : {})}
+        {...(props.workerCounts === undefined ? {} : { workerCounts: props.workerCounts })}
         threadId={props.thread.threadId}
         title={displayTitle}
       />
@@ -1193,6 +1198,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
   const threadRow = (thread: ThreadNavigationItem) => {
     const scope = props.scopeForCoordinator?.(thread);
     const destination = props.destinationProjectNameForThread?.(thread);
+    const workerCounts = props.workerCountsFor?.(thread);
     return (
       <ProjectThreadRow
         actions={mergeThreadRowActions(thread, actions)}
@@ -1217,6 +1223,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
           : { projectNameForThread: props.projectNameForThread })}
         {...(scope === undefined ? {} : { coordinatorScope: scope })}
         {...(destination === undefined ? {} : { destinationProjectName: destination })}
+        {...(workerCounts === undefined || workerCounts === null ? {} : { workerCounts })}
         {...(props.showWorkerOwner === true ? { showWorkerOwner: true } : {})}
         key={projectThreadRowKey(thread)}
         {...(similar.has(thread.title) ? { similarTitle: true } : {})}
@@ -1757,6 +1764,7 @@ export function CoordinatorThreadSection(props: {
       readonly indents?: ((thread: ThreadNavigationItem) => boolean) | undefined;
       readonly destinationFor?: ((thread: ThreadNavigationItem) => string | undefined) | undefined;
       readonly scopeFor?: ((thread: ThreadNavigationItem) => string | undefined) | undefined;
+      readonly countsFor?: ((thread: ThreadNavigationItem) => ReactNode) | undefined;
     },
   ) => (
     <ProjectThreadRows
@@ -1772,6 +1780,7 @@ export function CoordinatorThreadSection(props: {
         ? {}
         : { projectNameForThread: props.projectNameForThread })}
       {...(options?.scopeFor === undefined ? {} : { scopeForCoordinator: options.scopeFor })}
+      {...(options?.countsFor === undefined ? {} : { workerCountsFor: options.countsFor })}
       {...(options?.destinationFor === undefined
         ? {}
         : { destinationProjectNameForThread: options.destinationFor })}
@@ -1848,15 +1857,20 @@ export function CoordinatorThreadSection(props: {
                 </OctantIconButton>
               )}
               <div className="project-coordinator__thread">
-                {rows([group.coordinator], { scopeFor: props.scopeForCoordinator })}
+                {rows([group.coordinator], {
+                  scopeFor: props.scopeForCoordinator,
+                  // In the row, beside the title, so the row's time and menu
+                  // stay in the column every other row's stand in.
+                  countsFor: () =>
+                    open && hidden === undefined ? undefined : (
+                      <CoordinatorWorkerCounts
+                        coordinatorTitle={coordinatorLabel}
+                        {...(hidden === undefined ? {} : { hidden })}
+                        workers={open ? [] : group.workers}
+                      />
+                    ),
+                })}
               </div>
-              {open && hidden === undefined ? null : (
-                <CoordinatorWorkerCounts
-                  coordinatorTitle={coordinatorLabel}
-                  {...(hidden === undefined ? {} : { hidden })}
-                  workers={open ? [] : group.workers}
-                />
-              )}
             </div>
             {open && hasRows ? (
               <div className="project-coordinator__workers" id={listId}>
