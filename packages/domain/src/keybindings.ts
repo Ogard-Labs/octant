@@ -455,7 +455,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   // queue chords only while a composer has focus.
   {
     id: "composer-send-other",
-    label: "Send the other way",
+    label: "Steer or queue instead",
     area: "Composer",
     // Whenever Mod+Enter is what sends, the composer answers this default on
     // Mod+Shift+Enter instead; a recorded chord is used as recorded.
