@@ -1,7 +1,7 @@
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import {
   checkoutShellBootstrap,
@@ -32,6 +32,18 @@ vi.mock("./checkout/xtermRuntime", () => ({
 }));
 
 describe("dock tool ownership and optional-read suspension", () => {
+  // Preload the lazy surfaces this flow opens so cold CI imports do not consume
+  // Testing Library's wait budget; each surface still renders through its lazy boundary.
+  beforeAll(async () => {
+    await Promise.all([
+      import("./shell/RightUtilityDock"),
+      import("./dockModules/TerminalModule"),
+      import("./app/ReaderPagesContainer"),
+      import("./app/SettingsContainer"),
+      import("./shell/SettingsView"),
+    ]);
+  }, 30_000);
+
   afterEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
