@@ -5584,7 +5584,11 @@ and `octant_canvas` keep their existing names for continuity.
   `POST /api/canvas/document-revise` stamped `manual-edit` (`agent-turn` for
   agent revisions, `restore-point` for restores). `POST /api/canvas/version-restore`
   restores full versions, targeted blocks, or pre-agent checkpoints with
-  conflict preview. Version comparison renders both visual side-by-side panes
+  conflict preview. When later changes would be replaced, the page and the card
+  in a thread ask with the same [shared confirm](../../DESIGN.md#octantconfirmdialog):
+  the page names the version and lists the changes, and the card, "Go back to
+  before this turn?", counts them. Both say the changes stay in the version
+  history. Version comparison renders both visual side-by-side panes
   and structural summaries, and opening an older version says which
   one it is over the document, read-only, without disturbing local head drafts. Element-scoped context
   selections (`block`, `frame`, `node`) work across Chat, Work, and Code, and

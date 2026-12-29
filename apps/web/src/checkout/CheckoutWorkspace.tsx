@@ -1,3 +1,4 @@
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
@@ -354,7 +355,7 @@ import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHisto
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
-import { turnMenuTrigger, useFocusAfterTurnMenuCloses } from "../transcript/turnPanelFocus";
+import { turnMenuTrigger } from "../transcript/turnPanelFocus";
 import { ThreadCheckpointControls } from "../checkpoints/ThreadCheckpointControls";
 import { boundsInsideViewport } from "../browser/useNativeBrowserSurface";
 import { observeComposerPlacement } from "./codeWorkspaceApprovals";
@@ -5070,49 +5071,46 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   );
 }
 
-/**
- * The question that guards overwriting the checkout's files. It opens ahead of
- * the turn's menu in tab order, so it takes focus itself: the safe answer
- * first, as every destructive confirmation here does, and either answer hands
- * focus back to the menu that opened it rather than to the page body.
- */
 /** What kind of call an approval gates, when the call drew a row to read it from. */
 function gatedCallKind(kind: ToolKind | undefined): { readonly kind?: ToolKind } {
   return kind === undefined ? {} : { kind };
 }
 
+/**
+ * The question that guards overwriting the checkout's files, asked as every
+ * other risky act is. Either answer hands focus back to the menu that opened it
+ * rather than to the page body.
+ */
 function RestoreFilesConfirm(props: {
   readonly onKeep: () => void;
   readonly onRestore: () => void;
   readonly restoring: boolean;
 }) {
-  const root = useRef<HTMLElement>(null);
-  useFocusAfterTurnMenuCloses(root, "[data-safe-answer]", true);
-  const answer = (decide: () => void) => () => {
-    turnMenuTrigger(root.current)?.focus();
-    decide();
-  };
+  const place = useRef<HTMLSpanElement>(null);
+  const menu = useMemo(
+    () => ({
+      get current() {
+        return turnMenuTrigger(place.current);
+      },
+    }),
+    [],
+  );
   return (
-    <footer className="checkout-workspace__restore" ref={root}>
-      <span>Put the files back the way they were before this message?</span>
-      <OctantButton
-        disabled={props.restoring}
-        onClick={answer(props.onRestore)}
-        size="sm"
-        variant="destructive"
+    <>
+      <span hidden ref={place} />
+      <OctantConfirmDialog
+        confirmLabel="Restore files"
+        destructive
+        onCancel={props.onKeep}
+        onConfirm={props.onRestore}
+        pending={props.restoring}
+        restoreFocus={menu}
+        title="Restore files to this point?"
       >
-        Restore files
-      </OctantButton>
-      <OctantButton
-        data-safe-answer=""
-        disabled={props.restoring}
-        onClick={answer(props.onKeep)}
-        size="sm"
-        variant="ghost"
-      >
-        Keep current files
-      </OctantButton>
-    </footer>
+        Every file in this checkout goes back to how it was before this message. That replaces later
+        edits, yours and other threads’ too. Undo restore is offered afterwards.
+      </OctantConfirmDialog>
+    </>
   );
 }
 

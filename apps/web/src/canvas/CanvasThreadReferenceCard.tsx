@@ -1,3 +1,4 @@
+import { CanvasRestoreQuestion } from "./CanvasRestoreQuestion";
 import "../styles/canvas-inline.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type {
@@ -213,49 +214,23 @@ export function CanvasThreadReferenceCard({
       {face}
     </div>
   );
-  if (restoreConflict === undefined && restoreNotice === undefined) {
-    return cardNode;
-  }
   return (
-    <div className="canvas-ref-wrap">
-      {cardNode}
-      {restoreConflict !== undefined ? (
-        <div
-          className="canvas-ref__restore-bar"
-          data-testid="canvas-card-restore-conflict"
-          role="status"
-        >
-          <span>{restoreConflict.message}</span>
-          <span className="canvas-ref__restore-actions">
-            <OctantButton
-              disabled={restoreBusy}
-              onClick={restoreConflict.onConfirm}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Restore anyway
-            </OctantButton>
-            <OctantButton
-              disabled={restoreBusy}
-              onClick={restoreConflict.onCancel}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Cancel
-            </OctantButton>
-          </span>
-        </div>
+    <>
+      {restoreNotice === undefined ? (
+        cardNode
       ) : (
-        <p
-          className="canvas-ref__restore-note"
-          data-testid="canvas-card-restore-status"
-          role="status"
-        >
-          {restoreNotice}
-        </p>
+        <div className="canvas-ref-wrap">
+          {cardNode}
+          <p
+            className="canvas-ref__restore-note"
+            data-testid="canvas-card-restore-status"
+            role="status"
+          >
+            {restoreNotice}
+          </p>
+        </div>
       )}
-    </div>
+      <CanvasRestoreQuestion busy={restoreBusy === true} conflict={restoreConflict} />
+    </>
   );
 }

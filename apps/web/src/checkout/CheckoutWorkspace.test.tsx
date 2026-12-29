@@ -3565,11 +3565,9 @@ describe("CheckoutWorkspace", () => {
     );
 
     await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
-    // The question sits ahead of the menu in tab order, so without a move of
-    // its own a keyboard user lands back on the menu with the question behind.
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Keep current files" })).toHaveFocus(),
-    );
+    const question = await screen.findByRole("dialog", { name: "Restore files to this point?" });
+    expect(question).toHaveTextContent("Undo restore is offered afterwards.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
 
     await user.keyboard("{Enter}");
     expect(screen.queryByRole("button", { name: "Restore files" })).not.toBeInTheDocument();

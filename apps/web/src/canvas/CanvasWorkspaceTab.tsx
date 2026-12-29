@@ -2035,6 +2035,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             scope: input.scope,
             conflicts: result.conflicts,
           });
+          // The question is a dialog of its own, not a box in this list.
+          setVersionsOpen(false);
           return;
         }
         setPendingRestore(undefined);

@@ -131,8 +131,7 @@
 }
 
 .checkout-workspace__checkpoint,
-.checkout-workspace__fork,
-.checkout-workspace__restore {
+.checkout-workspace__fork {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

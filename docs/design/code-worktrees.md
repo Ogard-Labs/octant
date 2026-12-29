@@ -1235,7 +1235,9 @@ tree) inside the Git queue. Before capture and again before writing, the
 host rechecks live Project access, thread authority, binding, checkout root
 and the journaled turn range. A missing or stale preview refuses the write.
 A client reading an older host without this selection offers conversation
-only. Ordinary **Restore files to this point** remains a full restore.
+only. Ordinary **Restore files to this point** remains a full restore, and asks
+first in the [shared confirm](../../DESIGN.md#octantconfirmdialog): what goes
+back, whose later edits it replaces, and that Undo restore follows.
 
 The default requires a path-specific file-change event from the running
 provider session, corroborated by the host's Git observation and a change

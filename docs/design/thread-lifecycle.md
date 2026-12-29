@@ -596,7 +596,11 @@ Forgetting retires the marker and leaves it readable.
   stay in **Other edits**. **Restore the whole folder** is available even when
   every file matches. It starts off and explicitly warns that it also replaces
   other work. An empty selection never expands to the folder. Conversation
-  only remains available. A runtime
+  only remains available, and is what the desktop's dialog starts on when no
+  file matches. Each group's line ends with what happens to its files (Goes
+  back or Stays), and when the choice restores nothing the footer says why
+  beside its answers. The dialog mentions the provider's session only when the
+  next message starts a fresh one. A runtime
   that copies its session at an anchor is promised a copy only when the last
   kept turn journaled one ([native session anchors](provider-sessions.md#native-session-anchors)).
   Nothing changes until they answer.
