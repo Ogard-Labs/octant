@@ -352,6 +352,8 @@ export interface ActivityReadSource {
    */
   readonly choice: HomeActivityCustomization;
   readonly onOpenThread: (target: ActivityThreadTarget) => void;
+  /** Names the Project a recorded run was in. */
+  readonly projectNames?: ReadonlyMap<string, string>;
   /** The shell's safe door for a link a record points at; absent leaves anchors. */
   readonly onOpenExternal?: ((url: string) => void) | undefined;
   /** Overrides the locale's week start; absent reads the client's own. */

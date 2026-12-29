@@ -70,6 +70,8 @@ function fixture(
   const service = new CodeHomeActivityService({
     listProjects: async () => projects,
     canReadThread: async ({ threadId }) => !denied.has(threadId),
+    threadTitle: ({ threadId }) =>
+      threadId === checkoutThread ? "Move the store to SQLite" : undefined,
     readFacts: (input) =>
       facts.filter(
         (fact) =>
@@ -162,6 +164,10 @@ describe("CodeHomeActivityService", () => {
       allFinished: true,
     });
     expect(all.records).toHaveLength(4);
+    // A row names the thread it ran in, not the kind of run.
+    expect(all.records.map((record) => record.label)).toEqual(
+      Array.from({ length: 4 }, () => "Move the store to SQLite"),
+    );
     expect(all.count).toBe(1);
     expect(all.finished).toEqual({ successful: 1, failed: 2, canceled: 1 });
   });
