@@ -84,6 +84,7 @@ import {
   deriveCoordinatorProgress,
   type CoordinatorProgressThreadFacts,
 } from "@octant/domain/coordinator-progress-policy";
+import { isSilentCoordinatorTurnCompletion } from "@octant/domain/coordinator-quiet-policy";
 import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { selectCompletionReceiptId } from "@octant/domain/finished-receipt-policy";
 import {
@@ -984,14 +985,26 @@ export class FolderThreadService {
           coordinator: coordinatorFacts,
           workers: workersByCoordinator.get(id) ?? [],
         });
+        const mutableRuntime = runtimeRow as {
+          -readonly [K in keyof FolderThreadNavigationRuntime]: FolderThreadNavigationRuntime[K];
+        };
         if (progress !== undefined) {
-          (
-            runtimeRow as {
-              -readonly [
-                K in keyof FolderThreadNavigationRuntime
-              ]: FolderThreadNavigationRuntime[K];
-            }
-          ).coordinatorProgress = progress;
+          mutableRuntime.coordinatorProgress = progress;
+        }
+        const latestTurn = this.#latestTurn(thread.id);
+        if (
+          latestTurn !== undefined &&
+          latestTurn.status === "completed" &&
+          !runtimeRow.executing &&
+          runtimeRow.awaitingInput !== true &&
+          isSilentCoordinatorTurnCompletion({
+            isCoordinator: true,
+            sender: latestTurn.sender,
+            failed: runtimeRow.latestTurnFailed === true,
+            hasPendingRequest: runtimeRow.awaitingInput === true,
+          })
+        ) {
+          mutableRuntime.routineBackgroundOnly = true;
         }
       }
     }

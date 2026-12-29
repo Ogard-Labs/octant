@@ -3062,6 +3062,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
         readonly coordinatorProgress?: CoordinatorProgressLine;
+        readonly routineBackgroundOnly?: true;
       }
     >();
     for (const entry of bootstrap?.runtime ?? []) {
@@ -3093,6 +3094,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ...(entry.coordinatorProgress === undefined
           ? {}
           : { coordinatorProgress: entry.coordinatorProgress }),
+        ...(entry.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
       });
     }
     return byThread;
@@ -3162,7 +3164,8 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
               });
               return (
                 state.markedUnread ||
-                (activityByThread.get(String(thread.id)) ?? 0) > state.readSequence
+                (runtime?.routineBackgroundOnly !== true &&
+                  (activityByThread.get(String(thread.id)) ?? 0) > state.readSequence)
               );
             })(),
             ...((reportSequences.get(thread.id) ?? 0) >

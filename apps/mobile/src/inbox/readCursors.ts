@@ -68,6 +68,8 @@ export function isUnread(
   // computer shares read state: it is this phone's own, as on the desktop.
   const marked = mode.markedUnread?.[row.threadId];
   const markedHere = marked !== undefined && row.lastSequence >= marked;
+  const hostMarked = row.hostMarkedUnread === true && !readSinceHostMark;
+  if (row.routineBackgroundOnly === true && !markedHere && !hostMarked) return false;
   return threadReadsUnread({
     lastSequence: row.lastSequence,
     local: {
@@ -79,7 +81,7 @@ export function isUnread(
         ? undefined
         : {
             readThrough: row.hostReadThrough,
-            markedUnread: row.hostMarkedUnread === true && !readSinceHostMark,
+            markedUnread: hostMarked,
           },
     pendingMarkedUnread: markedHere,
   });

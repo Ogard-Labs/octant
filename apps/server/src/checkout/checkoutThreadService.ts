@@ -59,6 +59,7 @@ import {
   coordinatorChoicesUnavailable,
   coordinatorDoneWhenEqual,
   deriveCoordinatorProgress,
+  isSilentCoordinatorTurnCompletion,
   type CoordinatorProgressThreadFacts,
   decideCoordinatorRole,
   decideProviderAccountMove,
@@ -2969,14 +2970,34 @@ export class CheckoutThreadService {
         coordinator: coordinatorFacts,
         workers: workersByCoordinator.get(id) ?? [],
       });
+      const mutableRuntime = runtimeRow as {
+        -readonly [K in keyof CheckoutThreadNavigationRuntime]: CheckoutThreadNavigationRuntime[K];
+      };
       if (progress !== undefined) {
-        (
-          runtimeRow as {
-            -readonly [
-              K in keyof CheckoutThreadNavigationRuntime
-            ]: CheckoutThreadNavigationRuntime[K];
-          }
-        ).coordinatorProgress = progress;
+        mutableRuntime.coordinatorProgress = progress;
+      }
+      const works = worksByThread.get(id) ?? [];
+      const latestTurn = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
+      if (
+        latestTurn !== undefined &&
+        latestTurn.state === "completed" &&
+        !runtimeRow.executing &&
+        runtimeRow.awaitingInput !== true
+      ) {
+        const recorded = readCodeProviderTurnRecordedState(
+          this.#persistence.journal,
+          latestTurn.id,
+        );
+        if (
+          isSilentCoordinatorTurnCompletion({
+            isCoordinator: true,
+            sender: recorded?.sender,
+            failed: runtimeRow.latestTurnFailed === true,
+            hasPendingRequest: runtimeRow.awaitingInput === true,
+          })
+        ) {
+          mutableRuntime.routineBackgroundOnly = true;
+        }
       }
     }
     return rows;

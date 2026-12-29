@@ -7,11 +7,18 @@ import {
   decodeThreadId,
   decodeHostPushReceivingDevicesV1,
   LOCAL_HOST_ID,
+  MessageSender,
   type WorkspaceLayoutNode,
   type LiveStatusRowState,
   type UtcTimestamp,
 } from "@octant/contracts";
-import { activePaneContext, defaultShellSettings, enabledModes } from "@octant/domain";
+import { Schema } from "effect";
+import {
+  activePaneContext,
+  defaultShellSettings,
+  enabledModes,
+  isSilentCoordinatorTurnCompletion,
+} from "@octant/domain";
 import { readDeviceRegistrations } from "../persistence/remoteAccessProjection";
 import { readLastPushDeliveryPerDevice } from "../persistence/pushDeliveryRecentProjection";
 import {
@@ -335,11 +342,91 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       return typeof field === "string" && field.length > 0 ? field : undefined;
     };
 
+    const decodeOptionalSender = (value: unknown): MessageSender | undefined => {
+      if (value === undefined) return undefined;
+      try {
+        return Schema.decodeUnknownSync(MessageSender)(value);
+      } catch {
+        return undefined;
+      }
+    };
+
+    const turnSenders = new Map<string, MessageSender>();
+    const rememberTurnSender = (
+      threadId: string,
+      turnId: string | undefined,
+      sender: MessageSender | undefined,
+    ) => {
+      if (turnId === undefined || sender === undefined) return;
+      const key = `${threadId}:${turnId}`;
+      turnSenders.delete(key);
+      turnSenders.set(key, sender);
+      if (turnSenders.size > 512) {
+        const oldest = turnSenders.keys().next().value;
+        if (oldest !== undefined) turnSenders.delete(oldest);
+      }
+    };
+
+    const isCoordinatorThread = (threadId: string): boolean => {
+      const id = decoded(decodeThreadId, threadId);
+      if (id === undefined) return false;
+      const checkoutThread = persistence.readThreadWithCheckout(id);
+      if (checkoutThread !== undefined) {
+        return (
+          checkoutThread.coordinator === true ||
+          (typeof persistence.readCheckoutPlannerThreadId === "function" &&
+            String(persistence.readCheckoutPlannerThreadId(checkoutThread.projectId)) ===
+              threadId) ||
+          (checkoutThread.lifecycle === "active" &&
+            checkoutThread.coordinatorThreadId === undefined &&
+            projectConversationId(persistence.journal, checkoutThread.projectId) ===
+              checkoutThread.id)
+        );
+      }
+      const folderThread = folderThreadProjection.read(id);
+      if (folderThread !== undefined) {
+        const designation =
+          typeof workCoordinatorProjection.readDesignation === "function"
+            ? workCoordinatorProjection.readDesignation(folderThread.projectId)
+            : undefined;
+        return (
+          (folderThread.lifecycle === "active" &&
+            folderThread.coordinatorThreadId === undefined &&
+            typeof folderThreadProjection.projectConversationId === "function" &&
+            folderThreadProjection.projectConversationId(folderThread.projectId) ===
+              folderThread.id) ||
+          (designation?.kind === "designated" &&
+            String(designation.coordinatorThreadId) === threadId)
+        );
+      }
+      return false;
+    };
+
+    const isRoutineCoordinatorTurn = (threadId: string, turnId: string | undefined): boolean => {
+      if (turnId === undefined) return false;
+      const sender = turnSenders.get(`${threadId}:${turnId}`);
+      if (sender === undefined) return false;
+      if (!isCoordinatorThread(threadId)) return false;
+      return isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender,
+        failed: false,
+        hasPendingRequest: pendingAskOf(threadId) !== undefined,
+      });
+    };
+
     const observeCommittedEvent: ThreadNotificationDeliveryOptions["observeCommittedEvent"] = (
       event,
     ) => {
       const nowIso = new Date().toISOString();
       switch (event.eventName) {
+        case "thread.folder.turn-accepted@1": {
+          const threadId = stringField(event.payload, "threadId");
+          const turnId = stringField(event.payload, "turnId");
+          const sender = decodeOptionalSender(recordField(event.payload, "sender"));
+          if (threadId !== undefined) rememberTurnSender(threadId, turnId, sender);
+          return;
+        }
         case "thread.folder.request-recorded@1": {
           const kind = stringField(event.payload, "kind");
           const request = recordField(event.payload, "request");
@@ -367,11 +454,13 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
         case "thread.folder.turn-updated@1": {
           if (recordField(event.payload, "carried") === true) return;
           const threadId = stringField(event.payload, "threadId");
+          const turnId = stringField(event.payload, "turnId");
           const status = stringField(event.payload, "status");
           if (threadId === undefined || status === undefined) return;
           if (status === "completed" || status === "failed" || status === "cancelled") {
             clearPendingAsksWithPrefix(threadId, `${THREAD_STREAM_BY_ROUTE[THREAD_ROUTE.folder]}:`);
             if (status === "cancelled") observedOutcomes.delete(threadId);
+            else if (status === "completed" && isRoutineCoordinatorTurn(threadId, turnId)) return;
             else recordOutcome(threadId, status === "completed" ? "done" : "failed", nowIso);
           } else if (status === "waiting") {
             recordOutcome(threadId, "needs-input", nowIso);
@@ -394,6 +483,14 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
               ask,
               requestId,
             }) === true;
+          if (kind === "conversation-turn-started") {
+            rememberTurnSender(
+              threadId,
+              operationId,
+              decodeOptionalSender(recordField(frame, "sender")),
+            );
+            return;
+          }
           if (kind === "approval-requested" || kind === "input-requested") {
             // A harness question also has its own ask and settlement events.
             if (kind === "input-requested" && recordField(frame, "harness") === true) return;
@@ -464,6 +561,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
             clearPendingAsksWithPrefix(threadId, `${owner}input:`);
           } else if (state === "completed" || state === "failed") {
             clearPendingAsksWithPrefix(threadId, owner);
+            if (state === "completed" && isRoutineCoordinatorTurn(threadId, operationId)) return;
             recordOutcome(threadId, state === "completed" ? "done" : "failed", nowIso);
           } else if (state === "interrupted" || state === "ambiguous") {
             clearPendingAsksWithPrefix(threadId, owner);
@@ -694,6 +792,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       // is not announced as if it had.
       holdCompletion: (threadId, turnId, deliver) =>
         deps.coordinatorEscalations.openFor(threadId).length > 0 ||
+        isRoutineCoordinatorTurn(threadId, turnId) ||
         deps.holdCompletion?.(threadId, turnId, deliver) === true,
       journal: persistence.journal,
       registrations: pushNotificationTokenStore,

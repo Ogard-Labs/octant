@@ -41,6 +41,12 @@ export type CoordinatorProgressLine = typeof CoordinatorProgressLine.Type;
 
 export const CoordinatorProgressFields = {
   coordinatorProgress: Schema.optional(CoordinatorProgressLine),
+  /**
+   * True when a coordinator's latest completed turn was a routine background
+   * worker exchange with no failure or pending decision, so clients do not
+   * create an unread dot, badge, sound or push for that exchange alone.
+   */
+  routineBackgroundOnly: Schema.optional(Schema.Literal(true)),
 } as const;
 
 /**

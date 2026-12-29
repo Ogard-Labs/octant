@@ -63,6 +63,7 @@ interface RuntimeFacts {
   readonly turnStartedAt?: UtcTimestamp | undefined;
   readonly turnProgress?: ThreadTurnProgress | undefined;
   readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
+  readonly routineBackgroundOnly?: true | undefined;
   readonly awaitingKind?: "approval" | "user-input" | undefined;
   readonly awaitingInput?: boolean | undefined;
   readonly limited?: ThreadUsageLimited | undefined;
@@ -508,6 +509,7 @@ function candidate(
     ...(report?.coordinatorProgress === undefined
       ? {}
       : { coordinatorProgress: report.coordinatorProgress }),
+    ...(report?.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
     ...(report?.lastSequence === undefined ? {} : { lastSequence: report.lastSequence }),
     ...(report?.lastTurnAt === undefined ? {} : { lastTurnAt: report.lastTurnAt }),
     ...(report?.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),

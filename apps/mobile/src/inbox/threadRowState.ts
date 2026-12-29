@@ -227,6 +227,7 @@ function stateInPlay(
     row.status !== "archived" &&
     !needsPerson &&
     row.waitingForCoordinator !== true &&
+    row.routineBackgroundOnly !== true &&
     !hasTurnStop(row)
   )
     return said("finished", t("Finished"));

@@ -184,4 +184,13 @@ describe("pruning what this phone has read", () => {
     const pruned = pruneReadCursors(marked, new Map([["studio:code", new Set<string>()]]));
     expect(isUnread(pruned, row("a", 4))).toBe(false);
   });
+
+  it("does not mark a coordinator unread for a routine background exchange alone", () => {
+    const cursors = seedRead(NO_READ_CURSORS, [row("coord", 4)]);
+    const routineRow = { ...row("coord", 5), routineBackgroundOnly: true as const };
+    expect(isUnread(cursors, routineRow)).toBe(false);
+    // An explicit unread mark still wins over routineBackgroundOnly.
+    const explicit = markUnread(cursors, routineRow);
+    expect(isUnread(explicit, routineRow)).toBe(true);
+  });
 });

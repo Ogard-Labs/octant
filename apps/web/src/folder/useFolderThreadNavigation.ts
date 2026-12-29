@@ -58,6 +58,7 @@ export function buildFolderThreadNavigation(
     readonly runningSubagentCount?: number | undefined;
     readonly runningTerminalCount?: number | undefined;
     readonly coordinatorProgress?: CoordinatorProgressLine | undefined;
+    readonly routineBackgroundOnly?: true | undefined;
     readonly lastSequence?: number | undefined;
     readonly lastTurnAt?: string | undefined;
   }> = [],
@@ -96,7 +97,12 @@ export function buildFolderThreadNavigation(
         title: thread.title,
         ...(unreadAt === undefined || live?.lastSequence === undefined
           ? {}
-          : { unread: unreadAt(String(thread.id), live.lastSequence) }),
+          : {
+              unread:
+                live.routineBackgroundOnly === true
+                  ? false
+                  : unreadAt(String(thread.id), live.lastSequence),
+            }),
         ...(live?.awaitingKind === undefined ? {} : { awaitingKind: live.awaitingKind }),
         ...(live?.followUpDue === undefined ? {} : { followUpDue: live.followUpDue }),
         ...(live?.turnStartedAt === undefined ? {} : { turnStartedAt: live.turnStartedAt }),

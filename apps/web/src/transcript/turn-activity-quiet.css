@@ -9,3 +9,55 @@
 .turn-activity__preview--call[data-tool-kind="command"] {
   font-family: var(--oct-font-mono);
 }
+
+/* Compact expandable summary of routine coordinator worker updates. */
+.coordinator-quiet-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+}
+
+.coordinator-quiet-group__toggle {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-muted);
+}
+
+.coordinator-quiet-group__chevron {
+  transition: transform 120ms ease;
+}
+
+.coordinator-quiet-group__chevron[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+.coordinator-quiet-group__items {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  padding-left: var(--oct-space-3);
+  border-left: 1px solid var(--oct-hairline);
+}
+
+.coordinator-unanswered-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: var(--oct-radius-sm);
+  border: 1px solid var(--oct-hairline);
+  background: var(--octant-card);
+}
+
+.coordinator-unanswered-notice__headline {
+  margin: 0;
+  font-size: var(--oct-text-detail);
+  font-weight: 500;
+  color: var(--oct-fg-strong);
+}
+
+.coordinator-unanswered-notice__detail {
+  margin: 0;
+}

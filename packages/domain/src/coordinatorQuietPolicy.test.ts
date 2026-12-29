@@ -1,0 +1,219 @@
+import { describe, expect, it } from "vitest";
+import {
+  classifyCoordinatorTurnVisibility,
+  groupCoordinatorTranscriptItems,
+  isQuietCoordinatorReplyDetail,
+  isRoutineCoordinatorSender,
+  isSilentCoordinatorTurnCompletion,
+  unansweredUserTurnNotice,
+} from "./coordinatorQuietPolicy";
+
+describe("coordinator quiet policy", () => {
+  it("applies quiet grouping only to answers and failures Reply detail levels", () => {
+    expect(isQuietCoordinatorReplyDetail("answers")).toBe(true);
+    expect(isQuietCoordinatorReplyDetail("failures")).toBe(true);
+    expect(isQuietCoordinatorReplyDetail("low")).toBe(false);
+    expect(isQuietCoordinatorReplyDetail("medium")).toBe(false);
+    expect(isQuietCoordinatorReplyDetail("high")).toBe(false);
+  });
+
+  it("identifies routine worker wakes and keeps failures, escalations, and person turns visible", () => {
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "wake",
+        worker: { threadId: "w-1", change: "finished" },
+      }),
+    ).toBe(true);
+    expect(isRoutineCoordinatorSender({ kind: "worker", threadId: "w-1" })).toBe(true);
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "wake",
+        worker: { threadId: "w-1", change: "failed" },
+      }),
+    ).toBe(false);
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "wake",
+        worker: { threadId: "w-1", change: "needs-person" },
+      }),
+    ).toBe(false);
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "wake",
+        worker: { threadId: "w-1", change: "asked" },
+      }),
+    ).toBe(false);
+    expect(isRoutineCoordinatorSender(undefined)).toBe(false);
+    expect(
+      isRoutineCoordinatorSender({
+        kind: "worker",
+        threadId: "w-1",
+        confirmedByPerson: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("groups consecutive routine worker exchanges with live running counts and expands for Find", () => {
+    const items = [
+      { id: "m1", op: "op1", routine: false, running: false },
+      { id: "m2", op: "op2", routine: true, running: false },
+      { id: "m3", op: "op2", routine: true, running: false },
+      { id: "m4", op: "op3", routine: true, running: true },
+      { id: "m5", op: "op4", routine: false, running: false },
+    ];
+    const grouped = groupCoordinatorTranscriptItems(items, {
+      enabled: true,
+      keyOf: (item) => item.id,
+      exchangeIdOf: (item) => item.op,
+      classify: (item) => (item.routine ? "routine-activity" : "visible"),
+      isRunning: (item) => item.running,
+    });
+    expect(grouped).toHaveLength(3);
+    expect(grouped[0]).toEqual({ kind: "item", item: items[0] });
+    expect(grouped[1]).toMatchObject({
+      kind: "routine-group",
+      key: "routine:m2",
+      exchangeCount: 2,
+      runningCount: 1,
+      label: "2 routine worker updates · 1 running",
+    });
+    expect(grouped[2]).toEqual({ kind: "item", item: items[4] });
+
+    // Expanding for Find reveals every retained entry in exact original order.
+    const revealed = groupCoordinatorTranscriptItems(items, {
+      enabled: true,
+      revealAll: true,
+      keyOf: (item) => item.id,
+      classify: (item) => (item.routine ? "routine-activity" : "visible"),
+    });
+    expect(revealed).toHaveLength(5);
+  });
+
+  it("always keeps failures, safety decisions, credentials, plan changes, and pending requests visible", () => {
+    const routineWake = {
+      kind: "wake" as const,
+      worker: { threadId: "w-1", change: "finished" as const },
+    };
+    expect(
+      classifyCoordinatorTurnVisibility({
+        level: "answers",
+        sender: routineWake,
+      }),
+    ).toBe("routine-activity");
+    expect(
+      classifyCoordinatorTurnVisibility({
+        level: "answers",
+        sender: routineWake,
+        hasFailure: true,
+      }),
+    ).toBe("visible");
+    expect(
+      classifyCoordinatorTurnVisibility({
+        level: "answers",
+        sender: routineWake,
+        hasPendingRequest: true,
+      }),
+    ).toBe("visible");
+    expect(
+      classifyCoordinatorTurnVisibility({
+        level: "answers",
+        sender: routineWake,
+        hasSafetyDecision: true,
+      }),
+    ).toBe("visible");
+    expect(
+      classifyCoordinatorTurnVisibility({
+        level: "answers",
+        sender: routineWake,
+        hasCredential: true,
+      }),
+    ).toBe("visible");
+    expect(
+      classifyCoordinatorTurnVisibility({
+        level: "answers",
+        sender: routineWake,
+        hasPlanChange: true,
+      }),
+    ).toBe("visible");
+  });
+
+  it("suppresses unread/push only for routine background coordinator completions", () => {
+    const routineWake = {
+      kind: "wake" as const,
+      worker: { threadId: "w-1", change: "finished" as const },
+    };
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: routineWake,
+      }),
+    ).toBe(true);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: false,
+        sender: routineWake,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: undefined,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: routineWake,
+        failed: true,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: routineWake,
+        hasPendingRequest: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("explains an unanswered user turn without hiding real replies or restarting stopped turns", () => {
+    expect(
+      unansweredUserTurnNotice({
+        isCoordinator: true,
+        sender: undefined,
+        status: "completed",
+        answerText: "Here is the summary.",
+      }),
+    ).toBeUndefined();
+    expect(
+      unansweredUserTurnNotice({
+        isCoordinator: true,
+        sender: undefined,
+        status: "completed",
+        answerText: "   ",
+      }),
+    ).toMatchObject({
+      headline: "Turn finished with no visible reply",
+    });
+    expect(
+      unansweredUserTurnNotice({
+        isCoordinator: true,
+        sender: undefined,
+        status: "interrupted",
+        stoppedByPerson: true,
+        answerText: "",
+      }),
+    ).toMatchObject({
+      headline: "Turn stopped before a reply",
+    });
+    expect(
+      unansweredUserTurnNotice({
+        isCoordinator: true,
+        sender: undefined,
+        status: "completed",
+        answerText: "",
+        hasPendingWork: true,
+      }),
+    ).toBeUndefined();
+  });
+});
