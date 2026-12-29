@@ -1,13 +1,23 @@
-import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import { randomBytes } from "node:crypto";
+import { THREAD_ROUTE, THREAD_ROUTES } from "@octant/contracts/thread-protocol";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import { isAbsolute } from "node:path";
-import type { PermissionMode } from "@octant/contracts";
+import {
+  AGENT_THREAD_SUMMARY_STATUSES,
+  MAX_AGENT_THREAD_LIST_CURSOR_LENGTH,
+  type AgentMcpErrorCategory,
+  type PermissionMode,
+} from "@octant/contracts";
 import type { HostRefusal } from "./agentHost";
 import {
   answerAgentQuestion,
   archiveAgentThread,
+  comesAfterAgentThreadCursor,
+  decodeAgentThreadListCursor,
+  encodeAgentThreadListCursor,
   listRecentAgentThreads,
   listWaitingRequests,
+  octantThreadDeepLink,
   openAndReadAgentThread,
   projectRow,
   readActiveProjects,
@@ -121,6 +131,86 @@ const WAIT_PROPERTIES = {
   },
 } as const;
 
+const THREAD_ROUTE_SCHEMA = { type: "string", enum: [...THREAD_ROUTES] } as const;
+
+const OPEN_IN_OCTANT_SCHEMA = {
+  type: "string",
+  description:
+    "Safe local deep link (`octant://<mode>/thread/<uuid>`) to open this thread in Octant when running locally.",
+} as const;
+
+const THREAD_STATE_OUTPUT_PROPERTIES: JsonObject = {
+  threadId: { type: "string" },
+  mode: THREAD_ROUTE_SCHEMA,
+  title: { type: "string" },
+  project: { type: "string" },
+  status: {
+    type: "string",
+    enum: ["running", "waiting-for-answer", "waiting-for-person", "idle"],
+  },
+  turns: {
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        turnId: { type: "string" },
+        prompt: { type: "string" },
+        reply: { type: "string" },
+        outcome: { type: "string" },
+      },
+      required: ["turnId", "prompt", "reply", "outcome"],
+      additionalProperties: false,
+    },
+  },
+  questions: {
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        questionId: { type: "string" },
+        prompt: { type: "string" },
+        options: { type: "array", items: { type: "string" } },
+        questionnaire: { type: "object" },
+      },
+      required: ["questionId", "prompt", "options"],
+      additionalProperties: false,
+    },
+  },
+  waitingInOctant: {
+    type: "array",
+    items: {
+      type: "object",
+      properties: {
+        kind: { type: "string" },
+        text: { type: "string" },
+      },
+      required: ["kind"],
+      additionalProperties: false,
+    },
+  },
+  waitingIncomplete: { type: "string" },
+  waitEnded: { type: "string" },
+  openInOctant: OPEN_IN_OCTANT_SCHEMA,
+  next: { type: "string" },
+};
+
+const THREAD_STATE_OUTPUT_SCHEMA: JsonObject = {
+  type: "object",
+  properties: THREAD_STATE_OUTPUT_PROPERTIES,
+  required: ["threadId", "mode", "title", "status", "turns", "next"],
+  additionalProperties: false,
+};
+
+const START_WORK_OUTPUT_SCHEMA: JsonObject = {
+  type: "object",
+  properties: {
+    ...THREAD_STATE_OUTPUT_PROPERTIES,
+    addedProject: { type: "string" },
+  },
+  required: ["threadId", "mode", "title", "status", "turns", "next"],
+  additionalProperties: false,
+};
+
 export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
   {
     name: "start_work",
@@ -169,6 +259,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       required: ["prompt"],
       additionalProperties: false,
     },
+    outputSchema: START_WORK_OUTPUT_SCHEMA,
   },
   {
     name: "send_message",
@@ -184,6 +275,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       required: ["threadId", "prompt"],
       additionalProperties: false,
     },
+    outputSchema: THREAD_STATE_OUTPUT_SCHEMA,
   },
   {
     name: "read_thread",
@@ -214,6 +306,7 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       required: ["threadId"],
       additionalProperties: false,
     },
+    outputSchema: THREAD_STATE_OUTPUT_SCHEMA,
   },
   {
     name: "answer_question",
@@ -234,6 +327,15 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       required: ["threadId", "questionId", "answer"],
       additionalProperties: false,
     },
+    outputSchema: {
+      type: "object",
+      properties: {
+        answered: { type: "boolean" },
+        next: { type: "string" },
+      },
+      required: ["answered", "next"],
+      additionalProperties: false,
+    },
   },
   {
     name: "stop_turn",
@@ -244,6 +346,14 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       type: "object",
       properties: { threadId: { type: "string" } },
       required: ["threadId"],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: "object",
+      properties: {
+        result: { type: "string", enum: ["interrupted", "nothing-running"] },
+      },
+      required: ["result"],
       additionalProperties: false,
     },
   },
@@ -258,6 +368,16 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       required: ["threadId"],
       additionalProperties: false,
     },
+    outputSchema: {
+      type: "object",
+      properties: {
+        threadId: { type: "string" },
+        archived: { type: "boolean" },
+        next: { type: "string" },
+      },
+      required: ["threadId", "archived", "next"],
+      additionalProperties: false,
+    },
   },
   {
     name: "restore_thread",
@@ -268,6 +388,16 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       type: "object",
       properties: { threadId: { type: "string" } },
       required: ["threadId"],
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: "object",
+      properties: {
+        threadId: { type: "string" },
+        restored: { type: "boolean" },
+        next: { type: "string" },
+      },
+      required: ["threadId", "restored", "next"],
       additionalProperties: false,
     },
   },
@@ -285,12 +415,42 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       required: ["threadId", "model"],
       additionalProperties: false,
     },
+    outputSchema: {
+      type: "object",
+      properties: {
+        threadId: { type: "string" },
+        model: { type: "string" },
+        next: { type: "string" },
+      },
+      required: ["threadId", "model", "next"],
+      additionalProperties: false,
+    },
   },
   {
     name: "list_projects",
     title: "List Octant Projects",
     description: "The person's active Octant Projects, with each one's type and folder.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    outputSchema: {
+      type: "object",
+      properties: {
+        projects: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              type: THREAD_ROUTE_SCHEMA,
+              folder: { type: "string" },
+            },
+            required: ["name", "type"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["projects"],
+      additionalProperties: false,
+    },
   },
   {
     name: "add_project",
@@ -311,6 +471,23 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
       required: ["folder"],
       additionalProperties: false,
     },
+    outputSchema: {
+      type: "object",
+      properties: {
+        project: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            type: { type: "string", enum: [THREAD_ROUTE.checkout, THREAD_ROUTE.folder] },
+            folder: { type: "string" },
+          },
+          required: ["name", "type", "folder"],
+          additionalProperties: false,
+        },
+      },
+      required: ["project"],
+      additionalProperties: false,
+    },
   },
   {
     name: "list_waiting",
@@ -318,19 +495,76 @@ export const AGENT_MCP_TOOLS: ReadonlyArray<JsonObject> = [
     description:
       "Everything waiting on the person across Octant, oldest first: approvals, questions and decisions, each with its thread. Rows marked answerableHere are questions answer_question can answer once read_thread gives their questionId; the rest only the person answers, in Octant.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    outputSchema: {
+      type: "object",
+      properties: {
+        waiting: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              threadId: { type: "string" },
+              threadTitle: { type: "string" },
+              mode: THREAD_ROUTE_SCHEMA,
+              kind: { type: "string" },
+              text: { type: "string" },
+              waitingSince: { type: "string" },
+              answerableHere: { type: "boolean" },
+              openInOctant: OPEN_IN_OCTANT_SCHEMA,
+            },
+            required: ["threadId", "threadTitle", "mode", "kind", "waitingSince", "answerableHere"],
+            additionalProperties: false,
+          },
+        },
+        incomplete: { type: "string" },
+      },
+      required: ["waiting"],
+      additionalProperties: false,
+    },
   },
   {
     name: "list_threads",
     title: "List Octant threads",
     description:
-      "List active threads, newest first. Pass `folder` or `project` to limit the list to one Project.",
+      "List active threads, newest first with deterministic ordering for ties, current status, and bounded continuation via `cursor` / `nextCursor`. Pass `folder` or `project` to limit the list to one Project.",
     inputSchema: {
       type: "object",
       properties: {
         folder: { type: "string", description: "Absolute path inside a Project's folder." },
         project: { type: "string", description: "An Octant Project's name." },
         limit: { type: "integer", minimum: 1, maximum: 100, description: "Default 20." },
+        cursor: {
+          type: "string",
+          minLength: 1,
+          maxLength: MAX_AGENT_THREAD_LIST_CURSOR_LENGTH,
+          description: "Opaque continuation cursor returned as `nextCursor` by the previous page.",
+        },
       },
+      additionalProperties: false,
+    },
+    outputSchema: {
+      type: "object",
+      properties: {
+        threads: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              threadId: { type: "string" },
+              mode: THREAD_ROUTE_SCHEMA,
+              title: { type: "string" },
+              projectName: { type: "string" },
+              updatedAt: { type: "string" },
+              status: { type: "string", enum: [...AGENT_THREAD_SUMMARY_STATUSES] },
+              openInOctant: OPEN_IN_OCTANT_SCHEMA,
+            },
+            required: ["threadId", "mode", "title", "updatedAt", "status"],
+            additionalProperties: false,
+          },
+        },
+        nextCursor: { type: "string" },
+      },
+      required: ["threads"],
       additionalProperties: false,
     },
   },
@@ -352,6 +586,10 @@ export interface AgentMcpPorts {
 export interface ToolAnswer {
   readonly value: JsonObject | string;
   readonly isError: boolean;
+  /** Stable error category when `isError` is true. */
+  readonly errorCategory?: AgentMcpErrorCategory;
+  /** Related thread id when a failure leaves an operation unconfirmed or scoped to a thread. */
+  readonly errorThreadId?: string;
   /** A send still running under this call's session; the session closes after it. */
   readonly keepOpenUntil?: Promise<void>;
 }
@@ -366,6 +604,12 @@ export interface AgentToolPolicy {
   readonly tools: ReadonlySet<string>;
   readonly projectAllowed: (projectId: string) => boolean;
   readonly threadAllowed: (threadId: string) => boolean;
+  /** Stable caller identity for binding continuation cursors to this grant. */
+  readonly callerId?: string;
+  /** Modes this grant permits; narrows advertised schemas and summary reads. */
+  readonly modes?: ReadonlySet<ThreadRoute>;
+  /** Access levels this grant permits; narrows advertised `start_work.access`. */
+  readonly allowedAccessLevels?: ReadonlyArray<PermissionMode>;
   /** The level a new folder or checkout thread starts at when the call names none. */
   readonly defaultAccess: PermissionMode;
   /** Whether the person chose Full access for this caller's grant, so a call may name it. */
@@ -381,36 +625,72 @@ export interface AgentToolPolicy {
 
 export type TurnAdmission =
   | { readonly kind: "admitted"; readonly release: () => void }
-  | { readonly kind: "refused"; readonly message: string };
+  | {
+      readonly kind: "refused";
+      readonly message: string;
+      readonly category?: AgentMcpErrorCategory;
+    };
 
 export interface AgentToolCallOptions {
   readonly openSession: () => Promise<LocalControlSession>;
   readonly signal: AbortSignal;
   readonly pollIntervalMs?: number;
   readonly policy?: AgentToolPolicy;
+  /** Secret key for authenticating continuation cursors; defaults to a per-process key. */
+  readonly cursorKey?: Uint8Array;
+  /**
+   * Whether to attach safe local `octant://<mode>/thread/<uuid>` deep links.
+   * Defaults to true for local stdio and false for remote callers.
+   */
+  readonly includeLocalDeepLinks?: boolean;
 }
 
-/** `start_work` as a caller whose grant has Full access sees it: the level is offered. */
-const START_WORK_WITH_FULL_ACCESS: JsonObject = withFullAccessOffered(
-  AGENT_MCP_TOOLS.find((tool) => tool["name"] === "start_work"),
-);
+const DEFAULT_CURSOR_KEY: Uint8Array = randomBytes(32);
 
-function withFullAccessOffered(tool: JsonObject | undefined): JsonObject {
-  const schema = asJsonObject(tool?.["inputSchema"]);
-  const properties = asJsonObject(schema["properties"]);
+function grantedStartWorkTool(tool: JsonObject, policy: AgentToolPolicy): JsonObject {
+  const inputSchema = asJsonObject(tool["inputSchema"]);
+  const rawInputProps = asJsonObject(inputSchema["properties"]);
+  const inputProps: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rawInputProps)) {
+    // Binding folders is local-only and refused for every agent grant.
+    if (key === "addProject") continue;
+    inputProps[key] = value;
+  }
+  const accessEnum =
+    policy.allowedAccessLevels !== undefined && policy.allowedAccessLevels.length > 0
+      ? [...policy.allowedAccessLevels]
+      : policy.allowsFullAccess
+        ? [...ACCESS_LEVELS_WITH_FULL_ACCESS]
+        : [...ACCESS_LEVELS];
+  inputProps["access"] = {
+    ...asJsonObject(rawInputProps["access"]),
+    enum: accessEnum,
+    description: policy.allowsFullAccess
+      ? "The initial access level for a thread with a folder. Omit to use this grant’s highest level. The person chose Full access for this grant."
+      : "The initial access level for a thread with a folder. Omit to use this grant’s highest level.",
+  };
+  if (policy.modes !== undefined && policy.modes.size > 0) {
+    inputProps["mode"] = {
+      ...asJsonObject(rawInputProps["mode"]),
+      enum: ["auto", ...THREAD_ROUTES.filter((mode) => policy.modes?.has(mode))],
+    };
+  }
+  const outputSchema = asJsonObject(tool["outputSchema"]);
+  const rawOutputProps = asJsonObject(outputSchema["properties"]);
+  const outputProps: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rawOutputProps)) {
+    if (key === "addedProject") continue;
+    outputProps[key] = value;
+  }
   return {
     ...tool,
     inputSchema: {
-      ...schema,
-      properties: {
-        ...properties,
-        access: {
-          ...asJsonObject(properties["access"]),
-          enum: [...ACCESS_LEVELS_WITH_FULL_ACCESS],
-          description:
-            "The initial access level for a thread with a folder. Omit to use this grant’s highest level. The person chose Full access for this grant.",
-        },
-      },
+      ...inputSchema,
+      properties: inputProps,
+    },
+    outputSchema: {
+      ...outputSchema,
+      properties: outputProps,
     },
   };
 }
@@ -429,14 +709,42 @@ function grantToolFor(tool: string): string {
   return tool === "restore_thread" ? "archive_thread" : tool;
 }
 
-/** The tools a caller may see: all of them, or those its policy lists. */
+/** The tools a caller may see: all of them, or those its policy lists with unsupported options omitted. */
 export function agentToolList(policy?: AgentToolPolicy): ReadonlyArray<JsonObject> {
   if (policy === undefined) return AGENT_MCP_TOOLS;
-  const listed = AGENT_MCP_TOOLS.filter((tool) =>
-    policy.tools.has(grantToolFor(String(tool["name"]))),
+  return AGENT_MCP_TOOLS.filter((tool) => policy.tools.has(grantToolFor(String(tool["name"])))).map(
+    (tool) => (tool["name"] === "start_work" ? grantedStartWorkTool(tool, policy) : tool),
   );
-  if (!policy.allowsFullAccess) return listed;
-  return listed.map((tool) => (tool["name"] === "start_work" ? START_WORK_WITH_FULL_ACCESS : tool));
+}
+
+/**
+ * Formats one tool answer for MCP `tools/call` across both local stdio and
+ * private HTTP: preserves readable text in `content` while providing
+ * schema-conforming `structuredContent` (and stable error categories on
+ * failure) so text-only and structured clients agree.
+ */
+export function formatAgentToolResponse(answer: ToolAnswer): JsonObject {
+  if (!answer.isError) {
+    const structured: JsonObject =
+      typeof answer.value === "string" ? { text: answer.value } : answer.value;
+    return {
+      content: [{ type: "text", text: JSON.stringify(structured, null, 2) }],
+      structuredContent: structured,
+    };
+  }
+  const message =
+    typeof answer.value === "string" ? answer.value : JSON.stringify(answer.value, null, 2);
+  const category: AgentMcpErrorCategory = answer.errorCategory ?? "failed";
+  const error: JsonObject = {
+    category,
+    message,
+    ...(answer.errorThreadId === undefined ? {} : { threadId: answer.errorThreadId }),
+  };
+  return {
+    content: [{ type: "text", text: message }],
+    structuredContent: { error },
+    isError: true,
+  };
 }
 
 /** Runs until the caller closes its input. */
@@ -523,17 +831,14 @@ async function answerToolCall(
   const answer = await callAgentTool(name, args, {
     openSession: ports.openSession,
     signal,
+    includeLocalDeepLinks: true,
     ...(ports.pollIntervalMs === undefined ? {} : { pollIntervalMs: ports.pollIntervalMs }),
   }).catch((error: unknown): ToolAnswer => ({
     value: `Octant could not finish this call: ${error instanceof Error ? error.message : String(error)}`,
     isError: true,
+    errorCategory: "failed",
   }));
-  const text =
-    typeof answer.value === "string" ? answer.value : JSON.stringify(answer.value, null, 2);
-  return result(id, {
-    content: [{ type: "text", text }],
-    ...(answer.isError ? { isError: true } : {}),
-  });
+  return result(id, formatAgentToolResponse(answer));
 }
 
 /**
@@ -555,15 +860,17 @@ export async function callAgentTool(
         ? "in-grant"
         : "not-in-grant",
   );
-  if (parsed.kind === "invalid") return { value: parsed.message, isError: true };
+  if (parsed.kind === "invalid") {
+    return errorAnswer(parsed.category ?? "invalid-argument", parsed.message);
+  }
   if (options.policy !== undefined && !options.policy.tools.has(grantToolFor(parsed.call.tool))) {
-    return {
-      value: `This agent's grant does not include ${grantToolFor(parsed.call.tool)}.`,
-      isError: true,
-    };
+    return errorAnswer(
+      "forbidden",
+      `This agent's grant does not include ${grantToolFor(parsed.call.tool)}.`,
+    );
   }
   const session = await options.openSession();
-  if (session.kind === "refuses") return { value: session.reason, isError: true };
+  if (session.kind === "refuses") return errorAnswer("unavailable", session.reason);
   let answer: ToolAnswer | undefined;
   try {
     answer = await runTool(parsed.call, session, options);
@@ -625,9 +932,16 @@ type ToolCall =
       readonly folder?: string;
       readonly project?: string;
       readonly limit: number;
+      readonly cursor?: string;
     };
 
-class InvalidArgument extends Error {}
+class InvalidArgument extends Error {
+  readonly category: AgentMcpErrorCategory;
+  constructor(message: string, category: AgentMcpErrorCategory = "invalid-argument") {
+    super(message);
+    this.category = category;
+  }
+}
 
 /** Checks a call's arguments against its schema; the host checks everything else. */
 export function parseToolArguments(
@@ -636,7 +950,11 @@ export function parseToolArguments(
   fullAccess: FullAccessStanding = "person-only",
 ):
   | { readonly kind: "call"; readonly call: ToolCall }
-  | { readonly kind: "invalid"; readonly message: string } {
+  | {
+      readonly kind: "invalid";
+      readonly message: string;
+      readonly category?: AgentMcpErrorCategory;
+    } {
   const text = (key: string, required: boolean): string | undefined => {
     const value = args[key];
     if (value === undefined && !required) return undefined;
@@ -651,11 +969,10 @@ export function parseToolArguments(
     if (value === undefined) return undefined;
     if (typeof value !== "string" || !(options as ReadonlyArray<string>).includes(value)) {
       // Full access is named on its own so the caller learns why, not just that.
-      throw new InvalidArgument(
-        key === "access" && value === "full-access" && fullAccess !== "in-grant"
-          ? FULL_ACCESS_REFUSALS[fullAccess]
-          : `\`${key}\` must be one of: ${options.join(", ")}.`,
-      );
+      if (key === "access" && value === "full-access" && fullAccess !== "in-grant") {
+        throw new InvalidArgument(FULL_ACCESS_REFUSALS[fullAccess], "forbidden");
+      }
+      throw new InvalidArgument(`\`${key}\` must be one of: ${options.join(", ")}.`);
     }
     return value as T;
   };
@@ -791,6 +1108,10 @@ export function parseToolArguments(
         if (at !== undefined && project !== undefined) {
           throw new InvalidArgument("Pass `folder` or `project`, not both.");
         }
+        const cursor = text("cursor", false);
+        if (cursor !== undefined && cursor.length > MAX_AGENT_THREAD_LIST_CURSOR_LENGTH) {
+          throw new InvalidArgument("`cursor` is invalid or too long.");
+        }
         return {
           kind: "call",
           call: {
@@ -798,12 +1119,15 @@ export function parseToolArguments(
             ...optional("folder", at),
             ...optional("project", project),
             limit: integer("limit", 20, 100),
+            ...optional("cursor", cursor),
           },
         };
       }
     }
   } catch (error) {
-    if (error instanceof InvalidArgument) return { kind: "invalid", message: error.message };
+    if (error instanceof InvalidArgument) {
+      return { kind: "invalid", message: error.message, category: error.category };
+    }
     throw error;
   }
 }
@@ -814,14 +1138,16 @@ async function runTool(
   options: AgentToolCallOptions,
 ): Promise<ToolAnswer> {
   const { signal, policy } = options;
+  const includeLocalDeepLinks = options.includeLocalDeepLinks ?? policy === undefined;
+  const cursorKey = options.cursorKey ?? DEFAULT_CURSOR_KEY;
   const poll =
     options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs };
   if (policy !== undefined && "threadId" in call && !policy.threadAllowed(call.threadId)) {
-    return { value: "That thread is not in this agent's grant.", isError: true };
+    return errorAnswer("forbidden", "That thread is not in this agent's grant.");
   }
   switch (call.tool) {
     case "start_work":
-      return await startWork(call, session, poll, signal, policy);
+      return await startWork(call, session, poll, signal, policy, includeLocalDeepLinks);
     case "send_message": {
       const opened = await openAgentThreadById(session, call.threadId);
       if (opened.kind === "refused") return refused(opened);
@@ -830,12 +1156,23 @@ async function runTool(
         mode: opened.mode,
         ...(opened.projectName === undefined ? {} : { projectName: opened.projectName }),
       };
-      return await sendAndFollow(session, thread, call.prompt, call, poll, signal, policy);
+      return await sendAndFollow(
+        session,
+        thread,
+        call.prompt,
+        call,
+        poll,
+        signal,
+        policy,
+        includeLocalDeepLinks,
+      );
     }
     case "read_thread": {
       if (!call.wait) {
         const read = await openAndReadAgentThread(session, call.threadId, { turns: call.turns });
-        return read.kind === "refused" ? refused(read) : answered(stateAnswer(read.state));
+        return read.kind === "refused"
+          ? refused(read)
+          : answered(stateAnswer(read.state, includeLocalDeepLinks));
       }
       const opened = await openAgentThreadById(session, call.threadId);
       if (opened.kind === "refused") return refused(opened);
@@ -856,7 +1193,7 @@ async function runTool(
       return followed.kind === "refused"
         ? refused(followed)
         : answered({
-            ...stateAnswer(followed.state),
+            ...stateAnswer(followed.state, includeLocalDeepLinks),
             ...(followed.timedOut
               ? { waitEnded: "The wait ended; the turn is still running." }
               : {}),
@@ -917,15 +1254,23 @@ async function runTool(
       return listed.kind === "refused"
         ? refused(listed)
         : answered({
-            waiting: listed.requests.filter(
-              (request) => policy?.threadAllowed(request.threadId) ?? true,
-            ),
+            waiting: listed.requests
+              .filter((request) => policy?.threadAllowed(request.threadId) ?? true)
+              .map((request) => {
+                const openInOctant = includeLocalDeepLinks
+                  ? octantThreadDeepLink(request.mode, request.threadId)
+                  : undefined;
+                return {
+                  ...request,
+                  ...(openInOctant === undefined ? {} : { openInOctant }),
+                };
+              }),
             ...(listed.complete ? {} : { incomplete: INCOMPLETE_WAITING }),
           });
     }
     case "add_project": {
       if (policy !== undefined) {
-        return { value: "Adding a Project stays with the person, at the host.", isError: true };
+        return errorAnswer("forbidden", "Adding a Project stays with the person, at the host.");
       }
       const added = await addProject(session, {
         path: call.folder,
@@ -951,22 +1296,64 @@ async function runTool(
                 (entry) => entry.name.trim().toLowerCase() === call.project?.trim().toLowerCase(),
               );
       if ((call.folder !== undefined || call.project !== undefined) && project === undefined) {
-        return {
-          value:
-            call.folder !== undefined
-              ? `No Octant Project holds ${call.folder}.`
-              : `No Octant Project is named "${call.project}".`,
-          isError: true,
-        };
+        return errorAnswer(
+          "not-found",
+          call.folder !== undefined
+            ? `No Octant Project holds ${call.folder}.`
+            : `No Octant Project is named "${call.project}".`,
+        );
+      }
+      const caller = policy === undefined ? "local" : (policy.callerId ?? "grant");
+      const query = JSON.stringify({
+        folder: call.folder ?? null,
+        project: call.project?.trim().toLowerCase() ?? null,
+        projectId: project === undefined ? null : String(project.id),
+      });
+      const after =
+        call.cursor === undefined
+          ? undefined
+          : decodeAgentThreadListCursor({
+              cursor: call.cursor,
+              key: cursorKey,
+              caller,
+              query,
+            });
+      if (call.cursor !== undefined && after === undefined) {
+        return errorAnswer(
+          "invalid-argument",
+          "That `cursor` is invalid, expired, or does not match this caller and query. Call `list_threads` without `cursor` to start from the first page.",
+        );
       }
       const threads = await listRecentAgentThreads(session, {
         projects: projects.active,
         ...(project === undefined ? {} : { project }),
+        ...(policy?.modes === undefined ? {} : { modes: policy.modes }),
+        includeLocalDeepLinks,
       });
+      // Filter against the caller's current grant before applying cursor and page limit.
+      const eligible = threads.filter((thread) => policy?.threadAllowed(thread.threadId) ?? true);
+      const remaining =
+        after === undefined
+          ? eligible
+          : eligible.filter((thread) => comesAfterAgentThreadCursor(thread, after));
+      const page = remaining.slice(0, call.limit);
+      const last = page.at(-1);
+      const nextCursor =
+        remaining.length > call.limit && last !== undefined
+          ? encodeAgentThreadListCursor({
+              key: cursorKey,
+              caller,
+              query,
+              after: {
+                updatedAt: last.updatedAt,
+                mode: last.mode,
+                threadId: last.threadId,
+              },
+            })
+          : undefined;
       return answered({
-        threads: threads
-          .filter((thread) => policy?.threadAllowed(thread.threadId) ?? true)
-          .slice(0, call.limit),
+        threads: page,
+        ...(nextCursor === undefined ? {} : { nextCursor }),
       });
     }
   }
@@ -978,12 +1365,13 @@ async function startWork(
   poll: { readonly pollIntervalMs?: number },
   signal: AbortSignal,
   policy: AgentToolPolicy | undefined,
+  includeLocalDeepLinks: boolean,
 ): Promise<ToolAnswer> {
   let mode = call.mode;
   let addedProject: string | undefined;
   if (policy !== undefined) {
     if (call.addProject) {
-      return { value: "Adding a Project stays with the person, at the host.", isError: true };
+      return errorAnswer("forbidden", "Adding a Project stays with the person, at the host.");
     }
     if (call.folder !== undefined || call.project !== undefined) {
       const projects = await readActiveProjects(session);
@@ -995,11 +1383,10 @@ async function startWork(
               (entry) => entry.name.trim().toLowerCase() === call.project?.trim().toLowerCase(),
             );
       if (named === undefined || !policy.projectAllowed(String(named.id))) {
-        return {
-          value:
-            "That Project is not in this agent's grant. list_projects shows the ones it may use.",
-          isError: true,
-        };
+        return errorAnswer(
+          "forbidden",
+          "That Project is not in this agent's grant. list_projects shows the ones it may use.",
+        );
       }
     }
   }
@@ -1010,36 +1397,35 @@ async function startWork(
     const wantedType = mode === THREAD_ROUTE.folder ? THREAD_ROUTE.folder : THREAD_ROUTE.checkout;
     if (holding === undefined) {
       if (!call.addProject) {
-        return {
-          value: `No Octant Project holds ${call.folder}. If the person asked to work there, call start_work again with addProject: true to add it as a Project (type "${wantedType}"), or omit the folder and Project for a thread without folder access.`,
-          isError: true,
-        };
+        return errorAnswer(
+          "not-found",
+          `No Octant Project holds ${call.folder}. If the person asked to work there, call start_work again with addProject: true to add it as a Project (type "${wantedType}"), or omit the folder and Project for a thread without folder access.`,
+        );
       }
       const added = await addProject(session, { path: call.folder, projectType: wantedType });
       if (added.kind === "refused") return refused(added);
       addedProject = added.name;
     } else if (mode !== "auto" && holding.type !== mode) {
-      return {
-        value: `"${holding.name}" does not support mode "${mode}". Use "auto" to follow the Project.`,
-        isError: true,
-      };
+      return errorAnswer(
+        "invalid-argument",
+        `"${holding.name}" does not support mode "${mode}". Use "auto" to follow the Project.`,
+      );
     }
   }
   if (mode !== THREAD_ROUTE.text && call.folder === undefined && call.project === undefined) {
     // Nothing names a Project, and the server's own working directory is not
     // the caller's, so it is never guessed from.
     if (mode !== "auto") {
-      return {
-        value: "Choose a Project by passing `folder` or `project`.",
-        isError: true,
-      };
+      return errorAnswer("invalid-argument", "Choose a Project by passing `folder` or `project`.");
     }
     mode = THREAD_ROUTE.text;
   }
   // Limits are checked before anything is created, so a refused turn leaves
   // no empty thread behind.
   const admission = await policy?.beforeTurn(session);
-  if (admission?.kind === "refused") return { value: admission.message, isError: true };
+  if (admission?.kind === "refused") {
+    return errorAnswer(admission.category ?? "rate-limited", admission.message);
+  }
   const created = await createAgentThread(session, {
     mode,
     title: call.title ?? titleFromPrompt(call.prompt),
@@ -1059,7 +1445,16 @@ async function startWork(
     mode: created.mode,
     ...(created.projectName === undefined ? {} : { projectName: created.projectName }),
   };
-  const answer = await sendAndFollow(session, thread, call.prompt, call, poll, signal, admission);
+  const answer = await sendAndFollow(
+    session,
+    thread,
+    call.prompt,
+    call,
+    poll,
+    signal,
+    admission,
+    includeLocalDeepLinks,
+  );
   if (addedProject === undefined || typeof answer.value === "string") return answer;
   return { ...answer, value: { ...answer.value, addedProject } };
 }
@@ -1077,10 +1472,13 @@ async function sendAndFollow(
   signal: AbortSignal,
   /** The policy to admit this turn, or the admission the caller already holds for it. */
   limits: AgentToolPolicy | TurnAdmission | undefined,
+  includeLocalDeepLinks: boolean,
 ): Promise<ToolAnswer> {
   const admission =
     limits === undefined || "kind" in limits ? limits : await limits.beforeTurn(session);
-  if (admission?.kind === "refused") return { value: admission.message, isError: true };
+  if (admission?.kind === "refused") {
+    return errorAnswer(admission.category ?? "rate-limited", admission.message);
+  }
   let started: Awaited<ReturnType<typeof startAgentTurn>>;
   try {
     started = await startAgentTurn(
@@ -1095,23 +1493,39 @@ async function sendAndFollow(
     return {
       value: `${started.message} (thread ${thread.threadId})`,
       isError: true,
+      errorCategory: classifyRefusalMessage(started.message),
+      errorThreadId: thread.threadId,
     };
   }
   const keepOpenUntil = started.settled.then(() => undefined);
   const unreadable = (message: string): ToolAnswer => ({
     value: `${message} Use read_thread for ${thread.threadId} before resending.`,
     isError: true,
+    errorCategory: "unconfirmed",
+    errorThreadId: thread.threadId,
     keepOpenUntil,
   });
   if (started.kind === "unconfirmed") return unreadable(started.message);
   try {
     if (!options.wait) {
       const read = await readAgentThreadState(session, thread);
+      const openInOctant = includeLocalDeepLinks
+        ? octantThreadDeepLink(thread.mode, thread.threadId)
+        : undefined;
       return {
         ...answered(
           read.kind === "read"
-            ? stateAnswer(read.state)
-            : { threadId: thread.threadId, mode: thread.mode, status: "running" },
+            ? stateAnswer(read.state, includeLocalDeepLinks)
+            : {
+                threadId: thread.threadId,
+                mode: thread.mode,
+                title: "",
+                ...(thread.projectName === undefined ? {} : { project: thread.projectName }),
+                status: "running",
+                turns: [],
+                ...(openInOctant === undefined ? {} : { openInOctant }),
+                next: "The thread is working in Octant; use read_thread to follow it.",
+              },
         ),
         keepOpenUntil,
       };
@@ -1124,7 +1538,7 @@ async function sendAndFollow(
     if (followed.kind === "refused") return { ...refused(followed), keepOpenUntil };
     return {
       ...answered({
-        ...stateAnswer(followed.state),
+        ...stateAnswer(followed.state, includeLocalDeepLinks),
         ...(followed.timedOut ? { waitEnded: "The wait ended; the turn is still running." } : {}),
       }),
       keepOpenUntil,
@@ -1135,7 +1549,7 @@ async function sendAndFollow(
 }
 
 /** The thread's state with a plain next step, so the calling agent knows what to do. */
-function stateAnswer(state: AgentThreadState): JsonObject {
+function stateAnswer(state: AgentThreadState, includeLocalDeepLinks: boolean): JsonObject {
   const next =
     state.status === "waiting-for-answer"
       ? "Answer with answer_question, or ask the person."
@@ -1144,6 +1558,9 @@ function stateAnswer(state: AgentThreadState): JsonObject {
         : state.status === "running"
           ? "The thread is working in Octant; use read_thread to follow it."
           : "The turn has ended; send_message continues the thread.";
+  const openInOctant = includeLocalDeepLinks
+    ? octantThreadDeepLink(state.mode, state.threadId)
+    : undefined;
   return {
     threadId: state.threadId,
     mode: state.mode,
@@ -1160,6 +1577,7 @@ function stateAnswer(state: AgentThreadState): JsonObject {
     ...(state.questions.length === 0 ? {} : { questions: state.questions }),
     ...(state.waitingInOctant.length === 0 ? {} : { waitingInOctant: state.waitingInOctant }),
     ...(state.waitingIncomplete === true ? { waitingIncomplete: INCOMPLETE_WAITING } : {}),
+    ...(openInOctant === undefined ? {} : { openInOctant }),
     next,
   };
 }
@@ -1168,8 +1586,49 @@ function answered(value: JsonObject): ToolAnswer {
   return { value, isError: false };
 }
 
+function errorAnswer(
+  errorCategory: AgentMcpErrorCategory,
+  message: string,
+  errorThreadId?: string,
+): ToolAnswer {
+  return {
+    value: message,
+    isError: true,
+    errorCategory,
+    ...(errorThreadId === undefined ? {} : { errorThreadId }),
+  };
+}
+
+function classifyRefusalMessage(message: string): AgentMcpErrorCategory {
+  const lower = message.toLowerCase();
+  if (lower.includes("may have started") || lower.includes("did not confirm")) return "unconfirmed";
+  if (
+    lower.includes("not in this agent's grant") ||
+    lower.includes("grant does not include") ||
+    lower.includes("grant allows at most") ||
+    lower.includes("stays with the person") ||
+    lower.includes("may not") ||
+    lower.includes("revoked")
+  ) {
+    return "forbidden";
+  }
+  if (
+    lower.includes("no thread ") ||
+    lower.includes("no project ") ||
+    lower.includes("no octant project ") ||
+    lower.includes("not open on this thread") ||
+    lower.includes("no longer open") ||
+    lower.includes("no unique provider/model")
+  ) {
+    return "not-found";
+  }
+  if (lower.includes("limit") || lower.includes("turns for today")) return "rate-limited";
+  if (lower.includes("unavailable") || lower.includes("could not be read")) return "unavailable";
+  return "failed";
+}
+
 function refused(refusal: HostRefusal): ToolAnswer {
-  return { value: refusal.message, isError: true };
+  return errorAnswer(classifyRefusalMessage(refusal.message), refusal.message);
 }
 
 function idKey(id: JsonRpcId): string {

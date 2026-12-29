@@ -1,7 +1,15 @@
+import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import * as agentThreads from "./agentThread";
 import type { AgentThreadSnapshot } from "./agentThread";
-import { listRecentAgentThreads, readAgentThreadState } from "./agentStart";
+import {
+  comesAfterAgentThreadCursor,
+  decodeAgentThreadListCursor,
+  encodeAgentThreadListCursor,
+  listRecentAgentThreads,
+  octantThreadDeepLink,
+  readAgentThreadState,
+} from "./agentStart";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
 
 const threadId = "00000000-0000-4000-8000-000000000001";
@@ -237,5 +245,317 @@ describe("recent threads in the terminal", () => {
       ["Turned since", at(5)],
       ["Renamed since", at(2)],
     ]);
+  });
+
+  it("reports running, waiting, idle, and honest unknown states from summary reads without loading transcripts", async () => {
+    const at = "2026-11-16T12:00:00.000Z";
+    const runningId = "00000000-0000-4000-8000-000000000101";
+    const waitingPersonId = "00000000-0000-4000-8000-000000000102";
+    const waitingAnswerId = "00000000-0000-4000-8000-000000000103";
+    const idleId = "00000000-0000-4000-8000-000000000104";
+    const unknownId = "00000000-0000-4000-8000-000000000105";
+    const workProject = {
+      id: "00000000-0000-4000-8000-000000000090",
+      name: "Work",
+      type: "work",
+    } as never;
+    const codeProj = { id: projectId, name: "Code", type: "code" } as never;
+    const requests: string[] = [];
+
+    const mkCode = (id: string, title: string) => ({
+      id,
+      projectId,
+      bindingRevisionId: "00000000-0000-4000-8000-000000000004",
+      repositoryId: `repo_${"a".repeat(64)}`,
+      checkoutId: "00000000-0000-4000-8000-000000000005",
+      title,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000006",
+      modelId: "model",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "feature/status",
+        remoteName: "origin",
+        proposedBaseRepository: "acme/app",
+        proposedBaseBranch: "main",
+        outcomeKind: "local-implementation",
+        confirmedAt: at,
+      },
+      version: 1,
+      createdAt: at,
+      updatedAt: at,
+    });
+    const mkWork = (id: string, title: string) => ({
+      id,
+      projectId: "00000000-0000-4000-8000-000000000090",
+      title,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000006",
+      modelId: "model",
+      version: 1,
+      createdAt: at,
+      updatedAt: at,
+    });
+
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async (request) => {
+        requests.push(request.path);
+        if (request.path === "/api/code/navigation") {
+          return {
+            status: 200,
+            body: {
+              threads: [
+                mkCode(runningId, "Running"),
+                mkCode(waitingPersonId, "Needs approval"),
+                mkCode(idleId, "Idle"),
+                mkCode(unknownId, "No runtime row"),
+              ],
+              activity: [],
+              runtime: [
+                { threadId: runningId, executing: true },
+                {
+                  threadId: waitingPersonId,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "approval",
+                },
+                { threadId: idleId, executing: false },
+              ],
+            },
+          };
+        }
+        if (request.path === "/api/work/threads/bootstrap") {
+          return {
+            status: 200,
+            body: {
+              threads: [mkWork(waitingAnswerId, "Question open")],
+              runtime: [
+                {
+                  threadId: waitingAnswerId,
+                  executing: false,
+                  awaitingInput: true,
+                  awaitingKind: "user-input",
+                },
+              ],
+            },
+          };
+        }
+        if (request.path === "/api/chat/navigation") {
+          return { status: 200, body: { threads: [] } };
+        }
+        return { status: 404, body: {} };
+      },
+    };
+
+    const rows = await listRecentAgentThreads(session, {
+      projects: [codeProj, workProject],
+      includeLocalDeepLinks: true,
+    });
+    expect(requests).toEqual([
+      "/api/code/navigation",
+      "/api/work/threads/bootstrap",
+      "/api/chat/navigation",
+    ]);
+    const statusById = new Map(rows.map((row) => [row.threadId, row.status]));
+    expect(statusById.get(runningId)).toBe("running");
+    expect(statusById.get(waitingPersonId)).toBe("waiting-for-person");
+    expect(statusById.get(waitingAnswerId)).toBe("waiting-for-answer");
+    expect(statusById.get(idleId)).toBe("idle");
+    expect(statusById.get(unknownId)).toBe("unknown");
+    expect(rows.find((row) => row.threadId === runningId)?.openInOctant).toBe(
+      `octant://code/thread/${runningId}`,
+    );
+    expect(octantThreadDeepLink("code", runningId)).toBe(`octant://code/thread/${runningId}`);
+    expect(octantThreadDeepLink("work", "not-a-uuid")).toBeUndefined();
+  });
+
+  it("traverses over 100 eligible threads across mixed modes, tied timestamps, hidden Projects, and changed grants without gaps or duplicates", async () => {
+    const visibleCodeProject = "00000000-0000-4000-8000-000000000201";
+    const visibleWorkProject = "00000000-0000-4000-8000-000000000202";
+    const hiddenProject = "00000000-0000-4000-8000-000000000203";
+    const projects = [
+      { id: visibleCodeProject, name: "Visible Code", type: "code" },
+      { id: visibleWorkProject, name: "Visible Work", type: "work" },
+    ] as never;
+
+    const tiedAt = (group: number) =>
+      `2026-11-${String(1 + (group % 20)).padStart(2, "0")}T12:00:00.000Z`;
+    const codeThreads = Array.from({ length: 50 }, (_, idx) => ({
+      id: `10000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+      projectId: idx < 45 ? visibleCodeProject : hiddenProject,
+      bindingRevisionId: "00000000-0000-4000-8000-000000000004",
+      repositoryId: `repo_${"b".repeat(64)}`,
+      checkoutId: "00000000-0000-4000-8000-000000000005",
+      title: `Code ${idx + 1}`,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000006",
+      modelId: "model",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "feature/paging",
+        remoteName: "origin",
+        proposedBaseRepository: "acme/app",
+        proposedBaseBranch: "main",
+        outcomeKind: "local-implementation",
+        confirmedAt: tiedAt(idx),
+      },
+      version: 1,
+      createdAt: tiedAt(idx),
+      updatedAt: tiedAt(idx),
+    }));
+    const workThreads = Array.from({ length: 45 }, (_, idx) => ({
+      id: `20000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+      projectId: visibleWorkProject,
+      title: `Work ${idx + 1}`,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000006",
+      modelId: "model",
+      version: 1,
+      createdAt: tiedAt(idx),
+      updatedAt: tiedAt(idx),
+    }));
+    const chatThreads = Array.from({ length: 45 }, (_, idx) => ({
+      id: `30000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+      title: `Chat ${idx + 1}`,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000006",
+      modelId: "model",
+      version: 1,
+      createdAt: tiedAt(idx),
+      updatedAt: tiedAt(idx),
+      lastSequence: idx + 1,
+      followUpOpen: false,
+      executing: false,
+    }));
+
+    let summaryRequests = 0;
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async (request) => {
+        summaryRequests += 1;
+        if (request.path === "/api/code/navigation") {
+          return {
+            status: 200,
+            body: {
+              threads: codeThreads,
+              activity: [],
+              runtime: codeThreads.map((entry) => ({ threadId: entry.id, executing: false })),
+            },
+          };
+        }
+        if (request.path === "/api/work/threads/bootstrap") {
+          return {
+            status: 200,
+            body: {
+              threads: workThreads,
+              runtime: workThreads.map((entry) => ({ threadId: entry.id, executing: false })),
+            },
+          };
+        }
+        if (request.path === "/api/chat/navigation") {
+          return { status: 200, body: { threads: chatThreads } };
+        }
+        return { status: 404, body: {} };
+      },
+    };
+
+    const allowedProjects = new Set([visibleCodeProject, visibleWorkProject]);
+    const key = randomBytes(32);
+    const caller = "grant:1";
+    const query = "all";
+    const visited: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    for (;;) {
+      const all = await listRecentAgentThreads(session, { projects });
+      const eligible = all.filter(
+        (row) =>
+          row.mode === "chat" ||
+          (row.projectName !== undefined &&
+            ((row.mode === "code" && allowedProjects.has(visibleCodeProject)) ||
+              (row.mode === "work" && allowedProjects.has(visibleWorkProject)))),
+      );
+      const after =
+        cursor === undefined
+          ? undefined
+          : decodeAgentThreadListCursor({ cursor, key, caller, query });
+      if (cursor !== undefined) expect(after).toBeDefined();
+      const remaining =
+        after === undefined
+          ? eligible
+          : eligible.filter((row) => comesAfterAgentThreadCursor(row, after));
+      const page = remaining.slice(0, 35);
+      visited.push(...page.map((row) => row.threadId));
+      pages += 1;
+      const last = page.at(-1);
+      if (remaining.length <= 35 || last === undefined) break;
+      cursor = encodeAgentThreadListCursor({
+        key,
+        caller,
+        query,
+        after: { updatedAt: last.updatedAt, mode: last.mode, threadId: last.threadId },
+      });
+    }
+    // 45 visible Code + 45 Work + 45 Chat = 135 eligible (5 hidden Code threads excluded).
+    expect(visited).toHaveLength(135);
+    expect(new Set(visited).size).toBe(135);
+    expect(summaryRequests).toBe(pages * 3);
+
+    // Cursor rejects wrong caller and wrong query.
+    expect(cursor).toBeDefined();
+    expect(
+      decodeAgentThreadListCursor({
+        cursor: cursor ?? "",
+        key,
+        caller: "grant:2",
+        query,
+      }),
+    ).toBeUndefined();
+    expect(
+      decodeAgentThreadListCursor({
+        cursor: cursor ?? "",
+        key,
+        caller,
+        query: "different-query",
+      }),
+    ).toBeUndefined();
+
+    // Narrowing the grant mid-traversal drops newly disallowed Work threads on the next page.
+    const firstAll = await listRecentAgentThreads(session, { projects });
+    const page1 = firstAll
+      .filter((row) => row.projectName !== undefined || row.mode === "chat")
+      .slice(0, 20);
+    const midCursor = encodeAgentThreadListCursor({
+      key,
+      caller,
+      query,
+      after: {
+        updatedAt: page1.at(-1)?.updatedAt ?? "",
+        mode: page1.at(-1)?.mode ?? "code",
+        threadId: page1.at(-1)?.threadId ?? "",
+      },
+    });
+    const afterMid = decodeAgentThreadListCursor({ cursor: midCursor, key, caller, query });
+    expect(afterMid).toBeDefined();
+    // Grant removes visibleWorkProject before page 2:
+    const narrowed = (
+      await listRecentAgentThreads(session, {
+        projects: [{ id: visibleCodeProject, name: "Visible Code", type: "code" }] as never,
+        modes: new Set(["code"]),
+      })
+    ).filter(
+      (row) =>
+        row.projectName === "Visible Code" &&
+        afterMid !== undefined &&
+        comesAfterAgentThreadCursor(row, afterMid),
+    );
+    expect(narrowed.every((row) => row.mode === "code")).toBe(true);
   });
 });

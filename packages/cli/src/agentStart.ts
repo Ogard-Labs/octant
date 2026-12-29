@@ -1,10 +1,14 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import {
+  FolderlessThreadNavigation,
   FolderlessThreadView,
   CheckoutThreadNavigation,
   CheckoutThreadView,
+  MAX_AGENT_THREAD_LIST_CURSOR_LENGTH,
   NativeHarnessSessionView,
   ProjectBootstrap,
+  type AgentThreadSummaryStatus,
   type ThreadRoute,
   type ProjectSummary,
   type Questionnaire,
@@ -20,7 +24,6 @@ import {
   type AgentLifecycleThread,
   changeAgentThreadModel,
   listAgentModels,
-  listAgentThreads,
   refusalMessage,
   type HostRefusal,
 } from "./agentHost";
@@ -470,20 +473,190 @@ export interface AgentThreadRow {
   readonly title: string;
   readonly projectName?: string;
   readonly updatedAt: string;
+  readonly status: AgentThreadSummaryStatus;
+  /** Safe local Octant deep link (`octant://<mode>/thread/<uuid>`) when destination is local and known. */
+  readonly openInOctant?: string;
+}
+
+const CANONICAL_THREAD_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Builds a canonical local deep link for an existing thread (`octant://<mode>/thread/<uuid>`).
+ * Carries no query parameters, prompt text, credentials, or approval authority.
+ */
+export function octantThreadDeepLink(mode: ThreadRoute, threadId: string): string | undefined {
+  if (!CANONICAL_THREAD_UUID.test(threadId)) return undefined;
+  return `octant://${mode}/thread/${threadId.toLowerCase()}`;
 }
 
 /**
- * Active threads, most recently updated first: one Project's when `project`
- * is given, otherwise every folder and checkout Project's and the text threads.
+ * Deterministic strict total order for `list_threads`: newest `updatedAt`
+ * first, breaking ties by `mode` ascending then `threadId` ascending using
+ * locale-independent code-unit order.
+ */
+export function compareAgentThreadRows(
+  a: Pick<AgentThreadRow, "updatedAt" | "mode" | "threadId">,
+  b: Pick<AgentThreadRow, "updatedAt" | "mode" | "threadId">,
+): number {
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? -1 : 1;
+  if (a.mode !== b.mode) return a.mode < b.mode ? -1 : 1;
+  if (a.threadId !== b.threadId) return a.threadId < b.threadId ? -1 : 1;
+  return 0;
+}
+
+export interface AgentThreadListCursorPosition {
+  readonly updatedAt: string;
+  readonly mode: ThreadRoute;
+  readonly threadId: string;
+}
+
+/** Whether `row` falls strictly after `after` in `compareAgentThreadRows` order. */
+export function comesAfterAgentThreadCursor(
+  row: Pick<AgentThreadRow, "updatedAt" | "mode" | "threadId">,
+  after: AgentThreadListCursorPosition,
+): boolean {
+  return compareAgentThreadRows(row, after) > 0;
+}
+
+/**
+ * Encodes an opaque, HMAC-authenticated continuation cursor bound to the
+ * caller identity, normalized query, and last returned thread position.
+ */
+export function encodeAgentThreadListCursor(input: {
+  readonly key: Uint8Array;
+  readonly caller: string;
+  readonly query: string;
+  readonly after: AgentThreadListCursorPosition;
+}): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      c: input.caller,
+      q: input.query,
+      u: input.after.updatedAt,
+      m: input.after.mode,
+      t: input.after.threadId,
+    }),
+    "utf8",
+  ).toString("base64url");
+  const signature = createHmac("sha256", input.key).update(payload, "utf8").digest("base64url");
+  return `v1.${payload}.${signature}`;
+}
+
+/**
+ * Validates an opaque continuation cursor against its HMAC key, caller
+ * identity, and normalized query. Returns `undefined` for tampered, malformed,
+ * oversized, or mismatched cursors.
+ */
+export function decodeAgentThreadListCursor(input: {
+  readonly cursor: string;
+  readonly key: Uint8Array;
+  readonly caller: string;
+  readonly query: string;
+}): AgentThreadListCursorPosition | undefined {
+  if (input.cursor.length === 0 || input.cursor.length > MAX_AGENT_THREAD_LIST_CURSOR_LENGTH) {
+    return undefined;
+  }
+  const parts = input.cursor.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") return undefined;
+  const [, payload, signature] = parts;
+  if (payload === undefined || signature === undefined || payload.length === 0) return undefined;
+  const expected = createHmac("sha256", input.key).update(payload, "utf8").digest();
+  let actual: Buffer;
+  try {
+    actual = Buffer.from(signature, "base64url");
+  } catch {
+    return undefined;
+  }
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
+  const record = parsed as Readonly<Record<string, unknown>>;
+  if (record["v"] !== 1 || record["c"] !== input.caller || record["q"] !== input.query) {
+    return undefined;
+  }
+  const updatedAt = record["u"];
+  const mode = record["m"];
+  const threadId = record["t"];
+  if (
+    typeof updatedAt !== "string" ||
+    updatedAt.length === 0 ||
+    typeof threadId !== "string" ||
+    threadId.length === 0 ||
+    (mode !== THREAD_ROUTE.text && mode !== THREAD_ROUTE.folder && mode !== THREAD_ROUTE.checkout)
+  ) {
+    return undefined;
+  }
+  return { updatedAt, mode, threadId };
+}
+
+function runtimeSummaryStatus(
+  runtime:
+    | {
+        readonly executing: boolean;
+        readonly awaitingInput?: boolean | undefined;
+        readonly awaitingKind?: "approval" | "user-input" | undefined;
+      }
+    | undefined,
+): AgentThreadSummaryStatus {
+  if (runtime === undefined) return "unknown";
+  if (runtime.awaitingInput === true) {
+    return runtime.awaitingKind === "user-input" ? "waiting-for-answer" : "waiting-for-person";
+  }
+  return runtime.executing ? "running" : "idle";
+}
+
+function rawRuntimeRowsPresent(body: unknown): boolean {
+  if (typeof body !== "object" || body === null) return false;
+  return Array.isArray((body as Readonly<Record<string, unknown>>)["runtime"]);
+}
+
+function rawChatThreadsWithKnownState(body: unknown): ReadonlySet<string> {
+  const known = new Set<string>();
+  if (typeof body !== "object" || body === null) return known;
+  const threads = (body as Readonly<Record<string, unknown>>)["threads"];
+  if (!Array.isArray(threads)) return known;
+  for (const entry of threads) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const record = entry as Readonly<Record<string, unknown>>;
+    if (
+      typeof record["id"] === "string" &&
+      (typeof record["executing"] === "boolean" || record["awaitingInput"] === true)
+    ) {
+      known.add(record["id"]);
+    }
+  }
+  return known;
+}
+
+/**
+ * Active threads, most recently updated first (with deterministic tie ordering
+ * by mode then threadId): one Project's when `project` is given, otherwise
+ * every folder and checkout Project's and the text threads. Uses existing
+ * summary reads without loading individual transcripts.
  */
 export async function listRecentAgentThreads(
   session: OpenedLocalControlSession,
-  input: { readonly projects: ReadonlyArray<ProjectSummary>; readonly project?: ProjectSummary },
+  input: {
+    readonly projects: ReadonlyArray<ProjectSummary>;
+    readonly project?: ProjectSummary;
+    readonly modes?: ReadonlySet<ThreadRoute>;
+    readonly includeLocalDeepLinks?: boolean;
+  },
 ): Promise<ReadonlyArray<AgentThreadRow>> {
   const names = new Map(input.projects.map((project) => [String(project.id), project.name]));
   const wanted = input.project === undefined ? undefined : String(input.project.id);
   const inScope = (projectId: string | undefined) =>
     wanted === undefined || (projectId !== undefined && projectId === wanted);
+  const modeAllowed = (mode: ThreadRoute) =>
+    (input.project === undefined || input.project.type === mode) &&
+    (input.modes === undefined || input.modes.has(mode));
   const row = (
     mode: ThreadRoute,
     thread: {
@@ -494,53 +667,93 @@ export async function listRecentAgentThreads(
       readonly quietUpdate?: { readonly at: string; readonly activityAt: string } | undefined;
       readonly lastTurnAt?: string | undefined;
     },
+    status: AgentThreadSummaryStatus,
   ): AgentThreadRow => {
+    const threadId = String(thread.id);
     const projectName =
       thread.projectId === undefined ? undefined : names.get(String(thread.projectId));
+    const openInOctant =
+      input.includeLocalDeepLinks === true ? octantThreadDeepLink(mode, threadId) : undefined;
     return {
-      threadId: String(thread.id),
+      threadId,
       mode,
       title: thread.title,
       ...(projectName === undefined ? {} : { projectName }),
       // When the thread last moved: a pin, a rename or a snooze is not that,
       // and a checkout or folder thread's last turn is, which its record does not follow.
       updatedAt: threadActivityTime(thread),
+      status,
+      ...(openInOctant === undefined ? {} : { openInOctant }),
     };
   };
   const rows: AgentThreadRow[] = [];
-  if (input.project === undefined || input.project.type === THREAD_ROUTE.checkout) {
+  if (modeAllowed(THREAD_ROUTE.checkout)) {
     const response = await session.send({ path: "/api/code/navigation", method: "GET" });
     if (response.status === 200) {
+      const hasRuntime = rawRuntimeRowsPresent(response.body);
       const navigation = decodeHostAnswer(CheckoutThreadNavigation)(response.body);
       const lastTurns = lastTurnTimes<string>(navigation.activity);
+      const runtimeByThread = new Map(
+        navigation.runtime.map((entry) => [String(entry.threadId), entry]),
+      );
       for (const thread of navigation.threads) {
-        if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
+        if (thread.lifecycle === "active" && inScope(String(thread.projectId))) {
+          const status = hasRuntime
+            ? runtimeSummaryStatus(runtimeByThread.get(String(thread.id)))
+            : "unknown";
           rows.push(
-            row(THREAD_ROUTE.checkout, { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }),
+            row(
+              THREAD_ROUTE.checkout,
+              { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) },
+              status,
+            ),
           );
+        }
       }
     }
   }
-  if (input.project === undefined || input.project.type === THREAD_ROUTE.folder) {
+  if (modeAllowed(THREAD_ROUTE.folder)) {
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status === 200) {
+      const hasRuntime = rawRuntimeRowsPresent(response.body);
       const bootstrap = decodeHostAnswer(FolderThreadBootstrap)(response.body);
       const lastTurns = lastTurnTimes<string>(bootstrap.runtime);
+      const runtimeByThread = new Map(
+        bootstrap.runtime.map((entry) => [String(entry.threadId), entry]),
+      );
       for (const thread of bootstrap.threads) {
-        if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
+        if (thread.lifecycle === "active" && inScope(String(thread.projectId))) {
+          const status = hasRuntime
+            ? runtimeSummaryStatus(runtimeByThread.get(String(thread.id)))
+            : "unknown";
           rows.push(
-            row(THREAD_ROUTE.folder, { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }),
+            row(
+              THREAD_ROUTE.folder,
+              { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) },
+              status,
+            ),
           );
+        }
       }
     }
   }
-  if (input.project === undefined || input.project.type === THREAD_ROUTE.text) {
-    for (const thread of await listAgentThreads(session)) {
-      const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
-      if (inScope(projectId)) rows.push(row(THREAD_ROUTE.text, thread));
+  if (modeAllowed(THREAD_ROUTE.text)) {
+    const response = await session.send({ path: "/api/chat/navigation", method: "GET" });
+    if (response.status === 200) {
+      const knownStateIds = rawChatThreadsWithKnownState(response.body);
+      const navigation = decodeHostAnswer(FolderlessThreadNavigation)(response.body);
+      for (const thread of navigation.threads) {
+        const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
+        if (inScope(projectId)) {
+          const status = knownStateIds.has(String(thread.id))
+            ? runtimeSummaryStatus(thread)
+            : "unknown";
+          rows.push(row(THREAD_ROUTE.text, thread, status));
+        }
+      }
     }
   }
-  return rows.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return rows.toSorted(compareAgentThreadRows);
 }
 
 /** A thread title from the first line of a prompt, the way a person would name it. */

@@ -240,6 +240,9 @@ export function agentToolPolicy(
     tools: new Set(grant.scope.tools),
     projectAllowed: (projectId) => grant.scope.projects.some((id) => String(id) === projectId),
     threadAllowed: (threadId) => threadInScope(grant, threadId, deps),
+    callerId: `grant:${String(grant.grantId)}`,
+    modes: new Set(grant.scope.modes),
+    allowedAccessLevels: levelsUpTo(grant.scope.highestLevel),
     defaultAccess: grant.scope.highestLevel,
     allowsFullAccess: grant.scope.highestLevel === "full-access",
     beforeTurn: async (session) => {
@@ -250,7 +253,7 @@ export function agentToolPolicy(
       const hold = deps.service.holdTurnStart(String(grant.grantId));
       const refuse = (message: string) => {
         hold.release();
-        return { kind: "refused" as const, message };
+        return { kind: "refused" as const, message, category: "rate-limited" as const };
       };
       let running = hold.startingAlready;
       // Threads it started and threads it sent turns to (a Project thread the
@@ -303,6 +306,7 @@ const READS: ReadonlyArray<RegExp> = [
   /^\/api\/projects\/bootstrap$/,
   /^\/api\/providers\/bootstrap$/,
   /^\/api\/chat\/navigation$/,
+  /^\/api\/code\/navigation$/,
   /^\/api\/code\/bootstrap$/,
   /^\/api\/work\/threads\/bootstrap$/,
   /^\/api\/pending-requests$/,
