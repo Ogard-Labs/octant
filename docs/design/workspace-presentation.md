@@ -1564,7 +1564,9 @@ affected. It never picks a file or opens a closed tool.
 
 With no open tab, the dock opens on the **Open a tool** launcher
 ([Side panel tabs](#side-panel-tabs)), which says what is going on in a tool
-under its name. A stack of cards with the thread's own facts stood here before;
+under its name. A tool chosen there takes the keyboard, which the launcher
+would otherwise take with it as it leaves: the Browser in its address, another
+tool in its first field, else in the tool itself. A stack of cards with the thread's own facts stood here before;
 Environment holds each of them, and a launcher that only names tools hid what
 was live. Tools open from the side panel's +, whose menu opens in a
 portal aligned to the leading edge of the +. It extends to the right and
