@@ -246,7 +246,11 @@ export function AskWell(props: {
   useLayoutEffect(() => {
     const element = code.current;
     if (element === null || open) return;
-    const measure = () => setCut(element.scrollHeight > element.clientHeight + 1);
+    // Folded away with its card a well has no size, which says nothing about its
+    // text. Show all stays, or the card would take less room than once it is drawn.
+    const measure = () => {
+      if (element.scrollHeight > 0) setCut(element.scrollHeight > element.clientHeight + 1);
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);

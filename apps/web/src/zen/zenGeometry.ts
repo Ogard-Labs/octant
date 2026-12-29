@@ -164,6 +164,10 @@ function leastSqueezed({ geometry, kind }: ZenElementPayload): ZenSize {
 /**
  * The height a request takes under its card's title bar: with its question and
  * its answers in view and its long part scrolling, and with nothing of it cut.
+ *
+ * It may follow from the card's width, never from its height or from whether the
+ * request is drawn: the desk gives the card its height by this, and would be
+ * drawn without end.
  */
 export interface ZenRequestRoom {
   readonly least: number;

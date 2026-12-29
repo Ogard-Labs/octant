@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import type { ZenAssistantSnapshot, ZenElementPayload, ZenSpace } from "@octant/contracts/zen";
 import {
@@ -22,7 +22,7 @@ import {
 } from "../navigator/navigatorConversation.test-fixture";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
 import { PendingRequests } from "../transcript/PendingRequests";
-import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
+import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { ZenElementIcon, ZenSurface } from "./ZenSurface";
 import type { ZenHeldDesks } from "./zenGeometry";
 
@@ -2659,7 +2659,7 @@ describe("ZenSurface live thread cards", () => {
       geometry: { x: 400 * index, y: 568, width: 380, height: 236 },
     }));
     const onOpenThread = vi.fn();
-    const desk = (asks: boolean) => (
+    const desk = (asks: boolean, context?: ReactNode) => (
       <ZenSurface
         barCollapsed={false}
         onExit={() => undefined}
@@ -2675,6 +2675,7 @@ describe("ZenSurface live thread cards", () => {
               {asks && entry.title === "Thread 1" ? (
                 <OctantApprovalCard
                   actions={<AskAnswer tone="proceed">Allow once</AskAnswer>}
+                  context={context}
                   label="Permission"
                   summary="Run the migration?"
                 />
@@ -2713,6 +2714,28 @@ describe("ZenSurface live thread cards", () => {
       rerender(desk(false));
       await settle();
       expect(heights()).toEqual([348, 348, 122, 122, 122, 122]);
+    });
+
+    it("comes to rest where a long command just has no room, and stands as its line", async () => {
+      // The command is cut only while it is drawn, and Show all under it takes 24px.
+      const folded = "[data-shows~='line']";
+      vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        return this.tagName === "CODE" && this.closest(folded) === null ? 900 : 0;
+      });
+      vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.dataset["shows"]?.split(" ").includes("card") !== true) return 0;
+        return this.querySelector(".approval-row__well-toggle") === null ? 340 : 364;
+      });
+      render(desk(true, <AskWell label="The call it asks about" text="bun run migrate" />));
+      await settle();
+      const rest = heights();
+      await settle();
+      expect(heights()).toEqual(rest);
+      expect(rest).toEqual([284, 284, 154, 154, 154, 154]);
     });
 
     it("opens that thread from the one line of a request no card can hold", async () => {
