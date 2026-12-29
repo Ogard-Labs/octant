@@ -161,9 +161,7 @@ describe("ThemeAppearanceEditor", () => {
       unmount();
       return words?.trim();
     };
-    expect(sentenceOf({})).toBe(
-      "Follows your theme, so it changes when you choose another preset.",
-    );
+    expect(sentenceOf({})).toBe("Follows your theme, and changes with its preset.");
     expect(sentenceOf({ semanticOverrides: overridesForAccent([], "clay") })).toBe(
       "Clay replaces your theme's own accent color.",
     );

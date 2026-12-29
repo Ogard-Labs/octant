@@ -59,7 +59,7 @@ const FEATURED_ACCENTS: ReadonlyArray<AccentSwatchId> = [
 
 /** What the chosen accent does; the swatches carry their own names. */
 function accentSentence(shown: AccentSwatchId | "custom"): string {
-  if (shown === "theme") return "Follows your theme, so it changes when you choose another preset.";
+  if (shown === "theme") return "Follows your theme, and changes with its preset.";
   if (shown === "mono") return "Mono uses neutral tones in place of most accent color.";
   const label = ACCENT_SWATCHES.find((candidate) => candidate.id === shown)?.label;
   return `${label ?? "A custom color"} replaces your theme's own accent color.`;
