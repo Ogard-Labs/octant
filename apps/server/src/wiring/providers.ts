@@ -1630,6 +1630,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         )) {
           extensionProjectPinStore.forgetExtension(extensionId);
           extensionNewThreadOfferStore.forgetExtension(extensionId);
+          connectorOfferProposals.forgetExtension(extensionId);
         }
         // Settings has no thread authority. Drain only package/components whose
         // lifecycle state changed; unrelated in-flight MCP calls remain intact.
@@ -2009,6 +2010,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         if (signIn === undefined) return undefined;
         return await signIn.standingAccessIdentity(extensionId, componentId);
       },
+      readAccountAuthRevision: () => mcpServerSignInHolder.current?.authRevision() ?? 0,
       connectorOff,
       readProject: (projectId) => {
         try {
@@ -2738,8 +2740,16 @@ export function wireProviders(deps: ProvidersDependencies) {
         actorId: OCTANT_LOCAL_ACTOR_ID,
         serverUrl: mcpServerSignInAddress,
         serverPolicy: mcpServerSignInPolicy,
-        onAuthenticationChanged: (extensionId, componentId, change) =>
-          agentPluginMcpSessionManager.invalidateAuthentication(extensionId, componentId, change),
+        onAuthenticationChanged: (extensionId, componentId, change) => {
+          if (change?.grant !== "unchanged") {
+            connectorOfferProposals.forgetExtension(extensionId);
+          }
+          return agentPluginMcpSessionManager.invalidateAuthentication(
+            extensionId,
+            componentId,
+            change,
+          );
+        },
         ...(options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
           ? {}
           : {

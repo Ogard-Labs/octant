@@ -9,12 +9,15 @@ import {
   type ExtensionSnapshot,
   type McpServerSignInView,
 } from "@octant/contracts";
+import type { ExtensionProjectOfferMode } from "@octant/contracts/extension-events";
+import type { HostOAuthDescriptor } from "@octant/contracts/host-oauth";
 import { Schema } from "effect";
 import { createExtensionRouteHandler } from "../extensionRoutes";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
+import type { HostOAuthService } from "../providers/oauth/hostOAuthService";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { threadsMarkedDoneBy } from "../threadArchiveWatch";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -22,6 +25,7 @@ import { isThreadActiveForConnectorProposal } from "../wiring/providers";
 import { ConnectorOfferProposalService } from "./connectorOfferProposalService";
 import { createConnectorsAgentTools } from "./connectorsAgentTools";
 import { ExtensionProjectPinStore } from "./extensionProjectPinStore";
+import { McpServerSignIn } from "./mcpServerSignIn";
 
 const decodeActor = Schema.decodeUnknownSync(EventActor);
 const localActor = decodeActor({
@@ -135,7 +139,14 @@ function harness() {
       issuer: "auth.example",
       account: { workspaceId: "ws1", userId: "u1" },
     } as McpServerSignInView,
+    signInB: {
+      kind: "signed-in",
+      issuer: "auth-b.example",
+      account: { workspaceId: "wsB1", userId: "uB1" },
+    } as McpServerSignInView,
     standingIdentityA: "standing-digest-1" as string | undefined,
+    standingIdentityB: "standing-digest-b-1" as string | undefined,
+    authRevision: 0,
     inheritedIds: new Set<string>([extA]),
     offSet: new Set<string>(),
     signInHook: undefined as
@@ -179,13 +190,18 @@ function harness() {
         ? await state.signInHook(id, compId)
         : id === extA
           ? state.signInA
-          : ({ kind: "not-applicable" } as const),
+          : id === extB
+            ? state.signInB
+            : ({ kind: "not-applicable" } as const),
     readStandingAccessIdentity: async (id, compId) =>
       state.standingIdentityHook !== undefined
         ? await state.standingIdentityHook(id, compId)
         : id === extA
           ? state.standingIdentityA
-          : undefined,
+          : id === extB
+            ? state.standingIdentityB
+            : undefined,
+    readAccountAuthRevision: () => state.authRevision,
     connectorOff: async ({ extensionId }) => state.offSet.has(extensionId),
     uuid: () => `82000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`,
     now: () => state.nowMs,
@@ -944,5 +960,408 @@ describe("octant_connectors tool and ConnectorOfferProposalService", () => {
     });
     expect(twoRemovals.status).toBe("refused");
     expect(h.journalCount()).toBe(journalBefore + 1); // only the setup pin for extB
+  });
+
+  it("classifies every single combination of the 144 2-connector swap transitions strictly by (1 effective removal && 1 effective addition)", async () => {
+    const modes: ReadonlyArray<ExtensionProjectOfferMode> = ["inherit", "pin", "suppress"];
+    const effectivelyOffered = (mode: ExtensionProjectOfferMode, inherited: boolean): boolean =>
+      mode === "pin" ? true : mode === "suppress" ? false : inherited;
+    const expectedDirection = (
+      from: ExtensionProjectOfferMode,
+      to: ExtensionProjectOfferMode,
+      inherited: boolean,
+    ): "add" | "remove" | "neutral" => {
+      const before = effectivelyOffered(from, inherited);
+      const after = effectivelyOffered(to, inherited);
+      if (!before && after) return "add";
+      if (before && !after) return "remove";
+      return "neutral";
+    };
+
+    const singleTransitions: Array<{
+      readonly from: ExtensionProjectOfferMode;
+      readonly to: ExtensionProjectOfferMode;
+      readonly inherited: boolean;
+      readonly direction: "add" | "remove" | "neutral";
+    }> = [];
+    for (const from of modes) {
+      for (const to of modes) {
+        if (from === to) continue;
+        for (const inherited of [false, true]) {
+          singleTransitions.push({
+            from,
+            to,
+            inherited,
+            direction: expectedDirection(from, to, inherited),
+          });
+        }
+      }
+    }
+    expect(singleTransitions).toHaveLength(12);
+
+    const h = harness();
+    let totalChecked = 0;
+    let totalAccepted = 0;
+    let totalRefused = 0;
+
+    for (const a of singleTransitions) {
+      for (const b of singleTransitions) {
+        totalChecked += 1;
+        // Set up exact live modes and thread inheritance for (A, B).
+        expect(h.projectPins.setMode(String(projectId), extA, a.from)).toBe("recorded");
+        expect(h.projectPins.setMode(String(projectId), extB, b.from)).toBe("recorded");
+        h.state.inheritedIds = new Set<string>([
+          ...(a.inherited ? [extA] : []),
+          ...(b.inherited ? [extB] : []),
+        ]);
+
+        const journalBeforePropose = h.journalCount();
+        const result = await h.service.propose({
+          scopeId: windowId,
+          mode: "code",
+          threadId,
+          projectId: String(projectId),
+          changes: [
+            { extensionId: extA, mode: a.to },
+            { extensionId: extB, mode: b.to },
+          ],
+          reason: `Test swap A(${a.from}->${a.to}, inh=${String(a.inherited)}) B(${b.from}->${b.to}, inh=${String(b.inherited)})`,
+        });
+
+        expect(h.journalCount()).toBe(journalBeforePropose);
+
+        const expectedValid =
+          (a.direction === "add" && b.direction === "remove") ||
+          (a.direction === "remove" && b.direction === "add");
+        const label = `A(${a.from}->${a.to}, inh=${String(a.inherited)}, ${a.direction}) + B(${b.from}->${b.to}, inh=${String(b.inherited)}, ${b.direction})`;
+
+        if (expectedValid) {
+          expect(result.status, label).toBe("proposed");
+          totalAccepted += 1;
+          if (result.status === "proposed") {
+            const addedLabel = a.direction === "add" ? "Linear" : "Jira";
+            const removedLabel = a.direction === "remove" ? "Linear" : "Jira";
+            expect(result.proposal.summary, label).toBe(
+              `Use ${addedLabel} instead of ${removedLabel} in Studio?`,
+            );
+            // Clean up pending proposal so the per-window cap never interferes.
+            h.service.forgetThread(threadId);
+          }
+        } else {
+          expect(result.status, label).toBe("refused");
+          totalRefused += 1;
+        }
+      }
+    }
+
+    expect(totalChecked).toBe(144);
+    expect(totalAccepted).toBe(32);
+    expect(totalRefused).toBe(112);
+  });
+
+  it("closes 2-connector swap account-binding races in both directions via synchronous auth revision check", async () => {
+    // Direction 1: pause connector #2's async account read while connector #1's standing identity changes.
+    {
+      const h = harness();
+      h.state.inheritedIds = new Set([extA]);
+      const created = await h.service.propose({
+        scopeId: windowId,
+        mode: "code",
+        threadId,
+        projectId: String(projectId),
+        changes: [
+          { extensionId: extA, mode: "suppress" },
+          { extensionId: extB, mode: "pin" },
+        ],
+        reason: "Swap Linear for Jira",
+      });
+      if (created.status !== "proposed") throw new Error("expected proposed");
+
+      let enteredSecondRead!: () => void;
+      const secondReadStarted = new Promise<void>((resolve) => {
+        enteredSecondRead = resolve;
+      });
+      let releaseSecondRead!: () => void;
+      const secondReadGate = new Promise<void>((resolve) => {
+        releaseSecondRead = resolve;
+      });
+
+      h.state.standingIdentityHook = async (id) => {
+        if (id === extB) {
+          enteredSecondRead();
+          await secondReadGate;
+          return h.state.standingIdentityB;
+        }
+        return h.state.standingIdentityA;
+      };
+
+      const confirming = h.service.decide(
+        { scopeId: windowId, actsAsHostPerson: true, actor: localActor },
+        { proposalId: created.proposal.proposalId, decision: "confirm" },
+      );
+
+      await secondReadStarted;
+      // Connector #1's standing identity mutates AFTER connector #1's read already succeeded!
+      h.state.standingIdentityA = "standing-digest-2";
+      h.state.signInA = {
+        kind: "signed-in",
+        issuer: "auth.example",
+        account: { workspaceId: "ws2", userId: "u2" },
+      };
+      h.state.authRevision += 1;
+      releaseSecondRead();
+
+      const outcome = await confirming;
+      expect(outcome.kind).toBe("stale");
+      expect(h.journalCount()).toBe(0);
+    }
+
+    // Direction 2: pause connector #1's async account read while connector #2's standing identity changes
+    // (including change-away-and-back where the digest matches again, still caught by authRevision).
+    {
+      const h = harness();
+      h.state.inheritedIds = new Set([extA]);
+      const created = await h.service.propose({
+        scopeId: windowId,
+        mode: "code",
+        threadId,
+        projectId: String(projectId),
+        changes: [
+          { extensionId: extA, mode: "suppress" },
+          { extensionId: extB, mode: "pin" },
+        ],
+        reason: "Swap Linear for Jira",
+      });
+      if (created.status !== "proposed") throw new Error("expected proposed");
+
+      let enteredFirstRead!: () => void;
+      const firstReadStarted = new Promise<void>((resolve) => {
+        enteredFirstRead = resolve;
+      });
+      let releaseFirstRead!: () => void;
+      const firstReadGate = new Promise<void>((resolve) => {
+        releaseFirstRead = resolve;
+      });
+
+      h.state.standingIdentityHook = async (id) => {
+        if (id === extA) {
+          enteredFirstRead();
+          await firstReadGate;
+          return h.state.standingIdentityA;
+        }
+        return h.state.standingIdentityB;
+      };
+
+      const confirming = h.service.decide(
+        { scopeId: windowId, actsAsHostPerson: true, actor: localActor },
+        { proposalId: created.proposal.proposalId, decision: "confirm" },
+      );
+
+      await firstReadStarted;
+      // Mutate connector #2's standing identity while connector #1's read is paused.
+      h.state.standingIdentityB = "standing-digest-b-2";
+      h.state.signInB = {
+        kind: "signed-in",
+        issuer: "auth-b.example",
+        account: { workspaceId: "wsB2", userId: "uB2" },
+      };
+      h.state.authRevision += 1;
+      releaseFirstRead();
+
+      const outcome = await confirming;
+      expect(outcome.kind).toBe("stale");
+      expect(h.journalCount()).toBe(0);
+    }
+
+    // Real McpServerSignIn integration: verifies McpServerSignIn.authRevision() bumps
+    // synchronously on sign-in / sign-out and closes the 2-connector swap race in both directions.
+    for (const pausedTarget of [extB, extA] as const) {
+      const dir = mkdtempSync(join(tmpdir(), "octant-swap-signin-race-"));
+      directories.push(dir);
+      const connection = openSqlite(join(dir, "octant.sqlite3"));
+      applyMigrations(connection, MIGRATIONS, () => "2026-12-29T10:00:00.000Z");
+      const registries = createPhase1RuntimeRegistries();
+      const journal = new Journal({
+        connection,
+        registry: registries.events,
+        projections: registries.projections,
+        clock: () => "2026-12-29T10:00:00.000Z",
+      });
+      let seq = 0;
+      const projectPins = new ExtensionProjectPinStore({
+        journal,
+        connection,
+        uuid: () => `84000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`,
+        clock: () => "2026-12-29T10:00:00.000Z",
+        actor: localActor,
+      });
+
+      const serverUrlByExt: Readonly<Record<string, string>> = {
+        [extA]: "https://mcp-a.example/mcp",
+        [extB]: "https://mcp-b.example/mcp",
+      };
+      const issuer = "https://auth.example";
+      let attemptSeq = 0;
+      let credSeq = 0;
+      const fetchImpl = (async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url === serverUrlByExt[extA] || url === serverUrlByExt[extB]) {
+          const origin = new URL(url).origin;
+          return new Response(null, {
+            status: 401,
+            headers: {
+              "www-authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
+            },
+          });
+        }
+        if (url.endsWith("/.well-known/oauth-protected-resource/mcp")) {
+          const origin = new URL(url).origin;
+          return new Response(
+            JSON.stringify({ resource: `${origin}/mcp`, authorization_servers: [issuer] }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url === `${issuer}/.well-known/oauth-authorization-server`) {
+          return new Response(
+            JSON.stringify({
+              issuer,
+              authorization_endpoint: `${issuer}/authorize`,
+              token_endpoint: `${issuer}/token`,
+              registration_endpoint: `${issuer}/register`,
+              code_challenge_methods_supported: ["S256"],
+              token_endpoint_auth_methods_supported: ["none"],
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (url === `${issuer}/register`) {
+          return new Response(
+            JSON.stringify({ client_id: "octant-client", client_secret_expires_at: 0 }),
+            { status: 201, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("not found", { status: 404 });
+      }) as unknown as typeof fetch;
+
+      const oauth = {
+        acknowledgeTerms: () => ({ kind: "recorded" }) as never,
+        cancel: async () => ({ kind: "cancelled" }) as const,
+        begin: async (input: { readonly descriptor: HostOAuthDescriptor }) => ({
+          kind: "awaiting-consent",
+          attemptId: `85000000-0000-4000-8000-${String(++attemptSeq).padStart(12, "0")}`,
+          descriptorId: input.descriptor.descriptorId,
+          flow: "authorization-code-pkce",
+          authorizationUrl: `${issuer}/authorize`,
+          expiresAt: "2026-12-29T10:15:00.000Z",
+        }),
+        status: async (input: { readonly attemptId: string }) => ({
+          kind: "signed-in",
+          attemptId: input.attemptId,
+          descriptorId: "x",
+          credentialRef: `86000000-0000-4000-8000-${String(++credSeq).padStart(12, "0")}`,
+        }),
+        signOut: async () => ({ kind: "signed-out" }) as const,
+      } as unknown as HostOAuthService;
+
+      const signIn = new McpServerSignIn({
+        statePath: join(dir, "mcp-server-sign-ins.json"),
+        oauth,
+        access: async () => ({ kind: "granted", accessToken: "tok" }),
+        serverUrl: async (extensionId) => serverUrlByExt[extensionId],
+        fetch: fetchImpl,
+        actorId: "70000000-0000-4000-8000-000000000002",
+        pickPort: async () => 43210,
+      });
+
+      const rev0 = signIn.authRevision();
+      const beginA = await signIn.begin(extA, "mcp", "local-window");
+      if (beginA.kind !== "awaiting-consent") throw new Error("expected awaiting-consent A");
+      expect((await signIn.poll(extA, "mcp", beginA.attemptId, "local-window")).kind).toBe(
+        "signed-in",
+      );
+      const beginB = await signIn.begin(extB, "mcp", "local-window");
+      if (beginB.kind !== "awaiting-consent") throw new Error("expected awaiting-consent B");
+      expect((await signIn.poll(extB, "mcp", beginB.attemptId, "local-window")).kind).toBe(
+        "signed-in",
+      );
+      const revAfterSignIns = signIn.authRevision();
+      expect(revAfterSignIns).toBeGreaterThan(rev0);
+
+      let pauseActive = false;
+      let enteredPausedRead!: () => void;
+      const pausedReadStarted = new Promise<void>((resolve) => {
+        enteredPausedRead = resolve;
+      });
+      let releasePausedRead!: () => void;
+      const pausedReadGate = new Promise<void>((resolve) => {
+        releasePausedRead = resolve;
+      });
+
+      const service = new ConnectorOfferProposalService({
+        projectPins,
+        readSnapshot: () =>
+          ({
+            sequence: 1,
+            snapshotAt: "2026-12-29T10:00:00.000Z",
+            skills: [],
+            collisions: [],
+            packages: [makePackage(extA, "Linear", digestA), makePackage(extB, "Jira", digestB)],
+          }) as unknown as ExtensionSnapshot,
+        readProject: (id) =>
+          id === String(projectId)
+            ? { id: projectId, name: "Studio", type: "code", lifecycle: "active" }
+            : undefined,
+        threadActiveInProject: () => true,
+        isInheritedInThread: (_mode, _tId, extensionId) => extensionId === extA,
+        isScopeCurrent: (id) => String(id) === String(windowId),
+        extensionInstallInfo: () => ({ installGeneration: 1 }),
+        readSignInStatus: async (extensionId, componentId) => {
+          if (pauseActive && extensionId === pausedTarget) {
+            enteredPausedRead();
+            await pausedReadGate;
+          }
+          return await signIn.status(extensionId, componentId, "remote-device");
+        },
+        readStandingAccessIdentity: (extensionId, componentId) =>
+          signIn.standingAccessIdentity(extensionId, componentId),
+        readAccountAuthRevision: () => signIn.authRevision(),
+        uuid: () => `87000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`,
+        now: () => Date.parse("2026-12-29T10:00:00.000Z"),
+      });
+
+      const created = await service.propose({
+        scopeId: windowId,
+        mode: "code",
+        threadId,
+        projectId: String(projectId),
+        changes: [
+          { extensionId: extA, mode: "suppress" },
+          { extensionId: extB, mode: "pin" },
+        ],
+        reason: "Swap Linear for Jira",
+      });
+      if (created.status !== "proposed") throw new Error("expected proposed");
+
+      pauseActive = true;
+      const confirming = service.decide(
+        { scopeId: windowId, actsAsHostPerson: true, actor: localActor },
+        { proposalId: created.proposal.proposalId, decision: "confirm" },
+      );
+      await pausedReadStarted;
+
+      // Sign out the OTHER connector while the paused connector's read is in flight.
+      const mutatedTarget = pausedTarget === extB ? extA : extB;
+      const signedOut = await signIn.signOut(mutatedTarget, "mcp", "local-window");
+      expect(signedOut.kind).toBe("signed-out");
+      expect(signIn.authRevision()).toBeGreaterThan(revAfterSignIns);
+      releasePausedRead();
+
+      const outcome = await confirming;
+      expect(outcome.kind, `paused=${pausedTarget} mutated=${mutatedTarget}`).toBe("stale");
+      const count = (
+        connection.prepare("SELECT count(*) AS n FROM event_journal").get() as { n: number }
+      ).n;
+      expect(count).toBe(0);
+    }
   });
 });

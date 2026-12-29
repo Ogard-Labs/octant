@@ -17,6 +17,7 @@ import {
 import { Schema } from "effect";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { ExtensionNewThreadOfferProjection } from "../persistence/extensionNewThreadOfferProjection";
 import { ExtensionProjectPinProjection } from "../persistence/extensionProjectPinProjection";
 import { rebuildProjection } from "../persistence/projection";
 import {
@@ -434,5 +435,165 @@ describe("plugins pinned to a Project", () => {
         threadCreatedSequence,
       }),
     ).toBe(true);
+  });
+
+  it("expires unforgotten pre-uninstall overrides and new-thread marks without breaking post-reinstall setMode idempotency", () => {
+    const { pins, connection, journal } = store();
+    let seq = 200;
+    const nextUuid = () => `76000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
+    const newThreadOffers = new ExtensionNewThreadOfferStore({
+      journal,
+      connection,
+      uuid: nextUuid,
+      clock: () => "2026-10-20T12:00:00.000Z",
+      actor: decodeActor({ kind: "local-user", actorId }),
+    });
+    const digest = `sha256:${"b".repeat(64)}`;
+    const manifest = {
+      manifestVersion: 1,
+      extensionId: docs,
+      packageId: docs,
+      slug: "connector-docs",
+      displayName: "Docs",
+      version: "1.0.0",
+      digest,
+      source: { kind: "user-added", sourceRef: "user-added:docs" },
+      provenance: { canonicalUrl: "https://example.test/docs", publisher: "Test", reviewed: true },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: {
+        platforms: ["macos"],
+        modes: ["chat", "work", "code"],
+        providerFamilies: [],
+      },
+      declaredCapabilities: ["mcp"],
+      primaryComponentId: "mcp",
+      components: [
+        {
+          id: "mcp",
+          kind: "mcp-server",
+          displayName: "Docs",
+          declaredCapabilities: ["mcp"],
+          entryPoint: "mcp.json",
+        },
+      ],
+    };
+    const appendLifecycle = (expectedVersion: number, occurredAt: string, payload: unknown) => {
+      const eventId = decodeEventId(nextUuid());
+      return journal.append({
+        aggregate: {
+          aggregateType: EXTENSION_AGGREGATE_TYPE,
+          aggregateId: decodeAggregateId(docs),
+        },
+        expectedVersion: decodeAggregateVersion(expectedVersion),
+        events: [
+          {
+            eventId,
+            eventName: decodeEventName(EXTENSION_LIFECYCLE_EVENT),
+            eventVersion: 1,
+            correlationId: eventId,
+            actor: decodeActor({ kind: "local-user", actorId }),
+            occurredAt: decodeTimestamp(occurredAt),
+            payload: { eventVersion: 1, extensionId: docs, payload },
+          },
+        ],
+      });
+    };
+    const countEvents = () =>
+      (connection.prepare("SELECT count(*) AS n FROM event_journal").get() as { n: number }).n;
+
+    // Install gen 1, pin in projectA, suppress in projectB, pin+unpin tracker in projectA, mark for new threads.
+    appendLifecycle(0, "2026-10-20T12:00:01.000Z", {
+      kind: "install-committed",
+      transactionId: nextUuid(),
+      packageId: docs,
+      version: "1.0.0",
+      digest,
+      manifest,
+    });
+    expect(pins.setMode(projectA, docs, "pin")).toBe("recorded");
+    expect(pins.setMode(projectB, docs, "suppress")).toBe("recorded");
+    expect(newThreadOffers.set(docs, true)).toBe("recorded");
+    // Also verify a historical unpin (pinned: false -> inherit) before uninstall stays inherit.
+    const unpinEventId = decodeEventId(nextUuid());
+    journal.append({
+      aggregate: {
+        aggregateType: EXTENSION_PROJECT_PIN_AGGREGATE,
+        aggregateId: decodeAggregateId(projectA),
+      },
+      expectedVersion: decodeAggregateVersion(pins.aggregateVersion(projectA)),
+      events: [
+        {
+          eventId: unpinEventId,
+          eventName: decodeEventName(EXTENSION_PROJECT_PIN_EVENT_NAMES.changed),
+          eventVersion: 1,
+          correlationId: unpinEventId,
+          actor: decodeActor({ kind: "local-user", actorId }),
+          occurredAt: decodeTimestamp("2026-10-20T12:00:01.500Z"),
+          payload: { projectId: projectA, extensionId: tracker, pinned: false },
+        },
+      ],
+    });
+    expect(pins.modeFor(projectA, tracker)).toBe("inherit");
+
+    // Simulate historical/crashed uninstall where forgetExtension was NEVER called.
+    appendLifecycle(1, "2026-10-20T12:00:02.000Z", {
+      kind: "package-uninstalled",
+      packageId: docs,
+    });
+
+    // Even while uninstalled (before reinstall), stale pre-uninstall rows read as expired.
+    expect(pins.modeFor(projectA, docs)).toBe("inherit");
+    expect(pins.modeFor(projectB, docs)).toBe("inherit");
+    expect(pins.list(projectA)).toEqual([]);
+    expect(pins.listSuppressed(projectB)).toEqual([]);
+    expect(pins.listAllOverrides()).toEqual([]);
+    expect(newThreadOffers.list()).toEqual([]);
+
+    // Reinstall gen 2.
+    appendLifecycle(2, "2026-10-20T12:00:03.000Z", {
+      kind: "install-committed",
+      transactionId: nextUuid(),
+      packageId: docs,
+      version: "1.0.0",
+      digest,
+      manifest,
+    });
+    expect(pins.modeFor(projectA, docs)).toBe("inherit");
+    expect(pins.modeFor(projectB, docs)).toBe("inherit");
+    expect(newThreadOffers.list()).toEqual([]);
+
+    // Setting inherit / legacy unpin / offered=false on expired rows is a no-op (0 new events).
+    const beforeNoops = countEvents();
+    expect(pins.setMode(projectA, docs, "inherit")).toBe("recorded");
+    expect(pins.set(projectA, docs, false)).toBe("recorded");
+    expect(newThreadOffers.set(docs, false)).toBe("recorded");
+    expect(countEvents()).toBe(beforeNoops);
+
+    // Explicitly re-pinning projectA, re-suppressing projectB, and re-enabling new-thread offer
+    // MUST append fresh events rather than short-circuiting on the expired rows.
+    expect(pins.setMode(projectA, docs, "pin")).toBe("recorded");
+    expect(pins.setMode(projectB, docs, "suppress")).toBe("recorded");
+    expect(newThreadOffers.set(docs, true)).toBe("recorded");
+    expect(countEvents()).toBe(beforeNoops + 3);
+    expect(pins.modeFor(projectA, docs)).toBe("pin");
+    expect(pins.modeFor(projectB, docs)).toBe("suppress");
+    expect(newThreadOffers.list()).toEqual([docs]);
+
+    // Rebuilding projections lands on the exact same post-reinstall state.
+    rebuildProjection({
+      connection,
+      journal,
+      projection: new ExtensionProjectPinProjection(),
+      clock: () => "2026-10-20T12:00:05.000Z",
+    });
+    rebuildProjection({
+      connection,
+      journal,
+      projection: new ExtensionNewThreadOfferProjection(),
+      clock: () => "2026-10-20T12:00:05.000Z",
+    });
+    expect(pins.modeFor(projectA, docs)).toBe("pin");
+    expect(pins.modeFor(projectB, docs)).toBe("suppress");
+    expect(newThreadOffers.list()).toEqual([docs]);
   });
 });

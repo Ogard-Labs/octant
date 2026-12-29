@@ -14,7 +14,10 @@ import {
 } from "@octant/contracts/extension-events";
 import { Schema } from "effect";
 import { readAggregateVersion } from "../persistence/folderlessThreadProjection";
-import { readExtensionNewThreadOffers } from "../persistence/extensionNewThreadOfferProjection";
+import {
+  readExtensionNewThreadOffers,
+  readRawExtensionNewThreadOffers,
+} from "../persistence/extensionNewThreadOfferProjection";
 import type { Journal } from "../persistence/journal";
 import {
   ConcurrencyConflict,
@@ -75,18 +78,33 @@ export class ExtensionNewThreadOfferStore {
     } catch {
       return "refused";
     }
-    if (this.list().includes(extensionId) === offered) return "recorded";
-    return this.#append(extensionId, payload, actor) ? "recorded" : "refused";
+    return this.#append(extensionId, offered, payload, actor) ? "recorded" : "refused";
   }
 
   /** Takes the mark away once the connector is uninstalled, so a reinstall starts unmarked. */
   forgetExtension(extensionId: string): void {
-    if (this.list().includes(extensionId)) this.set(extensionId, false);
+    if (!readRawExtensionNewThreadOffers(this.#connection).includes(extensionId)) return;
+    let payload: ReturnType<typeof decodeExtensionNewThreadOfferChanged>;
+    try {
+      payload = decodeExtensionNewThreadOfferChanged({ extensionId, offered: false });
+    } catch {
+      return;
+    }
+    this.#append(extensionId, false, payload, this.#actor, { skipIdempotencyCheck: true });
   }
 
-  #append(extensionId: string, payload: unknown, actor: EventActorValue = this.#actor): boolean {
+  #append(
+    extensionId: string,
+    offered: boolean,
+    payload: unknown,
+    actor: EventActorValue = this.#actor,
+    options?: { readonly skipIdempotencyCheck?: boolean },
+  ): boolean {
     const aggregateId = decodeAggregateId(extensionId);
     for (let attempt = 0; attempt < MAX_APPEND_ATTEMPTS; attempt += 1) {
+      if (options?.skipIdempotencyCheck !== true && this.list().includes(extensionId) === offered) {
+        return true;
+      }
       const expectedVersion = decodeAggregateVersion(
         readAggregateVersion(this.#connection, EXTENSION_NEW_THREAD_OFFER_AGGREGATE, aggregateId),
       );

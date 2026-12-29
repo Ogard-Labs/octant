@@ -98,6 +98,12 @@ export interface ConnectorOfferProposalServiceOptions {
     extensionId: string,
     componentId: string,
   ) => Promise<string | undefined>;
+  /**
+   * Synchronous monotonic revision of standing sign-in/auth state, captured
+   * before async account-binding reads and asserted unchanged synchronously
+   * right before committing so interleaved auth mutations fail closed as `"stale"`.
+   */
+  readonly readAccountAuthRevision?: () => number;
   /** Passive Agent access Off reader so hidden Off connectors cannot be probed or suggested. */
   readonly connectorOff?: (target: {
     readonly extensionId: string;
@@ -132,6 +138,16 @@ function modeActionPhrase(mode: ExtensionProjectOfferMode, label: string): strin
 }
 
 /**
+ * Whether a connector is effectively automatically offered on a thread given
+ * its Project override mode and whether it is currently inherited on the thread.
+ */
+function effectivelyOffered(mode: ExtensionProjectOfferMode, inheritedInThread: boolean): boolean {
+  if (mode === "pin") return true;
+  if (mode === "suppress") return false;
+  return inheritedInThread;
+}
+
+/**
  * Classifies whether a Project override transition turns an automatically
  * offered connector OFF (`"remove"`), turns a non-offered connector ON
  * (`"add"`), or does neither (`"neutral"`), against live `(fromMode, inheritedInThread)`.
@@ -141,18 +157,10 @@ function effectiveOfferDirection(
   toMode: ExtensionProjectOfferMode,
   inheritedInThread: boolean,
 ): "add" | "remove" | "neutral" {
-  if (
-    (fromMode === "pin" && (toMode === "inherit" || toMode === "suppress")) ||
-    (inheritedInThread && fromMode === "inherit" && toMode === "suppress")
-  ) {
-    return "remove";
-  }
-  if (
-    ((fromMode === "inherit" || fromMode === "suppress") && toMode === "pin") ||
-    (inheritedInThread && fromMode === "suppress" && toMode === "inherit")
-  ) {
-    return "add";
-  }
+  const before = effectivelyOffered(fromMode, inheritedInThread);
+  const after = effectivelyOffered(toMode, inheritedInThread);
+  if (!before && after) return "add";
+  if (before && !after) return "remove";
   return "neutral";
 }
 
@@ -346,6 +354,7 @@ export class ConnectorOfferProposalService {
 
     const snapshot = this.#options.readSnapshot();
     const expectedAggregateVersion = this.#options.projectPins.aggregateVersion(input.projectId);
+    const authRevisionBefore = this.#options.readAccountAuthRevision?.();
     const bindings: ExtensionSnapshotBinding[] = [];
 
     for (const change of input.changes) {
@@ -431,12 +440,23 @@ export class ConnectorOfferProposalService {
       }
     }
 
-    // Revalidate live scope, Project, and active thread after async account/access reads.
+    // Revalidate live scope, Project, active thread, and standing auth revision
+    // after async account/access reads.
     if (!this.#options.isScopeCurrent(input.scopeId)) {
       return {
         status: "refused",
         error: "unauthorized",
         message: "Window authority is no longer valid.",
+      };
+    }
+    if (
+      authRevisionBefore !== undefined &&
+      this.#options.readAccountAuthRevision?.() !== authRevisionBefore
+    ) {
+      return {
+        status: "refused",
+        error: "unavailable",
+        message: "A connector's signed-in account changed while preparing this suggestion.",
       };
     }
     const freshProject = this.#options.readProject(input.projectId);
@@ -639,19 +659,11 @@ export class ConnectorOfferProposalService {
       return { kind: "stale", proposalId, message };
     };
 
-    const validateLiveSync = ():
+    const validateLiveSync = (
+      expectedAuthRevision?: number,
+    ):
       | { readonly ok: true; readonly packages: ReadonlyMap<string, ExtensionPackageState> }
       | { readonly ok: false; readonly result: ConnectorOfferProposalDecisionResult } => {
-      if (this.#proposals.get(proposalId) !== stored) {
-        return {
-          ok: false,
-          result: {
-            kind: "not-found",
-            proposalId,
-            message: "That connector suggestion is no longer waiting.",
-          },
-        };
-      }
       if (
         !caller.actsAsHostPerson ||
         !this.#options.isScopeCurrent(caller.scopeId) ||
@@ -662,6 +674,28 @@ export class ConnectorOfferProposalService {
           result: {
             kind: "unauthorized",
             message: "Window authority was revoked before applying this suggestion.",
+          },
+        };
+      }
+      if (
+        expectedAuthRevision !== undefined &&
+        this.#options.readAccountAuthRevision !== undefined &&
+        this.#options.readAccountAuthRevision() !== expectedAuthRevision
+      ) {
+        return {
+          ok: false,
+          result: stale(
+            "The connector's signed-in account changed while confirming this suggestion. Nothing was changed.",
+          ),
+        };
+      }
+      if (this.#proposals.get(proposalId) !== stored) {
+        return {
+          ok: false,
+          result: {
+            kind: "not-found",
+            proposalId,
+            message: "That connector suggestion is no longer waiting.",
           },
         };
       }
@@ -734,7 +768,9 @@ export class ConnectorOfferProposalService {
       return { ok: true, packages };
     };
 
-    // 2. Initial synchronous check before any async account status reads.
+    // 2. Capture standing auth revision and run initial synchronous checks
+    //    BEFORE starting any async account-binding reads.
+    const authRevisionBefore = this.#options.readAccountAuthRevision?.();
     const initialCheck = validateLiveSync();
     if (!initialCheck.ok) return initialCheck.result;
 
@@ -760,9 +796,11 @@ export class ConnectorOfferProposalService {
     }
 
     // 4. Immediately before committing (with zero awaits between here and
-    //    `applyReviewedBatch`), revalidate EVERY invariant again so no concurrent
-    //    decline, expiry, revocation, archive/Done transition, or reinstall can slip through.
-    const finalCheck = validateLiveSync();
+    //    `applyReviewedBatch`), revalidate EVERY invariant again — including
+    //    standing auth revision — so no concurrent decline, expiry, revocation,
+    //    archive/Done transition, reinstall, or interleaved sign-in/sign-out on
+    //    either connector in a swap can slip through.
+    const finalCheck = validateLiveSync(authRevisionBefore);
     if (!finalCheck.ok) return finalCheck.result;
 
     const outcome = this.#options.projectPins.applyReviewedBatch({
@@ -814,6 +852,18 @@ export class ConnectorOfferProposalService {
     let changed = false;
     for (const [id, stored] of this.#proposals) {
       if (stored.proposal.threadId === threadId) {
+        this.#proposals.delete(id);
+        changed = true;
+      }
+    }
+    if (changed) this.#options.onChanged?.();
+  }
+
+  /** Clears all pending proposals referencing an extension (e.g. on uninstall or sign-in change). */
+  forgetExtension(extensionId: string): void {
+    let changed = false;
+    for (const [id, stored] of this.#proposals) {
+      if (stored.bindings.some((binding) => binding.extensionId === extensionId)) {
         this.#proposals.delete(id);
         changed = true;
       }

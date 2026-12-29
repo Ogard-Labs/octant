@@ -19,6 +19,7 @@ import {
   readExtensionProjectOfferMode,
   readExtensionProjectOverrides,
   readExtensionProjectPins,
+  readRawExtensionProjectOverridesForExtension,
 } from "../persistence/extensionProjectPinProjection";
 import type { Journal } from "../persistence/journal";
 import {
@@ -226,10 +227,23 @@ export class ExtensionProjectPinStore {
 
   /** Clears both `pin` and `suppress` overrides for a plugin everywhere once it is uninstalled. */
   forgetExtension(extensionId: string): void {
-    for (const override of this.listAllOverrides()) {
-      if (override.extensionId === extensionId) {
-        this.setMode(override.projectId, extensionId, "inherit");
+    for (const override of readRawExtensionProjectOverridesForExtension(
+      this.#connection,
+      extensionId,
+    )) {
+      let payload: ReturnType<typeof decodeExtensionProjectOfferChanged>;
+      try {
+        payload = decodeExtensionProjectOfferChanged({
+          projectId: override.projectId,
+          extensionId,
+          mode: "inherit",
+        });
+      } catch {
+        continue;
       }
+      this.#appendSingleOffer(override.projectId, extensionId, "inherit", payload, this.#actor, {
+        skipIdempotencyCheck: true,
+      });
     }
   }
 
@@ -239,10 +253,13 @@ export class ExtensionProjectPinStore {
     mode: ExtensionProjectOfferMode,
     payload: unknown,
     actor: EventActorValue = this.#actor,
+    options?: { readonly skipIdempotencyCheck?: boolean },
   ): boolean {
     const aggregateId = decodeAggregateId(projectId);
     for (let attempt = 0; attempt < MAX_APPEND_ATTEMPTS; attempt += 1) {
-      if (this.modeFor(projectId, extensionId) === mode) return true;
+      if (options?.skipIdempotencyCheck !== true && this.modeFor(projectId, extensionId) === mode) {
+        return true;
+      }
       const expectedVersion = decodeAggregateVersion(
         readAggregateVersion(this.#connection, EXTENSION_PROJECT_PIN_AGGREGATE, aggregateId),
       );

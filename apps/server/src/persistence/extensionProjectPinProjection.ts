@@ -6,6 +6,10 @@ import {
   decodeExtensionProjectPinChanged,
   type ExtensionProjectOfferMode,
 } from "@octant/contracts/extension-events";
+import {
+  readExtensionOfferCutoffSequence,
+  readExtensionOfferCutoffSequences,
+} from "./extensionProjection";
 import type { Projection } from "./projection";
 import type { SqliteConnection } from "./sqlitePort";
 
@@ -14,16 +18,28 @@ export const EXTENSION_PROJECT_PIN_PROJECTION = "extension-project-pins";
 interface PinRow {
   readonly project_id: string;
   readonly extension_id: string;
+  readonly last_sequence: number;
 }
 
 interface OverrideRow {
   readonly project_id: string;
   readonly extension_id: string;
   readonly mode: "pin" | "suppress";
+  readonly last_sequence: number;
 }
 
 interface ModeRow {
   readonly mode: ExtensionProjectOfferMode;
+  readonly last_sequence: number;
+}
+
+function isExpiredByReinstall(
+  cutoffs: ReadonlyMap<string, number>,
+  extensionId: string,
+  lastSequence: number,
+): boolean {
+  const cutoff = cutoffs.get(extensionId);
+  return cutoff !== undefined && lastSequence < cutoff;
 }
 
 /**
@@ -87,7 +103,7 @@ export class ExtensionProjectPinProjection implements Projection {
   }
 }
 
-/** The pinned plugins of one Project, or of every Project when none is named. */
+/** The active pinned plugins of one Project, or of every Project when none is named. */
 export function readExtensionProjectPins(
   connection: SqliteConnection,
   projectId?: string,
@@ -96,21 +112,25 @@ export function readExtensionProjectPins(
     projectId === undefined
       ? connection
           .prepare(
-            `SELECT project_id, extension_id FROM extension_project_pin_projection
+            `SELECT project_id, extension_id, last_sequence FROM extension_project_pin_projection
              WHERE mode = 'pin' ORDER BY project_id, extension_id`,
           )
           .all()
       : connection
           .prepare(
-            `SELECT project_id, extension_id FROM extension_project_pin_projection
+            `SELECT project_id, extension_id, last_sequence FROM extension_project_pin_projection
              WHERE mode = 'pin' AND project_id = ? ORDER BY extension_id`,
           )
           .all(projectId)
   ) as PinRow[];
-  return rows.map((row) => ({ projectId: row.project_id, extensionId: row.extension_id }));
+  if (rows.length === 0) return [];
+  const cutoffs = readExtensionOfferCutoffSequences(connection);
+  return rows
+    .filter((row) => !isExpiredByReinstall(cutoffs, row.extension_id, row.last_sequence))
+    .map((row) => ({ projectId: row.project_id, extensionId: row.extension_id }));
 }
 
-/** Non-default Project offer overrides (`pin` or `suppress`). */
+/** Active non-default Project offer overrides (`pin` or `suppress`). */
 export function readExtensionProjectOverrides(
   connection: SqliteConnection,
   projectId?: string,
@@ -123,17 +143,46 @@ export function readExtensionProjectOverrides(
     projectId === undefined
       ? connection
           .prepare(
-            `SELECT project_id, extension_id, mode FROM extension_project_pin_projection
+            `SELECT project_id, extension_id, mode, last_sequence FROM extension_project_pin_projection
              WHERE mode IN ('pin', 'suppress') ORDER BY project_id, extension_id`,
           )
           .all()
       : connection
           .prepare(
-            `SELECT project_id, extension_id, mode FROM extension_project_pin_projection
+            `SELECT project_id, extension_id, mode, last_sequence FROM extension_project_pin_projection
              WHERE mode IN ('pin', 'suppress') AND project_id = ? ORDER BY extension_id`,
           )
           .all(projectId)
   ) as OverrideRow[];
+  if (rows.length === 0) return [];
+  const cutoffs = readExtensionOfferCutoffSequences(connection);
+  return rows
+    .filter((row) => !isExpiredByReinstall(cutoffs, row.extension_id, row.last_sequence))
+    .map((row) => ({
+      projectId: row.project_id,
+      extensionId: row.extension_id,
+      mode: row.mode,
+    }));
+}
+
+/**
+ * Unfiltered stored non-default rows for one extension, used when uninstalling
+ * so explicit `"inherit"` cleanup events are still journaled for auditability.
+ */
+export function readRawExtensionProjectOverridesForExtension(
+  connection: SqliteConnection,
+  extensionId: string,
+): ReadonlyArray<{
+  readonly projectId: string;
+  readonly extensionId: string;
+  readonly mode: "pin" | "suppress";
+}> {
+  const rows = connection
+    .prepare(
+      `SELECT project_id, extension_id, mode, last_sequence FROM extension_project_pin_projection
+       WHERE mode IN ('pin', 'suppress') AND extension_id = ? ORDER BY project_id`,
+    )
+    .all(extensionId) as OverrideRow[];
   return rows.map((row) => ({
     projectId: row.project_id,
     extensionId: row.extension_id,
@@ -141,7 +190,10 @@ export function readExtensionProjectOverrides(
   }));
 }
 
-/** Current automatic offer mode for one Project and extension (`inherit` when absent). */
+/**
+ * Current automatic offer mode for one Project and extension (`inherit` when
+ * absent or recorded before the extension's latest uninstall/reinstall).
+ */
 export function readExtensionProjectOfferMode(
   connection: SqliteConnection,
   projectId: string,
@@ -149,9 +201,12 @@ export function readExtensionProjectOfferMode(
 ): ExtensionProjectOfferMode {
   const row = connection
     .prepare(
-      `SELECT mode FROM extension_project_pin_projection
+      `SELECT mode, last_sequence FROM extension_project_pin_projection
        WHERE project_id = ? AND extension_id = ?`,
     )
     .get(projectId, extensionId) as ModeRow | undefined;
-  return row?.mode ?? "inherit";
+  if (row === undefined) return "inherit";
+  const cutoff = readExtensionOfferCutoffSequence(connection, extensionId);
+  if (cutoff !== undefined && row.last_sequence < cutoff) return "inherit";
+  return row.mode;
 }
