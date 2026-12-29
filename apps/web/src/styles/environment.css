@@ -505,22 +505,6 @@ button.environment-link:active {
   height: var(--environment-icon-size);
 }
 
-/* The suggestions sit in the list without a frame of their own, as wide as it. */
-.environment-suggested-tasks .follow-up-cards {
-  margin-bottom: 0;
-}
-
-.environment-suggested-tasks .follow-up-cards > * {
-  width: auto;
-}
-
-.environment-suggested-tasks .follow-up-card {
-  border: 0;
-  border-radius: 0;
-  background: none;
-  padding-inline: 0;
-}
-
 /* Context: a thin bar between the name and the share, then the tokens and
    what fills the window under the row. */
 .environment-context {
@@ -721,13 +705,6 @@ button.environment-link:active {
   padding: 0 var(--environment-row-inset);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
-}
-
-.environment-suggested-tasks {
-  display: grid;
-  min-width: 0;
-  gap: var(--oct-space-1);
-  padding-top: var(--oct-space-1);
 }
 
 .environment-subagent {

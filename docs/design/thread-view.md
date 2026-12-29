@@ -1598,10 +1598,8 @@ the prompt directly in the current thread), and **Skip** (skipping that
 suggestion in the journal so it leaves every window and survives restart; an
 action that fails offline or without permission restores the card and says so,
 while a set a newer reply already replaced stays hidden without an error). The
-same open suggestions also stand among what runs
-in the thread's Environment panel, without a second border, so an
-offer the conversation has scrolled past stays in reach; it shows only while a
-suggestion is open. A thread started from a suggested task nests one step in
+cards above the composer are the one place that shows them: a second copy in the
+thread's Environment panel would offer each one twice on the same screen. A thread started from a suggested task nests one step in
 under the thread that suggested it in the sidebar, joined by a thin hairline
 elbow, even when it runs on its own worktree; the host remembers that link
 past later replies and restarts, and answers it to a window only for threads
