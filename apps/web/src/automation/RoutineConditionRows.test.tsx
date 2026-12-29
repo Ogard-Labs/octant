@@ -174,6 +174,24 @@ describe("a webhook routine's conditions as rows", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
+  it("holds the line back through a tap, which leaves the field after its pointer is up", async () => {
+    const user = show();
+    await user.click(button("Add condition"));
+    await user.type(field(1), "action");
+    const add = button("Add condition");
+    fireEvent.pointerDown(add);
+    fireEvent.pointerUp(add);
+    fireEvent.mouseDown(add);
+    fireEvent.blur(field(1));
+    // Longer than the wait the pointer's own release began.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.mouseUp(add);
+    fireEvent.click(add);
+    expect(field(2)).toHaveFocus();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
   it("marks every unfinished row on Save and leads to the first", async () => {
     const user = show({ "when-1": "body.action is opened", "when-2": "body.ref exists" });
     await compare(user, 2, "is");

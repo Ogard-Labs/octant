@@ -229,7 +229,9 @@ export function RoutineConditionRows(props: {
 /**
  * Runs something once the press under way is over, or at once without one. The
  * red line a row takes when the person leaves it moves what stands below, so a
- * press on Save or Add condition would let go beside the button it began on.
+ * press on Save or Add condition would let go beside the button it began on. A
+ * tap ends its pointer first and sends the mouse events after, and the field is
+ * left between those, so they belong to the press too.
  */
 function useAfterPress(): (run: () => void) => void {
   const pressed = useRef(false);
@@ -238,6 +240,7 @@ function useAfterPress(): (run: () => void) => void {
     let timer: number | undefined;
     const press = () => {
       pressed.current = true;
+      window.clearTimeout(timer);
     };
     const release = () => {
       pressed.current = false;
@@ -247,14 +250,14 @@ function useAfterPress(): (run: () => void) => void {
         for (const run of waiting.current.splice(0)) run();
       });
     };
-    document.addEventListener("pointerdown", press, true);
-    document.addEventListener("pointerup", release, true);
-    document.addEventListener("pointercancel", release, true);
+    const begins = ["pointerdown", "mousedown"] as const;
+    const ends = ["pointerup", "pointercancel", "mouseup"] as const;
+    for (const name of begins) document.addEventListener(name, press, true);
+    for (const name of ends) document.addEventListener(name, release, true);
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener("pointerdown", press, true);
-      document.removeEventListener("pointerup", release, true);
-      document.removeEventListener("pointercancel", release, true);
+      for (const name of begins) document.removeEventListener(name, press, true);
+      for (const name of ends) document.removeEventListener(name, release, true);
     };
   }, []);
   return (run) => {
