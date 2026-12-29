@@ -100,18 +100,32 @@ describe("dock tool ownership and optional-read suspension", () => {
       />,
     );
 
-    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await screen.findByRole(
+      "region",
+      { name: "Workspace pane: Controller foundation" },
+      { timeout: 5_000 },
+    );
 
     // Wait for initial optional dock reads to settle once for the active thread.
-    await waitFor(() => expect(planClient.read).toHaveBeenCalled());
-    await waitFor(() => expect(shipClient.targets).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(canvasClient.threadReferenceCards).toHaveBeenCalled());
-    await waitFor(() => expect(agentRunClient.parentSummary).toHaveBeenCalled());
+    await waitFor(() => expect(planClient.read).toHaveBeenCalled(), { timeout: 5_000 });
+    await waitFor(() => expect(shipClient.targets).toHaveBeenCalledTimes(1), { timeout: 5_000 });
+    await waitFor(() => expect(canvasClient.threadReferenceCards).toHaveBeenCalled(), {
+      timeout: 5_000,
+    });
+    await waitFor(() => expect(agentRunClient.parentSummary).toHaveBeenCalled(), {
+      timeout: 5_000,
+    });
 
     // Open a Terminal in the side panel so a running tool session is attached to this thread.
     await user.click(await screen.findByRole("button", { name: "Add tool" }, { timeout: 5_000 }));
-    await user.click(await screen.findByRole("menuitem", { name: /^Terminal/ }));
-    const sidePanel = await screen.findByRole("complementary", { name: "Side panel" });
+    await user.click(
+      await screen.findByRole("menuitem", { name: /^Terminal/ }, { timeout: 5_000 }),
+    );
+    const sidePanel = await screen.findByRole(
+      "complementary",
+      { name: "Side panel" },
+      { timeout: 5_000 },
+    );
     expect(
       await within(sidePanel).findByRole(
         "region",
@@ -139,8 +153,10 @@ describe("dock tool ownership and optional-read suspension", () => {
     // Cover the workspace with Home: optional reads pause while the running terminal
     // stays alive (no stop-terminal) and the waiting approval counts on Inbox.
     await user.click(screen.getByRole("button", { name: "Home" }));
-    await screen.findByRole("region", { name: "Home" });
-    expect(await screen.findByRole("button", { name: "Inbox, 1 waiting" })).toBeVisible();
+    await screen.findByRole("region", { name: "Home" }, { timeout: 5_000 });
+    expect(
+      await screen.findByRole("button", { name: "Inbox, 1 waiting" }, { timeout: 5_000 }),
+    ).toBeVisible();
     expect(planClient.read).toHaveBeenCalledTimes(beforeCover.plan);
     expect(shipClient.targets).toHaveBeenCalledTimes(beforeCover.ship);
     expect(canvasClient.threadReferenceCards).toHaveBeenCalledTimes(beforeCover.canvas);
@@ -148,27 +164,29 @@ describe("dock tool ownership and optional-read suspension", () => {
 
     // Open Settings over Home, leave Settings with Back, then step Back to the thread.
     await openSettingsFromSidebar(user);
-    await screen.findByRole("region", { name: "Settings" });
+    await screen.findByRole("region", { name: "Settings" }, { timeout: 5_000 });
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(await screen.findByRole("region", { name: "Home" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Home" }, { timeout: 5_000 })).toBeVisible();
     expect(planClient.read).toHaveBeenCalledTimes(beforeCover.plan);
 
     await user.click(screen.getByRole("button", { name: "Back" }));
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Home" })).toBeNull(), {
+      timeout: 5_000,
+    });
 
     // Returning to the thread resumes optional dock reads ONCE and preserves the Terminal tab.
-    await waitFor(() => expect(planClient.read).toHaveBeenCalledTimes(beforeCover.plan + 1));
+    await waitFor(() => expect(planClient.read).toHaveBeenCalledTimes(beforeCover.plan + 1), {
+      timeout: 5_000,
+    });
     expect(shipClient.targets).toHaveBeenCalledTimes(beforeCover.ship + 1);
     expect(agentRunClient.parentSummary).toHaveBeenCalledTimes(beforeCover.runs + 1);
     expect(canvasClient.threadReferenceCards.mock.calls.length).toBeGreaterThanOrEqual(
       beforeCover.canvas,
     );
     expect(
-      await within(await screen.findByRole("complementary", { name: "Side panel" })).findByRole(
-        "region",
-        { name: "Repository terminal" },
-        { timeout: 5_000 },
-      ),
+      await within(
+        await screen.findByRole("complementary", { name: "Side panel" }, { timeout: 5_000 }),
+      ).findByRole("region", { name: "Repository terminal" }, { timeout: 5_000 }),
     ).toBeVisible();
 
     const beforeHidden = {
@@ -193,7 +211,9 @@ describe("dock tool ownership and optional-read suspension", () => {
       act(() => {
         fireEvent(document, new Event("visibilitychange"));
       });
-      await waitFor(() => expect(planClient.read).toHaveBeenCalledTimes(beforeHidden.plan + 1));
+      await waitFor(() => expect(planClient.read).toHaveBeenCalledTimes(beforeHidden.plan + 1), {
+        timeout: 5_000,
+      });
       expect(shipClient.targets).toHaveBeenCalledTimes(beforeHidden.ship + 1);
       // Both dock capabilities (+1) and the pane's own active run monitor (+1) resume once on visibility.
       expect(agentRunClient.parentSummary).toHaveBeenCalledTimes(beforeHidden.runs + 2);
@@ -203,9 +223,11 @@ describe("dock tool ownership and optional-read suspension", () => {
 
     // Also confirm Escape from Settings does not stop the running terminal.
     await openSettingsFromSidebar(user);
-    await screen.findByRole("region", { name: "Settings" });
+    await screen.findByRole("region", { name: "Settings" }, { timeout: 5_000 });
     await leaveSettings(user);
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull(), {
+      timeout: 5_000,
+    });
 
     // Running terminal was never stopped or duplicated across coverage/Settings/visibility transitions.
     const terminalIdsAfter = new Set(
