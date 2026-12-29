@@ -2625,6 +2625,15 @@ request's place says what is asked and opens the thread: nobody answers what the
 cannot read. At 760 by 800px a request had stood in a strip 23px high with its
 answers out of view. A timer too low for its keys has them beside the clock.
 
+A message is being written while the caret is in the composer and the composer
+holds something a person put there: words, a pill or an attachment. An empty field
+holds no request back (2026-12-28). The caret of a field that gives way waits on the
+card's own content, where a key answers nothing, sends nothing and moves nothing.
+It is in the field again when the composer is back, once the request is answered or
+folded, unless the person has gone elsewhere on the desk. A thread takes no caret as
+its card opens: with several on the desk the last one had it, and its request stood
+as one line over an empty field.
+
 **Tidy**, top right, re-tiles every window in reading order into the room the
 surface has, and that becomes the arrangement. Its tiles are the ones a small
 window draws by itself: by the same heights, and in columns of 310px or more

@@ -1,9 +1,14 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AttachmentStrip } from "../composer/AttachmentStrip";
+import { noteWorkspaceCovered } from "../composer/composerControl";
+import { ComposerInput } from "../composer/ComposerInput";
+import { ThreadComposer } from "../composer/ThreadComposer";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
+import { ProviderQuestionCard } from "../transcript/ProviderQuestionCard";
 import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import type { ZenRequestRoom } from "./zenGeometry";
 import { ZenThreadElement, type ZenLiveThreadCard } from "./ZenThreadElement";
@@ -23,6 +28,7 @@ const isSurface = (box: HTMLElement) => box.classList.contains("zen-thread-eleme
 beforeEach(() => {
   takes = { ...TAKES };
   longPart = 52;
+  noteWorkspaceCovered(true);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
     this: HTMLElement,
   ) {
@@ -39,17 +45,43 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  noteWorkspaceCovered(false);
   vi.restoreAllMocks();
 });
 
-function Thread(props: { readonly ask?: ReactNode }) {
+interface ThreadProps {
+  readonly ask?: ReactNode;
+  /** What stands above the words in the composer. */
+  readonly attached?: ReactNode;
+  readonly onSend?: (message: string) => void;
+}
+
+function Thread(props: ThreadProps) {
+  const [draft, setDraft] = useState("");
   return (
     <section>
       <div className="transcript-scroll">The reply so far.</div>
       <PendingRequests>{props.ask}</PendingRequests>
-      <form className="composer thread-composer">
-        <textarea aria-label="Follow-up message" />
-      </form>
+      <ThreadComposer
+        chips={props.attached}
+        className="thread-composer"
+        input={
+          <ComposerInput
+            aria-label="Follow-up message"
+            className="composer-input"
+            onChange={({ currentTarget }) => setDraft(currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key !== "Enter") return;
+              event.preventDefault();
+              props.onSend?.(draft);
+              setDraft("");
+            }}
+            value={draft}
+          />
+        }
+        notices={[]}
+        row={{ actions: { kind: "send", send: { ariaLabel: "Send", disabled: draft === "" } } }}
+      />
     </section>
   );
 }
@@ -72,10 +104,11 @@ const signIn = (
   />
 );
 
-function pin(props: {
-  readonly ask?: ReactNode;
-  readonly onOpenThread?: ((thread: typeof entry) => void) | undefined;
-}) {
+function pin(
+  props: ThreadProps & {
+    readonly onOpenThread?: ((thread: typeof entry) => void) | undefined;
+  },
+) {
   const onRoom = vi.fn<(room: ZenRequestRoom | undefined) => void>();
   const card = (live: ZenLiveThreadCard) => (
     <ZenThreadElement
@@ -87,8 +120,9 @@ function pin(props: {
     />
   );
   const streaming = (ask: ReactNode) =>
-    card({ status: "streaming", surface: <Thread ask={ask} /> });
+    card({ status: "streaming", surface: <Thread {...props} ask={ask} /> });
   const { container, rerender } = render(streaming(props.ask));
+  const surface = () => container.querySelector<HTMLElement>(".zen-thread-element__surface");
   /** The thread's own view changes, and the card round it hears of it from the page alone. */
   const change = async (next: ReactNode) => {
     rerender(next);
@@ -96,13 +130,15 @@ function pin(props: {
   };
   return {
     onRoom,
-    shows: () =>
-      container.querySelector<HTMLElement>(".zen-thread-element__surface")?.dataset["shows"],
+    surface,
+    shows: () => surface()?.dataset["shows"],
     ask: (ask: ReactNode) => change(streaming(ask)),
     pause: () => change(card({ status: "paused", reason: "budget" })),
   };
 }
+const FILE = { id: "file-1", name: "orders.csv" };
 const theLine = (name: string) => screen.queryByRole("button", { name });
+const theField = () => screen.getByRole("textbox", { name: "Follow-up message" });
 const LINE = "Permission. Run the migration? Open thread";
 
 describe("a request in a thread's card on the desk", () => {
@@ -176,13 +212,91 @@ describe("a request in a thread's card on the desk", () => {
   it("waits as a line while a message is being written, and as a card once that is left", async () => {
     cardHeight = 300;
     const thread = pin({});
-    const message = screen.getByRole("textbox", { name: "Follow-up message" });
-    act(() => message.focus());
+    await userEvent.setup().type(theField(), "Go on, please");
     await thread.ask(command);
     expect(thread.shows()).toBe("line composer conversation");
-    expect(message).toHaveFocus();
-    act(() => message.blur());
+    expect(theField()).toHaveFocus();
+    act(() => theField().blur());
     expect(thread.shows()).toBe("card");
+  });
+
+  it("waits for a file without words, and comes forward once the message is sent", async () => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    const files = <AttachmentStrip attachments={[FILE]} label="Files" placement="composer" />;
+    const withFile = pin({ attached: files });
+    await user.click(theField());
+    await withFile.ask(command);
+    expect(withFile.shows()).toBe("line composer conversation");
+    cleanup();
+
+    const onSend = vi.fn();
+    const thread = pin({ onSend });
+    await user.type(theField(), "Go on, please");
+    await thread.ask(command);
+    expect(thread.shows()).toBe("line composer conversation");
+    await user.keyboard("{Enter}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("Go on, please");
+    await waitFor(() => expect(thread.shows()).toBe("card"));
+  });
+
+  it("takes the place of an empty field, where no key answers it, and gives the caret back", async () => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const onSend = vi.fn();
+    const thread = pin({ onSend });
+    await user.click(theField());
+    await thread.ask(
+      <ProviderQuestionCard
+        onAnswer={onAnswer}
+        options={[{ label: "bun" }, { label: "npm" }]}
+        prompt="Which package manager?"
+      />,
+    );
+    expect(thread.shows()).toBe("card");
+    expect(thread.surface()).toHaveFocus();
+    await user.keyboard("1y {Enter}{Escape}{Backspace}{Delete}{ArrowDown}{ArrowRight}");
+    expect(thread.surface()).toHaveFocus();
+    expect(screen.getByRole("radio", { name: /bun/ })).not.toBeChecked();
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(onSend).not.toHaveBeenCalled();
+    // The answers are the next stops of the keyboard, and the field is back after them.
+    while (!screen.getByRole("radio", { name: /bun/ }).matches(":focus")) await user.tab();
+    await user.keyboard("1");
+    expect(screen.getByRole("radio", { name: /bun/ })).toBeChecked();
+    await thread.ask(undefined);
+    expect(theField()).toHaveFocus();
+    await user.keyboard("Thanks");
+    expect(theField()).toHaveTextContent("Thanks");
+  });
+
+  it("gives the caret back when it is folded with the keyboard", async () => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    const thread = pin({});
+    await user.click(theField());
+    await thread.ask(command);
+    while (!screen.getByRole("button", { name: "Fold this request" }).matches(":focus"))
+      await user.tab();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(thread.shows()).toBeUndefined());
+    expect(theField()).toHaveFocus();
+  });
+
+  it("does not call back a person who has gone elsewhere on the desk", async () => {
+    cardHeight = 300;
+    const user = userEvent.setup();
+    render(<button type="button">Another card</button>);
+    const thread = pin({});
+    await user.click(theField());
+    await thread.ask(command);
+    const elsewhere = screen.getByRole("button", { name: "Another card" });
+    act(() => elsewhere.focus());
+    // An answer pressed over there is gone as well, and leaves the caret on nothing.
+    act(() => elsewhere.blur());
+    await thread.ask(undefined);
+    expect(document.body).toHaveFocus();
   });
 
   it("is left as it is while the person answers in it", async () => {

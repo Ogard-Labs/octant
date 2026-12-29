@@ -1621,6 +1621,8 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       // Never steal focus from the active pane when a background split pane mounts.
       const pane = root.closest<HTMLElement>(".workspace-pane");
       if (pane !== null && pane.dataset.active === "false") return;
+      // Nor for a thread in a card on the Zen desk, where several open at once.
+      if (root.closest(".zen-el") !== null) return;
       if (openPopupHoldsFocus(root)) return;
       const { start, end } = lastSelectionRef.current;
       root.focus();

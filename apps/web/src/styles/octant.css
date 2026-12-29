@@ -694,6 +694,7 @@ svg :focus-visible {
 ):focus-visible,
 .right-utility-dock__tool:focus-visible,
 .environment-git-group__state:focus-visible,
+.zen-thread-element__surface:focus-visible,
 .zen-surface:focus-visible {
   outline: none;
 }

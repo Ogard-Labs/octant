@@ -59,6 +59,7 @@ export function useZenRequest(
     const asks = surface !== null && waiting !== undefined;
     if (surface !== null && !asks) delete surface.dataset["shows"];
     tell(asks ? arrange(surface, waiting, canOpen) : undefined);
+    if (surface !== null) keepCaret(surface);
   }, [canOpen, surface, waiting]);
   useLayoutEffect(() => () => tell(undefined), []);
 
@@ -80,6 +81,41 @@ export function useZenRequest(
   );
 }
 
+/**
+ * A message is being written while the caret is in the composer and the composer
+ * holds what a person put there: words or a pill in its field, or a file or a
+ * selection above it. An empty field holds no request back.
+ */
+function isBeingWritten(composer: Element | null): boolean {
+  if (composer?.contains(document.activeElement) !== true) return false;
+  const words = composer.querySelector(".composer-input")?.textContent?.trim() ?? "";
+  return words !== "" || composer.querySelector(".chip") !== null;
+}
+
+/**
+ * Keeps the caret of an empty field that gives way to a request. It waits on the
+ * thread's own surface, where a key answers nothing, sends nothing and moves
+ * nothing, and is in the field again once the composer is back: in a pane, too,
+ * what a person types next is written there. The surface has its `tabindex` only
+ * while the caret is owed to the field.
+ */
+function keepCaret(surface: HTMLElement): void {
+  const composer = surface.querySelector(".thread-composer");
+  const caret = document.activeElement;
+  if (surface.dataset["shows"]?.includes("composer") === false) {
+    if (composer?.contains(caret) !== true) return;
+    surface.tabIndex = -1;
+    surface.focus({ preventScroll: true });
+  } else if (surface.hasAttribute("tabindex")) {
+    surface.removeAttribute("tabindex");
+    // On nothing once the answer that was pressed is gone, and on the request's
+    // own line once it is folded.
+    const free = caret === null || caret === document.body || caret === surface;
+    if (free || caret.matches("[data-folded] .ask-fold"))
+      composer?.querySelector<HTMLElement>(".composer-input")?.focus({ preventScroll: true });
+  }
+}
+
 /** The card that asks; none while the person has folded the stack to its own line. */
 function waitingCard(surface: HTMLElement): HTMLElement | undefined {
   const shown = ".ask-stack:not([data-folded]) .ask-card:not([hidden])";
@@ -99,6 +135,7 @@ function watchRequest(
   let card: HTMLElement | undefined;
   let stack: Element | null = null;
   let composer: Element | null = null;
+  let written = false;
   let stopFade: (() => void) | undefined;
 
   const read = () => {
@@ -112,6 +149,7 @@ function watchRequest(
     report(card === undefined ? undefined : { ...askOf(card), card, used: used.has(card) });
     // A composer that grows with what is written in it takes room from the request.
     const foot = card === undefined ? null : surface.querySelector(".thread-composer");
+    written = isBeingWritten(foot);
     if (foot === composer) return;
     if (composer !== null) sizes?.unobserve(composer);
     composer = foot;
@@ -143,6 +181,9 @@ function watchRequest(
   // The thread's view is read after the card is drawn, and its stack comes with it.
   const around = new MutationObserver(() => {
     if (stack?.isConnected !== true) flushSync(findStack);
+    // The message the request waited for was sent, or taken out again.
+    else if (written && composer?.contains(document.activeElement) && !isBeingWritten(composer))
+      flushSync(read);
   });
   const use = (event: Event) => {
     const target = event.target instanceof Element ? event.target.closest(".ask-card") : null;
@@ -154,12 +195,17 @@ function watchRequest(
     const stays = relatedTarget instanceof Node && surface.contains(relatedTarget);
     if (!stays && target instanceof Node && composer?.contains(target) === true) read();
   };
+  // Whoever has gone elsewhere on the desk is not called back to the field.
+  const goElsewhere = ({ target }: FocusEvent) => {
+    if (target instanceof Node && !surface.contains(target)) surface.removeAttribute("tabindex");
+  };
 
   findStack();
   around.observe(surface, { childList: true, subtree: true });
   sizes?.observe(surface);
   for (const type of ["pointerdown", "keydown"]) surface.addEventListener(type, use, true);
   surface.addEventListener("focusout", leave);
+  document.addEventListener("focusin", goElsewhere);
   return () => {
     stopFade?.();
     around.disconnect();
@@ -167,6 +213,7 @@ function watchRequest(
     sizes?.disconnect();
     for (const type of ["pointerdown", "keydown"]) surface.removeEventListener(type, use, true);
     surface.removeEventListener("focusout", leave);
+    document.removeEventListener("focusin", goElsewhere);
   };
 }
 
@@ -204,8 +251,7 @@ function arrange(
     return undefined;
   }
   // A request never takes the caret from a message being written.
-  const composer = surface.querySelector(".thread-composer");
-  const writing = composer?.contains(document.activeElement) === true;
+  const writing = isBeingWritten(surface.querySelector(".thread-composer"));
   const parts = [...card.querySelectorAll<HTMLElement>(LONG_PART)];
   const scrolled = [card.closest(".ask-stack"), card, ...parts].map(
     (part) => [part, part?.scrollTop ?? 0] as const,
