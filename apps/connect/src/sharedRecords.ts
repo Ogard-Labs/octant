@@ -672,12 +672,34 @@ export class SharedRecords {
     return this.#count("shared_books WHERE owner_id = ?", ownerId);
   }
 
-  /** The open ones that somebody is in as a guest, of one owner or of anybody. */
-  countIn(accountId: string, ownerId?: string): number {
-    const guest = `${IN} WHERE account_id = ? AND person > 0 AND out_at IS NULL AND ${OPEN}`;
-    return ownerId === undefined
-      ? this.#count(guest, accountId)
-      : this.#count(`${guest} AND owner_id = ?`, accountId, ownerId);
+  /**
+   * The open ones that somebody is in as a guest, of one owner or of anybody.
+   * A predecessor is discounted only once this guest is already in its open
+   * successor (or during the exact `give` transferring this guest into it), so
+   * opening an empty successor never frees a slot for an unrelated share.
+   */
+  countIn(accountId: string, ownerId?: string, replacingShareId?: string): number {
+    const base = `${IN} WHERE shared_people.account_id = ? AND shared_people.person > 0 AND shared_people.out_at IS NULL AND shared_books.over_at IS NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM shared_books AS next
+        JOIN shared_people AS np ON np.share_id = next.share_id
+        WHERE next.after_id = shared_books.share_id
+          AND next.over_at IS NULL
+          AND np.account_id = shared_people.account_id
+          AND np.person > 0
+          AND np.out_at IS NULL
+      )`;
+    const params: string[] = [accountId];
+    let where = base;
+    if (ownerId !== undefined) {
+      where += " AND shared_books.owner_id = ?";
+      params.push(ownerId);
+    }
+    if (replacingShareId !== undefined) {
+      where += " AND shared_books.share_id != ?";
+      params.push(replacingShareId);
+    }
+    return this.#count(where, ...params);
   }
 
   /** How many shares know an account at all, which listing them takes time by. */

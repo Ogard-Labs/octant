@@ -1255,4 +1255,171 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     expect(ben.copies).toHaveLength(1);
     expect(texts(ben.copies[0]!.definition)).toMatchObject({ t1: "Ben edit beside corrupt cache" });
   }, 15_000);
+
+  it("keeps replacement pending when predecessor close fails, blocks parallel third share, and clears stale suspension after another computer completes it", async () => {
+    const at = await sharingService();
+    const anna = await SharingHost.signedIn(at, "Anna");
+    const annaTwo = await anna.accepts("Anna-2");
+    await annaTwo.looks();
+    const ben = await SharingHost.signedIn(at, "Ben", OTHER);
+    const written = await anna.has.write("Replacement Safety");
+    const canvasId = String(written.canvasId);
+    const { code, share } = await gives(anna, canvasId, "edit");
+    await ben.does({ kind: "ask", pasted: code, name: "Ben", hasCompared: false });
+    await anna.looks();
+    const ask = anna.status.asks[0]!;
+    await anna.does({
+      kind: "let-in",
+      invitation: ask.invitation,
+      answer: ask.answer,
+      may: "edit",
+      hasCompared: false,
+    });
+    await annaTwo.looks();
+    await annaTwo.has.write("Replacement Safety", { canvasId });
+
+    const reviewOf = async (host: SharingHost) => {
+      const { list } = await host.does({ kind: "list", share });
+      return [
+        {
+          share,
+          people: (list?.people ?? [])
+            .filter((p) => p.own !== true && p.may !== "own")
+            .map((p) => ({
+              person: p.person,
+              may: p.may as "view" | "edit",
+              cards: [...p.cards],
+            })),
+        },
+      ];
+    };
+
+    // 1. Begin anew transfers Ben to the successor, then fails on closing the predecessor.
+    let nextShareId: string | undefined;
+    anna.instead.add = async (request) => {
+      if (request.share !== share) {
+        nextShareId = request.share;
+        return await anna.service.add(request);
+      }
+      if (nextShareId !== undefined) {
+        // Fail the close of the predecessor share after Ben was transferred to the successor.
+        return { status: "refused", kind: "unavailable" };
+      }
+      return await anna.service.add(request);
+    };
+    expect(
+      await anna.refusal({ kind: "begin-anew", shares: [share], reviewed: await reviewOf(anna) }),
+    ).toBe("unavailable");
+    delete anna.instead.add;
+    expect(nextShareId).toBeDefined();
+    await ben.looks();
+    expect(ben.status.others.some((o) => o.share === nextShareId)).toBe(true);
+
+    // 2. While the replacement is unresolved, ordinary sharing MUST refuse instead of opening a 3rd parallel share.
+    expect(
+      await anna.refusal({ kind: "share", canvasId: written.canvasId, may: "view", name: "Anna" }),
+    ).toBe("shares-wait");
+
+    // 3. Anna removes Ben on the predecessor; background passes MUST NOT silently close the predecessor with Ben still in the successor!
+    await anna.does({ kind: "end", share, person: 1 });
+    await anna.passes(70_000);
+    await anna.looks();
+    expect(anna.status.own.some((o) => o.share === share)).toBe(true);
+
+    // 4. Computer B (`annaTwo`) completes the replacement with the updated membership (Ben excluded).
+    await annaTwo.looks();
+    const completed = await annaTwo.does({
+      kind: "begin-anew",
+      shares: [share],
+      reviewed: await reviewOf(annaTwo),
+    });
+    expect(completed.begunAnew).toEqual([{ from: share, next: nextShareId, reinvite: [] }]);
+    await ben.looks();
+    expect(ben.status.others.some((o) => o.share === nextShareId)).toBe(false);
+
+    // 5. Computer A (`anna`) syncs, prunes its stale PendingReplacement, and resumes publishing on the successor!
+    await anna.looks();
+    await anna.has.write("Published after Computer B finished replacement", { canvasId });
+    await anna.passes(70_000);
+    await annaTwo.looks();
+    const pageOnNext = await annaTwo.shares.pageGet({
+      kind: "share",
+      share: nextShareId as typeof share,
+    });
+    if (pageOnNext.outcome.kind !== "ready") throw new Error("expected successor ready");
+    expect(texts(pageOnNext.outcome.version.definition)).toEqual({
+      t1: "Published after Computer B finished replacement",
+    });
+  }, 20_000);
+
+  it("persists auto-pinning media budget per unique draft snapshot across restarts without leaking to new revision-1 drafts", async () => {
+    const png1 = picture(4_000);
+    const png2 = picture(4_100);
+    const { anna, ben, share } = await shareBetweenHosts("edit", (owner) => {
+      const pic1 = madePicture(owner.has, png1);
+      const pic2 = madePicture(owner.has, png2);
+      return { shows: [pic1.block, pic2.block] };
+    });
+
+    // Draft #1 (revision 1): Ben edits text, auto-pin caches small media and persists snapshotId + autoPinnedBytes.
+    const got1 = await ben.shares.pageGet({ kind: "share", share });
+    if (got1.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(got1.outcome.version.canvasId), got1.outcome.version.sequence, [
+        paragraph("t1", "First draft edit"),
+        ...got1.outcome.version.definition.blocks.filter((b) => String(b.blockId) !== "t1"),
+      ]),
+    );
+    await ben.shares.idle();
+
+    // Read persisted guest draft metadata from SQLite across a restart.
+    const { readdirSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { openSqlite } = await import("../../persistence/sqlitePort");
+    const readGuestDraft = () => {
+      const root = join(ben.has.folder, "connect-shares");
+      const dir = readdirSync(root)[0]!;
+      const db = openSqlite(join(root, dir, "shares.sqlite"));
+      try {
+        const row = db.prepare("SELECT kept FROM shares WHERE share = ?").get(share) as
+          | { readonly kept: string }
+          | undefined;
+        return row === undefined ? undefined : JSON.parse(row.kept).guest?.draft;
+      } finally {
+        db.close();
+      }
+    };
+
+    const draft1BeforeRestart = readGuestDraft();
+    expect(draft1BeforeRestart?.revision).toBe(1);
+    expect(typeof draft1BeforeRestart?.snapshotId).toBe("string");
+    expect(draft1BeforeRestart?.autoPinnedBytes).toBeGreaterThan(0);
+
+    // Restarting preserves snapshotId and autoPinnedBytes.
+    await ben.restarts();
+    await ben.looks();
+    const draft1AfterRestart = readGuestDraft();
+    expect(draft1AfterRestart?.snapshotId).toBe(draft1BeforeRestart?.snapshotId);
+    expect(draft1AfterRestart?.autoPinnedBytes).toBe(draft1BeforeRestart?.autoPinnedBytes);
+
+    // Send Draft #1, then start Draft #2 (also revision 1!): must get a fresh snapshotId and 0 spent bytes!
+    await ben.waits();
+    expect(readGuestDraft()).toBeUndefined();
+    const got2 = await ben.shares.pageGet({ kind: "share", share });
+    if (got2.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(got2.outcome.version.canvasId), got2.outcome.version.sequence, [
+        paragraph("t1", "Second draft edit"),
+        ...got2.outcome.version.definition.blocks.filter((b) => String(b.blockId) !== "t1"),
+      ]),
+    );
+    const draft2 = readGuestDraft();
+    expect(draft2?.revision).toBe(1);
+    expect(typeof draft2?.snapshotId).toBe("string");
+    expect(draft2?.snapshotId).not.toBe(draft1BeforeRestart?.snapshotId);
+    expect(draft2?.autoPinnedBytes).toBe(0);
+    await anna.looks();
+  }, 15_000);
 });

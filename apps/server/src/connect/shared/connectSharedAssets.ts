@@ -341,70 +341,120 @@ export async function readSharedVideoFile(input: {
 
 /** Free disk space left untouched when caching shared media locally. */
 export const SHARED_MEDIA_FREE_RESERVE_BYTES = 1024 * 1024 * 1024;
+/** Max unverified bytes hashed synchronously in one status() sweep before deferring async. */
+export const SYNC_STATUS_VERIFY_BUDGET_BYTES = 2 * 1_024 * 1_024;
+/** Minimum age of file stat timestamps before trusting a cached verification (racy-stat guard). */
+const RACY_STAT_WINDOW_MS = 50;
+const VERIFIED_CACHE_MAX = 2_048;
+const VERIFIED_PERSISTED_MAX = 512;
+const VERIFIED_SHOWN_KEPT = "verified-shown";
 
-/**
- * Fetches (when needed and within free-space reserve), verifies piece-by-piece
- * with streaming SHA-256, and caches one shown thing without retaining large
- * collections in memory. Returns `true` when every piece is verified and cached.
- */
-export async function verifyAndCacheSharedShown(
-  { client, store }: SharedAssetDeps,
-  source: SharedAssetSource,
-  shown: SharedKeptShown,
-  options?: {
-    readonly freeReserveBytes?: number;
-    readonly goesOn?: () => boolean;
-  },
-): Promise<"ok" | "waits" | "missing" | "no-room"> {
-  if (shown.secret === undefined) return "missing";
-  const content = { sha256: shown.sha256, bytes: shown.bytes, secret: shown.secret };
-  const { canFetch, share, workId } = source;
-  const freeReserve = options?.freeReserveBytes ?? SHARED_MEDIA_FREE_RESERVE_BYTES;
-  const hash = createHash("sha256");
-  let totalBytes = 0;
-  for (let index = 0; index < shown.files.length; index += 1) {
-    if (options?.goesOn !== undefined && !options.goesOn()) return "waits";
-    const file = shown.files[index];
-    if (file === undefined) return "missing";
-    let locked =
-      (workId === undefined ? undefined : store.workShown(workId, file.digest)) ??
-      store.shown(share, file.digest);
-    if (
-      locked !== undefined &&
-      (locked.byteLength !== file.bytes || sharedDigestOf(locked) !== file.digest)
-    ) {
-      locked = undefined;
-    }
-    if (locked === undefined) {
-      if (!canFetch) return "missing";
-      if (freeReserve > 0 && store.freeBytes() - file.bytes < freeReserve) {
-        return "no-room";
-      }
-      const reply = await client.file(share, file.digest);
-      if (reply.status !== "ok") return "missing";
-      const bytes = reply.value;
-      if (bytes.byteLength !== file.bytes || sharedDigestOf(bytes) !== file.digest) {
-        return "missing";
-      }
-      locked = Buffer.from(bytes);
-      if (workId !== undefined) store.putWorkShown(workId, file.digest, locked);
-      else store.putShown(share, file.digest, locked);
-    }
-    const opened = openSharedPiece(share, content, index, locked);
-    if (opened === undefined) return "missing";
-    hash.update(opened);
-    totalBytes += opened.byteLength;
-  }
-  return totalBytes === shown.bytes && hash.digest("hex") === shown.sha256 ? "ok" : "missing";
+interface VerifiedEntry {
+  readonly fingerprint: string;
+  readonly ok: boolean;
+  readonly verifiedAtMs: number;
 }
 
-/**
- * Whether every piece of `shown` is present locally, decrypts cleanly with its
- * vault-protected secret, and matches both piece and complete SHA-256 digests.
- * Damaged or truncated cache files are treated as missing so recovery digests
- * always match execution and open shares can repair them by re-fetching.
- */
-export function isSharedShownCachedLocally(
+interface PersistedVerifiedEntry {
+  readonly fingerprint: string;
+  readonly verifiedAtMs: number;
+}
+
+interface StoreVerifyState {
+  readonly entries: Map<string, VerifiedEntry>;
+  readonly inFlight: Set<string>;
+}
+
+const verifiedStores = new WeakMap<SharedStore, StoreVerifyState>();
+
+function verifyStateOf(store: SharedStore): StoreVerifyState {
+  let state = verifiedStores.get(store);
+  if (state !== undefined) return state;
+  const entries = new Map<string, VerifiedEntry>();
+  const persisted = store.kept.read<Record<string, PersistedVerifiedEntry>>(VERIFIED_SHOWN_KEPT);
+  if (persisted !== undefined && typeof persisted === "object") {
+    for (const [key, item] of Object.entries(persisted)) {
+      if (
+        item !== undefined &&
+        typeof item.fingerprint === "string" &&
+        typeof item.verifiedAtMs === "number"
+      ) {
+        entries.set(key, {
+          fingerprint: item.fingerprint,
+          ok: true,
+          verifiedAtMs: item.verifiedAtMs,
+        });
+      }
+    }
+  }
+  state = { entries, inFlight: new Set() };
+  verifiedStores.set(store, state);
+  return state;
+}
+
+function shownCacheKey(share: string, shown: SharedKeptShown, workId?: string): string {
+  return `${workId ?? ""}|${share}|${shown.sha256}|${String(shown.bytes)}`;
+}
+
+function shownStatFingerprint(
+  store: SharedStore,
+  share: string,
+  shown: SharedKeptShown,
+  workId?: string,
+): { readonly fingerprint: string; readonly latestStatMs: number } | undefined {
+  if (shown.secret === undefined) return undefined;
+  const parts: string[] = [sharedDigestOf(shown.secret)];
+  let latestStatMs = 0;
+  for (const file of shown.files) {
+    const workStat = workId === undefined ? undefined : store.workShownStat(workId, file.digest);
+    const stat = workStat ?? store.shownStat(share, file.digest);
+    if (stat === undefined || stat.size !== file.bytes) return undefined;
+    const from = workStat !== undefined ? "w" : "s";
+    parts.push(
+      `${from}:${file.digest}:${String(stat.size)}:${String(stat.mtimeNs)}:${String(stat.ctimeNs)}:${String(stat.ino)}`,
+    );
+    const mtimeMs = Number(stat.mtimeNs / 1_000_000n);
+    const ctimeMs = Number(stat.ctimeNs / 1_000_000n);
+    if (mtimeMs > latestStatMs) latestStatMs = mtimeMs;
+    if (ctimeMs > latestStatMs) latestStatMs = ctimeMs;
+  }
+  return { fingerprint: parts.join("|"), latestStatMs };
+}
+
+function recordVerifiedShown(
+  store: SharedStore,
+  key: string,
+  fingerprint: string,
+  ok: boolean,
+): void {
+  const state = verifyStateOf(store);
+  const verifiedAtMs = Date.now();
+  const prev = state.entries.get(key);
+  if (state.entries.size >= VERIFIED_CACHE_MAX && !state.entries.has(key)) {
+    const oldest = state.entries.keys().next().value;
+    if (oldest !== undefined) state.entries.delete(oldest);
+  }
+  state.entries.set(key, { fingerprint, ok, verifiedAtMs });
+  if (ok && (prev?.fingerprint !== fingerprint || !prev.ok)) {
+    try {
+      const persisted = {
+        ...(store.kept.read<Record<string, PersistedVerifiedEntry>>(VERIFIED_SHOWN_KEPT) ?? {}),
+      };
+      persisted[key] = { fingerprint, verifiedAtMs };
+      const keys = Object.keys(persisted);
+      if (keys.length > VERIFIED_PERSISTED_MAX) {
+        for (const drop of keys.slice(0, keys.length - VERIFIED_PERSISTED_MAX)) {
+          delete persisted[drop];
+        }
+      }
+      store.kept.write(VERIFIED_SHOWN_KEPT, persisted);
+    } catch {
+      // Ignore persistence errors (for example if the store is closing).
+    }
+  }
+}
+
+function verifyShownPiecesSync(
   store: SharedStore,
   share: string,
   shown: SharedKeptShown,
@@ -433,6 +483,222 @@ export function isSharedShownCachedLocally(
     totalBytes += opened.byteLength;
   }
   return totalBytes === shown.bytes && hash.digest("hex") === shown.sha256;
+}
+
+const yieldTick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+async function verifyShownPiecesAsync(
+  store: SharedStore,
+  share: string,
+  shown: SharedKeptShown,
+  workId?: string,
+): Promise<boolean> {
+  if (shown.secret === undefined) return false;
+  const content = { sha256: shown.sha256, bytes: shown.bytes, secret: shown.secret };
+  const hash = createHash("sha256");
+  let totalBytes = 0;
+  for (let index = 0; index < shown.files.length; index += 1) {
+    if (index > 0) await yieldTick();
+    const file = shown.files[index];
+    if (file === undefined) return false;
+    const locked =
+      (workId === undefined ? undefined : store.workShown(workId, file.digest)) ??
+      store.shown(share, file.digest);
+    if (
+      locked === undefined ||
+      locked.byteLength !== file.bytes ||
+      sharedDigestOf(locked) !== file.digest
+    ) {
+      return false;
+    }
+    const opened = openSharedPiece(share, content, index, locked);
+    if (opened === undefined) return false;
+    hash.update(opened);
+    totalBytes += opened.byteLength;
+  }
+  return totalBytes === shown.bytes && hash.digest("hex") === shown.sha256;
+}
+
+function scheduleAsyncShownVerify(
+  store: SharedStore,
+  share: string,
+  shown: SharedKeptShown,
+  workId?: string,
+): void {
+  const key = shownCacheKey(share, shown, workId);
+  const state = verifyStateOf(store);
+  if (state.inFlight.has(key)) return;
+  state.inFlight.add(key);
+  void (async () => {
+    try {
+      await yieldTick();
+      const statBefore = shownStatFingerprint(store, share, shown, workId);
+      if (statBefore === undefined) return;
+      const ok = await verifyShownPiecesAsync(store, share, shown, workId);
+      const statAfter = shownStatFingerprint(store, share, shown, workId);
+      if (statAfter !== undefined && statAfter.fingerprint === statBefore.fingerprint) {
+        recordVerifiedShown(store, key, statAfter.fingerprint, ok);
+      }
+    } catch {
+      // Ignore background errors (e.g. store closed mid-verification).
+    } finally {
+      state.inFlight.delete(key);
+    }
+  })();
+}
+
+/**
+ * Fetches (when needed and within free-space reserve), verifies piece-by-piece
+ * with streaming SHA-256, and caches one shown thing without retaining large
+ * collections in memory. Always verifies authoritatively from disk and updates
+ * the stat-fingerprinted verification cache with the result.
+ */
+export async function verifyAndCacheSharedShown(
+  { client, store }: SharedAssetDeps,
+  source: SharedAssetSource,
+  shown: SharedKeptShown,
+  options?: {
+    readonly freeReserveBytes?: number;
+    readonly goesOn?: () => boolean;
+  },
+): Promise<"ok" | "waits" | "missing" | "no-room"> {
+  if (shown.secret === undefined) return "missing";
+  const content = { sha256: shown.sha256, bytes: shown.bytes, secret: shown.secret };
+  const { canFetch, share, workId } = source;
+  const freeReserve = options?.freeReserveBytes ?? SHARED_MEDIA_FREE_RESERVE_BYTES;
+  const hash = createHash("sha256");
+  let totalBytes = 0;
+  for (let index = 0; index < shown.files.length; index += 1) {
+    if (index > 0) await yieldTick();
+    if (options?.goesOn !== undefined && !options.goesOn()) return "waits";
+    const file = shown.files[index];
+    if (file === undefined) return "missing";
+    let locked =
+      (workId === undefined ? undefined : store.workShown(workId, file.digest)) ??
+      store.shown(share, file.digest);
+    if (
+      locked !== undefined &&
+      (locked.byteLength !== file.bytes || sharedDigestOf(locked) !== file.digest)
+    ) {
+      locked = undefined;
+    }
+    if (locked === undefined) {
+      if (!canFetch) {
+        const stat = shownStatFingerprint(store, share, shown, workId);
+        if (stat !== undefined) {
+          recordVerifiedShown(store, shownCacheKey(share, shown, workId), stat.fingerprint, false);
+        }
+        return "missing";
+      }
+      if (freeReserve > 0 && store.freeBytes() - file.bytes < freeReserve) {
+        return "no-room";
+      }
+      const reply = await client.file(share, file.digest);
+      if (reply.status !== "ok") return "missing";
+      const bytes = reply.value;
+      if (bytes.byteLength !== file.bytes || sharedDigestOf(bytes) !== file.digest) {
+        return "missing";
+      }
+      locked = Buffer.from(bytes);
+      if (workId !== undefined) store.putWorkShown(workId, file.digest, locked);
+      else store.putShown(share, file.digest, locked);
+    }
+    const opened = openSharedPiece(share, content, index, locked);
+    if (opened === undefined) {
+      const stat = shownStatFingerprint(store, share, shown, workId);
+      if (stat !== undefined) {
+        recordVerifiedShown(store, shownCacheKey(share, shown, workId), stat.fingerprint, false);
+      }
+      return "missing";
+    }
+    hash.update(opened);
+    totalBytes += opened.byteLength;
+  }
+  const ok = totalBytes === shown.bytes && hash.digest("hex") === shown.sha256;
+  const stat = shownStatFingerprint(store, share, shown, workId);
+  if (stat !== undefined) {
+    recordVerifiedShown(store, shownCacheKey(share, shown, workId), stat.fingerprint, ok);
+  }
+  return ok ? "ok" : "missing";
+}
+
+/**
+ * Whether every piece of `shown` is present locally, decrypts cleanly with its
+ * vault-protected secret, and matches both piece and complete SHA-256 digests.
+ * Uses a stat-fingerprinted cache (with a racy-stat guard) so routine status
+ * reads avoid re-hashing unchanged files, while `fresh: true` always verifies
+ * from disk.
+ */
+export function isSharedShownCachedLocally(
+  store: SharedStore,
+  share: string,
+  shown: SharedKeptShown,
+  workId?: string,
+  options?: {
+    readonly fresh?: boolean;
+    readonly syncBudget?: { spent: number; readonly limit: number };
+  },
+): boolean {
+  const stat = shownStatFingerprint(store, share, shown, workId);
+  if (stat === undefined) return false;
+  const key = shownCacheKey(share, shown, workId);
+  const state = verifyStateOf(store);
+  const cached = state.entries.get(key);
+  if (
+    options?.fresh !== true &&
+    cached !== undefined &&
+    cached.fingerprint === stat.fingerprint &&
+    cached.verifiedAtMs - stat.latestStatMs >= RACY_STAT_WINDOW_MS
+  ) {
+    return cached.ok;
+  }
+  const budget = options?.syncBudget;
+  if (
+    options?.fresh !== true &&
+    budget !== undefined &&
+    budget.spent + shown.bytes > budget.limit
+  ) {
+    scheduleAsyncShownVerify(store, share, shown, workId);
+    // Keep any known-corrupt verdict for the exact same stat fingerprint; otherwise avoid
+    // blocking the event loop until background verification completes.
+    if (cached !== undefined && cached.fingerprint === stat.fingerprint && !cached.ok) {
+      return false;
+    }
+    return true;
+  }
+  const ok = verifyShownPiecesSync(store, share, shown, workId);
+  if (budget !== undefined) budget.spent += shown.bytes;
+  recordVerifiedShown(store, key, stat.fingerprint, ok);
+  return ok;
+}
+
+/** Non-blocking async version of `isSharedShownCachedLocally` that yields between pieces. */
+export async function isSharedShownCachedLocallyAsync(
+  store: SharedStore,
+  share: string,
+  shown: SharedKeptShown,
+  workId?: string,
+  options?: { readonly fresh?: boolean },
+): Promise<boolean> {
+  const stat = shownStatFingerprint(store, share, shown, workId);
+  if (stat === undefined) return false;
+  const key = shownCacheKey(share, shown, workId);
+  const state = verifyStateOf(store);
+  const cached = state.entries.get(key);
+  if (
+    options?.fresh !== true &&
+    cached !== undefined &&
+    cached.fingerprint === stat.fingerprint &&
+    cached.verifiedAtMs - stat.latestStatMs >= RACY_STAT_WINDOW_MS
+  ) {
+    return cached.ok;
+  }
+  const ok = await verifyShownPiecesAsync(store, share, shown, workId);
+  const statAfter = shownStatFingerprint(store, share, shown, workId);
+  if (statAfter !== undefined && statAfter.fingerprint === stat.fingerprint) {
+    recordVerifiedShown(store, key, statAfter.fingerprint, ok);
+  }
+  return ok;
 }
 
 /** Deterministic SHA-256 digest over a set of missing shown descriptors. */
@@ -471,11 +737,40 @@ export function inspectWorkMedia(input: {
   readonly store: SharedStore;
   readonly work: SharedKeptWork;
   readonly canFetch: boolean;
+  readonly fresh?: boolean;
+  readonly syncBudget?: { spent: number; readonly limit: number };
 }): ConnectSharedHostMissingMedia | undefined {
-  const { canFetch, store, work } = input;
+  const { canFetch, fresh, store, syncBudget, work } = input;
+  const verifyOptions = {
+    ...(fresh === undefined ? {} : { fresh }),
+    ...(syncBudget === undefined ? {} : { syncBudget }),
+  };
   const missing = work.shows.filter(
-    (shown) => !isSharedShownCachedLocally(store, work.share, shown, work.workId),
+    (shown) => !isSharedShownCachedLocally(store, work.share, shown, work.workId, verifyOptions),
   );
+  if (missing.length === 0) return undefined;
+  return summarizeMissingMedia(missing, readConnectSharedArtifact(work.artifact), canFetch);
+}
+
+/** Non-blocking async inspection of missing media for a 30-day kept work item. */
+export async function inspectWorkMediaAsync(input: {
+  readonly store: SharedStore;
+  readonly work: SharedKeptWork;
+  readonly canFetch: boolean;
+  readonly fresh?: boolean;
+}): Promise<ConnectSharedHostMissingMedia | undefined> {
+  const { canFetch, fresh, store, work } = input;
+  const missing: SharedKeptShown[] = [];
+  for (const shown of work.shows) {
+    const cached = await isSharedShownCachedLocallyAsync(
+      store,
+      work.share,
+      shown,
+      work.workId,
+      fresh === undefined ? undefined : { fresh },
+    );
+    if (!cached) missing.push(shown);
+  }
   if (missing.length === 0) return undefined;
   return summarizeMissingMedia(missing, readConnectSharedArtifact(work.artifact), canFetch);
 }
@@ -520,6 +815,27 @@ export function inspectUncachedMedia(
     if (seen.has(key)) continue;
     seen.add(key);
     if (!isSharedShownCachedLocally(store, source.share, shown, source.workId)) {
+      count += 1;
+      bytes += shown.bytes;
+    }
+  }
+  return count === 0 ? undefined : { count, bytes };
+}
+
+/** Non-blocking async inspection of uncached media on an open share. */
+export async function inspectUncachedMediaAsync(
+  store: SharedStore,
+  source: SharedAssetSource,
+): Promise<{ readonly count: number; readonly bytes: number } | undefined> {
+  if (!source.canFetch) return undefined;
+  let count = 0;
+  let bytes = 0;
+  const seen = new Set<string>();
+  for (const shown of source.shows.values()) {
+    const key = `${shown.sha256}/${String(shown.bytes)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (!(await isSharedShownCachedLocallyAsync(store, source.share, shown, source.workId))) {
       count += 1;
       bytes += shown.bytes;
     }

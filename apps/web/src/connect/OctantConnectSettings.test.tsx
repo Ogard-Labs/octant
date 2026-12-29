@@ -1908,6 +1908,63 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(operations).not.toContain("connect-account");
   });
 
+  it("preserves confirmShares: false on Try again when initial sign-out omitted the share disclosure", async () => {
+    let calls = 0;
+    const signed = connectStatus({ signedIn: signedInAs() });
+    const { commands, hub } = connectHub({
+      status: signed,
+      account: () => account,
+      shares: {
+        address: CONNECT_ADDRESS,
+        takes: false,
+        lookedAt: minutesAgo(1) as never,
+        own: [],
+        others: [],
+        asks: [],
+        asked: [],
+      } as never,
+      answer: (command) => {
+        if (command.kind !== "sign-out") return { status: "ok", connect: signed };
+        calls += 1;
+        if (calls === 1) return { status: "refused", kind: "shares-unchecked", connect: signed };
+        if (calls === 2) return { status: "refused", kind: "shares-last", connect: signed };
+        return { status: "ok", connect: connectStatus() };
+      },
+    });
+    show({ hub });
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out…" }));
+    const first = await screen.findByRole("dialog", { name: "Sign this computer out?" });
+    expect(first).not.toHaveTextContent(/shared artifact/i);
+    await userEvent.click(within(first).getByRole("button", { name: "Sign out" }));
+
+    const recovery = await screen.findByRole("dialog", {
+      name: "Sign out without finishing shares?",
+    });
+    expect(commands).toEqual([{ kind: "sign-out", confirmShares: false }]);
+
+    // Clicking Try again MUST keep confirmShares: false instead of silently closing shares.
+    await userEvent.click(within(recovery).getByRole("button", { name: "Try again" }));
+    const confirmLast = await screen.findByRole("dialog", {
+      name: "Close shared artifacts and sign out?",
+    });
+    expect(screen.queryByRole("dialog", { name: "Sign out without finishing shares?" })).toBeNull();
+    expect(commands).toEqual([
+      { kind: "sign-out", confirmShares: false },
+      { kind: "sign-out", confirmShares: false },
+    ]);
+
+    await userEvent.click(
+      within(confirmLast).getByRole("button", { name: "Close shares and sign out" }),
+    );
+    await waitFor(() =>
+      expect(commands).toEqual([
+        { kind: "sign-out", confirmShares: false },
+        { kind: "sign-out", confirmShares: false },
+        { kind: "sign-out" },
+      ]),
+    );
+  });
+
   it("leaves signing in to the computer itself in a paired browser", () => {
     render(<OctantConnectElsewhere />);
     expect(screen.getByText(/Each computer signs itself in/)).toBeVisible();

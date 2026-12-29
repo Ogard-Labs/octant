@@ -264,9 +264,21 @@ export function ConnectBeginAnewDialog(props: {
     targets.length > 0 &&
     targets.every((item) => lists.has(String(item.share))) &&
     loadErrors.size === 0;
+  const hasUnidentifiedGuest =
+    allLoaded &&
+    targets.some((item) => {
+      const list = lists.get(String(item.share));
+      return (
+        list?.people.some(
+          (person) =>
+            person.own !== true && person.name === undefined && person.address === undefined,
+        ) === true
+      );
+    });
+  const canSubmit = allLoaded && !hasUnidentifiedGuest;
 
   const begin = async () => {
-    if (submitting || !allLoaded || targets.length === 0) return;
+    if (submitting || !canSubmit || targets.length === 0) return;
     setSubmitting(true);
     setProblem(undefined);
     try {
@@ -359,7 +371,9 @@ export function ConnectBeginAnewDialog(props: {
                               const identity =
                                 guest.name !== undefined && guest.address !== undefined
                                   ? `${guest.name} (${guest.address})`
-                                  : (guest.name ?? guest.address ?? "Someone");
+                                  : guest.name !== undefined
+                                    ? `${guest.name} (account address unavailable)`
+                                    : (guest.address ?? "Unidentified recipient");
                               return `${identity} — ${connectSharedRightLabel(guest.may)}`;
                             })
                             .join(", ")}
@@ -371,7 +385,7 @@ export function ConnectBeginAnewDialog(props: {
               );
             })}
           </ul>
-          {loadErrors.size > 0 ? (
+          {loadErrors.size > 0 || hasUnidentifiedGuest ? (
             <OctantAlert
               action={
                 <OctantButton
@@ -386,8 +400,9 @@ export function ConnectBeginAnewDialog(props: {
               }
               tone="warning"
             >
-              Load who is in every share so you can review who will keep access before beginning
-              anew.
+              {hasUnidentifiedGuest
+                ? "Octant could not confirm every recipient's name or account address. Reload the lists before beginning anew."
+                : "Load who is in every share so you can review who will keep access before beginning anew."}
             </OctantAlert>
           ) : null}
           {reason === "restore" ? (
@@ -403,7 +418,9 @@ export function ConnectBeginAnewDialog(props: {
                 ? "Loading who is in each share…"
                 : loadErrors.size > 0
                   ? "Load every recipient list before beginning anew."
-                  : undefined
+                  : hasUnidentifiedGuest
+                    ? "Confirm every recipient's identity before beginning anew."
+                    : undefined
             }
           >
             <OctantButton
@@ -415,7 +432,7 @@ export function ConnectBeginAnewDialog(props: {
               Cancel
             </OctantButton>
             <OctantButton
-              disabled={submitting || !allLoaded}
+              disabled={submitting || !canSubmit}
               onClick={() => void begin()}
               type="button"
               variant="default"

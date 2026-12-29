@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { ConnectSharedFile, ConnectSharedStatement } from "@octant/contracts/connect-shared";
 import { decodeConnectSharedArtifact } from "@octant/contracts/connect-shared-version";
 import type { LibraryAcceptance } from "@octant/domain/connect-library-rows";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { openSqlite } from "../../persistence/sqlitePort";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import {
@@ -16,7 +16,7 @@ import {
   exampleHostSignature,
 } from "../library/connectLibraryVectors.test-support";
 import { LibraryVault } from "../library/connectLibraryVault";
-import { readSharedShownBytes } from "./connectSharedAssets";
+import { isSharedShownCachedLocally, readSharedShownBytes } from "./connectSharedAssets";
 import { SharedComputer } from "./connectSharedComputer";
 import { lockSharedPiece, newSharedSecret, sharedThingIs } from "./connectSharedFiles";
 import {
@@ -504,5 +504,77 @@ describe("recipient trust, vault-protected attachment secrets, and active-share 
     computer.sweep(new Set([share]), { needs: () => false, shown: () => new Set() });
     expect(store.hasShown(share, oldPiece.digest)).toBe(false);
     expect(store.hasShown(share, keptPiece.digest)).toBe(true);
+  });
+
+  it("caches verified media by stat fingerprint for routine status reads while detecting mutations and honoring fresh verification", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "octant-shared-verify-cache-"));
+    cleanUp.push(() => rmSync(folder, { recursive: true, force: true }));
+    const store = new SharedStore(folder);
+    cleanUp.push(() => store.close());
+
+    const share = "5".repeat(32);
+    const bytes = Buffer.from("verified-picture-payload-bytes");
+    const secret = newSharedSecret();
+    const content = { sha256: sharedDigestOf(bytes), bytes: bytes.byteLength, secret };
+    const piece = lockSharedPiece(share, content, 0, bytes);
+    store.putShown(share, piece.digest, piece.data);
+
+    // Wait past the 50ms racy-stat guard so mtime and ctime are settled before caching.
+    const piecePath = join(folder, "shown", share, piece.digest);
+    await new Promise((resolve) => setTimeout(resolve, 65));
+
+    const shown: SharedKeptShown = {
+      thing: 1,
+      name: "picture:cached",
+      sha256: content.sha256,
+      bytes: content.bytes,
+      secret,
+      files: [{ digest: piece.digest, bytes: piece.bytes }],
+    };
+
+    const readSpy = vi.spyOn(store, "shown");
+    // First call verifies from disk and populates cache.
+    expect(isSharedShownCachedLocally(store, share, shown)).toBe(true);
+    expect(readSpy).toHaveBeenCalledTimes(1);
+
+    // Routine subsequent call uses the stat-fingerprinted cache with zero file reads.
+    expect(isSharedShownCachedLocally(store, share, shown)).toBe(true);
+    expect(readSpy).toHaveBeenCalledTimes(1);
+
+    // Authoritative fresh verification always reads and checks from disk.
+    expect(isSharedShownCachedLocally(store, share, shown, undefined, { fresh: true })).toBe(true);
+    expect(readSpy).toHaveBeenCalledTimes(2);
+
+    // Corrupting the cached file on disk (even with identical byte length) invalidates the cache.
+    const corrupt = Buffer.from(piece.data);
+    corrupt[0] = (corrupt[0] ?? 0) ^ 0xff;
+    writeFileSync(piecePath, corrupt);
+    expect(isSharedShownCachedLocally(store, share, shown)).toBe(false);
+
+    // With syncBudget limit 0 on a brand-new unverified piece, synchronous reads are skipped.
+    const bigBytes = Buffer.from("another-unverified-payload");
+    const bigSecret = newSharedSecret();
+    const bigContent = {
+      sha256: sharedDigestOf(bigBytes),
+      bytes: bigBytes.byteLength,
+      secret: bigSecret,
+    };
+    const bigPiece = lockSharedPiece(share, bigContent, 0, bigBytes);
+    store.putShown(share, bigPiece.digest, bigPiece.data);
+    const bigShown: SharedKeptShown = {
+      thing: 2,
+      name: "video:big",
+      sha256: bigContent.sha256,
+      bytes: bigContent.bytes,
+      secret: bigSecret,
+      files: [{ digest: bigPiece.digest, bytes: bigPiece.bytes }],
+    };
+    readSpy.mockClear();
+    expect(
+      isSharedShownCachedLocally(store, share, bigShown, undefined, {
+        syncBudget: { spent: 0, limit: 0 },
+      }),
+    ).toBe(true);
+    expect(readSpy).not.toHaveBeenCalled();
   });
 });

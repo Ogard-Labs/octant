@@ -94,9 +94,9 @@ import type { CanvasFontCatalogService } from "../../canvas/canvasFontCatalogSer
 import type { ClientPrincipal } from "../../clientPrincipal";
 import {
   copySharedEnclosuresToLocal,
-  inspectUncachedMedia,
-  inspectWorkMedia,
-  isSharedShownCachedLocally,
+  inspectUncachedMediaAsync,
+  inspectWorkMediaAsync,
+  isSharedShownCachedLocallyAsync,
   issueSharedDesignRunTicket,
   missingMediaDigestOf,
   readSharedVideoFile,
@@ -237,8 +237,6 @@ export class SharedGuest {
     { readonly until: number; readonly why: ConnectSharedHostRefusalKind }
   >();
   readonly #problems = new Map<string, ConnectSharedHostRefusalKind>();
-  /** Per-snapshot bytes already auto-pinned by `pinSmallMedia` (excludes manually opened cache). */
-  readonly #autoPinned = new Map<string, { readonly key: string; bytes: number }>();
 
   constructor(options: SharedGuestOptions) {
     this.#options = options;
@@ -351,8 +349,6 @@ export class SharedGuest {
       if (isOver) {
         this.#rests.delete(share);
         this.#problems.delete(share);
-        this.#autoPinned.delete(`${share}:draft`);
-        this.#autoPinned.delete(`${share}:sent`);
       }
     }
 
@@ -577,6 +573,7 @@ export class SharedGuest {
                 at: added.at,
                 artifact: outgoing,
                 shows: sentShows,
+                autoPinnedBytes: 0,
               },
             }),
         ...(floor === undefined ? {} : { floor }),
@@ -1204,6 +1201,7 @@ export class SharedGuest {
     const nextSequence =
       Math.max(latestBookSequence, currentVersion.sequence, kept.guest?.floor?.sequence ?? 0) + 1;
     const draft: SharedGuestDraft = {
+      snapshotId: existingDraft?.snapshotId ?? randomUUID(),
       revision: nextRevision,
       sequence: nextSequence,
       baseEntry: existingDraft?.baseEntry ?? standsText.at.entry,
@@ -1212,6 +1210,7 @@ export class SharedGuest {
       shows: checked.shows,
       since: existingDraft?.since ?? goesNow,
       last: goesNow,
+      autoPinnedBytes: existingDraft?.autoPinnedBytes ?? 0,
     };
     const { both: _clearBoth, ...restGuest } = kept.guest ?? {};
     computer.setGuest(share, { ...restGuest, draft });
@@ -1284,17 +1283,27 @@ export class SharedGuest {
     const { head, trouble } = sync.there(share);
     if (trouble !== undefined || head?.stopped === true) return "nothing";
 
-    const snapshots: ReadonlyArray<{
-      readonly slot: string;
-      readonly key: string;
-      readonly shows: ReadonlyArray<SharedKeptShown>;
-    }> = [
+    const snapshots: ReadonlyArray<
+      | {
+          readonly kind: "draft";
+          readonly snapshotId: string | undefined;
+          readonly spent: number;
+          readonly shows: ReadonlyArray<SharedKeptShown>;
+        }
+      | {
+          readonly kind: "lastSent";
+          readonly entry: string;
+          readonly spent: number;
+          readonly shows: ReadonlyArray<SharedKeptShown>;
+        }
+    > = [
       ...(kept.guest?.draft === undefined
         ? []
         : [
             {
-              slot: `${share}:draft`,
-              key: String(kept.guest.draft.revision),
+              kind: "draft" as const,
+              snapshotId: kept.guest.draft.snapshotId,
+              spent: kept.guest.draft.autoPinnedBytes ?? 0,
               shows: kept.guest.draft.shows,
             },
           ]),
@@ -1302,8 +1311,9 @@ export class SharedGuest {
         ? []
         : [
             {
-              slot: `${share}:sent`,
-              key: kept.guest.lastSent.entry,
+              kind: "lastSent" as const,
+              entry: kept.guest.lastSent.entry,
+              spent: kept.guest.lastSent.autoPinnedBytes ?? 0,
               shows: kept.guest.lastSent.shows,
             },
           ]),
@@ -1319,17 +1329,11 @@ export class SharedGuest {
 
       const uncached: SharedKeptShown[] = [];
       for (const shown of unique.values()) {
-        if (!isSharedShownCachedLocally(store, share, shown)) {
+        if (!(await isSharedShownCachedLocallyAsync(store, share, shown))) {
           uncached.push(shown);
         }
       }
       if (uncached.length === 0) continue;
-
-      let tracker = this.#autoPinned.get(snapshot.slot);
-      if (tracker === undefined || tracker.key !== snapshot.key) {
-        tracker = { key: snapshot.key, bytes: 0 };
-        this.#autoPinned.set(snapshot.slot, tracker);
-      }
 
       uncached.sort((one, other) => one.bytes - other.bytes);
       const source: SharedAssetSource = {
@@ -1338,7 +1342,7 @@ export class SharedGuest {
         shows: new Map(snapshot.shows.map((each) => [each.name, each])),
       };
       for (const shown of uncached) {
-        if (tracker.bytes + shown.bytes > GUEST_AUTO_PIN_MAX_BYTES) continue;
+        if (snapshot.spent + shown.bytes > GUEST_AUTO_PIN_MAX_BYTES) continue;
         if (!goesOn()) return "waits";
         const outcome = await verifyAndCacheSharedShown({ client, store }, source, shown, {
           freeReserveBytes: SHARED_MEDIA_FREE_RESERVE_BYTES,
@@ -1346,7 +1350,33 @@ export class SharedGuest {
         });
         if (outcome === "waits") return "waits";
         if (outcome === "ok") {
-          tracker.bytes += shown.bytes;
+          const latest = computer.share(share);
+          if (
+            snapshot.kind === "draft" &&
+            latest?.guest?.draft !== undefined &&
+            latest.guest.draft.snapshotId === snapshot.snapshotId
+          ) {
+            computer.setGuest(share, {
+              ...latest.guest,
+              draft: {
+                ...latest.guest.draft,
+                snapshotId: latest.guest.draft.snapshotId ?? randomUUID(),
+                autoPinnedBytes: (latest.guest.draft.autoPinnedBytes ?? 0) + shown.bytes,
+              },
+            });
+          } else if (
+            snapshot.kind === "lastSent" &&
+            latest?.guest?.lastSent !== undefined &&
+            latest.guest.lastSent.entry === snapshot.entry
+          ) {
+            computer.setGuest(share, {
+              ...latest.guest,
+              lastSent: {
+                ...latest.guest.lastSent,
+                autoPinnedBytes: (latest.guest.lastSent.autoPinnedBytes ?? 0) + shown.bytes,
+              },
+            });
+          }
           return "more";
         }
         if (outcome === "no-room") return "nothing";
@@ -1375,7 +1405,14 @@ export class SharedGuest {
       const key = `${shown.sha256}/${String(shown.bytes)}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      if (isSharedShownCachedLocally(store, resolved.source.share, shown, resolved.source.workId)) {
+      if (
+        await isSharedShownCachedLocallyAsync(
+          store,
+          resolved.source.share,
+          shown,
+          resolved.source.workId,
+        )
+      ) {
         continue;
       }
       const outcome = await verifyAndCacheSharedShown({ client, store }, resolved.source, shown, {
@@ -1721,7 +1758,7 @@ export class SharedGuest {
         sync.there(work.share).trouble === undefined &&
         sync.there(work.share).head?.stopped !== true;
       const shows = new Map(work.shows.map((each) => [each.name, each]));
-      const missingMedia = inspectWorkMedia({ store, work, canFetch });
+      const missingMedia = await inspectWorkMediaAsync({ store, work, canFetch });
       return {
         share: work.share,
         canvasId,
@@ -1804,7 +1841,7 @@ export class SharedGuest {
           canFetch,
           shows: new Map(draft.shows.map((each) => [each.name, each])),
         };
-        const uncachedMedia = inspectUncachedMedia(store, source);
+        const uncachedMedia = await inspectUncachedMediaAsync(store, source);
         return {
           share,
           canvasId,
@@ -1864,7 +1901,7 @@ export class SharedGuest {
           meta: baseMeta({}),
         };
       }
-      return this.#resolvedVersion({
+      return await this.#resolvedVersion({
         share,
         canvasId,
         book,
@@ -1889,7 +1926,7 @@ export class SharedGuest {
         await sync.fetch(share, versionStanding.at);
         const retry = computer.standing(kept).standing;
         if (retry.kind === "stands") {
-          return this.#resolvedVersion({
+          return await this.#resolvedVersion({
             share,
             canvasId,
             book,
@@ -1916,7 +1953,7 @@ export class SharedGuest {
         meta: baseMeta({}),
       };
     }
-    return this.#resolvedVersion({
+    return await this.#resolvedVersion({
       share,
       canvasId,
       book,
@@ -1928,7 +1965,7 @@ export class SharedGuest {
     });
   }
 
-  #resolvedVersion(input: {
+  async #resolvedVersion(input: {
     readonly share: string;
     readonly canvasId: CanvasId;
     readonly book: SharedBook;
@@ -1937,13 +1974,14 @@ export class SharedGuest {
     readonly text: SharedVersionText;
     readonly canFetch: boolean;
     readonly baseMeta: (extra: Partial<ConnectSharedPageMeta>) => ConnectSharedPageMeta;
-  }):
+  }): Promise<
     | ResolvedContent
     | {
         readonly canvasId: CanvasId;
         readonly unavailable: string;
         readonly meta: ConnectSharedPageMeta;
-      } {
+      }
+  > {
     const { baseMeta, book, canFetch, canvasId, kept, person, share, text } = input;
     const definition = readConnectSharedArtifact(text.artifact);
     if (definition === undefined) {
@@ -1958,7 +1996,7 @@ export class SharedGuest {
       keptShowsFrom(book, text.shows.values()).map((each) => [each.name, each]),
     );
     const source: SharedAssetSource = { share, canFetch, shows };
-    const uncachedMedia = inspectUncachedMedia(this.#options.store, source);
+    const uncachedMedia = await inspectUncachedMediaAsync(this.#options.store, source);
     return {
       share,
       canvasId,
@@ -2077,6 +2115,7 @@ export class SharedGuest {
       computer.setGuest(nextShare, {
         ...nextKept.guest,
         draft: {
+          snapshotId: randomUUID(),
           revision: 1,
           sequence: carriedSequence,
           // Empty baseEntry forces tend() to 3-way merge carried changes onto nextBase.
@@ -2086,6 +2125,7 @@ export class SharedGuest {
           shows: carried.shows,
           since: nowMs,
           last: nowMs,
+          autoPinnedBytes: 0,
         },
       });
       const { draft: _moved, ...rest } = oldGuest;
@@ -2113,6 +2153,7 @@ export class SharedGuest {
       computer.setGuest(nextShare, {
         ...nextKept.guest,
         draft: {
+          snapshotId: randomUUID(),
           revision: 1,
           sequence: carriedSequence,
           // Empty baseEntry forces tend() to 3-way merge carried changes onto nextBase.
@@ -2122,6 +2163,7 @@ export class SharedGuest {
           shows: carried.shows,
           since: nowMs,
           last: nowMs,
+          autoPinnedBytes: 0,
         },
       });
       const { lastSent: _moved, ...rest } = oldGuest;

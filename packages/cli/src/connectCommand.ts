@@ -56,7 +56,8 @@ export type ConnectCliCommand =
   | { readonly action: "reach"; readonly reachable: boolean }
   /** `code` is the one the new device shows; without it, a terminal is asked. */
   | { readonly action: "accept"; readonly code?: string }
-  | { readonly action: "decline" | "put-back" | "start-over" | "sign-out" }
+  | { readonly action: "decline" | "put-back" | "start-over" }
+  | { readonly action: "sign-out"; readonly force?: boolean }
   /** What a person answers about their account: new terms, and a deletion that waits. */
   | { readonly action: "accept-terms" | "keep-account" }
   | { readonly action: "library"; readonly library: ConnectLibraryCliCommand };
@@ -124,10 +125,14 @@ export function resolveConnectCliCommand(
       const code = connectJoinCodeFrom(target);
       return code === undefined ? undefined : { action, code };
     }
+    case "sign-out": {
+      if (target !== undefined || !only("force")) return undefined;
+      if (flags.force !== undefined && flags.force !== true) return undefined;
+      return flags.force === true ? { action, force: true } : { action };
+    }
     case "decline":
     case "put-back":
     case "start-over":
-    case "sign-out":
     case "accept-terms":
     case "keep-account":
       return target === undefined && only() ? { action } : undefined;
@@ -234,16 +239,53 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
         return 0;
       }
       case "sign-out": {
-        let outcome = await run(input.session, { kind: "sign-out" });
+        const force = command.force === true;
+        let outcome = await run(
+          input.session,
+          force ? { kind: "sign-out" } : { kind: "sign-out", confirmShares: false },
+        );
+        if (!force && outcome.connect.signedIn !== undefined && outcome.kind === "shares-last") {
+          if (input.ask === undefined) {
+            return fail(
+              "This is your only computer in one or more shared artifacts. Signing out here will close or leave them. Re-run in a terminal to confirm or pass --force.",
+            );
+          }
+          if (
+            !saysYes(
+              await input.ask(
+                "This is your only computer in one or more shared artifacts. Signing out will close or leave them, and nobody can come back afterwards. Continue? (yes/no) ",
+              ),
+            )
+          ) {
+            return fail("Nothing changed.");
+          }
+          outcome = await run(input.session, { kind: "sign-out" });
+        }
         let sharesWarned = false;
         if (
           outcome.connect.signedIn !== undefined &&
           (outcome.kind === "shares-incomplete" || outcome.kind === "shares-unchecked")
         ) {
-          sharesWarned = true;
           input.stderr.write(
             `${outcome.refused ?? "Could not finish closing shared artifacts."}\n`,
           );
+          if (!force) {
+            if (input.ask === undefined) {
+              return fail(
+                "Could not finish closing or leaving shared artifacts. Re-run in a terminal to sign out anyway or pass --force.",
+              );
+            }
+            if (
+              !saysYes(
+                await input.ask(
+                  "Sign out here anyway? Other people may still have access until another accepted computer stops sharing. (yes/no) ",
+                ),
+              )
+            ) {
+              return fail("Nothing changed.");
+            }
+          }
+          sharesWarned = true;
           outcome = await run(input.session, { kind: "sign-out", sharesAnyway: true });
         }
         const { connect, kind, refused } = outcome;

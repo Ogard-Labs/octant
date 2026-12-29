@@ -1,3 +1,4 @@
+import type { ConnectSharedHostStatus } from "@octant/contracts/connect-shared-host";
 import type {
   ConnectLibraryHostCommand,
   ConnectLibraryHostStatus,
@@ -96,6 +97,7 @@ export function connectHub(options: {
   readonly terms?: ConnectTerms;
   readonly account?: () => unknown;
   readonly library?: ReturnType<typeof libraryStatus>;
+  readonly shares?: ConnectSharedHostStatus;
   /** The library says how it stands only after this. */
   readonly whenLibrary?: Promise<void>;
   /** What the library answers a command, now or later, besides how it stands after. */
@@ -150,6 +152,10 @@ export function connectHub(options: {
           library = answer.library;
           return reply(answer);
         }
+        case "connect-shares":
+          return options.shares === undefined
+            ? { status: 404, body: undefined }
+            : reply(options.shares);
         default:
           return { status: 404, body: undefined };
       }

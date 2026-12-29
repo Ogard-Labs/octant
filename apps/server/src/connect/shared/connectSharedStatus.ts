@@ -21,7 +21,7 @@ import type { UtcTimestamp } from "@octant/contracts/events";
 import { ConnectName, type ConnectEntryId } from "@octant/contracts/octant-connect";
 import { SHARED_OWNER, sharedBookUse } from "@octant/domain/connect-shared-book";
 import { Schema } from "effect";
-import { inspectWorkMedia } from "./connectSharedAssets";
+import { inspectWorkMedia, SYNC_STATUS_VERIFY_BUDGET_BYTES } from "./connectSharedAssets";
 import { SHARED_END_COUNTS_MS, type SharedComputer } from "./connectSharedComputer";
 import type { SharedGuest } from "./connectSharedGuest";
 import type { SharedHomeLook } from "./connectSharedHome";
@@ -310,6 +310,7 @@ function workOf(
   { computer, store, sync }: Open,
   now: number,
 ): ReadonlyArray<ConnectSharedHostWork> {
+  const syncBudget = { spent: 0, limit: SYNC_STATUS_VERIFY_BUDGET_BYTES };
   return [...store.works.values()]
     .filter((work) => now - Date.parse(work.keptAt) < SHARED_END_COUNTS_MS)
     .toSorted((one, other) => Date.parse(other.writtenAt) - Date.parse(one.writtenAt))
@@ -321,7 +322,7 @@ function workOf(
         keptShare.end === undefined &&
         trouble === undefined &&
         head?.stopped !== true;
-      const missingMedia = inspectWorkMedia({ store, work, canFetch });
+      const missingMedia = inspectWorkMedia({ store, work, canFetch, syncBudget });
       return {
         workId: work.workId,
         share: work.share as ConnectSharedHostWork["share"],

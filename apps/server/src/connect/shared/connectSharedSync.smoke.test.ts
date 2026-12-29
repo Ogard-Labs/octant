@@ -147,16 +147,26 @@ describe("letting somebody in", () => {
       expect(await anna.looks()).toBeUndefined();
       const [asker] = anna.askers;
       expect(asker).toMatchObject({ address: OTHER, mustCompare: true });
-      const { answer = "", invitation = "" } = asker ?? {};
+      const { answer = "", card = "", invitation = "", offer = "" } = asker ?? {};
       const asked = { invitation, answer };
       expect(await anna.invitations.letIn({ ...asked, hasCompared: false })).toEqual({
+        status: "not-compared",
+      });
+      // Bare hasCompared: true without expected binding is rejected.
+      expect(await anna.invitations.letIn({ ...asked, hasCompared: true })).toEqual({
         status: "not-compared",
       });
       // It was given nothing of what was shared with him before.
       expect(await stranger.looks()).toBeUndefined();
       expect(stranger.computer.share(share)).toBeUndefined();
       expect(stranger.sync.there(share).head?.waitsFor).toEqual([cardOf(ben)]);
-      expect(await anna.invitations.letIn({ ...asked, hasCompared: true })).toBeUndefined();
+      expect(
+        await anna.invitations.letIn({
+          ...asked,
+          hasCompared: true,
+          expected: { offer, card, ownCard: cardOf(anna) },
+        }),
+      ).toBeUndefined();
       expect(await stranger.looks()).toBeUndefined();
       expect(stranger.hasAll(other)).toBe(true);
       // The same address comes with that card too by now.

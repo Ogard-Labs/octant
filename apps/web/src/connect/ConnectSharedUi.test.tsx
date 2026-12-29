@@ -1677,4 +1677,72 @@ describe("Connect shared artifacts UI", () => {
       expectedMissingDigest: MISSING_DIGEST,
     });
   });
+
+  it("blocks Begin anew when any recipient lacks both name and address, and notes unavailable addresses", async () => {
+    let listCall = 0;
+    const { commands, hub } = makeSharesHub({
+      status: emptyStatus({
+        own: [
+          {
+            share: SHARE_ID,
+            canvasId: CANVAS_ID,
+            title: "Quarterly Plan",
+            people: 2,
+            standing: { kind: "held" },
+          },
+        ],
+      }),
+      onCommand: (command) => {
+        if (command.kind === "list") {
+          listCall += 1;
+          if (listCall === 1) {
+            return {
+              list: {
+                share: SHARE_ID,
+                people: [
+                  { person: 0, name: "Anna", may: "own", own: true, cards: [ANNA_CARD] },
+                  { person: 1, may: "edit", cards: [BEN_CARD] },
+                ],
+                invitations: [],
+              },
+            };
+          }
+          return {
+            list: {
+              share: SHARE_ID,
+              people: [
+                { person: 0, name: "Anna", may: "own", own: true, cards: [ANNA_CARD] },
+                { person: 1, name: "Ben", may: "edit", cards: [BEN_CARD] },
+              ],
+              invitations: [],
+            },
+          };
+        }
+        if (command.kind === "begin-anew") {
+          return {
+            begunAnew: [{ from: SHARE_ID, next: NEXT_SHARE_ID, reinvite: [] }],
+          };
+        }
+        return undefined;
+      },
+    });
+
+    render(<ConnectSharedInWindow hub={hub} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Review & begin anew…" }));
+    const dialog = await screen.findByRole("dialog", { name: /Begin shares anew\?/i });
+
+    expect(await within(dialog).findByText(/Unidentified recipient — Can edit/)).toBeVisible();
+    expect(within(dialog).queryByText(/Someone/)).toBeNull();
+    const beginBtn = within(dialog).getByRole("button", { name: "Begin anew" });
+    expect(beginBtn).toBeDisabled();
+
+    // Reloading populates the name (with unavailable address explicitly noted) and enables Begin anew.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reload lists" }));
+    expect(
+      await within(dialog).findByText(/Ben \(account address unavailable\) — Can edit/),
+    ).toBeVisible();
+    await waitFor(() => expect(beginBtn).toBeEnabled());
+    fireEvent.click(beginBtn);
+    await waitFor(() => expect(commands.some((cmd) => cmd.kind === "begin-anew")).toBe(true));
+  });
 });

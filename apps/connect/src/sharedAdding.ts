@@ -492,8 +492,20 @@ class Run {
       throw no("people");
     }
     this.#guests.add(given);
-    // `countIn` already uses `OPEN`, which excludes any predecessor that has an open successor.
-    if (shares.countIn(given) >= MOST.in || shares.countIn(given, accountId) >= MOST.toOne) {
+    const afterShare = this.#book?.after?.share;
+    const from = afterShare === undefined ? undefined : shares.share(afterShare);
+    const prior =
+      from !== undefined && from.overAt === undefined && from.ownerId === accountId
+        ? shares.personOf(from.share, given)
+        : undefined;
+    const replacingShareId =
+      prior !== undefined && prior.person > 0 && prior.outAt === undefined
+        ? from?.share
+        : undefined;
+    if (
+      shares.countIn(given, undefined, replacingShareId) >= MOST.in ||
+      shares.countIn(given, accountId, replacingShareId) >= MOST.toOne
+    ) {
       throw no("too-many");
     }
   }

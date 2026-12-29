@@ -288,6 +288,7 @@ function SignOutButton(props: {
   const [asking, setAsking] = useState(false);
   const [confirmSharesLast, setConfirmSharesLast] = useState(false);
   const [recovery, setRecovery] = useState<"shares-incomplete" | "shares-unchecked">();
+  const [recoveryRequiresConfirm, setRecoveryRequiresConfirm] = useState(false);
   const recoveryTitleId = useId();
   const recoveryDescId = useId();
   const opener = useRef<HTMLElement | null>(null);
@@ -312,6 +313,8 @@ function SignOutButton(props: {
         : ({ kind: "sign-out" } as const);
     const outcome = await connect.run(command);
     if (outcome.status?.signedIn !== undefined && outcome.kind === "shares-last") {
+      setRecovery(undefined);
+      setRecoveryRequiresConfirm(false);
       setConfirmSharesLast(true);
       return;
     }
@@ -320,10 +323,12 @@ function SignOutButton(props: {
       (outcome.kind === "shares-incomplete" || outcome.kind === "shares-unchecked")
     ) {
       setConfirmSharesLast(false);
+      setRecoveryRequiresConfirm(options?.confirmShares === false);
       setRecovery(outcome.kind);
       return;
     }
     setConfirmSharesLast(false);
+    setRecoveryRequiresConfirm(false);
     setRecovery(undefined);
     const left = connectSignedOutWords(outcome);
     if (sharesAnyway) {
@@ -424,7 +429,11 @@ function SignOutButton(props: {
               </OctantButton>
               <OctantButton
                 disabled={connect.busy}
-                onClick={() => void attemptSignOut()}
+                onClick={() =>
+                  void attemptSignOut(
+                    recoveryRequiresConfirm ? { confirmShares: false } : undefined,
+                  )
+                }
                 type="button"
                 variant="secondary"
               >

@@ -276,8 +276,16 @@ export class SharingComputer {
     expect(await this.looks()).toBeUndefined();
     const [asker, ...others] = this.askers;
     if (asker === undefined || others.length > 0) throw new Error("One of them asks.");
-    const { answer, invitation } = asker;
-    expect(await this.invitations.letIn({ invitation, answer, hasCompared })).toBeUndefined();
+    const { answer, card, invitation, offer } = asker;
+    const ownCard = this.computer.own?.name;
+    expect(
+      await this.invitations.letIn({
+        invitation,
+        answer,
+        hasCompared,
+        ...(hasCompared && ownCard !== undefined ? { expected: { offer, card, ownCard } } : {}),
+      }),
+    ).toBeUndefined();
   }
 
   // What it has.

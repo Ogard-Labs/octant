@@ -11,6 +11,7 @@ import {
   readFileSync,
   rmSync,
   statfsSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -75,6 +76,8 @@ export interface SharedKeptShown extends Omit<ConnectSharedShown, "secret"> {
 
 /** Local edits by a guest that have not gone to the service yet. */
 export interface SharedGuestDraft {
+  /** Unique identity for this draft snapshot so auto-pinning budgets never leak across drafts. */
+  readonly snapshotId?: string;
   /** Monotonic local revision so the UI sees every edit immediately. */
   readonly revision: number;
   /** Monotonic synthetic Canvas sequence for consecutive local edits before sending. */
@@ -86,6 +89,8 @@ export interface SharedGuestDraft {
   readonly shows: ReadonlyArray<SharedKeptShown>;
   readonly since: number;
   readonly last: number;
+  /** Uncached bytes already auto-pinned for this draft snapshot (persisted across restarts). */
+  readonly autoPinnedBytes?: number;
 }
 
 /** The last version this computer sent as a guest in a share. */
@@ -95,6 +100,16 @@ export interface SharedGuestLastSent {
   readonly at: string;
   readonly artifact: ConnectSharedArtifact;
   readonly shows: ReadonlyArray<SharedKeptShown>;
+  /** Uncached bytes already auto-pinned for this sent snapshot (persisted across restarts). */
+  readonly autoPinnedBytes?: number;
+}
+
+/** Metadata snapshot of one locally cached encrypted piece file. */
+export interface ShownFileStat {
+  readonly size: number;
+  readonly mtimeNs: bigint;
+  readonly ctimeNs: bigint;
+  readonly ino: bigint;
 }
 
 /** What this computer keeps for a guest's editing in a share. */
@@ -439,6 +454,11 @@ export class SharedStore {
     return existsSync(join(this.#shownIn(share), digest));
   }
 
+  shownStat(share: string, digest: string): ShownFileStat | undefined {
+    if (!SHARE_ID.test(share) || !DIGEST.test(digest)) return undefined;
+    return statShownFile(join(this.#shownIn(share), digest));
+  }
+
   shown(share: string, digest: string): Buffer | undefined {
     if (!SHARE_ID.test(share) || !DIGEST.test(digest)) return undefined;
     try {
@@ -526,6 +546,11 @@ export class SharedStore {
     return existsSync(join(this.#workShownIn(workId), digest));
   }
 
+  workShownStat(workId: string, digest: string): ShownFileStat | undefined {
+    if (!WORK_ID.test(workId) || !DIGEST.test(digest)) return undefined;
+    return statShownFile(join(this.#workShownIn(workId), digest));
+  }
+
   workShown(workId: string, digest: string): Buffer | undefined {
     if (!WORK_ID.test(workId) || !DIGEST.test(digest)) return undefined;
     try {
@@ -604,6 +629,21 @@ export class SharedStore {
     }
     if (!SHARE_ID.test(share)) return;
     rmSync(join(base, share), { recursive: true, force: true });
+  }
+}
+
+function statShownFile(path: string): ShownFileStat | undefined {
+  try {
+    const stat = statSync(path, { bigint: true });
+    return {
+      size: Number(stat.size),
+      mtimeNs: stat.mtimeNs,
+      ctimeNs: stat.ctimeNs,
+      ino: stat.ino,
+    };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
   }
 }
 
