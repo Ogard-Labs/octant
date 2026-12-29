@@ -3,7 +3,7 @@ import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { githubLaunchEnvironment } from "../github/ghProfileEnvironment";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { createHash, randomUUID } from "node:crypto";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import {
@@ -3762,8 +3762,13 @@ function makeConnection(
               : undefined;
       const files =
         item.approval.kind === "file-change"
-          ? listedFiles(item.approval, (path) =>
-              changesInProject(path, state.projectRoot, extraFolders, followed),
+          ? listedFiles(
+              item.approval,
+              (path) => changesInProject(path, state.projectRoot, extraFolders, followed),
+              (path) =>
+                followed !== undefined && changesInProject(path, state.projectRoot, extraFolders)
+                  ? followed(resolve(state.projectRoot, path))
+                  : path,
             )
           : undefined;
       const { event } = item.approval;
@@ -4997,23 +5002,44 @@ function changesInProject(
   );
 }
 
+/** How many links to files that are not there yet one path is followed through, so a circle ends. */
+const MAX_MISSING_LINKS = 40;
+
 /**
  * The place a path leads to: the links of its nearest folder that exists are
- * followed. A person may name a file through another path to the same folder,
- * and a link in the Project may lead out of it.
+ * followed, and so is one to a file that is not there yet. A person may name a
+ * file through another path to the same folder, and a link in the Project may
+ * lead out of it.
  */
 function withLinksFollowed(path: string): string {
   const missing: string[] = [];
   let at = resolve(path);
+  let links = 0;
   for (;;) {
     try {
       return join(realpathSync.native(at), ...missing);
     } catch {
+      const target = links === MAX_MISSING_LINKS ? undefined : linkTarget(at);
+      if (target !== undefined) {
+        links += 1;
+        at = target;
+        continue;
+      }
       const parent = dirname(at);
       if (parent === at) return path;
       missing.unshift(basename(at));
       at = parent;
     }
+  }
+}
+
+/** The path a link points to; none for anything that is not a link. */
+function linkTarget(path: string): string | undefined {
+  try {
+    const target = readlinkSync(path);
+    return resolve(realpathSync.native(dirname(path)), target);
+  } catch {
+    return undefined;
   }
 }
 
@@ -5029,13 +5055,17 @@ function fileChangeReach(pending: CodexFileChangeScope): ReadonlyArray<string> {
  * reviewer: the folder it asks for, and its files, those outside the Project's
  * folders first, with a count of the ones there was no room for. No reviewer
  * answers for what the call cannot show it: a whole folder, or a file left out.
+ * `outsideName` names a file outside those folders, so that a link in the
+ * Project that leads out of it stands as the file it leads to.
  */
 function listedFiles(
   pending: CodexFileChangeScope,
   inProject: (path: string) => boolean,
+  outsideName: (path: string) => string,
 ): { readonly arguments: object; readonly reviewable: boolean } {
   const { files, grantRoot } = pending;
-  const ordered = [...new Set([...files.filter((path) => !inProject(path)), ...files])];
+  const outside = files.filter((path) => !inProject(path)).map(outsideName);
+  const ordered = [...new Set([...outside, ...files.filter(inProject)])];
   let room = MAX_CODEX_LISTED_FILES_CHARACTERS;
   const over = ordered.findIndex(
     (path, index) => index === MAX_JUDGED_ENTRIES || (room -= JSON.stringify(path).length + 1) < 0,

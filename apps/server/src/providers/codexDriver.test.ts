@@ -1,7 +1,16 @@
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { fileAnswer, questionTool } from "./managedQuestion.test-support";
 import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,6 +56,10 @@ import type {
   CodexThreadResult,
   RateLimitSnapshot,
 } from "./codexProtocol";
+import {
+  judgeShieldCallByRules,
+  shieldCallFromProviderRequest,
+} from "@octant/domain/shield-judge-policy";
 import { approvalRequestText } from "./approvalRequestText";
 import {
   approvalRequestIsProjectConfined,
@@ -383,13 +396,14 @@ async function acquireConnection(
   driver: ReturnType<typeof makeCodexDriver>,
   mode?: ThreadRoute,
   extraFolders?: ReadonlyArray<string>,
+  root = projectRoot,
 ) {
   const scope = await Effect.runPromise(Scope.make());
   const connection = await Effect.runPromise(
     driver
       .acquire({
         instanceId,
-        projectRoot,
+        projectRoot: root,
         ...(mode === undefined ? {} : { mode }),
         ...(extraFolders === undefined ? {} : { extraFolders }),
       })
@@ -5760,6 +5774,64 @@ describe("Codex execution authority and approvals", () => {
     expect(text).toMatch(/62\.ts and 7 more$/);
     await acquired.close();
   });
+
+  it.skipIf(process.platform === "win32")(
+    "names a link out of the Project by the file it leads to, there already or not",
+    async () => {
+      const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-codex-links-")));
+      processDirectories.push(home);
+      const root = join(home, "app");
+      mkdirSync(join(root, "docs"), { recursive: true });
+      mkdirSync(join(home, ".ssh"));
+      writeFileSync(join(home, ".ssh/config"), "");
+      symlinkSync(join(home, ".ssh/config"), join(root, "notes.md"));
+      symlinkSync("../../.ssh/authorized_keys", join(root, "docs/plan.md"));
+      symlinkSync("round.md", join(root, "docs/round.md"));
+      const f = fixture();
+      const acquired = await acquireConnection(
+        makeCodexDriver(f.options()),
+        "code",
+        undefined,
+        root,
+      );
+      await Effect.runPromise(
+        acquired.connection.start({
+          sessionId,
+          modelId: "gpt-5.4" as never,
+          executionPolicy: "auto-accept-edits",
+          strict: false,
+        }),
+      );
+      await Effect.runPromise(
+        acquired.connection.send({ sessionId, prompt: "note it", attachments: [], tools: [] }),
+      );
+      const asked = raisedApproval(acquired.connection);
+      const files = ["src/new.ts", "notes.md", "docs/plan.md", "docs/round.md"].map((file) =>
+        join(root, file),
+      );
+      f.emit(fileChangeStarted({ files }));
+      f.emit(fileApproval());
+      expect(await asked).toMatchObject({ description: outsideOnly });
+      const call = acquired.connection.approvalCall?.({ sessionId, requestId: "request-1" });
+      expect(JSON.parse(call?.input ?? "")).toEqual({
+        paths: [join(home, ".ssh/config"), join(home, ".ssh/authorized_keys"), files[0], files[3]],
+      });
+      // Octant Shield's rules know the file only by its own name.
+      const judged = judgeShieldCallByRules({
+        call: shieldCallFromProviderRequest({
+          tool: call?.tool ?? "",
+          input: call?.input,
+          description: outsideOnly,
+          boundRoot: root,
+        }),
+        boundRoot: root,
+        tainted: false,
+        projectCommands: [],
+      });
+      expect(judged).toMatchObject({ kind: "decided", rule: "ssh-key-path" });
+      await acquired.close();
+    },
+  );
 
   it("leaves a change that asks for a whole folder to the person", async () => {
     const f = fixture();
