@@ -260,6 +260,8 @@ export interface ThreadPaneContainerProps {
   readonly draftCreating: boolean;
   readonly draftError?: string;
   readonly draftPendingMessage?: string;
+  /** Takes the open draft to a Project of the other kind; absent while only one kind is on. */
+  readonly moveDraftToProject?: (mode: ThreadRoute, projectId: ProjectId) => Promise<void>;
   readonly bindDraftProject: (
     mode: ThreadRoute,
     bind: () => Promise<boolean>,
@@ -1014,6 +1016,12 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           },
                         );
                       }}
+                      {...(props.moveDraftToProject === undefined
+                        ? {}
+                        : {
+                            onDraftMoveToProject: (mode: ThreadRoute, projectId: ProjectId) =>
+                              void props.moveDraftToProject?.(mode, projectId),
+                          })}
                       onDraftSelectUnfiled={(mode) => {
                         // No Project from the question works in every mode that
                         // offers it, as it does in New thread's own list: the

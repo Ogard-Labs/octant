@@ -1446,7 +1446,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("button", { name: /^Where this thread works/ })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Project: Octant" }));
     const row = screen.getByRole("option", { name: /^No Project/ });
-    expect(row).toHaveTextContent("Start in a new folder for this thread");
+    expect(row).toHaveTextContent("Start without a Project");
     await user.click(row);
 
     expect(screen.getByRole("button", { name: "Project: No Project" })).toHaveAttribute(
@@ -1539,6 +1539,27 @@ describe("DraftThreadWorkspace", () => {
     expect(row.textContent ?? "").not.toContain("//Work");
   });
 
+  it("lists Projects of the other kind and moves the draft to the one picked", async () => {
+    const user = userEvent.setup();
+    const onMoveToProject = vi.fn();
+    const onSelectProject = vi.fn();
+    const folderProject = projects.find((candidate) => candidate.type === "work");
+    if (folderProject === undefined) throw new Error("Expected a folder Project fixture.");
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        mode="code"
+        onMoveToProject={onMoveToProject}
+        onSelectProject={onSelectProject}
+        projects={projects}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /^Project: / }));
+    await user.click(screen.getByRole("option", { name: new RegExp(folderProject.name) }));
+    expect(onMoveToProject).toHaveBeenCalledWith(folderProject.id);
+    expect(onSelectProject).not.toHaveBeenCalled();
+  });
+
   it("hides scratch Projects from the folder Project selector and submits No Project without calling ensure-default-project", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
@@ -1570,7 +1591,7 @@ describe("DraftThreadWorkspace", () => {
     expect(screen.getByRole("option", { name: /Knowledge/ })).toBeVisible();
     expect(screen.queryByRole("option", { name: /Hidden Scratch Thread/ })).toBeNull();
     const noProjectOption = screen.getByRole("option", { name: /No Project/ });
-    expect(noProjectOption).toHaveTextContent("Start in a new folder for this thread");
+    expect(noProjectOption).toHaveTextContent("Start without a Project");
     await user.click(noProjectOption);
     expect(onEnsureDefaultProject).not.toHaveBeenCalled();
 

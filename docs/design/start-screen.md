@@ -276,7 +276,9 @@ folders. Server folders come from the same catalog as the composer's. A server
 Work Project needs a binding revision to start a thread. The last row adds a
 Project. Each folder shows its computer and directory name, with
 the full path on hover. Cmd+1 to Cmd+9 select the first nine folders.
-Option+Cmd+N selects **No Project** when offered. Scratch folders never
+Option+Cmd+N selects **No Project** when offered. A search puts names that
+start with the typed letters first, then words inside a name, then the rest,
+here and in the draft's own picker. Scratch folders never
 appear as suggestions. Escape opens the draft directly. **New coordinator** (the
 palette, its key and a Code Project's own menu) opens this same page with its
 [Coordinator option](#the-coordinator-option) on. It requires a Code Project, and
@@ -295,7 +297,12 @@ without a folder. Plan can inspect authorized files and cannot edit them.
    thread starts once, in the place a person reads first. Until a Project is
    chosen the picker leads the line under the box. It keeps the place it was
    opened from until its menu closes. Cmd+1 to Cmd+9 choose a listed Project
-   there too, and Option+Cmd+N clears the selection where allowed. Changing Projects keeps
+   there too, and Option+Cmd+N clears the selection where allowed. The picker
+   lists the same folders as the list New thread opens, with **No Project** drawn
+   and described the same way. A folder of the other kind takes the words and
+   files to a draft of its own kind. What that draft cannot take stays under
+   Drafts. A coordinator's draft and one started from a branch list only their
+   own kind. Changing Projects keeps
    the draft in place with its words and files, Create from, named threads, the
    model and the models added beside it, and an open Environment card. Code's
    branch and Where choices start over, since they belong to the Project they

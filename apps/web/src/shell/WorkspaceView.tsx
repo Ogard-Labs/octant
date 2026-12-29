@@ -506,6 +506,8 @@ export interface WorkspaceViewProps {
    */
   readonly draftProjectSelection?: Partial<Readonly<Record<ThreadRoute, ProjectId>>>;
   readonly onDraftSelectProject?: (mode: ThreadRoute, projectId: ProjectId) => void;
+  /** Takes the open draft to a Project of the other kind, words and files with it. */
+  readonly onDraftMoveToProject?: (mode: ThreadRoute, projectId: ProjectId) => void;
   readonly onDraftSelectUnfiled?: (mode: ThreadRoute) => void;
   readonly focusedPaneId?: PaneId;
   readonly hosts?: ReadonlyArray<HostIdentity>;
@@ -2989,6 +2991,11 @@ function renderNonCodeTab(
             ? {}
             : {
                 onSelectProject: (projectId) => props.onDraftSelectProject?.(tab.mode, projectId),
+              })}
+          {...(props.onDraftMoveToProject === undefined
+            ? {}
+            : {
+                onMoveToProject: (projectId) => props.onDraftMoveToProject?.(tab.mode, projectId),
               })}
           {...(props.onDraftSelectUnfiled === undefined
             ? {}

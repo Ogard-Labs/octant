@@ -10501,6 +10501,24 @@ function LaunchedShell(
   }
 
   /**
+   * Takes the open draft to a Project of the other kind. Each kind has a draft
+   * of its own, so the words and files are kept first and taken in there. What
+   * the other kind cannot take stays under Drafts.
+   */
+  async function moveDraftToProject(mode: ThreadRoute, projectId: ProjectId): Promise<void> {
+    const type = projectController.allProjects.find((project) => project.id === projectId)?.type;
+    if (type === undefined) return;
+    const kept = await resetNewTaskDraft(mode);
+    if (kept.status === "nothing") {
+      await openDraftInProject(projectId);
+    } else if (kept.status === "kept") {
+      const { entry } = kept;
+      const takeIn = { ...entry, source: { ...entry.source, mode: type } };
+      await openDraftInProject(projectId, { takeIn });
+    }
+  }
+
+  /**
    * A Draft row opens its draft in New thread, in the Project it was kept
    * from. What the composer held is kept first, then the draft is taken in.
    */
@@ -13529,6 +13547,10 @@ function LaunchedShell(
                           {...(draftError === undefined ? {} : { draftError })}
                           {...(draftPendingMessage === undefined ? {} : { draftPendingMessage })}
                           bindDraftProject={bindDraftProject}
+                          {...(enabledProjectTypes.has(THREAD_ROUTE.checkout) &&
+                          enabledProjectTypes.has(THREAD_ROUTE.folder)
+                            ? { moveDraftToProject }
+                            : {})}
                           draftProjectSelection={draftProjectSelection}
                           draftProviderGroups={draftProviderGroups}
                           draftResetRevisions={draftResetRevisions}

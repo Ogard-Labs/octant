@@ -3,7 +3,7 @@ import { homeRelativePath } from "../lib/homeRelativePath";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { ProjectId } from "@octant/contracts/projects";
-import { ArrowLeft, Check, Folder, FolderOpen, FolderPlus, Monitor, Search } from "../ui/icons";
+import { ArrowLeft, Check, FolderPlus, Monitor, Search } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -26,6 +26,8 @@ import {
 } from "../ui/base/OctantListbox";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { ProjectMark } from "./ProjectMark";
+import { searchProjects } from "./projectSearch";
+import { START_WITHOUT_PROJECT } from "./scratchProject";
 
 const GitHubRepositoryOnboardingFlow = lazy(() =>
   import("../checkout/GitHubRepositoryOnboarding").then((module) => ({
@@ -44,7 +46,7 @@ export type ComposerProjectEntry =
       readonly displayName: string;
       readonly rootPath: string;
     }
-  | { readonly kind: "unfiled"; readonly clearSelection?: boolean }
+  | { readonly kind: "unfiled" }
   | { readonly kind: "scratch-folder" }
   | { readonly kind: "add-folder" }
   /** A checkout Project bound to a folder on one of the person's servers, listed with where it is. */
@@ -230,24 +232,24 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
     props.entries.some((entry) => entry.kind === "server-project");
 
   const savedEntries = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    return props.entries.filter(
+    const saved = props.entries.filter(
       (entry): entry is Extract<ComposerProjectEntry, { kind: "saved-project" }> =>
-        entry.kind === "saved-project" &&
-        (trimmed === "" ||
-          entry.displayName.toLowerCase().includes(trimmed) ||
-          entry.rootPath.toLowerCase().includes(trimmed)),
+        entry.kind === "saved-project",
     );
+    return searchProjects(saved, query, (entry) => ({
+      name: entry.displayName,
+      folder: entry.rootPath,
+    }));
   }, [props.entries, query]);
   const serverEntries = useMemo(() => {
-    const trimmed = query.trim().toLowerCase();
-    return props.entries.filter(
+    const servers = props.entries.filter(
       (entry): entry is Extract<ComposerProjectEntry, { kind: "server-project" }> =>
-        entry.kind === "server-project" &&
-        (trimmed === "" ||
-          entry.displayName.toLowerCase().includes(trimmed) ||
-          entry.location.toLowerCase().includes(trimmed)),
+        entry.kind === "server-project",
     );
+    return searchProjects(servers, query, (entry) => ({
+      name: entry.displayName,
+      folder: entry.location,
+    }));
   }, [props.entries, query]);
   const actionEntries = useMemo((): ReadonlyArray<MenuEntry> => {
     const actions: MenuEntry[] = props.entries.filter(
@@ -598,12 +600,10 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                                 "octant-popover-option composer-folder-selector__option composer-folder-selector__option--two-line",
                             })}
                       >
-                        {entry.kind === "add-github" ? (
-                          <Folder aria-hidden="true" size={16} />
-                        ) : entry.kind === "default-folder" ||
-                          entry.kind === "unfiled" ||
-                          entry.kind === "scratch-folder" ? (
-                          <FolderOpen aria-hidden="true" size={16} />
+                        {entry.kind === "default-folder" ||
+                        entry.kind === "unfiled" ||
+                        entry.kind === "scratch-folder" ? (
+                          <ProjectMark name={NO_PROJECT_LABEL} />
                         ) : (
                           <FolderPlus aria-hidden="true" size={16} />
                         )}
@@ -620,15 +620,9 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                             >
                               {reason}
                             </span>
-                          ) : entry.kind === "unfiled" ? (
+                          ) : entry.kind === "unfiled" || entry.kind === "scratch-folder" ? (
                             <span className="composer-folder-selector__option-path">
-                              {entry.clearSelection
-                                ? "Clear the draft’s Project"
-                                : "Start an unfiled thread"}
-                            </span>
-                          ) : entry.kind === "scratch-folder" ? (
-                            <span className="composer-folder-selector__option-path">
-                              Start in a new folder for this thread
+                              {START_WITHOUT_PROJECT}
                             </span>
                           ) : entry.kind === "default-folder" ? (
                             <span className="composer-folder-selector__option-path">
