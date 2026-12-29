@@ -151,6 +151,29 @@ describe("a secret's card on the phone", () => {
     expect(view.input()?.value).toBe("");
   });
 
+  it.each([
+    ["Deploy token", "Paste token"],
+    ["Password", "Enter password"],
+    ["Search API key", "Paste key"],
+    ["Verification code", "Enter code"],
+    ["Client secret", "Enter value"],
+  ])("says in an empty %s field what goes there", async (label, hint) => {
+    const view = await show({ fields: [{ name: "DEPLOY_TOKEN", label, secret: true }] });
+    expect(view.input(label)?.placeholder).toBe(hint);
+  });
+
+  it("asks for a value in a field that shows what is typed, and lets the agent's hint go first", async () => {
+    const view = await show({
+      name: "SERVICE",
+      fields: [
+        { name: "EMAIL", label: "Email", secret: false },
+        { name: "PASSWORD", label: "Password", placeholder: "At least 12 letters", secret: true },
+      ],
+    });
+    expect(view.input("Email")?.placeholder).toBe("Enter value");
+    expect(view.input("Password")?.placeholder).toBe("At least 12 letters");
+  });
+
   it("sends nothing without the confirmation, and keeps what was typed", async () => {
     const view = await show({}, undefined, "denied");
     await view.type("private-value");

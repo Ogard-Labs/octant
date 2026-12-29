@@ -345,6 +345,31 @@ describe("the secret card", () => {
     expect(screen.getByText("https://xn--pple-43d.com/settings/tokens")).toBeInTheDocument();
   });
 
+  it.each([
+    ["Deploy token", "token", "Paste token"],
+    ["Password", "token", "Enter password"],
+    ["Login for this Mac", "account-password", "Enter password"],
+    ["Search API key", "api-key", "Paste key"],
+    ["Verification code", "token", "Enter code"],
+    ["Client secret", "token", "Enter value"],
+  ] as const)("says in an empty %s field what goes there", (label, kind, hint) => {
+    setup({ kind, label, fields: [{ name: "DEPLOY_TOKEN", label, secret: true }] });
+    // The hint is no label: the field keeps its own name.
+    expect(input(label)).toHaveAttribute("placeholder", hint);
+  });
+
+  it("asks for a value in a field that shows what is typed, and lets the agent's hint go first", () => {
+    setup({
+      ...fields,
+      fields: [
+        { name: "WORKSPACE", label: "Workspace key name", secret: false },
+        { name: "PASSWORD", label: "Password", placeholder: "At least 12 letters", secret: true },
+      ],
+    });
+    expect(input("Workspace key name")).toHaveAttribute("placeholder", "Enter value");
+    expect(input("Password")).toHaveAttribute("placeholder", "At least 12 letters");
+  });
+
   it("keeps password managers and autofill off the field", () => {
     setup();
     expect(input()).toHaveAttribute("autocomplete", "off");

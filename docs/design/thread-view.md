@@ -3057,7 +3057,10 @@ in the stack above a Code or Work thread's composer
 as the question with its reason; where the agent named a setup page, an outline
 button named **Open** and the page's host, with its whole address under it in
 monospace; then one row of the source picker and the input with its show button,
-or with several fields their labelled inputs stacked. A purpose-bound handle
+or with several fields their labelled inputs stacked. An empty field says what goes
+in it (2026-12-29): the agent's own hint, else **Paste token**, **Paste key**,
+**Enter password** or **Enter code** as its label says, and **Enter value** for the
+rest. A purpose-bound handle
 request adds a host-owned note naming its target (for `browser-type-secret`,
 the exact bound origin such as `Octant types this only into https://staging.example.com.`;
 for `computer-type-secret`, `Octant types this only into a password field on this Mac.`,

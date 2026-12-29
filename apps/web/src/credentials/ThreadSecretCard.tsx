@@ -16,7 +16,12 @@ import type {
   ThreadSecretSource,
 } from "@octant/contracts/thread-secrets";
 import type { ThreadSecretReply } from "@octant/client-runtime/thread-secrets-client";
-import { secretAnswerCover, type SecretAnswerCover } from "@octant/domain/secret-guard-policy";
+import {
+  secretAnswerCover,
+  secretAnswerWord,
+  type SecretAnswerCover,
+  type SecretAnswerWord,
+} from "@octant/domain/secret-guard-policy";
 import { AskAnswer, AskCardHead, useAskPlace, AskCardError } from "../ui/base/OctantApprovalCard";
 import { octantButtonClassName, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -441,7 +446,7 @@ function SecretField(props: {
               data-bwignore=""
               data-mono={typed ? undefined : ""}
               data-action={!typed && props.browse !== undefined ? "" : undefined}
-              placeholder={typed ? field.placeholder : "op://vault/item/field"}
+              placeholder={typed ? hintFor(card, field) : "op://vault/item/field"}
               maxLength={typed ? MAX_VALUE_LENGTH : 512}
               readOnly={lines > 1}
               value={lines > 1 ? `${String(lines)} lines pasted` : draft.text}
@@ -540,21 +545,22 @@ function answerOf(draft: Draft, card: Card, field: CardField): ThreadSecretAnswe
   }
 }
 
-const NAMED_SECRETS: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\btokens?\b/i, "Token"],
-  [/\b(?:password|passphrase)\b/i, "Password"],
-  [/\bkeys?\b/i, "Key"],
-  [/\b(?:code|passcode|otp|pin)\b/i, "Code"],
-];
+function wordFor(card: Card, field: CardField): SecretAnswerWord {
+  return secretAnswerWord(card.kind === "account-password", field.label);
+}
 
-/**
- * The word a person uses for one hidden answer. The request only tells an
- * account password from everything else, so the rest is read from the label, and
- * what it does not say is a secret.
- */
-function wordFor(card: Card, field: CardField): string {
-  if (card.kind === "account-password") return "Account password";
-  return NAMED_SECRETS.find(([words]) => words.test(field.label))?.[1] ?? "Secret";
+/** What an empty field says goes in it, where the agent sent no hint of its own. */
+const EMPTY_HINTS: Readonly<Record<SecretAnswerWord, string>> = {
+  "Account password": "Enter password",
+  Token: "Paste token",
+  Password: "Enter password",
+  Key: "Paste key",
+  Code: "Enter code",
+  Secret: "Enter value",
+};
+
+function hintFor(card: Card, field: CardField): string {
+  return field.placeholder || EMPTY_HINTS[field.secret ? wordFor(card, field) : "Secret"];
 }
 
 /** A hidden field's answer: the word for it, and what the card knows of it. */

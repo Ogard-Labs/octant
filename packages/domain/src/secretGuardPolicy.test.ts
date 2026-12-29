@@ -13,6 +13,7 @@ import {
   redactSecretsInValue,
   resolveProtectedFiles,
   secretAnswerCover,
+  secretAnswerWord,
   serverProtectedPathPattern,
   windowsGuardPath,
 } from "./secretGuardPolicy";
@@ -417,6 +418,24 @@ describe("what a card can say of a secret answer", () => {
     }
     for (const label of ["Code signing key", "Source code token", "Pinned key", "Client secret"]) {
       expect(secretAnswerCover(label, ""), label).toBe("hidden");
+    }
+  });
+});
+
+describe("the word for a secret answer", () => {
+  it("is what its label calls it, and a secret when the label does not say", () => {
+    for (const [label, word] of [
+      ["Deploy token", "Token"],
+      ["Password", "Password"],
+      ["Key passphrase", "Password"],
+      ["API key", "Key"],
+      ["Verification code", "Code"],
+      ["SIM PIN", "Code"],
+      ["Client secret", "Secret"],
+      ["Passordet ditt", "Secret"],
+    ] as const) {
+      expect(secretAnswerWord(false, label), label).toBe(word);
+      expect(secretAnswerWord(true, label), label).toBe("Account password");
     }
   });
 });
