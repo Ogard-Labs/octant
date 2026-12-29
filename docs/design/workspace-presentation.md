@@ -2725,10 +2725,12 @@ and a press on it opens the thread. A press beside the line selects the card. A
 live card draws the request itself and has neither. What waits does not change
 which cards are live. The desk is told by what the window knows already: the
 sidebar's marks, and the host's list of what waits, which the window reads once
-more as the desk opens, closes or changes its threads and never on a timer. A
-closed desk is told nothing. A wait that neither holds gives no mark: one past
-the list's first 128, a proposal or an offer another window's turn raised, what
-a subagent of a text conversation asks, and what stays in the thread's own pane.
+more as the desk opens, closes or changes its threads and never on a timer. The
+Inbox behind the desk keeps its rows meanwhile, and an answer half written in one.
+A closed desk is told nothing. A wait that neither holds gives no mark: one past
+the list's first 128, a proposal, an offer, a tool's request or a site's that
+another window is to answer, what a subagent of a text conversation asks, and what
+stays in the thread's own pane.
 A decision that a finished turn left gives none either, as nothing waits for it.
 
 The small windows say only what a person put in them. Notes are the note, and a

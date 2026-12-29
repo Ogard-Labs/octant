@@ -4183,7 +4183,8 @@ function LaunchedShell(
     {
       feedRevision: decisionRevision,
       settings: pendingRequestSettingsKey,
-      workspace: `${pendingRequestWorkspaceKey}\0${deskThreadsKey}`,
+      workspace: pendingRequestWorkspaceKey,
+      desk: deskThreadsKey,
     },
     "window",
   );

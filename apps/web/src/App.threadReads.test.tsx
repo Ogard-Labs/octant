@@ -17,6 +17,7 @@ import {
   providers,
   windowId,
 } from "./App.test-fixtures";
+import { decision } from "./decisions/decisions.test-fixtures";
 import { writeInAppNotices } from "./notifications/desktopNotificationMode";
 
 /** Two checkout threads, the first open in the pane, each with activity to have read. */
@@ -345,6 +346,76 @@ describe("a thread on the Zen desk that waits for an answer", () => {
       const desk = await screen.findByRole("region", { name: "Zen workspace" });
       const card = await within(desk).findByRole("group", { name: shown.title });
       expect(await within(card).findByText("Needs you", {}, { timeout: 5_000 })).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("the Inbox behind the Zen desk", () => {
+  it("keeps an answer half written there while the desk opens and closes", async () => {
+    const checkoutThreadClient = await twoThreads();
+    const shown = (await checkoutThreadClient.bootstrap()).threads[1];
+    if (shown === undefined) throw new Error("There is no second thread.");
+    let reads = 0;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      if (!String(input).includes("/api/pending-requests"))
+        return new Response("not found", { status: 404 });
+      reads += 1;
+      return Response.json({ requests: [decision], truncated: false, asks: [] });
+    });
+    // A desk that remembers whether it is in front, as the host does.
+    const { searchThreads, bootstrap } = zenShowing(String(shown.id), shown.title, true);
+    let desk = await bootstrap();
+    if (desk.space === null) throw new Error("There is no desk.");
+    desk = { ...desk, space: { ...desk.space, active: false } };
+    const zenClient = {
+      searchThreads,
+      bootstrap: async () => desk,
+      command: async (command: { readonly active?: boolean }) => {
+        if (desk.space === null) throw new Error("There is no desk.");
+        const { active, version } = desk.space;
+        const space = { ...desk.space, active: command.active ?? active, version: version + 1 };
+        desk = { ...desk, space: space as never };
+        return { result: "mutation", space };
+      },
+    } as never;
+    const press = () => fireEvent.keyDown(window, { key: "e", ctrlKey: true, altKey: true });
+    try {
+      render(
+        <App
+          folderlessThreadClient={chats()}
+          checkoutThreadClient={checkoutThreadClient}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(checkoutShellBootstrap())}
+          zenClient={zenClient}
+        />,
+      );
+      await screen.findByRole("navigation", { name: "Projects" });
+      await userEvent.click(await screen.findByRole("button", { name: /^Inbox/ }));
+      const answer = await screen.findByRole(
+        "textbox",
+        { name: "Your own answer" },
+        { timeout: 10_000 },
+      );
+      await userEvent.type(answer, "Use a different branch");
+      answer.blur();
+
+      const before = reads;
+      press();
+      await screen.findByRole("region", { name: "Zen workspace" }, { timeout: 10_000 });
+      await waitFor(() => expect(reads).toBeGreaterThan(before));
+      const during = reads;
+      press();
+      await waitFor(() =>
+        expect(screen.queryByRole("region", { name: "Zen workspace" })).toBeNull(),
+      );
+      await waitFor(() => expect(reads).toBeGreaterThan(during));
+      expect(screen.getByRole("textbox", { name: "Your own answer" })).toBe(answer);
+      expect(answer).toHaveValue("Use a different branch");
     } finally {
       vi.unstubAllGlobals();
     }
