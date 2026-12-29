@@ -29,6 +29,7 @@ const COORD_ID = "11111111-1111-4111-8111-111111111111";
 const WORKER_1_ID = "22222222-2222-4222-8222-222222222222";
 const WORKER_2_ID = "33333333-3333-4333-8333-333333333333";
 const CHECKOUT_1_ID = "44444444-4444-4444-8444-444444444444";
+const CHECKOUT_2_ID = "44444444-4444-4444-8444-444444444445";
 const APPROVAL_1_ID = "55555555-5555-4555-8555-555555555555";
 const PROJECT_ID = "66666666-6666-4666-8666-666666666666";
 const NOW = "2026-12-29T10:00:00.000Z";
@@ -794,5 +795,240 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
     );
     await flush();
     expect(container.textContent).toContain("Fresh ask during transient fetch failure?");
+  });
+
+  it("invalidates authoritative-empty cache when a reissued ask advances requestedAt and preserves other workers on failed post-answer HTTP refresh", async () => {
+    const q1Id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+    const q2Id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2";
+    let failPendingReadWith500 = false;
+    let pendingRequests: Array<Record<string, unknown>> = [
+      {
+        mode: "code",
+        kind: "question",
+        projectId: PROJECT_ID,
+        threadId: WORKER_1_ID,
+        threadTitle: worker1.title,
+        requestedAt: "2026-12-29T10:00:01.000Z",
+        text: "Confirm deploy?",
+        options: [{ label: "Yes" }],
+        answer: {
+          threadId: WORKER_1_ID,
+          checkoutId: CHECKOUT_1_ID,
+          requestId: q1Id,
+        },
+      },
+      {
+        mode: "code",
+        kind: "question",
+        projectId: PROJECT_ID,
+        threadId: WORKER_2_ID,
+        threadTitle: worker2.title,
+        requestedAt: "2026-12-29T10:00:02.000Z",
+        text: "Second worker still waiting?",
+        options: [{ label: "Continue" }],
+        answer: {
+          threadId: WORKER_2_ID,
+          checkoutId: CHECKOUT_2_ID,
+          requestId: q2Id,
+        },
+      },
+    ];
+    const transport: MobileRemoteTransport = {
+      hostId: HOST_ID,
+      authenticatedFetch: vi.fn(async (input) => {
+        if (input.method === "GET" && input.path.startsWith("/api/pending-requests")) {
+          if (failPendingReadWith500) {
+            return new Response("upstream failure", { status: 500 });
+          }
+          return new Response(JSON.stringify({ requests: pendingRequests, truncated: false }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (input.method === "PUT" && input.path === "/api/code/evidence") {
+          return new Response(
+            JSON.stringify({
+              contentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              digest: "a".repeat(64),
+              byteLength: String(input.body ?? "").length,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (input.method === "POST") {
+          const command = JSON.parse(String(input.body ?? "{}")) as Record<string, unknown>;
+          pendingRequests = pendingRequests.filter(
+            (r) => (r.answer as { requestId?: string })?.requestId !== q1Id,
+          );
+          return new Response(
+            JSON.stringify({
+              kind: "provider-turn-state",
+              operationId: command.operationId,
+              state: "running",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    };
+
+    const row1: MobileInboxRow = {
+      ...worker1,
+      freshness: "2026-12-29T10:00:01.000Z",
+      waitingAsk: {
+        requestId: q1Id,
+        askKind: "question",
+        requestedAt: "2026-12-29T10:00:01.000Z",
+        label: "Question",
+        text: "Confirm deploy?",
+        question: true,
+      },
+    };
+    const row2: MobileInboxRow = {
+      ...worker2,
+      freshness: "2026-12-29T10:00:02.000Z",
+      waitingAsk: {
+        requestId: q2Id,
+        askKind: "question",
+        requestedAt: "2026-12-29T10:00:02.000Z",
+        label: "Question",
+        text: "Second worker still waiting?",
+        question: true,
+      },
+    };
+
+    const { container, root } = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, row1, row2],
+        onOpenThread: vi.fn(),
+        transport,
+        actsAsHostPerson: true,
+      }),
+    );
+    await flush();
+    expect(
+      container.querySelector('[data-testid="mobile-coordinator-ask-position"]')?.textContent,
+    ).toBe("1 of 2");
+
+    // Answering worker 1 while post-answer /api/pending-requests returns HTTP 500
+    // must NOT treat the failed refresh as authoritative empty and drop worker 2.
+    failPendingReadWith500 = true;
+    const yesButton = [
+      ...container.querySelectorAll<HTMLElement>('[role="radio"], [role="button"]'),
+    ].find((button) => button.textContent?.includes("Yes"));
+    expect(yesButton).toBeTruthy();
+    await act(async () => yesButton?.click());
+    const submit1 = container.querySelector<HTMLElement>(
+      '[data-testid="mobile-questionnaire-submit"]',
+    );
+    if (submit1 !== null) {
+      await act(async () => submit1.click());
+    }
+    await flush();
+    expect(
+      container.querySelector('[data-testid="mobile-coordinator-ask-position"]')?.textContent,
+    ).toBe("1 of 2");
+    const nextButton = container.querySelector<HTMLElement>('[aria-label="Next"]');
+    expect(nextButton).toBeTruthy();
+    await act(async () => nextButton?.click());
+    await flush();
+    expect(container.textContent).toContain("Second worker still waiting?");
+
+    // Now test reissuing an ask with the same requestId/text/freshness but a newer requestedAt
+    // after an authoritative-empty post-answer refresh.
+    failPendingReadWith500 = false;
+    pendingRequests = [
+      {
+        mode: "code",
+        kind: "question",
+        projectId: PROJECT_ID,
+        threadId: WORKER_1_ID,
+        threadTitle: worker1.title,
+        requestedAt: "2026-12-29T10:00:01.000Z",
+        text: "Confirm deploy?",
+        options: [{ label: "Yes" }],
+        answer: {
+          threadId: WORKER_1_ID,
+          checkoutId: CHECKOUT_1_ID,
+          requestId: q1Id,
+        },
+      },
+    ];
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(CoordinatorWorkerAsksBar, {
+            selected: coordinatorRow,
+            rows: [coordinatorRow, row1],
+            onOpenThread: vi.fn(),
+            transport,
+            actsAsHostPerson: true,
+          }),
+        ),
+      ),
+    );
+    await flush();
+    // Answer row1 -> post-answer refresh returns authoritative empty.
+    const answerBtn = [
+      ...container.querySelectorAll<HTMLElement>('[role="radio"], [role="button"]'),
+    ].find((button) => button.textContent?.includes("Yes"));
+    expect(answerBtn).toBeTruthy();
+    await act(async () => answerBtn?.click());
+    const submit2 = container.querySelector<HTMLElement>(
+      '[data-testid="mobile-questionnaire-submit"]',
+    );
+    if (submit2 !== null) {
+      await act(async () => submit2.click());
+    }
+    await flush();
+    expect(container.textContent).not.toContain("Confirm deploy?");
+
+    // Reissued request with identical id/text/worker metadata except newer requestedAt.
+    pendingRequests = [
+      {
+        mode: "code",
+        kind: "question",
+        projectId: PROJECT_ID,
+        threadId: WORKER_1_ID,
+        threadTitle: worker1.title,
+        requestedAt: "2026-12-29T10:15:00.000Z",
+        text: "Confirm deploy?",
+        options: [{ label: "Yes" }],
+        answer: {
+          threadId: WORKER_1_ID,
+          checkoutId: CHECKOUT_1_ID,
+          requestId: q1Id,
+        },
+      },
+    ];
+    const reissuedRow1: MobileInboxRow = {
+      ...row1,
+      waitingAsk: {
+        ...row1.waitingAsk!,
+        requestedAt: "2026-12-29T10:15:00.000Z",
+      },
+    };
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(CoordinatorWorkerAsksBar, {
+            selected: coordinatorRow,
+            rows: [coordinatorRow, reissuedRow1],
+            onOpenThread: vi.fn(),
+            transport,
+            actsAsHostPerson: true,
+          }),
+        ),
+      ),
+    );
+    await flush();
+    expect(container.textContent).toContain("Confirm deploy?");
+    expect(container.querySelector('[data-testid="mobile-code-question"]')).not.toBeNull();
   });
 });

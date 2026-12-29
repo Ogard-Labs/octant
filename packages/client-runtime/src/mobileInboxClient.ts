@@ -1084,15 +1084,19 @@ function waitingAskItem(item: unknown): MobileListedAsk | undefined {
   }
 }
 
+type MobileWaitingAsksReadResult =
+  | { readonly ok: true; readonly byThread: ReadonlyMap<string, ReadonlyArray<MobileListedAsk>> }
+  | { readonly ok: false };
+
 /**
  * Every approval, question, decision and other waiting ask the host lists for
  * this device, ordered oldest-first per thread. Each item is read on its own,
  * so one kind a newer host adds lists that thread under a generic label
  * instead of hiding every other ask the list holds.
  */
-async function readMobileWaitingAsks(
+async function readMobileWaitingAsksResult(
   transport: MobileRemoteTransport,
-): Promise<ReadonlyMap<string, ReadonlyArray<MobileListedAsk>>> {
+): Promise<MobileWaitingAsksReadResult> {
   const byThread = new Map<string, MobileListedAsk[]>();
   try {
     const response = await transport.authenticatedFetch({
@@ -1100,9 +1104,9 @@ async function readMobileWaitingAsks(
       path: "/api/pending-requests",
       headers: { accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE },
     });
-    if (!response.ok) return byThread;
+    if (!response.ok) return { ok: false };
     const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null) return byThread;
+    if (typeof body !== "object" || body === null) return { ok: false };
     const { requests, asks: otherAsks } = body as Readonly<Record<string, unknown>>;
     const listed = [
       ...(Array.isArray(requests) ? requests.map(pendingRequestAsk) : []),
@@ -1134,22 +1138,34 @@ async function readMobileWaitingAsks(
         );
       });
     }
+    return { ok: true, byThread };
   } catch {
     // An older or restricted host may not offer this read at all.
+    return { ok: false };
   }
-  return byThread;
+}
+
+async function readMobileWaitingAsks(
+  transport: MobileRemoteTransport,
+): Promise<ReadonlyMap<string, ReadonlyArray<MobileListedAsk>>> {
+  const result = await readMobileWaitingAsksResult(transport);
+  return result.ok ? result.byThread : new Map();
 }
 
 /**
  * Reads all individual pending asks from `/api/pending-requests`, keyed by
- * `${mode}:${threadId}` and ordered oldest-first per thread.
+ * `${mode}:${threadId}` and ordered oldest-first per thread. Throws when the
+ * host read fails so callers distinguish an error from a confirmed empty list.
  */
 export async function readMobilePendingAsks(
   transport: MobileRemoteTransport,
 ): Promise<ReadonlyMap<string, ReadonlyArray<MobileWaitingAsk>>> {
-  const byThread = await readMobileWaitingAsks(transport);
+  const read = await readMobileWaitingAsksResult(transport);
+  if (!read.ok) {
+    throw new Error("Could not read pending requests.");
+  }
   const result = new Map<string, ReadonlyArray<MobileWaitingAsk>>();
-  for (const [key, entries] of byThread) {
+  for (const [key, entries] of read.byThread) {
     result.set(
       key,
       entries.map((entry) => entry.ask),

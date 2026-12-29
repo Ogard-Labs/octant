@@ -9778,6 +9778,16 @@ function LaunchedShell(
     [frontDraft, matchingTodoStart, canRestoreTodoSource, changeDraftTodoSource],
   );
 
+  const coordinatorProgressPrivacy = useMemo(
+    () => ({
+      allowWorkerTitles:
+        checkoutThreadController.bootstrap?.settings.coordinatorWorkerListing?.sidebar === true,
+      allowWorkerTitlesForProject: (projectId: string | undefined) =>
+        workerListingFor(checkoutThreadController.bootstrap?.settings, projectId).sidebar === true,
+    }),
+    [checkoutThreadController.bootstrap?.settings],
+  );
+
   if (controller.status === "loading") {
     return (
       <main className="shell-boundary">
@@ -13146,16 +13156,6 @@ function LaunchedShell(
         />
       </Suspense>
     </DockModuleBoundary>
-  );
-
-  const coordinatorProgressPrivacy = useMemo(
-    () => ({
-      allowWorkerTitles:
-        checkoutThreadController.bootstrap?.settings.coordinatorWorkerListing?.sidebar === true,
-      allowWorkerTitlesForProject: (projectId: string | undefined) =>
-        workerListingFor(checkoutThreadController.bootstrap?.settings, projectId).sidebar === true,
-    }),
-    [checkoutThreadController.bootstrap?.settings],
   );
 
   const shell = (

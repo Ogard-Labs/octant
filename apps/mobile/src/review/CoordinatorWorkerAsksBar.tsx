@@ -45,6 +45,7 @@ function waitingAskSignature(ask: MobileWaitingAsk): string {
     ask.requestId ?? "",
     ask.reviewId ?? "",
     ask.askKind ?? "",
+    ask.requestedAt ?? "",
     ask.label,
     ask.text ?? "",
     ask.question === true ? "q" : "",
