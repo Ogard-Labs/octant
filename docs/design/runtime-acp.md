@@ -1060,7 +1060,8 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   decision, 2026-12-29), except where the person chooses Allow for this
   session. Outside Strict, while the host's How long approvals last is Up to the
   whole session, such a request's card offers Deny and Allow for this session
-  alone, and a reviewer's allow, which covers one call, puts it to the person.
+  alone, and a reviewer's allow, which covers one call, puts it to the person, and
+  the parent thread then shows no answer from the reviewer.
   Anywhere else no answer could approve such a request: the host denies it
   without asking anyone, the agent gets the reject and carries on, nothing is
   recorded approved, and the call shows "Denied: this agent can only be

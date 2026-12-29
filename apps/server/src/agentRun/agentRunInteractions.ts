@@ -270,14 +270,16 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
       });
       if (!current(input.run, input.signal)) return { outcome: "cancelled" };
       if (decision !== undefined) {
-        shield.recordOnTranscript?.({
-          threadId: parent.threadId,
-          summary: input.summary,
-          decision,
-        });
         // A reviewer's allow covers one call, which a runtime with no
-        // one-call allow cannot take, so the person decides there.
+        // one-call allow cannot take, so the person decides there and the
+        // parent thread claims no answer from the reviewer.
         const personDecides = decision.verdict === "allow" && onlyForSession;
+        if (!personDecides)
+          shield.recordOnTranscript?.({
+            threadId: parent.threadId,
+            summary: input.summary,
+            decision,
+          });
         if (!personDecides && (decision.verdict === "allow" || decision.verdict === "deny")) {
           options.approvals.recordReviewed?.(ask, { ...decision, verdict: decision.verdict });
           return { outcome: decision.verdict === "allow" ? "approved" : "shield-denied" };

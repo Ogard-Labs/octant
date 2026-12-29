@@ -268,6 +268,7 @@ describe("a child whose runtime can keep an answer for its session", () => {
       ...(options.forSession === undefined ? {} : { forSession: true }),
     }));
     const recordReviewed = vi.fn();
+    const recordOnTranscript = vi.fn();
     const { verdict } = options;
     const review = vi.fn(async () =>
       verdict === undefined
@@ -287,7 +288,7 @@ describe("a child whose runtime can keep an answer for its session", () => {
       getById: () => run,
       approvals: { ask, askAgentAction, recordReviewed },
       questions: { ask: vi.fn() },
-      shield: () => ({ review, recordOnTranscript: vi.fn() }),
+      shield: () => ({ review, recordOnTranscript }),
       childTainted: () => false,
       ...(options.keepsAnswers === undefined ? {} : { keepsAnswers: options.keepsAnswers }),
     });
@@ -298,7 +299,7 @@ describe("a child whose runtime can keep an answer for its session", () => {
         ...(strict === undefined ? {} : { strict }),
         signal: new AbortController().signal,
       });
-    return { approve, ask, askAgentAction, recordReviewed, review };
+    return { approve, ask, askAgentAction, recordReviewed, recordOnTranscript, review };
   };
   const unreadable = (): boolean => {
     throw new Error("settings unavailable");
@@ -375,11 +376,13 @@ describe("a child whose runtime can keep an answer for its session", () => {
     const allowed = interactionsWith({ keepsAnswers: () => true, verdict: "allow" });
     await allowed.approve(false);
     expect(allowed.recordReviewed).not.toHaveBeenCalled();
+    expect(allowed.recordOnTranscript).not.toHaveBeenCalled();
     expect(allowed.askAgentAction).toHaveBeenCalledOnce();
     expect(allowed.askAgentAction.mock.calls[0]?.[0]).not.toHaveProperty("shield");
 
     const denied = interactionsWith({ keepsAnswers: () => true, verdict: "deny" });
     expect(await denied.approve(false)).toBe(false);
+    expect(denied.recordOnTranscript).toHaveBeenCalledOnce();
     expect(denied.askAgentAction).not.toHaveBeenCalled();
   });
 });
