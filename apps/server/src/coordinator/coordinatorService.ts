@@ -1835,6 +1835,20 @@ export class CoordinatorService {
         : refusedAnswer("unavailable", proposed.message);
     }
     if (afterDecision.status === "wait") {
+      if (dispatchingStagedItem !== undefined) {
+        // A prerequisite reopened between the sweep's check and this one. The
+        // start keeps waiting as the item it already is. Queueing it again
+        // would drop what the person approved (level, model, choice) and the
+        // new item would start at the coordinator's level.
+        return {
+          result: {
+            status: "queued",
+            stagedStartId: dispatchingStagedItem.stagedStartId,
+            waitingFor: afterDecision.pendingIds.map((id) => `${id}@${String(caller.projectId)}`),
+          },
+          isError: false,
+        };
+      }
       const stagedStartId = this.#ports.uuid();
       // Keep a stable assignment id so crash recovery replays idempotently
       // without creating duplicate workers or losing queued work.
@@ -3191,7 +3205,13 @@ export class CoordinatorService {
           : { modelOptionValues: resolved.modelOptionValues }),
         executionPolicy: level,
         permissionPersistence: "current-session",
-        ...(caller.autoApprove === true && level !== "plan" && level === caller.executionPolicy
+        // A start the coordinator made on its own inherits its auto-approve.
+        // A start a person approved from a proposal does not: they approved a
+        // level, and the proposal offered no auto-approve to agree to.
+        ...(dispatchMode === "automatic" &&
+        caller.autoApprove === true &&
+        level !== "plan" &&
+        level === caller.executionPolicy
           ? { autoApprove: true }
           : {}),
         deliveryTarget: {
@@ -4251,6 +4271,14 @@ export class CoordinatorService {
     const options = input.proposal.workerOptions;
     const approvedExecutionPolicy: ProviderExecutionPolicy =
       options?.executionPolicy ?? "approval-gated";
+    // The model the person approved: the one the proposal names, else the
+    // coordinator's at approval, which is what an immediate start would use.
+    // Pinned here so that changing the coordinator's model while this start
+    // waits cannot move the worker to a model nobody approved.
+    const approvedModel =
+      options?.providerInstanceId !== undefined && options.modelId !== undefined
+        ? { providerInstanceId: options.providerInstanceId, modelId: options.modelId }
+        : { providerInstanceId: coordinator.providerInstanceId, modelId: coordinator.modelId };
     const call: CoordinatorStartInput = {
       operation: "start",
       title: input.proposal.title,
@@ -4281,10 +4309,8 @@ export class CoordinatorService {
       queuedAt: new Date(this.#ports.now()).toISOString(),
       approvedFromProposal: true,
       approvedExecutionPolicy,
-      ...(options?.providerInstanceId === undefined
-        ? {}
-        : { approvedProviderInstanceId: options.providerInstanceId }),
-      ...(options?.modelId === undefined ? {} : { approvedModelId: options.modelId }),
+      approvedProviderInstanceId: approvedModel.providerInstanceId,
+      approvedModelId: approvedModel.modelId,
       ...(options?.modelOptionValues === undefined
         ? {}
         : { approvedModelOptionValues: options.modelOptionValues }),
@@ -5795,6 +5821,16 @@ export class CoordinatorService {
           item,
         );
         const alerts = this.#rosterAlerts.get(item.coordinatorThreadId) ?? [];
+        if (
+          !answer.isError &&
+          typeof answer.result === "object" &&
+          answer.result !== null &&
+          "status" in answer.result &&
+          answer.result.status === "queued"
+        ) {
+          // Still waiting on a prerequisite: the item stays queued, untouched.
+          continue;
+        }
         if (answer.isError) {
           const reason =
             typeof answer.result === "object" &&

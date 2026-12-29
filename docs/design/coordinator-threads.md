@@ -1270,6 +1270,11 @@ first-turn replacement model requires consent.
   and decline individual proposals. The host rechecks grants, scope,
   availability, capacity, spend limits, and dependencies before dispatch,
   reporting partial outcomes cleanly so retries never create duplicate workers.
+  A queued assignment starts as the person approved it: at that level, on the
+  model the preview showed (the coordinator's model at approval when the
+  proposal names none), and without the coordinator's auto-approve, exactly as
+  an assignment approved to start at once. A prerequisite that reopens while
+  the host dispatches leaves the same queued assignment waiting.
 - **Automatic-start read-only record.** Under Start without asking, recorded
   routing decisions and actual destinations appear in an expandable read-only
   **Delegation record** without pausing work, adding prompts, or permitting

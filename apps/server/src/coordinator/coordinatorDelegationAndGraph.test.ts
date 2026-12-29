@@ -1100,6 +1100,202 @@ describe("CoordinatorService graph snapshot, restart recovery, fallback reviews,
     expect(createdContexts[0]?.coordinatorAfter).toEqual([BUILD_ID]);
   });
 
+  /**
+   * A coordinator with one unsettled build worker and one approved proposal
+   * queued behind it. No model roles, so a proposal that names no model runs
+   * on the coordinator's.
+   */
+  function makeQueuedProposalHarness(input: {
+    readonly coordinator: Record<string, unknown>;
+    readonly workerOptions: Record<string, unknown>;
+    /** Runs when the dispatch path asks whether the coordinator is marked. */
+    readonly onDispatchCheck?: (threads: Map<string, ThreadWithCheckout>) => void;
+  }) {
+    const { connection, journal } = createDb();
+    const stagedStarts = createCoordinatorStagedStartJournal({
+      journal,
+      connection,
+      clock: () => NOW,
+    });
+    const buildWorker = makeThread(BUILD_ID, {
+      title: "Build release candidate",
+      coordinatorThreadId: COORD_ID,
+    });
+    const threads = new Map<string, ThreadWithCheckout>([
+      [String(COORD_ID), makeThread(COORD_ID, { coordinator: true, ...input.coordinator })],
+      [String(BUILD_ID), buildWorker],
+    ]);
+    const createdCommands: Array<
+      Extract<
+        CheckoutThreadCommand,
+        { readonly kind: typeof THREAD_COMMAND.checkout.createManaged }
+      >
+    > = [];
+    const proposalId = "50000000-0000-4000-8000-000000000081";
+    const stagedStartId = "90000000-0000-4000-8000-000000000081";
+    const proposal = decodeCodePlannerWorkProposal({
+      id: proposalId,
+      projectId: PROJECT_ID,
+      plannerThreadId: COORD_ID,
+      title: "Publish release notes",
+      intent: "Write the release notes once the build is done.",
+      fromCoordinator: true,
+      status: "queued",
+      proposedAt: NOW,
+      resolvedAt: NOW,
+      stagedStartId,
+      waitingFor: [String(BUILD_ID)],
+      workerOptions: {
+        task: "feature",
+        size: "normal",
+        after: [String(BUILD_ID)],
+        ...input.workerOptions,
+      },
+    });
+    const service = new CoordinatorService({
+      now: () => NOW_MS,
+      uuid: () => randomUUID(),
+      readThread: (id: string) => threads.get(id),
+      readThreads: () => [...threads.values()],
+      readProject: () =>
+        ({ id: PROJECT_ID, name: "Release 2.0", type: "code", lifecycle: "active" }) as Project,
+      readSettings: () => makeCheckoutSettings("propose-for-approval"),
+      isDesignatedPlanner: () => false,
+      isMarked: () => {
+        input.onDispatchCheck?.(threads);
+        return false;
+      },
+      isStrict: () => false,
+      threadActivity: () => ({ state: "idle", latestTurn: undefined }),
+      providerKnown: () => true,
+      executeCode: async (_windowId: WindowId, command: CheckoutThreadCommand) => {
+        if (command.kind === "prepare-code-project-checkout") {
+          return {
+            kind: "checkout-prepared",
+            projectId: PROJECT_ID,
+            bindingRevisionId: BINDING_ID,
+            branches: ["main"],
+          } as never;
+        }
+        if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+          createdCommands.push(command);
+          const created = makeThread(decodeThreadId(String(command.threadId)), {
+            title: command.title,
+            coordinatorThreadId: COORD_ID,
+            providerInstanceId: command.providerInstanceId,
+            modelId: command.modelId,
+            executionPolicy: command.executionPolicy,
+          });
+          threads.set(String(created.id), created);
+          return { kind: "managed-thread-created", thread: created } as never;
+        }
+        return { kind: "branches-listed", branches: ["main"] } as never;
+      },
+      startHostTurn: async () => ({ status: "started", operationId: "op-queued-1" }),
+      propose: () => ({ status: "refused", message: "unused" }),
+      readAssignmentProposal: (id: string) => (id === proposalId ? proposal : undefined),
+      readProposals: () => [{ proposal, proposalVersion: 2 }],
+      stagedStarts,
+      counts: createCoordinatorCountStore(connection),
+    } as never);
+    const queue = () =>
+      service.queueApprovedProposalStart({
+        proposal,
+        windowId: WINDOW_ID,
+        after: [String(BUILD_ID)],
+        stagedStartId,
+      });
+    const settleBuild = () => threads.set(String(BUILD_ID), { ...buildWorker, completedAt: NOW });
+    const reopenBuild = () => threads.set(String(BUILD_ID), buildWorker);
+    return {
+      service,
+      threads,
+      createdCommands,
+      stagedStarts,
+      stagedStartId,
+      queue,
+      settleBuild,
+      reopenBuild,
+    };
+  }
+
+  it("starts a queued approved worker at the level the person approved, without the coordinator's auto-approve", async () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "approval-gated", autoApprove: true },
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(harness.queue().status).toBe("queued");
+    harness.settleBuild();
+    await harness.service.sweep();
+
+    expect(harness.createdCommands).toHaveLength(1);
+    expect(harness.createdCommands[0]?.executionPolicy).toBe("approval-gated");
+    // The person approved Ask first. The coordinator running in Auto does not
+    // turn that into Auto for a worker they approved.
+    expect(harness.createdCommands[0]).not.toHaveProperty("autoApprove");
+  });
+
+  it("starts a queued approved worker on the model shown at approval after the coordinator's model changes", async () => {
+    const harness = makeQueuedProposalHarness({
+      coordinator: { providerInstanceId: PROVIDER_A, modelId: "claude-sonnet-4-6" },
+      // The proposal names no model, so approval showed the coordinator's.
+      workerOptions: { executionPolicy: "approval-gated" },
+    });
+    expect(harness.queue().status).toBe("queued");
+
+    const coordinator = harness.threads.get(String(COORD_ID));
+    if (coordinator === undefined) throw new Error("coordinator missing");
+    harness.threads.set(
+      String(COORD_ID),
+      decodeThreadWithCheckout({
+        ...coordinator,
+        providerInstanceId: PROVIDER_B,
+        modelId: "gpt-5",
+      }),
+    );
+    harness.settleBuild();
+    await harness.service.sweep();
+
+    expect(harness.createdCommands).toHaveLength(1);
+    expect(harness.createdCommands[0]?.providerInstanceId).toBe(PROVIDER_A);
+    expect(harness.createdCommands[0]?.modelId).toBe("claude-sonnet-4-6");
+  });
+
+  it("keeps a queued Plan worker read-only when its prerequisite reopens during dispatch", async () => {
+    let reopenDuringDispatch = false;
+    const harness = makeQueuedProposalHarness({
+      coordinator: { executionPolicy: "auto-accept-edits" },
+      workerOptions: { executionPolicy: "plan", task: "review" },
+      onDispatchCheck: () => {
+        if (reopenDuringDispatch) {
+          reopenDuringDispatch = false;
+          harness.reopenBuild();
+        }
+      },
+    });
+    expect(harness.queue().status).toBe("queued");
+
+    // The sweep sees the prerequisite settled and begins dispatch. Before the
+    // start path checks again, the prerequisite reopens.
+    harness.settleBuild();
+    reopenDuringDispatch = true;
+    await harness.service.sweep();
+    expect(reopenDuringDispatch).toBe(false);
+    expect(harness.createdCommands).toHaveLength(0);
+
+    // It is still the one queued item the person approved, with its level.
+    const open = harness.stagedStarts.openFor(String(COORD_ID));
+    expect(open).toHaveLength(1);
+    expect(open[0]?.stagedStartId).toBe(harness.stagedStartId);
+    expect(open[0]?.approvedExecutionPolicy).toBe("plan");
+
+    // Once the prerequisite settles again, the worker starts read-only.
+    harness.settleBuild();
+    await harness.service.sweep();
+    expect(harness.createdCommands).toHaveLength(1);
+    expect(harness.createdCommands[0]?.executionPolicy).toBe("plan");
+  });
+
   it("validates proposals against LIVE host Strict policy and permits legitimate fixed Full access on an Ask-first coordinator", () => {
     const { connection } = createDb();
     let liveStrict = false;
