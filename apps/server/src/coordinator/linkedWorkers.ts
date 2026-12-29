@@ -79,7 +79,7 @@ export interface LinkedWorkerChange {
 
 export type LinkedWorkerPort = Pick<
   LinkedWorkers,
-  "start" | "replay" | "openCount" | "roster" | "refresh" | "hasComputers"
+  "start" | "replay" | "openCount" | "roster" | "refresh" | "saw" | "hasComputers"
 >;
 
 /** The coordinator host owns each assignment. The selected computer owns its thread and transcript. */
@@ -305,7 +305,35 @@ export class LinkedWorkers {
     return true;
   }
 
-  /** Poll only unfinished turns. A new send resumes observation. A lost connection never means finished. */
+  /** The coordinator's own look told it this state, so no poll is to report it as a change. */
+  saw(caller: string, reference: string, state: CoordinatorWorkerState): void {
+    const entry = this.#journal
+      .workers(caller)
+      .find((row) => active(row) && referenceOf(row) === reference);
+    if (entry !== undefined && entry.worker?.state !== state) this.#record(caller, entry, state);
+  }
+
+  #record(
+    caller: string,
+    entry: RecordOfStart,
+    state: NonNullable<RecordOfStart["worker"]>["state"],
+  ): void {
+    if (entry.targetThreadId === undefined || entry.worker === undefined) return;
+    this.#journal.recordSent(caller, {
+      memberId: entry.memberId,
+      projectId: entry.projectId,
+      targetThreadId: entry.targetThreadId,
+      action: "worker-state",
+      outcome: state === "unavailable" ? "refused" : "done",
+      worker: { assignmentId: entry.worker.assignmentId, state },
+    });
+  }
+
+  /**
+   * Poll only unfinished turns. A new send resumes observation. A lost
+   * connection never means finished. A worker that waited and works again is
+   * a change too: it has nothing to say until it stops.
+   */
   async refresh(caller: string): Promise<ReadonlyArray<LinkedWorkerChange>> {
     const entries = this.#journal.workers(caller).filter(active);
     const changes = await Promise.all(
@@ -331,15 +359,8 @@ export class LinkedWorkers {
           .workers(caller)
           .find((row) => row.worker?.assignmentId === entry.worker?.assignmentId);
         if (latest?.version !== entry.version) return undefined;
-        this.#journal.recordSent(caller, {
-          memberId: entry.memberId,
-          projectId: entry.projectId,
-          targetThreadId: threadId,
-          action: "worker-state",
-          outcome: state === "unavailable" ? "refused" : "done",
-          worker: { assignmentId: entry.worker.assignmentId, state },
-        });
-        if (state === "working" || state === "unavailable") return undefined;
+        this.#record(caller, entry, state);
+        if (state === "unavailable") return undefined;
         const computer = this.#remote
           .members()
           .find(({ memberId }) => memberId === entry.memberId)?.name;

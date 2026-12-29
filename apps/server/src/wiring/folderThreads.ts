@@ -4562,6 +4562,8 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
       clock: () => new Date().toISOString(),
       now: () => Date.now(),
       onWorkerNotice: (notice) => workMessageWake.wakeForWorkerNotice(notice),
+      onWorkerStarted: (input) => workMessageWake.workerStarted(input),
+      workerChangeWouldWake: (threadId) => workMessageWake.workerChangeWouldWake(String(threadId)),
     });
     const workCoordinatorSweepTimer = setInterval(() => {
       void workCoordinatorService.sweep().catch((error: unknown) => {
@@ -4570,10 +4572,9 @@ export function wireFolderThreads(deps: FolderThreadDependencies) {
     }, 5_000);
     workCoordinatorSweepTimer.unref();
     yield* Effect.addFinalizer(() => Effect.sync(() => clearInterval(workCoordinatorSweepTimer)));
-    const unsubscribeWorkMessageWake = persistence.journal.subscribeCommitted((append) => {
-      workMessageWake.onCommittedEvents(append.events);
-      workCoordinatorService.onCommittedEvents(append.events);
-    });
+    const unsubscribeWorkMessageWake = persistence.journal.subscribeCommitted((append) =>
+      workMessageWake.onCommittedEvents(append.events),
+    );
     yield* Effect.addFinalizer(() => Effect.sync(() => unsubscribeWorkMessageWake()));
     const messageQueueTimer = setInterval(advanceMessageQueue, 1000);
     const stopEventLoopLagDetector = startEventLoopLagDetector();

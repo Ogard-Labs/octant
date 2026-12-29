@@ -117,7 +117,8 @@ export async function assembleCase(fixture: EvaluationCase, orchestration: strin
       recordStart: unavailable,
       startsSince: unavailable,
       recordWake: unavailable,
-      wakesSince: unavailable,
+      // Read before the roster advises ending the turn; a fresh coordinator has had no wakes.
+      wakesSince: () => 0,
       recordHostTurn: unavailable,
       hostTurn: unavailable,
     },

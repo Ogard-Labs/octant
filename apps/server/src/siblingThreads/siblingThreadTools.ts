@@ -1580,6 +1580,11 @@ export interface CoordinatorToolPort {
     readonly callerThreadId: string;
     readonly fields: Readonly<Record<string, unknown>>;
   }): Promise<{ readonly result: unknown; readonly isError: boolean }>;
+  /**
+   * The caller's own `read` or `wait` told it what the thread at this
+   * reference does now. A helper's look tells the helper, which has no port.
+   */
+  saw?(callerThreadId: string, reference: string, state: SiblingThreadState): void;
 }
 
 /**
@@ -2970,6 +2975,9 @@ export function createThreadsTools(input: {
           ...(signal === undefined ? {} : { signal }),
           personWrote,
         });
+        const { answer } = outcome;
+        if (answer.status === "read" || answer.status === "waited")
+          input.coordinator?.saw?.(String(callerThreadId), String(answer.reference), answer.state);
         if (
           call.operation === "wait" &&
           wantsUntilOutput &&

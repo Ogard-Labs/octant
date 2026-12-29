@@ -1068,14 +1068,16 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   are one line in the cards' place (maintainer decision, 2026-12-28): how many
   there are and where they stand, in the panel's words and order, with the mark
   of the first ("3 workers · 1 needs you, 2 working", or one word where all
-  stand alike). The line opens in place to a card each and stays as the person
-  left it while the workers change. It stands open while Find searches the
-  thread, since Find reads what is drawn. A Project's page lists its workers
-  outside a transcript, so each keeps its card there.
+  stand alike). The line opens in place to a card each. It stays as the person
+  left it while the workers change, the turn goes on, or the transcript scrolls
+  away and back. It stands open while Find searches the thread, since Find reads
+  what is drawn. A Project's page lists its workers outside a transcript, so
+  each keeps its card there.
   A worker the transcript cannot place (created before the first turn, or turns
-  not loaded yet) is listed at the end of the transcript. A worker started from
-  an approved proposal is placed by when the host created it, which is the
-  approval.
+  not loaded yet) stands at the end of the transcript, and several there are one
+  line too. A worker started from an approved proposal is placed by when the
+  host created it, which is the approval. Code and Work coordinators both place
+  their workers so.
 - **Workers pill.** A pill in the row of [what the thread has in
   hand](../../DESIGN.md#the-composers-pill) counts a coordinator's workers that
   work or wait for the person, and how many wait ("3 workers · 1 needs you";
@@ -1085,7 +1087,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   or waits. It opens the list over itself, those that wait first, each with its
   mark, title, model, and its progress or state. A row opens the worker. **Open
   in side panel** at the foot opens the Workers panel, and is left out while that
-  panel is open. Nothing is answered from the pill: a worker's request stays a
+  panel is open. A pill that goes closes its list, so one that comes back stands
+  closed. Nothing is answered from the pill: a worker's request stays a
   card above the composer. Code and Work coordinators both have it.
 - **Auto-fix offers.** A Code coordinator's transcript ends with the Auto-fix
   offers its workers still have open, under **Workers' pull requests**, so the

@@ -1227,6 +1227,89 @@ describe("FolderWorkspace", () => {
     );
   });
 
+  it("puts the workers each turn started after that turn, and those of no loaded turn together at the end", async () => {
+    const said = (user: string, assistant: string) => ({
+      prompt: user,
+      transcript: [
+        { role: "user", text: user },
+        { role: "assistant", text: assistant },
+      ],
+    });
+    const turnClient = {
+      transcript: vi.fn(async () => ({
+        threadId,
+        turns: [
+          folderTurn({
+            ...said("Share out the research", "Two workers have it."),
+            acceptedAt: "2026-08-01T20:00:00.000Z",
+          }),
+          folderTurn({
+            ...said("And the brief", "One more is on it."),
+            requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            turnId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+            acceptedAt: "2026-08-01T20:05:00.000Z",
+          }),
+        ],
+        liveCursor: 0,
+      })),
+    };
+    const worker = (title: string, createdAt?: string) => ({
+      threadId: title,
+      title,
+      projectId: folderThread().projectId,
+      state: "working" as const,
+      modelLabel: "Model One",
+      ...(createdAt === undefined ? {} : { createdAt }),
+    });
+    render(
+      <FolderWorkspace
+        coordinatorWorkerAsks={<p>Waiting requests</p>}
+        coordinatorWorkers={{
+          rows: [
+            worker("Brief", "2026-08-01T20:05:20.000Z"),
+            worker("Pricing", "2026-08-01T20:00:30.000Z"),
+            worker("Interviews", "2026-08-01T20:00:20.000Z"),
+            worker("Before the first turn", "2026-07-30T09:00:00.000Z"),
+            worker("From an older host"),
+            worker("Another from it"),
+          ],
+          onOpenWorker: vi.fn(),
+        }}
+        providerGroups={[providerGroup()]}
+        threadClient={
+          {
+            bootstrap: vi.fn(async () => ({ threads: [folderThread()] })),
+            execute: vi.fn(),
+          } as unknown as FolderThreadClient
+        }
+        threadId={threadId}
+        title="Draft brief"
+        turnClient={turnClient as never}
+      />,
+    );
+
+    const together = await screen.findByRole("button", { name: "2 workers, Working" });
+    const inOrder = [
+      screen.getByText("Two workers have it."),
+      together,
+      screen.getByText("And the brief"),
+      screen.getByText("One more is on it."),
+      screen.getByRole("button", { name: "Worker Brief, Working" }),
+      screen.getByRole("button", { name: "3 workers, Working" }),
+      screen.getByText("Waiting requests"),
+    ];
+    for (const [index, element] of inOrder.slice(1).entries()) {
+      expect(
+        inOrder[index]!.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).not.toBe(0);
+    }
+    await userEvent.click(together);
+    expect(screen.getByRole("button", { name: "Worker Pricing, Working" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /From an older host/ })).toBeNull();
+    // The pill above the composer counts every one of them.
+    expect(screen.getByRole("button", { name: "6 workers working. Show them" })).toBeVisible();
+  });
+
   it("keeps a previous turn's Canvas before the next turn's handoff and omits unloaded compactions before an opening handoff", async () => {
     const firstTurn = folderTurn({
       acceptedAt: "2026-08-01T20:00:00.000Z",

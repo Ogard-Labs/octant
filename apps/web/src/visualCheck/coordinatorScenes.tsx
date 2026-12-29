@@ -222,6 +222,8 @@ function Reply(props: { readonly text: string }) {
   );
 }
 
+const NO_GROUP_OPEN = new Set<string>();
+
 /**
  * A coordinator's thread at rest while its workers run: three started in one
  * turn as one line, the wake that names the worker whose state changed, one
@@ -238,7 +240,11 @@ function CoordinatorThreadScene({ panel = false }: { readonly panel?: boolean })
             <div className="checkout-workspace__transcript thread-column">
               <UserTurn at={AT} text="Share out the release checklist." />
               <Reply text="Three workers have it. I will say so when one finishes or needs you." />
-              <CoordinatorWorkerGroup onOpenWorker={noop} rows={RELEASE_WORKERS} />
+              <CoordinatorWorkerGroup
+                onOpenWorker={noop}
+                openedGroups={NO_GROUP_OPEN}
+                rows={RELEASE_WORKERS}
+              />
               <Received
                 sender={{
                   kind: "wake",
@@ -246,7 +252,11 @@ function CoordinatorThreadScene({ panel = false }: { readonly panel?: boolean })
                 }}
               />
               <Reply text="The export button is fixed, and its pull request is open." />
-              <CoordinatorWorkerGroup onOpenWorker={noop} rows={[EXPORT_WORKER]} />
+              <CoordinatorWorkerGroup
+                onOpenWorker={noop}
+                openedGroups={NO_GROUP_OPEN}
+                rows={[EXPORT_WORKER]}
+              />
             </div>
             <CoordinatorAutoFixOffers
               client={autoFixClient}

@@ -700,6 +700,48 @@ describe("one harness session on every surface", () => {
     expect(new Set(local.map((actor) => actor.kind))).toEqual(new Set(["local-user"]));
   });
 
+  it("tells the host that the person wrote only when a steering note of theirs is queued", async () => {
+    const store = journaledStore();
+    let outcome: "queued" | "full" | "cleared" | "no-session" = "queued";
+    const onPersonWrote = vi.fn();
+    const handler = createNativeHarnessSessionRouteHandler({
+      windowAuthorityStore: new WindowAuthorityStore(),
+      store,
+      followUps: {} as never,
+      authorizeThread: () => true,
+      steer: ({ command }) => (command.kind === "take" ? { taken: [] } : outcome),
+      onPersonWrote,
+    });
+    const device = {
+      kind: "remote-device",
+      deviceId: "55000000-0000-4000-8000-0000000000d2",
+      admittedBy: "host-person",
+    };
+    const steer = async (principal: unknown, body: unknown) => {
+      const request = new Request(
+        `http://127.0.0.1/api/native-harness/sessions/${threadId}/steering`,
+        { method: "POST", body: JSON.stringify(body) },
+      );
+      bindPrincipalRouteContext(request, { principal: principal as never, scopeId: windowId });
+      return (await handler(request))?.status;
+    };
+    const note = { kind: "queue", text: "Use the smaller fixture." };
+
+    expect(await steer({ kind: "local-window" }, note)).toBe(200);
+    expect(await steer(device, note)).toBe(200);
+    expect(onPersonWrote.mock.calls).toEqual([[threadId], [threadId]]);
+
+    expect(await steer({ ...device, origin: "octant-agent-access" }, note)).toBe(200);
+    expect(await steer({ kind: "local-window" }, { kind: "take" })).toBe(200);
+    outcome = "cleared";
+    expect(await steer({ kind: "local-window" }, { kind: "clear" })).toBe(200);
+    outcome = "full";
+    expect(await steer({ kind: "local-window" }, note)).toBe(409);
+    outcome = "no-session";
+    expect(await steer({ kind: "local-window" }, note)).toBe(409);
+    expect(onPersonWrote).toHaveBeenCalledTimes(2);
+  });
+
   it("shares the session with a Full phone and keeps its prompts and controls from narrower devices", async () => {
     const store = journaledStore();
     store.ensure({

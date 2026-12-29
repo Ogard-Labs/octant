@@ -61,6 +61,13 @@ export function ComposerWorkPills(props: {
   );
 }
 
+/** Whether a pill's list is open. A pill that leaves closes it, so one that comes back stands closed. */
+function useOpenWhile(shown: boolean) {
+  const [open, setOpen] = useState(false);
+  if (open && !shown) setOpen(false);
+  return [open, setOpen] as const;
+}
+
 /**
  * The workers at work, and how many wait for the person. A worker is a thread
  * of its own that runs on while its coordinator rests, so unlike the agents'
@@ -70,9 +77,9 @@ function WorkersPill(props: {
   readonly source: CoordinatorWorkersSource;
   readonly threadId: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [panelOpen, setPanelOpen] = useCoordinatorWorkersPanel(props.threadId);
   const workers = activeCoordinatorWorkers(props.source.rows);
+  const [open, setOpen] = useOpenWhile(workers.length > 0);
+  const [panelOpen, setPanelOpen] = useCoordinatorWorkersPanel(props.threadId);
   if (workers.length === 0) return null;
   const waiting = workers.filter((row) => row.state === "needs-you").length;
   const asks = waiting === 0 ? undefined : threadStatusCount("attention", waiting);
@@ -109,7 +116,6 @@ function WorkersPill(props: {
 
 function AgentsPill() {
   const agents = useContext(ThreadSubagentsContext);
-  const [open, setOpen] = useState(false);
   const entries = agents?.entries;
   const observations = agents?.observations;
   const working = useMemo(
@@ -119,13 +125,15 @@ function AgentsPill() {
         : buildSubagentRows({ entries, observations }).filter(isActiveSubagentRow),
     [entries, observations],
   );
-  const now = useNow(agents?.status === "ready" && working.length > 0);
+  const shown = agents?.status === "ready" && working.length > 0;
+  const [open, setOpen] = useOpenWhile(shown);
+  const now = useNow(shown);
   const first = working.reduce<(typeof working)[number] | undefined>(
     (oldest, row) =>
       oldest === undefined || subagentStartedAt(row) < subagentStartedAt(oldest) ? row : oldest,
     undefined,
   );
-  if (agents?.status !== "ready" || first === undefined) return null;
+  if (!shown || first === undefined) return null;
   const waiting = working.filter((row) => row.lifecycleStatus === "waiting").length;
   const title = working.length === 1 ? "1 agent" : `${String(working.length)} agents`;
   const time = subagentRunTime(first, now);
@@ -147,10 +155,10 @@ function AgentsPill() {
 
 function TasksPill(props: { readonly threadId: string }) {
   const progress = useThreadTaskList(props.threadId);
-  const [open, setOpen] = useState(false);
-  if (progress === undefined || !progress.running || progress.tasks.length === 0) return null;
-  const done = progress.tasks.filter((task) => task.state === "completed").length;
-  if (done === progress.tasks.length) return null;
+  const done = progress?.tasks.filter((task) => task.state === "completed").length ?? 0;
+  const shown = progress !== undefined && progress.running && done < progress.tasks.length;
+  const [open, setOpen] = useOpenWhile(shown);
+  if (progress === undefined || !shown) return null;
   const current =
     progress.tasks.find((task) => task.state === "running") ??
     progress.tasks.find((task) => task.state === "waiting");

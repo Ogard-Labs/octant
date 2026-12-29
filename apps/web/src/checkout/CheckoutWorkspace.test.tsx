@@ -6115,7 +6115,7 @@ describe("CheckoutWorkspace", () => {
       modelLabel: "Sonnet 5.5",
       createdAt,
     });
-    render(
+    const workspace = (...later: ReadonlyArray<ReturnType<typeof reply>>) => (
       <CheckoutWorkspace
         controller={controller({
           conversation: [
@@ -6126,6 +6126,7 @@ describe("CheckoutWorkspace", () => {
               at: "2026-07-27T09:00:00.000Z",
             },
             reply("one", "Two workers have it."),
+            ...later,
             {
               id: "two:user",
               role: "user",
@@ -6145,8 +6146,9 @@ describe("CheckoutWorkspace", () => {
         }}
         providerGroups={[providerGroup()]}
         threadId={threadId}
-      />,
+      />
     );
+    const { rerender } = render(workspace());
     const line = screen.getByRole("button", { name: "2 workers, Working" });
     const card = screen.getByRole("button", { name: "Worker Write the docs, Working" });
     const after = (first: HTMLElement, second: HTMLElement) =>
@@ -6157,6 +6159,15 @@ describe("CheckoutWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Worker Fix the lexer, Working" })).toBeNull();
     await userEvent.click(line);
     expect(screen.getByRole("button", { name: "Worker Fix the lexer, Working" })).toBeVisible();
+
+    // The line moves below what the turn says next, and stays open there.
+    rerender(workspace(reply("one:more", "Both are under way.")));
+    expect(
+      after(
+        await screen.findByText("Both are under way."),
+        screen.getByRole("button", { name: "Worker Fix the lexer, Working" }),
+      ),
+    ).not.toBe(0);
   });
 
   it("ends a coordinator's transcript with its workers' Auto-fix offers, and only where it may be answered", async () => {

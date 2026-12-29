@@ -4638,6 +4638,7 @@ export function wireCheckoutRuntime(deps: CheckoutRuntimeDependencies) {
         isWorkerOfCoordinator: (threadId) => coordinatorService.isWorkerOfCoordinator(threadId),
         start: (input) => coordinatorService.start(input),
         escalate: (input) => coordinatorService.escalate(input),
+        saw: (threadId, reference, state) => coordinatorService.saw(threadId, reference, state),
       };
       const source =
         deps.hostSiblingThreadsSlot === undefined

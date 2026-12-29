@@ -109,6 +109,48 @@ function PanelSwitch() {
   );
 }
 
+describe("a pill whose list is open", () => {
+  const step = (state: "running" | "completed") => ({
+    running: true,
+    tasks: [task(state, "Read the schema"), task("waiting", "Run it")],
+  });
+  it.each([
+    {
+      title: "Workers",
+      shown: () => pills({ workers: workers([worker("Migrate", "working")]) }),
+      changed: () => pills({ workers: workers([worker("Migrate", "needs-you")]) }),
+      gone: () => pills({ workers: workers([worker("Migrate", "idle")]) }),
+    },
+    {
+      title: "Agents",
+      shown: () => pills({ agents: agents({ Audit: "running" }) }),
+      changed: () => pills({ agents: agents({ Audit: "waiting" }) }),
+      gone: () => pills({ agents: agents({ Audit: "completed" }) }),
+    },
+    {
+      title: "Tasks",
+      shown: () => pills({ tasks: step("running") }),
+      changed: () => pills({ tasks: step("completed") }),
+      gone: () => pills({ tasks: { ...step("completed"), running: false } }),
+    },
+  ])(
+    "keeps $title open while the work goes on, and closed when new work brings it back",
+    async ({ title, shown, changed, gone }) => {
+      const user = userEvent.setup();
+      const view = render(shown());
+      await user.click(screen.getByRole("button", { name: /Show/ }));
+      expect(await screen.findByRole("dialog", { name: title })).toBeVisible();
+      act(() => view.rerender(changed()));
+      expect(screen.getByRole("dialog", { name: title })).toBeVisible();
+      act(() => view.rerender(gone()));
+      expect(screen.queryByRole("dialog", { name: title })).toBeNull();
+      act(() => view.rerender(shown()));
+      expect(screen.getByRole("button", { name: /Show/ })).toBeVisible();
+      expect(screen.queryByRole("dialog", { name: title })).toBeNull();
+    },
+  );
+});
+
 describe("the workers pill", () => {
   it("counts the workers in hand and how many need the person, whether or not a turn runs", () => {
     const rows = [

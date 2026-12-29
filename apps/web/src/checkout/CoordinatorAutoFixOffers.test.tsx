@@ -8,7 +8,10 @@ import {
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ThreadActivityRevisionsProvider } from "../polling/ThreadActivityRevisions";
+import {
+  THREAD_ACTIVITY_RECOVERY_MS,
+  ThreadActivityRevisionsProvider,
+} from "../polling/ThreadActivityRevisions";
 import {
   CoordinatorAutoFixOffers,
   type CoordinatorAutoFixClient,
@@ -107,6 +110,17 @@ const enabledFor = (threadId: string, number: number) => ({
   threadId: decodeThreadId(threadId),
 });
 
+/** The offers in a window that hears of changed follow-ups. */
+function heard(props: CoordinatorAutoFixOffersProps, threadFollowUps = 1) {
+  return (
+    <ThreadActivityRevisionsProvider
+      value={{ browserCaptures: 0, toolApprovals: 0, threadFollowUps, threadMessageQueue: 0 }}
+    >
+      <CoordinatorAutoFixOffers {...props} />
+    </ThreadActivityRevisionsProvider>
+  );
+}
+
 describe("the workers' Auto-fix offers at their coordinator", () => {
   it("starts nothing until the person clicks, then starts it for the worker that opened the pull request", async () => {
     const user = userEvent.setup();
@@ -174,6 +188,62 @@ describe("the workers' Auto-fix offers at their coordinator", () => {
       await screen.findByText("Auto-fix is on for acme/app#41, acme/app#43, acme/app#42."),
     ).toBeVisible();
     expect(screen.queryByText(/the thread is not linked/)).toBeNull();
+  });
+
+  it("keeps the reason one was refused while the person answers another", async () => {
+    const user = userEvent.setup();
+    const { client, props } = setup({ [API]: [fix(41)], [UI]: [fix(42)], [DOCS]: [fix(43)] });
+    vi.mocked(client.setProjectPullRequestAutoFix).mockResolvedValueOnce({
+      status: "refused",
+      reason: "thread-not-linked",
+    } as never);
+    render(<CoordinatorAutoFixOffers {...props} />);
+    await user.click(await screen.findByRole("button", { name: "Start Auto-fix for acme/app#41" }));
+    const reason = await screen.findByText(/the thread is not linked/);
+    await user.click(screen.getByRole("button", { name: "Not now for acme/app#42" }));
+    await user.click(screen.getByRole("button", { name: "Start Auto-fix for acme/app#43" }));
+    expect(await screen.findByText("Auto-fix is on for acme/app#43.")).toBeVisible();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(reason).toBeVisible();
+  });
+
+  it("says what it started although a message arrived in the meantime", async () => {
+    const user = userEvent.setup();
+    const { client, props } = setup({ [API]: [fix(41)] });
+    let applied: (outcome: never) => void = () => undefined;
+    vi.mocked(client.setProjectPullRequestAutoFix).mockReturnValueOnce(
+      new Promise((resolve) => {
+        applied = resolve;
+      }),
+    );
+    const { rerender } = render(<CoordinatorAutoFixOffers {...props} />);
+    await user.click(await screen.findByRole("button", { name: "Start Auto-fix for acme/app#41" }));
+    rerender(<CoordinatorAutoFixOffers {...props} conversationAt="message-2" />);
+    await act(async () => applied({ status: "applied" } as never));
+    expect(await screen.findByText("Auto-fix is on for acme/app#41.")).toBeVisible();
+    rerender(<CoordinatorAutoFixOffers {...props} conversationAt="message-3" />);
+    expect(screen.queryByText("Auto-fix is on for acme/app#41.")).toBeNull();
+  });
+
+  it("asks again about an offer on screen, so one started from its pull request goes", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { client, props } = setup({ [API]: [fix(41)] });
+      const view = render(heard(props));
+      await offers();
+      vi.mocked(client.queryProjectPullRequestSwitches).mockResolvedValue({
+        autoFix: { status: "on" },
+      } as never);
+      await act(() => vi.advanceTimersByTimeAsync(THREAD_ACTIVITY_RECOVERY_MS));
+      expect(view.container).toBeEmptyDOMElement();
+      // With nothing on screen, the window's own news is enough.
+      await act(() => vi.advanceTimersByTimeAsync(0));
+      vi.mocked(client.readFollowUp).mockClear();
+      await act(() => vi.advanceTimersByTimeAsync(THREAD_ACTIVITY_RECOVERY_MS * 3));
+      expect(client.readFollowUp).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("explains an unauthorized start, and answers one with Not now without starting any", async () => {
@@ -295,13 +365,8 @@ describe("the workers' Auto-fix offers at their coordinator", () => {
   it("picks up a new offer when the window hears of one, and drops the receipt once the conversation goes on", async () => {
     const user = userEvent.setup();
     const { props, updates } = setup({ [API]: [fix(41)] });
-    const at = (threadFollowUps: number, conversationAt: string) => (
-      <ThreadActivityRevisionsProvider
-        value={{ browserCaptures: 0, toolApprovals: 0, threadFollowUps, threadMessageQueue: 0 }}
-      >
-        <CoordinatorAutoFixOffers {...props} conversationAt={conversationAt} />
-      </ThreadActivityRevisionsProvider>
-    );
+    const at = (threadFollowUps: number, conversationAt: string) =>
+      heard({ ...props, conversationAt }, threadFollowUps);
     const { rerender } = render(at(1, "message-1"));
     await user.click(await screen.findByRole("button", { name: "Start Auto-fix for acme/app#41" }));
     expect(await screen.findByText("Auto-fix is on for acme/app#41.")).toBeVisible();
@@ -323,20 +388,13 @@ describe("the workers' Auto-fix offers at their coordinator", () => {
       { [API]: [fix(41)], [UI]: [fix(42)] },
       { onDismissLine: vi.fn(async () => false) },
     );
-    const at = (threadFollowUps: number) => (
-      <ThreadActivityRevisionsProvider
-        value={{ browserCaptures: 0, toolApprovals: 0, threadFollowUps, threadMessageQueue: 0 }}
-      >
-        <CoordinatorAutoFixOffers {...props} />
-      </ThreadActivityRevisionsProvider>
-    );
-    const { rerender } = render(at(1));
+    const { rerender } = render(heard(props));
     await user.click(await screen.findByRole("button", { name: "Start Auto-fix for acme/app#41" }));
     await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(1));
 
-    vi.mocked(client.readFollowUp).mockRejectedValue(new Error("Offline"));
-    rerender(at(2));
-    await waitFor(() => expect(client.readFollowUp).toHaveBeenCalledTimes(6));
+    vi.mocked(client.readFollowUp).mockClear().mockRejectedValue(new Error("Offline"));
+    rerender(heard(props, 2));
+    await waitFor(() => expect(client.readFollowUp).toHaveBeenCalledTimes(3));
     await act(async () => undefined);
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       expect.stringContaining("UI changes"),

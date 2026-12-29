@@ -3,7 +3,8 @@ import {
   type EventEnvelope,
   type MessageSender,
 } from "@octant/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { MessageWakeDefaults } from "@octant/domain";
 import type { CoordinatorHostTurn } from "../coordinator/coordinatorCountStore";
 import { WorkMessageWake, type FolderMessageWakeThread } from "./workMessageWake";
 
@@ -26,7 +27,14 @@ function sent(sender: string, recipient: string): EventEnvelope {
   } as unknown as EventEnvelope;
 }
 
-function harness() {
+function harness(
+  overrides: {
+    readonly defaults?: MessageWakeDefaults;
+    /** Runs while a wake's turn is being started. */
+    readonly onStart?: (threadId: string) => void;
+  } = {},
+) {
+  const { defaults } = overrides;
   const threads = new Map<string, FolderMessageWakeThread>();
   const busy = new Set<string>();
   const latestTurn = new Map<string, string>();
@@ -37,6 +45,7 @@ function harness() {
     readonly prompt: string;
     readonly sender: MessageSender;
   }> = [];
+  const onError = vi.fn();
   let now = Date.parse("2026-11-13T12:00:00.000Z");
   let turn = 0;
   const wake = new WorkMessageWake({
@@ -47,6 +56,7 @@ function harness() {
       turn += 1;
       const turnId = `turn-${String(turn)}`;
       started.push({ threadId, prompt, sender });
+      overrides.onStart?.(threadId);
       latestTurn.set(threadId, turnId);
       return { status: "started", turnId };
     },
@@ -58,6 +68,8 @@ function harness() {
       hostTurn: (threadId) => hostTurns.get(threadId),
     },
     now: () => now,
+    ...(defaults === undefined ? {} : { messageWakeDefaults: () => defaults }),
+    onError,
   });
   const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
   return {
@@ -66,6 +78,7 @@ function harness() {
     busy,
     latestTurn,
     started,
+    onError,
     settle,
     advance: (ms: number) => {
       now += ms;
@@ -169,6 +182,71 @@ describe("a message waking a folder thread", () => {
       });
     }
     expect(h.started).toHaveLength(10);
+  });
+
+  it("reports a wake whose turn could not start, and does not ask for it again", async () => {
+    const failure = new Error("no provider");
+    const h = harness({
+      onStart: () => {
+        throw failure;
+      },
+    });
+    h.threads.set(B, idle());
+    const notice = { coordinatorThreadId: B, workerThreadId: A, state: "idle" } as const;
+    expect(await h.wake.wakeForWorkerNotice(notice)).toBe(true);
+    expect(h.onError).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
+  });
+
+  it("stops a coordinator that answers each finished worker with a new one after ten rounds", async () => {
+    const h = harness();
+    h.threads.set(B, idle());
+    // The person's turn starts the first worker, each wake the next one.
+    let woken = true;
+    for (let round = 0; woken; round += 1) {
+      const workerThreadId = `71000000-0000-4000-8000-0000000001${String(round).padStart(2, "0")}`;
+      const turnId = `worker-turn-${String(round)}`;
+      h.latestTurn.set(workerThreadId, turnId);
+      h.wake.workerStarted({ coordinatorThreadId: B, workerThreadId, turnId });
+      woken = await h.wake.wakeForWorkerNotice({
+        coordinatorThreadId: B,
+        workerThreadId,
+        state: "idle",
+      });
+    }
+    // A worker's turn and the wake it causes are two of the ten rounds.
+    expect(h.started).toHaveLength(5);
+  });
+
+  it("expects a worker's change to wake a coordinator only while its switch, its level and both bounds allow it", async () => {
+    const expected: Array<boolean> = [];
+    const h: ReturnType<typeof harness> = harness({
+      defaults: { rounds: 4, wakesPerHour: 3 },
+      onStart: (threadId) => expected.push(h.wake.workerChangeWouldWake(threadId)),
+    });
+    expect(h.wake.workerChangeWouldWake(B)).toBe(false);
+    h.threads.set(B, idle({ messageWake: false }));
+    expect(h.wake.workerChangeWouldWake(B)).toBe(false);
+    h.threads.set(B, idle({ access: "plan" }));
+    expect(h.wake.workerChangeWouldWake(B)).toBe(false);
+    h.threads.set(B, idle());
+    expect(h.wake.workerChangeWouldWake(B)).toBe(true);
+
+    // Woken by a person's own worker, then by one that turn started: its last round.
+    const wokenBy = (workerThreadId: string) =>
+      h.wake.wakeForWorkerNotice({ coordinatorThreadId: B, workerThreadId, state: "idle" });
+    await wokenBy(A);
+    const next = "71000000-0000-4000-8000-0000000000f6";
+    h.latestTurn.set(next, "next-turn");
+    h.wake.workerStarted({ coordinatorThreadId: B, workerThreadId: next, turnId: "next-turn" });
+    await wokenBy(next);
+    expect(expected).toEqual([true, false]);
+
+    // A person's turn is hop zero again, until the hour's wakes are used up.
+    expect(h.wake.workerChangeWouldWake(B)).toBe(true);
+    await wokenBy(A);
+    expect(h.wake.workerChangeWouldWake(B)).toBe(false);
+    h.advance(61 * 60_000);
+    expect(h.wake.workerChangeWouldWake(B)).toBe(true);
   });
 
   it("stops two folder threads waking each other after ten rounds, until a person runs a turn", async () => {

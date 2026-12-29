@@ -1,6 +1,7 @@
 import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { ChevronDown, Network } from "../ui/icons";
-import { Suspense, useContext, useId, useRef, useState } from "react";
+import { Suspense, useContext, useId, useReducer, useRef, useState } from "react";
+import { placeByTurn, type ThreadTurnSpan } from "../canvas/threadCanvasPlacement";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { coordinatorMenuChoices, type ThreadCoordinatorActions } from "../projects/ThreadRowMenu";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -166,17 +167,33 @@ export function CoordinatorWorkerCards(props: CoordinatorWorkersSource) {
 }
 
 /**
- * The workers one turn of the coordinator started. One worker is its card.
- * Several are one line that counts them and says where they stand, and opens
- * in place to a card each. Find reads what is drawn, so the line stands open
- * while it searches.
+ * Workers that stand together in the coordinator's transcript. One worker is
+ * its card. Several are one line that counts them and says where they stand,
+ * and opens in place to a card each. Find reads what is drawn, so the line
+ * stands open while it searches.
  */
-export function CoordinatorWorkerGroup(props: CoordinatorWorkersSource) {
-  const { rows } = props;
+export function CoordinatorWorkerGroup(
+  props: CoordinatorWorkersSource & {
+    /**
+     * The groups the person opened. The pane keeps them, since a group is drawn
+     * anew when its turn gets another row and when it scrolls out and back.
+     */
+    readonly openedGroups: Set<string>;
+  },
+) {
+  const { openedGroups, rows } = props;
   const listId = useId();
-  const [opened, setOpened] = useState(false);
-  const open = useContext(RevealHiddenStepsContext) || opened;
+  // Its first worker names a group, since a turn may start more and those at the
+  // end of the transcript stand in the order they last changed.
+  const [group = ""] = rows.map((row) => `${row.createdAt ?? ""} ${row.threadId}`).sort();
+  const [, redraw] = useReducer((drawn: number) => drawn + 1, 0);
+  const open = useContext(RevealHiddenStepsContext) || openedGroups.has(group);
   if (rows.length < 2) return <CoordinatorWorkerCards {...props} />;
+  const toggle = () => {
+    if (open) openedGroups.delete(group);
+    else openedGroups.add(group);
+    redraw();
+  };
   const count = coordinatorWorkerCount(rows.length);
   const standing = coordinatorWorkersStanding(rows);
   return (
@@ -188,7 +205,7 @@ export function CoordinatorWorkerGroup(props: CoordinatorWorkersSource) {
           aria-label={`${count}, ${standing.words}`}
           className="coordinator-worker-card"
           data-state={standing.state}
-          onClick={() => setOpened(!open)}
+          onClick={toggle}
           type="button"
           variant="bare"
         >
@@ -220,6 +237,32 @@ export function CoordinatorWorkerGroup(props: CoordinatorWorkersSource) {
       ) : null}
     </div>
   );
+}
+
+/**
+ * Where a coordinator's workers go in its transcript. A turn's workers stand
+ * after its last row, by the host's creation time for each. Those the
+ * transcript cannot place yet (turns not loaded, or created before the first
+ * turn) stand together at its end, so none is hidden.
+ */
+export function placeWorkerGroups(
+  source: CoordinatorWorkersSource,
+  turns: ReadonlyArray<ThreadTurnSpan>,
+  openedGroups: Set<string>,
+) {
+  const { byRow, placed } = placeByTurn(
+    turns,
+    source.rows,
+    (row) => row.createdAt,
+    (row) => row.threadId,
+  );
+  const group = (rows: ReadonlyArray<CoordinatorWorkerRow>) => (
+    <CoordinatorWorkerGroup {...source} openedGroups={openedGroups} rows={rows} />
+  );
+  return {
+    afterRow: (rowKey: string) => group(byRow.get(rowKey) ?? []),
+    atEnd: group(source.rows.filter((row) => !placed.has(row.threadId))),
+  };
 }
 
 // The Workers panel and the Playbooks and Model routing dialogs load on first

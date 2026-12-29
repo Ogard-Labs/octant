@@ -228,6 +228,7 @@ it("passes changed orchestration instructions, production roster and offered too
   expect(edited.messages[0]?.content).toContain("Start workers for status questions.");
   expect(edited.messages[0]?.content).not.toContain("Answer status questions inline.");
   expect(first.messages[1]?.content).toContain(cases.revise.workers[0].reference);
+  expect(first.messages[1]?.content).toContain("end your turn instead of calling wait");
   expect(first.tools[0]?.function.description).toContain("send takes recipients");
   expect(first.tools[0]?.function.description).toContain("start creates a worker");
 });

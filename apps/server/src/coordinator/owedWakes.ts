@@ -10,8 +10,9 @@ interface WorkerActivity {
  * The worker changes each coordinator is still to be woken for, one per
  * worker: the coordinator was working when the change came, or a wake bound
  * held it back. A change stops being owed when a wake is decided, when the
- * coordinator's next turn carries it, or when the coordinator reads the
- * worker or waits for it and is told itself. In memory, like the notices
+ * coordinator's next turn carries it, when the coordinator reads the worker or
+ * waits for it and is told itself, or when the worker works again. In memory,
+ * like the notices
  * (docs/design/coordinator-threads.md#talking-to-workers).
  */
 export class OwedWakes<Wake> {

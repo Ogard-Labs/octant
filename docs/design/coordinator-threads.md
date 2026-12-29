@@ -172,11 +172,13 @@ make changes itself.
   in Project memory, as for any thread. It also carries the person's
   Orchestration text, which no ordinary thread gets; the text guides when and
   how it starts workers and grants nothing
-  ([Octant instructions](octant-instructions.md)). Where a worker's change
-  would wake it (its wake switch is on and it is not at Plan), the roster also
-  tells it to end its turn once only waiting for workers is left, so the person
-  can talk to it meanwhile. That is advice: `wait` stays offered. It explains
-  other computers only while one is linked or holds a worker of its.
+  ([Octant instructions](octant-instructions.md)). Where a change in a worker
+  this turn starts would wake it, the roster also tells it to end its turn once
+  only waiting for workers is left, so the person can talk to it meanwhile. It
+  would when the coordinator is not at Plan, its wake switch is on, and neither
+  the rounds nor the hourly count stops the next wake. That is advice: `wait`
+  stays offered. The roster explains other computers only while one is linked or
+  holds a worker of its.
 - **It is set apart in the workspace, and its workers live inside it.** A
   coordinator sits in its own section at the top of its Project. Its workers are
   not part of the thread list: by default they are not listed in the sidebar or
@@ -730,11 +732,15 @@ capped ([Starting workers](#starting-workers)).
 - **A change while the coordinator works** wakes it once it is idle, and one
   that the hourly count, the rounds or the switch holds back wakes it when it is
   allowed again. One wake covers every change waiting then. A change wakes
-  nothing once a turn has carried its notice, or once the coordinator's own
-  `read` or `wait` told it that state. Settling, archiving or stopping the
-  coordinator drops the changes it was still to be woken for. Rationale: the
-  coordinator is told to end its turn and trust the wake, so a worker that
-  finished in the meantime must not be left unheard.
+  nothing once a turn has carried its notice, once the coordinator's own `read`
+  or `wait` told it that state, or once the worker works again, as it does when
+  the person answers it first. That a worker moved to another model is news
+  while it works on. A helper's look tells the helper alone, and a paged read
+  names no state, so neither counts. Settling, archiving or stopping the
+  coordinator drops the changes it was still to be woken for. All of this holds
+  for a linked worker too. Rationale: the coordinator is told to end its turn
+  and trust the wake, so a worker that finished in the meantime must not be left
+  unheard.
 - **Bounds on waking.** Wake turns keep the messaging bounds: one at a time per
   thread, an hourly count per thread, and the hop count. The hourly count and
   the rounds are settings a person changes per coordinator, with defaults of
@@ -749,7 +755,9 @@ capped ([Starting workers](#starting-workers)).
   state notice
   takes the hop count of the worker turn that caused it, so a coordinator and a
   worker answering each other stop waking each other after the round bound and
-  continue when a person runs a turn on either. The wake turns and hops are
+  continue when a person runs a turn on either. A worker's first turn counts
+  from the turn that started it, so a coordinator that answers each finished
+  worker with a new one stops as well. The wake turns and hops are
   recorded in host storage, so a restart neither resets the hourly bound nor
   lets a round past the bound wake; pending state notices stay in memory, since the
   first sweep after a restart reads every worker's state again. Each wake is
@@ -1280,7 +1288,9 @@ journaled refusing the start; the open-worker and hourly bounds; state notices
 not marking the coordinator; the hop count stopping a coordinator and worker
 after the round bound; a worker's change while the coordinator works, or while
 the hourly count, the rounds or the switch holds the wake back, waking it once
-when it may be woken; the wake naming its worker from the host's own state, and
+when it may be woken, and not at all once the coordinator read that state itself
+or the worker works again; the advice to end the turn standing only while such a
+wake would come; the wake naming its worker from the host's own state, and
 naming none for a playbook run, a staged start or a computer that is gone; and, under Strict, a coordinator's own write, shell, and Git actions refused by the read-only gate. For the model choice: every hard rule, the size
 map, an empty role using Builder, a Project's role beating Settings, a retry
 climbing and never dropping, borrowing and the lower-tier flag, a review

@@ -158,7 +158,10 @@ import { useComposerThreadDraft } from "../composer/useComposerThreadDraft";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
-import type { CoordinatorWorkersSource } from "../checkout/CoordinatorWorkersPanel";
+import {
+  placeWorkerGroups,
+  type CoordinatorWorkersSource,
+} from "../checkout/CoordinatorWorkersPanel";
 import { ThreadBackgroundWork } from "../checkout/ThreadBackgroundWork";
 import {
   createUnifiedThreadWaitsClient,
@@ -956,10 +959,13 @@ export interface FolderWorkspaceProps {
   readonly onThreadUpdated?: (thread: ThreadWithFolderGrant) => void;
   /** Opens a thread this one made, such as a fork; absent, Fork from here is not offered. */
   readonly onOpenFolderThread?: (thread: ThreadWithFolderGrant) => void;
-  /** Worker cards and waiting worker asks shown at the end of a coordinator's transcript. */
-  readonly coordinatorWorkers?: ReactNode;
-  /** The same workers for the pill above the composer. Absent on any other thread. */
-  readonly coordinatorWorkerSource?: CoordinatorWorkersSource;
+  /**
+   * A coordinator's workers, drawn at the end of the turn that started them and
+   * as a pill above the composer. Absent on any other thread.
+   */
+  readonly coordinatorWorkers?: CoordinatorWorkersSource;
+  /** Its workers' pending requests, drawn as rows at the end of its transcript. */
+  readonly coordinatorWorkerAsks?: ReactNode;
   /** The thread is its Project's conversation, so an empty one says what that is for. */
   readonly projectConversation?: boolean;
   /** Coordinator proposal cards and worker asks shown in the stack above the composer. */
@@ -3486,12 +3492,18 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
     ),
     threadCanvases.cards,
   );
+  const turnSpans = threadTurnSpans(
+    transcriptRows,
+    (row) => row.key,
+    (row) => (row.kind === "message" && row.entry.role === "user" ? row.at : undefined),
+  );
+  const [openedWorkerGroups] = useState(() => new Set<string>());
+  const workerGroups =
+    props.coordinatorWorkers === undefined
+      ? undefined
+      : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkerGroups);
   const imagePlacement = placeByTurn(
-    threadTurnSpans(
-      transcriptRows,
-      (row) => row.key,
-      (row) => (row.kind === "message" && row.entry.role === "user" ? row.at : undefined),
-    ),
+    turnSpans,
     threadImages.jobs,
     (job) => String(job.createdAt),
     (job) => String(job.id),
@@ -3871,11 +3883,13 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               }
               listClassName="thread-column"
               {...(canvasClient === undefined &&
-              (imageClient === undefined || imageProfiles === undefined)
+              (imageClient === undefined || imageProfiles === undefined) &&
+              workerGroups === undefined
                 ? {}
                 : {
                     afterItem: (row: FolderTranscriptRow) => (
                       <>
+                        {workerGroups?.afterRow(row.key)}
                         {canvasClient === undefined ? null : (
                           <ThreadCanvases
                             cards={canvasPlacement.byRow.get(row.key)}
@@ -4331,7 +4345,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
                       )}
                     </div>
                   )}
-                  {props.coordinatorWorkers}
+                  {workerGroups?.atEnd}
+                  {props.coordinatorWorkerAsks}
                 </>
               }
             />
@@ -4552,7 +4567,7 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
               <>
                 <ComposerWorkPills
                   threadId={String(props.threadId)}
-                  workers={props.coordinatorWorkerSource}
+                  workers={props.coordinatorWorkers}
                   working={turnRunning}
                 />
                 <ThreadBackgroundWork

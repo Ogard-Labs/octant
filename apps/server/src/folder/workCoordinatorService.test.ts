@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   ReplayCursor,
-  SIBLING_THREAD_EVENT_NAMES,
   decodeAggregateVersion,
   decodeBindingRevisionId,
   decodeHostId,
@@ -20,7 +19,6 @@ import {
   decodeThreadId,
   type ThreadId,
   type CreateFolderThreadCommand,
-  type EventEnvelope,
   type MessageSender,
   type Project,
   type ProjectId,
@@ -31,6 +29,8 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { LinkedWorkerChange } from "../coordinator/linkedWorkers";
+import { fakeLinkedWorkers } from "../coordinator/linkedWorkers.test-support";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -154,6 +154,8 @@ function harness(
     readonly readModelOptions?: WorkCoordinatorServiceOptions["readModelOptions"];
     readonly latestTurn?: WorkCoordinatorServiceOptions["latestTurn"];
     readonly onWorkerNotice?: WorkCoordinatorServiceOptions["onWorkerNotice"];
+    readonly onWorkerStarted?: WorkCoordinatorServiceOptions["onWorkerStarted"];
+    readonly workerChangeWouldWake?: WorkCoordinatorServiceOptions["workerChangeWouldWake"];
   } = {},
 ) {
   const connection = openConnection();
@@ -262,6 +264,12 @@ function harness(
         return id === undefined ? undefined : { id, failed: false };
       }),
     ...(overrides.onWorkerNotice === undefined ? {} : { onWorkerNotice: overrides.onWorkerNotice }),
+    ...(overrides.onWorkerStarted === undefined
+      ? {}
+      : { onWorkerStarted: overrides.onWorkerStarted }),
+    ...(overrides.workerChangeWouldWake === undefined
+      ? {}
+      : { workerChangeWouldWake: overrides.workerChangeWouldWake }),
     threadState: (threadId) => threadStates.get(String(threadId)) ?? "idle",
     enableMessageWake: (threadId) => {
       wakeEnabledFor.push(threadId);
@@ -313,6 +321,9 @@ function harness(
       }),
   };
 }
+
+/** What the threads tool calls a worker on this computer. */
+const referenceTo = (threadId: ThreadId) => `${threadId}@${ids.project}`;
 
 describe("WorkCoordinatorService", () => {
   it("skips the thread list until a coordinator is designated and stops after removal", async () => {
@@ -405,17 +416,13 @@ describe("WorkCoordinatorService", () => {
   it("requires approval for a linked Work worker below Full access and never opens a local folder for it", async () => {
     const starts: boolean[] = [];
     const h = harness({
-      linkedWorkers: () => ({
-        replay: () => undefined,
-        openCount: () => 0,
-        roster: () => [],
-        refresh: async () => [],
-        hasComputers: () => true,
-        start: async (input) => {
-          starts.push(input.ask);
-          return { isError: true, result: { status: "refused" } };
-        },
-      }),
+      linkedWorkers: () =>
+        fakeLinkedWorkers({
+          start: async (input) => {
+            starts.push(input.ask);
+            return { isError: true, result: { status: "refused" } };
+          },
+        }),
     });
     await h.designateCoordinator();
     const call = {
@@ -851,12 +858,7 @@ describe("WorkCoordinatorService", () => {
     await h.service.sweep();
 
     await finishWhileBusy("third");
-    h.service.onCommittedEvents([
-      {
-        eventName: SIBLING_THREAD_EVENT_NAMES.observed,
-        payload: { threadId: ids.coordinator, targetThreadId: worker.id, action: "wait" },
-      } as unknown as EventEnvelope,
-    ]);
+    h.service.saw(ids.coordinator, referenceTo(worker.id), "idle");
     h.threadStates.set(ids.coordinator, "idle");
     await h.service.sweep();
     expect(onWorkerNotice).not.toHaveBeenCalled();
@@ -880,17 +882,84 @@ describe("WorkCoordinatorService", () => {
     h.threadStates.set(ids.coordinator, "working");
     await workerBecomes("working");
     await workerBecomes("waiting-for-person");
-    h.service.onCommittedEvents([
-      {
-        eventName: SIBLING_THREAD_EVENT_NAMES.observed,
-        payload: { threadId: ids.coordinator, targetThreadId: worker.id, action: "read" },
-      } as unknown as EventEnvelope,
-    ]);
+    h.service.saw(ids.coordinator, referenceTo(worker.id), "waiting-for-person");
     h.threadStates.set(ids.coordinator, "idle");
     await workerBecomes("working");
     expect(onWorkerNotice).not.toHaveBeenCalled();
     await workerBecomes("waiting-for-person");
     expect(onWorkerNotice).toHaveBeenCalledOnce();
+  });
+
+  it("does not wake a Work coordinator for a worker that works again, or for another thread's look", async () => {
+    const onWorkerNotice = vi.fn(async () => true);
+    const h = harness({ onWorkerNotice, latestTurn: () => ({ id: "turn", failed: false }) });
+    await h.designateCoordinator();
+    const worker = makeThread(ids.sibling, { coordinatorThreadId: ids.coordinator });
+    h.threads.set(worker.id, worker);
+    const become = async (
+      state: "working" | "waiting-for-person",
+      coordinator: "working" | "idle",
+    ) => {
+      h.threadStates.set(ids.coordinator, coordinator);
+      h.threadStates.set(worker.id, state);
+      await h.service.sweep();
+    };
+    await become("working", "working");
+    await become("waiting-for-person", "working");
+    // The person answered the worker before the coordinator's turn ended.
+    await become("working", "idle");
+    expect(onWorkerNotice).not.toHaveBeenCalled();
+
+    await become("waiting-for-person", "working");
+    h.service.saw(ids.otherProjectThread, referenceTo(worker.id), "waiting-for-person");
+    await become("waiting-for-person", "idle");
+    expect(onWorkerNotice).toHaveBeenCalledOnce();
+  });
+
+  it("does not wake a Work coordinator for a linked worker it looked at, or one that works again", async () => {
+    let changes: ReadonlyArray<LinkedWorkerChange> = [];
+    let allowed = false;
+    const saw = vi.fn();
+    const onWorkerNotice = vi.fn(async () => allowed);
+    const h = harness({
+      onWorkerNotice,
+      linkedWorkers: () => fakeLinkedWorkers({ refresh: async () => changes, saw }),
+    });
+    await h.designateCoordinator();
+    const poll = async (state?: LinkedWorkerChange["state"]) => {
+      changes = state === undefined ? [] : [{ threadId: ids.workerSubmitted, state }];
+      await h.service.sweep();
+    };
+    const linked = `${referenceTo(ids.workerSubmitted)}@30000000-0000-4000-8000-000000000001`;
+    await poll("waiting-for-person");
+    h.service.saw(ids.coordinator, linked, "waiting-for-person");
+    expect(saw).toHaveBeenCalledExactlyOnceWith(ids.coordinator, linked, "waiting-for-person");
+    await poll("waiting-for-person");
+    await poll("working");
+    expect(onWorkerNotice).toHaveBeenCalledTimes(2);
+
+    allowed = true;
+    await poll();
+    expect(onWorkerNotice).toHaveBeenCalledTimes(2);
+    await poll("idle");
+    expect(onWorkerNotice).toHaveBeenCalledTimes(3);
+  });
+
+  it("tells the wake bounds of a worker a Work coordinator started, and of the turn it started with", async () => {
+    const onWorkerStarted = vi.fn();
+    const h = harness({ coordinatorAccess: "full-access", onWorkerStarted });
+    await h.designateCoordinator();
+    await h.service.start({
+      callerThreadId: String(ids.coordinator),
+      windowId: ids.window,
+      profileAllowsStart: true,
+      fields: { operation: "start", title: "Research pricing", prompt: "Compare prices." },
+    });
+    expect(onWorkerStarted).toHaveBeenCalledExactlyOnceWith({
+      coordinatorThreadId: ids.coordinator,
+      workerThreadId: h.startedTurns[0]?.threadId,
+      turnId: "turn-1",
+    });
   });
 
   it("drops a queued failure when the Work worker moves to another Project", async () => {
@@ -1006,28 +1075,20 @@ describe("WorkCoordinatorService", () => {
 
   it("tells a Work coordinator to end its turn only while a worker would wake it, and of other computers only while one is linked", async () => {
     let computers = false;
+    let wakes = false;
     const h = harness({
-      linkedWorkers: () => ({
-        replay: () => undefined,
-        openCount: () => 0,
-        roster: () => [],
-        refresh: async () => [],
-        hasComputers: () => computers,
-        start: async () => ({ isError: true, result: {} }),
-      }),
+      linkedWorkers: () => fakeLinkedWorkers({ hasComputers: () => computers }),
+      workerChangeWouldWake: (threadId) => wakes && threadId === ids.coordinator,
     });
     await h.designateCoordinator();
-    const roster = (overrides: Parameters<typeof makeThread>[1]) => {
-      h.threads.set(String(ids.coordinator), makeThread(ids.coordinator, overrides));
-      return h.service.contextFor(String(ids.coordinator));
-    };
-    expect(roster({})).not.toContain("end your turn");
-    expect(roster({ messageWake: true, access: "plan" })).not.toContain("end your turn");
-    expect(roster({ messageWake: true })).toContain("end your turn instead of calling wait");
+    const roster = () => h.service.contextFor(ids.coordinator);
+    expect(roster()).not.toContain("end your turn");
+    wakes = true;
+    expect(roster()).toContain("end your turn instead of calling wait");
 
-    expect(roster({})).not.toContain("another computer");
+    expect(roster()).not.toContain("another computer");
     computers = true;
-    expect(roster({})).toContain("For work on another computer");
+    expect(roster()).toContain("For work on another computer");
   });
 
   it("preserves proposed model options through Work coordinator proposal confirmation on the proposed model and omits them on a different model", async () => {

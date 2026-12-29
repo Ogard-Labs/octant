@@ -665,11 +665,13 @@ worker thread under the rules in
   `person-message`.
 - **A person's message ends a wait.** A runtime shows an agent a new message
   only once its tool call has returned, so a wait would otherwise keep the
-  person unheard until it ran out. A message the person sends into the running
-  turn ends every wait that turn has open, on this computer, on a linked one or
-  for a result (`untilOutput`), and the answer tells the agent to answer them
-  before it waits again. One message ends a wait once. A helper's own waits run
-  on, since the person writes to its parent's thread.
+  person unheard until it ran out. Whatever the person writes to the thread ends
+  every wait its running turn has open, on this computer, on a linked one or for
+  a result (`untilOutput`): a message for this turn, one queued for the next, or
+  a steering note to Octant's own agent. The answer tells the agent to answer
+  them before it waits again, or to end its turn if their message is for the
+  next one. One message ends a wait once. An agent's message ends none. A
+  helper's own waits run on, since the person writes to its parent's thread.
 - **References and journaling.** A local reference is
   `<thread id>@<project id>` (used by `read`, `wait`, and `send`); a remote
   reference is `<thread id>@<project id>@<member id>` (accepted by `read` and

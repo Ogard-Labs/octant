@@ -1537,6 +1537,42 @@ describe("starting workers through the threads tool", () => {
     expect(await assign("turn-b", "call-1")).not.toBe(first);
   });
 
+  it("tells the host what state a coordinator's own read or wait gave it, here and on another computer, and nothing for a call that gave none", async () => {
+    const desk = "d0000000-0000-4000-8000-000000000001";
+    const refuse = async () => ({ status: "refused" as const, kind: "unreachable" as const });
+    const saw = vi.fn();
+    const { call } = harness({
+      coordinator: {
+        levelOf: () => "approval-gated",
+        start: async () => ({ result: {}, isError: false }),
+        saw,
+      },
+      remote: {
+        members: () => [{ memberId: desk as never, name: "Desk" }],
+        reachable: async () => true,
+        captureLink: () => () => true,
+        grant: refuse,
+        list: refuse,
+        read: async () => ({ status: "refused", kind: "unavailable" }),
+        state: async () => ({ status: "state", response: { state: "waiting" } as never }),
+        act: refuse,
+      },
+    });
+    const remote = `${referenceTo(ids.working)}@${desk}`;
+    await call({ operation: "read", reference: referenceTo(ids.waiting) });
+    await call({ operation: "wait", reference: referenceTo(ids.idle) });
+    await call({ operation: "wait", reference: remote });
+    expect(saw.mock.calls).toEqual([
+      [ids.caller, referenceTo(ids.waiting), "waiting-for-person"],
+      [ids.caller, referenceTo(ids.idle), "idle"],
+      [ids.caller, remote, "waiting-for-person"],
+    ]);
+    await call({ operation: "list" });
+    await call({ operation: "read", reference: referenceTo(ids.completed) });
+    await call({ operation: "read", reference: remote });
+    expect(saw).toHaveBeenCalledTimes(3);
+  });
+
   it("does not offer start to a thread that is not a coordinator, and refuses the call", async () => {
     const fixture = harness({
       coordinator: {

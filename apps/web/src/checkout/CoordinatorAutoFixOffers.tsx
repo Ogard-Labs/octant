@@ -110,6 +110,14 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
   }>();
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
+  const conversationNow = useRef(conversationAt);
+  conversationNow.current = conversationAt;
+  const open = offers.flatMap((offer) => {
+    const worker = workers.find((row) => row.threadId === String(offer.threadId));
+    return worker === undefined || answered.has(offerKey(offer))
+      ? []
+      : [{ offer, title: worker.title }];
+  });
 
   // The rows are built anew with every read of the thread list, so what is
   // read here hangs on which pull requests are open and not on the rows.
@@ -137,26 +145,23 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
     [client, asked],
   );
   const revision = useThreadActivityRevision("threadFollowUps");
+  // The window hears of a changed follow-up, and not of Auto-fix turned on from
+  // the pull request itself. So what stands here is asked about again.
   useVisibleRefresh(
     refresh,
     revision,
-    revision === undefined ? THREAD_ACTIVITY_RECOVERY_MS : undefined,
+    revision === undefined || open.length > 0 ? THREAD_ACTIVITY_RECOVERY_MS : undefined,
   );
 
   const mayStart = props.mayStartAutoFix && client.setProjectPullRequestAutoFix !== undefined;
-  const open = offers.flatMap((offer) => {
-    const worker = workers.find((row) => row.threadId === String(offer.threadId));
-    return worker === undefined || answered.has(offerKey(offer))
-      ? []
-      : [{ offer, title: worker.title }];
-  });
   const receipt = started !== undefined && started.at === conversationAt ? started : undefined;
 
   async function answer(chosen: ReadonlyArray<WorkerOffer>, start: boolean) {
     if (running.current || !mayStart) return;
     running.current = true;
     setBusy(true);
-    setRefusals(new Map());
+    const asking = new Set(chosen.map(offerKey));
+    setRefusals((current) => new Map([...current].filter(([key]) => !asking.has(key))));
     const refuse = (offer: WorkerOffer, why: string) =>
       setRefusals((current) => new Map(current).set(offerKey(offer), why));
     const names = [...(receipt?.names ?? [])];
@@ -169,7 +174,8 @@ export function CoordinatorAutoFixOffers(props: CoordinatorAutoFixOffersProps) {
           continue;
         }
         names.push(pullRequestName(offer.target));
-        setStarted({ at: conversationAt, names: [...names] });
+        // A message may have arrived since the click; what started is said after it.
+        setStarted({ at: conversationNow.current, names: [...names] });
       }
       const dismissed = await props.onDismissLine(offer.threadId, offer.line).catch(() => false);
       // A started one is answered whatever became of its line.

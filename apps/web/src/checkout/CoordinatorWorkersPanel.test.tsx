@@ -9,6 +9,7 @@ import {
   CoordinatorWorkerGroup,
   CoordinatorWorkersPanelSlot,
   CoordinatorWorkersToggle,
+  placeWorkerGroups,
   WorkerOfStrip,
   type CoordinatorModelRoutingSource,
 } from "./CoordinatorWorkersPanel";
@@ -394,7 +395,13 @@ describe("worker cards in the coordinator's transcript", () => {
   });
 
   it("shows a lone worker as its card, with no line to open", () => {
-    render(<CoordinatorWorkerGroup onOpenWorker={vi.fn()} rows={[row("w", "working")]} />);
+    render(
+      <CoordinatorWorkerGroup
+        onOpenWorker={vi.fn()}
+        openedGroups={new Set()}
+        rows={[row("w", "working")]}
+      />,
+    );
     expect(
       screen.getAllByRole("button").map((button) => button.getAttribute("aria-label")),
     ).toEqual(["Worker Worker w, Working"]);
@@ -403,8 +410,9 @@ describe("worker cards in the coordinator's transcript", () => {
   it("folds workers started together into one line that says where they stand and opens to each", async () => {
     const user = userEvent.setup();
     const onOpenWorker = vi.fn();
+    const openedGroups = new Set<string>();
     const group = (...rows: ReadonlyArray<CoordinatorWorkerRow>) => (
-      <CoordinatorWorkerGroup onOpenWorker={onOpenWorker} rows={rows} />
+      <CoordinatorWorkerGroup onOpenWorker={onOpenWorker} openedGroups={openedGroups} rows={rows} />
     );
     const { rerender } = render(
       group(row("a", "working"), row("b", "needs-you"), row("d", "working")),
@@ -430,11 +438,59 @@ describe("worker cards in the coordinator's transcript", () => {
     expect(screen.queryByRole("group", { name: "Workers" })).toBeNull();
   });
 
+  it("stays as the person left it when its turn gets another row and starts another worker", async () => {
+    const user = userEvent.setup();
+    const openedGroups = new Set<string>();
+    const first = row("a", "working", { createdAt: "2026-11-15T10:01:00.000Z" });
+    const second = row("b", "working", { createdAt: "2026-11-15T10:02:00.000Z" });
+    const third = row("d", "working", { createdAt: "2026-11-15T10:03:00.000Z" });
+    const transcript = (lastRow: string, ...workers: ReadonlyArray<CoordinatorWorkerRow>) => {
+      const groups = placeWorkerGroups(
+        { rows: workers, onOpenWorker: vi.fn() },
+        [{ startedAt: "2026-11-15T10:00:00.000Z", endKey: lastRow }],
+        openedGroups,
+      );
+      return ["reply", "answer"].map((key) => (
+        <article aria-label={key} key={key}>
+          {groups.afterRow(key)}
+        </article>
+      ));
+    };
+    const { rerender } = render(transcript("reply", second, first));
+    await user.click(screen.getByRole("button", { name: "2 workers, Working" }));
+
+    rerender(transcript("answer", first, third, second));
+    const line = within(screen.getByRole("article", { name: "answer" })).getByRole("button", {
+      name: "3 workers, Working",
+    });
+    expect(line).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Worker Worker d, Working" })).toBeVisible();
+
+    await user.click(line);
+    rerender(transcript("reply", first, third, second));
+    expect(screen.getByRole("button", { name: "3 workers, Working" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+
+    // Those of no loaded turn stand in the order they last changed.
+    const atEnd = (...workers: ReadonlyArray<CoordinatorWorkerRow>) =>
+      placeWorkerGroups({ rows: workers, onOpenWorker: vi.fn() }, [], openedGroups).atEnd;
+    rerender(atEnd(first, second));
+    await user.click(screen.getByRole("button", { name: "2 workers, Working" }));
+    rerender(atEnd(second, first));
+    expect(screen.getByRole("button", { name: "2 workers, Working" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
   it("stands open while Find searches, so a folded worker's title is found", () => {
     const group = (finding: boolean) => (
       <RevealHiddenStepsContext.Provider value={finding}>
         <CoordinatorWorkerGroup
           onOpenWorker={vi.fn()}
+          openedGroups={new Set()}
           rows={[row("a", "working"), row("b", "working")]}
         />
       </RevealHiddenStepsContext.Provider>

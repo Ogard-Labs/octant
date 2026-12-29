@@ -25,7 +25,7 @@ import {
 } from "@octant/contracts";
 import { APPROVAL_POSTURE_CHANGED_MESSAGE } from "@octant/domain/guardrail-policy";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { authenticateRoutePrincipal } from "../principalRouteContext";
+import { authenticateRoutePrincipal, boundPrincipalIsAgent } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import {
@@ -132,6 +132,8 @@ export interface NativeHarnessSessionRouteDependencies {
    * a paired device answers, decides or steers it, before the turn takes it.
    */
   readonly answeredElsewhere?: (threadId: string) => void;
+  /** The person's steering note was queued for the thread's running turn. */
+  readonly onPersonWrote?: (threadId: string) => void;
 }
 
 function corsHeaders(origin: string | null): Record<string, string> {
@@ -464,6 +466,9 @@ export function createNativeHarnessSessionRouteHandler(
           origin,
         );
       }
+      // The run takes the note once its tool call returns, so a wait ends for it.
+      if (outcome === "queued" && !boundPrincipalIsAgent(request))
+        dependencies.onPersonWrote?.(threadId);
       return json({ view: visibleSession(dependencies.store.read(threadId)) }, 200, origin);
     }
 

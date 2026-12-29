@@ -136,6 +136,8 @@ function harness(
     slots,
     settings: undefined as CheckoutSettings | undefined,
     latest: new Map<string, string>(),
+    /** What a thread is doing; one with nothing here is idle. */
+    states: new Map<string, "working" | "idle">(),
     /** The admission's answer to the next host turns, when it refuses them. */
     refuseHostTurns: undefined as string | undefined,
   };
@@ -148,7 +150,10 @@ function harness(
     isMarked: (id) => marked.has(id),
     threadActivity: (threadId) => {
       const id = self.latest.get(threadId);
-      return { state: "idle", latestTurn: id === undefined ? undefined : { id, failed: false } };
+      return {
+        state: self.states.get(threadId) ?? "idle",
+        latestTurn: id === undefined ? undefined : { id, failed: false },
+      };
     },
     providerKnown: () => true,
     ...(options.providerModels === undefined ? {} : { providerModels: options.providerModels }),
@@ -1083,6 +1088,21 @@ describe("continuing a running worker on its role's fallback", () => {
       threadId: WORKER,
       change: "changed-model",
     });
+  });
+
+  it("still wakes a coordinator that was working for the new model, while the worker works on", async () => {
+    const h = running(standardRoles);
+    h.states.set(COORDINATOR, "working");
+    await stopNow(h, WORKER, "usage-limit");
+    h.states.set(WORKER, "working");
+    await h.service.sweep();
+    const woken = () => h.hostTurns.filter((turn) => turn.threadId === COORDINATOR);
+    expect(woken()).toEqual([]);
+    h.states.set(COORDINATOR, "idle");
+    await h.service.sweep();
+    expect(woken().map(({ worker }) => worker)).toEqual([
+      { threadId: WORKER, change: "changed-model" },
+    ]);
   });
 
   it("treats a refused continuing turn as an ordinary refusal: moved, told, and no turn", async () => {

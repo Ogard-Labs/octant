@@ -39,7 +39,7 @@ import { ProviderCloudSessions } from "./ProviderCloudSessions";
 import { WorktreeLaunchProgress } from "./WorktreeLaunchProgress";
 import { WorktreeLaunchContext } from "./worktreeLaunchContext";
 import type { CoordinatorAutoFixOffersProps } from "./CoordinatorAutoFixOffers";
-import { CoordinatorWorkerGroup, type CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
+import { placeWorkerGroups, type CoordinatorWorkersSource } from "./CoordinatorWorkersPanel";
 import { useDroppedFolderMentions } from "../composer/useDroppedFolderMentions";
 import { toolCatalogContinuationNotice } from "../providers/ToolCatalogContinuation";
 import { ContinueElsewhere } from "../continuity/ContinueElsewhere";
@@ -815,6 +815,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
   });
   const [babysitThread, setBabysitThread] = useState<ThreadId>();
   const pullRequestReceipts = useMemo(() => new Map<string, string>(), [props.threadId]);
+  const [openedWorkerGroups] = useState(() => new Set<string>());
   const canBabysit =
     view?.thread.lifecycle === "active" &&
     !serverCheckout &&
@@ -1818,28 +1819,17 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     ),
     threadCanvases.cards,
   );
-  // A worker's card goes where its turn ended, by the host's creation time for
-  // the worker. A worker the transcript cannot place yet (turns not loaded, or
-  // created before the first turn) is listed at the end, so none is hidden.
-  const workerCardPlacement =
+  const turnSpans = threadTurnSpans(
+    messages,
+    (message) => message.id,
+    (message) => (message.role === "user" ? message.at : undefined),
+  );
+  const workerGroups =
     props.coordinatorWorkers === undefined
       ? undefined
-      : placeByTurn(
-          threadTurnSpans(
-            messages,
-            (message) => message.id,
-            (message) => (message.role === "user" ? message.at : undefined),
-          ),
-          props.coordinatorWorkers.rows,
-          (row) => row.createdAt,
-          (row) => row.threadId,
-        );
+      : placeWorkerGroups(props.coordinatorWorkers, turnSpans, openedWorkerGroups);
   const imagePlacement = placeByTurn(
-    threadTurnSpans(
-      messages,
-      (message) => message.id,
-      (message) => (message.role === "user" ? message.at : undefined),
-    ),
+    turnSpans,
     threadImages.jobs,
     (job) => String(job.createdAt),
     (job) => String(job.id),
@@ -2941,16 +2931,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                       windowCapability={props.windowCapability}
                       paired={props.pairedThreadSecrets}
                     />
-                    {props.coordinatorWorkers === undefined ||
-                    workerCardPlacement === undefined ? null : (
-                      <CoordinatorWorkerGroup
-                        onOpenWorker={props.coordinatorWorkers.onOpenWorker}
-                        onOpenBeside={props.coordinatorWorkers.onOpenBeside}
-                        rows={props.coordinatorWorkers.rows.filter(
-                          (row) => !workerCardPlacement.placed.has(row.threadId),
-                        )}
-                      />
-                    )}
+                    {workerGroups?.atEnd}
                     {props.coordinatorWorkerAsks}
                     {props.coordinatorWorkers === undefined || !canBabysit || readOnly ? null : (
                       <CoordinatorAutoFixOffers
@@ -3020,18 +3001,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 }
                 {...(canvasClient === undefined &&
                 (imageClient === undefined || imageProfiles === undefined) &&
-                workerCardPlacement === undefined
+                workerGroups === undefined
                   ? {}
                   : {
                       afterItem: (message: (typeof messages)[number]) => (
                         <>
-                          {props.coordinatorWorkers === undefined ? null : (
-                            <CoordinatorWorkerGroup
-                              onOpenWorker={props.coordinatorWorkers.onOpenWorker}
-                              onOpenBeside={props.coordinatorWorkers.onOpenBeside}
-                              rows={workerCardPlacement?.byRow.get(message.id) ?? []}
-                            />
-                          )}
+                          {workerGroups?.afterRow(message.id)}
                           {turnCanvases(canvasPlacement.byRow.get(message.id))}
                           {imageClient === undefined || imageProfiles === undefined ? null : (
                             <GeneratedImageJobs
