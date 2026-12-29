@@ -487,10 +487,12 @@ describe("automation routes", () => {
       },
     };
     const storedLog: ReadonlyArray<SpokeWebhookLogEntry> = [
+      { at: 3, endpointId, outcome: "accepted", deliveryId: "delivery-3" },
       { at: 2, endpointId, outcome: "accepted", deliveryId: "delivery-2" },
       { at: 1, endpointId, outcome: "accepted", deliveryId: "delivery-1" },
       { at: 0, endpointId, outcome: "bad-signature" },
     ];
+    const asked: unknown[] = [];
     const authority = new WindowAuthorityStore();
     authority.register({ windowId, capability: windowCapability, now: 0 });
     const handler = createAutomationRouteHandler({
@@ -498,6 +500,8 @@ describe("automation routes", () => {
         getThreadDefinition: (id: AutomationId) =>
           String(id) === String(definition.id) ? definition : undefined,
         listRuns: () => ({ runs: [run] }),
+        getEventSource: () => undefined,
+        getUnstartedEvents: () => [{ id: `${endpointId}:delivery-2`, at: now, why: "rules" }],
       } as never,
       commands: { execute: () => undefined } as never,
       windowAuthorityStore: authority,
@@ -514,7 +518,16 @@ describe("automation routes", () => {
       personPairedDeviceCurrent: () => true,
       webhookDeliveries: {
         // Rows of the shape the spoke stores, so the answer must name only the contract's fields.
-        log: () => storedLog,
+        log: () =>
+          storedLog.map((entry) =>
+            entry.deliveryId === undefined
+              ? entry
+              : { ...entry, eventId: `${endpointId}:${entry.deliveryId}` },
+          ),
+        leftOutReasons: async (input) => {
+          asked.push(input);
+          return new Map(input.events.map((event) => [event.id, "conditions" as const]));
+        },
         detail: (endpoint, deliveryId) =>
           endpoint === endpointId && deliveryId.startsWith("delivery-")
             ? {
@@ -539,11 +552,20 @@ describe("automation routes", () => {
       kind: "automation-webhook-deliveries",
       automationId: String(definition.id),
       deliveries: [
-        { at: 2, outcome: "accepted", deliveryId: "delivery-2" },
-        { at: 1, outcome: "accepted", deliveryId: "delivery-1" },
+        // One the routine has not looked at says no more than that it was accepted.
+        { at: 3, outcome: "accepted", deliveryId: "delivery-3" },
+        { at: 2, outcome: "accepted", deliveryId: "delivery-2", result: "conditions" },
+        { at: 1, outcome: "accepted", deliveryId: "delivery-1", result: "started" },
         { at: 0, outcome: "bad-signature" },
       ],
     });
+    expect(asked).toEqual([
+      {
+        endpointId,
+        filters: { endpoint: endpointId },
+        events: [{ id: `${endpointId}:delivery-2`, at: Date.parse(now) }],
+      },
+    ]);
     const opened = (await json(await handler(getRequest(path("&deliveryId=delivery-1"))))) as {
       readonly prompt?: string;
     };
@@ -569,6 +591,11 @@ describe("automation routes", () => {
     );
     expect(restricted?.status).toBe(403);
     expect(await restricted?.text()).not.toContain("opened");
+    const restrictedList = await handler(
+      fromDevice(new Request(`http://127.0.0.1${path("")}`), "hub-roster"),
+    );
+    expect(restrictedList?.status).toBe(403);
+    expect(asked).toHaveLength(1);
   });
 
   it("saves a file routine for a device the host's own person paired, while its pairing stands, and refuses a restricted device", async () => {

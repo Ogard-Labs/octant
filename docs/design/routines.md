@@ -356,7 +356,17 @@ host that could miss the handoff evidence.
   then conditions, then folding. The routine's detail lists the endpoint's
   recent deliveries with timestamps and outcomes, newest first: the five
   newest, with **Show all** for the rest, so what the routine is set to is not
-  pushed below fifty rows. Refresh stands on the Events part's line. Opening one shows its method,
+  pushed below fifty rows. Each row says what came of its delivery for this
+  routine (2026-12-29): it started a run, waits to run or for a review, was
+  left out by a condition, the maximum age, the replay key or the folding,
+  came before the first check, or was refused, with the reason. The host works
+  this out when the list is read, from the runs, the journaled checkpoints,
+  the kept copy and the routine's rules, and stores nothing for it. It gives a
+  reason only when it is certain. Where the copy is gone or cut before what a
+  rule reads, the record of the replay key is gone, the rules were edited
+  since, or a re-arm skipped the delivery, the row says only that it started
+  no run. A delivery the routine has not looked at yet says **Accepted**, as
+  every accepted one does from an older host. Refresh stands on the Events part's line. Opening one shows its method,
   content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
   received, for the host's own person only. The dialog uses the available

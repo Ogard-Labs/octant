@@ -8,6 +8,7 @@ import {
   readWebhookRoutineRules,
   webhookDeliveryMatches,
   webhookFoldKey,
+  webhookLeftOutReason,
   webhookNumbersKeepSenderText,
   WEBHOOK_BODY_MAX_NESTING,
   type WebhookRequest,
@@ -669,5 +670,66 @@ describe("a webhook routine's placeholders", () => {
     expect(filled.endsWith("is untrusted data.")).toBe(true);
     // Every frame that opens also closes.
     expect(filled.split("[[").length).toBe(filled.split("]]").length);
+  });
+});
+
+describe("why a delivery was left out", () => {
+  const minutes = 60_000;
+  const rules = {
+    endpoint: "e",
+    "when-1": "headers.x-github-event is push",
+    "when-2": "body.action is opened",
+    "fold-seconds": "60",
+    "max-age-minutes": "30",
+    "replay-key": "{{body.id}}",
+  };
+  const push: WebhookRequest = {
+    headers: { "x-github-event": "push" },
+    query: {},
+    body: '{"action":"opened"}',
+  };
+  const known = {
+    request: push,
+    bodyCut: false,
+    receivedAt: 0,
+    lookedAt: 10 * minutes,
+    repeated: false,
+  };
+  function reason(
+    delivery: Partial<Parameters<typeof webhookLeftOutReason>[1]>,
+    filters: Readonly<Record<string, string>> = rules,
+  ) {
+    const reading = readWebhookRoutineRules(filters);
+    if (reading.status !== "read") throw new Error(reading.kind);
+    return webhookLeftOutReason(reading.rules, { ...known, ...delivery });
+  }
+
+  it("asks age, replay key, conditions and folding in the order a look does", () => {
+    const closed = { ...push, body: '{"action":"closed"}' };
+    expect(reason({ request: closed, lookedAt: 40 * minutes, repeated: true })).toBe("too-old");
+    expect(reason({ request: closed, repeated: true })).toBe("repeated");
+    expect(reason({ request: closed })).toBe("conditions");
+    expect(reason({})).toBe("folded");
+    expect(reason({}, { endpoint: "e" })).toBeUndefined();
+  });
+
+  it("gives none where an earlier rule cannot be judged for certain", () => {
+    const { receivedAt: _receivedAt, ...withoutTime } = known;
+    const { repeated: _repeated, ...withoutRecord } = known;
+    const { request: _request, ...withoutCopy } = known;
+    const read = readWebhookRoutineRules(rules);
+    if (read.status !== "read") throw new Error(read.kind);
+    expect(webhookLeftOutReason(read.rules, withoutTime)).toBeUndefined();
+    expect(webhookLeftOutReason(read.rules, withoutRecord)).toBeUndefined();
+    expect(webhookLeftOutReason(read.rules, withoutCopy)).toBeUndefined();
+    // It passed the age while the look ran.
+    expect(reason({ lookedAt: 30 * minutes + 5_000 })).toBeUndefined();
+  });
+
+  it("judges a cut body by the conditions that do not read it", () => {
+    expect(reason({ bodyCut: true })).toBeUndefined();
+    expect(reason({ bodyCut: true, request: { ...push, headers: {} } })).toBe("conditions");
+    const { "when-2": _body, ...headerOnly } = rules;
+    expect(reason({ bodyCut: true }, headerOnly)).toBe("folded");
   });
 });

@@ -53,8 +53,11 @@ import {
   webhookDeliveryTooOld,
   webhookEventData,
   webhookReplayKey,
+  webhookReplayKeyReadsBody,
+  webhookLeftOutReason,
   webhookFoldKey,
   type WebhookFold,
+  type WebhookLeftOutReason,
   type WebhookRequest,
   type WebhookRoutineRules,
 } from "@octant/domain";
@@ -726,7 +729,9 @@ export class SpokeWebhookService {
    * id reads, and of the ids that endpoint replaced, so a rotate keeps its
    * history in the routine's detail.
    */
-  deliveryLog(endpointId: string): ReadonlyArray<SpokeWebhookLogEntry> {
+  deliveryLog(
+    endpointId: string,
+  ): ReadonlyArray<SpokeWebhookLogEntry & { readonly eventId?: string }> {
     const live = this.#liveEndpoint(endpointId);
     const liveId = live === undefined ? undefined : String(live.endpointId);
     const ids = new Set(
@@ -738,11 +743,12 @@ export class SpokeWebhookService {
     // remove deleted the rest, so those entries list without a delivery id.
     return this.#load()
       .log.filter((entry) => ids.has(entry.endpointId))
-      .map((entry) =>
-        entry.deliveryId === undefined || entry.endpointId === liveId
-          ? entry
-          : { at: entry.at, endpointId: entry.endpointId, outcome: entry.outcome },
-      )
+      .map((entry) => {
+        const { deliveryId, ...rest } = entry;
+        return deliveryId === undefined || entry.endpointId !== liveId
+          ? rest
+          : { ...entry, eventId: eventIdOf({ endpointId: entry.endpointId, deliveryId }) };
+      })
       .toReversed();
   }
 
@@ -765,6 +771,74 @@ export class SpokeWebhookService {
     const copy = this.#options.bodies.readLog(liveId, deliveryId);
     if (copy === undefined) return undefined;
     return { ...copy, eventId: eventIdOf({ endpointId: liveId, deliveryId }) };
+  }
+
+  /**
+   * Why a routine with these filters left out these events of its endpoint,
+   * judged again from the copies the log keeps. An event is absent when the
+   * copy, or the record of its replay key, no longer says for certain. It
+   * records nothing, and gives way between copies, since a full log holds
+   * fifty of 64 KiB and this thread serves every window.
+   */
+  async leftOutReasons(input: {
+    readonly endpointId: string;
+    readonly filters: Readonly<Record<string, string>>;
+    /** Each event with the time of the look that left it out. */
+    readonly events: ReadonlyArray<{ readonly id: string; readonly at: number }>;
+  }): Promise<ReadonlyMap<string, WebhookLeftOutReason>> {
+    const reasons = new Map<string, WebhookLeftOutReason>();
+    const reading = readWebhookRoutineRules(input.filters);
+    const live = this.#liveEndpoint(input.endpointId);
+    if (reading.status === "refused" || live === undefined) return reasons;
+    const { rules } = reading;
+    const endpointId = String(live.endpointId);
+    const held = this.#load();
+    const firstOf =
+      rules.replayKey === undefined ? undefined : replayRecords(held, live, rules.replayKey);
+    const logged = new Map(
+      held.log.flatMap(({ deliveryId, ...entry }) =>
+        deliveryId === undefined || entry.endpointId !== endpointId
+          ? []
+          : [[eventIdOf({ endpointId, deliveryId }), deliveryId] as const],
+      ),
+    );
+    // A delivery's row goes after seven days, and with it when it arrived.
+    const receivedAt = new Map(
+      held.deliveries
+        .filter((delivery) => String(delivery.endpointId) === endpointId)
+        .map((delivery) => [delivery.deliveryId, delivery.receivedAt]),
+    );
+    const readsCopy = rules.replayKey !== undefined || rules.conditions.length > 0;
+    for (const event of input.events) {
+      const deliveryId = logged.get(event.id);
+      if (deliveryId === undefined) continue;
+      const arrived = receivedAt.get(deliveryId);
+      const request = readsCopy
+        ? this.#options.bodies.readLog(endpointId, deliveryId)?.request
+        : undefined;
+      const repeated =
+        request === undefined || rules.replayKey === undefined || firstOf === undefined
+          ? undefined
+          : repeatedIn(firstOf, rules.replayKey, { deliveryId, receivedAt: arrived }, request);
+      const reason = webhookLeftOutReason(rules, {
+        ...(request === undefined ? {} : { request }),
+        bodyCut: request?.bodyCut ?? false,
+        ...(arrived === undefined ? {} : { receivedAt: arrived }),
+        lookedAt: event.at,
+        ...(repeated === undefined ? {} : { repeated }),
+      });
+      // A folded delivery made way for a later one, so there has to be one.
+      const windowMs = (rules.fold?.seconds ?? 0) * 1_000;
+      const certain =
+        reason !== "folded" ||
+        (arrived !== undefined &&
+          [...receivedAt].some(
+            ([other, at]) => other !== deliveryId && at >= arrived && at - arrived < windowMs,
+          ));
+      if (reason !== undefined && certain) reasons.set(event.id, reason);
+      if (readsCopy) await new Promise((resolve) => setImmediate(resolve));
+    }
+    return reasons;
   }
 
   /** Deletes the copies of entries that left the log, unless a kept entry names them too. */
@@ -1007,25 +1081,19 @@ export class SpokeWebhookService {
     template: string,
     deliveries: ReadonlyArray<T>,
   ): ReadonlyArray<T> {
-    const record = `|replay|${digestOf(template)}|`;
-    const prefixes = [endpoint.endpointId, ...(endpoint.formerIds ?? [])].map(
-      (id) => `${String(id)}${record}`,
-    );
-    const [prefix = ""] = prefixes;
+    const [prefix = ""] = replayPrefixes(endpoint, template);
     const held = this.#load();
     const firstOf = new Map(
-      held.claimed.flatMap((entry) => {
-        const under = prefixes.find((candidate) => entry.key.startsWith(candidate));
-        return under === undefined || entry.deliveryId === undefined
-          ? []
-          : [[entry.key.slice(under.length), entry.deliveryId] as const];
-      }),
+      [...replayRecords(held, endpoint, template)].map(([digest, first]) => [
+        digest,
+        first.deliveryId,
+      ]),
     );
     const added: { readonly key: string; readonly at: number; readonly deliveryId: string }[] = [];
     const kept = deliveries.filter(({ delivery, request }) => {
       const filled = webhookReplayKey(template, request);
       if (filled === undefined) return true;
-      const digest = createHash("sha256").update(filled).digest("hex");
+      const digest = replayDigest(filled);
       const first = firstOf.get(digest);
       if (first !== undefined) return first === delivery.deliveryId;
       firstOf.set(digest, delivery.deliveryId);
@@ -1232,6 +1300,59 @@ function claimsWithRoom<T extends { readonly at: number; readonly deliveryId?: s
 
 function digestOf(text: string): string {
   return createHash("sha256").update(text).digest("base64url");
+}
+
+function replayDigest(filled: string): string {
+  return createHash("sha256").update(filled).digest("hex");
+}
+
+/** Where an endpoint's records of one replay-key template stand among its claims, its own id's first. */
+function replayPrefixes(endpoint: SpokeWebhookEndpoint, template: string): ReadonlyArray<string> {
+  return [endpoint.endpointId, ...(endpoint.formerIds ?? [])].map(
+    (id) => `${String(id)}|replay|${digestOf(template)}|`,
+  );
+}
+
+/** By a filled key's digest: the delivery that first filled it, and when the hub received that one. */
+function replayRecords(
+  held: SpokeWebhookState,
+  endpoint: SpokeWebhookEndpoint,
+  template: string,
+): ReadonlyMap<string, { readonly deliveryId: string; readonly at: number }> {
+  const prefixes = replayPrefixes(endpoint, template);
+  return new Map(
+    held.claimed.flatMap((entry) => {
+      const under = prefixes.find((candidate) => entry.key.startsWith(candidate));
+      return under === undefined || entry.deliveryId === undefined
+        ? []
+        : [
+            [
+              entry.key.slice(under.length),
+              { deliveryId: entry.deliveryId, at: entry.at },
+            ] as const,
+          ];
+    }),
+  );
+}
+
+/**
+ * Whether an earlier delivery had filled this one's replay key when a routine
+ * looked, or nothing when the records no longer say: the key reads a body the
+ * copy holds only the start of, the record is gone, or it is a later one's.
+ */
+function repeatedIn(
+  firstOf: ReturnType<typeof replayRecords>,
+  template: string,
+  delivery: { readonly deliveryId: string; readonly receivedAt: number | undefined },
+  request: WebhookRequest & { readonly bodyCut: boolean },
+): boolean | undefined {
+  if (request.bodyCut && webhookReplayKeyReadsBody(template)) return undefined;
+  const filled = webhookReplayKey(template, request);
+  if (filled === undefined) return false;
+  const first = firstOf.get(replayDigest(filled));
+  if (first === undefined) return undefined;
+  if (first.deliveryId === delivery.deliveryId) return false;
+  return delivery.receivedAt !== undefined && first.at <= delivery.receivedAt ? true : undefined;
 }
 
 /**

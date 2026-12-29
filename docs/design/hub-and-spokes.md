@@ -4772,7 +4772,9 @@ Built for a hub and its spokes (slice 24) and a standing-in standby (slice 26).
   The routine's detail lists the endpoint's log, a rotated endpoint's
   entries under the ids it replaced included, and opens one delivery, with
   the prompt its run received when it started one of the routine's runs, cut
-  at 64 KiB. The route reads for the host's own person only, at a local
+  at 64 KiB. Each listed delivery says what came of it for that routine, judged
+  from these copies, one at a time so a full log never holds up the host's
+  windows (2026-12-29). The route reads for the host's own person only, at a local
   window or a device they paired, as the source's configuration does
   ([Routines](routines.md#routines-and-the-automation-center)).
 - **A payload never changes authority.** The routine's own task, Project,

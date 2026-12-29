@@ -488,6 +488,62 @@ export function webhookDeliveryMatches(
   return rules.conditions.every((condition) => conditionHolds(condition, request, body));
 }
 
+/** Why a routine's rules left a delivery out, in the order a look asks them. */
+export type WebhookLeftOutReason = "too-old" | "repeated" | "conditions" | "folded";
+
+/** A look reads its clock at most this long before the time it is recorded under. */
+const LOOK_MAX_MS = 20_000;
+
+/**
+ * Why a look left out a delivery, judged again afterwards from the copy that
+ * is kept of it. Nothing when any rule before the answer cannot be judged for
+ * certain: the copy or the time it arrived is gone, the copy's body is cut
+ * and a rule reads it, or the record of its replay key no longer says.
+ */
+export function webhookLeftOutReason(
+  rules: WebhookRoutineRules,
+  delivery: {
+    /** Absent when no copy is kept. */
+    readonly request?: WebhookRequest;
+    readonly bodyCut: boolean;
+    /** When the hub received it. */
+    readonly receivedAt?: number;
+    /** When the look that left it out was recorded. */
+    readonly lookedAt: number;
+    /** Whether an earlier delivery had filled the replay key; absent when that is not known. */
+    readonly repeated?: boolean;
+  },
+): WebhookLeftOutReason | undefined {
+  const { request, receivedAt, lookedAt } = delivery;
+  if (rules.maxAgeMinutes !== undefined) {
+    if (receivedAt === undefined) return undefined;
+    const tooOld = webhookDeliveryTooOld(rules, receivedAt, lookedAt - LOOK_MAX_MS);
+    // It passed the age while the look ran, so either answer may be the true one.
+    if (tooOld !== webhookDeliveryTooOld(rules, receivedAt, lookedAt)) return undefined;
+    if (tooOld) return "too-old";
+  }
+  if (rules.replayKey !== undefined) {
+    if (delivery.repeated === undefined) return undefined;
+    if (delivery.repeated) return "repeated";
+  }
+  if (rules.conditions.length > 0) {
+    if (request === undefined) return undefined;
+    const unread = (condition: WebhookCondition) =>
+      delivery.bodyCut && condition.expression.kind === "body";
+    const judged = rules.conditions.filter((condition) => !unread(condition));
+    if (!webhookDeliveryMatches({ conditions: judged }, request)) return "conditions";
+    if (judged.length < rules.conditions.length) return undefined;
+  }
+  return rules.fold === undefined ? undefined : "folded";
+}
+
+/** Whether a routine's replay key reads a delivery's body. */
+export function webhookReplayKeyReadsBody(template: string): boolean {
+  return (readWebhookTemplate(template) ?? []).some(
+    (part) => part.kind === "value" && part.expression.kind === "body",
+  );
+}
+
 /**
  * The text a delivery folds by: a scalar as text, an object or list as JSON,
  * or nothing when it has no value there, which makes it a group of its own.
