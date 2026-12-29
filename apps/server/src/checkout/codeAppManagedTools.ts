@@ -3218,12 +3218,21 @@ function terminalKeyName(key: string): string {
   return TERMINAL_KEY_NAMES.get(key) ?? `Ctrl-${String.fromCharCode(key.charCodeAt(0) + 64)}`;
 }
 
+/** Marks nobody could see, written out as their codes. */
+function writtenOutMarks(marks: string): string {
+  return Array.from(
+    marks,
+    (mark) => `\\u${(mark.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`,
+  ).join("");
+}
+
 /**
  * What the agent would type, as a person reads it before allowing it. The one
  * Return that sends a line is left out and one between two lines breaks them;
  * every other key stands where it is pressed, since a Tab can complete a name
- * and a second Return can answer the next question. Input that types no text
- * is named by its keys, and one nobody could see is written out.
+ * and a second Return can answer the next question. A space at either end is
+ * such a key: it can tick a choice, and a card trims its text. Input that types
+ * no text is named by its keys, and one nobody could see is written out.
  */
 function terminalInputText(input: string): string {
   const typed = input.replace(TERMINAL_KEY, "");
@@ -3232,16 +3241,12 @@ function terminalInputText(input: string): string {
     return `Press ${keys.map((key) => (key === " " ? "Space" : terminalKeyName(key))).join(", ")}`;
   }
   // No letter, digit or sign: only spaces and marks that take no room.
-  if (!/[^\s\p{Cf}]/u.test(typed))
-    return Array.from(
-      input,
-      (mark) => `\\u${(mark.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`,
-    ).join("");
+  if (!/[^\s\p{Cf}]/u.test(typed)) return writtenOutMarks(input);
   // The text stands at the even places and the keys at the odd ones.
   const parts = input
     .replace(/([^\r\n])(?:\r\n|\r|\n)$/, "$1")
     .split(new RegExp(`(${TERMINAL_KEY.source})`));
-  const isText = (part: string, at: number) => at % 2 === 0 && part !== "";
+  const isText = (part: string, at: number) => at % 2 === 0 && part.trim() !== "";
   const first = parts.findIndex(isText);
   const last = parts.findLastIndex(isText);
   return parts
@@ -3250,7 +3255,10 @@ function terminalInputText(input: string): string {
       const name = terminalKeyName(part);
       return name === "Return" && at > first && at < last ? "\n" : `[${name}]`;
     })
-    .join("");
+    .join("")
+    .replace(/^\s+|\s+$/g, (edge) =>
+      Array.from(edge, (mark) => (mark === " " ? "[Space]" : writtenOutMarks(mark))).join(""),
+    );
 }
 
 async function waitForTerminalCommand(
