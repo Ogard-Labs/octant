@@ -3254,6 +3254,14 @@
   color: var(--oct-muted);
 }
 
+/* A part's name may be one long word, and so may what a person writes, such as
+   a link. */
+.canvas-comments__note,
+.canvas-comments__body,
+.canvas-comments__meta > span:first-child {
+  overflow-wrap: anywhere;
+}
+
 .canvas-comments__list {
   list-style: none;
   margin: 0;

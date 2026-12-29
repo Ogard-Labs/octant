@@ -2906,6 +2906,10 @@ describe("shared recipes against the global stylesheets", () => {
     expect(name).toContain("white-space: normal;");
     expect(name).toContain("overflow-wrap: anywhere;");
     expect(css).not.toMatch(/\.canvas-comments__part > span \{[^}]*ellipsis/);
+    // So does the list: the line in its place, what each comment is on, and its words.
+    expect(css).toContain(
+      ".canvas-comments__note, .canvas-comments__body, .canvas-comments__meta > span:first-child { overflow-wrap: anywhere; }",
+    );
     expect(css).toContain(".canvas-comments__add-part { flex: none; }");
     expect(/\.canvas-comments__targets \{([^}]*)\}/.exec(css)?.[1]).toContain("flex-wrap: wrap;");
   });

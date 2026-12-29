@@ -3558,7 +3558,9 @@ drawn mark waiting for its comment offers no further parts. Beside a further
 part the control reads **Add**, so two short names and it share one line. No
 name is cut, since two parts may differ only in their last words: the line wraps
 before a name does, and a name longer than the line wraps too, so a person always
-sees what the comment will be on. The thread reads every part
+sees what the comment will be on. The names in the list, and the words of a
+comment, wrap inside the drawer too, also where they are one long word
+(2026-12-29). The thread reads every part
 it names ("Revenue, Board · Report, and a part no longer on the artifact"),
 counts once on each block it names in the margin, and is listed when the
 drawer is opened on any of its parts. Send to agent names each part as it

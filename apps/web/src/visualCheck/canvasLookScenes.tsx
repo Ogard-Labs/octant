@@ -60,6 +60,7 @@ import {
 import {
   CANVAS_COMMENT_LONG_PARTS_SCENE,
   CANVAS_COMMENT_PARTS_SCENE,
+  CANVAS_COMMENT_SAME_NAMES_SCENE,
   CANVAS_TAB_SCENE,
   CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
@@ -1194,13 +1195,34 @@ const LONG_PART_NAMES: CanvasDefinition = {
   ),
 };
 
+/** Three nodes named by one identifier, which has no space to wrap at. */
+const SAME_PART_NAMES: CanvasDefinition = {
+  ...canvasFixture,
+  blocks: canvasFixture.blocks.map((block) =>
+    block.kind === "diagram"
+      ? {
+          ...block,
+          nodes: ["a", "b", "c"].map((nodeId) => ({
+            nodeId: nodeId as never,
+            label: "OCTANT_EXPERIMENTAL_LANGUAGE_SERVER_EGRESS_DECISION_TIMEOUT_MS",
+          })),
+        }
+      : block,
+  ),
+};
+
 /**
  * The comments drawer at its width beside a wide Canvas: a comment on a
  * heading and a board node together, one on another node the drawer holds
  * back, and a new comment on the node that has gained the heading as a further
  * part.
  */
-function CommentPartsScene(props: { readonly definition: CanvasDefinition }) {
+function CommentPartsScene(props: {
+  readonly definition: CanvasDefinition;
+  /** The board's node the drawer was opened on; every comment is listed when null. */
+  readonly on?: string | null;
+}) {
+  const on = props.on === undefined ? "b" : props.on;
   const author = {
     kind: "local-user" as const,
     actorId: "88888888-8888-4888-8888-888888888888" as never,
@@ -1211,8 +1233,9 @@ function CommentPartsScene(props: { readonly definition: CanvasDefinition }) {
         author={author}
         canvasId={"11111111-1111-4111-8111-111111111111" as never}
         definition={props.definition}
-        focusedBlockId="diagram-1"
-        focusedPart={{ kind: "node", id: "b" }}
+        {...(on === null
+          ? {}
+          : { focusedBlockId: "diagram-1", focusedPart: { kind: "node" as const, id: on } })}
         onShowAllBlocks={() => undefined}
         load={async () => ({
           kind: "ready",
@@ -1721,6 +1744,16 @@ export const CANVAS_LOOK_RENDERERS = [
       await drawn('[aria-label="Comment threads"]')();
       await addCommentPart("Board · Payment service authorizes the card");
     },
+  },
+  {
+    id: CANVAS_COMMENT_SAME_NAMES_SCENE,
+    render: () => (
+      <div className="flex h-full">
+        <CommentPartsScene definition={SAME_PART_NAMES} on="c" />
+        <CommentPartsScene definition={SAME_PART_NAMES} on={null} />
+      </div>
+    ),
+    settled: drawn('[aria-label="Comment threads"]'),
   },
   {
     id: CANVAS_FILE_REFERENCES_SCENE,
