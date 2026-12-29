@@ -327,4 +327,149 @@ describe("useNewThreadDraftSession", () => {
     expect(onThirdAccepted).toHaveBeenCalledOnce();
     expect(onSecondAccepted).not.toHaveBeenCalled();
   });
+
+  it("stores a cross-mode pending message in the target mode while keeping the active mode clean", () => {
+    const { result, rerender } = createSessionHook(THREAD_ROUTE.checkout);
+
+    act(() => {
+      result.current.setDraftError("Code error", THREAD_ROUTE.checkout);
+    });
+    expect(result.current.draftError).toBe("Code error");
+    expect(result.current.draftPendingMessage).toBeUndefined();
+
+    // Cross-mode handoff (e.g. opening a pull request question in Chat while Code is active).
+    act(() => {
+      result.current.setDraftError(undefined, THREAD_ROUTE.text);
+      result.current.setDraftPendingMessage(
+        "Help me understand pull request #12",
+        THREAD_ROUTE.text,
+      );
+    });
+
+    // Code's presentation state stays clean and untouched.
+    expect(result.current.draftPendingMessage).toBeUndefined();
+    expect(result.current.draftError).toBe("Code error");
+    expect(result.current.draftPresentationFor(THREAD_ROUTE.text)).toEqual({
+      creating: false,
+      error: undefined,
+      pendingMessage: "Help me understand pull request #12",
+    });
+
+    // Switching active mode to Chat surfaces the targeted pending message immediately.
+    rerender({ activeMode: THREAD_ROUTE.text });
+    expect(result.current.draftPendingMessage).toBe("Help me understand pull request #12");
+    expect(result.current.draftError).toBeUndefined();
+  });
+
+  it("releases busy state when advanceDraftTransition supersedes an active submission without disturbing a newer submission", async () => {
+    const { result } = createSessionHook(THREAD_ROUTE.checkout);
+    let firstSubmit!: DraftSubmissionOwner;
+    act(() => {
+      firstSubmit = result.current.beginDraftCreate(THREAD_ROUTE.checkout);
+      result.current.setDraftCreating(true, firstSubmit);
+    });
+    expect(result.current.draftCreating).toBe(true);
+
+    // Simulating a computer switch or Project-binding transition while the submission is in flight.
+    act(() => {
+      result.current.advanceDraftTransition(THREAD_ROUTE.checkout);
+    });
+    expect(result.current.isDraftCreateCurrent(firstSubmit)).toBe(false);
+    expect(result.current.draftCreating).toBe(false);
+
+    // Late settlement of the superseded submission must leave busy and error clear.
+    act(() => {
+      result.current.setDraftError("Late error", firstSubmit);
+      result.current.setDraftCreating(false, firstSubmit);
+    });
+    expect(result.current.draftCreating).toBe(false);
+    expect(result.current.draftError).toBeUndefined();
+
+    // Starting a fresh submission immediately after transition keeps the new submission busy
+    // even when the superseded submission finishes late.
+    let secondSubmit!: DraftSubmissionOwner;
+    let thirdSubmit!: DraftSubmissionOwner;
+    act(() => {
+      secondSubmit = result.current.beginDraftCreate(THREAD_ROUTE.checkout);
+      result.current.setDraftCreating(true, secondSubmit);
+    });
+    act(() => {
+      result.current.advanceDraftTransition(THREAD_ROUTE.checkout);
+      thirdSubmit = result.current.beginDraftCreate(THREAD_ROUTE.checkout);
+      result.current.setDraftCreating(true, thirdSubmit);
+    });
+    expect(result.current.draftCreating).toBe(true);
+
+    act(() => {
+      result.current.setDraftCreating(false, secondSubmit);
+    });
+    expect(result.current.draftCreating).toBe(true);
+
+    act(() => {
+      result.current.setDraftCreating(false, thirdSubmit);
+    });
+    expect(result.current.draftCreating).toBe(false);
+
+    // A Project binding transition also releases any superseded submission's busy state.
+    const bindGate = deferred<boolean>();
+    let fourthSubmit!: DraftSubmissionOwner;
+    act(() => {
+      fourthSubmit = result.current.beginDraftCreate(THREAD_ROUTE.checkout);
+      result.current.setDraftCreating(true, fourthSubmit);
+    });
+    let bindPromise!: Promise<void>;
+    act(() => {
+      bindPromise = result.current.bindDraftProject(
+        THREAD_ROUTE.checkout,
+        () => bindGate.promise,
+        vi.fn(),
+      );
+    });
+    expect(result.current.draftCreating).toBe(false);
+    expect(result.current.isDraftCreateCurrent(fourthSubmit)).toBe(false);
+    await act(async () => {
+      bindGate.resolve(true);
+      await bindPromise;
+    });
+  });
+
+  it("tracks branch and coordinator edit epochs so delayed background creates never wipe newer edits", () => {
+    const { result } = createSessionHook(THREAD_ROUTE.checkout);
+    act(() => {
+      result.current.setPendingDraftBranch("feature/initial");
+      result.current.setPendingDraftCoordinator(projectA);
+      result.current.setPendingDraftCoordinatorChoices({ workerLevel: "approval-gated" });
+    });
+
+    const firstBg = result.current.captureBackgroundDraftCreate(THREAD_ROUTE.checkout);
+    expect(result.current.isBackgroundDraftCreateCurrent(firstBg)).toBe(true);
+    expect(result.current.isBackgroundDraftCreateCurrent(firstBg, "branch")).toBe(true);
+    expect(result.current.isBackgroundDraftCreateCurrent(firstBg, "coordinator")).toBe(true);
+
+    // User edits coordinator choices while the background create is still in flight.
+    act(() => {
+      result.current.setPendingDraftCoordinatorChoices({
+        workerLevel: "full-access",
+        bounds: { wakesPerHour: 31 },
+      });
+    });
+    expect(result.current.isBackgroundDraftCreateCurrent(firstBg)).toBe(false);
+    expect(result.current.isBackgroundDraftCreateCurrent(firstBg, "coordinator")).toBe(false);
+    expect(result.current.isBackgroundDraftCreateCurrent(firstBg, "branch")).toBe(true);
+
+    // Clearing an unchanged branch during completion must not invalidate unchanged coordinator metadata.
+    const secondBg = result.current.captureBackgroundDraftCreate(THREAD_ROUTE.checkout);
+    act(() => {
+      result.current.setPendingDraftBranch(undefined);
+    });
+    expect(result.current.isBackgroundDraftCreateCurrent(secondBg)).toBe(false);
+    expect(result.current.isBackgroundDraftCreateCurrent(secondBg, "branch")).toBe(false);
+    expect(result.current.isBackgroundDraftCreateCurrent(secondBg, "coordinator")).toBe(true);
+
+    // Changing pendingDraftCoordinator also advances the coordinator edit epoch.
+    act(() => {
+      result.current.setPendingDraftCoordinator(undefined);
+    });
+    expect(result.current.isBackgroundDraftCreateCurrent(secondBg, "coordinator")).toBe(false);
+  });
 });

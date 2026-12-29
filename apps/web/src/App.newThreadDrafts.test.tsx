@@ -10,6 +10,8 @@ import { ProjectClientFailure, type ProjectClient } from "@octant/client-runtime
 import { FolderThreadClientFailure } from "@octant/client-runtime/folder-thread-client";
 import { applyWorkspaceOperation } from "@octant/domain";
 import {
+  decodeCodeProjectPullRequestDetailView,
+  decodeCodeProjectPullRequestView,
   decodeMentionableThreadId,
   decodeFolderSettingsUpdated,
   decodeThreadWithFolderGrant,
@@ -3297,5 +3299,275 @@ describe("Work scratch folders and Turn into Project", () => {
         "true",
       ),
     );
+  });
+
+  it("preserves coordinator limits edited in the same composer while a background start-and-stay create resolves", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const baseCode = codesRecordingCreates();
+    let releaseFirstCreate!: () => void;
+    const firstCreateGate = new Promise<void>((resolve) => {
+      releaseFirstCreate = resolve;
+    });
+    let createCalls = 0;
+    let createdThread: Record<string, unknown> | undefined;
+    const execute = vi.fn(async (command: { readonly kind: string } & Record<string, unknown>) => {
+      if (command.kind === THREAD_COMMAND.checkout.create) {
+        createCalls += 1;
+        if (createCalls === 1) {
+          await firstCreateGate;
+        }
+        createdThread = command.thread as Record<string, unknown>;
+        return { kind: "thread-created", thread: command.thread } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+        createCalls += 1;
+        if (createCalls === 1) {
+          await firstCreateGate;
+        }
+        const thread = {
+          id: command.threadId,
+          projectId: command.projectId,
+          bindingRevisionId: "30000000-0000-4000-8000-000000000099",
+          repositoryId: `repo_${"a".repeat(64)}`,
+          checkoutId: "40000000-0000-4000-8000-000000000001",
+          title: command.title,
+          lifecycle: "active",
+          providerInstanceId: command.providerInstanceId,
+          modelId: command.modelId,
+          executionPolicy: command.executionPolicy,
+          permissionPersistence: command.permissionPersistence,
+          deliveryTarget: {
+            branchIntent: "development",
+            remoteName: "origin",
+            proposedBaseRepository: "local/Octant",
+            proposedBaseBranch: "development",
+            outcomeKind: "local-implementation",
+            confirmedAt: "2026-07-21T12:00:00.000Z",
+          },
+          version: 1,
+          createdAt: "2026-07-21T12:00:00.000Z",
+          updatedAt: "2026-07-21T12:00:00.000Z",
+        };
+        createdThread = thread;
+        return {
+          kind: "managed-thread-created",
+          thread,
+          checkout: {
+            id: "40000000-0000-4000-8000-000000000001",
+            repositoryId: `repo_${"a".repeat(64)}`,
+            kind: "managed-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+            observedAt: "2026-07-21T12:00:00.000Z",
+          },
+        } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.setCoordinator) {
+        return {
+          kind: "thread-updated",
+          thread: { ...(createdThread ?? {}), coordinator: true, version: 2 },
+        } as never;
+      }
+      return baseCode.execute(command as never);
+    });
+    const codeApi = {
+      ...baseCode,
+      execute,
+    } as unknown as import("@octant/client-runtime/checkout-thread-client").CheckoutThreadClient & {
+      readonly execute: typeof execute;
+    };
+
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+
+    // Start a coordinator draft and submit it in the background with start-and-stay (⌘↩).
+    const coordinatorButton = await screen.findByRole("button", { name: "Coordinator" });
+    await user.click(coordinatorButton);
+    expect(coordinatorButton).toHaveAttribute("aria-pressed", "true");
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Background coordinator start");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(createCalls).toBe(1));
+
+    // Stay in the same composer and edit coordinator limits while the background create is in flight.
+    await user.click(await screen.findByRole("button", { name: "Limits" }));
+    await act(() => vi.dynamicImportSettled());
+    const limitsDialog = await screen.findByRole("dialog", { name: "Coordinator limits" });
+    await user.click(
+      within(limitsDialog).getByRole("button", { name: "Increase Check-ins an hour" }),
+    );
+    await user.click(within(limitsDialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Limits" })).toHaveAttribute(
+        "title",
+        expect.stringContaining("31 check-ins an hour"),
+      ),
+    );
+
+    // Release the delayed background create: it must NOT clear Coordinator or the newly edited limits.
+    await act(async () => {
+      releaseFirstCreate();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(codeApi.execute.mock.calls.map(([command]) => command.kind)).toContain(
+        THREAD_COMMAND.checkout.setCoordinator,
+      ),
+    );
+
+    expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Limits" })).toHaveAttribute(
+      "title",
+      expect.stringContaining("31 check-ins an hour"),
+    );
+  });
+
+  it("delivers a pull request question from Code into Chat's draft while keeping Code's draft clean", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const baseCode = codes();
+    const prQuery = {
+      projectId,
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      number: 12,
+    };
+    const prListView = decodeCodeProjectPullRequestView({
+      version: 1,
+      query: { version: 1 },
+      projects: [
+        {
+          kind: "connected",
+          projectId,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          host: "github.com",
+        },
+      ],
+      rows: [
+        {
+          projectId,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 12,
+          title: "List active pull requests",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "octocat",
+          headBranch: "feature/manual-refresh",
+          baseBranch: "development",
+          updatedAt: "2026-08-22T07:00:00.000Z",
+          checks: "passing",
+          review: "approved",
+          linkedThreads: [],
+        },
+      ],
+      repositoriesTruncated: false,
+      pullRequestsTruncated: false,
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
+    const prDetailView = decodeCodeProjectPullRequestDetailView({
+      version: 1,
+      query: prQuery,
+      detail: {
+        state: "observed",
+        freshness: "fresh",
+        ambiguous: false,
+        staleSections: [],
+        number: 12,
+        url: "https://github.com/octant/octant/pull/12",
+        title: "List active pull requests",
+        pullRequestState: "open",
+        baseRepository: "octant/octant",
+        baseBranch: "development",
+        headRepository: "octant/octant",
+        headBranch: "feature/manual-refresh",
+        headSha: "9".repeat(40),
+        author: "octocat",
+        mergeability: "mergeable",
+        matchesDeliveryBranch: false,
+        description: "Adds manual refresh.",
+        diff: "diff --git a/README.md b/README.md",
+        diffTruncated: false,
+        commits: [{ oid: "a".repeat(40), messageHeadline: "Refresh by hand", author: "octocat" }],
+        files: [{ path: "src/refresh.ts", additions: 12, deletions: 3 }],
+        checks: [{ name: "lint", state: "success" }],
+        reviews: [{ author: "reviewer", state: "approved", body: "" }],
+        comments: [],
+      },
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
+      linkedThreads: [],
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
+    const codeApi = {
+      ...baseCode,
+      queryProjectPullRequests: vi.fn(async () => prListView),
+      queryProjectPullRequestDetail: vi.fn(async () => prDetailView),
+    };
+
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        folderlessThreadClient={chats()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+
+    // Open Pull requests while Code is active, open PR #12, and ask a question in Chat.
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: "Pull requests" }));
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await screen.findByText("List active pull requests"));
+    await act(() => vi.dynamicImportSettled());
+    const askInput = await screen.findByRole("textbox", { name: "Ask about this pull request" });
+    await user.type(askInput, "Does this touch auth middleware?{Enter}");
+    await act(() => vi.dynamicImportSettled());
+
+    // Chat must open with the PR question seeded in its composer.
+    const chatPrompt = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() =>
+      expect(chatPrompt).toHaveValue(
+        [
+          "Does this touch auth middleware?",
+          "Pull request #12: List active pull requests",
+          "https://github.com/octant/octant/pull/12",
+        ].join("\n"),
+      ),
+    );
+
+    // Returning to a Code draft must show a clean Code composer, not the PR question.
+    await user.click(await screen.findByRole("button", { name: "New thread in Octant" }));
+    await act(() => vi.dynamicImportSettled());
+    const codePrompt = await screen.findByRole("textbox", { name: "First message" });
+    expect(codePrompt).toHaveValue("");
   });
 });

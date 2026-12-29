@@ -4,7 +4,7 @@ import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PaneId } from "@octant/contracts/shell";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type SetStateAction } from "react";
 import type { CoordinatorDraftChoices } from "../shell/CoordinatorOption";
 import type { SavedComposerDraft } from "../composer/composerStashStore";
 import { keepNewThreadDraft, type KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
@@ -45,6 +45,8 @@ export interface BackgroundDraftCreateOwner {
   readonly generation: number;
   readonly transitionToken: number;
   readonly createEpoch: number;
+  readonly branchEpoch: number;
+  readonly coordinatorEpoch: number;
 }
 
 interface DraftModePresentation {
@@ -99,7 +101,7 @@ export function useNewThreadDraftSession({
   // A Canvas plan task or to-do handed to a new thread: the draft opens with
   // it written in, and the person sends it like any new thread.
   const [pendingDraftPrompt, setPendingDraftPrompt] = useState<string>();
-  const [pendingDraftBranch, setPendingDraftBranch] = useState<string>();
+  const [pendingDraftBranch, setPendingDraftBranchState] = useState<string>();
   const [draftStartFrom, setDraftStartFrom] = useState<{ readonly projectId: string } | undefined>(
     undefined,
   );
@@ -107,11 +109,34 @@ export function useNewThreadDraftSession({
   // is sent, by the Project it starts in. New coordinator opens the draft with
   // it on; the draft's own option turns it on and off. It follows the draft
   // into another Project of this computer, and is dropped with the Project.
-  const [pendingDraftCoordinator, setPendingDraftCoordinator] = useState<ProjectId>();
+  const [pendingDraftCoordinator, setPendingDraftCoordinatorState] = useState<ProjectId>();
   // What the person chose for that coordinator in the draft: a fixed level
   // for its workers and its own bounds. Nothing chosen leaves the defaults.
-  const [pendingDraftCoordinatorChoices, setPendingDraftCoordinatorChoices] =
+  const [pendingDraftCoordinatorChoices, setPendingDraftCoordinatorChoicesState] =
     useState<CoordinatorDraftChoices>({});
+  // Separate edit epochs for branch and coordinator draft metadata so a delayed
+  // background start-and-stay create clears only unchanged metadata from its
+  // own capture and never wipes subsequent branch or coordinator edits.
+  const branchEditEpoch = useRef(0);
+  const coordinatorEditEpoch = useRef(0);
+  const setPendingDraftBranch = useCallback((value: SetStateAction<string | undefined>): void => {
+    branchEditEpoch.current += 1;
+    setPendingDraftBranchState(value);
+  }, []);
+  const setPendingDraftCoordinator = useCallback(
+    (value: SetStateAction<ProjectId | undefined>): void => {
+      coordinatorEditEpoch.current += 1;
+      setPendingDraftCoordinatorState(value);
+    },
+    [],
+  );
+  const setPendingDraftCoordinatorChoices = useCallback(
+    (value: SetStateAction<CoordinatorDraftChoices>): void => {
+      coordinatorEditEpoch.current += 1;
+      setPendingDraftCoordinatorChoicesState(value);
+    },
+    [],
+  );
   const firstSendHostRef = useRef(readFirstSendHost);
   firstSendHostRef.current = readFirstSendHost;
   const newTaskDrafts = useMemo(
@@ -130,22 +155,6 @@ export function useNewThreadDraftSession({
    * exists to remove.
    */
   const draftProjectBindings = useRef(new Map<ThreadRoute, Promise<void>>());
-  // Per-mode monotonic token incremented whenever a draft transition starts.
-  // A delayed keep, Project binding or handoff from an earlier transition
-  // checks this token and drops itself cleanly instead of mutating a newer draft.
-  const transitionTokens = useRef(new Map<ThreadRoute, number>());
-  const advanceDraftTransition = useCallback((mode: ThreadRoute): number => {
-    const next = (transitionTokens.current.get(mode) ?? 0) + 1;
-    transitionTokens.current.set(mode, next);
-    draftProjectBindings.current.delete(mode);
-    return next;
-  }, []);
-  const isDraftTransitionCurrent = useCallback(
-    (mode: ThreadRoute, token: number): boolean =>
-      (transitionTokens.current.get(mode) ?? 0) === token,
-    [],
-  );
-
   // Explicit per-mode submission ownership so overlapping submissions across
   // modes (e.g. Chat and Code) never clear each other's busy indicator or leak
   // stale errors, and background start-and-stay creates never wipe a newer draft.
@@ -172,6 +181,29 @@ export function useNewThreadDraftSession({
         return { ...all, [mode]: next };
       });
     },
+    [],
+  );
+  // Per-mode monotonic token incremented whenever a draft transition starts.
+  // A delayed keep, Project binding or handoff from an earlier transition
+  // checks this token and drops itself cleanly instead of mutating a newer draft.
+  // Invalidating an active submission owner here also releases its busy flag
+  // immediately because its guarded finally block will skip clearing creating.
+  const transitionTokens = useRef(new Map<ThreadRoute, number>());
+  const advanceDraftTransition = useCallback(
+    (mode: ThreadRoute): number => {
+      const next = (transitionTokens.current.get(mode) ?? 0) + 1;
+      transitionTokens.current.set(mode, next);
+      draftProjectBindings.current.delete(mode);
+      if (activeSubmissions.current.delete(mode)) {
+        updateModePresentation(mode, (current) => ({ ...current, creating: false }));
+      }
+      return next;
+    },
+    [updateModePresentation],
+  );
+  const isDraftTransitionCurrent = useCallback(
+    (mode: ThreadRoute, token: number): boolean =>
+      (transitionTokens.current.get(mode) ?? 0) === token,
     [],
   );
   const beginDraftCreate = useCallback(
@@ -210,15 +242,28 @@ export function useNewThreadDraftSession({
         generation: generation ?? newTaskDrafts.generation(resolvedScope),
         transitionToken: transitionTokens.current.get(mode) ?? 0,
         createEpoch: createEpochs.current.get(mode) ?? 0,
+        branchEpoch: branchEditEpoch.current,
+        coordinatorEpoch: coordinatorEditEpoch.current,
       };
     },
     [newTaskDrafts],
   );
   const isBackgroundDraftCreateCurrent = useCallback(
-    (owner: BackgroundDraftCreateOwner): boolean =>
-      (transitionTokens.current.get(owner.mode) ?? 0) === owner.transitionToken &&
-      (createEpochs.current.get(owner.mode) ?? 0) === owner.createEpoch &&
-      newTaskDrafts.generation(owner.scope) === owner.generation,
+    (owner: BackgroundDraftCreateOwner, part?: "branch" | "coordinator"): boolean => {
+      if (
+        (transitionTokens.current.get(owner.mode) ?? 0) !== owner.transitionToken ||
+        (createEpochs.current.get(owner.mode) ?? 0) !== owner.createEpoch ||
+        newTaskDrafts.generation(owner.scope) !== owner.generation
+      ) {
+        return false;
+      }
+      if (part === "branch") return branchEditEpoch.current === owner.branchEpoch;
+      if (part === "coordinator") return coordinatorEditEpoch.current === owner.coordinatorEpoch;
+      return (
+        branchEditEpoch.current === owner.branchEpoch &&
+        coordinatorEditEpoch.current === owner.coordinatorEpoch
+      );
+    },
     [newTaskDrafts],
   );
   const invalidateDraftCreate = useCallback(
@@ -321,7 +366,14 @@ export function useNewThreadDraftSession({
         clearCodeSelection();
       }
     },
-    [clearCodeSelection, setDraftError, setDraftPendingMessage],
+    [
+      clearCodeSelection,
+      setDraftError,
+      setDraftPendingMessage,
+      setPendingDraftBranch,
+      setPendingDraftCoordinator,
+      setPendingDraftCoordinatorChoices,
+    ],
   );
 
   /**

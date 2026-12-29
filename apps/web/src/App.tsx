@@ -7696,8 +7696,8 @@ function LaunchedShell(
       .join("\n");
     void afterDraftKept(resetNewTaskDraft(THREAD_ROUTE.text), () => {
       closeWorkspaceReaders();
-      setDraftError(undefined);
-      setDraftPendingMessage(prompt);
+      setDraftError(undefined, THREAD_ROUTE.text);
+      setDraftPendingMessage(prompt, THREAD_ROUTE.text);
       setDraftProjectSelection(({ [THREAD_ROUTE.text]: _previous, ...rest }) => rest);
       void controller.openDraftThread(THREAD_ROUTE.text);
     });
@@ -10092,8 +10092,8 @@ function LaunchedShell(
     setDraftStartFrom(options?.startFrom === true ? { projectId: String(projectId) } : undefined);
     // A new draft starts clean: a prompt seeded by an earlier PR-review
     // handoff must not reappear as this draft's text.
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
+    setDraftError(undefined, mode);
+    setDraftPendingMessage(undefined, mode);
     // The selection is the open draft's Project for everything that outlives
     // the draft's surface: keeping it, its Drafts row and New thread's way
     // back. A draft opened from a Project's row named only its surface, so it
@@ -10138,8 +10138,8 @@ function LaunchedShell(
     return afterDraftKept(resetNewTaskDraft(mode), () => {
       closeWorkspaceReaders();
       setDraftStartFrom(undefined);
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
+      setDraftError(undefined, mode);
+      setDraftPendingMessage(undefined, mode);
       setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
       void controller.openDraftThread(mode);
     });
@@ -10218,8 +10218,8 @@ function LaunchedShell(
     void afterDraftKept(resetNewTaskDraft(mode), () => {
       closeWorkspaceReaders();
       setDraftStartFrom(undefined);
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
+      setDraftError(undefined, mode);
+      setDraftPendingMessage(undefined, mode);
       void controller.openDraftThread(
         mode,
         projectId,
@@ -10290,8 +10290,8 @@ function LaunchedShell(
       closeWorkspaceReaders();
       if (takeIn || mode === THREAD_ROUTE.checkout) aimDraftAtThisComputer();
       else setDraftStartFrom(undefined);
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
+      setDraftError(undefined, mode);
+      setDraftPendingMessage(undefined, mode);
       setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
       void controller.openDraftThread(
         mode,
@@ -10351,8 +10351,8 @@ function LaunchedShell(
     if (prompt === undefined || prompt.trim() === "") {
       const done = afterDraftKept(resetNewTaskDraft(THREAD_ROUTE.text, paneId), () => {
         closeWorkspaceReaders();
-        setDraftError(undefined);
-        setDraftPendingMessage(undefined);
+        setDraftError(undefined, THREAD_ROUTE.text);
+        setDraftPendingMessage(undefined, THREAD_ROUTE.text);
         setDraftProjectSelection(({ [THREAD_ROUTE.text]: _previous, ...rest }) => rest);
         void controller.openDraftThread(THREAD_ROUTE.text);
       });
@@ -10838,8 +10838,8 @@ function LaunchedShell(
     }
     closeWorkspaceReaders();
     if (mode === THREAD_ROUTE.checkout) aimDraftAtThisComputer();
-    setDraftError(undefined);
-    setDraftPendingMessage(undefined);
+    setDraftError(undefined, mode);
+    setDraftPendingMessage(undefined, mode);
     const seed = todo.notes === "" ? todo.title : `${todo.title}\n\n${todo.notes}`;
     setPendingDraftPrompt(seed);
     setTodoStart({
@@ -11055,12 +11055,16 @@ function LaunchedShell(
       newTaskDrafts.readExtensionReceipts(scope).length > 0 ||
       newTaskDrafts.readCreateFrom(scope)
     ) {
-      setDraftError("Tools off needs a text-only draft and a supported model on this computer.");
+      setDraftError(
+        "Tools off needs a text-only draft and a supported model on this computer.",
+        THREAD_ROUTE.checkout,
+      );
       return false;
     }
     return createToolsOffConversation(prompt, selection, {
+      mode: THREAD_ROUTE.checkout,
       title: prompt.length > 60 ? prompt.slice(0, 57) + "…" : prompt,
-      onRefuse: setDraftError,
+      onRefuse: (message) => setDraftError(message, THREAD_ROUTE.checkout),
       onCreated: () => {
         if (generation === newTaskDrafts.generation(scope))
           discardNewThreadDraft(newTaskDrafts, THREAD_ROUTE.checkout);
@@ -11074,6 +11078,7 @@ function LaunchedShell(
     prompt: string,
     selection: ModelPickerSelection,
     draft: {
+      readonly mode?: ThreadRoute;
       readonly title: string;
       readonly onRefuse: (message: string | undefined) => void;
       readonly onCreated: () => void;
@@ -11089,7 +11094,7 @@ function LaunchedShell(
       }) === undefined
     )
       return false;
-    const submitOwner = beginDraftCreate(activeMode);
+    const submitOwner = beginDraftCreate(draft.mode ?? activeMode);
     setDraftCreating(true, submitOwner);
     draft.onRefuse(undefined);
     try {
@@ -11207,10 +11212,10 @@ function LaunchedShell(
             scope,
             newTaskDrafts.generation(scope),
           );
-    const ownsDraftMetadata = (): boolean =>
+    const ownsDraftMetadata = (part: "branch" | "coordinator"): boolean =>
       submitOwner !== undefined
         ? isDraftCreateCurrent(submitOwner)
-        : backgroundOwner !== undefined && isBackgroundDraftCreateCurrent(backgroundOwner);
+        : backgroundOwner !== undefined && isBackgroundDraftCreateCurrent(backgroundOwner, part);
     const capturedCoordinator = pendingDraftCoordinator;
     const capturedCoordinatorChoices = pendingDraftCoordinatorChoices;
     let attempt: FirstSendAttempt | undefined;
@@ -11503,7 +11508,7 @@ function LaunchedShell(
       await linkStartedTodo(sentFromTodo, THREAD_ROUTE.checkout, String(created.thread.id));
       // The branch Start a fix handed in now belongs to this thread; the next
       // draft must not open on it, unless a newer draft already superseded this send.
-      if (ownsDraftMetadata()) {
+      if (ownsDraftMetadata("branch")) {
         setPendingDraftBranch(undefined);
       }
       // A draft whose Coordinator option is on makes its thread a coordinator
@@ -11515,7 +11520,7 @@ function LaunchedShell(
         String(capturedCoordinator) === String(project.id) &&
         plannerReview === undefined
       ) {
-        if (ownsDraftMetadata()) {
+        if (ownsDraftMetadata("coordinator")) {
           setPendingDraftCoordinator(undefined);
           setPendingDraftCoordinatorChoices({});
         }
@@ -13133,8 +13138,11 @@ function LaunchedShell(
                                   () => {
                                     actions.closeWorkspaceReaders();
                                     actions.setGithubIssuesOpen(false);
-                                    actions.setDraftError(undefined);
-                                    actions.setDraftPendingMessage(undefined);
+                                    actions.setDraftError(undefined, THREAD_ROUTE.checkout);
+                                    actions.setDraftPendingMessage(
+                                      undefined,
+                                      THREAD_ROUTE.checkout,
+                                    );
                                     actions.aimDraftAtThisComputer();
                                     actions.setPendingIssue(issue);
                                     actions.setDraftProjectSelection(
@@ -13578,7 +13586,7 @@ function LaunchedShell(
                 action: "create-project",
                 requiredCapability: mode,
                 onlyThisHost: true,
-                onRefuse: (reason) => setDraftError(reason),
+                onRefuse: (reason) => setDraftError(reason, mode),
               });
               if (destinationHostId === undefined) {
                 return Promise.resolve(undefined);
@@ -13599,7 +13607,7 @@ function LaunchedShell(
                 onlyThisHost: true,
                 onRefuse: (reason) => {
                   refusal = reason;
-                  setDraftError(reason);
+                  setDraftError(reason, THREAD_ROUTE.checkout);
                 },
               });
               if (destinationHostId === undefined) {

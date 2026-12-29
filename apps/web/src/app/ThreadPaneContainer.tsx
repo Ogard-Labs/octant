@@ -885,8 +885,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     const targetProjectId = isScratchProject(project) ? undefined : request.projectId;
     void afterDraftKept(resetNewTaskDraft(request.mode), () => {
       closeWorkspaceReaders();
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
+      setDraftError(undefined, request.mode);
+      setDraftPendingMessage(undefined, request.mode);
       setPendingDraftPrompt(request.prompt);
       setDraftProjectSelection((current) => {
         if (targetProjectId === undefined) {
@@ -1085,8 +1085,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onStartPlanTask={(request) => {
                         void afterDraftKept(resetNewTaskDraft(request.mode), () => {
                           closeWorkspaceReaders();
-                          setDraftError(undefined);
-                          setDraftPendingMessage(undefined);
+                          setDraftError(undefined, request.mode);
+                          setDraftPendingMessage(undefined, request.mode);
                           setPendingDraftPrompt(request.prompt);
                           setDraftProjectSelection((current) => ({
                             ...current,
@@ -1462,7 +1462,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           action: "create-project",
                           requiredCapability: mode,
                           onlyThisHost: true,
-                          onRefuse: (reason) => setDraftError(reason),
+                          onRefuse: (reason) => setDraftError(reason, mode),
                         });
                         if (destinationHostId === undefined) {
                           return Promise.resolve(undefined);
@@ -1495,7 +1495,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           action: "create-project",
                           requiredCapability: mode,
                           onlyThisHost: true,
-                          onRefuse: (reason) => setDraftError(reason),
+                          onRefuse: (reason) => setDraftError(reason, mode),
                         });
                         if (destinationHostId === undefined) {
                           return Promise.resolve(undefined);

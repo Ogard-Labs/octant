@@ -193,8 +193,8 @@ export async function fillProjectDraft(
   const { actions, drafts } = port;
   return afterDraftKept(actions.resetNewTaskDraft(fill.mode), () => {
     actions.closeWorkspaceReaders();
-    actions.setDraftError(undefined);
-    actions.setDraftPendingMessage(undefined);
+    actions.setDraftError(undefined, fill.mode);
+    actions.setDraftPendingMessage(undefined, fill.mode);
     actions.aimDraftAtThisComputer();
     const scope = newThreadDraftScope(fill.mode);
     if (drafts === undefined) actions.setPendingDraftPrompt(fill.prompt);

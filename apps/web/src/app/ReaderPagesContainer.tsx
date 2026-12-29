@@ -269,8 +269,8 @@ function startDraftFromPage(
 ): void {
   void afterDraftKept(actions.resetNewTaskDraft(mode), () => {
     actions.closeWorkspaceReaders();
-    actions.setDraftError(undefined);
-    actions.setDraftPendingMessage(undefined);
+    actions.setDraftError(undefined, mode);
+    actions.setDraftPendingMessage(undefined, mode);
     actions.aimDraftAtThisComputer();
     // A pull request's review carries no Create from: one left from an
     // earlier pick sent the review off with an unrelated issue attached.
