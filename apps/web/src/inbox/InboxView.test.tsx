@@ -426,6 +426,31 @@ describe("InboxView triage", () => {
     expect(screen.getByText(suggestion.text)).toBeVisible();
   });
 
+  it("counts a suggestion under its own heading, never beside Needs you", () => {
+    const { rerender } = render(
+      <InboxView
+        attentionItems={[]}
+        decisionAccess={decisionsFixture({
+          requests: [codeApproval()],
+          suggestions: [suggestion],
+        })}
+        onOpenThread={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("Needs you 1");
+
+    rerender(
+      <InboxView
+        attentionItems={[]}
+        decisionAccess={decisionsFixture({ requests: [], suggestions: [suggestion] })}
+        onOpenThread={vi.fn()}
+      />,
+    );
+    // Only the suggestion is left: no heading stands over nothing.
+    expect(screen.queryByRole("tab", { name: /Needs you/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent(suggestion.text);
+  });
+
   it("shows an approval once, with deferred and offline items outside the active count", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();

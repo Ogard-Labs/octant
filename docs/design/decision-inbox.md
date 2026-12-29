@@ -27,7 +27,9 @@ across all threads, alongside other requests for attention.
 - Opening either surface clears nothing. The Inbox badge counts each waiting
   thread once per computer, plus questions without a thread and unseen assigned
   work. Home and New thread use this same count. When it includes items
-  outside threads the label is “in Inbox”. Keep the usual suppression of
+  outside threads the label is “in Inbox”. The number beside **Needs you** on the
+  page counts only what stands under that heading: a suggestion is counted by
+  its own heading, and a snoozed card by **Later**. Keep the usual suppression of
   ordinary attention for the watched thread on its own computer, including
   a paired thread whose request details are temporarily unavailable. A matching
   thread ID on another computer still counts. Open decisions and suggestions
@@ -88,7 +90,14 @@ so the active card need not repeat it. Keep the full title available on hover.
 The panel stands beside its own thread, so its cards name neither the thread nor
 the Project, and open with how long they have waited. Its first line counts what
 waits ("2 waiting for you", "Nothing waits for you"), so its open cards need no
-heading of their own, while Suggested and Later keep theirs.
+heading of their own, while Suggested and Later keep theirs. On the Inbox page
+every item is a row between the same two edges with one straight line under it,
+suggestions and snoozed ones included. Beside a thread each is a card.
+
+A set of questions shows its first question whole, then how many there are and
+what each is about, and offers **Answer…**, which opens the thread. Its answers
+and **Snooze** stand on one line, the answer first. A panel with nothing to show says
+"Nothing waits for you" as the other tools' empty panels do.
 
 On the active card show the question and numbered choices together. The age,
 the question, the choices' numbers, the field and the foot's first action start
@@ -128,7 +137,8 @@ cannot be mistaken for an answer to the latest turn.
 Octant looks locally for direct English or Norwegian questions and quotes a
 short passage. It skips fenced examples, quotations and obvious answers.
 At most three distinct questions come from one reply. This can miss a
-question or include one already answered. A suggestion carries no answer
+question or include one already answered. The passage reads as plain words,
+without the marks the reply was formatted with. A suggestion carries no answer
 handle, approval, fabricated recommendation or execution authority. It
 never pauses work. Use the source thread to reply.
 
@@ -145,9 +155,10 @@ Answered part. Inbox never shows it.
 
 **Later** holds deferred questions, decisions and suggestions. Choosing a
 time from **Snooze** moves the card there without sending an answer. Snooze stands in the
-card's one row of actions, beside **Open** too. A suggestion is drawn as words, without the
-marks its Markdown was written with.
-Confirm before losing unsent text. It returns at the chosen time. The clock advances even
+card's one row of actions. A suggestion is drawn as words, without the marks its Markdown
+was written with.
+Confirm before losing unsent text. The card says "Snoozed until 7:32 PM", with the
+day before the time when it is not today, on the clock the person chose. It returns at the chosen time. The clock advances even
 when the thread has no new activity.
 
 Each item has its own identity. A later turn on another topic leaves an

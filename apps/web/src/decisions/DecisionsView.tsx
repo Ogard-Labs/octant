@@ -13,6 +13,9 @@ import type { DecisionAccess, PairedDecisions } from "./decisionAccess";
 import type { InboxDecisionSource } from "../inbox/InboxView";
 import { useMinuteNow } from "../polling/useMinuteTick";
 import { elapsedLabel } from "../lib/relativeTime";
+import { snoozedUntilWords } from "../pendingRequests/snoozedUntil";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import { askLine } from "../transcript/approvalAsk";
 import { DecisionReminder } from "../pendingRequests/DecisionReminder";
 import { DecisionThreadLabel } from "../pendingRequests/DecisionThreadLabel";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
@@ -137,7 +140,12 @@ export function DecisionsView(props: ThreadDecisionsProps) {
               </OctantAlert>
             ) : null}
             {groups.length === 0 && answers.length === 0 && !truncated ? (
-              <OctantEmpty layout="line" tone="lane" title="No decisions waiting in this thread." />
+              <OctantEmpty
+                message="A question the agent needs you to decide waits here until you answer it."
+                role="status"
+                state="neutral"
+                title="Nothing waits for you"
+              />
             ) : (
               <ToolHead
                 title={
@@ -176,6 +184,7 @@ export function PairedDecisionCards({
   readonly alone?: boolean;
 }) {
   const { retry } = paired;
+  const timestampFormat = useTimestampFormat();
   const rows = (
     <>
       <ul className="page-list">
@@ -252,9 +261,11 @@ export function PairedDecisionCards({
               <p className="oct-meta">{unavailable ? "Requests unavailable" : "Not connected"}</p>
             ) : (
               <>
-                <p className="oct-row-label">{request.text}</p>
+                <p className="oct-row-label">
+                  {"askId" in request ? request.text : askLine(request)}
+                </p>
                 {until && Date.parse(until) > now ? (
-                  <p className="oct-meta">Deferred until {new Date(until).toLocaleString()}</p>
+                  <p className="oct-meta">{snoozedUntilWords(until, now, timestampFormat)}</p>
                 ) : null}
                 <div className="decisions-view__actions">
                   <OctantButton size="sm" variant="ghost" onClick={openThread}>
@@ -291,17 +302,27 @@ export function DecisionSections({
   readonly groups: ReturnType<typeof decisionGroups>;
 }) {
   return groups.map(({ title, items }) => {
-    const cards = (
-      <div className="decisions-view__group">
-        {items
-          .toSorted((a, b) => a.at.localeCompare(b.at))
-          .map((item) => (
+    const sorted = items.toSorted((a, b) => a.at.localeCompare(b.at));
+    // Beside its thread each item is a card. On the Inbox page it is a row, as
+    // every other thing that waits there is.
+    const cards =
+      props.inThread === true ? (
+        <div className="decisions-view__group">
+          {sorted.map((item) => (
             <OctantCard key={item.key} className="inbox-card decisions-view__card">
               <DecisionItem item={item} {...props} />
             </OctantCard>
           ))}
-      </div>
-    );
+        </div>
+      ) : (
+        <ul className="page-list">
+          {sorted.map((item) => (
+            <li key={item.key} className="inbox-row decisions-view__card">
+              <DecisionItem item={item} {...props} />
+            </li>
+          ))}
+        </ul>
+      );
     if (props.inThread === true && title === "Open") {
       // The panel's first line has counted these already.
       return (
@@ -523,16 +544,18 @@ function SourceActions(
   );
 }
 
-/** An agent's sentence as it reads, without the marks its Markdown was written with. */
-function withoutMarkdownMarks(text: string): string {
+/** An agent's words as they read, without the marks their formatting was written with. */
+export function plainPassage(text: string): string {
   return text
     .replace(/^\s{0,3}(?:#{1,6}|>|[-*+])\s+/gmu, "")
-    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/gsu, "$2")
-    .replace(/`([^`\n]+)`/gu, "$1");
+    .replace(/\[([^\]]+)\]\([^)\s]+\)/gu, "$1")
+    .replace(/(\*\*|__|~~|`)(?=\S)(.+?)(?<=\S)\1/gu, "$2")
+    .replace(/(?<![\w*])\*(?=\S)([^*]+?)(?<=\S)\*(?![\w*])/gu, "$1");
 }
 
 function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSuggestion }) {
   const { suggestion, decisions, rows } = props;
+  const timestampFormat = useTimestampFormat();
   const { busy, change, error } = useDecisionChange(rows.refresh);
   const agentName = useAgentThreadName(suggestion.threadId);
   const project =
@@ -577,10 +600,12 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
         <Clock aria-hidden="true" size={16} />
         {elapsedLabel(suggestion.requestedAt, decisions.now)}
       </div>
-      <h3 className="oct-row-label">{withoutMarkdownMarks(suggestion.text)}</h3>
-      {context ? <p className="oct-row-detail">{withoutMarkdownMarks(context)}</p> : null}
+      <h3 className="oct-row-label">{plainPassage(suggestion.text)}</h3>
+      {context ? <p className="oct-row-detail">{plainPassage(context)}</p> : null}
       {deferred ? (
-        <p className="oct-meta">Suggested · Deferred until {new Date(until).toLocaleString()}</p>
+        <p className="oct-meta">
+          Suggested · {snoozedUntilWords(until, decisions.now, timestampFormat)}
+        </p>
       ) : null}
       <div className="decisions-view__actions">
         <SourceActions

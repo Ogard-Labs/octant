@@ -90,6 +90,11 @@
   margin-block-start: var(--oct-space-6);
 }
 
+/* Its parts keep the page's own distance between sections. */
+.inbox-card__body > .decisions-view {
+  gap: 0;
+}
+
 /* The only rows of Needs you stand right under its heading, as the others do. */
 .inbox-card__body > .decisions-view[data-alone="true"] {
   margin-block-start: 0;
@@ -139,6 +144,9 @@
 .inbox-card .inbox-row {
   display: block;
   padding-block: 0;
+  /* The list draws the line between rows, on the words' own two edges. A second
+     one on the row's box stood 12px outside them and curled at its corners. */
+  border-bottom: 0;
 }
 
 /* The open question is one bounded card: its words, its choices and Reply under

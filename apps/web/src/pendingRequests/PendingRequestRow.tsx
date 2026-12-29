@@ -28,7 +28,7 @@ import { elapsedLabel } from "../lib/relativeTime";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { threadIcons } from "./threadIcons";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
-import { approvalAsk, type ApprovalAsk } from "../transcript/approvalAsk";
+import { approvalAsk, askLine, type ApprovalAsk } from "../transcript/approvalAsk";
 import { AskAnswer, onFirstPress } from "../ui/base/AskAnswer";
 import { AskWell } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -58,6 +58,8 @@ import {
   PendingRequestSlot,
   requestSlotAnswers,
 } from "./PendingRequestSlot";
+import { snoozedUntilWords } from "./snoozedUntil";
+import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import "./pendingRequestRow.css";
 
 export interface PendingRequestRowProps {
@@ -122,18 +124,15 @@ export interface PendingRequestRowProps {
  * "3 questions · Layout, Checks, Approval": how many questions wait, and their
  * headers when the row's text does not already name them.
  */
-function questionnaireWords(
-  questionnaire: { readonly questions: ReadonlyArray<{ readonly header?: string | undefined }> },
-  text: string,
-): string {
+function questionnaireWords(questionnaire: {
+  readonly questions: ReadonlyArray<{ readonly header?: string | undefined }>;
+}): string {
   const count = questionnaire.questions.length;
   const counted = `${String(count)} ${count === 1 ? "question" : "questions"}`;
   const headers = questionnaire.questions.flatMap((question) =>
     question.header === undefined ? [] : [question.header],
   );
-  return headers.length === 0 || headers.join(" · ") === text
-    ? counted
-    : `${counted} · ${headers.join(", ")}`;
+  return headers.length === 0 ? counted : `${counted} · ${headers.join(", ")}`;
 }
 
 /** Why no second opinion came, in words a tooltip can carry. */
@@ -146,7 +145,7 @@ const NO_REVIEW_REASON = {
 /**
  * One approval, question, or decision waiting on the person: who is waiting
  * and for how long, what it asked, and the answers that fit, in the order the
- * shell keeps threads. An approval is Approve or Deny; a question offers its
+ * shell keeps threads. An approval is Deny or Allow once; a question offers its
  * choices as numbered buttons (the matching number key picks one while the row
  * has focus) and Reply…, which opens the thread to type an answer. A decision
  * is the ask a finished turn closed with: its options are numbered the same
@@ -156,13 +155,14 @@ const NO_REVIEW_REASON = {
  * action, Review request, and no answer; the thread's own cards decide them.
  * So is an approval to enter or leave Plan, whose plan and target level only
  * the thread's card shows.
- * A question set, whoever asked it, says how many questions wait and offers
- * only Open.
+ * A question set, whoever asked it, shows its first question, says how many
+ * wait and offers Answer…, which opens the thread.
  * The row owns only its own busy state and its refusal line; it carries no
  * authority and knows nothing about the card or board that lists it.
  */
 export function PendingRequestRow(props: PendingRequestRowProps) {
   const { request } = props;
+  const timestampFormat = useTimestampFormat();
   const agentName = useAgentThreadName(String(request.threadId));
   const deferred =
     props.onDefer !== undefined &&
@@ -347,7 +347,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const said: ApprovalAsk =
     request.kind === "approval"
       ? approvalAsk(request.text, request.answers)
-      : { summary: request.text };
+      : { summary: questionnaire?.questions[0]?.prompt ?? request.text };
   const child = isChildPendingRequest(request) ? request : undefined;
   const lead = isLeadApprovalPendingRequest(request) ? request : undefined;
   const groupLabel =
@@ -386,10 +386,10 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           ? undefined
           : (props.outcome ?? NO_LONGER_WAITING);
     const asked = deferred
-      ? `Deferred until ${new Date(request.deferredUntil ?? "").toLocaleString()}`
+      ? snoozedUntilWords(request.deferredUntil ?? "", props.now, timestampFormat)
       : [
           props.projectName,
-          said.summary,
+          askLine(request),
           // A worker's own mark says it where the Project's does not stand in its place.
           props.slotMark === undefined || props.coordinatorTitle === undefined
             ? undefined
@@ -553,7 +553,6 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     ) : null;
   // One line of answers: a set of questions opens in its thread, and Snooze
   // stands beside that as it does beside a choice's Reply.
-  const deferralBesideOpen = decisions && questionnaire !== undefined && !collapsed;
   const replyAction = confirmChoice ? (
     <OctantButton
       className="pending-request__reply"
@@ -598,12 +597,12 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 <span aria-hidden="true">·</span>
               </>
             ) : null}
-            {confirmChoice &&
-            (decisions || props.projectName !== undefined) &&
-            props.coordinatorTitle === undefined
+            {props.coordinatorTitle === undefined &&
+            (props.inThread === true ||
+              (confirmChoice && (decisions || props.projectName !== undefined)))
               ? null
               : mark}
-            {decisions && confirmChoice ? (
+            {decisions && (confirmChoice || props.inThread === true) ? (
               decisionThread
             ) : (
               <OctantButton
@@ -654,9 +653,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         <AskWell copyable label="The call it asks about" text={said.command} />
       )}
       {deferred || questionnaire === undefined ? null : (
-        <p className="oct-meta pending-request__questions">
-          {questionnaireWords(questionnaire, request.text)}
-        </p>
+        <p className="oct-meta pending-request__questions">{questionnaireWords(questionnaire)}</p>
       )}
       {showSummary ? (
         <dl
@@ -700,11 +697,11 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       )}
       {deferred ? (
         <p className="oct-meta" role="status">
-          Deferred until {new Date(request.deferredUntil ?? "").toLocaleString()}
+          {snoozedUntilWords(request.deferredUntil ?? "", props.now, timestampFormat)}
           {decisions ? null : `. The ${noun} remains unanswered.`}
         </p>
       ) : null}
-      {(confirmChoice || deferralBesideOpen) && !deferred ? null : deferral}
+      {deferred || collapsed ? deferral : null}
       {snoozeUntil && open && !deferred ? (
         <OctantConfirmDialog
           title="Snooze and discard your draft?"
@@ -757,18 +754,14 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
               Review request
             </OctantButton>
           ) : questionnaire !== undefined ? (
-            <>
-              {deferralBesideOpen ? deferral : null}
-              <OctantButton
-                disabled={busy}
-                onClick={() => openRequest(request)}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                Open
-              </OctantButton>
-            </>
+            <AskAnswer
+              disabled={busy}
+              movesStep
+              onClick={() => openRequest(request)}
+              tone="proceed"
+            >
+              Answer…
+            </AskAnswer>
           ) : request.kind === "approval" ? (
             <>
               {/* Answered as on every card that asks: the way out has an edge,
@@ -974,6 +967,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
               )}
             </>
           )}
+          {confirmChoice ? null : deferral}
         </div>
       ) : null}
       {open && !deferred && !collapsed && review !== undefined && review.status !== "reviewed" ? (

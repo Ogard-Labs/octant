@@ -1988,7 +1988,7 @@ is granted in place of what was taken away.
   provider keeps, and the card says what it covers
   ([When a device action asks](device-workbench.md#when-a-device-action-asks)). A row that
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
-  card) offers Deny and Approve for one call only. The same keyboard rule
+  card) offers Deny and Allow once, for one call only. The same keyboard rule
   applies to these rows and to Approve one run for a command.
   A provider runtime's tool-call ask also offers a secondary
   Decline with a reason: it opens one field, as long as an ordinary message

@@ -513,9 +513,10 @@ describe("a row for several questions asked at once", () => {
       />,
     );
     const row = screen.getByRole("group", { name: "Fix the parser is waiting for you" });
+    expect(within(row).getByText("Which layout?")).toBeInTheDocument();
     expect(within(row).getByText("2 questions · Layout, Checks")).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Reply…" })).not.toBeInTheDocument();
-    await user.click(within(row).getByRole("button", { name: "Open" }));
+    await user.click(within(row).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(request);
     await user.keyboard("1");
     expect(onAnswer).not.toHaveBeenCalled();
@@ -558,7 +559,7 @@ describe("a row for several questions asked at once", () => {
     const group = screen.getByRole("group", { name });
     expect(within(group).getByText("2 questions · Quarter, Format")).toBeInTheDocument();
     expect(within(group).queryByRole("button", { name: "Review request" })).toBeNull();
-    await user.click(within(group).getByRole("button", { name: "Open" }));
+    await user.click(within(group).getByRole("button", { name: "Answer…" }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(request);
   });
 });

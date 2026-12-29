@@ -12,7 +12,7 @@ import {
   pendingIds,
   workChildApproval,
 } from "../palette/pendingRequests.test-fixtures";
-import { DecisionsView } from "./DecisionsView";
+import { DecisionsView, plainPassage } from "./DecisionsView";
 import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
 
 function setup(overrides?: Parameters<typeof decisionsFixture>[0]) {
@@ -392,7 +392,7 @@ describe("Decisions", () => {
     expect(suggested.getByText(suggestion.text)).toBeInTheDocument();
     expect(suggested.getByText("Two saved examples still use that format.")).toBeInTheDocument();
     expect(suggested.queryByText(suggestion.excerpt)).not.toBeInTheDocument();
-    expect(suggested.queryByRole("button", { name: /Reply|Approve|Deny/ })).not.toBeInTheDocument();
+    expect(suggested.queryByRole("button", { name: /Reply|Allow|Deny/ })).not.toBeInTheDocument();
     // The panel stands beside that thread, so the card neither names nor opens it.
     expect(suggested.queryByRole("button", { name: suggestion.threadTitle })).toBeNull();
     await user.click(suggested.getByRole("button", { name: "View original" }));
@@ -516,6 +516,18 @@ describe("Decisions", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("More decisions are waiting");
     rerender(<DecisionsView {...decisionsFixture()} threadId={pendingIds.folderlessThread} />);
-    expect(screen.getByText("No decisions waiting in this thread.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing waits for you")).toBeInTheDocument();
+  });
+});
+
+describe("a passage quoted from a reply", () => {
+  it("reads without the marks its formatting was written with", () => {
+    expect(plainPassage("Drop the second run, and it takes about **3 minutes**.")).toBe(
+      "Drop the second run, and it takes about 3 minutes.",
+    );
+    expect(plainPassage("Run `bun test` in [the guide](https://example.com/a) *now*")).toBe(
+      "Run bun test in the guide now",
+    );
+    expect(plainPassage("2 * 3 * 4 and snake_case__name")).toBe("2 * 3 * 4 and snake_case__name");
   });
 });
