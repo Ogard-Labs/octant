@@ -272,7 +272,7 @@ describe("UsageDashboard", () => {
     expect(latency).toBeVisible();
     expect(within(latency).getByText("Provider runtime start")).toBeInTheDocument();
     expect(
-      within(latency).getByText(/2 observations · p50 8 ms · p95 14 ms · max 14 ms/),
+      within(latency).getByText(/2 times · typical 8 ms · slow 14 ms · longest 14 ms/),
     ).toBeInTheDocument();
   });
 

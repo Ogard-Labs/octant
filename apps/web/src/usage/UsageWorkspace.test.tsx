@@ -258,7 +258,7 @@ describe("UsageWorkspace", () => {
     const latency = await screen.findByRole("region", { name: "Latency" });
     expect(within(latency).getByText("Request handling")).toBeInTheDocument();
     expect(
-      within(latency).getByText(/3 observations · p50 12 ms · p95 18 ms · max 22 ms/),
+      within(latency).getByText(/3 times · typical 12 ms · slow 18 ms · longest 22 ms/),
     ).toBeInTheDocument();
     expect(within(latency).getByText(/1 past 15s/)).toBeInTheDocument();
     expect(within(latency).getByText(/Connection round trip \(this window\):/)).toBeInTheDocument();
@@ -270,7 +270,7 @@ describe("UsageWorkspace", () => {
 
     const latency = await screen.findByRole("region", { name: "Latency" });
     expect(
-      within(latency).getByText("No latency observations have been recorded on this computer."),
+      within(latency).getByText("Nothing has been timed on this computer."),
     ).toBeInTheDocument();
   });
 
