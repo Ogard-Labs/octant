@@ -3440,11 +3440,15 @@ under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
 words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
 segmented control, and its groups (the filter, the list or its empty line, what
 is held back, the comment box) stand 12px apart. Opened on one part, the drawer
-does not name that part over the list, since each comment and the box already do
-(2026-12-29). Under the list one line says how many comments the filter finds on
-other parts ("3 comments on other parts") with **Show all**, and is absent when
-there are none. When the part has left the artifact the line says that instead
-and always offers **Show all**, because the comment box waits for it.
+has no line of its own naming that part, since each comment does, and so does the
+line in place of an empty list ("No open comments on Board · Report.")
+(2026-12-29). The box alone would not do: a person can choose another part under
+**On**, and the list stays on the part the drawer was opened on. Under the list
+one line says how many comments the filter finds on other parts ("3 comments on
+other parts") with **Show all**, and is absent when there are none. When the part
+has left the artifact the line says "The part you opened is no longer on the
+artifact." instead and always offers **Show all**; the comment box waits for it,
+unless the person had already chosen another part.
 
 A thread is a short conversation on a card of its own (the surface fill, a 12px
 corner and 12px of padding, no outline or edge line). Its first line says what
@@ -3544,9 +3548,10 @@ its block places this one where its first part is. In the comment box's first
 line, after the **On** picker, each further part is a chip with **Remove**, and
 **Add a part** adds one at a time; the picked anchor stays the first part, and a
 drawn mark waiting for its comment offers no further parts. Beside a further
-part the control reads **Add**, so two short names and it share one line. Each
-name keeps 12rem or its whole length, and a line with less room than that wraps,
-so a person always sees what the comment will be on. The thread reads every part
+part the control reads **Add**, so two short names and it share one line. No
+name is cut, since two parts may differ only in their last words: the line wraps
+before a name does, and a name longer than the line wraps too, so a person always
+sees what the comment will be on. The thread reads every part
 it names ("Revenue, Board · Report, and a part no longer on the canvas"),
 counts once on each block it names in the margin, and is listed when the
 drawer is opened on any of its parts. Send to agent names each part as it

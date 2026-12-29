@@ -2892,13 +2892,20 @@ describe("shared recipes against the global stylesheets", () => {
     expect(rule("browser-capture__thumb")).toMatch(/box-sizing:\s*border-box;/);
   });
 
-  it("wraps a new comment's parts before it cuts their names short", () => {
+  it("never cuts the name of a part a new comment will be on", () => {
     const css = readFileSync(join(webRoot, "styles/canvas.css"), "utf8").replace(/\s+/g, " ");
-    // One name keeps 12rem, or its whole length, and never pushes out the
-    // picker that adds another part.
+    // The line wraps before a name gives way, and a name longer than the line
+    // wraps too: two parts may differ only in their last words.
     expect(css).toContain(
-      ".canvas-comments__targets > span[aria-hidden] + span > button, .canvas-comments__part { flex: 1 1 12rem; max-width: max-content; }",
+      ".canvas-comments__targets > span[aria-hidden] + span > button, .canvas-comments__part { flex: 0 1 auto; max-width: 100%;",
     );
+    const name =
+      /\.canvas-comments__targets > span\[aria-hidden\] \+ span > button > span:first-child, \.canvas-comments__part > span \{([^}]*)\}/.exec(
+        css,
+      )?.[1];
+    expect(name).toContain("white-space: normal;");
+    expect(name).toContain("overflow-wrap: anywhere;");
+    expect(css).not.toMatch(/\.canvas-comments__part > span \{[^}]*ellipsis/);
     expect(css).toContain(".canvas-comments__add-part { flex: none; }");
     expect(/\.canvas-comments__targets \{([^}]*)\}/.exec(css)?.[1]).toContain("flex-wrap: wrap;");
   });

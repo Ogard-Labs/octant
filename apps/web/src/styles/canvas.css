@@ -3405,13 +3405,27 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The parts share one line while each name keeps 12rem or its whole length;
-   with less room than that the line wraps, so a person always sees what the
-   comment will be on. The picker that adds another never gives way. */
+/* A name here is never cut, so a person always sees which part the comment will
+   be on: the line wraps before a name does, and a name longer than the line
+   wraps on its own ground. The picker keeps the room "On" takes before it. */
 .canvas-comments__targets > span[aria-hidden] + span > button,
 .canvas-comments__part {
-  flex: 1 1 12rem;
-  max-width: max-content;
+  flex: 0 1 auto;
+  max-width: 100%;
+  text-align: start;
+}
+
+.canvas-comments__targets > span[aria-hidden] + span > button {
+  max-width: calc(100% - var(--oct-space-8));
+}
+
+.canvas-comments__targets > span[aria-hidden] + span > button > span:first-child,
+.canvas-comments__part > span {
+  min-width: 0;
+  padding-block: 2px;
+  line-height: var(--oct-leading-snug);
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .canvas-comments__add-part {
@@ -3439,13 +3453,6 @@
   border-radius: var(--oct-radius-sm);
   background: var(--octant-control);
   color: var(--oct-fg);
-}
-
-.canvas-comments__part > span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .canvas-comments__submit {

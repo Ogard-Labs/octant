@@ -243,7 +243,7 @@ describe("CanvasCommentsPanel", () => {
         send={vi.fn()}
       />,
     );
-    const empty = await screen.findByText("No open comments here.");
+    const empty = await screen.findByText("No open comments on Q3 Overview.");
     const heldBack = screen.getByText("1 comment on another part");
     // After the list, before the box a new comment is written in.
     expect(empty.compareDocumentPosition(heldBack)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -255,11 +255,61 @@ describe("CanvasCommentsPanel", () => {
 
     // What is held back is counted in the filter the person chose.
     await user.click(screen.getByRole("button", { name: "Resolved" }));
-    expect(screen.getByText("No resolved comments here.")).toBeInTheDocument();
+    expect(screen.getByText("No resolved comments on Q3 Overview.")).toBeInTheDocument();
     expect(screen.queryByText("1 comment on another part")).toBeNull();
     await user.click(screen.getByRole("button", { name: "All" }));
-    expect(screen.getByText("No comments here yet.")).toBeInTheDocument();
+    expect(screen.getByText("No comments on Q3 Overview yet.")).toBeInTheDocument();
     expect(screen.getByText("1 comment on another part")).toBeInTheDocument();
+  });
+
+  it("keeps saying which part its list is about when a comment goes to another", async () => {
+    const user = userEvent.setup();
+    let threads: ReadonlyArray<CanvasCommentThread> = [];
+    const send = vi.fn(async (command: CanvasCommentCommand) => {
+      if (command.kind !== "canvas-comment-add") throw new Error("Expected a new comment.");
+      const { anchor, body, createdAt } = { ...existing.comment, ...command };
+      threads = [{ comment: { commentId, anchor, author, body, createdAt }, replies: [] }];
+      return { kind: "accepted" as const, canvasId, sequence: 1 };
+    });
+    const drawer = (definition: typeof canvasFixture) => (
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={definition}
+        focusedBlockId="diagram-1"
+        focusedPart={{ kind: "node", id: "b" }}
+        load={async () => ready(threads)}
+        onShowAllBlocks={vi.fn()}
+        send={send}
+      />
+    );
+    const { rerender } = render(drawer(canvasFixture));
+    await screen.findByText("No comments yet.");
+    const on = screen.getByRole("combobox", { name: "Comment anchor" });
+    await user.click(on);
+    await user.click(await screen.findByRole("option", { name: "Q3 Overview" }));
+    await user.type(screen.getByLabelText("New comment"), "Say which quarter");
+    await user.click(screen.getByRole("button", { name: "Comment" }));
+
+    expect(await screen.findByText("No open comments on Board · Report.")).toBeInTheDocument();
+    expect(screen.getByText("1 comment on another part")).toBeInTheDocument();
+    expect(on).toHaveTextContent("Q3 Overview");
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      anchor: { kind: "block", blockId: "heading-1" },
+    });
+
+    // The opened part leaves the artifact while the box stands on another.
+    rerender(
+      drawer({
+        ...canvasFixture,
+        blocks: canvasFixture.blocks.filter((block) => String(block.blockId) !== "diagram-1"),
+      }),
+    );
+    expect(screen.getByText("No open comments on the part you opened.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The part you opened is no longer on the artifact."),
+    ).toBeInTheDocument();
+    expect(on).toHaveTextContent("Q3 Overview");
   });
 
   it("names the computer a synced comment or reply was written on", async () => {
@@ -482,7 +532,9 @@ describe("CanvasCommentsPanel", () => {
       />,
     );
     await screen.findByText("No comments yet.");
-    expect(screen.getByText("This part is no longer on the artifact.")).toBeInTheDocument();
+    expect(
+      screen.getByText("The part you opened is no longer on the artifact."),
+    ).toBeInTheDocument();
     // The box is held back, so this is the way back to writing.
     expect(screen.getByRole("button", { name: "Show all" })).toBeInTheDocument();
     expect(screen.queryByLabelText("New comment")).toBeNull();

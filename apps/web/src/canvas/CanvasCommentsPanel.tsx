@@ -417,10 +417,12 @@ function heldBackLabel(count: number): string | undefined {
   return count === 1 ? "1 comment on another part" : `${String(count)} comments on other parts`;
 }
 
-/** The line in place of an empty list; "here" is the part the drawer was opened on. */
-function emptyLabel(filter: CommentFilter, focused: boolean): string {
-  if (filter === "all") return "No comments here yet.";
-  return `No ${filter} comments${focused ? " here" : ""}.`;
+/** The line in place of an empty list, naming the part a drawer opened on one part lists. */
+function emptyLabel(filter: CommentFilter, part: string | undefined): string {
+  const on = part === undefined ? "" : ` on ${part}`;
+  if (filter === "all") return `No comments${on} yet.`;
+  // A text is named by its opening words, which may bring their own stop.
+  return `No ${filter} comments${on}${/[.!?…]$/u.test(on) ? "" : "."}`;
 }
 
 /** A choice's anchor when it is a named part another comment can stand beside. */
@@ -748,12 +750,13 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
     });
   });
   const focused = props.focusedBlockId !== undefined;
-  // Each comment and the box say what they are on, so a drawer opened on one
-  // part says only what it holds back, or that the part itself has gone.
+  // Each comment, or the line in their place, names the part the drawer was
+  // opened on; the box may be on another by now. So this says only what is held
+  // back, or that the part itself has gone.
   const heldBack = !focused
     ? undefined
     : focusedLabel === undefined
-      ? "This part is no longer on the artifact."
+      ? "The part you opened is no longer on the artifact."
       : heldBackLabel(inFilter.length - visible.length);
 
   return (
@@ -788,7 +791,9 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
       {outcome.threads.length === 0 ? (
         <p className="canvas-comments__note">No comments yet.</p>
       ) : visible.length === 0 ? (
-        <p className="canvas-comments__note">{emptyLabel(filter, focused)}</p>
+        <p className="canvas-comments__note">
+          {emptyLabel(filter, focused ? (focusedLabel ?? "the part you opened") : undefined)}
+        </p>
       ) : (
         <ul aria-label="Comment threads" className="canvas-comments__list">
           {visible.map((thread) => {
@@ -1019,7 +1024,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               <ul aria-label="Also on" className="canvas-comments__part-list">
                 {alsoChoices.map((choice) => (
                   <li className="canvas-comments__part" key={choice.id}>
-                    <span title={choice.label}>{choice.label}</span>
+                    <span>{choice.label}</span>
                     <OctantIconButton
                       disabled={working}
                       label={`Remove ${choice.label}`}
