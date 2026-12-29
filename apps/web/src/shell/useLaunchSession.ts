@@ -241,11 +241,11 @@ export function useLaunchSession(options: UseLaunchSessionOptions): LaunchSessio
   const [result, setResult] = useState<LaunchSessionResult>({ status: "idle" });
   const [defaultContextId] = useState(defaultClientContextId);
   const clientContextId = options.clientContextId ?? defaultContextId;
-  // Read once per mount: the fragment is stripped right after, and a StrictMode
+  // Read once per link: the fragment is stripped right after, and a StrictMode
   // effect replay must still find the token it shares one exchange for.
-  const [launchToken] = useState(() =>
-    readLaunchTokenFromHref(options.href ?? window.location.href),
-  );
+  const [link, setLink] = useState(() => ({
+    launchToken: readLaunchTokenFromHref(options.href ?? window.location.href),
+  }));
   const renewalRef = useRef<Promise<void> | undefined>(undefined);
 
   const refresh = useCallback(
@@ -313,7 +313,26 @@ export function useLaunchSession(options: UseLaunchSessionOptions): LaunchSessio
     return renewal;
   }, [options.fetch, options.serverUrl, options.storage, refresh]);
 
+  // A link pasted into this tab changes only the fragment, so the page is not
+  // loaded again: take its token here. A tab that already has its session keeps
+  // it, and the token still leaves the address bar.
+  const ready = result.status === "ready";
+  const onLaunchTokenRead = useRef(options.onLaunchTokenRead);
+  onLaunchTokenRead.current = options.onLaunchTokenRead;
   useEffect(() => {
+    if (options.serverUrl === undefined) return;
+    const takeLink = () => {
+      const launchToken = readLaunchTokenFromHref(window.location.href);
+      if (launchToken === undefined) return;
+      if (ready) onLaunchTokenRead.current?.();
+      else setLink({ launchToken });
+    };
+    window.addEventListener("hashchange", takeLink);
+    return () => window.removeEventListener("hashchange", takeLink);
+  }, [options.serverUrl, ready]);
+
+  useEffect(() => {
+    const { launchToken } = link;
     const serverUrl = options.serverUrl;
     const storage = options.storage ?? defaultStorage();
     if (serverUrl === undefined) {
@@ -395,7 +414,7 @@ export function useLaunchSession(options: UseLaunchSessionOptions): LaunchSessio
     return () => {
       cancelled = true;
     };
-  }, [clientContextId, launchToken, options.serverUrl, options.storage, refresh]);
+  }, [clientContextId, link, options.serverUrl, options.storage, refresh]);
 
   return result.status === "ready" ? { ...result, renew } : result;
 }
