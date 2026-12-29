@@ -21,7 +21,7 @@ import { issueForgeState } from "../ui/forgeState";
 import type { ThreadRowIssueKey } from "./threadRowPullRequests";
 import { CheckoutGlyph } from "./CheckoutGlyph";
 import { ProjectMark } from "./ProjectMark";
-import { CoordinatorMark, WorkerMark } from "./coordinatorMarks";
+import { CoordinatorMark, ProjectConversationMark, WorkerMark } from "./coordinatorMarks";
 import { Fragment, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
@@ -182,6 +182,12 @@ export function sidebarRowShowsComputer(
 export function sidebarThreadRowLabel(input: {
   readonly title: string;
   readonly projectName?: string | undefined;
+  /** Compact multi-Project scope for named coordinators spanning Projects. */
+  readonly coordinatorScope?: string | undefined;
+  /** Destination Project for a worker shown under an owner in another Project. */
+  readonly destinationProjectName?: string | undefined;
+  /** Coordinator owning this worker, when shown on the row. */
+  readonly coordinatorName?: string | undefined;
   /** Where the thread runs when the row names its computer. */
   readonly environment?: string | undefined;
   /** The server a server Project's thread runs on. */
@@ -205,7 +211,9 @@ export function sidebarThreadRowLabel(input: {
     input.host === undefined || input.host === input.environment ? undefined : `on ${input.host}`;
   return [
     input.title,
-    input.projectName,
+    input.coordinatorScope ?? input.projectName,
+    input.destinationProjectName,
+    input.coordinatorName === undefined ? undefined : `Coordinator: ${input.coordinatorName}`,
     input.environment,
     input.branch,
     input.pullRequest === undefined
@@ -464,10 +472,17 @@ export function SidebarThreadRowContent(props: {
   readonly threadId?: string;
   readonly provider?: ThreadProviderIdentity;
   /**
+   * A permanent Project conversation wears its distinct conversation mark so
+   * it reads separately from named coordinators, workers, and ordinary threads.
+   */
+  readonly projectConversation?: boolean;
+  /**
    * A coordinator wears the coordinator mark in place of its provider's, so
    * the role reads at a glance in every view.
    */
   readonly coordinator?: boolean;
+  /** Compact multi-Project scope for a coordinator spanning multiple Projects. */
+  readonly coordinatorScope?: string;
   /** A worker's coordinator, named as a fact beneath the title. */
   readonly coordinatorName?: string;
   /**
@@ -476,6 +491,11 @@ export function SidebarThreadRowContent(props: {
    * pair, instead of its provider's.
    */
   readonly workerOf?: string;
+  /** True when the row is a worker even if its owner's title is omitted or unavailable. */
+  readonly isWorker?: boolean;
+  /** Destination Project for a worker shown under an owner in another Project or Across Projects. */
+  readonly destinationProjectName?: string;
+  readonly destinationProjectId?: string;
   readonly projectName?: string;
   /** The Project the mark names; absent for "No Project", which keeps the folder and asks for nothing. */
   readonly projectId?: string;
@@ -607,15 +627,37 @@ export function SidebarThreadRowContent(props: {
       </span>
     );
 
-  // A coordinator and a coordinator's worker wear their role's mark in place
-  // of the provider's, so the role reads at a glance in every view.
+  const hasRoleMark =
+    props.projectConversation === true ||
+    props.coordinator === true ||
+    props.workerOf !== undefined ||
+    props.isWorker === true;
+
+  // A permanent Project conversation, a named coordinator, and a worker each
+  // wear their own distinct accessible role mark in place of the provider's.
   const provider =
-    props.coordinator === true ? (
-      <span className="sidebar-navigation__thread-provider" title="Coordinator">
+    props.projectConversation === true ? (
+      <span
+        className="sidebar-navigation__thread-provider"
+        data-role-mark="true"
+        title="Project conversation"
+      >
+        <ProjectConversationMark size={12} />
+      </span>
+    ) : props.coordinator === true ? (
+      <span
+        className="sidebar-navigation__thread-provider"
+        data-role-mark="true"
+        title="Coordinator"
+      >
         <CoordinatorMark />
       </span>
-    ) : props.workerOf !== undefined ? (
-      <span className="sidebar-navigation__thread-provider" title={`Worker of ${props.workerOf}`}>
+    ) : props.workerOf !== undefined || props.isWorker === true ? (
+      <span
+        className="sidebar-navigation__thread-provider"
+        data-role-mark="true"
+        title={props.workerOf === undefined ? "Worker" : `Worker of ${props.workerOf}`}
+      >
         <WorkerMark coordinatorName={props.workerOf} />
       </span>
     ) : props.provider === undefined || !hasProviderLogo(props.provider.driverKind) ? (
@@ -635,9 +677,7 @@ export function SidebarThreadRowContent(props: {
     );
 
   const drawsProvider =
-    props.coordinator === true ||
-    props.workerOf !== undefined ||
-    (props.provider !== undefined && hasProviderLogo(props.provider.driverKind));
+    hasRoleMark || (props.provider !== undefined && hasProviderLogo(props.provider.driverKind));
 
   // The list's own row has the computer, the issue and the provider on one line
   // with it, so a thread that worked through many pull requests says how many
@@ -821,12 +861,40 @@ export function SidebarThreadRowContent(props: {
 
   const hasDetail =
     startedBy !== undefined ||
+    props.coordinatorScope !== undefined ||
+    props.destinationProjectName !== undefined ||
     props.coordinatorName !== undefined ||
     props.activity !== undefined ||
     props.host !== undefined;
 
   const detailNode = !hasDetail ? null : (
     <>
+      {props.coordinatorScope === undefined ? null : (
+        <span
+          className="sidebar-navigation__thread-project"
+          data-coordinator-scope="true"
+          title={props.coordinatorScope}
+        >
+          <span className="sidebar-navigation__thread-project-label">{props.coordinatorScope}</span>
+        </span>
+      )}
+      {props.destinationProjectName === undefined ? null : (
+        <span
+          className="sidebar-navigation__thread-project"
+          data-worker-destination="true"
+          title={`Destination: ${props.destinationProjectName}`}
+        >
+          <ProjectMark
+            name={props.destinationProjectName}
+            {...(props.destinationProjectId === undefined
+              ? {}
+              : { projectId: props.destinationProjectId })}
+          />
+          <span className="sidebar-navigation__thread-project-label">
+            {props.destinationProjectName}
+          </span>
+        </span>
+      )}
       {startedBy === undefined ? null : (
         <span className="sidebar-navigation__thread-project" title={`Started by ${startedBy}`}>
           <Bot aria-hidden="true" size={16} />
@@ -838,6 +906,7 @@ export function SidebarThreadRowContent(props: {
       {props.coordinatorName === undefined ? null : (
         <span
           className="sidebar-navigation__thread-project"
+          data-worker-owner="true"
           title={`Coordinator: ${props.coordinatorName}`}
         >
           <Network aria-hidden="true" size={16} />
@@ -882,8 +951,9 @@ export function SidebarThreadRowContent(props: {
         case "time-and-status":
           return whenNode !== null || (labelsState && props.state !== undefined);
         case "project-icon":
+          return props.projectName !== undefined && props.coordinatorScope === undefined;
         case "project-name":
-          return props.projectName !== undefined;
+          return props.projectName !== undefined || props.coordinatorScope !== undefined;
         case "environment":
           return props.environment !== undefined;
         case "branch":
@@ -941,7 +1011,9 @@ export function SidebarThreadRowContent(props: {
             </Fragment>
           );
         case "project-icon":
-          return props.projectName === undefined ? null : (
+          return props.projectName === undefined &&
+            props.coordinatorScope === undefined ? null : props.coordinatorScope !==
+            undefined ? null : props.projectName === undefined ? null : (
             <span
               className="sidebar-navigation__thread-project-icon"
               key={key}
@@ -953,17 +1025,20 @@ export function SidebarThreadRowContent(props: {
               />
             </span>
           );
-        case "project-name":
-          return props.projectName === undefined ? null : (
+        case "project-name": {
+          const projectOrScope = props.coordinatorScope ?? props.projectName;
+          return projectOrScope === undefined ? null : (
             <span
               className="sidebar-navigation__thread-project"
+              data-coordinator-scope={props.coordinatorScope === undefined ? undefined : "true"}
               key={key}
-              title={props.projectName}
-              {...nameFloor(props.projectName, 8)}
+              title={projectOrScope}
+              {...nameFloor(projectOrScope, 8)}
             >
-              <span className="sidebar-navigation__thread-project-label">{props.projectName}</span>
+              <span className="sidebar-navigation__thread-project-label">{projectOrScope}</span>
             </span>
           );
+        }
         case "environment": {
           if (props.environment === undefined) return null;
           const Computer = props.environment.kind === "local" ? Monitor : Devices;
@@ -1086,6 +1161,7 @@ export function SidebarThreadRowContent(props: {
     // state's mark and its time. The word stays in the tooltip and the name, so
     // the title keeps the width.
     const foldTimeOntoTop =
+      !foldProviderOntoTop &&
       layout.rowHeight === "fit" &&
       opensWithState(layout.lines.middle) &&
       prunedMiddle.length > 0 &&
@@ -1135,17 +1211,23 @@ export function SidebarThreadRowContent(props: {
         {resolvedLines.map(({ key, configured, items }) => {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");
           const hasPinnedStatus = key === "top" && pinnedStatusOnTop;
-          // The state's word stands in for the provider's folded mark. On the
-          // top line the mark keeps its place even when it is empty, so every
-          // row's time ends at one edge; the title's own line keeps no room
-          // for a mark that is not drawn.
+          // The state's word stands in for the provider's folded mark. Role marks
+          // (Project conversation, Named coordinator, Worker) always stay drawn
+          // so the role remains identifiable alongside state indicators.
           const hasFoldedProvider =
-            wordOn !== key &&
+            (hasRoleMark || wordOn !== key) &&
             (key === "top"
               ? foldProviderFrom === "middle"
               : key === "middle" && foldProviderFrom === "bottom" && drawsProvider);
+          const hasUnlistedRoleMark =
+            key === "top" && hasRoleMark && !sidebarRowLayoutHasField(layout, "provider");
           const hasWord = key === wordOn;
-          const isEmpty = items.length === 0 && !hasPinnedStatus && !hasFoldedProvider && !hasWord;
+          const isEmpty =
+            items.length === 0 &&
+            !hasPinnedStatus &&
+            !hasFoldedProvider &&
+            !hasUnlistedRoleMark &&
+            !hasWord;
           if (isEmpty && (layout.rowHeight === "fit" || !hasConfiguredFields)) {
             return null;
           }
@@ -1207,8 +1289,11 @@ export function SidebarThreadRowContent(props: {
               )}
               {key === "top" && foldTimeOntoTop ? (
                 <span className="sidebar-navigation__thread-end">
+                  {hasRoleMark && sidebarRowLayoutHasField(layout, "provider") ? provider : null}
                   {props.state === undefined ? (
-                    drawsProvider && sidebarRowLayoutHasField(layout, "provider") ? (
+                    !hasRoleMark &&
+                    drawsProvider &&
+                    sidebarRowLayoutHasField(layout, "provider") ? (
                       provider
                     ) : null
                   ) : (
@@ -1226,11 +1311,53 @@ export function SidebarThreadRowContent(props: {
               {hasFoldedProvider && key === "middle" && !hasSpacer ? (
                 <span aria-hidden="true" className="sidebar-navigation__thread-spacer" />
               ) : null}
-              {hasFoldedProvider ? provider : null}
+              {hasFoldedProvider || hasUnlistedRoleMark ? provider : null}
               {hasWord ? wordNode : null}
             </span>
           );
         })}
+        {props.coordinatorScope !== undefined &&
+        !sidebarRowLayoutHasField(layout, "project-name") ? (
+          <span className="sidebar-navigation__thread-detail" data-coordinator-scope="true">
+            <span className="sidebar-navigation__thread-project" title={props.coordinatorScope}>
+              <span className="sidebar-navigation__thread-project-label">
+                {props.coordinatorScope}
+              </span>
+            </span>
+          </span>
+        ) : null}
+        {props.destinationProjectName !== undefined &&
+        !sidebarRowLayoutHasField(layout, "project-name") ? (
+          <span className="sidebar-navigation__thread-detail" data-worker-destination="true">
+            <span
+              className="sidebar-navigation__thread-project"
+              title={`Destination: ${props.destinationProjectName}`}
+            >
+              <ProjectMark
+                name={props.destinationProjectName}
+                {...(props.destinationProjectId === undefined
+                  ? {}
+                  : { projectId: props.destinationProjectId })}
+              />
+              <span className="sidebar-navigation__thread-project-label">
+                {props.destinationProjectName}
+              </span>
+            </span>
+          </span>
+        ) : null}
+        {props.coordinatorName !== undefined && !sidebarRowLayoutHasField(layout, "live-step") ? (
+          <span className="sidebar-navigation__thread-detail" data-worker-owner="true">
+            <span
+              className="sidebar-navigation__thread-project"
+              title={`Coordinator: ${props.coordinatorName}`}
+            >
+              <Network aria-hidden="true" size={16} />
+              <span className="sidebar-navigation__thread-project-label">
+                {props.coordinatorName}
+              </span>
+            </span>
+          </span>
+        ) : null}
         {props.coordinatorProgress === undefined ? null : (
           <span className="sidebar-navigation__thread-detail" data-coordinator-progress="true">
             <span className="sidebar-navigation__thread-activity" title={props.coordinatorProgress}>
@@ -1264,7 +1391,14 @@ export function SidebarThreadRowContent(props: {
         </span>
         {props.workerCounts}
         {whenNode}
-        {hasQuietLine ? null : (statusWordNode ?? provider)}
+        {hasQuietLine ? null : hasRoleMark ? (
+          <>
+            {provider}
+            {statusWordNode}
+          </>
+        ) : (
+          (statusWordNode ?? provider)
+        )}
       </span>
       {hasQuietLine ? (
         <span className="sidebar-navigation__thread-context">
@@ -1312,7 +1446,14 @@ export function SidebarThreadRowContent(props: {
           {issuesNode}
           {terminalsNode}
           {subagentsNode}
-          {statusWordNode ?? provider}
+          {hasRoleMark ? (
+            <>
+              {provider}
+              {statusWordNode}
+            </>
+          ) : (
+            (statusWordNode ?? provider)
+          )}
         </span>
       ) : null}
       {hasDetail ? <span className="sidebar-navigation__thread-detail">{detailNode}</span> : null}

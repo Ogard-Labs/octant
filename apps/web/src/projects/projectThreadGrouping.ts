@@ -1,4 +1,111 @@
+import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { ProjectSummary } from "@octant/contracts/projects";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
+
+/** Only active Code and Work Projects have a permanent Project conversation. */
+export function isEligibleProjectConversationProject(
+  project: Pick<ProjectSummary, "type" | "lifecycle">,
+): boolean {
+  return (
+    project.lifecycle !== "archived" &&
+    (project.type === THREAD_ROUTE.checkout || project.type === THREAD_ROUTE.folder)
+  );
+}
+
+/** Deterministic non-host identifier for a read-only Projects-view conversation shortcut. */
+export function projectConversationShortcutId(projectId: string): string {
+  return `project-conversation:${projectId}`;
+}
+
+export interface CoordinatorScopeInfo {
+  /** Distinct authorized Project IDs in recorded scope (home Project first). */
+  readonly projectIds: ReadonlyArray<string>;
+  /** Authorized Project names matching `projectIds`. */
+  readonly projectNames: ReadonlyArray<string>;
+  /** Approved extra folder names in scope, when present. */
+  readonly folderNames: ReadonlyArray<string>;
+  /** True only when recorded scope spans more than one distinct authorized Project. */
+  readonly spansProjects: boolean;
+  /** Compact scope label for multi-Project coordinators; undefined for single-Project ones. */
+  readonly compactLabel: string | undefined;
+}
+
+/**
+ * Resolves a named coordinator's recorded scope against the viewer's authorized
+ * Projects. Permanent Project conversations always stay dedicated to their own
+ * Project, and extra folders inside a single Project never move a coordinator
+ * into Across Projects. Unauthorized or revoked Project IDs are omitted so
+ * their names are never exposed.
+ */
+export function resolveCoordinatorScope(
+  thread: Pick<
+    ThreadNavigationItem,
+    | "coordinator"
+    | "projectConversation"
+    | "projectId"
+    | "coordinatorScopeProjectIds"
+    | "coordinatorScopeFolders"
+  >,
+  authorizedProjectNames: ReadonlyMap<string, string>,
+): CoordinatorScopeInfo {
+  const folderNames = (thread.coordinatorScopeFolders ?? []).filter(
+    (name) => name.trim().length > 0,
+  );
+  if (thread.coordinator !== true || thread.projectConversation === true) {
+    return {
+      projectIds: [],
+      projectNames: [],
+      folderNames: [],
+      spansProjects: false,
+      compactLabel: undefined,
+    };
+  }
+  const rawIds: string[] = [];
+  const seen = new Set<string>();
+  const addId = (id: string | undefined) => {
+    if (id === undefined || id === "" || seen.has(id)) return;
+    seen.add(id);
+    rawIds.push(id);
+  };
+  addId(thread.projectId);
+  for (const id of thread.coordinatorScopeProjectIds ?? []) addId(id);
+  const authorizedIds =
+    authorizedProjectNames.size === 0
+      ? rawIds
+      : rawIds.filter((id) => authorizedProjectNames.has(id));
+  const projectNames = authorizedIds
+    .map((id) => authorizedProjectNames.get(id))
+    .filter((name): name is string => name !== undefined && name.trim().length > 0);
+  const spansProjects = authorizedIds.length > 1;
+  if (!spansProjects) {
+    return {
+      projectIds: authorizedIds,
+      projectNames,
+      folderNames,
+      spansProjects: false,
+      compactLabel: undefined,
+    };
+  }
+  const head = projectNames.slice(0, 2).join(", ");
+  const extraProjects = projectNames.length - 2;
+  const projectPart =
+    projectNames.length === 0
+      ? `${String(authorizedIds.length)} Projects`
+      : extraProjects > 0
+        ? `${head} +${String(extraProjects)} more`
+        : head;
+  const folderPart =
+    folderNames.length === 0
+      ? undefined
+      : `+${String(folderNames.length)} ${folderNames.length === 1 ? "folder" : "folders"}`;
+  return {
+    projectIds: authorizedIds,
+    projectNames,
+    folderNames,
+    spansProjects: true,
+    compactLabel: folderPart === undefined ? projectPart : `${projectPart} · ${folderPart}`,
+  };
+}
 
 /** A mixed list can contain the same thread id in more than one kind. */
 export function sidebarThreadKey(mode: string | undefined, threadId: string): string {
@@ -26,12 +133,30 @@ export interface ProjectThreadGrouping {
 export function groupThreadsByProject(
   threads: ReadonlyArray<ThreadNavigationItem>,
   projects: ReadonlyArray<{ readonly id: string }>,
+  options?: { readonly foldWorkersUnderOwner?: boolean },
 ): ProjectThreadGrouping {
   const known = new Set(projects.map((project) => String(project.id)));
+  const ownerProjectById = new Map<string, string>();
+  if (options?.foldWorkersUnderOwner === true) {
+    for (const thread of threads) {
+      if (
+        thread.projectConversationShortcut !== true &&
+        (thread.coordinator === true || thread.projectConversation === true) &&
+        thread.projectId !== undefined &&
+        known.has(thread.projectId)
+      ) {
+        ownerProjectById.set(thread.threadId, thread.projectId);
+      }
+    }
+  }
   const byProjectId = new Map<string, ThreadNavigationItem[]>();
   const unfiled: ThreadNavigationItem[] = [];
   for (const thread of threads) {
-    const projectId = thread.projectId;
+    const ownerProjectId =
+      thread.coordinatorThreadId === undefined
+        ? undefined
+        : ownerProjectById.get(thread.coordinatorThreadId);
+    const projectId = ownerProjectId ?? thread.projectId;
     if (projectId === undefined || !known.has(projectId)) {
       unfiled.push(thread);
       continue;
@@ -192,27 +317,83 @@ export interface CoordinatorThreadGroup {
 }
 
 /**
- * Splits one Project's listed threads into its coordinators, each with its
- * workers, and the rest (docs/design/workspace.md#coordinators). A worker is
- * listed only under its coordinator; a worker whose coordinator is not listed
- * here (stopped coordinating, archived, put away, or filtered out) stays an
- * ordinary row, so no thread disappears because its coordinator did.
+ * Splits multi-Project named coordinators (and any listed workers folded under
+ * them) out of the per-Project thread list so each multi-Project coordinator
+ * appears once in Across Projects above the Projects tree without duplicating
+ * itself or its workers inside individual Projects below.
+ */
+export function splitAcrossProjectsCoordinators(
+  threads: ReadonlyArray<ThreadNavigationItem>,
+  authorizedProjectNames: ReadonlyMap<string, string>,
+): {
+  readonly acrossProjects: ReadonlyArray<CoordinatorThreadGroup>;
+  readonly projectThreads: ReadonlyArray<ThreadNavigationItem>;
+} {
+  const acrossCoordinators = threads.filter(
+    (thread) => resolveCoordinatorScope(thread, authorizedProjectNames).spansProjects,
+  );
+  if (acrossCoordinators.length === 0) {
+    return { acrossProjects: [], projectThreads: threads };
+  }
+  const acrossIds = new Set(acrossCoordinators.map((thread) => thread.threadId));
+  const workersOf = new Map<string, ThreadNavigationItem[]>();
+  const projectThreads: ThreadNavigationItem[] = [];
+  for (const thread of threads) {
+    if (acrossIds.has(thread.threadId) && thread.coordinator === true) continue;
+    const ownerId = thread.coordinatorThreadId;
+    if (
+      ownerId !== undefined &&
+      acrossIds.has(ownerId) &&
+      thread.coordinator !== true &&
+      thread.projectConversation !== true
+    ) {
+      const existing = workersOf.get(ownerId);
+      if (existing === undefined) workersOf.set(ownerId, [thread]);
+      else existing.push(thread);
+      continue;
+    }
+    projectThreads.push(thread);
+  }
+  return {
+    acrossProjects: acrossCoordinators.map((coordinator) => ({
+      coordinator,
+      workers: workersOf.get(coordinator.threadId) ?? [],
+    })),
+    projectThreads,
+  };
+}
+
+/**
+ * Splits one Project's listed threads into its permanent Project conversation
+ * (first when present), followed by its named single-Project coordinators,
+ * each with its listed workers folded beneath it, and the rest.
+ *
+ * A read-only Project conversation shortcut (`projectConversationShortcut`)
+ * never takes ownership of a worker. A worker whose owner is not listed here
+ * stays an ordinary row so no eligible worker disappears when its owner is
+ * hidden, archived, or settled.
  */
 export function groupCoordinatorThreads(threads: ReadonlyArray<ThreadNavigationItem>): {
   readonly coordinators: ReadonlyArray<CoordinatorThreadGroup>;
   readonly others: ReadonlyArray<ThreadNavigationItem>;
 } {
-  const coordinatorRows = threads.filter(
-    (thread) => thread.coordinator === true || thread.projectConversation === true,
+  const projectConversations = threads.filter((thread) => thread.projectConversation === true);
+  const namedCoordinators = threads.filter(
+    (thread) => thread.coordinator === true && thread.projectConversation !== true,
   );
+  const coordinatorRows = [...projectConversations, ...namedCoordinators];
   if (coordinatorRows.length === 0) return { coordinators: [], others: threads };
-  const coordinatorIds = new Set(coordinatorRows.map((thread) => thread.threadId));
+  const ownerIds = new Set(
+    coordinatorRows
+      .filter((thread) => thread.projectConversationShortcut !== true)
+      .map((thread) => thread.threadId),
+  );
   const workersOf = new Map<string, ThreadNavigationItem[]>();
   const others: ThreadNavigationItem[] = [];
   for (const thread of threads) {
     if (thread.coordinator === true || thread.projectConversation === true) continue;
     const coordinatorId = thread.coordinatorThreadId;
-    if (coordinatorId === undefined || !coordinatorIds.has(coordinatorId)) {
+    if (coordinatorId === undefined || !ownerIds.has(coordinatorId)) {
       others.push(thread);
       continue;
     }
@@ -223,7 +404,10 @@ export function groupCoordinatorThreads(threads: ReadonlyArray<ThreadNavigationI
   return {
     coordinators: coordinatorRows.map((coordinator) => ({
       coordinator,
-      workers: workersOf.get(coordinator.threadId) ?? [],
+      workers:
+        coordinator.projectConversationShortcut === true
+          ? []
+          : (workersOf.get(coordinator.threadId) ?? []),
     })),
     others,
   };

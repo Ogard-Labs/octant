@@ -1232,6 +1232,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       ? {}
                       : { openThreadIds: openThreadKeys })}
                     hiddenProjectWorkers={navigation.hiddenProjectWorkers}
+                    {...(rows.hiddenAttentionWorkers.length === 0
+                      ? {}
+                      : { hiddenAttentionWorkers: rows.hiddenAttentionWorkers })}
                     {...(navigation.projectCoordinatorProgress === undefined ||
                     props.coordinatorVisibility?.projectConversations === false
                       ? {}
@@ -1256,6 +1259,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     }
                     onRestore={(projectId) => void actions.setProjectArchived(projectId, false)}
                     onProjectOpen={openSelectedProject}
+                    onOpenProjectConversation={(project) =>
+                      void openSelectedProject(project, "conversation")
+                    }
                     onSelectThread={selectThread}
                     threadActions={rowActions}
                     onRenameThread={renameCheckoutThread}

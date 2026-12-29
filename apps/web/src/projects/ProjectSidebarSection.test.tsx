@@ -128,7 +128,8 @@ describe("ProjectSidebarSection thread nesting", () => {
     const { rerender } = render(<ProjectSidebarSection {...props} />);
     expect(screen.getByRole("img", { name: "Test: 1 needs you, 2 working" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Collapse Test" }));
-    expect(screen.getByRole("img", { name: "Test: 1 needs you, 2 working" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test: Needs you" })).toBeVisible();
+    expect(screen.getByRole("img", { name: "Test: Working (2 threads)" })).toBeVisible();
     rerender(
       <ProjectSidebarSection
         {...props}
@@ -138,7 +139,7 @@ describe("ProjectSidebarSection thread nesting", () => {
         }}
       />,
     );
-    expect(screen.queryByRole("img", { name: /needs you, 2 working/ })).toBeNull();
+    expect(screen.queryByRole("img", { name: /Needs you|Working/i })).toBeNull();
   });
 
   it("shows a timestamped progress line on named coordinators and Project rows without duplicating or altering ordinary threads", () => {
@@ -5877,5 +5878,576 @@ describe("ProjectSidebarSection long Status list", () => {
     } finally {
       list.done();
     }
+  });
+});
+
+describe("Project conversations, Across Projects, Activity flow, and sidebar filter integration", () => {
+  const codeProjAlpha = {
+    id: "aaaaaaaa-1111-4111-8111-111111111111" as ProjectId,
+    name: "Alpha",
+    pinned: false,
+    type: "code",
+    lifecycle: "active",
+  } as ProjectSummary;
+
+  const workProjBeta = {
+    id: "bbbbbbbb-2222-4222-8222-222222222222" as ProjectId,
+    name: "Beta",
+    pinned: false,
+    type: "work",
+    lifecycle: "active",
+  } as ProjectSummary;
+
+  const chatProjNotes = {
+    id: "cccccccc-3333-4333-8333-333333333333" as ProjectId,
+    name: "Notes",
+    pinned: false,
+    type: "chat",
+    lifecycle: "active",
+  } as ProjectSummary;
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it("places a read-only Project conversation shortcut first inside every eligible expanded Code and Work Project including empty ones without creating or running a thread", async () => {
+    chooseProjectTree();
+    const user = userEvent.setup();
+    const onOpenProjectConversation = vi.fn();
+    const onProjectOpen = vi.fn();
+    const onSelectThread = vi.fn();
+    const onMain = { checkoutKind: "existing-worktree", label: "main" } as const;
+    const onFeature = { checkoutKind: "managed-worktree", label: "feature/ui" } as const;
+
+    render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onOpenProjectConversation={onOpenProjectConversation}
+        onProjectOpen={onProjectOpen}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={onSelectThread}
+        projects={[codeProjAlpha, workProjBeta, chatProjNotes]}
+        threads={[
+          {
+            threadId: "coord-alpha",
+            title: "Alpha coordinator",
+            projectId: String(codeProjAlpha.id),
+            coordinator: true,
+            mode: "code",
+            updatedAt: "2026-08-14T12:00:00.000Z",
+          },
+          {
+            threadId: "thread-main",
+            title: "Main task",
+            projectId: String(codeProjAlpha.id),
+            checkoutChip: onMain,
+            mode: "code",
+            updatedAt: "2026-08-14T11:00:00.000Z",
+          },
+          {
+            threadId: "thread-feature",
+            title: "Feature task",
+            projectId: String(codeProjAlpha.id),
+            checkoutChip: onFeature,
+            mode: "code",
+            updatedAt: "2026-08-14T10:00:00.000Z",
+          },
+          {
+            threadId: "standalone-1",
+            title: "Loose note",
+            mode: "chat",
+            updatedAt: "2026-08-14T09:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    // Hard line: rendering never creates, mutates, or opens a thread.
+    expect(onOpenProjectConversation).not.toHaveBeenCalled();
+    expect(onProjectOpen).not.toHaveBeenCalled();
+    expect(onSelectThread).not.toHaveBeenCalled();
+
+    // No extra visible "Coordinators" sub-heading inside Projects.
+    expect(screen.queryByText("Coordinators")).toBeNull();
+    // Across Projects is completely hidden when empty.
+    expect(screen.queryByText("Across Projects")).toBeNull();
+    // No Project section is preserved for standalone threads.
+    expect(screen.getByRole("region", { name: "No Project" })).toBeVisible();
+
+    // Alpha (Code) has Project conversation shortcut FIRST, then named coordinator, then ordinary threads in checkout groups.
+    const alphaRegion = screen.getByRole("region", { name: "Threads in Alpha" });
+    const alphaRows = within(alphaRegion)
+      .getAllByRole("button")
+      .filter(
+        (button) =>
+          button.hasAttribute("data-project-conversation-shortcut") ||
+          button.hasAttribute("data-thread-id"),
+      );
+    expect(alphaRows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Project conversation"),
+      expect.stringContaining("Alpha coordinator"),
+      expect.stringContaining("Main task"),
+      expect.stringContaining("Feature task"),
+    ]);
+    // Ordinary thread count on Alpha is 3 (1 coordinator + 2 ordinary) — shortcut never inflates it!
+    const alphaHeader = screen.getByRole("button", { name: /Collapse Alpha/ });
+    expect(alphaHeader).toHaveTextContent("3");
+
+    // Empty Work Project Beta STILL shows its Project conversation shortcut, with ordinary count 0.
+    const betaRegion = screen.getByRole("region", { name: "Threads in Beta" });
+    const betaShortcut = within(betaRegion).getByRole("button", {
+      name: /Project conversation/,
+    });
+    expect(betaShortcut).toHaveAttribute(
+      "data-project-conversation-shortcut",
+      String(workProjBeta.id),
+    );
+    expect(screen.getByRole("button", { name: /Collapse Beta/ })).not.toHaveTextContent("1");
+
+    // Chat Project Notes never receives a Project conversation shortcut.
+    expect(screen.queryByRole("region", { name: "Threads in Notes" })).toBeNull();
+
+    // Clicking the Work Project conversation shortcut opens the permanent conversation explicitly.
+    await user.click(betaShortcut);
+    expect(onOpenProjectConversation).toHaveBeenCalledTimes(1);
+    expect(onOpenProjectConversation).toHaveBeenCalledWith(workProjBeta);
+    expect(onSelectThread).not.toHaveBeenCalled();
+  });
+
+  it("shows multi-Project named coordinators once under Across Projects, preserves selection on scope changes, folds cross-Project workers with destination, and avoids duplicate collapsed totals", async () => {
+    chooseProjectTree();
+    const user = userEvent.setup();
+    const onSelectThread = vi.fn();
+
+    const makeThreads = (multiScope: boolean): ReadonlyArray<ThreadNavigationItem> => [
+      {
+        threadId: "coord-release",
+        title: "Release coordinator",
+        projectId: String(codeProjAlpha.id),
+        coordinator: true,
+        coordinatorScopeProjectIds: multiScope
+          ? [String(codeProjAlpha.id), String(workProjBeta.id), "revoked-project-id"]
+          : [String(codeProjAlpha.id)],
+        coordinatorScopeFolders: ["docs", "web"],
+        hiddenWorkers: { working: 1, attention: 1 },
+        mode: "code",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+      {
+        threadId: "worker-beta",
+        title: "Sync Beta site",
+        projectId: String(workProjBeta.id),
+        coordinatorThreadId: "coord-release",
+        coordinatorTitle: "Release coordinator",
+        activity: "working",
+        mode: "code",
+        updatedAt: "2026-08-14T11:30:00.000Z",
+      },
+      {
+        threadId: "alpha-perm-conv",
+        title: "Alpha",
+        projectId: String(codeProjAlpha.id),
+        coordinator: true,
+        projectConversation: true,
+        projectConversationUsed: true,
+        hiddenWorkers: { working: 1, attention: 0 },
+        mode: "code",
+        updatedAt: "2026-08-14T11:00:00.000Z",
+      },
+      {
+        threadId: "alpha-ordinary-working",
+        title: "Fix compiler warning",
+        projectId: String(codeProjAlpha.id),
+        activity: "working",
+        mode: "code",
+        updatedAt: "2026-08-14T10:00:00.000Z",
+      },
+    ];
+
+    const { rerender } = render(
+      <ProjectSidebarSection
+        activeThreadId="code:coord-release"
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        hiddenProjectWorkers={new Map([[String(codeProjAlpha.id), { working: 1, attention: 0 }]])}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={onSelectThread}
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={makeThreads(false)}
+      />,
+    );
+
+    // Single-Project coordinator with multiple folders stays inside Alpha; Across Projects is hidden.
+    expect(screen.queryByText("Across Projects")).toBeNull();
+    const alphaRegion = screen.getByRole("region", { name: "Threads in Alpha" });
+    expect(
+      within(alphaRegion).getByRole("button", { name: /^Release coordinator/ }),
+    ).toHaveAttribute("aria-current", "page");
+    // Cross-Project worker is folded under its visible owner inside Alpha with Beta destination shown once!
+    const foldedWorker = within(alphaRegion).getByRole("button", { name: /^Sync Beta site/ });
+    expect(foldedWorker).toHaveAccessibleName(/Beta/);
+    expect(screen.getAllByRole("button", { name: /^Sync Beta site/ })).toHaveLength(1);
+
+    // Expanding scope to span Alpha + Beta moves the coordinator into Across Projects while preserving selection.
+    rerender(
+      <ProjectSidebarSection
+        activeThreadId="code:coord-release"
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        hiddenProjectWorkers={new Map([[String(codeProjAlpha.id), { working: 1, attention: 0 }]])}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={onSelectThread}
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={makeThreads(true)}
+      />,
+    );
+
+    expect(screen.getByText("Across Projects")).toBeVisible();
+    const acrossGroup = screen.getByRole("group", { name: "Across Projects" });
+    const acrossCoord = within(acrossGroup).getByRole("button", { name: /^Release coordinator/ });
+    expect(acrossCoord).toHaveAttribute("aria-current", "page");
+    // Compact scope names Alpha and Beta (+2 folders) and never leaks revoked-project-id.
+    expect(acrossCoord).toHaveAccessibleName(/Alpha, Beta/);
+    expect(acrossCoord.textContent).not.toContain("revoked-project-id");
+    // Coordinator appears once in Across Projects and not again inside Alpha.
+    expect(screen.getAllByRole("button", { name: /^Release coordinator/ })).toHaveLength(1);
+    // Worker is folded under its Across Projects owner with Beta destination, and count does not double-count listed worker.
+    expect(
+      within(acrossGroup).getByRole("button", { name: /^Sync Beta site/ }),
+    ).toHaveAccessibleName(/Beta/);
+    expect(
+      within(acrossGroup).getByRole("img", { name: "Release coordinator: 1 needs you, 1 working" }),
+    ).toBeVisible();
+
+    // Collapsing Alpha rolls up its 1 working ordinary thread + 1 hidden worker of its permanent conversation into ONE "Working (2 threads)" mark (no duplicate totals!).
+    await user.click(screen.getByRole("button", { name: /Collapse Alpha/ }));
+    expect(screen.getByRole("img", { name: "Alpha: Working (2 threads)" })).toBeVisible();
+    expect(screen.getAllByRole("img", { name: /Alpha: Working/ })).toHaveLength(1);
+  });
+
+  it("shows used Project conversations by activity with independent pinning, keeps untouched Projects out, keeps Needs you reachable for hidden workers, and separates Working agents", async () => {
+    const user = userEvent.setup();
+    const onPinThread = vi.fn();
+    const onSelectThread = vi.fn();
+
+    const makeThreads = (pinnedConversation: boolean): ReadonlyArray<ThreadNavigationItem> => [
+      {
+        threadId: "untouched-beta-conv",
+        title: "Beta",
+        projectId: String(workProjBeta.id),
+        coordinator: true,
+        projectConversation: true,
+        projectConversationUsed: false,
+        mode: "work",
+        updatedAt: "2026-08-14T08:00:00.000Z",
+      },
+      {
+        threadId: "used-alpha-conv",
+        title: "Alpha",
+        projectId: String(codeProjAlpha.id),
+        coordinator: true,
+        projectConversation: true,
+        projectConversationUsed: true,
+        pinned: pinnedConversation,
+        mode: "code",
+        updatedAt: "2026-08-14T11:00:00.000Z",
+      },
+      {
+        threadId: "named-coord",
+        title: "Ship 2.0",
+        projectId: String(codeProjAlpha.id),
+        coordinator: true,
+        coordinatorScopeProjectIds: [String(codeProjAlpha.id), String(workProjBeta.id)],
+        workerCounts: { working: 1, attention: 1 },
+        hiddenWorkers: { working: 1, attention: 1 },
+        mode: "code",
+        updatedAt: "2026-08-14T12:00:00.000Z",
+      },
+      {
+        threadId: "ordinary-subagents",
+        title: "Profile startup",
+        projectId: String(codeProjAlpha.id),
+        runningSubagentCount: 2,
+        unread: true,
+        mode: "code",
+        updatedAt: "2026-08-14T10:30:00.000Z",
+      },
+    ];
+
+    const hiddenAskWorker: ThreadNavigationItem = {
+      threadId: "hidden-worker-ask",
+      title: "Approve DB migration",
+      projectId: String(workProjBeta.id),
+      activity: "attention",
+      awaitingKind: "approval",
+      coordinatorThreadId: "named-coord",
+      coordinatorTitle: "Ship 2.0",
+      mode: "code",
+      updatedAt: "2026-08-14T11:45:00.000Z",
+    };
+
+    const { rerender } = render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        hiddenAttentionWorkers={[hiddenAskWorker]}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={onSelectThread}
+        projects={[codeProjAlpha, workProjBeta]}
+        statusHeadings
+        threadActions={{ onPinThread }}
+        threads={makeThreads(false)}
+      />,
+    );
+
+    // Activity is the default arrangement.
+    // Untouched Beta Project conversation never populates Activity.
+    const convButtons = screen.getAllByRole("button", { name: /Project conversation/ });
+    expect(convButtons).toHaveLength(1);
+    expect(convButtons[0]).toHaveAccessibleName(/Alpha/);
+
+    // Named coordinator sits in Pinned with compact scope and worker count summary (no duplicate inline approval button).
+    const pinnedGroup = screen.getByRole("region", { name: /Pinned/ });
+    const coordRow = within(pinnedGroup).getByRole("button", { name: /Ship 2\.0/ });
+    expect(coordRow).toHaveAccessibleName(/Alpha, Beta/);
+    expect(
+      within(pinnedGroup).getByRole("img", { name: "Ship 2.0: 1 needs you, 1 working" }),
+    ).toBeVisible();
+    expect(within(pinnedGroup).queryByRole("button", { name: "Allow once" })).toBeNull();
+
+    // Hidden worker needing a decision is reachable once under Needs you with destination Project and coordinator context.
+    const needsYouGroup = screen.getByRole("region", { name: /Needs you/ });
+    const askRow = within(needsYouGroup).getByRole("button", { name: /Approve DB migration/ });
+    expect(askRow).toHaveAccessibleName(/Beta/);
+    expect(askRow).toHaveAccessibleName(/Coordinator: Ship 2\.0/);
+    expect(screen.getAllByRole("button", { name: /Approve DB migration/ })).toHaveLength(1);
+
+    // Ordinary thread with Working agents (runningSubagentCount) stays in Finished independently of worker listing.
+    const finishedGroup = screen.getByRole("region", { name: /Finished/ });
+    expect(
+      within(finishedGroup).getByRole("button", { name: /Profile startup.*2 working agents/i }),
+    ).toBeVisible();
+
+    // Used Project conversation is in Earlier when unpinned, and moves to Pinned when pinned in Activity.
+    const earlierGroup = screen.getByRole("region", { name: /Earlier/ });
+    expect(
+      within(earlierGroup).getByRole("button", { name: /Project conversation, Alpha/ }),
+    ).toBeVisible();
+
+    rerender(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        hiddenAttentionWorkers={[]}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={onSelectThread}
+        projects={[codeProjAlpha, workProjBeta]}
+        statusHeadings
+        threadActions={{ onPinThread }}
+        threads={makeThreads(true)}
+      />,
+    );
+
+    const pinnedAfter = screen.getByRole("region", { name: /Pinned/ });
+    expect(
+      within(pinnedAfter).getByRole("button", { name: /Project conversation, Alpha/ }),
+    ).toBeVisible();
+    // Resolving the hidden worker's decision clears it from Needs you.
+    expect(screen.queryByRole("region", { name: /Needs you/ })).toBeNull();
+    // Clicking the conversation row opens the same thread.
+    await user.click(
+      within(pinnedAfter).getByRole("button", { name: /Project conversation, Alpha/ }),
+    );
+    expect(onSelectThread).toHaveBeenCalledWith("used-alpha-conv", "code");
+  });
+
+  it("handles visible -> hidden -> restored filter transitions across Projects and Activity, preserves Activity pins, and explains conflicting Only coordinators filters", async () => {
+    const user = userEvent.setup();
+    const onReset = vi.fn();
+    const pinnedConv: ThreadNavigationItem = {
+      threadId: "used-alpha-conv",
+      title: "Alpha",
+      projectId: String(codeProjAlpha.id),
+      coordinator: true,
+      projectConversation: true,
+      projectConversationUsed: true,
+      pinned: true,
+      mode: "code",
+      updatedAt: "2026-08-14T12:00:00.000Z",
+    };
+
+    const renderWithVisibility = (
+      arrangement: "projects" | "status",
+      showProjectConversations: boolean,
+      showNamedCoordinators: boolean,
+      onlyCoordinators: boolean,
+      threads: ReadonlyArray<ThreadNavigationItem>,
+    ) => {
+      if (arrangement === "projects") chooseProjectTree(["code"]);
+      else window.localStorage.setItem("octant.sidebar.activity-view.v1.code", "on");
+      return (
+        <ProjectSidebarSection
+          activityMode="code"
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          coordinatorFilter={{
+            active: onlyCoordinators,
+            onChange: vi.fn(),
+            showProjectConversations,
+            onShowProjectConversationsChange: vi.fn(),
+            showNamedCoordinators,
+            onShowNamedCoordinatorsChange: vi.fn(),
+            onReset,
+          }}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[codeProjAlpha]}
+          statusHeadings
+          threads={threads}
+        />
+      );
+    };
+
+    // Visible -> Hidden -> Restored in Projects (shortcut hides and restores cleanly).
+    const first = render(renderWithVisibility("projects", true, true, false, []));
+    expect(screen.getByRole("button", { name: /Project conversation/ })).toBeVisible();
+
+    first.rerender(renderWithVisibility("projects", false, true, false, []));
+    expect(screen.queryByRole("button", { name: /Project conversation/ })).toBeNull();
+
+    first.rerender(renderWithVisibility("projects", true, true, false, []));
+    expect(screen.getByRole("button", { name: /Project conversation/ })).toBeVisible();
+    first.unmount();
+
+    // Conflict state: Only coordinators on while both parent toggles off explains conflict + Clear filters.
+    const activity = render(renderWithVisibility("status", false, false, true, []));
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Only coordinators is on while Project conversations and Named coordinators are hidden/i,
+    );
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+
+    // Saved Activity pin on a Project conversation survives being filtered out and restored.
+    activity.rerender(renderWithVisibility("status", false, true, false, []));
+    expect(screen.queryByRole("button", { name: /Project conversation/ })).toBeNull();
+    activity.rerender(renderWithVisibility("status", true, true, false, [pinnedConv]));
+    const pinnedGroup = screen.getByRole("region", { name: /Pinned/ });
+    expect(
+      within(pinnedGroup).getByRole("button", { name: /Project conversation, Alpha/ }),
+    ).toBeVisible();
+  });
+
+  it("supports keyboard traversal across Across Projects, Project headers, Project conversation shortcuts, and threads, and activates shortcuts with Enter", async () => {
+    chooseProjectTree(["code"]);
+    const user = userEvent.setup();
+    const onOpenProjectConversation = vi.fn();
+
+    render(
+      <ProjectSidebarSection
+        activityMode="code"
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onOpenProjectConversation={onOpenProjectConversation}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[codeProjAlpha, workProjBeta]}
+        threads={[
+          {
+            threadId: "coord-multi",
+            title: "Cross-repo plan",
+            projectId: String(codeProjAlpha.id),
+            coordinator: true,
+            coordinatorScopeProjectIds: [String(codeProjAlpha.id), String(workProjBeta.id)],
+            mode: "code",
+            updatedAt: "2026-08-14T12:00:00.000Z",
+          },
+          {
+            threadId: "ordinary-alpha",
+            title: "Fix lint",
+            projectId: String(codeProjAlpha.id),
+            mode: "code",
+            updatedAt: "2026-08-14T11:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    const acrossHeader = screen.getByRole("button", { name: /^Across Projects/ });
+    acrossHeader.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toHaveAttribute("data-thread-id", "coord-multi");
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toHaveAccessibleName(/Collapse Alpha/);
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toHaveAttribute(
+      "data-project-conversation-shortcut",
+      String(codeProjAlpha.id),
+    );
+    await user.keyboard("{Enter}");
+    expect(onOpenProjectConversation).toHaveBeenCalledWith(codeProjAlpha);
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toHaveAttribute("data-thread-id", "ordinary-alpha");
+    await user.keyboard("{Home}");
+    expect(document.activeElement).toBe(acrossHeader);
+  });
+
+  it("enforces flat neutral selected rows without left accent stripes and separate focus-visible outlines across light and dark themes", () => {
+    const shellCss = readFileSync(resolve(import.meta.dirname, "../styles/shell.css"), "utf8");
+    const octantCss = readFileSync(resolve(import.meta.dirname, "../styles/octant.css"), "utf8");
+    const bridgeCss = readFileSync(
+      resolve(import.meta.dirname, "../styles/octant-bridge.css"),
+      "utf8",
+    );
+
+    // Selected sidebar thread row uses flat neutral wash with no left accent stripe or callout border.
+    const selectedRuleMatch = shellCss.match(
+      /\.sidebar-navigation__thread\[aria-current="page"\]\s*\{([^}]+)\}/,
+    );
+    expect(selectedRuleMatch?.[1]).toContain("background: var(--oct-wash-selected);");
+    expect(selectedRuleMatch?.[1]).not.toMatch(/border-left|border-inline-start|oct-accent/);
+
+    // Keyboard focus uses a separate visible outline token independent of selection fill.
+    expect(octantCss).toContain("outline: 2px solid var(--oct-focus-edge);");
+    // Role marks remain visible even when thread provider icons are hidden.
+    expect(octantCss).toMatch(
+      /\.shell\[data-thread-provider-icons="false"\]\s+\.sidebar-navigation__thread-provider:not\(\[data-role-mark="true"\]\)/,
+    );
+    // Neutral selection wash and focus edge tokens derive from foreground/ink tokens for light & dark themes.
+    expect(bridgeCss).toContain("--oct-wash-selected:");
+    expect(bridgeCss).toContain("--oct-focus-edge:");
   });
 });

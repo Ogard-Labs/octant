@@ -1209,4 +1209,99 @@ describe("SidebarThreadRowContent custom layouts", () => {
       "middle",
     );
   });
+
+  it("renders distinct accessible role marks for Project conversation, named coordinator, worker, and regular thread even alongside state indicators and custom layouts", () => {
+    const noProviderLayout = {
+      lines: {
+        top: [{ kind: "field" as const, field: "title" as const, display: "one-line" as const }],
+        middle: [],
+        bottom: [],
+      },
+      rowHeight: "fit" as const,
+    };
+
+    const { container, rerender } = render(
+      <SidebarThreadRowContent
+        layout={noProviderLayout}
+        projectConversation
+        state={working}
+        title="Project conversation"
+      />,
+    );
+    expect(screen.getByRole("img", { name: "Project conversation" })).toBeVisible();
+    expect(container.querySelector('[data-role-mark="true"]')).not.toBeNull();
+
+    rerender(
+      <SidebarThreadRowContent
+        coordinator
+        layout={noProviderLayout}
+        state={permission}
+        title="Release coordinator"
+      />,
+    );
+    expect(screen.getByRole("img", { name: "Coordinator" })).toBeVisible();
+    expect(container.querySelector('[data-role-mark="true"]')).not.toBeNull();
+
+    rerender(
+      <SidebarThreadRowContent
+        isWorker
+        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+        projectName="Website"
+        coordinatorName="Release coordinator"
+        workerOf="Release coordinator"
+        state={input}
+        title="Approve migration"
+      />,
+    );
+    expect(screen.getByRole("img", { name: "Worker of Release coordinator" })).toBeVisible();
+    expect(container.querySelector('[data-worker-owner="true"]')).toHaveTextContent(
+      "Release coordinator",
+    );
+
+    rerender(
+      <SidebarThreadRowContent
+        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.projects}
+        provider={{ displayName: "Codex", driverKind: "codex" }}
+        title="Ordinary thread"
+      />,
+    );
+    expect(container.querySelector('[data-role-mark="true"]')).toBeNull();
+    expect(screen.getByTitle("Codex")).toBeVisible();
+  });
+
+  it("renders multi-Project coordinator scope and cross-Project worker destination cleanly and includes them in accessible row labels", () => {
+    const { container, rerender } = render(
+      <SidebarThreadRowContent
+        coordinator
+        coordinatorScope="Alpha, Beta"
+        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+        projectName="Alpha"
+        title="Cross-repo release"
+      />,
+    );
+    expect(container.querySelector('[data-coordinator-scope="true"]')).toHaveTextContent(
+      "Alpha, Beta",
+    );
+
+    rerender(
+      <SidebarThreadRowContent
+        destinationProjectId="proj-b"
+        destinationProjectName="Beta"
+        isWorker
+        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.projects}
+        title="Sync Beta"
+        workerOf="Cross-repo release"
+      />,
+    );
+    expect(container.querySelector('[data-worker-destination="true"]')).toHaveTextContent("Beta");
+
+    expect(
+      sidebarThreadRowLabel({
+        title: "Sync Beta",
+        coordinatorScope: "Alpha, Beta",
+        destinationProjectName: "Beta",
+        coordinatorName: "Cross-repo release",
+      }),
+    ).toBe("Sync Beta, Alpha, Beta, Beta, Coordinator: Cross-repo release");
+  });
 });

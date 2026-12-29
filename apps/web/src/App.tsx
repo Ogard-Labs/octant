@@ -7728,7 +7728,10 @@ function LaunchedShell(
     const codeCoordinatorTitles = new Map(
       checkoutThreadController.navigation
         .filter((thread) => thread.coordinator === true || thread.projectConversation === true)
-        .map((thread) => [String(thread.threadId), thread.title]),
+        .map((thread) => [
+          String(thread.threadId),
+          thread.projectConversation === true ? "Project conversation" : thread.title,
+        ]),
     );
     const workerLineage = (
       coordinatorThreadId: ThreadId | undefined,
@@ -7789,7 +7792,14 @@ function LaunchedShell(
             ...(thread.coordinator === true || thread.projectConversation === true
               ? { coordinator: true }
               : {}),
-            ...(thread.projectConversation === true ? { projectConversation: true } : {}),
+            ...(thread.projectConversation === true
+              ? {
+                  projectConversation: true,
+                  ...(thread.projectConversationUsed === undefined
+                    ? {}
+                    : { projectConversationUsed: thread.projectConversationUsed }),
+                }
+              : {}),
             ...(thread.planner === true ? { planner: true } : {}),
             ...(thread.coordinatorProgress === undefined
               ? {}
@@ -7824,29 +7834,47 @@ function LaunchedShell(
     });
     const folderProjectThreads = listedFolderThreads.map(restingFolderThread);
     const folderPaneThreads = folderThreadNavigation.navigation.map(restingFolderThread);
-    // Workers the person has not asked to see in the sidebar stay out of the
-    // list but still count on their coordinator's row, consistently across
-    // Code and Work. Permanent Project conversations remain outside thread lists
-    // per the workspace specification (their Project row represents them until a
-    // dedicated shortcut layout lists them), while the independent Project
-    // conversations visibility toggle hides both any listed Project conversation
-    // rows and the Project-row progress summary. Everything else that reads
-    // threads (Needs you, search, Inbox, the Agents dock) keeps the full lists.
-    const { threads: checkoutSidebarThreads, hiddenProjectWorkers: checkoutHiddenWorkers } =
-      sidebarThreadsWithWorkers(
-        checkoutProjectThreads,
-        checkoutThreadController.bootstrap?.settings,
-        checkoutThreadController.bootstrap?.projectConversationIds,
-      );
+    // Workers the person has not asked to see in the sidebar stay out of
+    // routine rows but still count on their coordinator's row, consistently
+    // across Code and Work. Bound permanent Project conversations flow into
+    // the sidebar lists (controlled independently by the Project conversations
+    // filter; untouched Projects never populate Activity), while
+    // `checkoutProjectThreads` and `folderProjectThreads` stay ordinary-only
+    // for Project Overview, Board, Search, Palette, and thread counts.
+    // Hidden workers that currently need a decision are kept in
+    // `hiddenAttentionWorkers` so Activity Needs you and hidden-owner views
+    // retain one actionable route.
+    const {
+      threads: checkoutSidebarThreads,
+      hiddenProjectWorkers: checkoutHiddenWorkers,
+      hiddenAttentionWorkers: checkoutHiddenAttentionWorkers,
+    } = sidebarThreadsWithWorkers(
+      allCheckoutNavigationThreads,
+      checkoutThreadController.bootstrap?.settings,
+      checkoutThreadController.bootstrap?.projectConversationIds,
+    );
     const folderProjectConversationIds = folderThreadNavigation.navigation
       .filter((thread) => thread.projectConversation === true)
       .map((thread) => thread.threadId);
-    const { threads: folderSidebarThreads, hiddenProjectWorkers: folderHiddenWorkers } =
-      sidebarThreadsWithWorkers(
-        folderProjectThreads,
-        checkoutThreadController.bootstrap?.settings,
-        folderProjectConversationIds,
-      );
+    const {
+      threads: folderSidebarThreads,
+      hiddenProjectWorkers: folderHiddenWorkers,
+      hiddenAttentionWorkers: folderHiddenAttentionWorkers,
+    } = sidebarThreadsWithWorkers(
+      folderPaneThreads,
+      checkoutThreadController.bootstrap?.settings,
+      folderProjectConversationIds,
+    );
+    const hiddenAttentionWorkers: ReadonlyArray<ThreadNavigationItem> = [
+      ...checkoutHiddenAttentionWorkers.map((thread) => ({
+        ...thread,
+        mode: THREAD_ROUTE.checkout,
+      })),
+      ...folderHiddenAttentionWorkers.map((thread) => ({
+        ...thread,
+        mode: THREAD_ROUTE.folder,
+      })),
+    ];
     const hiddenProjectWorkers = new Map<
       string,
       NonNullable<ThreadNavigationItem["hiddenWorkers"]>
@@ -7966,8 +7994,10 @@ function LaunchedShell(
           .map((t) => String(t.projectId)),
       ]),
       checkoutProjectThreads,
+      checkoutPaneThreads: allCheckoutNavigationThreads,
       checkoutSidebarThreads,
       hiddenProjectWorkers,
+      hiddenAttentionWorkers,
       projectCoordinatorProgress: new Map([
         ...checkoutThreadController.navigation
           .filter(
@@ -9819,7 +9849,7 @@ function LaunchedShell(
   function threadRestRow(mode: ThreadRoute, threadId: string): ThreadNavigationItem | undefined {
     const rows =
       mode === THREAD_ROUTE.checkout
-        ? navigationModel.checkoutProjectThreads
+        ? (navigationModel.checkoutPaneThreads ?? navigationModel.checkoutProjectThreads)
         : mode === THREAD_ROUTE.folder
           ? navigationModel.folderPaneThreads
           : folderlessThreadController.status === "ready"
@@ -12716,7 +12746,12 @@ function LaunchedShell(
     read: () =>
       (
         [
-          [THREAD_ROUTE.checkout, navigationModel.checkoutSidebarThreads],
+          [
+            THREAD_ROUTE.checkout,
+            navigationModel.checkoutSidebarThreads.filter(
+              (row) => row.projectConversation !== true,
+            ),
+          ],
           [THREAD_ROUTE.text, navigationModel.markedFolderlessThreadNavigation],
           [THREAD_ROUTE.folder, navigationModel.folderProjectThreads],
         ] as const

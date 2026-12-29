@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
+  groupCoordinatorThreads,
   groupThreadsByCheckout,
   groupThreadsByProject,
+  isEligibleProjectConversationProject,
   nestFollowUpThreads,
   orderThreadsByRecency,
+  projectConversationShortcutId,
+  resolveCoordinatorScope,
+  splitAcrossProjectsCoordinators,
   threadsInProject,
 } from "./projectThreadGrouping";
 
@@ -121,5 +126,195 @@ describe("nestFollowUpThreads", () => {
       "parent",
       "child",
     ]);
+  });
+});
+
+describe("Project conversations, multi-Project scope, and cross-Project worker folding", () => {
+  it("treats only active Code and Work Projects as eligible for permanent Project conversations", () => {
+    expect(isEligibleProjectConversationProject({ type: "code", lifecycle: "active" })).toBe(true);
+    expect(isEligibleProjectConversationProject({ type: "work", lifecycle: "active" })).toBe(true);
+    expect(isEligibleProjectConversationProject({ type: "chat", lifecycle: "active" })).toBe(false);
+    expect(isEligibleProjectConversationProject({ type: "code", lifecycle: "archived" })).toBe(
+      false,
+    );
+    expect(isEligibleProjectConversationProject({ type: "work", lifecycle: "archived" })).toBe(
+      false,
+    );
+  });
+
+  it("keeps single-Project coordinators with multiple folders in their Project and moves multi-Project ones to Across Projects without leaking unauthorized Projects", () => {
+    const authorized = new Map([
+      ["proj-a", "Alpha"],
+      ["proj-b", "Beta"],
+      ["proj-c", "Gamma"],
+    ]);
+
+    const singleProjectMultiFolder = resolveCoordinatorScope(
+      {
+        coordinator: true,
+        projectId: "proj-a",
+        coordinatorScopeProjectIds: ["proj-a"],
+        coordinatorScopeFolders: ["docs", "web"],
+      },
+      authorized,
+    );
+    expect(singleProjectMultiFolder.spansProjects).toBe(false);
+    expect(singleProjectMultiFolder.compactLabel).toBeUndefined();
+
+    const twoProjects = resolveCoordinatorScope(
+      {
+        coordinator: true,
+        projectId: "proj-a",
+        coordinatorScopeProjectIds: ["proj-a", "proj-b"],
+      },
+      authorized,
+    );
+    expect(twoProjects.spansProjects).toBe(true);
+    expect(twoProjects.compactLabel).toBe("Alpha, Beta");
+
+    const threeProjectsWithFolder = resolveCoordinatorScope(
+      {
+        coordinator: true,
+        projectId: "proj-a",
+        coordinatorScopeProjectIds: ["proj-a", "proj-b", "proj-c"],
+        coordinatorScopeFolders: ["shared-specs"],
+      },
+      authorized,
+    );
+    expect(threeProjectsWithFolder.spansProjects).toBe(true);
+    expect(threeProjectsWithFolder.compactLabel).toBe("Alpha, Beta +1 more · +1 folder");
+
+    // Unauthorized or revoked Project IDs are dropped cleanly.
+    const revokedSecondProject = resolveCoordinatorScope(
+      {
+        coordinator: true,
+        projectId: "proj-a",
+        coordinatorScopeProjectIds: ["proj-a", "proj-revoked"],
+      },
+      authorized,
+    );
+    expect(revokedSecondProject.spansProjects).toBe(false);
+    expect(revokedSecondProject.projectIds).toEqual(["proj-a"]);
+
+    // Permanent Project conversations stay dedicated to their own Project.
+    const permanent = resolveCoordinatorScope(
+      {
+        coordinator: true,
+        projectConversation: true,
+        projectId: "proj-a",
+        coordinatorScopeProjectIds: ["proj-a", "proj-b"],
+      },
+      authorized,
+    );
+    expect(permanent.spansProjects).toBe(false);
+  });
+
+  it("splits multi-Project coordinators and their workers into Across Projects once", () => {
+    const authorized = new Map([
+      ["proj-a", "Alpha"],
+      ["proj-b", "Beta"],
+    ]);
+    const list: ReadonlyArray<ThreadNavigationItem> = [
+      {
+        threadId: "coord-across",
+        title: "Cross-repo release",
+        projectId: "proj-a",
+        coordinator: true,
+        coordinatorScopeProjectIds: ["proj-a", "proj-b"],
+      },
+      {
+        threadId: "worker-in-b",
+        title: "Update Beta schema",
+        projectId: "proj-b",
+        coordinatorThreadId: "coord-across",
+      },
+      {
+        threadId: "coord-single",
+        title: "Alpha triage",
+        projectId: "proj-a",
+        coordinator: true,
+        coordinatorScopeFolders: ["apps/web", "packages/domain"],
+      },
+      {
+        threadId: "ordinary-b",
+        title: "Fix Beta docs",
+        projectId: "proj-b",
+      },
+    ];
+    const split = splitAcrossProjectsCoordinators(list, authorized);
+    expect(split.acrossProjects).toHaveLength(1);
+    expect(split.acrossProjects[0]?.coordinator.threadId).toBe("coord-across");
+    expect(split.acrossProjects[0]?.workers.map((w) => w.threadId)).toEqual(["worker-in-b"]);
+    expect(split.projectThreads.map((t) => t.threadId)).toEqual(["coord-single", "ordinary-b"]);
+  });
+
+  it("orders Project conversation first, then named coordinators, then ordinary threads, and never lets a shortcut own workers", () => {
+    const shortcut: ThreadNavigationItem = {
+      threadId: projectConversationShortcutId("proj-a"),
+      title: "Project conversation",
+      projectId: "proj-a",
+      coordinator: true,
+      projectConversation: true,
+      projectConversationShortcut: true,
+    };
+    const named: ThreadNavigationItem = {
+      threadId: "coord-1",
+      title: "Release coordinator",
+      projectId: "proj-a",
+      coordinator: true,
+    };
+    const strayWorker: ThreadNavigationItem = {
+      threadId: "worker-1",
+      title: "Stray worker",
+      projectId: "proj-a",
+      coordinatorThreadId: shortcut.threadId,
+    };
+    const ordinary: ThreadNavigationItem = {
+      threadId: "thread-1",
+      title: "Ordinary bugfix",
+      projectId: "proj-a",
+    };
+    const grouped = groupCoordinatorThreads([ordinary, named, shortcut, strayWorker]);
+    expect(grouped.coordinators.map((g) => g.coordinator.threadId)).toEqual([
+      shortcut.threadId,
+      "coord-1",
+    ]);
+    expect(grouped.coordinators[0]?.workers).toEqual([]);
+    expect(grouped.others.map((t) => t.threadId)).toEqual(["thread-1", "worker-1"]);
+  });
+
+  it("folds cross-Project workers under their visible owner in Projects while keeping destination Project intact and falling back when owner is hidden", () => {
+    const projConvA: ThreadNavigationItem = {
+      threadId: "proj-conv-a",
+      title: "Project conversation",
+      projectId: "proj-a",
+      coordinator: true,
+      projectConversation: true,
+    };
+    const crossWorker: ThreadNavigationItem = {
+      threadId: "worker-b",
+      title: "Sync Beta",
+      projectId: "proj-b",
+      coordinatorThreadId: "proj-conv-a",
+      coordinatorTitle: "Project conversation",
+    };
+    const projects = [{ id: "proj-a" }, { id: "proj-b" }];
+
+    const folded = groupThreadsByProject([projConvA, crossWorker], projects, {
+      foldWorkersUnderOwner: true,
+    });
+    expect(folded.byProjectId.get("proj-a")?.map((t) => t.threadId)).toEqual([
+      "proj-conv-a",
+      "worker-b",
+    ]);
+    expect(folded.byProjectId.get("proj-a")?.[1]?.projectId).toBe("proj-b");
+    expect(folded.byProjectId.get("proj-b")).toBeUndefined();
+
+    // When owner is hidden, worker appears once under its destination Project.
+    const ownerHidden = groupThreadsByProject([crossWorker], projects, {
+      foldWorkersUnderOwner: true,
+    });
+    expect(ownerHidden.byProjectId.get("proj-a")).toBeUndefined();
+    expect(ownerHidden.byProjectId.get("proj-b")?.map((t) => t.threadId)).toEqual(["worker-b"]);
   });
 });

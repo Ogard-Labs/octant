@@ -754,7 +754,7 @@ describe("App", () => {
   });
 
   it.each([false, true])(
-    "lists a Project conversation's workers in the thread list only with Show workers on (%s)",
+    "lists a Project conversation's routine workers in the thread list only with Show workers on (%s)",
     async (sidebar) => {
       const codeApi = await projectConversationCodes();
       render(
@@ -766,10 +766,28 @@ describe("App", () => {
               const bootstrap = await codeApi.bootstrap();
               return {
                 ...bootstrap,
+                runtime: [
+                  {
+                    threadId: checkoutThreadId,
+                    executing: true,
+                  },
+                ],
                 settings: {
                   ...bootstrap.settings,
                   coordinatorWorkerListing: { sidebar, board: false },
                 },
+              };
+            },
+            navigation: async () => {
+              const nav = await codeApi.navigation();
+              return {
+                ...nav,
+                runtime: [
+                  {
+                    threadId: checkoutThreadId,
+                    executing: true,
+                  },
+                ],
               };
             },
           }}
@@ -788,6 +806,260 @@ describe("App", () => {
       else expect(worker()).toBeNull();
     },
   );
+
+  it("keeps an awaiting Project conversation worker reachable in Activity Needs you even with Show workers off", async () => {
+    const codeApi = await projectConversationCodes();
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={{
+          ...codeApi,
+          bootstrap: async () => {
+            const bootstrap = await codeApi.bootstrap();
+            return {
+              ...bootstrap,
+              settings: {
+                ...bootstrap.settings,
+                coordinatorWorkerListing: { sidebar: false, board: false },
+              },
+            };
+          },
+        }}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    const list = await screen.findByRole("navigation", { name: "Projects" });
+    const worker = await within(list).findByRole("button", { name: /Fix updater retries/ });
+    expect(worker).toBeVisible();
+    expect(worker).toHaveAccessibleName(/Octant/);
+    expect(worker).toHaveAccessibleName(/Coordinator: Project conversation/);
+    expect(worker).toHaveAccessibleName(/Needs you: input/);
+  });
+
+  it("opens an untouched Work Project conversation explicitly from its Projects shortcut without creating a thread on render", async () => {
+    const user = userEvent.setup();
+    window.localStorage.setItem("octant.sidebar.activity-view.v1.work", "off");
+    window.localStorage.setItem("octant.sidebar.activity-view.v1.all", "off");
+    const conversation = decodeThreadWithFolderGrant({
+      id: folderThreadId,
+      projectId: folderProjectId,
+      title: "Docs",
+      lifecycle: "active",
+      providerInstanceId: "90000000-0000-4000-8000-000000000001" as never,
+      modelId: "gpt-5" as never,
+      bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+      workingDirectory: "." as never,
+      version: 1,
+      createdAt: "2026-07-26T09:30:00.000Z" as never,
+      updatedAt: "2026-07-26T09:30:00.000Z" as never,
+    });
+    const folderThreadClient = {
+      bootstrap: vi.fn(async () => ({ threads: [] })),
+      navigation: vi.fn(async () => ({ threads: [] })),
+      thread: vi.fn(async () => ({
+        thread: conversation,
+        turns: [],
+        permissions: [],
+        questions: [],
+      })),
+      execute: vi.fn(async (command: { readonly kind: string }) => {
+        if (command.kind === THREAD_COMMAND.folder.openProjectConversation) {
+          return { kind: "project-conversation-opened", thread: conversation };
+        }
+        return { kind: "ok" };
+      }),
+    };
+    const folderTurnClient = {
+      startFirstTurn: vi.fn(),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
+    };
+
+    try {
+      render(
+        <App
+          folderThreadClient={folderThreadClient as never}
+          folderTurnClient={folderTurnClient as never}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={folderProjects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(workShellBootstrap())}
+        />,
+      );
+
+      const list = await screen.findByRole("navigation", { name: "Projects" });
+      const shortcut = await within(list).findByRole("button", { name: /Project conversation/ });
+      expect(shortcut).toHaveAttribute(
+        "data-project-conversation-shortcut",
+        String(folderProjectId),
+      );
+      // Rendering the sidebar must never create, mutate, or run a thread.
+      expect(folderThreadClient.execute).not.toHaveBeenCalled();
+      expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
+
+      // Clicking the shortcut explicitly opens the permanent Project conversation even though Work defaults to Overview.
+      await user.click(shortcut);
+      await waitFor(() =>
+        expect(folderThreadClient.execute).toHaveBeenCalledWith(
+          expect.objectContaining({
+            kind: THREAD_COMMAND.folder.openProjectConversation,
+            projectId: folderProjectId,
+          }),
+        ),
+      );
+      expect(folderTurnClient.startFirstTurn).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("octant.sidebar.activity-view.v1.work");
+      window.localStorage.removeItem("octant.sidebar.activity-view.v1.all");
+    }
+  });
+
+  it("keeps rail-pinned Code Project openable, active draft intact, and board worker preference preserved when toggling sidebar filters", async () => {
+    const user = userEvent.setup();
+    const codeApi = await projectConversationCodes();
+    const shellApi = client({
+      ...checkoutShellBootstrap(),
+      settings: {
+        ...checkoutShellBootstrap().settings,
+        sidebarCollapsedPresentation: "always",
+        sidebarPinnedProjects: [projectId],
+      },
+    });
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={{
+          ...codeApi,
+          bootstrap: async () => {
+            const bootstrap = await codeApi.bootstrap();
+            return {
+              ...bootstrap,
+              settings: {
+                ...bootstrap.settings,
+                coordinatorWorkerListing: { sidebar: false, board: true },
+              },
+            };
+          },
+        }}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shellApi}
+      />,
+    );
+
+    const list = await screen.findByRole("navigation", { name: "Projects" });
+    // Used Project conversation appears in Activity under Octant.
+    const convRow = await within(list).findByRole("button", {
+      name: /Project conversation, Octant/,
+    });
+    expect(convRow).toBeVisible();
+
+    // Type an unsent draft in the active thread composer.
+    const composer = await screen.findByRole("textbox", { name: /Follow-up message|Message/ });
+    await user.type(composer, "Keep this draft safe");
+
+    // Hide Project conversations and toggle inline Show workers in sidebar via the filter menu.
+    const sidebar = screen.getByRole("complementary", { name: "Octant sidebar" });
+    const filterButton = within(sidebar).getByRole("button", {
+      name: /^(Project view filters|Thread list view)/,
+    });
+    await user.click(filterButton);
+    await user.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Project conversations" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(list).queryByRole("button", { name: /Project conversation, Octant/ }),
+      ).toBeNull(),
+    );
+
+    // Active pane draft stays intact after hiding Project conversations.
+    expect(composer).toHaveValue("Keep this draft safe");
+
+    // Inline Show workers in sidebar updates only sidebar without discarding board: true!
+    // The filter menu stays open after toggling a checkbox item; click directly if still open.
+    if (screen.queryByRole("menuitemcheckbox", { name: "Show workers in sidebar" }) === null) {
+      await user.click(filterButton);
+    }
+    await user.click(
+      await screen.findByRole("menuitemcheckbox", { name: "Show workers in sidebar" }),
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: THREAD_COMMAND.checkout.updateSettings,
+          coordinatorWorkerListing: { sidebar: true, board: true },
+        }),
+      ),
+    );
+
+    // Rail-pinned Code Project still opens its permanent conversation directly even while sidebar hides it!
+    const rail = await screen.findByRole("navigation", { name: "Destinations" });
+    await user.click(within(rail).getByRole("button", { name: /^Octant/ }));
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: THREAD_COMMAND.checkout.openProjectConversation,
+          projectId,
+        }),
+      ),
+    );
+  });
+
+  it("pins a used Code Project conversation in Activity independently of the icon rail", async () => {
+    const user = userEvent.setup();
+    const codeApi = await projectConversationCodes();
+    const shellApi = client(checkoutShellBootstrap());
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shellApi}
+      />,
+    );
+
+    const list = await screen.findByRole("navigation", { name: "Projects" });
+    const convRow = await within(list).findByRole("button", {
+      name: /Project conversation, Octant/,
+    });
+    const convWrapper = convRow.closest(".activity-nav__row");
+    expect(convWrapper).not.toBeNull();
+    await user.click(
+      within(convWrapper as HTMLElement).getByRole("button", { name: "Pin thread" }),
+    );
+    await waitFor(() =>
+      expect(codeApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: THREAD_COMMAND.checkout.pin,
+          threadId: "00000000-0000-4000-8000-000000000891",
+          pinned: true,
+        }),
+      ),
+    );
+    // Rail pins were never modified by pinning the conversation in Activity.
+    expect(shellApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        settings: expect.objectContaining({ sidebarPinnedProjects: expect.anything() }),
+      }),
+    );
+  });
 
   it("recovers from an unavailable default Project conversation only when explicitly retried", async () => {
     const user = userEvent.setup();

@@ -471,12 +471,17 @@ Projects", with **Open Archive**, which opens Account › Archive where archived
 threads are listed.
 
 **Coordinators filter.** The filter applies to all sources in the desktop
-sidebar and its inline search. It shows coordinators and their already visible
-workers, respecting each Project’s **Show workers** choice. The Project
-conversation stays outside the list. Clear the checkbox or choose **Reset
-filters**, even with no matches. The window remembers the preference across
-reloads. The open page, Home, the board, full search, Needs you, Inbox and
-creation actions are independent. See [Coordinators](workspace.md#coordinators).
+sidebar and its inline search. Independent **Project conversations** and
+**Named coordinators** toggles control whether permanent Project conversations
+and named coordinators appear across Projects, Activity, and Groups, while
+**Only coordinators** narrows the list to visible coordinators and their
+already visible workers, respecting each worker's destination Project **Show
+workers** choice. Turning on **Only coordinators** while both parent toggles
+are off restores both, and any empty filtered state explains that nothing was
+deleted with **Clear filters** or **Reset filters**. The window remembers the
+preferences across reloads. Pin to rail, active panes, open drafts, Home, the
+board, full search, Needs you, Inbox and creation actions remain independent.
+See [Coordinators](workspace.md#coordinators).
 
 **The default row** in the list gives every thread three lines: where it belongs
 and how it stands, what it is, then where it runs and what it carries (maintainer

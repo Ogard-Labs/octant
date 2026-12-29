@@ -332,6 +332,7 @@ export interface CheckoutThreadNavigationItem {
   /** Present on a coordinator thread (docs/design/coordinator-threads.md). */
   readonly coordinator?: true;
   readonly projectConversation?: true;
+  readonly projectConversationUsed?: boolean;
   readonly unreadProjectReports?: true;
   /**
    * The thread is its Project's designated planner, which reads as a
@@ -3119,19 +3120,39 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
     [bootstrap],
   );
 
-  const navigation = useMemo(
-    (): ReadonlyArray<CheckoutThreadNavigationItem> =>
-      (bootstrap?.threads ?? [])
-        .filter((thread) => thread.lifecycle !== "archived")
+  const navigation = useMemo((): ReadonlyArray<CheckoutThreadNavigationItem> => {
+    const activeThreads = (bootstrap?.threads ?? []).filter(
+      (thread) => thread.lifecycle !== "archived",
+    );
+    const activeWorkerOwners = new Set(
+      activeThreads
+        .filter((thread) => thread.coordinatorThreadId !== undefined)
+        .map((thread) => String(thread.coordinatorThreadId)),
+    );
+    return (
+      activeThreads
         .map((thread) => {
           const runtime = runtimeByThread.get(String(thread.id));
           // The designated planner reads as a coordinator whose starts need
           // approval; a worker never does (docs/design/coordinator-threads.md).
           const planner =
             thread.coordinatorThreadId === undefined && plannerThreadIds.has(String(thread.id));
+          const isProjectConversation =
+            bootstrap?.projectConversationIds?.includes(thread.id) === true;
           return {
-            ...(bootstrap?.projectConversationIds?.includes(thread.id) === true
-              ? { projectConversation: true as const }
+            ...(isProjectConversation
+              ? {
+                  projectConversation: true as const,
+                  projectConversationUsed:
+                    (activityByThread.get(String(thread.id)) ?? 0) > 0 ||
+                    (reportSequences.get(thread.id) ?? 0) > 0 ||
+                    lastTurnByThread.has(String(thread.id)) ||
+                    runtime?.executing === true ||
+                    runtime?.awaitingKind !== undefined ||
+                    runtime?.coordinatorProgress !== undefined ||
+                    thread.pinned === true ||
+                    activeWorkerOwners.has(String(thread.id)),
+                }
               : {}),
             executionPolicy: thread.executionPolicy,
             ...(thread.autoApprove === true ? { autoApprove: true } : {}),
@@ -3240,18 +3261,18 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         // Pinned threads lead, and the order inside each group is the host's.
         // Sorting the whole list by recency instead would move a pinned thread
         // the moment anything else ran, which is the opposite of pinning it.
-        .sort((left, right) => Number(right.pinned ?? false) - Number(left.pinned ?? false)),
-    [
-      reportSequences,
-      activityByThread,
-      bootstrap,
-      followUps,
-      lastTurnByThread,
-      plannerThreadIds,
-      readState,
-      runtimeByThread,
-    ],
-  );
+        .sort((left, right) => Number(right.pinned ?? false) - Number(left.pinned ?? false))
+    );
+  }, [
+    reportSequences,
+    activityByThread,
+    bootstrap,
+    followUps,
+    lastTurnByThread,
+    plannerThreadIds,
+    readState,
+    runtimeByThread,
+  ]);
 
   /**
    * Cleanup and restore of a managed worktree write no journal event and the

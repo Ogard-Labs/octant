@@ -1563,7 +1563,7 @@ html[data-octant-density="compact"]
 .shell[data-thread-provider-icons="false"]
   :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
     :has(.sidebar-navigation__thread-title)
-  ):has(> .sidebar-navigation__thread-provider:last-child) {
+  ):has(> .sidebar-navigation__thread-provider:not([data-role-mark="true"]):last-child) {
   min-block-size: 0;
   padding-inline-end: 0;
 }

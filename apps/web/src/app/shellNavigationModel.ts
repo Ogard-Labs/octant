@@ -13,11 +13,19 @@ export interface ShellNavigationModel {
     string,
     NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
+  /**
+   * Unlisted workers that currently need a decision (`activity === "attention"`),
+   * across Code and Work, so Activity Needs you and hidden-owner views keep one
+   * actionable route without opting into routine worker rows.
+   */
+  readonly hiddenAttentionWorkers?: ReadonlyArray<ThreadNavigationItem>;
   /** Host-derived progress line for each Project's permanent conversation, by Project id. */
   readonly projectCoordinatorProgress?: ReadonlyMap<string, CoordinatorProgressLine>;
   /** Projects whose own conversation holds something unread, for the Project's mark. */
   readonly unreadProjects: ReadonlySet<string>;
   readonly checkoutProjectThreads: ReadonlyArray<ThreadNavigationItem>;
+  /** Every Code row, including bound Project conversations, for pane/rest lookups. */
+  readonly checkoutPaneThreads?: ReadonlyArray<ThreadNavigationItem>;
   /** The Code rows the sidebar lists: workers hidden by Show workers are left out. */
   readonly checkoutSidebarThreads: ReadonlyArray<ThreadNavigationItem>;
   readonly liveThreadTitles: ReadonlyMap<string, string>;

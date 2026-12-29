@@ -5,7 +5,7 @@ import {
   type CoordinatorFilter,
 } from "../shell/coordinatorFilter";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
-import { CoordinatorWorkerCounts } from "./ProjectThreadList";
+import { CoordinatorThreadSection, CoordinatorWorkerCounts } from "./ProjectThreadList";
 import { NO_THREAD_ROW_STATE, threadRowState, threadRowTime } from "./threadRowState";
 import {
   CoordinatorProgressPrivacyContext,
@@ -154,6 +154,7 @@ import {
 } from "../shell/activityViewModel";
 import { SidebarFoldMarks, SidebarFoldRow, SidebarGroup } from "../shell/SidebarGroup";
 import {
+  ACROSS_PROJECTS_GROUP_ID,
   ARCHIVED_PROJECTS_GROUP_ID,
   ARCHIVED_THREADS_GROUP_ID,
   SETTLED_GROUP_ID,
@@ -178,8 +179,12 @@ import {
 } from "@octant/theme/status-presentation";
 import {
   groupThreadsByProject,
+  isEligibleProjectConversationProject,
   nestFollowUpThreads,
+  projectConversationShortcutId,
   projectThreadRowKey,
+  resolveCoordinatorScope,
+  splitAcrossProjectsCoordinators,
 } from "./projectThreadGrouping";
 import { listedProjects } from "./scratchProject";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
@@ -367,6 +372,8 @@ function CodeProjectViewGlyph(props: {
  * read as data loss.
  */
 const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
+const CONFLICTING_COORDINATOR_FILTERS_MESSAGE =
+  "Only coordinators is on while Project conversations and Named coordinators are hidden. Nothing was deleted. Clear the filters.";
 
 const PROJECT_SORT_ITEMS: ReadonlyArray<OctantMenuItem> = [
   {
@@ -394,6 +401,12 @@ export interface ProjectSidebarSectionProps {
     string,
     NonNullable<ThreadNavigationItem["hiddenWorkers"]>
   >;
+  /**
+   * Unlisted workers that currently need a decision (`activity === "attention"`).
+   * Shown once in Activity -> Needs you (and in Projects when their owner is
+   * hidden) without opting the person into routine unlisted worker rows.
+   */
+  readonly hiddenAttentionWorkers?: ReadonlyArray<ThreadNavigationItem>;
   readonly projectCoordinatorProgress?: ReadonlyMap<string, CoordinatorProgressLine>;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
@@ -433,6 +446,8 @@ export interface ProjectSidebarSectionProps {
   /** Account › Archive, where archived threads are listed; the archived Projects view links to it. */
   readonly onOpenArchive?: () => void;
   readonly onProjectOpen: (project: ProjectSummary) => void;
+  /** Opens a Project's permanent conversation explicitly, even when Work ordinarily opens Overview. */
+  readonly onOpenProjectConversation?: (project: ProjectSummary) => void;
   readonly onSelectThread?: SelectSidebarThread;
   /** What a thread row offers on right-click. Absent leaves the rows without a menu. */
   readonly threadActions?: ThreadListActions;
@@ -514,15 +529,17 @@ export interface ProjectSidebarSectionProps {
   readonly ownGroups?: ThreadGroupsSidebarBinding;
 }
 
-/** The headings and rows of the list, and of the groups at its foot, are one keyboard sequence. */
-function moveActivityFocus(event: KeyboardEvent<HTMLElement>): void {
+/** The headings and rows of the sidebar (both Activity and Projects) are one keyboard sequence. */
+function moveSidebarFocus(event: KeyboardEvent<HTMLElement>): void {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
     return;
   if (!["Home", "End", "ArrowUp", "ArrowDown"].includes(event.key)) return;
   const target = event.target;
   if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target)) return;
   const controls = [
-    ...event.currentTarget.querySelectorAll<HTMLElement>("button[data-thread-id], .sidebar-fold"),
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      "button[data-thread-id], button[data-project-conversation-shortcut], .sidebar-fold",
+    ),
   ].filter((control) => !control.matches(":disabled, [inert] *, [hidden] *"));
   const index = controls.indexOf(target);
   if (index < 0) return;
@@ -690,11 +707,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const coordinatorVisibilityFiltering = coordinatorFilterHasNonDefaultVisibility(
     props.coordinatorFilter,
   );
-  const projectViewFiltering =
+  const projectViewThreadFiltering =
     currentFilters !== undefined &&
-    (currentFilters.environmentIds.length > 0 ||
-      (currentFilters.statuses?.length ?? 0) > 0 ||
-      currentFilters.activity !== "all");
+    ((currentFilters.statuses?.length ?? 0) > 0 || currentFilters.activity !== "all");
+  const projectViewFiltering =
+    projectViewThreadFiltering ||
+    (currentFilters !== undefined && currentFilters.environmentIds.length > 0);
   const filteringThreads = coordinatorVisibilityFiltering || projectViewFiltering;
   const folds = useSidebarFolds(
     activityMode,
@@ -722,13 +740,30 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     (currentFilters === undefined ||
       currentFilters.environmentIds.length === 0 ||
       currentFilters.environmentIds.includes("local"));
-  const { threads, visibleProjects } = useMemo(() => {
+  const { threads, visibleProjects, attentionWorkers } = useMemo(() => {
+    const rawAttentionWorkers = (props.hiddenAttentionWorkers ?? []).filter(
+      (thread) => thread.shelf === undefined,
+    );
     if (
       props.projectViewsEnabled !== true ||
       currentFilters === undefined ||
       projectViewState === undefined
     ) {
-      return { threads: listedThreads, visibleProjects: listedActiveProjects };
+      const authorizedIds = new Set<string>([
+        ...listedActiveProjects.map((project) => String(project.id)),
+        ...listedArchivedProjects.map((project) => String(project.id)),
+      ]);
+      const authorizedAttention =
+        authorizedIds.size === 0
+          ? rawAttentionWorkers
+          : rawAttentionWorkers.filter(
+              (thread) => thread.projectId === undefined || authorizedIds.has(thread.projectId),
+            );
+      return {
+        threads: listedThreads,
+        visibleProjects: listedActiveProjects,
+        attentionWorkers: authorizedAttention,
+      };
     }
     const projects = [...listedActiveProjects, ...listedArchivedProjects];
     const candidates = filterProjectsForView(
@@ -739,30 +774,42 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     );
     const needsStatus =
       currentFilters.sorting === "status" || (currentFilters.statuses?.length ?? 0) > 0;
-    const filtered =
-      listedThreads === undefined
-        ? undefined
-        : filterProjectViewThreads(
-            needsStatus
-              ? listedThreads.map((thread) => ({ ...thread, status: threadRowStatusInput(thread) }))
-              : listedThreads,
-            currentFilters,
-            props.now,
-          );
+    const filterList = (list: ReadonlyArray<ThreadNavigationItem>) =>
+      filterProjectViewThreads(
+        needsStatus
+          ? list.map((thread) => ({ ...thread, status: threadRowStatusInput(thread) }))
+          : list,
+        currentFilters,
+        props.now,
+      );
+    const filtered = listedThreads === undefined ? undefined : filterList(listedThreads);
     const visibleProjects = sortProjectsForView(candidates, currentFilters.sorting, filtered ?? []);
     const visibleIds = new Set<string>(visibleProjects.map((project) => project.id));
     const knownIds = new Set<string>(projects.map((project) => project.id));
+    const inViewScope = (thread: ThreadNavigationItem): boolean => {
+      if (thread.projectId === undefined || !knownIds.has(thread.projectId)) {
+        return includeUnfiled;
+      }
+      if (visibleIds.has(thread.projectId)) return true;
+      return (
+        thread.coordinator === true &&
+        thread.projectConversation !== true &&
+        (thread.coordinatorScopeProjectIds?.some((id) => visibleIds.has(id)) ?? false)
+      );
+    };
     // A scratch or unlisted Project belongs only to All Projects, under No Project.
     // Lifecycle is a Project's, so the archived view leaves those threads out:
     // they showed under Active and Archived alike and read as archived threads.
-    const threads = filtered?.filter((thread) =>
+    const threads = filtered?.filter(inViewScope);
+    const attentionWorkers = filterList(rawAttentionWorkers).filter((thread) =>
       thread.projectId === undefined || !knownIds.has(thread.projectId)
         ? includeUnfiled
         : visibleIds.has(thread.projectId),
     );
-    return { threads, visibleProjects };
+    return { threads, visibleProjects, attentionWorkers };
   }, [
     listedThreads,
+    props.hiddenAttentionWorkers,
     listedActiveProjects,
     listedArchivedProjects,
     projectViewState,
@@ -802,9 +849,54 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       (threads?.length ?? 0) > 0 ||
       arrangement === "folders" ||
       coordinatorFilterHasNonDefaultVisibility(props.coordinatorFilter));
+  const visibleProjectNames = useMemo(
+    () => new Map(visibleProjects.map((project) => [String(project.id), project.name])),
+    [visibleProjects],
+  );
+  const showProjectConversations = props.coordinatorFilter?.showProjectConversations !== false;
+  const viewingArchivedProjects = currentFilters?.lifecycle === "archived";
+  const showProjectConversationShortcuts =
+    showProjectConversations && !viewingArchivedProjects && !projectViewThreadFiltering;
+  const acrossProjectsSplit = useMemo(
+    () =>
+      arrangement === "projects" && threads !== undefined
+        ? splitAcrossProjectsCoordinators(threads, visibleProjectNames)
+        : { acrossProjects: [], projectThreads: threads ?? [] },
+    [arrangement, threads, visibleProjectNames],
+  );
+  const projectsTreeThreads = useMemo(() => {
+    if (threads === undefined) return undefined;
+    if (arrangement !== "projects" || attentionWorkers.length === 0) {
+      return acrossProjectsSplit.projectThreads;
+    }
+    const existingKeys = new Set(threads.map(projectThreadRowKey));
+    const visibleCoordinatorIds = new Set(
+      [
+        ...acrossProjectsSplit.acrossProjects.map((group) => group.coordinator),
+        ...acrossProjectsSplit.projectThreads,
+      ]
+        .filter(
+          (thread) =>
+            thread.projectConversationShortcut !== true &&
+            (thread.coordinator === true || thread.projectConversation === true),
+        )
+        .map((thread) => thread.threadId),
+    );
+    const hiddenOwnerAttention = attentionWorkers.filter(
+      (worker) =>
+        !existingKeys.has(projectThreadRowKey(worker)) &&
+        worker.coordinatorThreadId !== undefined &&
+        !visibleCoordinatorIds.has(worker.coordinatorThreadId),
+    );
+    return hiddenOwnerAttention.length === 0
+      ? acrossProjectsSplit.projectThreads
+      : [...acrossProjectsSplit.projectThreads, ...hiddenOwnerAttention];
+  }, [arrangement, acrossProjectsSplit, attentionWorkers, threads]);
   const threadsByProject =
-    threads !== undefined && props.onSelectThread !== undefined
-      ? groupThreadsByProject(threads, listedActiveProjects)
+    projectsTreeThreads !== undefined && props.onSelectThread !== undefined
+      ? groupThreadsByProject(projectsTreeThreads, listedActiveProjects, {
+          foldWorkersUnderOwner: true,
+        })
       : undefined;
   const unfiled = threadsByProject?.unfiled ?? [];
   // Unfiled threads skip ProjectThreadList, so they take the same
@@ -844,19 +936,38 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       id: String(project.id),
       name: project.name,
     }));
+    const combinedThreads =
+      attentionWorkers.length === 0 ? (threads ?? []) : [...(threads ?? []), ...attentionWorkers];
     if (arrangement === "folders") {
-      return buildSidebarFolderView({ projects, unfiledLabel, threads: threads ?? [] });
+      return buildSidebarFolderView({ projects, unfiledLabel, threads: combinedThreads });
     }
-    const status = buildSidebarStatusView({ projects, unfiledLabel, threads: threads ?? [] });
+    const status = buildSidebarStatusView({ projects, unfiledLabel, threads: combinedThreads });
     return statusHeadings ? status : flattenSidebarStatusView(status);
-  }, [arrangement, threads, visibleProjects, unfiledLabel, statusHeadings, minute]);
+  }, [
+    arrangement,
+    threads,
+    attentionWorkers,
+    visibleProjects,
+    unfiledLabel,
+    statusHeadings,
+    minute,
+  ]);
+  const hasProjectsConversationShortcuts =
+    arrangement === "projects" &&
+    showProjectConversationShortcuts &&
+    projectRows.some(isEligibleProjectConversationProject);
   const hasVisibleThreads =
+    acrossProjectsSplit.acrossProjects.length > 0 ||
+    hasProjectsConversationShortcuts ||
     (threadsByProject !== undefined &&
       (unfiled.length > 0 ||
         [...threadsByProject.byProjectId.values()].some((group) => group.length > 0))) ||
     activity.groups.some((group) => group.threads.length > 0) ||
     activity.working.length > 0;
-  const viewingArchivedProjects = currentFilters?.lifecycle === "archived";
+  const conflictingCoordinatorFilters =
+    props.coordinatorFilter?.active === true &&
+    props.coordinatorFilter.showProjectConversations === false &&
+    props.coordinatorFilter.showNamedCoordinators === false;
   const showFilteredThreadsEmpty =
     filteringThreads && threadsReady && !hasVisibleThreads && !viewingArchivedProjects;
   const hideListForFilteredEmpty =
@@ -1032,6 +1143,10 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
           : { onNewCoordinatorInProject: props.onNewCoordinatorInProject })}
         onReorder={props.onReorder}
         onProjectOpen={props.onProjectOpen}
+        {...(props.onOpenProjectConversation === undefined
+          ? {}
+          : { onOpenProjectConversation: props.onOpenProjectConversation })}
+        showProjectConversations={showProjectConversationShortcuts}
         {...(options.allowAdd === true && props.onAddProject !== undefined
           ? { onAddProject: props.onAddProject }
           : {})}
@@ -1045,6 +1160,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         {...(effectiveThreadActions === undefined ? {} : { threadActions: effectiveThreadActions })}
         {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
         projectNameForThread={projectNameForThread}
+        destinationProjectNameForThread={(thread) =>
+          thread.projectId === undefined ? undefined : projectNames.get(thread.projectId)
+        }
         projects={projects}
         sort={projectSort}
         {...(threadsByProject === undefined
@@ -1116,6 +1234,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         : threadsByProject === undefined
           ? []
           : [
+              ...(acrossProjectsSplit.acrossProjects.length > 0 ? [ACROSS_PROJECTS_GROUP_ID] : []),
               ...projectRows.map((project) => String(project.id)),
               ...(unfiled.length > 0 ? [UNFILED_GROUP_ID] : []),
             ];
@@ -1418,7 +1537,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                 data-sidebar-row-drop="list"
                 onKeyDown={(event) => {
                   if (selection !== null) sidebarSelectionKeyDown(selection, event);
-                  if (listsThreads) moveActivityFocus(event);
+                  moveSidebarFocus(event);
                 }}
               >
                 <div className="project-nav__list">
@@ -1505,7 +1624,11 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                   )}
                   {showFilteredThreadsEmpty ? (
                     <div className="project-nav__empty" role="status">
-                      <p>{FILTERED_THREADS_EMPTY_MESSAGE}</p>
+                      <p>
+                        {conflictingCoordinatorFilters
+                          ? CONFLICTING_COORDINATOR_FILTERS_MESSAGE
+                          : FILTERED_THREADS_EMPTY_MESSAGE}
+                      </p>
                       <OctantButton
                         onClick={() => {
                           if (props.coordinatorFilter?.onReset !== undefined) {
@@ -1626,6 +1749,68 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                     </>
                   ) : (
                     <>
+                      {acrossProjectsSplit.acrossProjects.length === 0 ||
+                      onSelectThread === undefined ? null : (
+                        <SidebarGroup
+                          count={acrossProjectsSplit.acrossProjects.length}
+                          foldedMarks={
+                            <ProjectStatusMarks
+                              threads={acrossProjectsSplit.acrossProjects.flatMap(
+                                ({ coordinator, workers }) => [coordinator, ...workers],
+                              )}
+                            />
+                          }
+                          folds={folds}
+                          id={ACROSS_PROJECTS_GROUP_ID}
+                          label="Across Projects"
+                          rowsClassName="project-threads"
+                        >
+                          {(folded) => {
+                            const visibleGroups = folded
+                              ? acrossProjectsSplit.acrossProjects.filter(
+                                  ({ coordinator, workers }) =>
+                                    projectThreadRowKey(coordinator) === props.activeThreadId ||
+                                    workers.some(
+                                      (worker) =>
+                                        projectThreadRowKey(worker) === props.activeThreadId,
+                                    ),
+                                )
+                              : acrossProjectsSplit.acrossProjects;
+                            if (visibleGroups.length === 0) return null;
+                            return (
+                              <CoordinatorThreadSection
+                                {...(effectiveThreadActions === undefined
+                                  ? {}
+                                  : { actions: effectiveThreadActions })}
+                                {...(props.activeThreadId === undefined
+                                  ? {}
+                                  : { activeThreadId: props.activeThreadId })}
+                                expandThreads={(list) => list}
+                                groups={visibleGroups}
+                                inAcrossProjects
+                                lineageThreads={everyListedThread ?? EMPTY_LINEAGE_THREADS}
+                                {...(props.onRenameThread === undefined
+                                  ? {}
+                                  : { onRenameThread: props.onRenameThread })}
+                                onSelectThread={onSelectThread}
+                                {...(props.openThreadIds === undefined
+                                  ? {}
+                                  : { openThreadIds: props.openThreadIds })}
+                                projectNameForThread={projectNameForThread}
+                                destinationProjectNameForThread={(thread) =>
+                                  thread.projectId === undefined
+                                    ? undefined
+                                    : projectNames.get(thread.projectId)
+                                }
+                                scopeForCoordinator={(thread) =>
+                                  resolveCoordinatorScope(thread, visibleProjectNames).compactLabel
+                                }
+                                sectionLabel="Across Projects"
+                              />
+                            );
+                          }}
+                        </SidebarGroup>
+                      )}
                       {/* An empty catalog needs an Add action even when the grouping
                       produces no sections. A filtered catalog can still have Projects. */}
                       {viewGrouping === "project" || listedActiveProjects.length === 0
@@ -1880,11 +2065,14 @@ function ProjectGroup(props: {
     afterProjectId?: ProjectId,
   ) => void;
   readonly onProjectOpen: (project: ProjectSummary) => void;
+  readonly onOpenProjectConversation?: (project: ProjectSummary) => void;
+  readonly showProjectConversations?: boolean;
   readonly onSortChange?: (sort: ProjectSort) => void;
   readonly onSelectThread?: SelectSidebarThread;
   readonly threadActions?: ThreadListActions;
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly projectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
+  readonly destinationProjectNameForThread?: (thread: ThreadNavigationItem) => string | undefined;
   readonly projects: ReadonlyArray<ProjectSummary>;
   readonly sort?: ProjectSort;
   readonly threadsByProjectId?: ReadonlyMap<string, ReadonlyArray<ThreadNavigationItem>>;
@@ -1958,9 +2146,47 @@ function ProjectGroup(props: {
         const contextHealth = props.contextHealthByProject?.get(project.id);
         const degradedContext =
           contextHealth === undefined || contextHealth === "healthy" ? undefined : contextHealth;
-        const nestedThreads = props.threadsByProjectId?.get(String(project.id)) ?? [];
+        const realNestedThreads = props.threadsByProjectId?.get(String(project.id)) ?? [];
         const hiddenWorkers = props.hiddenProjectWorkers?.get(String(project.id));
         const projectProgress = props.projectCoordinatorProgress?.get(String(project.id));
+        const foldId = String(project.id);
+        const hasRealProjectConversation = realNestedThreads.some(
+          (thread) => thread.projectConversation === true,
+        );
+        const eligibleForConversationShortcut =
+          props.showProjectConversations !== false &&
+          isEligibleProjectConversationProject(project) &&
+          props.onSelectThread !== undefined &&
+          props.threadsByProjectId !== undefined;
+        const normalizedRealThreads =
+          hasRealProjectConversation && projectProgress !== undefined
+            ? realNestedThreads.map((thread) =>
+                thread.projectConversation === true && thread.coordinatorProgress === undefined
+                  ? { ...thread, coordinatorProgress: projectProgress }
+                  : thread,
+              )
+            : realNestedThreads;
+        const shortcutRow: ThreadNavigationItem | undefined =
+          eligibleForConversationShortcut && !hasRealProjectConversation
+            ? {
+                mode: project.type,
+                projectId: foldId,
+                threadId: projectConversationShortcutId(foldId),
+                title: "Project conversation",
+                coordinator: true,
+                projectConversation: true,
+                projectConversationUsed: false,
+                projectConversationShortcut: true,
+              }
+            : undefined;
+        const nestedThreads =
+          shortcutRow === undefined
+            ? normalizedRealThreads
+            : [shortcutRow, ...normalizedRealThreads];
+        // Ordinary thread counts never include permanent Project conversations or shortcuts.
+        const ordinaryThreadCount = realNestedThreads.filter(
+          (thread) => thread.projectConversation !== true,
+        ).length;
         // The host ranks Projects within one kind, lifecycle and pin lane.
         // The adjacent row in a mixed view may be in a different lane.
         const lane = props.projects.filter(
@@ -1974,15 +2200,22 @@ function ProjectGroup(props: {
         const nextProject = lane[position + 1];
         const showNested =
           props.onSelectThread !== undefined && props.threadsByProjectId !== undefined;
-        const foldId = String(project.id);
         const folded = props.folds.folded(foldId);
         const activeThreads = nestedThreads.filter(
           (thread) => projectThreadRowKey(thread) === props.activeThreadId,
         );
         const listed = folded ? activeThreads : nestedThreads;
-        const showsVisibleProjectConversation = listed.some(
-          (thread) => thread.projectConversation === true,
+        const showsVisibleRealProjectConversation = listed.some(
+          (thread) =>
+            thread.projectConversation === true && thread.projectConversationShortcut !== true,
         );
+        const openProjectConversation = () => {
+          if (props.onOpenProjectConversation !== undefined) {
+            props.onOpenProjectConversation(project);
+          } else {
+            props.onProjectOpen(project);
+          }
+        };
         const rowContent = (
           <>
             <ProjectMark name={project.name} projectId={foldId} />
@@ -1997,7 +2230,7 @@ function ProjectGroup(props: {
               </span>
               {unavailable ? (
                 <small>Relink required</small>
-              ) : !showsVisibleProjectConversation && projectProgress !== undefined ? (
+              ) : !showsVisibleRealProjectConversation && projectProgress !== undefined ? (
                 <ProjectProgressSummary progress={projectProgress} projectId={foldId} />
               ) : null}
             </span>
@@ -2005,7 +2238,7 @@ function ProjectGroup(props: {
         );
         const trailing = (
           <>
-            {!showsVisibleProjectConversation && hiddenWorkers !== undefined && (
+            {!folded && !showsVisibleRealProjectConversation && hiddenWorkers !== undefined && (
               <CoordinatorWorkerCounts
                 coordinatorTitle={project.name}
                 hidden={hiddenWorkers}
@@ -2013,7 +2246,13 @@ function ProjectGroup(props: {
               />
             )}
             {showNested && !folded ? null : (
-              <ProjectStatusMarks projectName={project.name} threads={nestedThreads} />
+              <ProjectStatusMarks
+                {...(!hasRealProjectConversation && hiddenWorkers !== undefined
+                  ? { extraHiddenWorkers: hiddenWorkers }
+                  : {})}
+                projectName={project.name}
+                threads={realNestedThreads}
+              />
             )}
             {degradedContext === undefined || props.onOpenContextHealth === undefined ? null : (
               <ContextHealthWarning
@@ -2069,7 +2308,7 @@ function ProjectGroup(props: {
               controls={
                 showNested && listed.length > 0 ? projectThreadListId(project.id) : undefined
               }
-              count={nestedThreads.length}
+              count={ordinaryThreadCount}
               folded={folded}
               name={`${project.name}${where === undefined ? "" : ` in ${where}`}`}
               onFold={(next) => props.folds.setFolded([foldId], next)}
@@ -2095,10 +2334,14 @@ function ProjectGroup(props: {
                 groupCoordinators
                 id={projectThreadListId(project.id)}
                 label={`Threads in ${project.name}`}
+                onOpenProjectConversationShortcut={openProjectConversation}
                 onSelectThread={props.onSelectThread!}
                 {...(props.projectNameForThread === undefined
                   ? {}
                   : { projectNameForThread: props.projectNameForThread })}
+                {...(props.destinationProjectNameForThread === undefined
+                  ? {}
+                  : { destinationProjectNameForThread: props.destinationProjectNameForThread })}
                 threads={listed}
               />
             ) : null}
@@ -2129,13 +2372,43 @@ export function ProjectStatusMarks(props: {
   /** Absent inside a heading, which has just said its own name. */
   readonly projectName?: string;
   readonly threads: ReadonlyArray<ThreadNavigationItem>;
+  /** Hidden Project-conversation workers not already attached to a thread in `threads`. */
+  readonly extraHiddenWorkers?: NonNullable<ThreadNavigationItem["hiddenWorkers"]>;
 }) {
   const shows = useSidebarRowProperties();
   const now = useMinuteClock();
   if (!shows.status) return null;
-  const tally = tallySidebarProjectStatus(
-    props.threads.map((thread) => threadRowStatusInput(thread, now)),
-  );
+  const inputs = props.threads
+    .filter((thread) => thread.projectConversationShortcut !== true)
+    .map((thread) => threadRowStatusInput(thread, now));
+  const addHidden = (counts: NonNullable<ThreadNavigationItem["hiddenWorkers"]> | undefined) => {
+    if (counts === undefined) return;
+    for (let i = 0; i < counts.attention; i += 1) {
+      inputs.push({
+        working: false,
+        attention: true,
+        limited: false,
+        waiting: false,
+        failed: false,
+        woke: false,
+        unread: false,
+      });
+    }
+    for (let i = 0; i < counts.working; i += 1) {
+      inputs.push({
+        working: true,
+        attention: false,
+        limited: false,
+        waiting: false,
+        failed: false,
+        woke: false,
+        unread: false,
+      });
+    }
+  };
+  for (const thread of props.threads) addHidden(thread.hiddenWorkers);
+  addHidden(props.extraHiddenWorkers);
+  const tally = tallySidebarProjectStatus(inputs);
   return (
     <SidebarFoldMarks
       marks={tally.map(({ status, count }) => ({
@@ -2649,6 +2922,11 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
     tabs?.openAsPreview(props.thread.threadId);
     selectThreadFromRow(props.thread, props.onSelectThread);
   };
+  const isProjectConversation = props.thread.projectConversation === true;
+  const isNamedCoordinator = props.thread.coordinator === true && !isProjectConversation;
+  const isWorker =
+    props.thread.coordinatorThreadId !== undefined && !isProjectConversation && !isNamedCoordinator;
+  const activityWorkerCounts = props.thread.workerCounts ?? props.thread.hiddenWorkers;
   const hasMenu = !threadRowMenuIsEmpty(props.actions);
   const inlineActions = hasInlineActions(props.actions);
 
@@ -2658,6 +2936,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       aria-label={sidebarThreadRowLabel({
         title: props.thread.title,
         ...(showsProject ? { projectName: props.thread.projectName } : {}),
+        ...(props.thread.coordinatorScopeLabel === undefined
+          ? {}
+          : { coordinatorScope: props.thread.coordinatorScopeLabel }),
+        ...(isWorker && props.thread.coordinatorTitle !== undefined
+          ? { coordinatorName: props.thread.coordinatorTitle }
+          : {}),
         ...(showsEnvironment ? { environment: environment.label } : {}),
         ...(checkout === undefined ? {} : { branch: checkout.label }),
         ...(pullRequest === undefined ? {} : { pullRequest, morePullRequests }),
@@ -2674,6 +2958,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       data-idle={
         props.thread.activity === "idle" && rowState.state === undefined ? "true" : undefined
       }
+      data-project-conversation={isProjectConversation ? "true" : undefined}
       data-thread-id={props.thread.threadId}
       data-thread-mode={props.thread.mode}
       onClick={() => {
@@ -2716,7 +3001,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...(showsEnvironment ? { environment } : {})}
         {...(time === undefined ? {} : { age: time })}
         {...(checkout === undefined ? {} : { checkout })}
-        {...(props.thread.coordinator === true ? { coordinator: true } : {})}
+        {...(isProjectConversation ? { projectConversation: true } : {})}
+        {...(isNamedCoordinator ? { coordinator: true } : {})}
+        {...(isWorker ? { isWorker: true } : {})}
+        {...(props.thread.coordinatorScopeLabel === undefined
+          ? {}
+          : { coordinatorScope: props.thread.coordinatorScopeLabel })}
         {...(props.thread.coordinatorTitle === undefined
           ? {}
           : {
@@ -2737,12 +3027,12 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         {...(coordinatorProgress === undefined ? {} : { coordinatorProgress })}
         {...(props.similarTitle === true ? { similarTitle: true } : {})}
         threadId={props.thread.threadId}
-        {...(showsStatus && props.thread.hiddenWorkers !== undefined
+        {...(showsStatus && activityWorkerCounts !== undefined
           ? {
               workerCounts: (
                 <CoordinatorWorkerCounts
                   coordinatorTitle={props.thread.title}
-                  hidden={props.thread.hiddenWorkers}
+                  hidden={activityWorkerCounts}
                   workers={[]}
                 />
               ),

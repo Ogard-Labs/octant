@@ -612,3 +612,163 @@ describe("flattenSidebarStatusView", () => {
     expect(runningOnly.working.map((row) => row.threadId)).toEqual(["running"]);
   });
 });
+
+describe("Activity view with Project conversations, multi-Project coordinators, and deduplication", () => {
+  const projectB = "22222222-2222-4222-8222-222222222222";
+  const projects = [
+    { id: projectId, name: "Octant" },
+    { id: projectB, name: "Website" },
+  ];
+
+  it("defaults to Activity (status) when no saved arrangement exists", () => {
+    expect(readThreadArrangement(memoryStorage())).toBe("status");
+  });
+
+  it("omits untouched Project conversations and places used ones by activity or Pinned independently of the rail", () => {
+    const view = buildSidebarStatusView({
+      projects,
+      threads: [
+        thread({
+          threadId: "untouched-conv",
+          title: "Octant",
+          projectId,
+          coordinator: true,
+          projectConversation: true,
+          projectConversationUsed: false,
+        }),
+        thread({
+          threadId: "shortcut-conv",
+          title: "Project conversation",
+          projectId: projectB,
+          coordinator: true,
+          projectConversation: true,
+          projectConversationShortcut: true,
+        }),
+        thread({
+          threadId: "used-earlier-conv",
+          title: "Octant",
+          projectId,
+          coordinator: true,
+          projectConversation: true,
+          projectConversationUsed: true,
+          updatedAt: "2026-08-14T10:00:00.000Z",
+        }),
+        thread({
+          threadId: "used-working-conv",
+          title: "Website",
+          projectId: projectB,
+          coordinator: true,
+          projectConversation: true,
+          projectConversationUsed: true,
+          activity: "working",
+          updatedAt: "2026-08-14T11:00:00.000Z",
+        }),
+        thread({
+          threadId: "pinned-conv",
+          title: "Pinned Project",
+          projectId,
+          coordinator: true,
+          projectConversation: true,
+          projectConversationUsed: true,
+          pinned: true,
+          updatedAt: "2026-08-14T12:00:00.000Z",
+        }),
+      ],
+    });
+
+    expect(
+      view.groups.map((group) => [
+        group.label,
+        group.threads.map((row) => [row.threadId, row.title, row.projectName]),
+      ]),
+    ).toEqual([
+      ["Pinned", [["pinned-conv", "Project conversation", "Octant"]]],
+      ["Threads", [["used-earlier-conv", "Project conversation", "Octant"]]],
+    ]);
+    expect(view.working.map((row) => [row.threadId, row.title, row.projectName])).toEqual([
+      ["used-working-conv", "Project conversation", "Website"],
+    ]);
+
+    // Groups view also omits untouched Project conversations and keeps used ones.
+    const folders = buildSidebarFolderView({
+      projects,
+      threads: [
+        thread({
+          threadId: "untouched-conv",
+          title: "Octant",
+          projectId,
+          coordinator: true,
+          projectConversation: true,
+          projectConversationUsed: false,
+        }),
+        thread({
+          threadId: "used-earlier-conv",
+          title: "Octant",
+          projectId,
+          coordinator: true,
+          projectConversation: true,
+          projectConversationUsed: true,
+        }),
+      ],
+    });
+    expect(folders.groups.flatMap((g) => g.threads.map((t) => t.threadId))).toEqual([
+      "used-earlier-conv",
+    ]);
+  });
+
+  it("keeps named coordinators in Pinned with compact multi-Project scope, deduplicates rows, and moves Finished to Earlier when read", () => {
+    const unreadFinished = thread({
+      threadId: "finished-thread",
+      title: "Refactor parser",
+      projectId,
+      unread: true,
+      updatedAt: "2026-08-14T09:00:00.000Z",
+    });
+    const askingWorker = thread({
+      threadId: "worker-ask",
+      title: "Approve migration",
+      projectId: projectB,
+      activity: "attention",
+      awaitingKind: "approval",
+      coordinatorThreadId: "multi-coord",
+      coordinatorTitle: "Release coordinator",
+      updatedAt: "2026-08-14T10:00:00.000Z",
+    });
+    const multiCoord = thread({
+      threadId: "multi-coord",
+      title: "Release coordinator",
+      projectId,
+      coordinator: true,
+      coordinatorScopeProjectIds: [projectId, projectB, "revoked-project"],
+      updatedAt: "2026-08-14T11:00:00.000Z",
+    });
+
+    // Pass askingWorker twice to verify single-listing deduplication.
+    const view = buildSidebarStatusView({
+      projects,
+      threads: [multiCoord, unreadFinished, askingWorker, askingWorker],
+    });
+    expect(
+      view.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
+    ).toEqual([
+      ["Pinned", ["multi-coord"]],
+      ["Needs you", ["worker-ask"]],
+      ["Finished", ["finished-thread"]],
+    ]);
+    // Revoked project is omitted; authorized Projects form the compact scope label.
+    expect(view.groups[0]?.threads[0]?.coordinatorScopeLabel).toBe("Octant, Website");
+
+    // Once read, Finished moves to Earlier without duplicating.
+    const afterRead = buildSidebarStatusView({
+      projects,
+      threads: [multiCoord, { ...unreadFinished, unread: false }, askingWorker],
+    });
+    expect(
+      afterRead.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
+    ).toEqual([
+      ["Pinned", ["multi-coord"]],
+      ["Needs you", ["worker-ask"]],
+      ["Earlier", ["finished-thread"]],
+    ]);
+  });
+});

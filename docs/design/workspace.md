@@ -824,11 +824,26 @@ Work list opens in Chat
 The pane's header names the Code or Work Project and offers Conversation and
 Overview after the name, where a thread's title stands
 ([Navigation and Projects](#navigation-and-projects)).
-The conversation, on Code and on Work alike, stays outside every list and count
-of threads: the sidebar, the palette, thread search by title, the Project page's
-Threads, finished threads, the thread lists in Settings, status buckets, and the
-Board. Its Project opens it, and the Project's row says when it holds something
-new. Search in transcripts still finds what was said in it, and a sandbox
+The conversation, on Code and on Work alike, stays outside ordinary thread
+counts and lists: the command palette, thread search by title, the Project
+page's Threads, finished threads, the thread lists in Settings, status counts,
+and the Board. In the desktop sidebar it has explicit, filterable navigation
+entries governed by **Project conversations** (shown by default):
+
+- In **Projects**, every eligible expanded active Code or Work Project shows
+  one **Project conversation** row first — including a Project with zero
+  threads — before named coordinators and ordinary threads. Clicking it opens
+  the permanent Project conversation explicitly, even when Work ordinarily
+  opens Overview. Rendering the sidebar never creates, mutates, or runs a
+  thread, and an untouched shortcut row never takes ownership of workers or
+  inflates ordinary thread counts.
+- In **Activity**, each _used_ permanent Project conversation appears once by
+  activity (with its Project name, conversation icon, and "Project
+  conversation" label), and never populates Activity for untouched Projects. It
+  can be pinned and unpinned in Activity independently of the icon rail, and
+  opening it returns to the same conversation.
+
+Search in transcripts still finds what was said in it, and a sandbox
 restriction on it is named "Project conversation" in Settings.
 Opening Conversation gets or creates the Project’s permanent coordinator on
 demand (Code Projects default to Conversation; Work Projects default to
@@ -877,8 +892,10 @@ second pane, preserving the Project draft. A narrow window opens the worker in
 place and offers a return to the Project conversation. Read state and pending
 decisions are independent. **Load earlier reports** adds the next older page.
 With Show workers off for the sidebar, working and needs-you counts for the
-Project conversation's hidden workers appear on the Project row even when its
-thread list is closed. The Status row setting controls those marks.
+Project conversation's hidden workers appear on its visible Project conversation
+row, or on the Project row when the conversation row is hidden or collapsed
+(rolled up with the Project's threads without duplicating totals). The Status
+row setting controls those marks.
 If a default open fails, ordinary opens show Overview for the rest of the window
 session. Conversation and the pinned shortcut retry, and a successful retry
 restores ordinary opens. [Coordinator threads](coordinator-threads.md) owns
@@ -897,34 +914,54 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   **Show workers** (below) lists them
   outside the coordinator again. Hiding changes only where a worker is listed,
   never what it may do or who sees its requests.
-- **Sidebar.** A Code Project with coordinators shows a **Coordinators**
-  section at the top of its Project tree, above its other threads. Each
-  coordinator row has the coordinator mark in place of the thread icon. Visible
-  named coordinators and visible permanent Project conversations also carry a
-  concise, timestamped progress line derived strictly from existing turns and
-  host facts (what changed, what is happening next, or what is blocked), with
-  no model work on sidebar open, scroll, or refresh. When a Project's permanent
-  conversation is collapsed or not listed separately, its Project row shows the
-  permitted progress line alongside hidden worker counts without repeating it
-  on two rows; ordinary threads keep their existing presentation. Live counts,
-  failures, outstanding requests, checks, and completion remain under host
-  control so newer contradicting events retire stale summaries, and display
-  masking/viewer access rules apply across desktop, Navigator, and mobile.
-  With Show workers off for the sidebar (the default) the row is alone: its workers
-  are listed neither under it nor among the Project's other threads, and the
-  row always reports how many of them are working and how many need input,
-  through the [sidebar status policy](#sidebar-thread-status), so a hidden
-  worker never hides a request. It says them in the groups' own words ("1 needs
-  you, 2 working"; "2 need you"). With it on, the row has a fold button
-  (`aria-expanded`) that shows or hides its workers beneath it; folded, the row
-  reports the same counts. Its workers are listed only under it, never again
-  among the Project's other threads; finished workers follow the ordinary
+- **Sidebar.** Inside each expanded active Code or Work Project, rows appear in
+  a single compact hierarchy with no extra visible sub-heading: **Project
+  conversation** first (when **Project conversations** is shown), then named
+  single-Project coordinators, then ordinary threads in their existing order
+  and checkout groups. **No Project** remains for standalone threads. Named
+  coordinators whose recorded scope spans more than one Project appear once in
+  a collapsible **Across Projects** section above the Projects tree (showing
+  compact Project scope and worker/decision counts), which stays hidden
+  whenever empty; a coordinator with several folders inside one Project stays
+  in that Project, and scope changes preserve selection, drafts, and navigation
+  history. Distinct accessible icons distinguish Project conversations, named
+  coordinators, workers, and regular threads, while all selected rows share the
+  same flat neutral selected surface with a separate keyboard focus indicator.
+  Visible named coordinators and visible permanent Project conversations also
+  carry a concise, timestamped progress line derived strictly from existing
+  turns and host facts (what changed, what is happening next, or what is
+  blocked), with no model work on sidebar open, scroll, or refresh. When a
+  Project's permanent conversation is collapsed or not listed separately, its
+  Project row shows the permitted progress line alongside hidden worker counts
+  without repeating them on two rows; ordinary threads keep their existing
+  presentation. Live counts, failures, outstanding requests, checks, and
+  completion remain under host control so newer contradicting events retire
+  stale summaries, and display masking/viewer access rules apply across
+  desktop, Navigator, and mobile.
+  With Show workers off for the sidebar (the default) each owner row is alone:
+  its workers are listed neither under it nor among the Project's other
+  threads, and the owner row reports how many of them are working and how many
+  need input, through the [sidebar status policy](#sidebar-thread-status), so a
+  hidden worker never hides a request. It says them in the groups' own words
+  ("1 needs you, 2 working"; "2 need you"). When collapsed, the Project row
+  rolls up those counts without duplicating workers or totals. With worker
+  listing on (decided by each worker's destination Project through Settings ›
+  Orchestration › Coordinators › Show workers and any per-Project override,
+  consistently across Work and Code), the owner row — including permanent
+  Project conversations and Across Projects coordinators — has a fold button
+  (`aria-expanded`) that shows or hides its workers beneath it, naming a
+  worker's destination Project when it runs in another Project; folded, the
+  owner reports the same counts. Its workers are listed only under it, never
+  again among the Project's other threads; finished workers follow the ordinary
   completion and settle rules. The window remembers each coordinator's fold
   state as session storage. A worker whose coordinator is not listed (stopped
   coordinating, archived, settled, or hidden by sidebar filters while worker
   listing is on) stays listed once with its owner context under its destination
-  Project in Projects or in Activity. The Project's designated board survey
-  coordinator is listed among its coordinators.
+  Project in Projects or in Activity, and an unlisted worker with a pending
+  decision stays reachable once under **Needs you** (or under its destination
+  Project when its owner is hidden) without opting the person into routine
+  worker rows. The Project's designated board survey coordinator is listed
+  among its coordinators.
 - **Sidebar visibility filters.** The sidebar filter menu offers independent
   **Project conversations** and **Named coordinators** checkboxes (both shown
   by default and persisted across reloads and view changes), alongside **Only
@@ -938,11 +975,20 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   keeps Pin to rail, active panes, open drafts, search, Needs you, and Inbox
   independent. An empty filtered list explains that nothing was deleted and
   offers **Clear filters**.
-- **List.** Coordinators are listed under **Pinned**, with the status
-  headings on or off. Workers
-  are left out unless Show workers lists them in the sidebar, and then keep
-  their ordinary places, with their coordinator's name as secondary text on
-  the row.
+- **List.** Activity remains the default arrangement when no saved choice
+  exists. Named coordinators stay under **Pinned** while coordinating (once per
+  assignment, with Project or compact multi-Project scope, worker counts, and
+  request summary, alongside manual pins and honoring the hide-section-headings
+  preference). Used permanent Project conversations appear by activity when
+  **Project conversations** is enabled, and can be pinned or unpinned in
+  Activity independently of the icon rail. **Needs you** gives one actionable
+  route per pending decision — including workers hidden by listing preferences,
+  naming their destination Project and owner when permitted — while a pinned
+  parent shows count summaries without duplicating the action; opening reaches
+  the original worker or decision, honors existing approval rules, and clears
+  only when resolved. Routine workers stay out unless Show workers lists them
+  for their destination Project, in which case each appears by its own state
+  with its coordinator named on the row.
 - **Board.** A coordinator is never a board card: the host's board read
   leaves it out, the board survey coordinator included. With Show workers off for the
   board (the default) a Project's workers are not cards either, and the
