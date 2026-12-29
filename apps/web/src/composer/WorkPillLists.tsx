@@ -52,7 +52,13 @@ export function WorkingAgents() {
     <div className="work-list">
       <p className="work-list__head">
         <strong>Agents</strong>
-        <span>{agentCounts(working.length, finished.length)}</span>
+        <span>
+          {agentCounts({
+            working: working.filter((row) => row.lifecycleStatus !== "waiting").length,
+            waiting: working.filter((row) => row.lifecycleStatus === "waiting").length,
+            finished: finished.length,
+          })}
+        </span>
       </p>
       <ul aria-label="Working agents" className="work-list__agents">
         {working.map((row) => (

@@ -918,14 +918,25 @@ without starting them: only the thread's agent starts one, through
 side-task offer
 ([Agent runs](agent-runs.md#a-side-task-the-person-starts)), and the thread's
 agent collects its result. The tool opens with how the agents stand ("3 working,
-1 finished", and "1 is waiting" in the warning ink under it), then what the
-session asks of the person, then Working and Finished, and last the session
-itself: its model, turns and usage, its network rules, its task list, its
-routing and its advisor. The agents are what a person opens it for, and the
-numbers are what they read least. A row is one button of two lines: the status
-mark, the task, the model and how long it has run, and under them what the agent
-is doing, or what it found. A waiting agent's second line is in the warning ink.
-Stop stands in the time's place while a row is pointed at or holds focus.
+2 waiting, 1 finished"), then what the session asks of the person, then Working,
+Waiting and Finished, and last the session itself: its model, turns and usage,
+its network rules, its task list, its routing and its advisor. Routing says a
+job left on the thread's own model as "Implementer: this thread's model", and a
+line that repeats once, with its count. The agents are what a person opens it
+for, and the numbers are what they read least. A row is one button of two lines:
+the status mark, the task and how long it has run, and under them what the agent
+is doing, or what it found, then the model. The task has the first line to
+itself, since it tells one row from the next, and the model never takes more
+than two fifths of the second. A waiting agent's second line says what it waits
+for and whether it starts by itself ("Waiting for a free place. It starts by
+itself."), and wraps rather than being cut. A wait the host ends by itself, for
+room, for a provider, for other runs or for a scheduled resume, asks nothing of
+the person: it is in the meta ink, and neither the tool's head nor the pill above
+the composer marks it. Only a wait that ends when the person acts takes the
+warning ink, and "1 is waiting for you" stands under the head. Whether a run
+starts by itself is the host's judgement, sent with the run. The host's reasons
+are codes; every surface says them in words, and a code it has no words for reads
+as words too. Stop stands in the time's place while a row is pointed at or holds focus.
 Finished rows are newest first and an unreviewed result is marked "Needs
 review" unless the parent already received it. On a thread with at least one subagent, a List and
 Graph switch sits beside the title. **Graph** arranges the same subagents by
@@ -940,26 +951,36 @@ in the order they were requested; the host groups them and ranks nothing, and
 the composer card shows the group as one line with counts by state. A card
 carries the task, the provider's mark and the model, the effort and
 role, and the state in words, which reads "Waiting on N" while the host holds
-the run for N unfinished runs; it opens the page a row opens, and Back returns
+the run for N unfinished runs. The task takes up to three lines, and the model and
+the state wrap to a second line rather than being cut. A card opens the page a row opens, and Back returns
 to the graph. A row of cards wider than the dock scrolls sideways.
 Provider-observed children have no such links and stay a list above the graph.
 The host names a run another run waits for only when the window may read that
 run. A row opens
 that subagent's page in place of the list, with a back control: its task as
-the title, a status line, the runs it runs after, and a small transcript that starts with the task as
-the brief, then the replies as rendered Markdown and status events as quiet
-lines, live while it runs. When the live read is unavailable or gone after
-completion, the retained final reply stands in; when neither exists the page
-says so. Mark reviewed, Steer, Retry, Resume, and Cancel sit in one bar pinned
-under the transcript. A run parked on a provider usage limit that disclosed
+the title, the largest text on the page, a status line, the runs it runs after,
+one sentence for why it waits or stopped, and a small transcript with the replies
+as rendered Markdown and status events as quiet lines, live while it runs. A task
+too long for the title is cut there and stands whole above the replies as the
+brief. How the run was routed and its working time sit behind Details. When the
+live read is unavailable or gone after completion, the retained final reply
+stands in; when neither exists the page says so. A run that has not started has
+no conversation to lose, so the page says only that it has not started. A result
+the host cannot hand to the thread says so on the row and on the page, with the
+reason and that Octant keeps trying
+([Agent runs](agent-runs.md)). Mark reviewed, Steer, Retry, Resume, and Cancel
+sit in one bar pinned under the transcript, each only where it can work: a run
+that starts by itself offers no Resume, and one that has not started offers no
+Steer. What an action was refused stands on that agent's page until it is closed
+or the page is left; in the list it names the agent it is about. A run parked on a provider usage limit that disclosed
 its reset additionally shows the limit and offers Resume at reset — the same
 journaled per-record opt-in a thread's own limit stop takes — and Stop
 scheduled resume while it is armed; the row never presents that wait as a
 finished or failed run. A thread with none says subagents appear when the agent
 hands off part of its work, or that they are turned off in Settings. The workspace-rail Agents Center is that same
 hierarchy across modes for the threads this window holds (the thread in each mode's panes, pinned ones included), because the host
-authorizes a parent's runs only to a window whose workspace contains that thread on the matching Project (a coordinator's window may also read its workers' runs as facts, without replies or controls: [Coordinator threads](coordinator-threads.md#seeing-workers-subagents)); on a wide window it can draw the current query as a
-forest of parent threads and the runs they launched, and Graph can save that forest as a Canvas diagram document for the parent thread. The Agents dock shows the host's bounded, process-local child conversation read: entries are
+authorizes a parent's runs only to a window whose workspace contains that thread on the matching Project (a coordinator's window may also read its workers' runs as facts, without replies or controls: [Coordinator threads](coordinator-threads.md#seeing-workers-subagents)). Runs and Graph say so in one line, and that Active work shows every thread; on a wide window it can draw the current query as a
+forest of parent threads and the runs they launched, and Graph can save that forest as an artifact for the parent thread. The Agents dock shows the host's bounded, process-local child conversation read: entries are
 cursor-readable and byte- and count-bounded, with explicit complete, stale, and
 unavailable states. Provider-native live transcripts remain unavailable unless
 their normalized provider capability supplies an equivalent host-authorized

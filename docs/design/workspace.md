@@ -3414,9 +3414,16 @@ width: in a narrow window Active work is written "Active" (its spoken name
 stays) and the graph scrolls in its pane, since a switch that dropped Graph
 at 900 wide gave no hint where it went. It opens on [Active work](#active-work). Runs and Graph
 share one toolbar row: search, one Filter menu (Status and Mode as two
-labelled groups), and a "…" menu that holds Save as Canvas. A run's Open thread shows while the pointer or focus is on its row and
-always on touch, keeping its space; pressing the row still opens the run's
-detail (maintainer request, 2026-11-16). There a live run has **Stop run…**,
+labelled groups), and a "…" menu that holds Save as artifact. A line under it
+says that they cover the threads open in this window. Runs stand in three parts,
+Working, Waiting and Ended. When any row offers Acknowledge, every row keeps that
+button's place, so the columns before it line up. A run's Open thread shows while the pointer or focus is on its row and
+always on touch, in the age's place; pressing the row still opens the run's
+detail (maintainer request, 2026-11-16). The detail stands apart from the list by
+a line and room, with its state and why it waits or stopped under the title, then
+its actions, a note to a running agent, and its facts. Escape closes it and puts
+focus back on the run, unless a note is being written. What an action was refused
+names the run. There a live run has **Stop run…**,
 which asks first in the
 [shared confirm](../../DESIGN.md#octantconfirmdialog): "Stop “Summarize the
 design”?" names the run, the sentence says that the agents it started stop too,

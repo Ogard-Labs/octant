@@ -34,6 +34,12 @@ export interface AgentHierarchyInputEntry {
   /** The effort the run was asked to use, when the host recorded one. */
   readonly normalizedReasoning?: string;
   readonly recoveryReason?: string;
+  /** The host holds the run before it starts, so it has no session to resume or message. */
+  readonly heldBeforeStart?: true;
+  /** The host starts or resumes this waiting run by itself; nobody has to do anything. */
+  readonly startsByItself?: true;
+  /** Why the result has not reached the thread that asked for it, once a retry met the same refusal. */
+  readonly resultHeldBecause?: string;
   /** The tool step a working run is on, or took last; absent when the host sent none. */
   readonly latestStep?: { readonly toolName: string; readonly summary?: string | undefined };
   /** How the host settled delivering this result to the parent; absent while owed. */
@@ -84,6 +90,10 @@ export interface AgentHierarchyRow {
   readonly needsAcknowledgement: boolean;
   readonly followUpReason?: string;
   readonly recoveryReason?: string;
+  readonly heldBeforeStart?: true;
+  readonly startsByItself?: true;
+  readonly resultHeldBecause?: string;
+  readonly resultDeliveryOutcome?: AgentHierarchyInputEntry["resultDeliveryOutcome"];
   readonly usageLimit?: AgentHierarchyInputEntry["usageLimit"];
   readonly usageResume?: AgentHierarchyInputEntry["usageResume"];
   /** The model the host ran, for a row's one-line facts. */
@@ -230,6 +240,14 @@ function toRow(
       ? {}
       : { followUpReason: entry.resultAcknowledgement.followUpReason }),
     ...(entry.recoveryReason === undefined ? {} : { recoveryReason: entry.recoveryReason }),
+    ...(entry.heldBeforeStart === undefined ? {} : { heldBeforeStart: entry.heldBeforeStart }),
+    ...(entry.startsByItself === undefined ? {} : { startsByItself: entry.startsByItself }),
+    ...(entry.resultHeldBecause === undefined
+      ? {}
+      : { resultHeldBecause: entry.resultHeldBecause }),
+    ...(entry.resultDeliveryOutcome === undefined
+      ? {}
+      : { resultDeliveryOutcome: entry.resultDeliveryOutcome }),
     ...(entry.usageLimit === undefined ? {} : { usageLimit: entry.usageLimit }),
     ...(entry.usageResume === undefined ? {} : { usageResume: entry.usageResume }),
     ...(entry.result === undefined ? {} : { result: entry.result }),

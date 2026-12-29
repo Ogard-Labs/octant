@@ -1218,6 +1218,13 @@ describe("agentRunRoutes", () => {
     expect(await read()).not.toHaveProperty("startsByItself");
     own.mockReturnValue(() => true);
     expect(await read()).toMatchObject({ startsByItself: true });
+    // The Agents page reads the same facts, so it says the same of the run.
+    const center = await handler(
+      new Request("http://127.0.0.1/api/agent-runs/center?status=all&mode=all&limit=50", {
+        headers: { "x-octant-window-capability": token },
+      }),
+    );
+    expect(await center?.json()).toMatchObject({ items: [{ startsByItself: true }] });
     own.mockRestore();
   });
 

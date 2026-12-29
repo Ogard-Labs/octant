@@ -33,6 +33,8 @@ import {
 import { useAgentRunControlCommands } from "./useAgentRunControlCommands";
 import { useAgentRunConversation } from "./useAgentRunConversation";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
+import { X } from "../ui/icons";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 
 const ACTIVE_CHILD_REFRESH_MS = 2_000;
@@ -82,6 +84,14 @@ export function AgentRunHierarchy(props: {
   const observations = currentRead?.observations ?? [];
   const [status, setStatus] = useState<"loading" | "ready" | "refreshing" | "error">("loading");
   const [errorMessage, setErrorMessage] = useState<string>();
+  // What an agent's own button was refused, kept with the agent it was about:
+  // it stands on that agent's page and leaves with it, or in the list names it.
+  const [refusal, setRefusal] = useState<{ readonly runId: string; readonly message: string }>();
+  const refused = useCallback(
+    (runId: string, message: string | undefined) =>
+      setRefusal(message === undefined ? undefined : { runId, message }),
+    [],
+  );
   // The host answers a steering note only once the child has taken it at its
   // next step, which can be most of a long response away, so the page says so
   // while it waits and again when the note has landed.
@@ -110,6 +120,7 @@ export function AgentRunHierarchy(props: {
   }, [props.requestedView]);
   const leaveSelectedRun = () => {
     setSelectedRunId(undefined);
+    setRefusal(undefined);
     latestSteer.current += 1;
     setSteer(undefined);
     if (props.requestedView !== undefined) onRequestedViewHandled.current?.();
@@ -291,19 +302,21 @@ export function AgentRunHierarchy(props: {
           expectedVersion: input.version,
         });
         if (result.kind === "run-command-failed") {
-          setErrorMessage(result.message);
+          refused(input.runId, result.message);
           return;
         }
+        refused(input.runId, undefined);
         await refresh();
       } catch (error) {
-        setErrorMessage(
+        refused(
+          input.runId,
           error instanceof AgentRunClientFailure
             ? error.message
             : "The acknowledgement did not go through. Try again in a moment.",
         );
       }
     },
-    [props.client, refresh],
+    [props.client, refresh, refused],
   );
 
   const cancel = useCallback(
@@ -314,19 +327,21 @@ export function AgentRunHierarchy(props: {
           scope: "subtree",
         });
         const failed = results.find((result) => result.kind === "run-command-failed");
-        if (failed !== undefined) {
-          setErrorMessage(failed.message ?? "The cancellation was refused.");
-        }
+        refused(
+          input.runId,
+          failed === undefined ? undefined : (failed.message ?? "The cancellation was refused."),
+        );
         await refresh();
       } catch (error) {
-        setErrorMessage(
+        refused(
+          input.runId,
           error instanceof AgentRunClientFailure
             ? error.message
             : "The agent could not be cancelled. Try again in a moment.",
         );
       }
     },
-    [props.client, refresh],
+    [props.client, refresh, refused],
   );
 
   const controls = useAgentRunControlCommands(props.client, refresh);
@@ -344,19 +359,21 @@ export function AgentRunHierarchy(props: {
           action: input.action,
         });
         if (result.kind === "run-command-failed") {
-          setErrorMessage(result.message);
+          refused(input.runId, result.message);
           return;
         }
+        refused(input.runId, undefined);
         await refresh();
       } catch (error) {
-        setErrorMessage(
+        refused(
+          input.runId,
           error instanceof AgentRunClientFailure
             ? error.message
             : "The agent could not be resumed. Try again in a moment.",
         );
       }
     },
-    [props.client, refresh],
+    [props.client, refresh, refused],
   );
 
   const model = useMemo(() => buildAgentHierarchyModel({ entries }), [entries]);
@@ -378,6 +395,9 @@ export function AgentRunHierarchy(props: {
   }
 
   const effectivePosture = posture ?? "ask";
+  const refusedTask = [...model.working, ...model.finished].find(
+    (row) => row.runId === refusal?.runId,
+  )?.task;
   const error = (
     <>
       {summaryReconnecting ? (
@@ -388,6 +408,30 @@ export function AgentRunHierarchy(props: {
       {errorMessage === undefined ? null : (
         <OctantAlert className="checkout-workspace__error" tone="danger">
           {errorMessage}
+        </OctantAlert>
+      )}
+      {refusal === undefined ||
+      (selectedRunId !== undefined && selectedRunId !== refusal.runId) ? null : (
+        <OctantAlert
+          action={
+            <OctantButton
+              aria-label="Dismiss"
+              onClick={() => setRefusal(undefined)}
+              size="icon-sm"
+              title="Dismiss"
+              type="button"
+              variant="ghost"
+            >
+              <X aria-hidden="true" size={16} />
+            </OctantButton>
+          }
+          layout="row"
+          tone="danger"
+          {...(selectedRunId !== undefined || refusedTask === undefined
+            ? {}
+            : { title: refusedTask.split("\n")[0] ?? refusedTask })}
+        >
+          {refusal.message}
         </OctantAlert>
       )}
     </>
@@ -429,7 +473,7 @@ export function AgentRunHierarchy(props: {
             setSteer({ runId: input.runId, phase: "sending" });
             void controls.steer(input).then((message) => {
               if (request !== latestSteer.current) return;
-              setErrorMessage(message);
+              refused(input.runId, message);
               setSteer(
                 message === undefined ? { runId: input.runId, phase: "delivered" } : undefined,
               );
@@ -443,8 +487,12 @@ export function AgentRunHierarchy(props: {
                     : "Steering note delivered.",
               }
             : {})}
-          onRetry={(input) => void controls.retry(input).then(setErrorMessage)}
-          onResume={(input) => void controls.resume(input).then(setErrorMessage)}
+          onRetry={(input) =>
+            void controls.retry(input).then((message) => refused(input.runId, message))
+          }
+          onResume={(input) =>
+            void controls.resume(input).then((message) => refused(input.runId, message))
+          }
           onFollowUp={controls.resume}
           onUsageResume={(input) => void usageResume(input)}
           {...(conversationState.conversation === undefined

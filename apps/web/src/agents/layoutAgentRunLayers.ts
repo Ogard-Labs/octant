@@ -7,8 +7,8 @@
  */
 export const AGENT_RUN_LAYER_CARD_WIDTH = 172;
 export const AGENT_RUN_LAYER_MIN_CARD_WIDTH = 116;
-/** A two-line task, the model, the effort and role, and the state, without clipping. */
-export const AGENT_RUN_LAYER_CARD_HEIGHT = 128;
+/** A task of three lines, a model and a state of two, and the effort and role, without clipping. */
+export const AGENT_RUN_LAYER_CARD_HEIGHT = 176;
 export const AGENT_RUN_LAYER_HORIZONTAL_GAP = 12;
 export const AGENT_RUN_LAYER_VERTICAL_GAP = 36;
 /** Room for a selected card's outline, which would otherwise be clipped. */

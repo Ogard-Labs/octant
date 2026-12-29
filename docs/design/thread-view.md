@@ -1388,7 +1388,8 @@ Raw identifiers and workspace paths belong in details.
 Each subagent also shows in the transcript, under the activity of the turn
 that started it, as one quiet row like a tool row: its state mark in the lead
 column every tool row has, the task's first line, its latest line (an observed child's own progress; for a
-managed run the step it is on while it works, "Bash · bun run test", then its
+managed run the step it is on while it works, "Bash · bun run test", what it waits
+for while it waits, then its
 result, or the host's recorded reason when it failed or was interrupted; its
 state where the host has none of these), the model and effort as
 the picker names them ("Sonnet 5.5 High"; nothing when the run reported no
@@ -1402,7 +1403,8 @@ belongs to the turn that was running when it started, because the host links
 a subagent to its thread and not to a turn: a turn owns the span from its start
 to the next turn's. The transcript rows and Environment's Running part read one
 shared summary for the pane (maintainer request, 2026-11-17). In both places
-an active task can wrap to two lines. Elapsed time stays at the trailing
+an active task can wrap to two lines, and in the transcript an active row's latest
+line stands under the task, where a long task cannot cut it. Elapsed time stays at the trailing
 edge and switches to days and whole hours at 24 hours.
 
 A managed run's step is the newest one still under way, else the one it took
@@ -1464,11 +1466,15 @@ row, managed or not, names its provider.
 A result steered into the parent's running turn shows as the same child-result
 line or card after that turn's reply, headed "Delivered into the running turn".
 
-Managed result previews identify their execution generation and recorded model.
-The result detail leads with the reported summary, files, checks and blockers;
-exact run, parent, provider and workspace attribution is available in a separate
-disclosure. Earlier generations keep their own attribution and evidence. Missing
-or truncated results stay explicit. Provider-reported files remain unverified;
+A result shows only what the run left: its summary where the reply above does not
+already say it, what stopped it, its files and its checks, each under a heading
+only when there is something under it. Exact run, parent, provider and workspace
+attribution and every reference sit in one Technical details disclosure. With
+more than one attempt, each is a line naming its number, its state and the model
+it ran on, and keeps its own attribution and evidence. A list or text that was
+cut short says so, and so do attempts no longer kept; what a run never recorded is
+left out. Provider-reported files are said to be the agent's word, not checked by
+Octant;
 recorded tool output is inspectable without claiming that tool completion means
 a check passed. A recorded Code generation offers Review changes and links its
 captured paths into the existing Review surface. The saved comparison identifies

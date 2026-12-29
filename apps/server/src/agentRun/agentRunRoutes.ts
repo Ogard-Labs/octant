@@ -329,17 +329,9 @@ export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependenci
               // provider slot. Its tab takes no message until it runs, since a
               // Resume there only releases the hold. The provider-slot wait is
               // read from the host's record, never from the reason text.
-              ...(run !== undefined &&
-              run.lifecycleStatus === "waiting" &&
-              (run.recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON ||
-                run.recoveryReason === AGENT_RUN_CAPACITY_WAITING_REASON ||
-                dependencies.orchestration.waitsForProviderSlot(run))
-                ? { heldBeforeStart: true as const }
-                : {}),
-              // Whether anyone has to do something is the host's judgement too.
-              ...(run !== undefined && startsWithoutPerson(run)
-                ? { startsByItself: true as const }
-                : {}),
+              ...(run === undefined
+                ? {}
+                : waitFacts(run, dependencies.orchestration, startsWithoutPerson)),
               ...(heldBecause === undefined ? {} : { resultHeldBecause: heldBecause }),
             };
           }),
@@ -1067,9 +1059,11 @@ async function handleCenter(
     }
   }
   const page = paginateCenterCandidates(authorized, query.limit, query.cursor);
-  const items = page.items.map((candidate) =>
-    serializeCenterSummary(candidate, dependencies.resolveCenterContext),
-  );
+  const startsWithoutPerson = dependencies.orchestration.waitsOnItsOwn();
+  const items = page.items.map((candidate) => ({
+    ...serializeCenterSummary(candidate, dependencies.resolveCenterContext),
+    ...waitFacts(candidate.run, dependencies.orchestration, startsWithoutPerson),
+  }));
   return json(
     {
       items,
@@ -1078,6 +1072,26 @@ async function handleCenter(
     200,
     origin,
   );
+}
+
+/**
+ * What the host itself knows of a waiting run: whether it has started, and
+ * whether anyone has to do something before it goes on.
+ */
+function waitFacts(
+  run: AgentRun,
+  orchestration: Pick<AgentRunOrchestrationService, "waitsForProviderSlot">,
+  startsWithoutPerson: (run: AgentRun) => boolean,
+): { readonly heldBeforeStart?: true; readonly startsByItself?: true } {
+  if (run.lifecycleStatus !== "waiting") return {};
+  const held =
+    run.recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON ||
+    run.recoveryReason === AGENT_RUN_CAPACITY_WAITING_REASON ||
+    orchestration.waitsForProviderSlot(run);
+  return {
+    ...(held ? { heldBeforeStart: true as const } : {}),
+    ...(startsWithoutPerson(run) ? { startsByItself: true as const } : {}),
+  };
 }
 
 function serializeCenterSummary(

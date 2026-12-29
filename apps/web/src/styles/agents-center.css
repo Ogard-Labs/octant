@@ -61,6 +61,7 @@
 
 .agents-center__body[data-detail-open="true"] {
   grid-template-columns: minmax(18rem, 1.2fr) minmax(0, 1fr);
+  column-gap: var(--oct-space-8);
 }
 
 .agents-center__body[data-narrow="true"] {
@@ -85,6 +86,32 @@
   min-width: 0;
 }
 
+/* Acknowledge's column, held on every row when any row offers it. */
+.agents-center-row__action {
+  min-width: 8.5rem;
+  justify-content: flex-end;
+}
+
+@container page-list (width < 560px) {
+  .agents-center-row__action {
+    min-width: 0;
+  }
+}
+
+/* Open thread comes in the age's place, so it does not cover Acknowledge. */
+@media (hover: hover) {
+  .agents-center__rows.page-list
+    > li
+    .page-row:has(> .agents-center-row__action)
+    > .page-row__actions--quiet {
+    inset-inline-end: calc(8.5rem + var(--oct-space-3));
+  }
+}
+
+.agents-center__scope {
+  margin: 0 0 var(--oct-space-4);
+}
+
 .agents-center-row__provider {
   display: inline-flex;
   align-items: center;
@@ -100,12 +127,14 @@
 .agents-center-graph {
   position: relative;
   min-height: 12rem;
-  color: var(--oct-border);
 }
 
+/* The lines take the border's colour here, not on the graph: the cards' words
+   would inherit it. */
 .agents-center-graph__edges {
   position: absolute;
   inset: 0;
+  color: var(--oct-border);
   pointer-events: none;
 }
 
@@ -152,12 +181,13 @@
 }
 
 .agents-center-graph__title {
+  color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
 }
 
 .agents-center-graph__meta {
   color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-xs);
 }
 
 .agents-center-graph__usage {
@@ -172,6 +202,29 @@
   }
 }
 
+.agents-center-detail {
+  display: grid;
+  align-content: start;
+  gap: var(--oct-space-5);
+}
+
+.agents-center-detail > p {
+  margin: 0;
+}
+
+/* Beside the list, a line and room set it off; alone in a narrow window it
+   needs neither. */
+.agents-center__body[data-detail-open="true"]:not([data-narrow="true"])
+  > .agents-center__detail-pane {
+  padding-inline-start: var(--oct-space-6);
+  border-inline-start: 1px solid var(--oct-hairline);
+}
+
+/* The state and why belong to the title above them. */
+.agents-center-detail > :is(.agents-center-detail__state, .agents-center-detail__recovery) {
+  margin-block-start: calc(-1 * var(--oct-space-3));
+}
+
 .agents-center-detail__header {
   display: flex;
   align-items: flex-start;
@@ -180,7 +233,9 @@
 }
 
 .agents-center-detail__title {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--oct-text-lg);
 }
 
@@ -200,12 +255,25 @@
 
 .agents-center-detail__steer {
   display: grid;
+  justify-items: start;
   gap: 0.35rem;
+}
+
+.agents-center-detail__steer > :is(p, input) {
+  width: 100%;
+  margin: 0;
 }
 
 .agents-center-detail__facts {
   display: grid;
   gap: 0.65rem;
+  margin: 0;
+  padding-block-start: var(--oct-space-5);
+  border-block-start: 1px solid var(--oct-hairline);
+}
+
+.agents-center-detail__facts p {
+  margin: 0;
 }
 
 .agents-center-detail__facts dt {
@@ -215,6 +283,14 @@
 
 .agents-center-detail__facts dd {
   margin: 0.15rem 0 0;
+}
+
+@media (max-width: 720px) {
+  .agents-center__body[data-detail-open="true"]:not([data-narrow="true"])
+    > .agents-center__detail-pane {
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

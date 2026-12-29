@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type {
   HarnessQuestionFile,
   NativeHarnessInteractionSource,
+  NativeHarnessRouteDecision,
   NativeHarnessSessionStatus,
   NativeHarnessSessionView,
 } from "@octant/contracts";
@@ -55,6 +56,33 @@ export interface NativeHarnessSessionCardProps {
   readonly children?: ReactNode;
   /** One agent's own page is open: only what asks the person stands over it. */
   readonly asksOnly?: boolean;
+}
+
+/** The composer's line has a tooltip to explain "cache 94%"; here the figure says it itself. */
+function sessionStatText(stat: ReturnType<typeof threadStats>[number]): string {
+  return stat.key === "cache" && stat.value !== undefined ? `${stat.value} from cache` : stat.text;
+}
+
+/**
+ * The routing decisions as lines, one that repeats said once with its count.
+ * A job left on the thread's own model is the ordinary case, so it is said in
+ * plain words; the rest name the slot and model they moved between.
+ */
+function routeLines(routes: ReadonlyArray<NativeHarnessRouteDecision>): ReadonlyArray<{
+  readonly kind: NativeHarnessRouteDecision["kind"];
+  readonly line: string;
+  readonly times: number;
+}> {
+  const lines = new Map<string, { kind: NativeHarnessRouteDecision["kind"]; times: number }>();
+  for (const route of routes) {
+    const sentence =
+      route.kind === "inherited-parent"
+        ? `${route.job}: this thread's model`
+        : nativeHarnessRouteSentence(route);
+    const line = `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`;
+    lines.set(line, { kind: route.kind, times: (lines.get(line)?.times ?? 0) + 1 });
+  }
+  return [...lines].map(([line, seen]) => ({ line, ...seen }));
 }
 
 /** The session's state on the shared chip, in the tone every state list uses. */
@@ -483,10 +511,10 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
               <dd className="native-harness-card__stats" data-testid="native-harness-stats">
                 {stats.map((stat) =>
                   stat.hint === undefined ? (
-                    <span key={stat.key}>{stat.text}</span>
+                    <span key={stat.key}>{sessionStatText(stat)}</span>
                   ) : (
                     <OctantTooltip key={stat.key} label={stat.hint} side="top">
-                      <span data-hinted="true">{stat.text}</span>
+                      <span data-hinted="true">{sessionStatText(stat)}</span>
                     </OctantTooltip>
                   ),
                 )}
@@ -513,12 +541,10 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
       {view.routes.length === 0 ? null : (
         <ToolPart label="Routing">
           <ul className="agents-session__log">
-            {view.routes.slice(-5).map((decision, index) => (
-              <li
-                className={`native-harness-route native-harness-route--${decision.kind}`}
-                key={index}
-              >
-                {display.label(nativeHarnessRouteSentence(decision))}
+            {routeLines(view.routes.slice(-5)).map(({ kind, line, times }) => (
+              <li className={`native-harness-route native-harness-route--${kind}`} key={line}>
+                {display.label(line)}
+                {times === 1 ? null : ` · ${String(times)} times`}
               </li>
             ))}
           </ul>

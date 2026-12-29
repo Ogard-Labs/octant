@@ -235,6 +235,44 @@ describe("AgentsCenter", () => {
     expect(screen.getByRole("button", { name: /^Resume$/ })).toBeVisible();
   });
 
+  it("lists a waiting run apart, says it starts by itself, and offers no Resume or note", async () => {
+    const waiting = {
+      ...summary,
+      lifecycleStatus: "waiting" as const,
+      recoveryReason: "provider-capacity-saturated",
+      heldBeforeStart: true as const,
+      startsByItself: true as const,
+      usageQuality: "unavailable" as const,
+    };
+    render(
+      <AgentsCenter client={createClient({ center: vi.fn(async () => ({ items: [waiting] })) })} />,
+    );
+    expect(await screen.findByRole("region", { name: "Waiting" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Working" })).toBeNull();
+    expect(screen.getByText("Agents of the threads open in this window.")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: summary.task }));
+    const details = screen.getByRole("region", { name: "Agent run details" });
+    expect(details).toHaveTextContent("Waiting for a free place. It starts by itself.");
+    expect(details).not.toHaveTextContent(/saturated|Not required|Unavailable|No usage/);
+    expect(within(details).queryByRole("button", { name: /Resume|Send note/ })).toBeNull();
+  });
+
+  it("closes the details on Escape and goes back to the run, but not from a note being written", async () => {
+    const user = userEvent.setup();
+    render(<AgentsCenter client={createClient()} />);
+    const row = await screen.findByRole("button", { name: summary.task });
+    await user.click(row);
+    await user.type(
+      screen.getByRole("textbox", { name: "Send it a note" }),
+      "Look at costs{Escape}",
+    );
+    expect(screen.getByRole("region", { name: "Agent run details" })).toBeVisible();
+    await user.clear(screen.getByRole("textbox", { name: "Send it a note" }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "Agent run details" })).toBeNull();
+    expect(screen.getByRole("button", { name: summary.task })).toHaveFocus();
+  });
+
   it("does not offer steering on a completed run", async () => {
     const item = { ...summary, lifecycleStatus: "completed" as const };
     render(
@@ -243,7 +281,7 @@ describe("AgentsCenter", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Filter" }));
     await userEvent.click(await screen.findByRole("menuitemradio", { name: "History" }));
     await userEvent.click(await screen.findByRole("button", { name: summary.task }));
-    expect(screen.queryByRole("button", { name: /^Steer$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send note" })).not.toBeInTheDocument();
   });
 
   it("offers retry instead of resume when restart lost resumable execution", async () => {
@@ -258,7 +296,7 @@ describe("AgentsCenter", () => {
     await userEvent.click(await screen.findByRole("button", { name: summary.task }));
     expect(screen.queryByRole("button", { name: /^Resume$/ })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Retry$/ })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Steer$/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send note" })).not.toBeInTheDocument();
     expect(screen.getByText("Stopped when Octant restarted. Retry to run it again.")).toBeVisible();
   });
 

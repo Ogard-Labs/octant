@@ -4,6 +4,8 @@ import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { agentRunRouteLabel, type AgentsCenterThreadTarget } from "./agentsCenterModel";
 import { layoutAgentRunForest, type AgentRunGraphBox } from "./layoutAgentRunForest";
 import { agentRunGraphUsageLine, formatAgentRunRecency } from "./agentRunGraphFacts";
+import { modelNameIn, useSubagentProviders } from "./subagentProviders";
+import { subagentRoleWord } from "./subagentStatus";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export function AgentsCenterGraph(props: {
@@ -62,6 +64,7 @@ function GraphCard(props: {
   readonly providerLabels: ReadonlyMap<string, string>;
 }) {
   const { box } = props;
+  const providers = useSubagentProviders();
   const style = { left: box.x, top: box.y, width: box.width, height: box.height };
   if (box.kind === "thread") {
     const open = () => {
@@ -118,12 +121,12 @@ function GraphCard(props: {
         </span>
         <span className="agents-center-graph__title">{box.summary.task}</span>
         <span className="agents-center-graph__meta">
-          {box.summary.role}
+          {subagentRoleWord(box.summary.role)}
           {box.summary.normalizedReasoning === undefined
             ? ""
             : ` · ${box.summary.normalizedReasoning}`}
           {" · "}
-          {agentRunRouteLabel(box.summary)}
+          {agentRunRouteLabel(box.summary, modelNameIn(providers))}
         </span>
         {usageLine === undefined ? null : (
           <span className="agents-center-graph__usage">{usageLine}</span>

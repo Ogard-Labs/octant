@@ -8,7 +8,10 @@ import type {
 import type { AgentRunCenterQueryInput } from "@octant/client-runtime/agent-run-client";
 import {
   accessLevelReceiptName,
+  AGENT_RUN_CAPACITY_WAITING_REASON,
   AGENT_RUN_DEPENDENCY_WAITING_REASON,
+  AGENT_RUN_POOL_WAITING_REASON,
+  AGENT_RUN_PROVIDER_SLOT_WAITING_REASON,
   isAgentRunActiveStatus,
   receiptCapabilitiesText,
 } from "@octant/domain";
@@ -24,10 +27,10 @@ export interface AgentsCenterThreadTarget {
 }
 
 const usageQualityLabels: Record<AgentRunUsageQuality, string> = {
-  "provider-reported": "Provider reported",
-  estimated: "Estimated",
-  unavailable: "Unavailable",
-  stale: "Stale",
+  "provider-reported": "Usage reported by the provider",
+  estimated: "Usage is an estimate",
+  unavailable: "No usage reported",
+  stale: "Usage may be out of date",
 };
 
 export function agentRunUsageQualityLabel(quality: AgentRunUsageQuality): string {
@@ -51,13 +54,21 @@ export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKin
   return "Agent worktree";
 }
 
-export function agentRunRouteLabel(summary: AgentRunCenterSummary): string {
-  const route = summary.route;
+export function agentRunRouteLabel(
+  summary: AgentRunCenterSummary,
+  nameOf: (providerInstanceId: string, modelId: string) => string,
+): string {
+  const { route } = summary;
+  const requested = nameOf(
+    String(route.requestedProviderInstanceId),
+    String(route.requestedModelId),
+  );
+  const ran = nameOf(String(route.executionProviderInstanceId), String(route.executionModelId));
   const models =
     route.executionModelId === route.requestedModelId &&
     route.executionProviderInstanceId === route.requestedProviderInstanceId
-      ? route.requestedModelId
-      : `${route.requestedModelId} → ${route.executionModelId}`;
+      ? requested
+      : `${requested} → ${ran}`;
   if (!route.poolDerived) return models;
   if (route.selectionKind === "fallback") return `${models} · pool fallback`;
   if (route.selectionKind === "requested") return `${models} · pool`;
@@ -66,25 +77,104 @@ export function agentRunRouteLabel(summary: AgentRunCenterSummary): string {
 
 export function agentRunAcknowledgementLabel(
   acknowledgement: AgentRunCenterSummary["resultAcknowledgement"],
-): string {
-  if (!acknowledgement.required) return "Not required";
+): string | undefined {
+  if (!acknowledgement.required) return undefined;
   return acknowledgement.acknowledged ? "Acknowledged" : "Needs acknowledgement";
+}
+
+/** The host's own words for why a run stopped or waits, as a person reads them. */
+const REASON_WORDS: Readonly<Record<string, string>> = {
+  [AGENT_RUN_CAPACITY_WAITING_REASON]: "Waiting for a free place",
+  [AGENT_RUN_PROVIDER_SLOT_WAITING_REASON]: "Waiting for its provider to take another request",
+  [AGENT_RUN_DEPENDENCY_WAITING_REASON]: "Starts when the runs it comes after finish.",
+  [AGENT_RUN_POOL_WAITING_REASON]:
+    "None of the models it may use could take it. Ask the thread to start it again.",
+  "host-restart": "Recovered after Octant restarted",
+  "journal-replay": "Recovered from saved history",
+  "provider-reconnect": "Waiting after provider reconnect",
+  "restart-without-resumable-execution": "Stopped when Octant restarted. Retry to run it again.",
+  "Managed AgentRun turn exceeded its runtime deadline.":
+    "Reached its working-time limit. Retry or Resume starts the time again. Waiting for your approval or answer does not count.",
+  "tools-unsupported":
+    "Its provider could not run Octant's tools when it was to start. Retry to run it again.",
+  "provider-unavailable": "Its provider was not available. Retry to run it again.",
+  "context-unavailable": "What it was to read was not available. Retry to run it again.",
+  "capacity-unavailable": "It waited too long for a free place. Retry to run it again.",
+  "spend-ceiling-exhausted": "The spending limit is reached.",
+  "workspace-unavailable": "Its folder was not available. Retry to run it again.",
+  "authority-drift": "What it may do changed before it could go on. Retry to run it again.",
+  "approval-or-extension-drift":
+    "An approval or extension it relied on changed. Retry to run it again.",
+  "resume-unavailable": "It could not pick up where it left off. Retry to run it again.",
+  "provider-process-death": "Its provider stopped unexpectedly.",
+  "managed-session-completed-without-result": "It ended without leaving an answer.",
+  "settlement-persistence-failure": "Octant could not save its result. Retry to run it again.",
+  "dependency-failed": "An agent it came after failed, so it did not run.",
+  "dependency-cancelled": "An agent it came after was cancelled, so it did not run.",
+  "dependency-missing": "An agent it came after is gone, so it did not run.",
+};
+
+/** Codes whose message is an id or a fault of the host's own, which says nothing to a person. */
+const REASON_WITHOUT_DETAIL = /^(?:dependency-|settlement-persistence-failure)/;
+
+const REASON_CODE = /^([a-z]+(?:-[a-z]+)+)(?:: ([\s\S]+))?$/;
+
+export interface AgentRunWait {
+  readonly lifecycleStatus: string;
+  readonly recoveryReason?: string | undefined;
+  readonly heldBeforeStart?: true | undefined;
+  readonly startsByItself?: true | undefined;
+  readonly usageLimit?: unknown;
+}
+
+/** Whether a waiting run needs someone: one the host starts by itself waits for no one. */
+export function agentRunWaitsOnPerson(run: AgentRunWait): boolean {
+  return run.lifecycleStatus === "waiting" && run.startsByItself !== true;
+}
+
+/** Whether Resume does anything for a waiting run: one the host is about to start has no session. */
+export function agentRunWaitTakesResume(run: AgentRunWait): boolean {
+  return (
+    run.lifecycleStatus === "waiting" &&
+    !(run.heldBeforeStart === true && run.startsByItself === true)
+  );
+}
+
+/** One sentence or two on what a waiting run waits for, and what happens next. */
+export function agentRunWaitingLine(run: AgentRunWait): string | undefined {
+  if (run.lifecycleStatus !== "waiting") return undefined;
+  const known =
+    agentRunRecoveryLabel(run.recoveryReason) ??
+    (run.usageLimit === undefined ? undefined : "Waiting for its provider's usage limit to reset");
+  if (known === undefined) return run.startsByItself === true ? "It goes on by itself." : undefined;
+  if (run.recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON) return known;
+  const cause = /[.!?]$/.test(known) ? known : `${known}.`;
+  if (run.startsByItself === true)
+    return `${cause} It ${run.heldBeforeStart === true ? "starts" : "goes on"} by itself.`;
+  return run.heldBeforeStart === true ? `${cause} It is on hold until you resume it.` : cause;
+}
+
+/** Why a finished run's result is not in its thread, when the host has met the same refusal twice. */
+export function agentRunResultHeldLine(run: {
+  readonly resultHeldBecause?: string | undefined;
+}): string | undefined {
+  return run.resultHeldBecause === undefined
+    ? undefined
+    : `Its result has not reached the thread yet, and Octant keeps trying. ${run.resultHeldBecause}`;
 }
 
 export function agentRunRecoveryLabel(recoveryReason: string | undefined): string | undefined {
   if (recoveryReason === undefined) return undefined;
-  if (recoveryReason === "Managed AgentRun turn exceeded its runtime deadline.")
-    return "Reached its working-time limit. Retry or Resume starts the time again. Waiting for your approval or answer does not count.";
-  if (recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON) {
-    return "Starts when the runs it comes after finish.";
-  }
-  if (recoveryReason === "host-restart") return "Recovered after Octant restarted";
-  if (recoveryReason === "journal-replay") return "Recovered from saved history";
-  if (recoveryReason === "provider-reconnect") return "Waiting after provider reconnect";
-  if (recoveryReason === "restart-without-resumable-execution") {
-    return "Stopped when Octant restarted. Retry to run it again.";
-  }
-  return recoveryReason;
+  const words = REASON_WORDS[recoveryReason];
+  if (words !== undefined) return words;
+  const coded = REASON_CODE.exec(recoveryReason);
+  if (coded === null) return recoveryReason;
+  const [, code = "", detail] = coded;
+  if (detail !== undefined && !REASON_WITHOUT_DETAIL.test(code)) return detail;
+  // A code this build has no words for still reads as words.
+  return (
+    REASON_WORDS[code] ?? `${code.charAt(0).toUpperCase()}${code.slice(1).replaceAll("-", " ")}.`
+  );
 }
 
 export function agentRunCenterThreadTarget(
