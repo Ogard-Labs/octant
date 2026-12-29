@@ -69,7 +69,10 @@ import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
 import { RoutineFileArrivalFields } from "../automation/RoutineFileArrivalFields";
-import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
+import {
+  initialRoutineScheduleState,
+  type RoutineScheduleFormState,
+} from "@octant/domain/routine-schedule-form";
 import { CodeWhereControl } from "../checkout/composer/CodeWhereControl";
 import { PermissionModePicker } from "../checkout/PermissionModePicker";
 import {
@@ -292,14 +295,71 @@ const WEBHOOK_SOURCE: AutomationEventSourceChoice = {
       required: true,
       options: [{ value: "Cb1xQ3vT9kLmN2pR4sUw8y", label: "Repository events" }],
     },
-    ...Array.from({ length: 16 }, (_, index) => ({
+    ...Array.from({ length: 32 }, (_, index) => ({
       id: `when-${index + 1}`,
       label: `Condition ${index + 1}`,
       required: false,
-      placeholder: "body.ref starts-with refs/heads/",
     })),
+    {
+      id: "fold-seconds",
+      label: "Fold a burst into one run (seconds, up to seven days)",
+      required: false,
+      placeholder: "60",
+    },
+    {
+      id: "fold-by",
+      label: "Fold only deliveries with the same",
+      required: false,
+      placeholder: "body.pull_request.number",
+    },
+    {
+      id: "max-age-minutes",
+      label: "Skip deliveries older than (minutes, up to seven days)",
+      required: false,
+      placeholder: "60",
+    },
+    {
+      id: "replay-key",
+      label: "Skip a delivery whose key was seen in the last seven days",
+      required: false,
+      placeholder: "{{body.id}}",
+    },
   ],
 };
+
+/** A webhook automation's event form, working; `asked` is a Save that stopped at its conditions. */
+function WebhookConditionsScene(props: {
+  readonly form: Partial<RoutineScheduleFormState>;
+  readonly asked?: boolean;
+}) {
+  const [trigger, setTrigger] = useState(() =>
+    initialRoutineScheduleState(undefined, {
+      kind: "integration-event",
+      integrationId: WEBHOOK_SOURCE.integrationId,
+      sourceId: WEBHOOK_SOURCE.sourceId,
+      sourceLabel: WEBHOOK_SOURCE.label,
+      pollMinutes: "5",
+      automaticStartLimit: "8",
+      ...props.form,
+    }),
+  );
+  const [saveAttempts, setSaveAttempts] = useState(0);
+  useEffect(() => {
+    if (props.asked === true) setSaveAttempts(1);
+  }, [props.asked]);
+  return (
+    <Pane padded>
+      <form className="automation-editor" aria-label="Webhook routine" noValidate>
+        <RoutineEventFields
+          onChange={setTrigger}
+          saveAttempts={saveAttempts}
+          sources={[WEBHOOK_SOURCE]}
+          trigger={trigger}
+        />
+      </form>
+    </Pane>
+  );
+}
 
 function Stage(props: { readonly children: ReactNode }) {
   return <div className="visual-check__stage">{props.children}</div>;
@@ -1671,27 +1731,42 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   {
     id: "routine-webhook-conditions",
     render: () => (
-      <Pane padded>
-        <form className="automation-editor" aria-label="Webhook routine" noValidate>
-          <RoutineEventFields
-            trigger={initialRoutineScheduleState(undefined, {
-              kind: "integration-event",
-              integrationId: WEBHOOK_SOURCE.integrationId,
-              sourceId: WEBHOOK_SOURCE.sourceId,
-              sourceLabel: WEBHOOK_SOURCE.label,
-              eventFilters: {
-                endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
-                "when-1": "headers.x-github-event is pull_request",
-                "when-2": "body.action is opened, reopened",
-              },
-              pollMinutes: "5",
-              automaticStartLimit: "8",
-            })}
-            sources={[WEBHOOK_SOURCE]}
-            onChange={noop}
-          />
-        </form>
-      </Pane>
+      <WebhookConditionsScene
+        form={{
+          eventFilters: {
+            endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+            "when-1": "headers.x-github-event is pull_request",
+            "when-2": "body.action is opened, reopened",
+            "when-3": "body.pull_request.base.ref exists",
+          },
+        }}
+      />
+    ),
+  },
+  {
+    // Save stopped at a condition without a value; the one under it was
+    // written by a version of Octant that knows more tests than this one.
+    id: "routine-webhook-condition-problems",
+    render: () => (
+      <WebhookConditionsScene
+        asked
+        form={{
+          eventFilters: {
+            endpoint: "Cb1xQ3vT9kLmN2pR4sUw8y",
+            "when-1": "headers.x-github-event is pull_request",
+            "when-3": "body.labels[0].name contains bug",
+          },
+          conditionEdits: {
+            "when-2": { kind: "parts", field: "body.action", comparison: "is", value: "" },
+            "when-4": {
+              kind: "parts",
+              field: "body.pull_request.title",
+              comparison: "starts-with",
+              value: "Fix, ",
+            },
+          },
+        }}
+      />
     ),
   },
   {

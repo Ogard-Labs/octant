@@ -676,6 +676,88 @@
   font-size: var(--oct-text-xs);
 }
 
+.automation-conditions {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.automation-conditions > button {
+  align-self: flex-start;
+}
+
+/* The rows measure themselves: the pane beside the list is narrower than the
+   window it stands in. */
+.automation-conditions__rows {
+  container: automation-conditions / inline-size;
+  display: grid;
+  gap: var(--oct-space-2);
+  margin: var(--oct-space-1) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.automation-condition {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) 8rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-1) var(--oct-space-2);
+}
+
+/* A row reads as one line, so its text fields take the select's size. A narrow
+   window keeps their own 16px, under which a phone's browser zooms in. */
+@media (min-width: 768px) {
+  .automation-condition > input {
+    font-size: var(--oct-text-detail);
+  }
+}
+
+.automation-condition__written {
+  grid-column: 1 / -2;
+}
+
+.automation-condition__remove {
+  grid-column: -2;
+  grid-row: 1;
+}
+
+.automation-condition__line {
+  grid-column: 1 / -1;
+}
+
+.automation-condition__problem {
+  color: var(--octant-danger-text);
+  font-size: var(--oct-text-xs);
+}
+
+@container automation-conditions (max-width: 480px) {
+  .automation-condition {
+    grid-template-columns: 8rem minmax(0, 1fr) auto;
+  }
+
+  .automation-condition__field {
+    grid-column: 1 / -2;
+  }
+
+  /* On two lines a row needs more room from the next than from itself. */
+  .automation-condition + .automation-condition {
+    margin-block-start: var(--oct-space-1);
+  }
+}
+
+@media (pointer: coarse) {
+  .automation-condition :is(input, button),
+  .automation-conditions > button {
+    min-height: var(--oct-touch-min);
+  }
+
+  .automation-conditions .automation-condition > .automation-condition__remove {
+    min-width: var(--oct-touch-min);
+    min-height: var(--oct-touch-min);
+  }
+}
+
 .automation-editor__confirmation {
   flex-direction: row;
   align-items: center;

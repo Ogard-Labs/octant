@@ -318,6 +318,15 @@ host that could miss the handoff evidence.
   first value of a repeated name winning. Every condition must hold; a
   scalar is compared as text, and an object or array passes only `exists`.
   A missing path, or a body that is neither, fails every test but `is-not`.
+  A person fills a condition in as a row: a field, **is**, **is not**,
+  **starts with** or **is present** for the four tests, and a value
+  (2026-12-29). The row is another way to write the same text. Opening the
+  form rewrites nothing, only a row the person changed is written again, and
+  removing one renumbers none of the others. A stored condition this version
+  cannot show in parts stands whole, as it was written. The field suggests
+  common names and those the automation's last three deliveries held. Save
+  stops at an unfinished row, which says what it lacks; a row with nothing in
+  it is left out.
   A delivery that does not match is covered by the read and left out of its
   events. `fold-seconds` (1 to 604,800, seven days) and an optional `fold-by` expression
   make a burst one run (`fold-by` alone folds over 120 seconds): a group is
@@ -714,7 +723,7 @@ host that could miss the handoff evidence.
   prompt, a trigger (once at an explicit instant, every N minutes within the
   bounds above, weekly at a local time in an IANA zone, or each new event of
   an agent-settable source), and a missed-run
-  policy. A webhook routine may also take `webhookConditions` (up to 16),
+  policy. A webhook routine may also take `webhookConditions` (up to 32),
   `webhookFoldSeconds`, `webhookFoldBy`, `webhookMaxAgeMinutes` and
   `webhookReplayKey`, which become the Webhook source's keys above; keys the
   source would not bind create nothing, and the tool returns the refusal

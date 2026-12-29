@@ -679,6 +679,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
                 <AutomationDefinitionEditor
                   catalog={{ ...props.catalog, eventSources }}
                   {...(props.localHostId === undefined ? {} : { localHostId: props.localHostId })}
+                  {...(props.client.webhookDeliveries === undefined
+                    ? {}
+                    : { webhookDeliveries: props.client.webhookDeliveries })}
                   initial={controller.detail.automation}
                   onCancel={() => setEditor({ kind: "closed" })}
                   onSubmit={submitEditor}

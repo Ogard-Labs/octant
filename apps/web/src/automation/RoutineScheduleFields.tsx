@@ -12,6 +12,7 @@ import {
   supportedTimeZones,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
+import type { WebhookFieldSuggestion } from "@octant/domain/webhook-condition-form";
 import { useId } from "react";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -29,6 +30,10 @@ export function RoutineScheduleFields(props: {
   readonly workflow?: boolean;
   readonly allowIntegrationEvents?: boolean;
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
+  /** Fields a webhook routine's last deliveries held, for its conditions to suggest. */
+  readonly webhookFieldsSeen?: ReadonlyArray<WebhookFieldSuggestion>;
+  /** Rises each time the person asks to save, so an unfinished condition says what it lacks. */
+  readonly saveAttempts?: number;
   readonly allowFileArrivals?: boolean;
   /** Set to false when a one-time run is not allowed, with the reason it is not. */
   readonly onceUnavailableReason?: string;
@@ -80,6 +85,10 @@ export function RoutineScheduleFields(props: {
           trigger={trigger}
           sources={props.eventSources ?? []}
           onChange={setTrigger}
+          {...(props.webhookFieldsSeen === undefined
+            ? {}
+            : { fieldsSeen: props.webhookFieldsSeen })}
+          {...(props.saveAttempts === undefined ? {} : { saveAttempts: props.saveAttempts })}
         />
       ) : null}
 
