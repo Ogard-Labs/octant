@@ -604,7 +604,8 @@ health and is not read as one: the number of read models stood beside the number
 of events as "42 recorded, 42 applied", and read as work left undone where the
 two differed on a computer with nothing wrong. **Refresh status** is at the
 section's head. Then **Reports** (Save diagnostics and the failure report,
-whose domain, correlation ID and description open in
+which asks what failed, for the ID shown with the error and for a
+description, in
 the Settings form dialog from **Export a failure report…**, because labels over
 full-width fields were a form of its own among one-line rows). Last is
 **For support**: one **Copy**, which

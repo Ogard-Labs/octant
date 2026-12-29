@@ -3523,13 +3523,13 @@ describe("SettingsView", () => {
     navigateTo("Diagnostics");
     // The failure form opens in a dialog from the row's button.
     fireEvent.click(screen.getByRole("button", { name: "Export a failure report…" }));
-    const exportButton = screen.getByRole("button", { name: "Export diagnostics" });
+    const exportButton = screen.getByRole("button", { name: "Export report" });
     expect(exportButton).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText(/describe what happened/i), {
       target: { value: "Provider timed out." },
     });
-    fireEvent.change(screen.getByLabelText(/failure correlation id/i), {
+    fireEvent.change(screen.getByLabelText(/ID shown with the error/i), {
       target: { value: "00000000-0000-4000-8000-000000000001" },
     });
     fireEvent.click(exportButton);

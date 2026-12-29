@@ -23,7 +23,7 @@ describe("DiagnosticsExportControl", () => {
     render(<DiagnosticsExportControl client={makeClient(vi.fn())} />);
     await user.click(screen.getByRole("button", { name: "Export a failure report…" }));
 
-    const domain = screen.getByLabelText(/failure domain/i);
+    const domain = screen.getByLabelText(/what failed/i);
     expect(domain).toHaveTextContent("Provider");
     await user.click(domain);
     expect(await screen.findAllByRole("option")).toHaveLength(1);
@@ -68,14 +68,14 @@ describe("DiagnosticsExportControl", () => {
     render(<DiagnosticsExportControl client={makeClient(exportEvidence)} />);
     await user.click(screen.getByRole("button", { name: "Export a failure report…" }));
 
-    await chooseSelectFieldOption(user, screen.getByLabelText(/failure domain/i), "Provider");
-    fireEvent.change(screen.getByLabelText(/failure correlation id/i), {
+    await chooseSelectFieldOption(user, screen.getByLabelText(/what failed/i), "Provider");
+    fireEvent.change(screen.getByLabelText(/ID shown with the error/i), {
       target: { value: "00000000-0000-4000-8000-000000000001" },
     });
     fireEvent.change(screen.getByLabelText(/describe what happened/i), {
       target: { value: "Provider timed out." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Export diagnostics" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export report" }));
 
     await waitFor(() => {
       expect(exportEvidence).toHaveBeenCalledWith({
@@ -135,13 +135,13 @@ describe("DiagnosticsExportControl", () => {
     try {
       render(<DiagnosticsExportControl client={makeClient(exportEvidence)} />);
       fireEvent.click(screen.getByRole("button", { name: "Export a failure report…" }));
-      fireEvent.change(screen.getByLabelText(/failure correlation id/i), {
+      fireEvent.change(screen.getByLabelText(/ID shown with the error/i), {
         target: { value: "00000000-0000-4000-8000-000000000001" },
       });
       fireEvent.change(screen.getByLabelText(/describe what happened/i), {
         target: { value: "Provider timed out." },
       });
-      fireEvent.click(screen.getByRole("button", { name: "Export diagnostics" }));
+      fireEvent.click(screen.getByRole("button", { name: "Export report" }));
 
       await waitFor(() => expect(createObjectURL).toHaveBeenCalledOnce());
       expect(click).toHaveBeenCalledOnce();
@@ -166,10 +166,10 @@ describe("DiagnosticsExportControl", () => {
     fireEvent.change(screen.getByLabelText(/describe what happened/i), {
       target: { value: "x" },
     });
-    fireEvent.change(screen.getByLabelText(/failure correlation id/i), {
+    fireEvent.change(screen.getByLabelText(/ID shown with the error/i), {
       target: { value: "00000000-0000-4000-8000-000000000001" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Export diagnostics" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export report" }));
 
     expect(await screen.findByText(/A diagnostic summary is required\./)).toBeInTheDocument();
     expect(screen.queryByText(/^exported$/i)).toBeNull();
@@ -185,10 +185,10 @@ describe("DiagnosticsExportControl", () => {
     fireEvent.change(screen.getByLabelText(/describe what happened/i), {
       target: { value: "Provider timed out." },
     });
-    fireEvent.change(screen.getByLabelText(/failure correlation id/i), {
+    fireEvent.change(screen.getByLabelText(/ID shown with the error/i), {
       target: { value: "00000000-0000-4000-8000-000000000001" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Export diagnostics" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export report" }));
 
     expect(await screen.findByText(/Diagnostics export is unauthorized\./)).toBeInTheDocument();
   });
@@ -196,6 +196,6 @@ describe("DiagnosticsExportControl", () => {
   it("disables the export button while the summary is empty", () => {
     render(<DiagnosticsExportControl client={makeClient(vi.fn())} />);
     fireEvent.click(screen.getByRole("button", { name: "Export a failure report…" }));
-    expect(screen.getByRole("button", { name: "Export diagnostics" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Export report" })).toBeDisabled();
   });
 });

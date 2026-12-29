@@ -763,3 +763,10 @@
   align-items: center;
   gap: var(--oct-space-2);
 }
+
+/* The line saying why the answer is held back wraps beside the answers: at its
+   own width it pushed the acting answer under Cancel in the narrow dialog. */
+.settings-form-dialog .octant-dialog__reason {
+  flex: 1 1 0;
+  min-width: 8rem;
+}

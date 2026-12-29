@@ -105,16 +105,16 @@ export function DiagnosticsExportControl({ client }: DiagnosticsExportControlPro
         problem={problem}
         reason={
           !isCorrelationId(correlationId.trim())
-            ? "Paste the failed operation's correlation ID."
+            ? "Paste the ID shown with the error."
             : "Describe what happened."
         }
         restoreFocus={opener}
         submitDisabled={summary.trim().length === 0 || !isCorrelationId(correlationId.trim())}
-        submitLabel={state.kind === "pending" ? "Exporting…" : "Export diagnostics"}
+        submitLabel={state.kind === "pending" ? "Exporting…" : "Export report"}
         title="Export a failure report"
       >
         <OctantField>
-          <OctantFieldLabel htmlFor={domainId}>Failure domain</OctantFieldLabel>
+          <OctantFieldLabel htmlFor={domainId}>What failed</OctantFieldLabel>
           <OctantSelectField
             id={domainId}
             onValueChange={(value) => setDomain(value as DiagnosticFailureDomain)}
@@ -126,11 +126,13 @@ export function DiagnosticsExportControl({ client }: DiagnosticsExportControlPro
           />
         </OctantField>
         <OctantField>
-          <OctantFieldLabel htmlFor={correlationIdInputId}>Failure correlation ID</OctantFieldLabel>
+          <OctantFieldLabel htmlFor={correlationIdInputId}>
+            ID shown with the error
+          </OctantFieldLabel>
           <OctantInput
             id={correlationIdInputId}
             onChange={(event) => setCorrelationId(event.target.value)}
-            placeholder="Paste the correlation ID from the failed operation"
+            placeholder="00000000-0000-0000-0000-000000000000"
             value={correlationId}
           />
         </OctantField>
