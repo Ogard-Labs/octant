@@ -27,6 +27,7 @@ import { deriveExistingWorktreeCheckoutId } from "./repositoryIdentity";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
+  decodeImageGenerationScopeId,
   decodeThreadWorkingDirectory,
   GlobalSequence,
   MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
@@ -46,6 +47,9 @@ import {
 import { composeThreadTouchedIssues } from "@octant/domain/thread-board-pull-request-policy";
 import { parseLinkedIssueReference } from "@octant/domain/tracker-issue-write-policy";
 import type { LinkIssueOutcome, UnlinkIssueOutcome } from "../trackerIssues/threadLinkedIssueStore";
+import type { ImageJobProjection } from "../image/imageJobProjection";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { latestProviderTurn } from "../turnDecisions/checkoutTurnDecisions";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import {
   type ArchivedThreadsPosition,
@@ -635,7 +639,13 @@ function profileContextSnapshot(profiled: ProfiledThreadAuthority): {
 
 export interface CheckoutThreadPersistencePort {
   readonly journal: Pick<Journal, "append" | "replay" | "replayAggregate"> &
-    Partial<Pick<Journal, "transaction">>;
+    Partial<
+      Pick<
+        Journal,
+        "transaction" | "latestThreadResults" | "latestThreadEvents" | "firstAggregateEvent"
+      >
+    >;
+  readonly imageJobProjection?: Pick<ImageJobProjection, "listByScope">;
   readonly readCheckoutSettings: () => { readonly settings: CheckoutSettings } | undefined;
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** The modes whose journaled thread answers to this id. */
@@ -1237,6 +1247,7 @@ export interface CheckoutThreadServiceOptions {
       content: string,
       metadata?: { readonly truncated?: boolean },
     ) => CodeEvidenceReference;
+    readonly read?: (reference: CodeEvidenceReference) => string | undefined;
   };
   /**
    * Where a thread's attached images live. Optional: a host that wired no
@@ -1392,6 +1403,13 @@ export interface CheckoutThreadServiceOptions {
    * Linear). Absent, no row carries touched issues.
    */
   readonly touchedIssues?: CheckoutThreadNavigationTouchedIssueSource;
+  /**
+   * Operation ids of provider turns removed by a conversation rewind on a
+   * thread. When supplied, coordinator progress and unread classification use
+   * the same cached rewind set as the board; otherwise they fall back to the
+   * journal directly.
+   */
+  readonly rewoundTurnIds?: (threadId: ThreadId) => ReadonlySet<string>;
   /**
    * The issues each thread is linked to, and the way to link and unlink them.
    * Absent, threads carry no links and the link commands are unavailable.
@@ -1878,6 +1896,7 @@ export class CheckoutThreadService {
   readonly #projectForge: CheckoutThreadServiceOptions["projectForge"];
   readonly #touchedIssues: CheckoutThreadNavigationTouchedIssueSource | undefined;
   readonly #linkedIssues: CodeLinkedIssuesPort | undefined;
+  readonly #rewoundTurnIds: CheckoutThreadServiceOptions["rewoundTurnIds"];
   readonly #projectReportPage: CheckoutThreadServiceOptions["projectReportPage"];
   readonly #projectReportActivity: CheckoutThreadServiceOptions["projectReportActivity"];
   readonly #readReportEvidence: CheckoutThreadServiceOptions["readReportEvidence"];
@@ -1988,6 +2007,7 @@ export class CheckoutThreadService {
     this.#projectForge = options.projectForge;
     this.#touchedIssues = options.touchedIssues;
     this.#linkedIssues = options.linkedIssues;
+    this.#rewoundTurnIds = options.rewoundTurnIds;
     this.#liveTurns = options.liveTurns;
     this.#runningSubagentCounts = options.runningSubagentCounts;
     this.#runningTerminalCounts = options.runningTerminalCounts;
@@ -2946,9 +2966,10 @@ export class CheckoutThreadService {
       threads.some(
         (thread) => thread.coordinator === true || thread.coordinatorThreadId !== undefined,
       );
-    const checkoutSettings = hasCoordinatorOrWorker
-      ? this.#persistence.readCheckoutSettings?.()?.settings
-      : undefined;
+    if (!hasCoordinatorOrWorker) {
+      return rows;
+    }
+    const checkoutSettings = this.#persistence.readCheckoutSettings?.()?.settings;
     const workerTitlesAllowedFor = (projectId: string): boolean => {
       const own = (
         checkoutSettings?.coordinatorWorkerListingByProject as
@@ -2958,19 +2979,27 @@ export class CheckoutThreadService {
           | undefined
       )?.[projectId];
       const listing = own ?? checkoutSettings?.coordinatorWorkerListing;
-      return listing?.sidebar === true || listing?.board === true;
+      return listing?.sidebar === true;
     };
+    const activeWorksByThread = new Map<string, ReadonlyArray<ProjectedCheckoutRuntimeWork>>();
     const progressFactsByThread = new Map<string, CoordinatorProgressThreadFacts>();
     const workersByCoordinator = new Map<string, CoordinatorProgressThreadFacts[]>();
     for (let index = 0; index < threads.length; index += 1) {
       const thread = threads[index];
       const runtimeRow = rows[index];
       if (thread === undefined || runtimeRow === undefined) continue;
-      const works = worksByThread.get(String(thread.id)) ?? [];
-      const latestProviderTurn = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
+      const id = String(thread.id);
+      const isCoordinator =
+        thread.coordinator === true || plannerSet.has(id) || conversationSet.has(id);
+      const isWorker = thread.coordinatorThreadId !== undefined;
+      if (!isCoordinator && !isWorker) continue;
+      const rawWorks = worksByThread.get(id) ?? [];
+      const activeWorks = this.#activeWorksForThread(thread.id, rawWorks);
+      activeWorksByThread.set(id, activeWorks);
+      const latestTurn = latestProviderTurn(activeWorks)?.work;
       const lastTurnCompletedAt =
-        latestProviderTurn !== undefined && latestProviderTurn.state === "completed"
-          ? latestProviderTurn.updatedAt
+        latestTurn !== undefined && latestTurn.state === "completed"
+          ? latestTurn.updatedAt
           : undefined;
       const prs = (runtimeRow.threadPullRequests ?? runtimeRow.pullRequestSummaries)?.items ?? [];
       const openPrs = prs.filter((pr) => pr.state === "open" || pr.state === "draft");
@@ -2980,7 +3009,7 @@ export class CheckoutThreadService {
         openPrs.length > 0 ||
         runtimeRow.limited !== undefined;
       const observedAt =
-        latestProviderTurn?.updatedAt ??
+        latestTurn?.updatedAt ??
         runtimeRow.waitingSince ??
         runtimeRow.turnStartedAt ??
         (hasObservedLiveState ? thread.updatedAt : undefined);
@@ -2990,12 +3019,12 @@ export class CheckoutThreadService {
           ? { kind: "tool" as const, tool: runtimeRow.liveStep.tool }
           : runtimeRow.liveStep;
       const facts: CoordinatorProgressThreadFacts = {
-        threadId: String(thread.id),
+        threadId: id,
         title: allowTitlesForThread ? thread.title : undefined,
         executing: runtimeRow.executing,
         awaitingKind: runtimeRow.awaitingKind,
         liveStep: redactedLiveStep,
-        latestTurnFailed: runtimeRow.latestTurnFailed === true,
+        latestTurnFailed: latestTurn?.state === "failed",
         limited: runtimeRow.limited !== undefined,
         waitingSince: runtimeRow.waitingSince,
         waitingForCoordinator: runtimeRow.waitingForCoordinator === true,
@@ -3006,7 +3035,7 @@ export class CheckoutThreadService {
         hasPendingChecks: openPrs.some((pr) => pr.checks === "pending"),
         openPullRequestCount: openPrs.length,
       };
-      progressFactsByThread.set(String(thread.id), facts);
+      progressFactsByThread.set(id, facts);
       if (thread.coordinatorThreadId !== undefined) {
         const ownerId = String(thread.coordinatorThreadId);
         const list = workersByCoordinator.get(ownerId);
@@ -3039,8 +3068,8 @@ export class CheckoutThreadService {
       if (progress !== undefined) {
         mutableRuntime.coordinatorProgress = progress;
       }
-      const works = worksByThread.get(id) ?? [];
-      const quiet = this.#coordinatorQuietFact(id, works, runtimeRow);
+      const works = activeWorksByThread.get(id) ?? [];
+      const quiet = this.#coordinatorQuietFact(thread.id, works, runtimeRow);
       if (quiet.routineBackgroundOnly) {
         mutableRuntime.routineBackgroundOnly = true;
         if (quiet.notableLastSequence !== undefined) {
@@ -3051,39 +3080,198 @@ export class CheckoutThreadService {
     return rows;
   }
 
+  #activeWorksForThread(
+    threadId: ThreadId,
+    works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
+  ): ReadonlyArray<ProjectedCheckoutRuntimeWork> {
+    if (!works.some(({ work }) => work.kind === "provider-turn")) return works;
+    const removed = this.#rewoundTurnIdsFor(threadId);
+    if (removed.size === 0) return works;
+    return works.filter(
+      ({ work }) => work.kind !== "provider-turn" || !removed.has(String(work.id)),
+    );
+  }
+
+  #rewoundTurnIdsFor(threadId: ThreadId): ReadonlySet<string> {
+    if (this.#rewoundTurnIds !== undefined) return this.#rewoundTurnIds(threadId);
+    const journal = this.#persistence.journal;
+    if (
+      journal.latestThreadResults !== undefined &&
+      journal.latestThreadEvents !== undefined &&
+      journal.firstAggregateEvent !== undefined
+    ) {
+      const rewinds: Array<{ readonly sequence: number; readonly fromOperationId: string }> = [];
+      let beforeSequence: number | undefined;
+      for (;;) {
+        const batch = journal.latestThreadResults({
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
+          threadId: String(threadId),
+          resultKind: "thread-rewound",
+          limit: 64,
+          ...(beforeSequence === undefined ? {} : { beforeSequence }),
+        });
+        for (const envelope of batch) {
+          beforeSequence = envelope.globalSequence;
+          if (envelope.eventName !== "thread.checkout.operation-event-recorded@1") continue;
+          const frame = decodeCodeOperationEventFrame(envelope.payload);
+          if (
+            String(frame.threadId) !== String(threadId) ||
+            frame.event.kind !== "operation-result" ||
+            frame.event.result.kind !== "thread-rewound" ||
+            frame.event.result.scope === "files"
+          ) {
+            continue;
+          }
+          rewinds.push({
+            sequence: envelope.globalSequence,
+            fromOperationId: String(frame.event.result.fromOperationId),
+          });
+        }
+        if (batch.length < 64) break;
+      }
+      if (rewinds.length === 0) return new Set();
+      const ranges = rewinds.flatMap((rewind) => {
+        const start = journal.firstAggregateEvent?.({
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
+          aggregateId: rewind.fromOperationId,
+          kind: "conversation-turn-started",
+        });
+        return start === undefined ? [] : [{ from: start.globalSequence, to: rewind.sequence }];
+      });
+      if (ranges.length === 0) return new Set();
+      const ids = new Set<string>();
+      const latestRewind = rewinds[0];
+      if (latestRewind === undefined) return ids;
+      let startBefore = latestRewind.sequence;
+      for (;;) {
+        const starts = journal.latestThreadEvents({
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
+          threadId: String(threadId),
+          kind: "conversation-turn-started",
+          beforeSequence: startBefore,
+          limit: 1_000,
+        });
+        for (const start of starts) {
+          startBefore = start.globalSequence;
+          if (
+            ranges.some(
+              (range) => start.globalSequence >= range.from && start.globalSequence < range.to,
+            )
+          ) {
+            ids.add(String(start.aggregateId));
+          }
+        }
+        if (starts.length < 1_000) break;
+      }
+      return ids;
+    }
+    const startsByOp = new Map<string, number>();
+    const rewinds: Array<{ readonly sequence: number; readonly fromOperationId: string }> = [];
+    let afterSequence = 0;
+    for (;;) {
+      const page = journal.replay({
+        afterSequence: decodeGlobalSequence(afterSequence),
+        limit: 1_000,
+      });
+      for (const envelope of page) {
+        afterSequence = envelope.globalSequence;
+        if (
+          envelope.aggregateType !== THREAD_PROTOCOL.checkoutOperation ||
+          envelope.eventName !== "thread.checkout.operation-event-recorded@1"
+        ) {
+          continue;
+        }
+        const frame = decodeCodeOperationEventFrame(envelope.payload);
+        if (String(frame.threadId) !== String(threadId)) continue;
+        if (frame.event.kind === "conversation-turn-started") {
+          const opId = String(frame.operationId);
+          if (!startsByOp.has(opId)) startsByOp.set(opId, envelope.globalSequence);
+        } else if (
+          frame.event.kind === "operation-result" &&
+          frame.event.result.kind === "thread-rewound" &&
+          frame.event.result.scope !== "files"
+        ) {
+          rewinds.push({
+            sequence: envelope.globalSequence,
+            fromOperationId: String(frame.event.result.fromOperationId),
+          });
+        }
+      }
+      if (page.length < 1_000) break;
+    }
+    if (rewinds.length === 0) return new Set();
+    const ranges = rewinds.flatMap((rewind) => {
+      const from = startsByOp.get(rewind.fromOperationId);
+      return from === undefined ? [] : [{ from, to: rewind.sequence }];
+    });
+    const ids = new Set<string>();
+    for (const [opId, seq] of startsByOp) {
+      if (ranges.some((range) => seq >= range.from && seq < range.to)) {
+        ids.add(opId);
+      }
+    }
+    return ids;
+  }
+
+  #readTurnEvidence(reference: CodeEvidenceReference): string | undefined {
+    if (this.#evidence?.read !== undefined) return this.#evidence.read(reference);
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(
+        this.#content.get(String(reference.contentId)),
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
+  #threadImageJobs(
+    threadId: ThreadId,
+  ): ReadonlyArray<{ readonly createdAt: string; readonly updatedAt: string }> {
+    const projection = this.#persistence.imageJobProjection;
+    if (projection === undefined) return [];
+    try {
+      return projection.listByScope(decodeImageGenerationScopeId(String(threadId)));
+    } catch {
+      return [];
+    }
+  }
+
   /**
-   * Whether a coordinator thread's latest provider turn (while in flight or
-   * completed) is a routine background worker exchange alone, and — if so —
-   * the journal sequence of the latest non-routine turn before it so an
-   * earlier unread reply is never suppressed and an in-flight routine turn
-   * never creates temporary unread activity. Any failure, pending ask, safety
-   * review, credential, plan change, or deliverable promotes immediately.
+   * Whether a coordinator thread's latest active (non-rewound) provider turn
+   * (while in flight or completed) is a routine background worker exchange
+   * alone, and — if so — the journal sequence of the latest active non-routine
+   * turn before it so an earlier unread reply is never suppressed and an
+   * in-flight routine turn never creates temporary unread activity. Any
+   * failure, refused message delivery, pending ask, safety review, credential,
+   * plan change, structured decision, image result, or deliverable promotes
+   * immediately.
    */
   #coordinatorQuietFact(
-    threadId: string,
+    threadId: ThreadId,
     works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
     runtimeRow: CheckoutThreadNavigationRuntime,
   ): {
     readonly routineBackgroundOnly: boolean;
     readonly notableLastSequence: number | undefined;
   } {
-    const providerTurns = works.filter(({ work }) => work.kind === "provider-turn");
+    const threadKey = String(threadId);
+    const providerTurns = works
+      .filter(({ work }) => work.kind === "provider-turn")
+      .toSorted((left, right) => left.firstSequence - right.firstSequence);
     const latestTurn = providerTurns.at(-1)?.work;
     const eligibleState =
       latestTurn !== undefined &&
       (latestTurn.state === "completed" || latestTurn.state === "running");
-    if (
-      !eligibleState ||
-      runtimeRow.awaitingInput === true ||
-      runtimeRow.latestTurnFailed === true
-    ) {
-      this.#coordinatorQuietActivity.delete(threadId);
+    if (!eligibleState || runtimeRow.awaitingInput === true) {
+      this.#coordinatorQuietActivity.delete(threadKey);
       return { routineBackgroundOnly: false, notableLastSequence: undefined };
     }
+    const imageJobs = this.#threadImageJobs(threadId);
+    const newestImageAt = imageJobs[0]?.updatedAt ?? "";
     const isCompleted = latestTurn.state === "completed" && !runtimeRow.executing;
-    const key = `${String(latestTurn.id)} ${String(latestTurn.updatedAt)} ${String(providerTurns.length)}`;
+    const key = `${String(latestTurn.id)} ${String(latestTurn.updatedAt)} ${String(providerTurns.length)} ${String(imageJobs.length)} ${newestImageAt}`;
     if (isCompleted) {
-      const cached = this.#coordinatorQuietActivity.get(threadId);
+      const cached = this.#coordinatorQuietActivity.get(threadKey);
       if (cached !== undefined && cached.key === key) {
         return {
           routineBackgroundOnly: cached.routineBackgroundOnly,
@@ -3091,7 +3279,11 @@ export class CheckoutThreadService {
         };
       }
     }
-    const recorded = readCodeProviderTurnQuietFacts(this.#persistence.journal, latestTurn.id);
+    const readEvidence = (ref: CodeEvidenceReference) => this.#readTurnEvidence(ref);
+    const recorded = readCodeProviderTurnQuietFacts(this.#persistence.journal, latestTurn.id, {
+      readEvidence,
+      imageJobs,
+    });
     const routineBackgroundOnly =
       recorded !== undefined &&
       recorded.state !== "failed" &&
@@ -3104,13 +3296,22 @@ export class CheckoutThreadService {
       });
     let notableLastSequence: number | undefined;
     if (routineBackgroundOnly) {
+      let nextTurnStartedAt = recorded.startedAt;
       for (let index = providerTurns.length - 2; index >= 0; index -= 1) {
         const priorWork = providerTurns[index]?.work;
         if (priorWork === undefined) continue;
         const priorRecorded = readCodeProviderTurnQuietFacts(
           this.#persistence.journal,
           priorWork.id,
+          {
+            readEvidence,
+            imageJobs,
+            nextTurnStartedAt,
+          },
         );
+        if (priorRecorded?.startedAt !== undefined) {
+          nextTurnStartedAt = priorRecorded.startedAt;
+        }
         const priorSilent =
           priorWork.state === "completed" &&
           priorRecorded !== undefined &&
@@ -3129,13 +3330,13 @@ export class CheckoutThreadService {
       }
     }
     if (isCompleted) {
-      this.#coordinatorQuietActivity.set(threadId, {
+      this.#coordinatorQuietActivity.set(threadKey, {
         key,
         routineBackgroundOnly,
         notableLastSequence,
       });
     } else {
-      this.#coordinatorQuietActivity.delete(threadId);
+      this.#coordinatorQuietActivity.delete(threadKey);
     }
     return { routineBackgroundOnly, notableLastSequence };
   }

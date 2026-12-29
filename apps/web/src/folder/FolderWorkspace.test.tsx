@@ -6316,6 +6316,71 @@ describe("FolderWorkspace quiet coordinator reveal and image results", () => {
     expect(screen.queryByText(/routine worker update/i)).toBeNull();
   });
 
+  it("keeps Work routine turns with mixed sent and refused delivery receipts visible in quiet mode", async () => {
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "80000000-0000-4000-8000-000000000310", change: "finished" as const },
+    };
+    const mixedTurn = decodeFolderTurnState(
+      folderTurn({
+        requestId: "80000000-0000-4000-8000-000000000417",
+        turnId: "80000000-0000-4000-8000-000000000517",
+        prompt: "Worker finished",
+        sender: routineSender,
+        transcript: [
+          { role: "user", text: "Worker finished" },
+          { role: "assistant", text: "Partial delivery refusal reply" },
+        ],
+        toolSteps: [
+          {
+            toolCallId: "t-send",
+            toolName: "octant_threads",
+            state: "completed",
+            sentMessages: [
+              { threadId: "20000000-0000-4000-8000-000000000291", state: "sent" },
+              {
+                threadId: "20000000-0000-4000-8000-000000000292",
+                state: "refused",
+                reason: "Thread is archived",
+              },
+            ],
+          },
+        ],
+        acceptedAt: "2026-08-01T20:07:00.000Z",
+        updatedAt: "2026-08-01T20:07:30.000Z",
+      }),
+    );
+    const clients = queuedFolderThreadClients("completed");
+    vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+      decodeFolderThreadTranscript({ threadId, turns: [mixedTurn] }),
+    );
+    vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [mixedTurn],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <FolderWorkspace
+          initialThread={folderThread()}
+          projectConversation
+          {...clients}
+          threadId={threadId}
+          title="Project conversation"
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(await screen.findByText("Partial delivery refusal reply")).toBeVisible();
+    expect(screen.queryByText(/routine worker update/i)).toBeNull();
+  });
+
   it("renders the unanswered-turn notice once for a header-only settled user turn with no assistant entry", async () => {
     const headerOnlyTurn = decodeFolderTurnState(
       folderTurn({

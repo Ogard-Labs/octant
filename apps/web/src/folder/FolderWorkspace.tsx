@@ -3580,7 +3580,8 @@ export function FolderWorkspace(given: FolderWorkspaceProps) {
         );
       const hasDeliverable =
         turnOutcome.hasDeliverable === true || turnsWithRowDeliverable.has(turnId);
-      const hasImageResult = turnsWithImageResult.has(turnId);
+      const hasImageResult =
+        turnOutcome.hasImageResult === true || turnsWithImageResult.has(turnId);
       return classifyCoordinatorTurnVisibility({
         level: replyDetailLevel,
         sender,

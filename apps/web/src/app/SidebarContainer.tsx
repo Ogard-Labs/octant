@@ -6,7 +6,11 @@ import type { ArchivedThreadEntry, ArchiveReaders } from "../shell/archivedThrea
 import type { ContextHealth } from "@octant/contracts/context";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import { decodeThreadId, type ThreadId } from "@octant/contracts";
+import {
+  decodeThreadId,
+  type CoordinatorWorkerListingByProject,
+  type ThreadId,
+} from "@octant/contracts";
 import { decodePersonMemoryCommand } from "@octant/contracts/person-memory";
 import {
   isEnvironmentSelected,
@@ -226,6 +230,7 @@ export interface SidebarContainerProps {
   readonly coordinatorFilter: boolean;
   readonly coordinatorVisibility?: SidebarCoordinatorVisibility;
   readonly showWorkersInSidebar?: boolean;
+  readonly workerListingByProject?: CoordinatorWorkerListingByProject;
   readonly activeProjectId?: ProjectId;
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
@@ -1140,6 +1145,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                             showWorkersInSidebar: props.showWorkersInSidebar,
                             onShowWorkersInSidebarChange: actions.setShowWorkersInSidebar,
                           }),
+                      ...(props.workerListingByProject === undefined
+                        ? {}
+                        : { workerListingByProject: props.workerListingByProject }),
                       ...(actions.resetCoordinatorFilters === undefined
                         ? {}
                         : { onReset: actions.resetCoordinatorFilters }),

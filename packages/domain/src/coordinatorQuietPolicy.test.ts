@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyCoordinatorTurnVisibility,
+  extractFolderTurnMaterialOutcome,
   groupCoordinatorTranscriptItems,
+  hasImageJobInTurnSpan,
+  hasRefusedSentMessages,
+  isImageResultToolName,
   isQuietCoordinatorReplyDetail,
   isRoutineCoordinatorSender,
   isSilentCoordinatorTurnCompletion,
@@ -316,6 +320,106 @@ describe("coordinator quiet policy", () => {
         isCoordinator: true,
         sender: workerSender,
         hasSafetyDecision: true,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: workerSender,
+        hasRefusedMessage: true,
+      }),
+    ).toBe(false);
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: workerSender,
+        hasImageResult: true,
+      }),
+    ).toBe(false);
+  });
+
+  it("treats mixed sent+refused delivery receipts and image results as material outcomes", () => {
+    const routineWake = {
+      kind: "wake" as const,
+      worker: { threadId: "w-1", change: "finished" as const },
+    };
+    const mixedDeliveryOutcome = extractFolderTurnMaterialOutcome({
+      status: "completed",
+      toolSteps: [
+        {
+          toolCallId: "msg-1",
+          toolName: "octant_threads",
+          state: "completed",
+          sentMessages: [
+            { threadId: "44444444-4444-4444-8444-444444444441", state: "sent" },
+            {
+              threadId: "44444444-4444-4444-8444-444444444442",
+              state: "refused",
+              reason: "Thread is closed",
+            },
+          ],
+        } as never,
+      ],
+    });
+    expect(hasRefusedSentMessages([{ state: "sent" }, { state: "refused" }])).toBe(true);
+    expect(hasRefusedSentMessages([{ state: "sent" }])).toBe(false);
+    expect(mixedDeliveryOutcome).toMatchObject({ hasFailure: true, hasRefusedMessage: true });
+    expect(
+      classifyCoordinatorTurnVisibility({
+        level: "answers",
+        sender: routineWake,
+        ...mixedDeliveryOutcome,
+      }),
+    ).toBe("visible");
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: routineWake,
+        ...mixedDeliveryOutcome,
+      }),
+    ).toBe(false);
+
+    expect(isImageResultToolName("octant_create_image")).toBe(true);
+    expect(isImageResultToolName("mcp__octant__octant_create_image")).toBe(true);
+    expect(isImageResultToolName("read_file")).toBe(false);
+    const imageToolOutcome = extractFolderTurnMaterialOutcome({
+      status: "completed",
+      toolSteps: [{ toolCallId: "img-1", toolName: "octant_create_image", state: "completed" }],
+    });
+    expect(imageToolOutcome).toMatchObject({ hasImageResult: true });
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: routineWake,
+        ...imageToolOutcome,
+      }),
+    ).toBe(false);
+
+    expect(
+      hasImageJobInTurnSpan([{ createdAt: "2026-07-27T08:01:30.000Z" }], {
+        startedAt: "2026-07-27T08:01:00.000Z",
+        nextTurnStartedAt: "2026-07-27T08:02:00.000Z",
+      }),
+    ).toBe(true);
+    expect(
+      hasImageJobInTurnSpan([{ createdAt: "2026-07-27T08:02:30.000Z" }], {
+        startedAt: "2026-07-27T08:01:00.000Z",
+        nextTurnStartedAt: "2026-07-27T08:02:00.000Z",
+      }),
+    ).toBe(false);
+    const standaloneImageOutcome = extractFolderTurnMaterialOutcome(
+      {
+        status: "completed",
+        acceptedAt: "2026-07-27T08:01:00.000Z",
+      },
+      { imageJobs: [{ createdAt: "2026-07-27T08:01:15.000Z" }] },
+    );
+    expect(standaloneImageOutcome).toMatchObject({ hasImageResult: true });
+    expect(
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: routineWake,
+        ...standaloneImageOutcome,
       }),
     ).toBe(false);
   });

@@ -358,6 +358,61 @@ describe("ProjectSidebarSection thread nesting", () => {
     expect(screen.getByText(/1 worker running/)).toBeVisible();
     expect(screen.queryByText(/Payroll migration/)).toBeNull();
     expect(screen.queryByText(/secret\.env/)).toBeNull();
+
+    // Global sidebar: true + per-Project override { sidebar: false, board: true } hides worker titles for that Project.
+    const visibleProject = {
+      ...memoryProjectB,
+      type: "code",
+      binding: { canonicalRoot: "/workspace/beta" },
+    } as ProjectSummary;
+    rerender(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        coordinatorFilter={{
+          active: false,
+          onChange: vi.fn(),
+          showWorkersInSidebar: true,
+          workerListingByProject: {
+            [String(project.id)]: { sidebar: false, board: true },
+          } as never,
+        }}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[project, visibleProject]}
+        threads={[
+          {
+            threadId: "coord-priv",
+            title: "Release coordinator",
+            projectId: String(project.id),
+            coordinator: true,
+            coordinatorProgress: progress,
+            updatedAt: nowIso,
+          },
+          {
+            threadId: "coord-visible",
+            title: "Docs coordinator",
+            projectId: String(visibleProject.id),
+            coordinator: true,
+            coordinatorProgress: {
+              text: "Docs worker is running",
+              genericText: "1 worker running",
+              updatedAt: decodeUtcTimestamp(nowIso),
+              kind: "working",
+            },
+            updatedAt: nowIso,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText(/Docs worker is running/)).toBeVisible();
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Payroll migration/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
   });
 
   it("keeps one empty Projects affordance and hides an empty Archive", () => {

@@ -232,7 +232,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const progressLine = useMemo(() => {
     if (row.coordinator !== true || row.coordinatorProgress === undefined) return undefined;
     const raw = resolveCoordinatorProgressText(row.coordinatorProgress, {
-      allowWorkerTitles: props.progressAllowWorkerTitles !== false,
+      allowWorkerTitles: props.progressAllowWorkerTitles === true,
     });
     if (raw === undefined) return undefined;
     const masked = formatScreenshotSafeLabel(raw);

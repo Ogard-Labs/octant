@@ -40,6 +40,28 @@ function requestIdentity(ask: MobileWaitingAsk, index: number): string {
   return ask.requestId ?? ask.reviewId ?? `ask-${String(index)}`;
 }
 
+function waitingAskSignature(ask: MobileWaitingAsk): string {
+  return [
+    ask.requestId ?? "",
+    ask.reviewId ?? "",
+    ask.askKind ?? "",
+    ask.label,
+    ask.text ?? "",
+    ask.question === true ? "q" : "",
+    ask.decision === true ? "d" : "",
+    ask.urgent === true ? "u" : "",
+    ask.secret === true ? "s" : "",
+    ask.protectedKind ?? "",
+    ask.requiresHostHandOff === true ? "h" : "",
+  ].join(":");
+}
+
+interface LiveAsksSnapshot {
+  readonly signature: string;
+  readonly byThread: ReadonlyMap<string, ReadonlyArray<MobileWaitingAsk>>;
+  readonly authoritativeEmpty: boolean;
+}
+
 /**
  * Surfaces waiting child workers on a coordinator thread — presenting one
  * individual pending worker request at a time with inline answer controls
@@ -63,9 +85,7 @@ export function CoordinatorWorkerAsksBar(props: {
   const { colors } = useTheme();
   const [showAllWorkers, setShowAllWorkers] = useState(false);
   const [selectedRequestKey, setSelectedRequestKey] = useState<string>();
-  const [liveAsksByThread, setLiveAsksByThread] =
-    useState<ReadonlyMap<string, ReadonlyArray<MobileWaitingAsk>>>();
-  const [settledAfterAnswer, setSettledAfterAnswer] = useState(false);
+  const [liveAsksSnapshot, setLiveAsksSnapshot] = useState<LiveAsksSnapshot>();
   const lastIndexRef = useRef(0);
   const reloadGenerationRef = useRef(0);
 
@@ -95,47 +115,89 @@ export function CoordinatorWorkerAsksBar(props: {
     props.selected.threadId,
   ]);
 
-  const childWorkerKeySignature = useMemo(
-    () => childWorkers.map((worker) => `${worker.mode}:${worker.threadId}`).join("|"),
+  const childWorkerInboxSignature = useMemo(
+    () =>
+      childWorkers
+        .map((worker) => {
+          const asks =
+            worker.waitingAsks !== undefined && worker.waitingAsks.length > 0
+              ? worker.waitingAsks.map(waitingAskSignature).join(",")
+              : worker.waitingAsk !== undefined
+                ? waitingAskSignature(worker.waitingAsk)
+                : "";
+          return [
+            worker.hostId,
+            worker.mode,
+            worker.threadId,
+            worker.live ?? "",
+            worker.awaitingKind ?? "",
+            worker.freshness,
+            worker.waitingSince ?? "",
+            worker.completedAt ?? "",
+            String(worker.waitingAsks?.length ?? (worker.waitingAsk === undefined ? 0 : 1)),
+            asks,
+          ].join("~");
+        })
+        .join("|"),
     [childWorkers],
   );
 
-  const reloadPendingAsks = useCallback(async () => {
-    if (props.transport === undefined || props.offline === true || childWorkerKeySignature === "") {
-      return;
-    }
-    const generation = ++reloadGenerationRef.current;
-    try {
-      const asks = await readMobilePendingAsks(props.transport);
-      if (reloadGenerationRef.current === generation) {
-        setLiveAsksByThread(asks);
+  const reloadPendingAsks = useCallback(
+    async (options?: { readonly afterAnswer?: boolean }) => {
+      if (
+        props.transport === undefined ||
+        props.offline === true ||
+        childWorkerInboxSignature === ""
+      ) {
+        return;
       }
-    } catch {
-      // Keep last known rows when the host cannot be reached.
-    }
-  }, [childWorkerKeySignature, props.offline, props.transport]);
+      const signature = childWorkerInboxSignature;
+      const generation = ++reloadGenerationRef.current;
+      try {
+        const asks = await readMobilePendingAsks(props.transport);
+        if (reloadGenerationRef.current === generation) {
+          setLiveAsksSnapshot({
+            signature,
+            byThread: asks,
+            authoritativeEmpty: options?.afterAnswer === true,
+          });
+        }
+      } catch {
+        // Never keep an older signature's cached snapshot overriding fresher inbox rows.
+        if (reloadGenerationRef.current === generation) {
+          setLiveAsksSnapshot((current) =>
+            current?.signature === signature ? current : undefined,
+          );
+        }
+      }
+    },
+    [childWorkerInboxSignature, props.offline, props.transport],
+  );
 
   useEffect(() => {
-    setSettledAfterAnswer(false);
-    setLiveAsksByThread(undefined);
-    void reloadPendingAsks();
-  }, [reloadPendingAsks]);
+    setLiveAsksSnapshot((current) =>
+      current?.signature === childWorkerInboxSignature ? current : undefined,
+    );
+    void reloadPendingAsks({ afterAnswer: false });
+  }, [childWorkerInboxSignature, reloadPendingAsks]);
 
   const handleSettled = useCallback(() => {
-    setSettledAfterAnswer(true);
-    void reloadPendingAsks();
+    void reloadPendingAsks({ afterAnswer: true });
     props.onAnswered?.();
   }, [props.onAnswered, reloadPendingAsks]);
+
+  const activeLiveSnapshot =
+    liveAsksSnapshot?.signature === childWorkerInboxSignature ? liveAsksSnapshot : undefined;
 
   const waitingRequests = useMemo<ReadonlyArray<WaitingWorkerRequest>>(() => {
     const items: WaitingWorkerRequest[] = [];
     for (const worker of childWorkers) {
       const threadKey = `${worker.mode}:${worker.threadId}`;
-      const liveAsks = liveAsksByThread?.get(threadKey);
+      const liveAsks = activeLiveSnapshot?.byThread.get(threadKey);
       let asks: ReadonlyArray<MobileWaitingAsk>;
       if (liveAsks !== undefined && liveAsks.length > 0) {
         asks = liveAsks;
-      } else if (settledAfterAnswer && liveAsksByThread !== undefined) {
+      } else if (activeLiveSnapshot?.authoritativeEmpty === true) {
         asks = [];
       } else if (worker.waitingAsks !== undefined && worker.waitingAsks.length > 0) {
         asks = worker.waitingAsks;
@@ -155,7 +217,7 @@ export function CoordinatorWorkerAsksBar(props: {
       });
     }
     return items;
-  }, [childWorkers, liveAsksByThread, settledAfterAnswer]);
+  }, [activeLiveSnapshot, childWorkers]);
 
   const waitingWorkerIds = useMemo(
     () => new Set(waitingRequests.map((item) => item.worker.threadId)),

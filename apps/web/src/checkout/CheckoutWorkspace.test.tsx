@@ -7343,4 +7343,76 @@ describe("CheckoutWorkspace quiet coordinator reveal and image results", () => {
     expect(screen.getByText("Failed task needs attention")).toBeVisible();
     expect(screen.queryByText(/routine worker update/i)).toBeNull();
   });
+
+  it("keeps a routine worker turn with mixed sent and refused delivery receipts visible under answers detail", async () => {
+    const mixedOp = "30000000-0000-4000-8000-000000000399";
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "20000000-0000-4000-8000-000000000299", change: "finished" as const },
+    };
+    const base = controller();
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <CheckoutWorkspace
+          controller={controller({
+            activeView: {
+              ...base.activeView!,
+              thread: { ...base.activeView!.thread, coordinator: true },
+            },
+            turnActivity: new Map([
+              [
+                mixedOp,
+                {
+                  reasoning: "",
+                  rows: [
+                    {
+                      kind: "tool",
+                      id: "c-send",
+                      toolName: "octant_threads",
+                      state: "completed",
+                      sentMessages: [
+                        { threadId: "20000000-0000-4000-8000-000000000291", state: "sent" },
+                        {
+                          threadId: "20000000-0000-4000-8000-000000000292",
+                          state: "refused",
+                          reason: "Thread is closed",
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            ]),
+            conversation: [
+              {
+                id: "mixed:user",
+                role: "user",
+                text: "Worker finished",
+                operationId: mixedOp as never,
+                sender: routineSender,
+                at: "2026-07-27T09:10:00.000Z",
+              },
+              {
+                id: "mixed:assistant",
+                role: "assistant",
+                text: "Partial delivery report with one refused target",
+                status: "completed",
+                operationId: mixedOp as never,
+                at: "2026-07-27T09:11:00.000Z",
+              },
+            ],
+            conversationHistory: "loaded",
+          })}
+          providerGroups={[providerGroup()]}
+          threadId={threadId}
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(
+      await screen.findByText("Partial delivery report with one refused target"),
+    ).toBeVisible();
+    expect(screen.queryByText(/routine worker update/i)).toBeNull();
+  });
 });

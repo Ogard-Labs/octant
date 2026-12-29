@@ -62,6 +62,13 @@ const CREDENTIAL_TOOL_NAMES = new Set([
   "request_credential",
 ]);
 
+const IMAGE_RESULT_TOOL_NAMES = new Set([
+  "octant_create_image",
+  "create_image",
+  "generate_image",
+  "image_generation",
+]);
+
 /** Whether a tool call name represents a plan or level-change step. */
 export function isPlanChangeToolName(toolName: string): boolean {
   return PLAN_CHANGE_TOOL_NAMES.has(baseToolName(toolName));
@@ -72,9 +79,51 @@ export function isCredentialToolName(toolName: string): boolean {
   return CREDENTIAL_TOOL_NAMES.has(baseToolName(toolName));
 }
 
+/** Whether a tool call name represents an image-generation result step. */
+export function isImageResultToolName(toolName: string): boolean {
+  return IMAGE_RESULT_TOOL_NAMES.has(baseToolName(toolName));
+}
+
+/**
+ * Whether any sent-message delivery receipt on a tool step was refused.
+ * Multi-recipient sends can succeed overall while refusing one or more
+ * recipients; any refusal is a material outcome that must stay visible and alert.
+ */
+export function hasRefusedSentMessages(
+  sentMessages: ReadonlyArray<{ readonly state: string }> | undefined,
+): boolean {
+  return sentMessages?.some((receipt) => receipt.state === "refused") === true;
+}
+
+/**
+ * Whether any image job scoped to a thread falls within a turn's span
+ * (`[startedAt, nextTurnStartedAt)`), matching transcript image placement.
+ */
+export function hasImageJobInTurnSpan(
+  jobs: ReadonlyArray<{ readonly createdAt: string }> | undefined,
+  span: {
+    readonly startedAt: string | undefined;
+    readonly nextTurnStartedAt?: string | undefined;
+  },
+): boolean {
+  if (jobs === undefined || jobs.length === 0 || span.startedAt === undefined) return false;
+  const startMs = Date.parse(span.startedAt);
+  if (Number.isNaN(startMs)) return false;
+  const nextMs =
+    span.nextTurnStartedAt === undefined ? undefined : Date.parse(span.nextTurnStartedAt);
+  for (const job of jobs) {
+    const jobMs = Date.parse(job.createdAt);
+    if (Number.isNaN(jobMs) || jobMs < startMs) continue;
+    if (nextMs !== undefined && !Number.isNaN(nextMs) && jobMs >= nextMs) continue;
+    return true;
+  }
+  return false;
+}
+
 export interface CoordinatorTurnMaterialOutcome {
   readonly failed?: boolean | undefined;
   readonly hasFailure?: boolean | undefined;
+  readonly hasRefusedMessage?: boolean | undefined;
   readonly hasPendingRequest?: boolean | undefined;
   readonly hasSafetyDecision?: boolean | undefined;
   readonly hasCredential?: boolean | undefined;
@@ -90,6 +139,7 @@ export function hasMaterialCoordinatorOutcome(input: CoordinatorTurnMaterialOutc
   return (
     input.failed === true ||
     input.hasFailure === true ||
+    input.hasRefusedMessage === true ||
     input.hasPendingRequest === true ||
     input.hasSafetyDecision === true ||
     input.hasCredential === true ||
@@ -109,6 +159,7 @@ export function hasMaterialCoordinatorOutcome(input: CoordinatorTurnMaterialOutc
  */
 export function extractFolderTurnMaterialOutcome(
   turn: Pick<FolderTurnState, "status"> & {
+    readonly acceptedAt?: string | undefined;
     readonly failure?: FolderTurnState["failure"] | undefined;
     readonly response?: string | undefined;
     readonly transcript?:
@@ -117,16 +168,26 @@ export function extractFolderTurnMaterialOutcome(
     readonly toolSteps?: ReadonlyArray<ThreadToolStep> | undefined;
     readonly tasks?: ReadonlyArray<ThreadTaskProgress> | undefined;
   },
+  options?: {
+    readonly imageJobs?: ReadonlyArray<{ readonly createdAt: string }> | undefined;
+    readonly nextTurnAcceptedAt?: string | undefined;
+  },
 ): CoordinatorTurnMaterialOutcome {
   let hasFailure = turn.status === "failed" || turn.failure !== undefined;
+  let hasRefusedMessage = false;
   let hasPendingRequest = turn.status === "waiting";
   let hasSafetyDecision = false;
   let hasCredential = false;
   let hasPlanChange = false;
   let hasDeliverable = false;
+  let hasImageResult = false;
   if (turn.toolSteps !== undefined) {
     for (const step of turn.toolSteps) {
       if (step.state === "failed") hasFailure = true;
+      if (hasRefusedSentMessages(step.sentMessages)) {
+        hasFailure = true;
+        hasRefusedMessage = true;
+      }
       if (step.shield !== undefined) hasSafetyDecision = true;
       if (
         step.published !== undefined ||
@@ -138,7 +199,17 @@ export function extractFolderTurnMaterialOutcome(
       }
       if (isPlanChangeToolName(step.toolName)) hasPlanChange = true;
       if (isCredentialToolName(step.toolName)) hasCredential = true;
+      if (isImageResultToolName(step.toolName)) hasImageResult = true;
     }
+  }
+  if (
+    !hasImageResult &&
+    hasImageJobInTurnSpan(options?.imageJobs, {
+      startedAt: turn.acceptedAt,
+      nextTurnStartedAt: options?.nextTurnAcceptedAt,
+    })
+  ) {
+    hasImageResult = true;
   }
   if (turn.tasks !== undefined) {
     for (const task of turn.tasks) {
@@ -156,11 +227,13 @@ export function extractFolderTurnMaterialOutcome(
       : false;
   return {
     ...(hasFailure ? { hasFailure: true } : {}),
+    ...(hasRefusedMessage ? { hasRefusedMessage: true } : {}),
     ...(hasPendingRequest ? { hasPendingRequest: true } : {}),
     ...(hasSafetyDecision ? { hasSafetyDecision: true } : {}),
     ...(hasCredential ? { hasCredential: true } : {}),
     ...(hasPlanChange ? { hasPlanChange: true } : {}),
     ...(hasDeliverable ? { hasDeliverable: true } : {}),
+    ...(hasImageResult ? { hasImageResult: true } : {}),
     ...(hasDecision ? { hasDecision: true } : {}),
   };
 }

@@ -656,6 +656,46 @@ it("shows a timestamped host-derived progress line on coordinator rows only", as
   );
   expect(byId(host, "mobile-thread-row-progress-code-t")).toBeNull();
 
+  // Default (omitted progressAllowWorkerTitles) fails closed to genericText so hidden workers never leak.
+  await renderRow(
+    row({
+      coordinator: true,
+      coordinatorProgress: {
+        text: "Secret payroll worker is running",
+        genericText: "1 worker running",
+        updatedAt: decodeUtcTimestamp("2026-12-17T09:58:00.000Z"),
+        kind: "working" as const,
+      },
+    }),
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).toContain(
+    "1 worker running",
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).not.toContain(
+    "Secret payroll worker",
+  );
+
+  // When worker titles are explicitly allowed, displays detailed text.
+  await renderRow(
+    row({
+      coordinator: true,
+      coordinatorProgress: {
+        text: "Secret payroll worker is running",
+        genericText: "1 worker running",
+        updatedAt: decodeUtcTimestamp("2026-12-17T09:58:00.000Z"),
+        kind: "working" as const,
+      },
+    }),
+    false,
+    [],
+    undefined,
+    undefined,
+    true,
+  );
+  expect(byId(host, "mobile-thread-row-progress-code-t")?.textContent).toContain(
+    "Secret payroll worker is running",
+  );
+
   // When worker titles are disallowed, falls back to genericText without leaking worker names.
   await renderRow(
     row({

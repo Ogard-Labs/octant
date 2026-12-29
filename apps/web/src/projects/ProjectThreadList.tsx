@@ -865,6 +865,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       ? props.thread.coordinatorProgress
       : undefined,
     now,
+    { projectId: props.thread.projectId },
   );
   if (props.isRenaming) {
     return (

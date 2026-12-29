@@ -7,6 +7,7 @@ import {
 } from "../archivedThreadsPage";
 import type { ProjectModelSelection } from "../providers/threadProviderMentions";
 import type { Journal } from "../persistence/journal";
+import type { ImageJobProjection } from "../image/imageJobProjection";
 import { folderProjectConversationId } from "./folderProjectConversationBinding";
 import {
   ActorId,
@@ -14,6 +15,7 @@ import {
   FolderThreadFailure as FolderThreadFailureSchema,
   EventId,
   UtcTimestamp,
+  decodeImageGenerationScopeId,
   decodeThreadWithFolderGrant,
   decodeFolderThreadBootstrap,
   decodeThreadId,
@@ -246,6 +248,7 @@ export interface FolderThreadServiceDependencies {
       | undefined;
     readonly readProject: (projectId: ProjectId) => Project | undefined;
     readonly readProviderInstance: (instanceId: ProviderInstanceId) => ProviderInstance | undefined;
+    readonly imageJobProjection?: Pick<ImageJobProjection, "listByScope">;
     readonly journal: {
       append: (request: {
         readonly aggregate: {
@@ -390,10 +393,12 @@ export interface FolderThreadServiceDependencies {
   /** Active designated Work coordinator thread ids, included in bootstrap and navigation. */
   readonly coordinatorThreadIds?: () => ReadonlyArray<ThreadId>;
   /**
-   * Whether coordinator progress lines may include worker titles and live tool
-   * arguments for a destination Project. Defaults to false (fail-closed).
+   * Snapshot-scoped resolver for whether coordinator progress lines may
+   * include worker titles and live tool arguments for a destination Project.
+   * Called at most once per Work navigation read, and only when at least one
+   * coordinator exists. Defaults to false (fail-closed).
    */
-  readonly allowWorkerTitles?: (projectId: ProjectId) => boolean;
+  readonly readWorkerTitlePolicy?: () => (projectId: ProjectId) => boolean;
   /**
    * Whether model roles are set up for helpers, read when a thread's helper
    * choice names them. Absent, none are.
@@ -520,7 +525,7 @@ export class FolderThreadService {
   readonly #runningSubagentCounts: FolderThreadServiceDependencies["runningSubagentCounts"];
   readonly #runningTerminalCounts: FolderThreadServiceDependencies["runningTerminalCounts"];
   readonly #coordinatorThreadIds: FolderThreadServiceDependencies["coordinatorThreadIds"];
-  readonly #allowWorkerTitles: FolderThreadServiceDependencies["allowWorkerTitles"];
+  readonly #readWorkerTitlePolicy: FolderThreadServiceDependencies["readWorkerTitlePolicy"];
   readonly #helperModelRolesSetUp: FolderThreadServiceDependencies["helperModelRolesSetUp"];
 
   constructor(dependencies: FolderThreadServiceDependencies) {
@@ -533,7 +538,7 @@ export class FolderThreadService {
     this.#runningSubagentCounts = dependencies.runningSubagentCounts;
     this.#runningTerminalCounts = dependencies.runningTerminalCounts;
     this.#coordinatorThreadIds = dependencies.coordinatorThreadIds;
-    this.#allowWorkerTitles = dependencies.allowWorkerTitles;
+    this.#readWorkerTitlePolicy = dependencies.readWorkerTitlePolicy;
     this.#helperModelRolesSetUp = dependencies.helperModelRolesSetUp;
     this.#persistence = dependencies.persistence;
     this.#projects = dependencies.projects;
@@ -960,6 +965,18 @@ export class FolderThreadService {
       runtime.push(row);
     }
     if (hasCoordinators) {
+      // Resolve worker-title policy once per Work navigation snapshot rather
+      // than reading settings SQL on every listed thread and coordinator.
+      const allowWorkerTitlesForProject = this.#readWorkerTitlePolicy?.();
+      const readImageJobs = (threadId: ThreadId): ReadonlyArray<{ readonly createdAt: string }> => {
+        const projection = this.#persistence.imageJobProjection;
+        if (projection === undefined) return [];
+        try {
+          return projection.listByScope(decodeImageGenerationScopeId(String(threadId)));
+        } catch {
+          return [];
+        }
+      };
       const factsByThread = new Map<string, CoordinatorProgressThreadFacts>();
       const workersByCoordinator = new Map<string, CoordinatorProgressThreadFacts[]>();
       for (let index = 0; index < threads.length; index += 1) {
@@ -980,7 +997,7 @@ export class FolderThreadService {
           runtimeRow.waitingSince ??
           runtimeRow.turnStartedAt ??
           (hasObservedLiveState ? thread.updatedAt : undefined);
-        const allowTitlesForThread = this.#allowWorkerTitles?.(thread.projectId) === true;
+        const allowTitlesForThread = allowWorkerTitlesForProject?.(thread.projectId) === true;
         const redactedLiveStep =
           !allowTitlesForThread && runtimeRow.liveStep?.kind === "tool"
             ? { kind: "tool" as const, tool: runtimeRow.liveStep.tool }
@@ -1016,7 +1033,7 @@ export class FolderThreadService {
         if (coordinatorFacts === undefined) continue;
         const workers = workersByCoordinator.get(id) ?? [];
         const allowWorkerTitles =
-          this.#allowWorkerTitles?.(thread.projectId) === true ||
+          allowWorkerTitlesForProject?.(thread.projectId) === true ||
           workers.some((worker) => worker.title !== undefined);
         const progress = deriveCoordinatorProgress({
           coordinator: coordinatorFacts,
@@ -1031,6 +1048,7 @@ export class FolderThreadService {
         }
         const turns = this.#turnProjection.listForThread(thread.id);
         const latestTurn = turns.at(-1);
+        const imageJobs = readImageJobs(thread.id);
         const latestEligible =
           latestTurn !== undefined &&
           (latestTurn.status === "accepted" ||
@@ -1043,19 +1061,23 @@ export class FolderThreadService {
           isSilentCoordinatorTurnCompletion({
             isCoordinator: true,
             sender: latestTurn.sender,
-            ...extractFolderTurnMaterialOutcome(latestTurn),
+            ...extractFolderTurnMaterialOutcome(latestTurn, { imageJobs }),
           })
         ) {
           mutableRuntime.routineBackgroundOnly = true;
           for (let priorIndex = turns.length - 2; priorIndex >= 0; priorIndex -= 1) {
             const prior = turns[priorIndex];
             if (prior === undefined) continue;
+            const nextTurn = turns[priorIndex + 1];
             const priorSilent =
               prior.status === "completed" &&
               isSilentCoordinatorTurnCompletion({
                 isCoordinator: true,
                 sender: prior.sender,
-                ...extractFolderTurnMaterialOutcome(prior),
+                ...extractFolderTurnMaterialOutcome(prior, {
+                  imageJobs,
+                  nextTurnAcceptedAt: nextTurn?.acceptedAt,
+                }),
               });
             if (!priorSilent) {
               const priorSequence = this.#turnProjection.turnLastSequenceOf?.(prior.requestId);

@@ -800,8 +800,10 @@ import {
   coordinatorThreads,
   filterSidebarCoordinatorThreads,
   sidebarThreadsWithWorkers,
+  workerListingFor,
   WORKERS_UNLISTED,
 } from "./checkout/coordinatorWorkerListing";
+import { CoordinatorProgressPrivacyContext } from "./projects/useWorkingRowLine";
 import {
   readCoordinatorFilter,
   readSidebarCoordinatorVisibility,
@@ -13146,6 +13148,16 @@ function LaunchedShell(
     </DockModuleBoundary>
   );
 
+  const coordinatorProgressPrivacy = useMemo(
+    () => ({
+      allowWorkerTitles:
+        checkoutThreadController.bootstrap?.settings.coordinatorWorkerListing?.sidebar === true,
+      allowWorkerTitlesForProject: (projectId: string | undefined) =>
+        workerListingFor(checkoutThreadController.bootstrap?.settings, projectId).sidebar === true,
+    }),
+    [checkoutThreadController.bootstrap?.settings],
+  );
+
   const shell = (
     <ZenContainer
       actions={actions}
@@ -13185,887 +13197,913 @@ function LaunchedShell(
         </Suspense>
       )}
       <AddRepositoryToComputerContext.Provider value={openBootstrap}>
-        <ShellFrame
-          standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
-          {...(shellBackdrop === undefined
-            ? {}
-            : { backdrop: shellBackdrop, backdropCoversSidebar: shellBackdropCoversSidebar })}
-          {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
-          {...(props.availableFonts === undefined ? {} : { availableFonts: props.availableFonts })}
-          {...(themeController.draft?.typography === undefined && props.typography === undefined
-            ? {}
-            : { typography: themeController.draft?.typography ?? props.typography })}
-          {...(themeController.draft === undefined ? {} : { theme: themeController.draft })}
-          chrome={<WindowChromeContainer activeSurface={activeSurface} material={material} />}
-          windowControls={
-            <WindowControlsContainer
-              actions={actions}
-              needsYou={presentedSidebarCollapsed && !sidebarRail && inboxCount > 0}
-              presentedSidebarCollapsed={presentedSidebarCollapsed}
-              setSidebarCollapsed={setSidebarCollapsedPersistent}
-              sidePanelOpen={dockColumnOpen}
-              windowHistory={windowHistory}
-              zenRecoveryNeeded={zen.recoveryNeeded}
-            />
-          }
-          contextSidebarWidth={dockPresentationWidth}
-          bottomPanelHeight={bottomPanelHeight}
-          bottomPanelOpen={bottomPanelPresentedOpen}
-          sidebarDrawerOpen={sidebarIsDrawer && sidebarDrawerOpen}
-          material={material}
-          onCommitSidebarWidth={(width) => {
-            setPreviewSidebarWidth(width);
-            void controller.updateSettings({ sidebarWidth: width });
-          }}
-          onPreviewSidebarWidth={setPreviewSidebarWidth}
-          // The phone drawer opens and shuts on its own terms, so it offers no
-          // edge to drag. A drag leaves focus where it was.
-          {...(sidebarIsDrawer
-            ? {}
-            : {
-                onSidebarCollapsedChange: (collapsed: boolean) =>
-                  setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
-              })}
-          sidebarCollapsed={presentedSidebarCollapsed}
-          sidebarRail={sidebarRail}
-          sidebarRailBeside={sidebarRailBeside}
-          sidebarVibrancyMode={presentedShellSettings?.sidebarBackground.vibrancyMode ?? "off"}
-          workspaceMaterial={presentedShellSettings?.workspaceMaterial ?? "opaque"}
-          showThreadProviderIcons={controller.settings.showThreadProviderIcons}
-          transcriptTextSize={controller.settings.transcriptTextSize}
-          transcriptWidth={controller.settings.transcriptWidth}
-          sidebar={
-            <FollowUpLineageProvider client={launchedClients.followUpSuggestionClient}>
-              <SidebarPendingRequestsProvider
-                shownThreadIds={shownSidebarThreadIds}
-                source={sidebarPendingRequests}
-              >
-                <SidebarContainer
-                  {...(archiveReaders === undefined ? {} : { archiveReaders })}
-                  drafts={sidebarDrafts}
-                  zenEnabled={zen.enabled}
-                  threadSearchFocusRequest={threadSearchFocusRequest}
-                  actions={actions}
-                  {...(activeFolderlessThreadId === undefined ? {} : { activeFolderlessThreadId })}
-                  {...(activeCheckoutThreadId === undefined ? {} : { activeCheckoutThreadId })}
-                  activeMode={activeMode}
-                  coordinatorFilter={coordinatorFilter}
-                  coordinatorVisibility={coordinatorVisibility}
-                  showWorkersInSidebar={
-                    checkoutThreadController.bootstrap?.settings.coordinatorWorkerListing
-                      ?.sidebar === true
-                  }
-                  {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                  {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                  homeActive={
-                    !controller.settingsOpen && (homeOpen || (reviewOpen && !threadBoardAvailable))
-                  }
-                  pageOpen={readerOpen}
-                  accountPageOpen={archiveOpen || controller.settingsOpen}
-                  {...(activeFolderThreadId === undefined ? {} : { activeFolderThreadId })}
-                  allProjects={projectController.allProjects}
-                  availabilityByProject={projectController.availabilityByProject}
-                  {...(folderlessThreadController.errorMessage === undefined
-                    ? {}
-                    : { folderlessThreadErrorMessage: folderlessThreadController.errorMessage })}
-                  {...(memoryProjectThreadListRequest === undefined
-                    ? {}
-                    : { memoryProjectThreadListRequest })}
-                  folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
-                  folderlessThreadStatus={folderlessThreadController.status}
-                  checkoutThreadReadCursorStore={checkoutThreadReadCursorStore}
-                  codeStatus={checkoutThreadController.status}
-                  contextHealthByProject={contextHealthByProject}
-                  environmentSelection={environmentSelection}
-                  {...(hostFederationTransports === undefined
-                    ? {}
-                    : {
-                        pairedComputerThreads,
-                        onOpenPairedComputerThread: openPairedComputerThreadLatest,
-                      })}
-                  federatedHostStates={federatedHostStates}
-                  githubIssuesReadAvailable={githubIssuesReadAvailable}
-                  {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                  hosts={hosts}
-                  imageLibraryAvailable={imageGenerationClient !== undefined}
-                  inboxCount={inboxCount}
-                  todosCount={todosCount}
-                  linearIssuesRead={linearIssuesRead}
-                  navigation={navigationModel}
-                  navigatorAvailable={navigatorAvailable}
-                  navigatorRail={navigatorRail}
-                  {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
-                  {...(projectController.errorMessage === undefined
-                    ? {}
-                    : { projectErrorMessage: projectController.errorMessage })}
-                  projectStatus={projectController.status}
-                  railPins={railPins}
-                  resolvedSidebarBackground={resolvedSidebarBackground}
-                  setEnvironmentSelection={setEnvironmentSelection}
-                  setSidebarFilterQuery={setSidebarFilterQuery}
-                  settings={presentedShellSettings ?? controller.settings}
-                  shellBackdropCoversSidebar={shellBackdropCoversSidebar}
-                  sidebarBackgroundFetcher={sidebarBackgroundFetcher}
-                  sidebarFilterQuery={sidebarFilterQuery}
-                  {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
-                  sidebarRail={sidebarRail}
-                  sidebarRailBeside={sidebarRailBeside}
-                  whatsNew={whatsNew}
-                  codeErrorMessage={checkoutThreadController.errorMessage}
-                  workErrorMessage={folderThreadNavigation.errorMessage}
-                  threadExportClient={threadExportClient}
-                  threadHandOffClient={threadHandOffClient}
-                  personMemoryClient={launchedClients.personMemoryClient}
-                  ownGroups={ownGroups}
-                  workStatus={folderThreadNavigation.status}
-                />
-              </SidebarPendingRequestsProvider>
-            </FollowUpLineageProvider>
-          }
-          sidebarResizable={!isNarrow}
-          sidebarWidth={sidebarWidth}
-          splitPrimaryMinimum={dockSplitPrimaryMinimum}
-          wideContextOpen={!isNarrow && dockColumnOpen}
-          sidePanelMaximized={sidePanelMaximized}
-          dockTileColumns={dockColumnOpen ? dockToolColumns : 1}
-          {...(dockColumnOpen && dockTwoColumnWidth !== undefined
-            ? { contextSidebarTwoColumnWidth: dockTwoColumnWidth }
-            : {})}
-          workspace={
-            <ThreadNativeSetupProvider services={threadNativeSetupServices}>
-              <ThreadNotesProvider services={launchedClients.threadNotesClient}>
-                <HostConnectionNotice
-                  lost={hostConnection.lost}
-                  onRetry={hostConnection.retry}
-                  onViewUpdate={updateReadyNotice ? viewUpdate : undefined}
-                  recoveries={hostConnection.recoveries}
-                />
-                <div
-                  className="primary-workspace-layer"
-                  hidden={controller.settingsOpen}
-                  inert={sidePanelMaximized || undefined}
+        <CoordinatorProgressPrivacyContext.Provider value={coordinatorProgressPrivacy}>
+          <ShellFrame
+            standaloneSurface={usageOpen ? settingsContainer("usage") : undefined}
+            {...(shellBackdrop === undefined
+              ? {}
+              : { backdrop: shellBackdrop, backdropCoversSidebar: shellBackdropCoversSidebar })}
+            {...(welcomeBackdrop === undefined ? {} : { welcomeGround: welcomeBackdrop })}
+            {...(props.availableFonts === undefined
+              ? {}
+              : { availableFonts: props.availableFonts })}
+            {...(themeController.draft?.typography === undefined && props.typography === undefined
+              ? {}
+              : { typography: themeController.draft?.typography ?? props.typography })}
+            {...(themeController.draft === undefined ? {} : { theme: themeController.draft })}
+            chrome={<WindowChromeContainer activeSurface={activeSurface} material={material} />}
+            windowControls={
+              <WindowControlsContainer
+                actions={actions}
+                needsYou={presentedSidebarCollapsed && !sidebarRail && inboxCount > 0}
+                presentedSidebarCollapsed={presentedSidebarCollapsed}
+                setSidebarCollapsed={setSidebarCollapsedPersistent}
+                sidePanelOpen={dockColumnOpen}
+                windowHistory={windowHistory}
+                zenRecoveryNeeded={zen.recoveryNeeded}
+              />
+            }
+            contextSidebarWidth={dockPresentationWidth}
+            bottomPanelHeight={bottomPanelHeight}
+            bottomPanelOpen={bottomPanelPresentedOpen}
+            sidebarDrawerOpen={sidebarIsDrawer && sidebarDrawerOpen}
+            material={material}
+            onCommitSidebarWidth={(width) => {
+              setPreviewSidebarWidth(width);
+              void controller.updateSettings({ sidebarWidth: width });
+            }}
+            onPreviewSidebarWidth={setPreviewSidebarWidth}
+            // The phone drawer opens and shuts on its own terms, so it offers no
+            // edge to drag. A drag leaves focus where it was.
+            {...(sidebarIsDrawer
+              ? {}
+              : {
+                  onSidebarCollapsedChange: (collapsed: boolean) =>
+                    setSidebarCollapsedPersistent(collapsed, { keepFocus: true }),
+                })}
+            sidebarCollapsed={presentedSidebarCollapsed}
+            sidebarRail={sidebarRail}
+            sidebarRailBeside={sidebarRailBeside}
+            sidebarVibrancyMode={presentedShellSettings?.sidebarBackground.vibrancyMode ?? "off"}
+            workspaceMaterial={presentedShellSettings?.workspaceMaterial ?? "opaque"}
+            showThreadProviderIcons={controller.settings.showThreadProviderIcons}
+            transcriptTextSize={controller.settings.transcriptTextSize}
+            transcriptWidth={controller.settings.transcriptWidth}
+            sidebar={
+              <FollowUpLineageProvider client={launchedClients.followUpSuggestionClient}>
+                <SidebarPendingRequestsProvider
+                  shownThreadIds={shownSidebarThreadIds}
+                  source={sidebarPendingRequests}
                 >
-                  <BehindSettings covered={controller.settingsOpen}>
-                    {navigatorAvailable ? (
-                      <NavigatorSidePanel
-                        controller={navigatorAssistant}
-                        {...(navigatorConversation === undefined
-                          ? {}
-                          : { conversation: navigatorConversation })}
-                        onActivity={navigatorActivity.note}
-                        onChooseModel={chooseNavigatorModel}
-                        onClose={closeNavigator}
-                        onOpenSettings={openNavigatorSettings}
-                        open={navigatorWorkspaceOpen}
-                        presentation="workspace"
-                      >
-                        {navigatorActiveWork(() => setNavigatorOpen(false))}
-                      </NavigatorSidePanel>
-                    ) : null}
-                    {githubPluginEffective && (githubIssuesOpen || keepIssues) ? (
-                      <div
-                        className={
-                          githubIssuesOpen && !navigatorWorkspaceOpen
-                            ? "code-board-layer"
-                            : undefined
-                        }
-                        hidden={!githubIssuesOpen || navigatorWorkspaceOpen}
-                      >
+                  <SidebarContainer
+                    {...(archiveReaders === undefined ? {} : { archiveReaders })}
+                    drafts={sidebarDrafts}
+                    zenEnabled={zen.enabled}
+                    threadSearchFocusRequest={threadSearchFocusRequest}
+                    actions={actions}
+                    {...(activeFolderlessThreadId === undefined
+                      ? {}
+                      : { activeFolderlessThreadId })}
+                    {...(activeCheckoutThreadId === undefined ? {} : { activeCheckoutThreadId })}
+                    activeMode={activeMode}
+                    coordinatorFilter={coordinatorFilter}
+                    coordinatorVisibility={coordinatorVisibility}
+                    showWorkersInSidebar={
+                      checkoutThreadController.bootstrap?.settings.coordinatorWorkerListing
+                        ?.sidebar === true
+                    }
+                    {...(checkoutThreadController.bootstrap?.settings
+                      .coordinatorWorkerListingByProject === undefined
+                      ? {}
+                      : {
+                          workerListingByProject:
+                            checkoutThreadController.bootstrap.settings
+                              .coordinatorWorkerListingByProject,
+                        })}
+                    {...(activeProjectId === undefined ? {} : { activeProjectId })}
+                    {...(activeSidebarDestination === undefined
+                      ? {}
+                      : { activeSidebarDestination })}
+                    homeActive={
+                      !controller.settingsOpen &&
+                      (homeOpen || (reviewOpen && !threadBoardAvailable))
+                    }
+                    pageOpen={readerOpen}
+                    accountPageOpen={archiveOpen || controller.settingsOpen}
+                    {...(activeFolderThreadId === undefined ? {} : { activeFolderThreadId })}
+                    allProjects={projectController.allProjects}
+                    availabilityByProject={projectController.availabilityByProject}
+                    {...(folderlessThreadController.errorMessage === undefined
+                      ? {}
+                      : { folderlessThreadErrorMessage: folderlessThreadController.errorMessage })}
+                    {...(memoryProjectThreadListRequest === undefined
+                      ? {}
+                      : { memoryProjectThreadListRequest })}
+                    folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
+                    folderlessThreadStatus={folderlessThreadController.status}
+                    checkoutThreadReadCursorStore={checkoutThreadReadCursorStore}
+                    codeStatus={checkoutThreadController.status}
+                    contextHealthByProject={contextHealthByProject}
+                    environmentSelection={environmentSelection}
+                    {...(hostFederationTransports === undefined
+                      ? {}
+                      : {
+                          pairedComputerThreads,
+                          onOpenPairedComputerThread: openPairedComputerThreadLatest,
+                        })}
+                    federatedHostStates={federatedHostStates}
+                    githubIssuesReadAvailable={githubIssuesReadAvailable}
+                    {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+                    hosts={hosts}
+                    imageLibraryAvailable={imageGenerationClient !== undefined}
+                    inboxCount={inboxCount}
+                    todosCount={todosCount}
+                    linearIssuesRead={linearIssuesRead}
+                    navigation={navigationModel}
+                    navigatorAvailable={navigatorAvailable}
+                    navigatorRail={navigatorRail}
+                    {...(openSidebarThreadIds === undefined ? {} : { openSidebarThreadIds })}
+                    {...(projectController.errorMessage === undefined
+                      ? {}
+                      : { projectErrorMessage: projectController.errorMessage })}
+                    projectStatus={projectController.status}
+                    railPins={railPins}
+                    resolvedSidebarBackground={resolvedSidebarBackground}
+                    setEnvironmentSelection={setEnvironmentSelection}
+                    setSidebarFilterQuery={setSidebarFilterQuery}
+                    settings={presentedShellSettings ?? controller.settings}
+                    shellBackdropCoversSidebar={shellBackdropCoversSidebar}
+                    sidebarBackgroundFetcher={sidebarBackgroundFetcher}
+                    sidebarFilterQuery={sidebarFilterQuery}
+                    {...(sidebarListRequest === undefined ? {} : { sidebarListRequest })}
+                    sidebarRail={sidebarRail}
+                    sidebarRailBeside={sidebarRailBeside}
+                    whatsNew={whatsNew}
+                    codeErrorMessage={checkoutThreadController.errorMessage}
+                    workErrorMessage={folderThreadNavigation.errorMessage}
+                    threadExportClient={threadExportClient}
+                    threadHandOffClient={threadHandOffClient}
+                    personMemoryClient={launchedClients.personMemoryClient}
+                    ownGroups={ownGroups}
+                    workStatus={folderThreadNavigation.status}
+                  />
+                </SidebarPendingRequestsProvider>
+              </FollowUpLineageProvider>
+            }
+            sidebarResizable={!isNarrow}
+            sidebarWidth={sidebarWidth}
+            splitPrimaryMinimum={dockSplitPrimaryMinimum}
+            wideContextOpen={!isNarrow && dockColumnOpen}
+            sidePanelMaximized={sidePanelMaximized}
+            dockTileColumns={dockColumnOpen ? dockToolColumns : 1}
+            {...(dockColumnOpen && dockTwoColumnWidth !== undefined
+              ? { contextSidebarTwoColumnWidth: dockTwoColumnWidth }
+              : {})}
+            workspace={
+              <ThreadNativeSetupProvider services={threadNativeSetupServices}>
+                <ThreadNotesProvider services={launchedClients.threadNotesClient}>
+                  <HostConnectionNotice
+                    lost={hostConnection.lost}
+                    onRetry={hostConnection.retry}
+                    onViewUpdate={updateReadyNotice ? viewUpdate : undefined}
+                    recoveries={hostConnection.recoveries}
+                  />
+                  <div
+                    className="primary-workspace-layer"
+                    hidden={controller.settingsOpen}
+                    inert={sidePanelMaximized || undefined}
+                  >
+                    <BehindSettings covered={controller.settingsOpen}>
+                      {navigatorAvailable ? (
+                        <NavigatorSidePanel
+                          controller={navigatorAssistant}
+                          {...(navigatorConversation === undefined
+                            ? {}
+                            : { conversation: navigatorConversation })}
+                          onActivity={navigatorActivity.note}
+                          onChooseModel={chooseNavigatorModel}
+                          onClose={closeNavigator}
+                          onOpenSettings={openNavigatorSettings}
+                          open={navigatorWorkspaceOpen}
+                          presentation="workspace"
+                        >
+                          {navigatorActiveWork(() => setNavigatorOpen(false))}
+                        </NavigatorSidePanel>
+                      ) : null}
+                      {githubPluginEffective && (githubIssuesOpen || keepIssues) ? (
+                        <div
+                          className={
+                            githubIssuesOpen && !navigatorWorkspaceOpen
+                              ? "code-board-layer"
+                              : undefined
+                          }
+                          hidden={!githubIssuesOpen || navigatorWorkspaceOpen}
+                        >
+                          <DockModuleBoundary resetKey={readerKey}>
+                            <Suspense
+                              fallback={
+                                githubIssuesOpen ? (
+                                  <SurfaceLoading label="Opening GitHub issues" />
+                                ) : null
+                              }
+                            >
+                              <GitHubIssueBrowser
+                                key={issueScope}
+                                client={githubClient}
+                                open={githubIssuesOpen && !navigatorWorkspaceOpen}
+                                {...(issueRemote === undefined
+                                  ? {}
+                                  : {
+                                      projectRepository: {
+                                        owner: issueRemote.owner,
+                                        name: issueRemote.repository,
+                                      },
+                                    })}
+                                onStartThread={(issue) => {
+                                  void afterDraftKept(
+                                    actions.resetNewTaskDraft(THREAD_ROUTE.checkout),
+                                    () => {
+                                      actions.closeWorkspaceReaders();
+                                      actions.setGithubIssuesOpen(false);
+                                      actions.setDraftError(undefined);
+                                      actions.setDraftPendingMessage(undefined);
+                                      actions.aimDraftAtThisComputer();
+                                      actions.setPendingIssue(issue);
+                                      actions.setDraftProjectSelection(
+                                        ({ code: _previous, ...rest }) => rest,
+                                      );
+                                      void actions.openDraftThread(THREAD_ROUTE.checkout);
+                                    },
+                                  );
+                                }}
+                              />
+                            </Suspense>
+                          </DockModuleBoundary>
+                        </div>
+                      ) : null}
+                      {pageOpen && !githubIssuesOpen && !navigatorWorkspaceOpen ? (
                         <DockModuleBoundary resetKey={readerKey}>
                           <Suspense
                             fallback={
-                              githubIssuesOpen ? (
-                                <SurfaceLoading label="Opening GitHub issues" />
-                              ) : null
+                              homeOpen ? (
+                                <SurfaceLoading variant="home" {...homeOutline(homeSources)} />
+                              ) : (
+                                <SurfaceLoading label="Opening page" />
+                              )
                             }
                           >
-                            <GitHubIssueBrowser
-                              key={issueScope}
-                              client={githubClient}
-                              open={githubIssuesOpen && !navigatorWorkspaceOpen}
-                              {...(issueRemote === undefined
+                            <ReaderPagesContainer
+                              actions={actions}
+                              {...(activeProjectId === undefined ? {} : { activeProjectId })}
+                              agentsCenterVisible={agentsCenterVisible}
+                              allProjects={projectController.allProjects}
+                              archiveOpen={archiveOpen}
+                              artifactLibraryOpen={artifactLibraryOpen}
+                              {...(artifactLibraryOpen ? { canvasRevisionsById } : {})}
+                              automationCenterVisible={automationCenterOpen}
+                              {...(automationCenterFocusId === undefined
+                                ? {}
+                                : { automationCenterFocusId })}
+                              {...(workflowRunFocus === undefined ? {} : { workflowRunFocus })}
+                              hostPlatform={hostPlatform}
+                              windowPendingRequestRead={subagentWaitRead}
+                              {...(automationCatalogSource === undefined
+                                ? {}
+                                : { automationCatalogSource })}
+                              availabilityByProject={projectController.availabilityByProject}
+                              {...(railAvailable ? { railPins } : {})}
+                              boundCheckoutProjectId={controller.boundCheckoutProjectId}
+                              clients={launchedClients}
+                              threadBoardOpen={threadBoardOpen}
+                              threadBoardAvailable={threadBoardAvailable}
+                              boardProjects={boardProjects}
+                              checkoutThreadNavigationRows={checkoutThreadController.navigation}
+                              boardCheckouts={
+                                threadBoardOpen
+                                  ? checkoutThreadController.bootstrap?.checkouts
+                                  : undefined
+                              }
+                              {...(checkoutThreadController.bootstrap?.settings === undefined
                                 ? {}
                                 : {
-                                    projectRepository: {
-                                      owner: issueRemote.owner,
-                                      name: issueRemote.repository,
-                                    },
+                                    codeWorkerListingSettings:
+                                      checkoutThreadController.bootstrap.settings,
                                   })}
-                              onStartThread={(issue) => {
-                                void afterDraftKept(
-                                  actions.resetNewTaskDraft(THREAD_ROUTE.checkout),
-                                  () => {
-                                    actions.closeWorkspaceReaders();
-                                    actions.setGithubIssuesOpen(false);
-                                    actions.setDraftError(undefined);
-                                    actions.setDraftPendingMessage(undefined);
-                                    actions.aimDraftAtThisComputer();
-                                    actions.setPendingIssue(issue);
-                                    actions.setDraftProjectSelection(
-                                      ({ code: _previous, ...rest }) => rest,
-                                    );
-                                    void actions.openDraftThread(THREAD_ROUTE.checkout);
-                                  },
-                                );
-                              }}
+                              codePullRequestsOpen={codePullRequestsOpen}
+                              checkoutProviderGroups={checkoutProviderGroups}
+                              checkoutThreads={checkoutThreadController.bootstrap?.threads}
+                              folderlessThreadRows={folderlessThreadController.navigation}
+                              environmentNames={environmentNames}
+                              githubClient={githubClient}
+                              githubIssuesReadAvailable={githubIssuesReadAvailable}
+                              githubPluginEffective={githubPluginEffective}
+                              homeOpen={homeOpen}
+                              homeSources={homeSources}
+                              loadOpenLinearIssues={loadOpenLinearIssues}
+                              linearPluginEffective={linearPluginEffective}
+                              {...(githubPullRequestCapability?.login === undefined
+                                ? {}
+                                : { githubViewerLogin: githubPullRequestCapability.login })}
+                              {...(props.hostBridge === undefined
+                                ? {}
+                                : { hostBridge: props.hostBridge })}
+                              imageLibraryOpen={imageLibraryOpen}
+                              imageProfiles={imageGenerationProfiles ?? NO_IMAGE_PROFILES}
+                              inboxAttentionItems={inboxAttentionItems}
+                              {...(inboxOpen && decisionAccess !== undefined
+                                ? { decisionAccess }
+                                : {})}
+                              inboxOpen={inboxOpen}
+                              {...(todosOpen ? { todosPage } : {})}
+                              isNarrow={isNarrow}
+                              computerSnapshots={computerSnapshots}
+                              {...(hostFederationTransports === undefined
+                                ? {}
+                                : { hostFederationTransports })}
+                              onOpenPairedComputerThread={openPairedComputerThreadLatest}
+                              pairedRefreshTicks={pairedRefreshTicks}
+                              environmentSelection={environmentSelection}
+                              linearClient={linearClient}
+                              linearAccounts={linearAccounts}
+                              linearIssuesOpen={linearIssuesOpen}
+                              linearIssuesRead={linearIssuesRead}
+                              loadAssignedGithubWork={inboxAssignedWork.loadGithub}
+                              loadAssignedLinearIssues={inboxAssignedWork.loadLinear}
+                              navigationRevision={pendingRequestFeedRevision}
+                              needsYouAskClients={needsYouAskClients}
+                              projectNames={workingNowProjectNames}
+                              projects={projectController.projects}
+                              projectsListOpen={projectsListOpen}
+                              githubCloneAvailable={projectCreateGithub !== undefined}
+                              {...(railPlaceholder === undefined ? {} : { railPlaceholder })}
+                              reviewEntries={reviewEntries}
+                              reviewOpen={reviewOpen}
+                              reviewSource={reviewSource}
+                              {...(selectedProjectPullRequestKey === undefined
+                                ? {}
+                                : { selectedProjectPullRequestKey })}
+                              serverUrl={props.launch.serverUrl}
+                              settings={controller.settings}
+                              windowCapability={props.projectWindowCapability}
+                              folderThreadNavigationRows={folderThreadNavigation.navigation}
+                              folderProviderGroups={folderProviderGroups}
+                              folderThreads={folderThreadNavigation.bootstrap?.threads}
+                              workspace={controller.workspace}
                             />
                           </Suspense>
                         </DockModuleBoundary>
-                      </div>
-                    ) : null}
-                    {pageOpen && !githubIssuesOpen && !navigatorWorkspaceOpen ? (
-                      <DockModuleBoundary resetKey={readerKey}>
-                        <Suspense
-                          fallback={
-                            homeOpen ? (
-                              <SurfaceLoading variant="home" {...homeOutline(homeSources)} />
-                            ) : (
-                              <SurfaceLoading label="Opening page" />
-                            )
+                      ) : null}
+                      <WorktreeLaunchContext.Provider value={worktreeLaunchContext}>
+                        <ThreadPaneContainer
+                          actions={actions}
+                          onOpenWorktrees={setPreparationTarget}
+                          activeCheckoutThreadUsageFallback={activeCheckoutThreadUsageFallback}
+                          activeMode={activeMode}
+                          {...(activeThreadProviderInstanceId === undefined
+                            ? {}
+                            : {
+                                activeThreadProviderInstanceId: String(
+                                  activeThreadProviderInstanceId,
+                                ),
+                              })}
+                          {...(activeThreadUsageReporting === undefined
+                            ? {}
+                            : { activeThreadUsageReporting })}
+                          agentProfiles={agentProfiles}
+                          {...(browserToolThreadId === undefined ? {} : { browserToolThreadId })}
+                          threadBrowserPages={threadBrowserPages}
+                          canvasRevisionsById={canvasRevisionsById}
+                          folderlessThreadController={folderlessThreadController}
+                          folderlessProviderGroups={folderlessProviderGroups}
+                          folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
+                          clients={launchedClients}
+                          {...(folderSettings.settings?.defaultStrict === true
+                            ? { folderDefaultStrict: true }
+                            : {})}
+                          checkoutThreadController={checkoutThreadController}
+                          codeProviderChoices={codeProviderChoices}
+                          checkoutProviderGroups={checkoutProviderGroups}
+                          checkoutThreadControllers={checkoutThreadControllers}
+                          composerCompaction={composerCompaction}
+                          contextController={contextController}
+                          contextSubject={contextSubject}
+                          canOpenCrossContextInNewWindow={controller.canOpenCrossContextInNewWindow}
+                          contentTabs={controller.contentTabs}
+                          crossContextOffer={controller.crossContextOffer}
+                          createHostId={createHostId}
+                          createHostViewScope={createHostViewScope}
+                          {...(renderPairedComputerCodeStart === undefined
+                            ? {}
+                            : { renderPairedComputerCodeStart })}
+                          dockOpen={dockOpen}
+                          {...(dockSurface === undefined
+                            ? {}
+                            : {
+                                // Environment is open in the dock while any tile shows it.
+                                dockSurface: dockShownTabs.some(
+                                  (tab) => tab.surface === "environment",
+                                )
+                                  ? "environment"
+                                  : dockSurface,
+                              })}
+                          draftCreating={draftCreating}
+                          {...(draftError === undefined ? {} : { draftError })}
+                          {...(draftPendingMessage === undefined ? {} : { draftPendingMessage })}
+                          draftProjectBinding={draftProjectBinding}
+                          draftProjectSelection={draftProjectSelection}
+                          draftProviderGroups={draftProviderGroups}
+                          draftResetRevisions={draftResetRevisions}
+                          {...(pendingSavedDraftProp === undefined
+                            ? {}
+                            : { pendingSavedDraft: pendingSavedDraftProp })}
+                          {...(effectiveDraftModelId === undefined
+                            ? {}
+                            : { effectiveDraftModelId })}
+                          {...(effectiveDraftProviderInstanceId === undefined
+                            ? {}
+                            : { effectiveDraftProviderInstanceId })}
+                          environmentNames={environmentNames}
+                          githubClient={githubClient}
+                          hidden={readerOpen}
+                          threadsCovered={threadsCovered}
+                          settingsOpen={controller.settingsOpen}
+                          {...(props.hostBridge === undefined
+                            ? {}
+                            : { hostBridge: props.hostBridge })}
+                          hosts={hosts}
+                          {...(imageGenerationProfiles === undefined
+                            ? {}
+                            : { imageGenerationProfiles })}
+                          isNarrow={isNarrow}
+                          {...(lastSelectedHealthyHostId === undefined
+                            ? {}
+                            : { lastSelectedHealthyHostId })}
+                          linearClient={linearClient}
+                          checkoutThreadNavigationRevision={
+                            machineChanges.navigation[THREAD_ROUTE.checkout]
                           }
-                        >
-                          <ReaderPagesContainer
-                            actions={actions}
-                            {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                            agentsCenterVisible={agentsCenterVisible}
-                            allProjects={projectController.allProjects}
-                            archiveOpen={archiveOpen}
-                            artifactLibraryOpen={artifactLibraryOpen}
-                            {...(artifactLibraryOpen ? { canvasRevisionsById } : {})}
-                            automationCenterVisible={automationCenterOpen}
-                            {...(automationCenterFocusId === undefined
-                              ? {}
-                              : { automationCenterFocusId })}
-                            {...(workflowRunFocus === undefined ? {} : { workflowRunFocus })}
-                            hostPlatform={hostPlatform}
-                            windowPendingRequestRead={subagentWaitRead}
-                            {...(automationCatalogSource === undefined
-                              ? {}
-                              : { automationCatalogSource })}
-                            availabilityByProject={projectController.availabilityByProject}
-                            {...(railAvailable ? { railPins } : {})}
-                            boundCheckoutProjectId={controller.boundCheckoutProjectId}
-                            clients={launchedClients}
-                            threadBoardOpen={threadBoardOpen}
-                            threadBoardAvailable={threadBoardAvailable}
-                            boardProjects={boardProjects}
-                            checkoutThreadNavigationRows={checkoutThreadController.navigation}
-                            boardCheckouts={
-                              threadBoardOpen
-                                ? checkoutThreadController.bootstrap?.checkouts
-                                : undefined
-                            }
-                            {...(checkoutThreadController.bootstrap?.settings === undefined
-                              ? {}
-                              : {
-                                  codeWorkerListingSettings:
-                                    checkoutThreadController.bootstrap.settings,
-                                })}
-                            codePullRequestsOpen={codePullRequestsOpen}
-                            checkoutProviderGroups={checkoutProviderGroups}
-                            checkoutThreads={checkoutThreadController.bootstrap?.threads}
-                            folderlessThreadRows={folderlessThreadController.navigation}
-                            environmentNames={environmentNames}
-                            githubClient={githubClient}
-                            githubIssuesReadAvailable={githubIssuesReadAvailable}
-                            githubPluginEffective={githubPluginEffective}
-                            homeOpen={homeOpen}
-                            homeSources={homeSources}
-                            loadOpenLinearIssues={loadOpenLinearIssues}
-                            linearPluginEffective={linearPluginEffective}
-                            {...(githubPullRequestCapability?.login === undefined
-                              ? {}
-                              : { githubViewerLogin: githubPullRequestCapability.login })}
-                            {...(props.hostBridge === undefined
-                              ? {}
-                              : { hostBridge: props.hostBridge })}
-                            imageLibraryOpen={imageLibraryOpen}
-                            imageProfiles={imageGenerationProfiles ?? NO_IMAGE_PROFILES}
-                            inboxAttentionItems={inboxAttentionItems}
-                            {...(inboxOpen && decisionAccess !== undefined
-                              ? { decisionAccess }
-                              : {})}
-                            inboxOpen={inboxOpen}
-                            {...(todosOpen ? { todosPage } : {})}
-                            isNarrow={isNarrow}
-                            computerSnapshots={computerSnapshots}
-                            {...(hostFederationTransports === undefined
-                              ? {}
-                              : { hostFederationTransports })}
-                            onOpenPairedComputerThread={openPairedComputerThreadLatest}
-                            pairedRefreshTicks={pairedRefreshTicks}
-                            environmentSelection={environmentSelection}
-                            linearClient={linearClient}
-                            linearAccounts={linearAccounts}
-                            linearIssuesOpen={linearIssuesOpen}
-                            linearIssuesRead={linearIssuesRead}
-                            loadAssignedGithubWork={inboxAssignedWork.loadGithub}
-                            loadAssignedLinearIssues={inboxAssignedWork.loadLinear}
-                            navigationRevision={pendingRequestFeedRevision}
-                            needsYouAskClients={needsYouAskClients}
-                            projectNames={workingNowProjectNames}
-                            projects={projectController.projects}
-                            projectsListOpen={projectsListOpen}
-                            githubCloneAvailable={projectCreateGithub !== undefined}
-                            {...(railPlaceholder === undefined ? {} : { railPlaceholder })}
-                            reviewEntries={reviewEntries}
-                            reviewOpen={reviewOpen}
-                            reviewSource={reviewSource}
-                            {...(selectedProjectPullRequestKey === undefined
-                              ? {}
-                              : { selectedProjectPullRequestKey })}
-                            serverUrl={props.launch.serverUrl}
-                            settings={controller.settings}
-                            windowCapability={props.projectWindowCapability}
-                            folderThreadNavigationRows={folderThreadNavigation.navigation}
-                            folderProviderGroups={folderProviderGroups}
-                            folderThreads={folderThreadNavigation.bootstrap?.threads}
-                            workspace={controller.workspace}
-                          />
-                        </Suspense>
-                      </DockModuleBoundary>
-                    ) : null}
-                    <WorktreeLaunchContext.Provider value={worktreeLaunchContext}>
-                      <ThreadPaneContainer
+                          folderThreadNavigationRevision={
+                            machineChanges.navigation[THREAD_ROUTE.folder]
+                          }
+                          activeModeNavigationRevision={machineChanges.navigation[activeMode]}
+                          pendingRequestSettingsKey={pendingRequestSettingsKey}
+                          pendingRequestWorkspaceKey={pendingRequestWorkspaceKey}
+                          navigation={navigationModel}
+                          {...(pendingDraftBranch === undefined ? {} : { pendingDraftBranch })}
+                          {...(draftStartFrom === undefined ? {} : { draftStartFrom })}
+                          {...(pendingDraftCoordinator === undefined
+                            ? {}
+                            : { pendingDraftCoordinator })}
+                          pendingDraftCoordinatorChoices={pendingDraftCoordinatorChoices}
+                          {...(pendingDraftPrompt === undefined ? {} : { pendingDraftPrompt })}
+                          {...(draftTodoSourceProp === undefined
+                            ? {}
+                            : { draftTodoSource: draftTodoSourceProp })}
+                          {...(pendingIssue === undefined ? {} : { pendingIssue })}
+                          {...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom })}
+                          presentedLayout={controller.presentedLayout}
+                          activeProject={projectController.activeProject}
+                          allProjects={projectController.allProjects}
+                          availabilityByProject={projectController.availabilityByProject}
+                          memoryRevision={projectController.memoryRevision}
+                          projectClient={projectController.client}
+                          tabActivation={controller.tabActivation}
+                          workspaceVersion={controller.workspaceVersion}
+                          providerController={providerController}
+                          {...(revealTurn === undefined ? {} : { revealTurn })}
+                          onRevealThreadTurn={setRevealTurn}
+                          {...(threadSearchClient === undefined ? {} : { threadSearchClient })}
+                          serverUrl={props.launch.serverUrl}
+                          settings={controller.settings}
+                          threadStatsSummary={threadStatsSummary}
+                          {...(welcomeBackdrop === undefined ? {} : { welcomeGround: true })}
+                          windowCapability={props.projectWindowCapability}
+                          canCreateFolderThread={canCreateFolderThread}
+                          folderThreadNavigation={folderThreadNavigation}
+                          workPromotionController={workPromotionController}
+                          folderProviderGroups={folderProviderGroups}
+                          workspace={controller.workspace}
+                          workspaceDrag={workspaceDrag}
+                          zen={zen}
+                        />
+                      </WorktreeLaunchContext.Provider>
+                    </BehindSettings>
+                  </div>
+                  {/* Beside the threads' layer and not in it, so the workspace, its
+                    drafts and its native tools stay in place, out of reach. */}
+                  <SettingsStage open={controller.settingsOpen}>
+                    {(visit) => settingsContainer("settings", visit)}
+                  </SettingsStage>
+                  <BehindSettings covered={controller.settingsOpen}>
+                    <TabActivationProvider registry={dockTabActivation}>
+                      <DockContainer
+                        {...(decisionAccess === undefined ? {} : { decisionAccess })}
+                        focusedTool={focusedDockTool}
                         actions={actions}
-                        onOpenWorktrees={setPreparationTarget}
-                        activeCheckoutThreadUsageFallback={activeCheckoutThreadUsageFallback}
+                        splitPrimaryMinimum={dockSplitPrimaryMinimum}
+                        {...(activeBottomSurface === undefined ? {} : { activeBottomSurface })}
                         activeMode={activeMode}
-                        {...(activeThreadProviderInstanceId === undefined
+                        {...(activeProjectId === undefined ? {} : { activeProjectId })}
+                        {...(appleProjectPath === undefined ? {} : { appleProjectPath })}
+                        {...(activeProjectExtraFolders.length === 0
                           ? {}
-                          : {
-                              activeThreadProviderInstanceId: String(
-                                activeThreadProviderInstanceId,
-                              ),
-                            })}
-                        {...(activeThreadUsageReporting === undefined
-                          ? {}
-                          : { activeThreadUsageReporting })}
-                        agentProfiles={agentProfiles}
-                        {...(browserToolThreadId === undefined ? {} : { browserToolThreadId })}
-                        threadBrowserPages={threadBrowserPages}
-                        canvasRevisionsById={canvasRevisionsById}
-                        folderlessThreadController={folderlessThreadController}
+                          : { projectExtraFolders: activeProjectExtraFolders })}
+                        bottomPanelHeight={bottomPanelHeight}
+                        bottomPanelOpen={bottomPanelOpen}
+                        bottomPanelPresentation={bottomPanelPresentation}
+                        bottomPanelDrawn={bottomPanelDrawn}
+                        bottomPanelSurfaces={bottomPanelSurfaces}
+                        launchableBottomPanelSurfaces={launchableBottomPanelSurfaces}
+                        bottomPanelTabs={bottomPanelTabs}
+                        canvasRevisionsByThread={canvasRevisionsByThread}
                         folderlessProviderGroups={folderlessProviderGroups}
                         folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
                         clients={launchedClients}
-                        {...(folderSettings.settings?.defaultStrict === true
-                          ? { folderDefaultStrict: true }
-                          : {})}
-                        checkoutThreadController={checkoutThreadController}
-                        codeProviderChoices={codeProviderChoices}
-                        checkoutProviderGroups={checkoutProviderGroups}
-                        checkoutThreadControllers={checkoutThreadControllers}
-                        composerCompaction={composerCompaction}
-                        contextController={contextController}
-                        contextSubject={contextSubject}
-                        canOpenCrossContextInNewWindow={controller.canOpenCrossContextInNewWindow}
-                        contentTabs={controller.contentTabs}
-                        crossContextOffer={controller.crossContextOffer}
-                        createHostId={createHostId}
-                        createHostViewScope={createHostViewScope}
-                        {...(renderPairedComputerCodeStart === undefined
-                          ? {}
-                          : { renderPairedComputerCodeStart })}
-                        dockOpen={dockOpen}
-                        {...(dockSurface === undefined
-                          ? {}
-                          : {
-                              // Environment is open in the dock while any tile shows it.
-                              dockSurface: dockShownTabs.some(
-                                (tab) => tab.surface === "environment",
-                              )
-                                ? "environment"
-                                : dockSurface,
-                            })}
-                        draftCreating={draftCreating}
-                        {...(draftError === undefined ? {} : { draftError })}
-                        {...(draftPendingMessage === undefined ? {} : { draftPendingMessage })}
-                        draftProjectBinding={draftProjectBinding}
-                        draftProjectSelection={draftProjectSelection}
-                        draftProviderGroups={draftProviderGroups}
-                        draftResetRevisions={draftResetRevisions}
-                        {...(pendingSavedDraftProp === undefined
-                          ? {}
-                          : { pendingSavedDraft: pendingSavedDraftProp })}
-                        {...(effectiveDraftModelId === undefined ? {} : { effectiveDraftModelId })}
-                        {...(effectiveDraftProviderInstanceId === undefined
-                          ? {}
-                          : { effectiveDraftProviderInstanceId })}
-                        environmentNames={environmentNames}
-                        githubClient={githubClient}
-                        hidden={readerOpen}
-                        threadsCovered={threadsCovered}
-                        settingsOpen={controller.settingsOpen}
-                        {...(props.hostBridge === undefined
-                          ? {}
-                          : { hostBridge: props.hostBridge })}
-                        hosts={hosts}
-                        {...(imageGenerationProfiles === undefined
-                          ? {}
-                          : { imageGenerationProfiles })}
-                        isNarrow={isNarrow}
-                        {...(lastSelectedHealthyHostId === undefined
-                          ? {}
-                          : { lastSelectedHealthyHostId })}
-                        linearClient={linearClient}
                         checkoutThreadNavigationRevision={
                           machineChanges.navigation[THREAD_ROUTE.checkout]
                         }
-                        folderThreadNavigationRevision={
-                          machineChanges.navigation[THREAD_ROUTE.folder]
-                        }
-                        activeModeNavigationRevision={machineChanges.navigation[activeMode]}
-                        pendingRequestSettingsKey={pendingRequestSettingsKey}
-                        pendingRequestWorkspaceKey={pendingRequestWorkspaceKey}
-                        navigation={navigationModel}
-                        {...(pendingDraftBranch === undefined ? {} : { pendingDraftBranch })}
-                        {...(draftStartFrom === undefined ? {} : { draftStartFrom })}
-                        {...(pendingDraftCoordinator === undefined
-                          ? {}
-                          : { pendingDraftCoordinator })}
-                        pendingDraftCoordinatorChoices={pendingDraftCoordinatorChoices}
-                        {...(pendingDraftPrompt === undefined ? {} : { pendingDraftPrompt })}
-                        {...(draftTodoSourceProp === undefined
-                          ? {}
-                          : { draftTodoSource: draftTodoSourceProp })}
-                        {...(pendingIssue === undefined ? {} : { pendingIssue })}
-                        {...(pendingCreateFrom === undefined ? {} : { pendingCreateFrom })}
-                        presentedLayout={controller.presentedLayout}
-                        activeProject={projectController.activeProject}
-                        allProjects={projectController.allProjects}
-                        availabilityByProject={projectController.availabilityByProject}
-                        memoryRevision={projectController.memoryRevision}
-                        projectClient={projectController.client}
-                        tabActivation={controller.tabActivation}
-                        workspaceVersion={controller.workspaceVersion}
-                        providerController={providerController}
-                        {...(revealTurn === undefined ? {} : { revealTurn })}
-                        onRevealThreadTurn={setRevealTurn}
-                        {...(threadSearchClient === undefined ? {} : { threadSearchClient })}
-                        serverUrl={props.launch.serverUrl}
-                        settings={controller.settings}
-                        threadStatsSummary={threadStatsSummary}
-                        {...(welcomeBackdrop === undefined ? {} : { welcomeGround: true })}
-                        windowCapability={props.projectWindowCapability}
-                        canCreateFolderThread={canCreateFolderThread}
-                        folderThreadNavigation={folderThreadNavigation}
-                        workPromotionController={workPromotionController}
+                        checkoutProviderGroups={checkoutProviderGroups}
                         folderProviderGroups={folderProviderGroups}
-                        workspace={controller.workspace}
-                        workspaceDrag={workspaceDrag}
-                        zen={zen}
+                        {...(toolsReadCheckoutThreadController &&
+                        activeCheckoutThreadId !== undefined
+                          ? { checkoutThreadControllers, checkoutThreadId: activeCheckoutThreadId }
+                          : {})}
+                        {...(toolsReadCheckoutThreadView && activeCheckoutThreadView !== undefined
+                          ? { checkoutThreadView: activeCheckoutThreadView }
+                          : {})}
+                        {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
+                        displayedDockState={displayedDockState}
+                        {...(storedDockTabs === undefined ? {} : { storedDockTabs })}
+                        dockPresentationWidth={dockPresentationWidth}
+                        dockDrawn={dockDrawn}
+                        sidePanelShown={sidePanelShown}
+                        dockReferences={dockReferences}
+                        emptyPanelAsked={emptyPanelAsked}
+                        panelHeld={panelHeld}
+                        dockToolButtons={dockToolButtons}
+                        dockResolution={dockResolution}
+                        dockResolveSurface={dockResolveSurface}
+                        dockSidecarsByThread={dockSidecarsByThread}
+                        dockTabs={dockTabs}
+                        {...(dockThread === undefined ? {} : { dockThread })}
+                        {...(dockThreadHostId === undefined ? {} : { dockThreadHostId })}
+                        dockThreadOnThisComputer={dockThreadHostId === String(LOCAL_HOST_ID)}
+                        {...(dockThreadTitle === undefined ? {} : { dockThreadTitle })}
+                        {...(dockThreadKey === undefined ? {} : { dockThreadKey })}
+                        {...(props.hostBridge === undefined
+                          ? {}
+                          : { hostBridge: props.hostBridge })}
+                        isNarrow={isNarrow}
+                        navigation={navigationModel}
+                        {...(presentedToolSurfaces.includes("navigator") &&
+                        navigatorDock !== undefined
+                          ? { navigatorDock }
+                          : {})}
+                        projectClient={projectController.client}
+                        projectTerminalClient={projectTerminalClient}
+                        projects={projectController.allProjects}
+                        {...(toolsPresented ? { providerController } : {})}
+                        {...(requestedAgentReview === undefined ? {} : { requestedAgentReview })}
+                        {...(requestedCodeReviewFile === undefined
+                          ? {}
+                          : {
+                              requestedCodeReviewFile,
+                              onFullReview: () => setRequestedCodeReviewFile(undefined),
+                            })}
+                        {...(requestedCitedFile === undefined ? {} : { requestedCitedFile })}
+                        {...(requestedAgentView === undefined ? {} : { requestedAgentView })}
+                        {...(selectedProjectPullRequestKey === undefined
+                          ? {}
+                          : { selectedProjectPullRequestKey })}
+                        serverUrl={props.launch.serverUrl}
+                        windowCapability={props.projectWindowCapability}
+                        writtenDocumentsByThread={writtenDocumentsByThread}
+                        documentScope={documentScope}
+                        {...(cloud.documents === undefined
+                          ? {}
+                          : { cloudDocuments: cloud.documents })}
+                        {...(localDocuments === undefined ? {} : { localDocuments })}
                       />
-                    </WorktreeLaunchContext.Provider>
+                    </TabActivationProvider>
                   </BehindSettings>
-                </div>
-                {/* Beside the threads' layer and not in it, so the workspace, its
-                    drafts and its native tools stay in place, out of reach. */}
-                <SettingsStage open={controller.settingsOpen}>
-                  {(visit) => settingsContainer("settings", visit)}
-                </SettingsStage>
-                <BehindSettings covered={controller.settingsOpen}>
-                  <TabActivationProvider registry={dockTabActivation}>
-                    <DockContainer
-                      {...(decisionAccess === undefined ? {} : { decisionAccess })}
-                      focusedTool={focusedDockTool}
-                      actions={actions}
-                      splitPrimaryMinimum={dockSplitPrimaryMinimum}
-                      {...(activeBottomSurface === undefined ? {} : { activeBottomSurface })}
-                      activeMode={activeMode}
-                      {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                      {...(appleProjectPath === undefined ? {} : { appleProjectPath })}
-                      {...(activeProjectExtraFolders.length === 0
-                        ? {}
-                        : { projectExtraFolders: activeProjectExtraFolders })}
-                      bottomPanelHeight={bottomPanelHeight}
-                      bottomPanelOpen={bottomPanelOpen}
-                      bottomPanelPresentation={bottomPanelPresentation}
-                      bottomPanelDrawn={bottomPanelDrawn}
-                      bottomPanelSurfaces={bottomPanelSurfaces}
-                      launchableBottomPanelSurfaces={launchableBottomPanelSurfaces}
-                      bottomPanelTabs={bottomPanelTabs}
-                      canvasRevisionsByThread={canvasRevisionsByThread}
-                      folderlessProviderGroups={folderlessProviderGroups}
-                      folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
-                      clients={launchedClients}
-                      checkoutThreadNavigationRevision={
-                        machineChanges.navigation[THREAD_ROUTE.checkout]
-                      }
-                      checkoutProviderGroups={checkoutProviderGroups}
-                      folderProviderGroups={folderProviderGroups}
-                      {...(toolsReadCheckoutThreadController && activeCheckoutThreadId !== undefined
-                        ? { checkoutThreadControllers, checkoutThreadId: activeCheckoutThreadId }
-                        : {})}
-                      {...(toolsReadCheckoutThreadView && activeCheckoutThreadView !== undefined
-                        ? { checkoutThreadView: activeCheckoutThreadView }
-                        : {})}
-                      {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
-                      displayedDockState={displayedDockState}
-                      {...(storedDockTabs === undefined ? {} : { storedDockTabs })}
-                      dockPresentationWidth={dockPresentationWidth}
-                      dockDrawn={dockDrawn}
-                      sidePanelShown={sidePanelShown}
-                      dockReferences={dockReferences}
-                      emptyPanelAsked={emptyPanelAsked}
-                      panelHeld={panelHeld}
-                      dockToolButtons={dockToolButtons}
-                      dockResolution={dockResolution}
-                      dockResolveSurface={dockResolveSurface}
-                      dockSidecarsByThread={dockSidecarsByThread}
-                      dockTabs={dockTabs}
-                      {...(dockThread === undefined ? {} : { dockThread })}
-                      {...(dockThreadHostId === undefined ? {} : { dockThreadHostId })}
-                      dockThreadOnThisComputer={dockThreadHostId === String(LOCAL_HOST_ID)}
-                      {...(dockThreadTitle === undefined ? {} : { dockThreadTitle })}
-                      {...(dockThreadKey === undefined ? {} : { dockThreadKey })}
-                      {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                      isNarrow={isNarrow}
-                      navigation={navigationModel}
-                      {...(presentedToolSurfaces.includes("navigator") &&
-                      navigatorDock !== undefined
-                        ? { navigatorDock }
-                        : {})}
-                      projectClient={projectController.client}
-                      projectTerminalClient={projectTerminalClient}
-                      projects={projectController.allProjects}
-                      {...(toolsPresented ? { providerController } : {})}
-                      {...(requestedAgentReview === undefined ? {} : { requestedAgentReview })}
-                      {...(requestedCodeReviewFile === undefined
-                        ? {}
-                        : {
-                            requestedCodeReviewFile,
-                            onFullReview: () => setRequestedCodeReviewFile(undefined),
-                          })}
-                      {...(requestedCitedFile === undefined ? {} : { requestedCitedFile })}
-                      {...(requestedAgentView === undefined ? {} : { requestedAgentView })}
-                      {...(selectedProjectPullRequestKey === undefined
-                        ? {}
-                        : { selectedProjectPullRequestKey })}
-                      serverUrl={props.launch.serverUrl}
-                      windowCapability={props.projectWindowCapability}
-                      writtenDocumentsByThread={writtenDocumentsByThread}
-                      documentScope={documentScope}
-                      {...(cloud.documents === undefined
-                        ? {}
-                        : { cloudDocuments: cloud.documents })}
-                      {...(localDocuments === undefined ? {} : { localDocuments })}
-                    />
-                  </TabActivationProvider>
-                </BehindSettings>
-              </ThreadNotesProvider>
-            </ThreadNativeSetupProvider>
-          }
-        >
-          {/* It leaves as every dialog does: the keyboard is handed back at once,
+                </ThreadNotesProvider>
+              </ThreadNativeSetupProvider>
+            }
+          >
+            {/* It leaves as every dialog does: the keyboard is handed back at once,
               so the prompt of the draft that opens can take it and keep it. */}
-          <OctantDialogPresence>
-            {newThreadProjectList === undefined
-              ? null
-              : (() => {
-                  const choices = newThreadProjectChoices(
-                    newThreadProjectList.mode,
-                    newThreadProjectList.coordinator,
-                  );
-                  const currentProjectId = choices.find((item) => item.id === activeProjectId)?.id;
-                  return (
-                    <Suspense fallback={null}>
-                      <NewThreadProjectList
-                        coordinator={newThreadProjectList.coordinator}
-                        closeHint={newThreadProjectList.coordinator ? "Cancel" : "Open draft"}
-                        currentProjectId={currentProjectId}
-                        offersNoProject={
-                          !newThreadProjectList.coordinator &&
-                          (newThreadProjectList.mode !== THREAD_ROUTE.checkout ||
-                            (hostPlatform !== "win32" &&
-                              checkoutThreadController.bootstrap?.settings.requireGitRepository !==
-                                true))
-                        }
-                        onAddProject={() => {
-                          const mode = newThreadProjectList.mode;
-                          setNewThreadProjectList(undefined);
-                          setCreatingForCoordinator(newThreadProjectList.coordinator);
-                          setProjectCreateMode(mode);
-                          setCreateOpen(true);
-                        }}
-                        onClose={() =>
-                          newThreadProjectList.coordinator
-                            ? setNewThreadProjectList(undefined)
-                            : openNewThreadIn(newThreadProjectList.mode, currentProjectId)
-                        }
-                        onPick={(projectId) =>
-                          openNewThreadIn(newThreadProjectList.mode, projectId, {
-                            coordinator: newThreadProjectList.coordinator,
-                          })
-                        }
-                        projects={choices}
-                      />
-                    </Suspense>
-                  );
-                })()}
-          </OctantDialogPresence>
-          <ShellDialogHost
-            createOpen={createOpen}
-            {...(projectCreateSource === undefined
-              ? {}
-              : { createInitialSource: projectCreateSource })}
-            {...(projectCreateBulk ? { createInitialGithubMode: "bulk" as const } : {})}
-            {...(projectCreateSeveralFolders ? { createInitialSeveralFolders: true } : {})}
-            {...(projectCreateInitialRepository === undefined
-              ? {}
-              : { createInitialGithubRepository: projectCreateInitialRepository })}
-            folderBrowseClient={folderBrowseClient}
-            {...(projectCreateGithub === undefined ? {} : { github: projectCreateGithub })}
-            hostId={createHostId}
-            {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-            whatsNew={whatsNew}
-            firstRunStatus={controller.settings?.firstRunOnboarding}
-            tourBlocked={controller.settingsOpen}
-            tourOfferBlocked={inboxCount > 0}
-            onLeaveSettingsForTour={() => {
-              // The tour shows the workspace, so Zen or Usage under Settings does not come back.
-              settingsReturn.current = undefined;
-              controller.closeSettings();
-            }}
-            mode={projectCreateMode ?? controller.workspace.activeMode}
-            onCloseCreate={() => {
-              setCreateOpen(false);
-              setCreatingForCoordinator(false);
-              setProjectCreateMode(undefined);
-              setProjectCreateSource(undefined);
-              setProjectCreateBulk(false);
-              setProjectCreateSeveralFolders(false);
-              setProjectCreateInitialRepository(undefined);
-            }}
-            onCreateProject={(mode, name, receiptId, initializeGit) => {
-              const destinationHostId = refuseUnlessCreatableDestination({
-                action: "create-project",
-                requiredCapability: mode,
-                onlyThisHost: true,
-                onRefuse: (reason) => setDraftError(reason),
-              });
-              if (destinationHostId === undefined) {
-                return Promise.resolve(undefined);
-              }
-              return projectController.create(
-                mode,
-                name,
-                receiptId,
-                destinationHostId,
-                initializeGit,
-              );
-            }}
-            onAddCodeFolders={async (folders, initializeGit) => {
-              let refusal = "This computer cannot add a folder here.";
-              const destinationHostId = refuseUnlessCreatableDestination({
-                action: "create-project",
-                requiredCapability: THREAD_ROUTE.checkout,
-                onlyThisHost: true,
-                onRefuse: (reason) => {
-                  refusal = reason;
-                  setDraftError(reason);
-                },
-              });
-              if (destinationHostId === undefined) {
-                return folders.map((folder) => ({
-                  status: "failed" as const,
-                  displayName: folder.displayName,
-                  message: refusal,
-                }));
-              }
-              return projectController.addCodeFolders(folders, destinationHostId, initializeGit);
-            }}
-            onCreatedProject={(projectId, mode, name, options) => {
-              // Bulk cloning adds multiple checkout Projects without stealing focus
-              // or clearing an active draft thread; first-run also stays in place.
-              if (options?.bulk === true) return;
-              if (controller.settings?.firstRunOnboarding === "pending") return;
-              void openDraftInKnownProject(projectId, mode, name, {
-                coordinator: creatingForCoordinator,
-              });
-            }}
-            searchOpen={searchOpen}
-            searchQuery={searchQuery}
-            searchThreads={threadSearchThreads}
-            searchProjects={threadSearchProjects}
-            searchListing={threadSearchListing}
-            searchArchivedListing={threadSearchArchivedListing}
-            searchContentHits={transcriptSearch.hits}
-            searchContentListing={threadSearchContentListing}
-            searchContentTruncated={transcriptSearch.truncated}
-            onSearchQueryChange={setSearchQuery}
-            onCloseSearch={closeThreadSearch}
-            onNewSearchThread={() => {
-              closeThreadSearch();
-              startNewThread();
-            }}
-            onNewSearchProject={() => {
-              closeThreadSearch();
-              openProjectCreate(activeMode);
-            }}
-            onOpenSearchSettings={() => {
-              closeThreadSearch();
-              void openSettings();
-            }}
-            onOpenSearchHit={(hit) => {
-              closeThreadSearch();
-              openSearchHit(
-                hit,
-                hit.field === "canvas" && hit.turnId !== undefined ? searchQuery : undefined,
-              );
-            }}
-            zenActive={zen.active}
-            {...(activeCheckoutThreadView === undefined ? {} : { activeCheckoutThreadView })}
-            onOpenCodeSearchFile={(relativePath) => {
-              if (activeCheckoutThreadView === undefined) return;
-              void controller.openCodeSurface({
-                kind: "code-file",
-                threadId: activeCheckoutThreadView.thread.id,
-                title: relativePath,
-                relativePath,
-              });
-            }}
-            {...(props.launch.serverUrl === undefined ? {} : { serverUrl: props.launch.serverUrl })}
-            {...(props.projectWindowCapability === undefined
-              ? {}
-              : { windowCapability: props.projectWindowCapability })}
-            firstRun={{
-              appearance: {
-                theme: themeController,
-                onImport: () =>
-                  void openSettings({
-                    section: "appearance",
-                    setting: "appearance.theme-import-export",
-                  }),
-              },
-              checks: { projectTerminalClient, hostBridge: props.hostBridge },
-              dataFolder: props.hostBridge,
-              connect: {
-                bridge: props.hostBridge,
-                settings: controller.settings,
-                onSettingsChange: controller.updateSettings,
-              },
-              capabilities: {
-                helpers: launchedClients.agentRunSettingsClient,
-                memory: launchedClients.personMemoryClient,
-                computerUse: controller.settings?.computerUse,
-                onSettingsChange: controller.updateSettings,
-                ...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge }),
-                onOpenSettings: (target) => void openSettings(target),
-              },
-              workModelGroups: folderProviderGroups,
-              codeModelGroups: checkoutProviderGroups,
-              controller: firstRunController,
-              onSelectModel: selectFirstRunModel,
-              autoSupportedFor: (providerInstanceId) =>
-                autoReviewFor({
-                  providerInstanceId,
-                  instances: providerController.instances,
-                  observedByInstance: providerController.observedByInstance,
-                  chosen: checkoutThreadController.bootstrap?.settings.autoReviewer,
-                  shieldModel: checkoutThreadController.bootstrap?.settings.shieldModel,
-                })?.status === "reviewer",
-              onSetDefaultMode: (mode) => {
-                const settings = checkoutThreadController.bootstrap?.settings;
-                if (settings === undefined) return Promise.resolve(false);
-                return recordFirstRunMode(mode, {
-                  saveCode: (access) =>
-                    checkoutThreadController.updateSettings({
-                      defaultExecutionPolicy: access.executionPolicy,
-                      defaultPermissionPersistence: settings.defaultPermissionPersistence,
-                      defaultAutoApprove: access.autoApprove,
-                    }),
-                  saveWork:
-                    folderSettings.status === "ready"
-                      ? (defaultAccess) => folderSettings.update({ defaultAccess })
-                      : undefined,
+            <OctantDialogPresence>
+              {newThreadProjectList === undefined
+                ? null
+                : (() => {
+                    const choices = newThreadProjectChoices(
+                      newThreadProjectList.mode,
+                      newThreadProjectList.coordinator,
+                    );
+                    const currentProjectId = choices.find(
+                      (item) => item.id === activeProjectId,
+                    )?.id;
+                    return (
+                      <Suspense fallback={null}>
+                        <NewThreadProjectList
+                          coordinator={newThreadProjectList.coordinator}
+                          closeHint={newThreadProjectList.coordinator ? "Cancel" : "Open draft"}
+                          currentProjectId={currentProjectId}
+                          offersNoProject={
+                            !newThreadProjectList.coordinator &&
+                            (newThreadProjectList.mode !== THREAD_ROUTE.checkout ||
+                              (hostPlatform !== "win32" &&
+                                checkoutThreadController.bootstrap?.settings
+                                  .requireGitRepository !== true))
+                          }
+                          onAddProject={() => {
+                            const mode = newThreadProjectList.mode;
+                            setNewThreadProjectList(undefined);
+                            setCreatingForCoordinator(newThreadProjectList.coordinator);
+                            setProjectCreateMode(mode);
+                            setCreateOpen(true);
+                          }}
+                          onClose={() =>
+                            newThreadProjectList.coordinator
+                              ? setNewThreadProjectList(undefined)
+                              : openNewThreadIn(newThreadProjectList.mode, currentProjectId)
+                          }
+                          onPick={(projectId) =>
+                            openNewThreadIn(newThreadProjectList.mode, projectId, {
+                              coordinator: newThreadProjectList.coordinator,
+                            })
+                          }
+                          projects={choices}
+                        />
+                      </Suspense>
+                    );
+                  })()}
+            </OctantDialogPresence>
+            <ShellDialogHost
+              createOpen={createOpen}
+              {...(projectCreateSource === undefined
+                ? {}
+                : { createInitialSource: projectCreateSource })}
+              {...(projectCreateBulk ? { createInitialGithubMode: "bulk" as const } : {})}
+              {...(projectCreateSeveralFolders ? { createInitialSeveralFolders: true } : {})}
+              {...(projectCreateInitialRepository === undefined
+                ? {}
+                : { createInitialGithubRepository: projectCreateInitialRepository })}
+              folderBrowseClient={folderBrowseClient}
+              {...(projectCreateGithub === undefined ? {} : { github: projectCreateGithub })}
+              hostId={createHostId}
+              {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
+              whatsNew={whatsNew}
+              firstRunStatus={controller.settings?.firstRunOnboarding}
+              tourBlocked={controller.settingsOpen}
+              tourOfferBlocked={inboxCount > 0}
+              onLeaveSettingsForTour={() => {
+                // The tour shows the workspace, so Zen or Usage under Settings does not come back.
+                settingsReturn.current = undefined;
+                controller.closeSettings();
+              }}
+              mode={projectCreateMode ?? controller.workspace.activeMode}
+              onCloseCreate={() => {
+                setCreateOpen(false);
+                setCreatingForCoordinator(false);
+                setProjectCreateMode(undefined);
+                setProjectCreateSource(undefined);
+                setProjectCreateBulk(false);
+                setProjectCreateSeveralFolders(false);
+                setProjectCreateInitialRepository(undefined);
+              }}
+              onCreateProject={(mode, name, receiptId, initializeGit) => {
+                const destinationHostId = refuseUnlessCreatableDestination({
+                  action: "create-project",
+                  requiredCapability: mode,
+                  onlyThisHost: true,
+                  onRefuse: (reason) => setDraftError(reason),
                 });
-              },
-              // Only the desktop app can check for its own updates. Where it
-              // keeps the preference itself the answer goes straight to it;
-              // otherwise the shell setting carries it and the sync above tells
-              // the host.
-              onSetUpdateChecks:
-                props.hostBridge?.setAutomaticAppUpdateChecks === undefined
-                  ? undefined
-                  : (allowed) =>
-                      props.hostBridge?.appUpdatePreferenceScope === "local"
-                        ? (props.hostBridge.setAutomaticAppUpdateChecks?.(allowed).then(
-                            () => true,
-                            () => false,
-                          ) ?? Promise.resolve(false))
-                        : controller.updateSettings({ automaticUpdateChecks: allowed }),
-              folderThreadsEnabled: controller.settings?.folderThreadsEnabled ?? true,
-              workModel:
-                folderSettings.status === "unsupported" ? rawDraftSelection : firstRunWorkModel,
-              // Code's saved default, whatever mode the window shows: the
-              // draft selection follows the active mode, so in Chat first run
-              // read Chat's draft as the Code model.
-              codeModel: checkoutThreadController.bootstrap?.settings.defaultModel,
-              projects: firstRunProjects,
-              // Wait for the host and Project list before offering a private
-              // draft. A missing answer says nothing about folder support.
-              allowNoProject:
-                hostPlatform !== undefined &&
-                hostPlatform !== "win32" &&
-                projectController.status === "ready" &&
-                checkoutThreadController.bootstrap?.settings.requireGitRepository === false,
-              ...(firstRunProviderFolderScan === undefined
-                ? {}
-                : { providerFolderScan: firstRunProviderFolderScan }),
-              sessionImport: firstRunSessionImport,
-              onCreateProject: (mode) => openProjectCreate(mode),
-              onStartThread: ({ mode, projectId, prompt }) => {
-                if (projectId === undefined) {
-                  openNewThreadIn(mode, undefined);
-                  return;
+                if (destinationHostId === undefined) {
+                  return Promise.resolve(undefined);
                 }
-                const project = firstRunProjects.find(
-                  (candidate) => String(candidate.id) === String(projectId),
-                );
-                void openDraftInKnownProject(
-                  projectId,
+                return projectController.create(
                   mode,
-                  project?.name ?? "",
-                  prompt === undefined ? undefined : { prompt },
+                  name,
+                  receiptId,
+                  destinationHostId,
+                  initializeGit,
                 );
-              },
-              readiness: firstRunReadiness,
-              ...(firstRunDiscoveryNotice === undefined
+              }}
+              onAddCodeFolders={async (folders, initializeGit) => {
+                let refusal = "This computer cannot add a folder here.";
+                const destinationHostId = refuseUnlessCreatableDestination({
+                  action: "create-project",
+                  requiredCapability: THREAD_ROUTE.checkout,
+                  onlyThisHost: true,
+                  onRefuse: (reason) => {
+                    refusal = reason;
+                    setDraftError(reason);
+                  },
+                });
+                if (destinationHostId === undefined) {
+                  return folders.map((folder) => ({
+                    status: "failed" as const,
+                    displayName: folder.displayName,
+                    message: refusal,
+                  }));
+                }
+                return projectController.addCodeFolders(folders, destinationHostId, initializeGit);
+              }}
+              onCreatedProject={(projectId, mode, name, options) => {
+                // Bulk cloning adds multiple checkout Projects without stealing focus
+                // or clearing an active draft thread; first-run also stays in place.
+                if (options?.bulk === true) return;
+                if (controller.settings?.firstRunOnboarding === "pending") return;
+                void openDraftInKnownProject(projectId, mode, name, {
+                  coordinator: creatingForCoordinator,
+                });
+              }}
+              searchOpen={searchOpen}
+              searchQuery={searchQuery}
+              searchThreads={threadSearchThreads}
+              searchProjects={threadSearchProjects}
+              searchListing={threadSearchListing}
+              searchArchivedListing={threadSearchArchivedListing}
+              searchContentHits={transcriptSearch.hits}
+              searchContentListing={threadSearchContentListing}
+              searchContentTruncated={transcriptSearch.truncated}
+              onSearchQueryChange={setSearchQuery}
+              onCloseSearch={closeThreadSearch}
+              onNewSearchThread={() => {
+                closeThreadSearch();
+                startNewThread();
+              }}
+              onNewSearchProject={() => {
+                closeThreadSearch();
+                openProjectCreate(activeMode);
+              }}
+              onOpenSearchSettings={() => {
+                closeThreadSearch();
+                void openSettings();
+              }}
+              onOpenSearchHit={(hit) => {
+                closeThreadSearch();
+                openSearchHit(
+                  hit,
+                  hit.field === "canvas" && hit.turnId !== undefined ? searchQuery : undefined,
+                );
+              }}
+              zenActive={zen.active}
+              {...(activeCheckoutThreadView === undefined ? {} : { activeCheckoutThreadView })}
+              onOpenCodeSearchFile={(relativePath) => {
+                if (activeCheckoutThreadView === undefined) return;
+                void controller.openCodeSurface({
+                  kind: "code-file",
+                  threadId: activeCheckoutThreadView.thread.id,
+                  title: relativePath,
+                  relativePath,
+                });
+              }}
+              {...(props.launch.serverUrl === undefined
                 ? {}
-                : { discoveryNotice: firstRunDiscoveryNotice }),
-              onOpenProviderSettings: () => void openSettings({ section: "providers" }),
-              onRescan: discoveryController.scan,
-              onSetProviderEnabled: providerController.setEnabled,
-              providerClient: providerController.client,
-              providerSetup:
-                providerController.client === undefined || providerController.status !== "ready"
-                  ? undefined
-                  : {
-                      ...providerSetupProps(providerController, props.hostBridge),
-                      discoverySnapshot: discoveryController.snapshot,
-                    },
-              scanning: discoveryController.scanning,
-            }}
-            announcement={controller.announcement}
-            announcementSequence={controller.announcementSequence}
-            projectAnnouncement={projectController.announcement}
-            projectAnnouncementSequence={projectController.announcementSequence}
-          />
-          <MenuBarNavigator
-            window={navigatorWindow}
-            controller={navigatorAssistant}
-            {...(navigatorConversation ? { conversation: navigatorConversation } : {})}
-            asks={navigatorAsks}
-            onActivity={navigatorActivity.noteQuickChat}
-            onExpand={expandMenuBarNavigator}
-            onOpenSettings={(target) => {
-              navigatorWindow.close();
-              void props.hostBridge?.showMenuBarWindow?.();
-              openNavigatorSettings(target);
-            }}
-          />
-        </ShellFrame>
+                : { serverUrl: props.launch.serverUrl })}
+              {...(props.projectWindowCapability === undefined
+                ? {}
+                : { windowCapability: props.projectWindowCapability })}
+              firstRun={{
+                appearance: {
+                  theme: themeController,
+                  onImport: () =>
+                    void openSettings({
+                      section: "appearance",
+                      setting: "appearance.theme-import-export",
+                    }),
+                },
+                checks: { projectTerminalClient, hostBridge: props.hostBridge },
+                dataFolder: props.hostBridge,
+                connect: {
+                  bridge: props.hostBridge,
+                  settings: controller.settings,
+                  onSettingsChange: controller.updateSettings,
+                },
+                capabilities: {
+                  helpers: launchedClients.agentRunSettingsClient,
+                  memory: launchedClients.personMemoryClient,
+                  computerUse: controller.settings?.computerUse,
+                  onSettingsChange: controller.updateSettings,
+                  ...(props.hostBridge === undefined ? {} : { bridge: props.hostBridge }),
+                  onOpenSettings: (target) => void openSettings(target),
+                },
+                workModelGroups: folderProviderGroups,
+                codeModelGroups: checkoutProviderGroups,
+                controller: firstRunController,
+                onSelectModel: selectFirstRunModel,
+                autoSupportedFor: (providerInstanceId) =>
+                  autoReviewFor({
+                    providerInstanceId,
+                    instances: providerController.instances,
+                    observedByInstance: providerController.observedByInstance,
+                    chosen: checkoutThreadController.bootstrap?.settings.autoReviewer,
+                    shieldModel: checkoutThreadController.bootstrap?.settings.shieldModel,
+                  })?.status === "reviewer",
+                onSetDefaultMode: (mode) => {
+                  const settings = checkoutThreadController.bootstrap?.settings;
+                  if (settings === undefined) return Promise.resolve(false);
+                  return recordFirstRunMode(mode, {
+                    saveCode: (access) =>
+                      checkoutThreadController.updateSettings({
+                        defaultExecutionPolicy: access.executionPolicy,
+                        defaultPermissionPersistence: settings.defaultPermissionPersistence,
+                        defaultAutoApprove: access.autoApprove,
+                      }),
+                    saveWork:
+                      folderSettings.status === "ready"
+                        ? (defaultAccess) => folderSettings.update({ defaultAccess })
+                        : undefined,
+                  });
+                },
+                // Only the desktop app can check for its own updates. Where it
+                // keeps the preference itself the answer goes straight to it;
+                // otherwise the shell setting carries it and the sync above tells
+                // the host.
+                onSetUpdateChecks:
+                  props.hostBridge?.setAutomaticAppUpdateChecks === undefined
+                    ? undefined
+                    : (allowed) =>
+                        props.hostBridge?.appUpdatePreferenceScope === "local"
+                          ? (props.hostBridge.setAutomaticAppUpdateChecks?.(allowed).then(
+                              () => true,
+                              () => false,
+                            ) ?? Promise.resolve(false))
+                          : controller.updateSettings({ automaticUpdateChecks: allowed }),
+                folderThreadsEnabled: controller.settings?.folderThreadsEnabled ?? true,
+                workModel:
+                  folderSettings.status === "unsupported" ? rawDraftSelection : firstRunWorkModel,
+                // Code's saved default, whatever mode the window shows: the
+                // draft selection follows the active mode, so in Chat first run
+                // read Chat's draft as the Code model.
+                codeModel: checkoutThreadController.bootstrap?.settings.defaultModel,
+                projects: firstRunProjects,
+                // Wait for the host and Project list before offering a private
+                // draft. A missing answer says nothing about folder support.
+                allowNoProject:
+                  hostPlatform !== undefined &&
+                  hostPlatform !== "win32" &&
+                  projectController.status === "ready" &&
+                  checkoutThreadController.bootstrap?.settings.requireGitRepository === false,
+                ...(firstRunProviderFolderScan === undefined
+                  ? {}
+                  : { providerFolderScan: firstRunProviderFolderScan }),
+                sessionImport: firstRunSessionImport,
+                onCreateProject: (mode) => openProjectCreate(mode),
+                onStartThread: ({ mode, projectId, prompt }) => {
+                  if (projectId === undefined) {
+                    openNewThreadIn(mode, undefined);
+                    return;
+                  }
+                  const project = firstRunProjects.find(
+                    (candidate) => String(candidate.id) === String(projectId),
+                  );
+                  void openDraftInKnownProject(
+                    projectId,
+                    mode,
+                    project?.name ?? "",
+                    prompt === undefined ? undefined : { prompt },
+                  );
+                },
+                readiness: firstRunReadiness,
+                ...(firstRunDiscoveryNotice === undefined
+                  ? {}
+                  : { discoveryNotice: firstRunDiscoveryNotice }),
+                onOpenProviderSettings: () => void openSettings({ section: "providers" }),
+                onRescan: discoveryController.scan,
+                onSetProviderEnabled: providerController.setEnabled,
+                providerClient: providerController.client,
+                providerSetup:
+                  providerController.client === undefined || providerController.status !== "ready"
+                    ? undefined
+                    : {
+                        ...providerSetupProps(providerController, props.hostBridge),
+                        discoverySnapshot: discoveryController.snapshot,
+                      },
+                scanning: discoveryController.scanning,
+              }}
+              announcement={controller.announcement}
+              announcementSequence={controller.announcementSequence}
+              projectAnnouncement={projectController.announcement}
+              projectAnnouncementSequence={projectController.announcementSequence}
+            />
+            <MenuBarNavigator
+              window={navigatorWindow}
+              controller={navigatorAssistant}
+              {...(navigatorConversation ? { conversation: navigatorConversation } : {})}
+              asks={navigatorAsks}
+              onActivity={navigatorActivity.noteQuickChat}
+              onExpand={expandMenuBarNavigator}
+              onOpenSettings={(target) => {
+                navigatorWindow.close();
+                void props.hostBridge?.showMenuBarWindow?.();
+                openNavigatorSettings(target);
+              }}
+            />
+          </ShellFrame>
+        </CoordinatorProgressPrivacyContext.Provider>
       </AddRepositoryToComputerContext.Provider>
       <FilesClosePrompt />
       <WindowAskHost

@@ -11,12 +11,14 @@ import { threadRowShortAge } from "./threadRowShortAge";
 
 /**
  * Controls whether coordinator progress lines in a surface may display worker
- * titles and live tool arguments. Hidden-worker views and display/broadcast
- * masking always fall back to `genericText`.
+ * titles and live tool arguments. Defaults to fail-closed (`false`); hidden-worker
+ * views, per-Project sidebar overrides, and display/broadcast masking always
+ * fall back to `genericText`.
  */
 export const CoordinatorProgressPrivacyContext = createContext<{
   readonly allowWorkerTitles: boolean;
-}>({ allowWorkerTitles: true });
+  readonly allowWorkerTitlesForProject?: ((projectId: string | undefined) => boolean) | undefined;
+}>({ allowWorkerTitles: false });
 
 /** What a working row's last line says, and the server it names. */
 export interface WorkingRowLine {
@@ -49,15 +51,21 @@ export function useThreadRowEnvironment(projectId: unknown): SidebarThreadRowEnv
 export function useMaskedProgressLine(
   progress: CoordinatorProgressLine | undefined,
   now: number,
-  options?: { readonly allowWorkerTitles?: boolean | undefined },
+  options?: {
+    readonly allowWorkerTitles?: boolean | undefined;
+    readonly projectId?: string | undefined;
+  },
 ): string | undefined {
   const settingsDisplay = useSettingsDisplay();
   const transcriptMask = useTranscriptDisplayMask();
   const privacy = useContext(CoordinatorProgressPrivacyContext);
   if (progress === undefined) return undefined;
   const maskActive = settingsDisplay.enabled || transcriptMask !== undefined;
-  const allowWorkerTitles =
-    !maskActive && (options?.allowWorkerTitles ?? privacy.allowWorkerTitles);
+  const contextAllowed =
+    privacy.allowWorkerTitlesForProject !== undefined
+      ? privacy.allowWorkerTitlesForProject(options?.projectId)
+      : privacy.allowWorkerTitles;
+  const allowWorkerTitles = !maskActive && (options?.allowWorkerTitles ?? contextAllowed);
   let text = resolveCoordinatorProgressText(progress, { allowWorkerTitles });
   if (text === undefined) return undefined;
   if (settingsDisplay.enabled) text = settingsDisplay.label(text);

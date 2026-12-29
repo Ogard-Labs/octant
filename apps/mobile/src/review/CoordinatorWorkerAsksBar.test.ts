@@ -19,6 +19,7 @@ vi.mock("expo-haptics", () => ({
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  withAlpha: (color: string) => color,
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -174,6 +175,16 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
                 },
               ],
               truncated: false,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (input.method === "PUT" && input.path === "/api/code/evidence") {
+          return new Response(
+            JSON.stringify({
+              contentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              digest: "a".repeat(64),
+              byteLength: String(input.body ?? "").length,
             }),
             { status: 200, headers: { "content-type": "application/json" } },
           );
@@ -435,6 +446,16 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
             headers: { "content-type": "application/json" },
           });
         }
+        if (input.method === "PUT" && input.path === "/api/code/evidence") {
+          return new Response(
+            JSON.stringify({
+              contentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              digest: "a".repeat(64),
+              byteLength: String(input.body ?? "").length,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
         if (input.method === "POST") {
           const command = JSON.parse(String(input.body ?? "{}")) as Record<string, unknown>;
           if (command.kind === "answer-provider-approval") {
@@ -570,5 +591,208 @@ describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
     expect(container.textContent).toContain("Question");
     expect(container.textContent).not.toContain("xyz-secret-999");
     expect(container.querySelector('[data-testid="mobile-code-question"]')).toBeNull();
+  });
+
+  it("reconciles cleanly when the same worker asks a new question after answering its last one, when settled externally, or when refresh fails", async () => {
+    const q1Id = "99999999-9999-4999-8999-999999999991";
+    const q2Id = "99999999-9999-4999-8999-999999999992";
+    const q3Id = "99999999-9999-4999-8999-999999999993";
+    let failNextFetch = false;
+    let pendingRequests: Array<Record<string, unknown>> = [
+      {
+        mode: "code",
+        kind: "question",
+        projectId: PROJECT_ID,
+        threadId: WORKER_1_ID,
+        threadTitle: worker1.title,
+        requestedAt: "2026-12-29T10:00:01.000Z",
+        text: "Initial worker question?",
+        options: [{ label: "Yes" }],
+        answer: {
+          threadId: WORKER_1_ID,
+          checkoutId: CHECKOUT_1_ID,
+          requestId: q1Id,
+        },
+      },
+    ];
+    const transport: MobileRemoteTransport = {
+      hostId: HOST_ID,
+      authenticatedFetch: vi.fn(async (input) => {
+        if (input.method === "GET" && input.path.startsWith("/api/pending-requests")) {
+          if (failNextFetch) {
+            failNextFetch = false;
+            throw new Error("Temporary network error");
+          }
+          return new Response(JSON.stringify({ requests: pendingRequests, truncated: false }), {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          });
+        }
+        if (input.method === "PUT" && input.path === "/api/code/evidence") {
+          return new Response(
+            JSON.stringify({
+              contentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              digest: "a".repeat(64),
+              byteLength: String(input.body ?? "").length,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (input.method === "POST") {
+          const command = JSON.parse(String(input.body ?? "{}")) as Record<string, unknown>;
+          pendingRequests = [];
+          return new Response(
+            JSON.stringify({
+              kind: "provider-turn-state",
+              operationId: command.operationId,
+              state: "running",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    };
+
+    const workerWithQ1: MobileInboxRow = {
+      ...worker1,
+      freshness: "2026-12-29T10:00:01.000Z",
+      waitingAsk: {
+        requestId: q1Id,
+        askKind: "question",
+        label: "Question",
+        text: "Initial worker question?",
+        question: true,
+      },
+    };
+    const { container, root } = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, workerWithQ1],
+        onOpenThread: vi.fn(),
+        transport,
+        actsAsHostPerson: true,
+      }),
+    );
+    await flush();
+    expect(container.textContent).toContain("Initial worker question?");
+
+    // (a) Answer worker A's last question: bar clears immediately.
+    const optionBtn = [
+      ...container.querySelectorAll<HTMLElement>('[role="radio"], [role="button"]'),
+    ].find((button) => button.textContent?.includes("Yes"));
+    expect(optionBtn).toBeTruthy();
+    await act(async () => optionBtn?.click());
+    const submitBtn = container.querySelector<HTMLElement>(
+      '[data-testid="mobile-questionnaire-submit"]',
+    );
+    if (submitBtn !== null) {
+      await act(async () => submitBtn.click());
+    }
+    await flush();
+    expect(container.textContent).not.toContain("Initial worker question?");
+
+    // Worker A later asks a brand new question while still being the same child worker id.
+    pendingRequests = [
+      {
+        mode: "code",
+        kind: "question",
+        projectId: PROJECT_ID,
+        threadId: WORKER_1_ID,
+        threadTitle: worker1.title,
+        requestedAt: "2026-12-29T10:05:00.000Z",
+        text: "Brand new follow-up question?",
+        options: [{ label: "Proceed" }],
+        answer: {
+          threadId: WORKER_1_ID,
+          checkoutId: CHECKOUT_1_ID,
+          requestId: q2Id,
+        },
+      },
+    ];
+    const workerWithQ2: MobileInboxRow = {
+      ...worker1,
+      freshness: "2026-12-29T10:05:00.000Z",
+      waitingAsk: {
+        requestId: q2Id,
+        askKind: "question",
+        label: "Question",
+        text: "Brand new follow-up question?",
+        question: true,
+      },
+    };
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(CoordinatorWorkerAsksBar, {
+            selected: coordinatorRow,
+            rows: [coordinatorRow, workerWithQ2],
+            onOpenThread: vi.fn(),
+            transport,
+            actsAsHostPerson: true,
+          }),
+        ),
+      ),
+    );
+    await flush();
+    expect(container.textContent).toContain("Brand new follow-up question?");
+
+    // (b) External settlement removes worker A's question and inbox updates to working: bar clears cleanly.
+    pendingRequests = [];
+    const { waitingAsk: _cleared, ...workerWorking } = workerWithQ2;
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(CoordinatorWorkerAsksBar, {
+            selected: coordinatorRow,
+            rows: [
+              coordinatorRow,
+              { ...workerWorking, live: "working", freshness: "2026-12-29T10:06:00.000Z" },
+            ],
+            onOpenThread: vi.fn(),
+            transport,
+            actsAsHostPerson: true,
+          }),
+        ),
+      ),
+    );
+    await flush();
+    expect(container.textContent).not.toContain("Brand new follow-up question?");
+    expect(container.querySelector('[data-testid="mobile-code-question"]')).toBeNull();
+
+    // (c) Failed refresh when a newer inbox ask arrives must NOT freeze stale empty state.
+    failNextFetch = true;
+    const workerWithQ3: MobileInboxRow = {
+      ...worker1,
+      freshness: "2026-12-29T10:07:00.000Z",
+      waitingAsk: {
+        requestId: q3Id,
+        askKind: "question",
+        label: "Question",
+        text: "Fresh ask during transient fetch failure?",
+        question: true,
+      },
+    };
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(CoordinatorWorkerAsksBar, {
+            selected: coordinatorRow,
+            rows: [coordinatorRow, workerWithQ3],
+            onOpenThread: vi.fn(),
+            transport,
+            actsAsHostPerson: true,
+          }),
+        ),
+      ),
+    );
+    await flush();
+    expect(container.textContent).toContain("Fresh ask during transient fetch failure?");
   });
 });

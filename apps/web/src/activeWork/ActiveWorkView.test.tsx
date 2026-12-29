@@ -6,6 +6,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
+import { CoordinatorProgressPrivacyContext } from "../projects/useWorkingRowLine";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { threadBoardStatusReasonLabel } from "../threadBoard/threadBoardGrouping";
 import { ActiveWorkView, type ActiveWorkViewProps } from "./ActiveWorkView";
@@ -473,6 +474,65 @@ describe("the active-work overview", () => {
     );
     expect(await screen.findByText(/1 worker running/)).toBeVisible();
     expect(screen.queryByText(/Payroll worker/)).toBeNull();
+    expect(screen.queryByText(/secret\.env/)).toBeNull();
+  });
+
+  it("defaults fail-closed to genericText and respects per-Project sidebar privacy overrides", async () => {
+    const projectHidden = id("a1");
+    const projectVisible = id("a2");
+    const hostWithBoth = host({
+      hostId: String(LOCAL_HOST_ID),
+      client: client(
+        answered([
+          row({
+            kind: "coordinator",
+            threadId: id("79"),
+            projectId: projectHidden,
+            title: "Hidden-workers coordinator",
+            coordinatorProgress: {
+              text: "Secret payroll worker: shell cat secret.env",
+              genericText: "1 worker running",
+              updatedAt: "2026-11-18T11:55:00.000Z",
+              kind: "working",
+            },
+          }),
+          row({
+            kind: "coordinator",
+            threadId: id("80"),
+            projectId: projectVisible,
+            title: "Visible-workers coordinator",
+            coordinatorProgress: {
+              text: "Public docs worker is running",
+              genericText: "1 worker running",
+              updatedAt: "2026-11-18T11:54:00.000Z",
+              kind: "working",
+            },
+          }),
+        ]),
+      ),
+    });
+
+    // Without an explicit privacy context, ActiveWork fails closed to genericText (no worker title leak).
+    const { unmount } = render(view([hostWithBoth]));
+    expect(await screen.findAllByText(/1 worker running/)).toHaveLength(2);
+    expect(screen.queryByText(/Secret payroll worker/)).toBeNull();
+    expect(screen.queryByText(/Public docs worker/)).toBeNull();
+    unmount();
+
+    // Global sidebar: true + per-Project override { sidebar: false, board: true } hides only the overridden Project.
+    render(
+      <CoordinatorProgressPrivacyContext.Provider
+        value={{
+          allowWorkerTitles: true,
+          allowWorkerTitlesForProject: (projectId) => projectId !== String(projectHidden),
+        }}
+      >
+        {view([hostWithBoth])}
+      </CoordinatorProgressPrivacyContext.Provider>,
+    );
+    expect(await screen.findByText(/Public docs worker is running/)).toBeVisible();
+    expect(screen.getByText(/1 worker running/)).toBeVisible();
+    expect(screen.queryByText(/Secret payroll worker/)).toBeNull();
     expect(screen.queryByText(/secret\.env/)).toBeNull();
   });
 });

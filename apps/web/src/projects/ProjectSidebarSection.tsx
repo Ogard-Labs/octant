@@ -1381,8 +1381,29 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     </div>
   ) : null;
   const progressPrivacy = useMemo(
-    () => ({ allowWorkerTitles: props.coordinatorFilter?.showWorkersInSidebar !== false }),
-    [props.coordinatorFilter?.showWorkersInSidebar],
+    () => ({
+      allowWorkerTitles: props.coordinatorFilter?.showWorkersInSidebar === true,
+      allowWorkerTitlesForProject: (projectId: string | undefined) => {
+        if (projectId !== undefined) {
+          const own = (
+            props.coordinatorFilter?.workerListingByProject as
+              | Readonly<
+                  Record<
+                    string,
+                    { readonly sidebar?: boolean; readonly board?: boolean } | undefined
+                  >
+                >
+              | undefined
+          )?.[projectId];
+          if (own !== undefined) return own.sidebar === true;
+        }
+        return props.coordinatorFilter?.showWorkersInSidebar === true;
+      },
+    }),
+    [
+      props.coordinatorFilter?.showWorkersInSidebar,
+      props.coordinatorFilter?.workerListingByProject,
+    ],
   );
   return (
     <CoordinatorProgressPrivacyContext.Provider value={progressPrivacy}>
@@ -1803,13 +1824,18 @@ function AddButton(props: { readonly label: string; readonly onAdd: () => void }
   );
 }
 
-function ProjectProgressSummary(props: { readonly progress: CoordinatorProgressLine }) {
+function ProjectProgressSummary(props: {
+  readonly progress: CoordinatorProgressLine;
+  readonly projectId: string;
+}) {
   const shows = useSidebarRowProperties();
   const rowLayout = useSidebarRowLayout();
   const now = useMinuteClock();
   const showsStatus =
     rowLayout === undefined ? shows.status : sidebarRowLayoutHasField(rowLayout, "time-and-status");
-  const text = useMaskedProgressLine(showsStatus ? props.progress : undefined, now);
+  const text = useMaskedProgressLine(showsStatus ? props.progress : undefined, now, {
+    projectId: props.projectId,
+  });
   if (text === undefined) return null;
   return (
     <small className="project-row__progress" title={text}>
@@ -1972,7 +1998,7 @@ function ProjectGroup(props: {
               {unavailable ? (
                 <small>Relink required</small>
               ) : !showsVisibleProjectConversation && projectProgress !== undefined ? (
-                <ProjectProgressSummary progress={projectProgress} />
+                <ProjectProgressSummary progress={projectProgress} projectId={foldId} />
               ) : null}
             </span>
           </>
@@ -2587,6 +2613,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
       ? props.thread.coordinatorProgress
       : undefined,
     now,
+    { projectId: props.thread.projectId },
   );
   // A thread waiting on the person that the window does not show can be
   // answered or opened from its row's hover card and menus; one on screen has

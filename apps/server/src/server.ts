@@ -2925,6 +2925,7 @@ export function startOctantServer(
         windowAuthorityStore,
         folderlessThreadService,
         codeOperationRuntime,
+        codeEvidence,
         coordinatorEscalations,
         coordinatorService,
         holdCompletion: (threadId, turnId, deliver) =>

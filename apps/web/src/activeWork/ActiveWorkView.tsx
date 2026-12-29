@@ -249,6 +249,7 @@ export function ActiveWorkRowItem(props: {
   const progressLine = useMaskedProgressLine(
     row.kind === "coordinator" ? row.coordinatorProgress : undefined,
     props.now,
+    { projectId: row.projectId === undefined ? undefined : String(row.projectId) },
   );
   const place = [
     KIND_LABEL[row.kind],

@@ -1,3 +1,5 @@
+import type { CoordinatorWorkerListingByProject } from "@octant/contracts";
+
 // Keep the window's existing list preferences across reloads. They affect only
 // sidebar rows, never which kind of draft New thread starts, rail pins, active
 // panes, Needs you, or Inbox.
@@ -141,6 +143,8 @@ export interface CoordinatorFilter {
    */
   readonly showWorkersInSidebar?: boolean | undefined;
   readonly onShowWorkersInSidebarChange?: ((shown: boolean) => void) | undefined;
+  /** Per-Project sidebar worker listing overrides; takes precedence over `showWorkersInSidebar`. */
+  readonly workerListingByProject?: CoordinatorWorkerListingByProject | undefined;
   /** Resets Only coordinators and both independent parent visibility toggles. */
   readonly onReset?: (() => void) | undefined;
 }

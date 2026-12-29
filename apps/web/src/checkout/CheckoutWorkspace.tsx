@@ -193,7 +193,9 @@ import { ReplyDetailContext } from "../transcript/replyDetail";
 import {
   classifyCoordinatorTurnVisibility,
   groupCoordinatorTranscriptItems,
+  hasRefusedSentMessages,
   isCredentialToolName,
+  isImageResultToolName,
   isPlanChangeToolName,
   isQuietCoordinatorReplyDetail,
   resolveCoordinatorTranscriptRevealKey,
@@ -1884,8 +1886,12 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       const rowIds = [m.id, turnUser?.id, turnAssistant?.id].filter(
         (id): id is string => id !== undefined,
       );
+      const hasRefusedMessage =
+        recorded?.rows.some((r) => r.kind === "tool" && hasRefusedSentMessages(r.sentMessages)) ??
+        false;
       const hasFailure =
         turnAssistant?.status === "failed" ||
+        hasRefusedMessage ||
         (recorded?.rows.some(
           (r) =>
             (r.kind === "tool" && r.state === "failed") ||
@@ -1927,7 +1933,10 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
               r.connectorApp !== undefined),
         ) ??
           false);
-      const hasImageResult = rowIds.some((id) => (imagePlacement.byRow.get(id)?.length ?? 0) > 0);
+      const hasImageResult =
+        rowIds.some((id) => (imagePlacement.byRow.get(id)?.length ?? 0) > 0) ||
+        (recorded?.rows.some((r) => r.kind === "tool" && isImageResultToolName(r.toolName)) ??
+          false);
       const hasDecision =
         turnAssistant !== undefined &&
         turnAssistant.text.trim().length > 0 &&
@@ -1936,6 +1945,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
         level: replyDetailLevel,
         sender: turnUser?.sender ?? m.sender,
         hasFailure,
+        hasRefusedMessage,
         hasPendingRequest,
         hasSafetyDecision,
         hasPlanChange,

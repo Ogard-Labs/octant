@@ -1778,6 +1778,7 @@ export function wireCheckoutThreads(deps: CheckoutThreadDependencies) {
           ...(threadsWaitingSince === undefined ? {} : { threadsWaitingSince }),
           withNavigationSummaries: (read, activity) =>
             codeBoardEventStore.withNavigationSummaries(read, activity),
+          rewoundTurnIds: (threadId) => codeBoardEventStore.rewoundTurnIds(threadId),
           awaitsHarnessApproval: threadAwaitsHarnessApproval,
           unfinishedWork: threadUnfinishedWork,
           openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),

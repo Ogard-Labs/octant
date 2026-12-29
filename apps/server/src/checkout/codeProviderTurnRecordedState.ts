@@ -5,7 +5,14 @@ import type {
   MessageSender,
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
-import { isCredentialToolName, isPlanChangeToolName } from "@octant/domain";
+import {
+  hasImageJobInTurnSpan,
+  hasRefusedSentMessages,
+  isCredentialToolName,
+  isImageResultToolName,
+  isPlanChangeToolName,
+  parseTurnDecision,
+} from "@octant/domain";
 import type { Journal } from "../persistence/journal";
 
 type CodeProviderTurnResult = Extract<
@@ -15,11 +22,23 @@ type CodeProviderTurnResult = Extract<
 
 export interface CodeProviderTurnQuietSignals {
   readonly hasFailure: boolean;
+  readonly hasRefusedMessage: boolean;
   readonly hasPendingRequest: boolean;
   readonly hasSafetyDecision: boolean;
   readonly hasCredential: boolean;
   readonly hasPlanChange: boolean;
   readonly hasDeliverable: boolean;
+  readonly hasImageResult: boolean;
+  readonly hasDecision: boolean;
+}
+
+export interface CodeProviderTurnQuietScanOptions {
+  /** Reads journaled message evidence text to detect closing structured turn decisions. */
+  readonly readEvidence?: ((reference: CodeEvidenceReference) => string | undefined) | undefined;
+  /** Thread-scoped image jobs checked against the turn's span for standalone image results. */
+  readonly imageJobs?: ReadonlyArray<{ readonly createdAt: string }> | undefined;
+  /** Start timestamp of the next provider turn on the thread, bounding standalone image placement. */
+  readonly nextTurnStartedAt?: string | undefined;
 }
 
 /** A provider turn's last recorded state, and what a resume would send again. */
@@ -42,6 +61,7 @@ export type CodeProviderTurnRecordedState = Pick<
 export interface CodeProviderTurnQuietFacts {
   readonly state?: CodeProviderTurnResult["state"];
   readonly sender?: MessageSender;
+  readonly startedAt?: string;
   readonly lastSequence?: number;
   readonly quietSignals: CodeProviderTurnQuietSignals;
 }
@@ -49,10 +69,12 @@ export interface CodeProviderTurnQuietFacts {
 function scanCodeProviderTurnOperation(
   journal: Pick<Journal, "replayAggregate">,
   operationId: string,
+  options?: CodeProviderTurnQuietScanOptions,
 ): {
   readonly latest: CodeProviderTurnRecordedState | undefined;
   readonly prompt: CodeEvidenceReference | undefined;
   readonly sender: MessageSender | undefined;
+  readonly startedAt: string | undefined;
   readonly lastSequence: number | undefined;
   readonly quietSignals: CodeProviderTurnQuietSignals;
   readonly sawAnyEvent: boolean;
@@ -63,14 +85,19 @@ function scanCodeProviderTurnOperation(
   let latest: CodeProviderTurnRecordedState | undefined;
   let prompt: CodeEvidenceReference | undefined;
   let sender: MessageSender | undefined;
+  let startedAt: string | undefined;
+  let firstOccurredAt: string | undefined;
   let lastSequence: number | undefined;
   let sawAnyEvent = false;
   let hasFailure = false;
+  let hasRefusedMessage = false;
   let hasPendingRequest = false;
   let hasSafetyDecision = false;
   let hasCredential = false;
   let hasPlanChange = false;
   let hasDeliverable = false;
+  let hasImageResult = false;
+  const messageRefs: CodeEvidenceReference[] = [];
   let afterVersion = 0;
   for (;;) {
     const page = journal.replayAggregate({
@@ -86,10 +113,15 @@ function scanCodeProviderTurnOperation(
       if (lastSequence === undefined || committed.globalSequence > lastSequence) {
         lastSequence = committed.globalSequence;
       }
-      const { event } = decodeCodeOperationEventFrame(committed.payload);
+      const frame = decodeCodeOperationEventFrame(committed.payload);
+      if (firstOccurredAt === undefined) firstOccurredAt = String(frame.occurredAt);
+      const { event } = frame;
       if (event.kind === "conversation-turn-started") {
         prompt = event.prompt;
         sender = event.sender;
+        startedAt ??= String(frame.occurredAt);
+      } else if (event.kind === "provider-content" && event.channel === "message") {
+        messageRefs.push(event.content);
       } else if (event.kind === "operation-state") {
         latest = event;
         if (event.state === "failed" || event.failure !== undefined) hasFailure = true;
@@ -112,6 +144,10 @@ function scanCodeProviderTurnOperation(
         if (event.secret === true) hasCredential = true;
       } else if (event.kind === "tool-activity") {
         if (event.state === "failed") hasFailure = true;
+        if (hasRefusedSentMessages(event.sentMessages)) {
+          hasFailure = true;
+          hasRefusedMessage = true;
+        }
         if (
           event.published !== undefined ||
           event.routine !== undefined ||
@@ -122,6 +158,7 @@ function scanCodeProviderTurnOperation(
         }
         if (isPlanChangeToolName(event.toolName)) hasPlanChange = true;
         if (isCredentialToolName(event.toolName)) hasCredential = true;
+        if (isImageResultToolName(event.toolName)) hasImageResult = true;
       } else if (event.kind === "task-progress") {
         if (event.state === "failed") hasFailure = true;
         if (event.state === "waiting") hasPendingRequest = true;
@@ -129,18 +166,44 @@ function scanCodeProviderTurnOperation(
     }
     if (page.length < pageSize) break;
   }
+  const effectiveStartedAt = startedAt ?? firstOccurredAt;
+  let hasDecision = false;
+  if (options?.readEvidence !== undefined && messageRefs.length > 0) {
+    const parts: string[] = [];
+    for (const ref of messageRefs) {
+      const text = options.readEvidence(ref);
+      if (text !== undefined) parts.push(text);
+    }
+    const reply = parts.join("");
+    if (reply.trim().length > 0 && parseTurnDecision(reply) !== undefined) {
+      hasDecision = true;
+    }
+  }
+  if (
+    !hasImageResult &&
+    hasImageJobInTurnSpan(options?.imageJobs, {
+      startedAt: effectiveStartedAt,
+      nextTurnStartedAt: options?.nextTurnStartedAt,
+    })
+  ) {
+    hasImageResult = true;
+  }
   return {
     latest,
     prompt,
     sender,
+    startedAt: effectiveStartedAt,
     lastSequence,
     quietSignals: {
       hasFailure,
+      hasRefusedMessage,
       hasPendingRequest,
       hasSafetyDecision,
       hasCredential,
       hasPlanChange,
       hasDeliverable,
+      hasImageResult,
+      hasDecision,
     },
     sawAnyEvent,
   };
@@ -153,12 +216,14 @@ function scanCodeProviderTurnOperation(
 export function readCodeProviderTurnQuietFacts(
   journal: Pick<Journal, "replayAggregate">,
   operationId: string,
+  options?: CodeProviderTurnQuietScanOptions,
 ): CodeProviderTurnQuietFacts | undefined {
-  const scanned = scanCodeProviderTurnOperation(journal, operationId);
+  const scanned = scanCodeProviderTurnOperation(journal, operationId, options);
   if (!scanned.sawAnyEvent) return undefined;
   return {
     ...(scanned.latest === undefined ? {} : { state: scanned.latest.state }),
     ...(scanned.sender === undefined ? {} : { sender: scanned.sender }),
+    ...(scanned.startedAt === undefined ? {} : { startedAt: scanned.startedAt }),
     ...(scanned.lastSequence === undefined ? {} : { lastSequence: scanned.lastSequence }),
     quietSignals: scanned.quietSignals,
   };
