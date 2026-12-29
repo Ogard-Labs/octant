@@ -148,8 +148,9 @@ take part.
   account is in a share. It makes a new one after each time that it was accepted on the
   signed list, and when it lost the private half.
 - **It states its card** with its host identity key, in a text that names the list entry that
-  let the computer in. The service takes that from this computer alone. It hands it to the
-  person's own computers and to nobody else.
+  let the computer in and those of its person's others that it [knows](#whom-a-computer-goes-by).
+  When it knows one more, it states the same card once more. The service takes that from this
+  computer alone. It hands it to the person's own computers and to nobody else.
 - **Others see two keys**, and in a book which of them are one person's.
 
 _Rationale, not the signed list itself:_ a person's list says which computers and phones they
@@ -180,9 +181,12 @@ up an Anna, and this is what stops it.
   since.
 - **Two guests of one share have not met.** Each has met the owner alone.
 - **Knowing one of its own person's computers** is what it is in [the
-  library](connect-artifact-library.md#whom-a-computer-knows): the two matched eight digits,
-  or one that it knows says so in a key file. An entry of one that it knows that lets the
-  other in says so too.
+  library](connect-artifact-library.md#whom-a-computer-knows): the two matched eight digits, or
+  one that it knows says so. That one does it in a key file, beside its card, or by an entry that lets
+  the other in. So three that were accepted one on the other all know each other, and some that only
+  know each other prove nothing. What a computer knows it keeps.
+- **What stands beside a card counts only while its computer is in** on the signed list. Nobody can
+  say later whether it was written before that computer was taken off.
 
 ### The book
 
@@ -280,8 +284,9 @@ list of what it shows is not the one in the book.
 - **A computer that is in lets in the others of its person's that it knows**, as soon as their
   cards are at the service. So Ben opens on his laptop what he was given on his desktop. When the
   only one that is in is off, the other one says that it waits for that one.
-- **Where the two do not know each other**, waiting does not help. Each says which two they are, and
-  what does: sign one of them out, and accept it on the other with eight digits.
+- **Where the two do not know each other**, and no third one tells them, waiting does not help. Each
+  says which two they are, and what does: sign one of them out, and accept it on the other with eight
+  digits.
 - **It also drops them.** Each time it looks, it reads the book, then its person's cards and then
   their signed list. It drops a card whose statement names an acceptance that is over, and one that
   the same computer has stated a newer one for, whoever let it in. So a computer that was signed out is
@@ -425,27 +430,27 @@ Names and the parts after them are joined by `|`, digests are SHA-256 in lowerca
 signatures have the one written form that [the library](connect-artifact-library.md#exact-forms)
 gives them, and every text is [canonical](artifact-format.md#canonical-text).
 
-| What                                        | Made with                                                                                | Name and parts                                                                                              |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| A card's name                               | SHA-256                                                                                  | `octant/share-card/v1`, the signing key, the receiving key                                                  |
-| The statement of a card                     | Host identity key                                                                        | `octant/share-card-of/v1`, the digest of the list entry that let the computer in, a number, the card's name |
-| A card's number                             | PBKDF2 with SHA-256 over the card's name, 65,536 rounds, 16 bytes, modulo 10²⁰           | `octant/share-number/v1` as salt                                                                            |
-| An entry                                    | Signing key of the card, Ed25519                                                         | `octant/share-entry/v1`, the digest of its text                                                             |
-| Which key it is                             | 32 bytes from the key                                                                    | `octant/share-key/v1`, share, number of the key                                                             |
-| A key, sealed to a card                     | ECDH with a key made for this seal, then AES-256-GCM with a random nonce                 | `octant/share-seal/v1`, share, number of the key, the public key it is sealed by, the card's name           |
-| The earlier keys                            | AES-256-GCM under a key from the new one, random nonce                                   | `octant/share-ring/v1`, share, number of the key                                                            |
-| A person's name, filled up to 256 bytes     | The same, under the present key                                                          | `octant/share-words/v1`, share, number of the key                                                           |
-| A version's file                            | AES-256-GCM under a key from the present one with 32 random bytes as salt, nonce zero    | `octant/share-text/v1`, share, number of the key                                                            |
-| A thing's description                       | SHA-256                                                                                  | `octant/share-thing/v1`, share, the digest and size of its content, its own 32 random bytes                 |
-| A piece of a thing                          | AES-256-GCM under a key from the thing's own random bytes, nonce zero                    | `octant/share-piece/v1`, share, which piece it is                                                           |
-| The mark of the owner's artifact            | SHA-256                                                                                  | `octant/share-artifact/v1`, share, the artifact's id                                                        |
-| The mark of a version of the owner's        | SHA-256                                                                                  | `octant/share-own-version/v1`, share, the version's id                                                      |
-| The id of a version that was taken in       | The first 16 bytes of a SHA-256, written as an id                                        | `octant/share-taken-in/v1`, share, the digest of the entry                                                  |
-| The id of two versions put together         | The same                                                                                 | `octant/share-merged/v1`, share, the ids of what both were made from, of the first and of the second        |
-| An id or a path that points home            | The same                                                                                 | `octant/share-place/v1`, share, the artifact's id, what kind it is, what it was                             |
-| An invitation's name of 16 bytes, its key   | From the random bytes                                                                    | `octant/share-invitation-name/v1` and `-key/v1`, the Connect address                                        |
-| The offer, the answer                       | Signing key of the card, then AES-256-GCM under the invitation's key with a random nonce | `octant/share-offer/v1` and `octant/share-answer/v1`, the invitation's name, the digest of the text         |
-| The random bytes, sealed to an own computer | As a key                                                                                 | `octant/share-invitation-seal/v1`, the invitation's name, the public key it is sealed by, the card's name   |
+| What                                        | Made with                                                                                | Name and parts                                                                                                                                                       |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A card's name                               | SHA-256                                                                                  | `octant/share-card/v1`, the signing key, the receiving key                                                                                                           |
+| The statement of a card                     | Host identity key                                                                        | `octant/share-card-of/v1`, the digest of the list entry that let the computer in, a number, the card's name, and those entries for each other computer that it knows |
+| A card's number                             | PBKDF2 with SHA-256 over the card's name, 65,536 rounds, 16 bytes, modulo 10²⁰           | `octant/share-number/v1` as salt                                                                                                                                     |
+| An entry                                    | Signing key of the card, Ed25519                                                         | `octant/share-entry/v1`, the digest of its text                                                                                                                      |
+| Which key it is                             | 32 bytes from the key                                                                    | `octant/share-key/v1`, share, number of the key                                                                                                                      |
+| A key, sealed to a card                     | ECDH with a key made for this seal, then AES-256-GCM with a random nonce                 | `octant/share-seal/v1`, share, number of the key, the public key it is sealed by, the card's name                                                                    |
+| The earlier keys                            | AES-256-GCM under a key from the new one, random nonce                                   | `octant/share-ring/v1`, share, number of the key                                                                                                                     |
+| A person's name, filled up to 256 bytes     | The same, under the present key                                                          | `octant/share-words/v1`, share, number of the key                                                                                                                    |
+| A version's file                            | AES-256-GCM under a key from the present one with 32 random bytes as salt, nonce zero    | `octant/share-text/v1`, share, number of the key                                                                                                                     |
+| A thing's description                       | SHA-256                                                                                  | `octant/share-thing/v1`, share, the digest and size of its content, its own 32 random bytes                                                                          |
+| A piece of a thing                          | AES-256-GCM under a key from the thing's own random bytes, nonce zero                    | `octant/share-piece/v1`, share, which piece it is                                                                                                                    |
+| The mark of the owner's artifact            | SHA-256                                                                                  | `octant/share-artifact/v1`, share, the artifact's id                                                                                                                 |
+| The mark of a version of the owner's        | SHA-256                                                                                  | `octant/share-own-version/v1`, share, the version's id                                                                                                               |
+| The id of a version that was taken in       | The first 16 bytes of a SHA-256, written as an id                                        | `octant/share-taken-in/v1`, share, the digest of the entry                                                                                                           |
+| The id of two versions put together         | The same                                                                                 | `octant/share-merged/v1`, share, the ids of what both were made from, of the first and of the second                                                                 |
+| An id or a path that points home            | The same                                                                                 | `octant/share-place/v1`, share, the artifact's id, what kind it is, what it was                                                                                      |
+| An invitation's name of 16 bytes, its key   | From the random bytes                                                                    | `octant/share-invitation-name/v1` and `-key/v1`, the Connect address                                                                                                 |
+| The offer, the answer                       | Signing key of the card, then AES-256-GCM under the invitation's key with a random nonce | `octant/share-offer/v1` and `octant/share-answer/v1`, the invitation's name, the digest of the text                                                                  |
+| The random bytes, sealed to an own computer | As a key                                                                                 | `octant/share-invitation-seal/v1`, the invitation's name, the public key it is sealed by, the card's name                                                            |
 
 - **An entry** is a text with its format (`octant.share-entry/1`), the share's name of 16 random
   bytes, its place, the digest of the one before it, the time, the card and what it says. The digest

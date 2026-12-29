@@ -39,6 +39,8 @@ export interface ConnectSharedVectorComputer {
     readonly entry: string;
     readonly number: number;
     readonly card: { readonly signs: string; readonly receives: string };
+    /** The entries that let in those of its person's others that it knows. */
+    readonly knows: ReadonlyArray<string>;
     readonly signature: string;
   };
 }
@@ -161,8 +163,10 @@ export interface ExampleComputer {
   readonly receives: ConnectSealKey;
 }
 
-/** The computer that these examples call by this name. */
-export function exampleComputer(name: string): ExampleComputer {
+const letIn = (name: string): string => named(`${name} was let in`).toString("hex");
+
+/** The computer that these examples call by this name, and those of its person's that it knows. */
+export function exampleComputer(name: string, others: ReadonlyArray<string> = []): ExampleComputer {
   const [host, seed, scalar] = ["host", "signs", "receives"].map((what) =>
     named(`${name} ${what}`),
   ) as [Buffer, Buffer, Buffer];
@@ -173,7 +177,8 @@ export function exampleComputer(name: string): ExampleComputer {
   const cardName = hex(`octant/share-card/v1|${card.signs}|${card.receives}`);
   const drawn = pbkdf2Sync(cardName, "octant/share-number/v1", 65_536, 16, "sha256");
   const digits = String(BigInt(`0x${drawn.toString("hex")}`) % 10n ** 20n).padStart(20, "0");
-  const entry = named(`${name} was let in`).toString("hex");
+  const entry = letIn(name);
+  const knows = others.map(letIn);
   return {
     public: {
       name,
@@ -186,9 +191,10 @@ export function exampleComputer(name: string): ExampleComputer {
         entry,
         number: 1,
         card,
+        knows,
         signature: exampleHostSignature(
           hostKey.privateKey,
-          `octant/share-card-of/v1|${entry}|1|${cardName}`,
+          ["octant/share-card-of/v1", entry, "1", cardName, ...knows].join("|"),
         ),
       },
     },
@@ -288,9 +294,9 @@ const MADE = {
 };
 
 export function buildConnectSharedVectors(): ConnectSharedVectors {
-  const desk = exampleComputer("anna desk");
-  const laptop = exampleComputer("anna laptop");
-  const ben = exampleComputer("ben desk");
+  const desk = exampleComputer("anna desk", ["anna laptop"]);
+  const laptop = exampleComputer("anna laptop", ["anna desk"]);
+  const ben = exampleComputer("ben desk", ["ben laptop", "ben studio"]);
   const cara = exampleComputer("cara desk");
   const keys = ["key 1", "key 2"].map(named) as [Buffer, Buffer];
   const is = keys.map((key, at) => derive(key, MADE.key(at + 1)).toString("hex"));
@@ -553,6 +559,14 @@ export function buildConnectSharedVectors(): ConnectSharedVectors {
     entry: cara.public.statement.entry,
   });
   refuseStatement("a card stated with another number", { ...statement, number: 2 });
+  refuseStatement("a card whose computer knows one more than was stated", {
+    ...statement,
+    knows: [...statement.knows, letIn("mallory desk")],
+  });
+  refuseStatement("a card whose computer knows one less than was stated", {
+    ...statement,
+    knows: statement.knows.slice(1),
+  });
   refuseStatement("a card with another key to receive with than was stated", {
     ...statement,
     card: { ...statement.card, receives: cara.public.receives.publicKey },
@@ -562,16 +576,16 @@ export function buildConnectSharedVectors(): ConnectSharedVectors {
     signature: spareBits(statement.signature, BASE64URL),
   });
   const odd = { ...statement.card, receives: hybrid(ben.public.receives.scalar) };
+  const oddName = hex(`octant/share-card/v1|${odd.signs}|${odd.receives}`);
+  const statedAs = (use: string, card: string): string =>
+    [use, statement.entry, "1", card, ...statement.knows].join("|");
   refuseStatement(
     "a card with a key to receive with that is written another way",
-    hostSigned(
-      { card: odd },
-      `octant/share-card-of/v1|${statement.entry}|1|${hex(`octant/share-card/v1|${odd.signs}|${odd.receives}`)}`,
-    ),
+    hostSigned({ card: odd }, statedAs("octant/share-card-of/v1", oddName)),
   );
   refuseStatement(
     "a card stated in words that are meant for something else",
-    hostSigned({}, `octant/library-keys/v1|${statement.entry}|1|${ben.public.card}`),
+    hostSigned({}, statedAs("octant/library-keys/v1", ben.public.card)),
   );
 
   const [first, , , given] = book;

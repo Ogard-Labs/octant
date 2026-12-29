@@ -92,9 +92,10 @@ describe("letting somebody in", () => {
         hasAsked: false,
       });
       expect(await ben.invitations.find("Hello Ben")).toEqual({ status: "no-code" });
-      expect(await ben.invitations.find(code.replace(/.\]$/u, "_]"))).toEqual({
-        status: "no-code",
-      });
+      const copiedWrong = code.endsWith("_]")
+        ? code.replace("_]", "-]")
+        : code.replace(/.\]$/u, "_]");
+      expect(await ben.invitations.find(copiedWrong)).toEqual({ status: "no-code" });
       expect(await anna.invitations.find(code)).toEqual({ status: "own" });
       const elsewhere = await sharingService();
       const dora = await SharingComputer.signedIn(elsewhere, "Dora");
@@ -399,7 +400,7 @@ async function sealsWrong(by: SharingComputer, share: string, whom: string): Pro
   const card = book.cards[whom];
   if (own === undefined || card === undefined) throw new Error("One of them is not in.");
   const keys = by.computer.keys(share);
-  const run = new SharedRun({ share, book, keys, own, at: new Date().toISOString() });
+  const run = new SharedRun({ share, book, keys, own, at: () => new Date().toISOString() });
   run.key();
   const { number } = run.book.key;
   const wrong = sealSharedKey({ share, number, key: newSharedKey() }, card);
@@ -467,7 +468,7 @@ describe("a false service", () => {
       const { ben, share } = await shared();
       const { keys: own } = makeSharedCard();
       const made = "f".repeat(32);
-      const run = new SharedRun({ share: made, own, at: new Date().toISOString() });
+      const run = new SharedRun({ share: made, own, at: () => new Date().toISOString() });
       run.open({ cards: [own.card], mark: "0".repeat(64), name: "Anna" });
       const { computer } = ben;
       if (computer.own === undefined) throw new Error("He has no card.");
@@ -571,7 +572,7 @@ describe("a false service", () => {
           return { status: "ok", value: { status: "ok", entries, place, last, seals: [] } };
         };
       };
-      const at = new Date().toISOString();
+      const at = () => new Date().toISOString();
       putBack(undefined);
       expect(await ben.looks()).toBeUndefined();
       expect(ben.sync.there(share)).toMatchObject({ trouble: "other", head: { held: true } });

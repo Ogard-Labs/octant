@@ -92,7 +92,8 @@ import { ConnectThreadSettingsSync, type ThreadSettingsPort } from "./connectThr
 import { ConnectKey } from "./connectKey";
 import { openConnectReturn, type ConnectReturn, type ConnectReturned } from "./connectReturn";
 import { SIGNED_OUT, type ConnectHostState, type ConnectStatePort } from "./connectState";
-import type { ConnectLibraryService } from "./library/connectLibraryService";
+import type { ConnectLibraryHost, ConnectLibraryService } from "./library/connectLibraryService";
+import type { ConnectSharedService } from "./shared/connectSharedService";
 
 export interface ConnectHostServiceOptions {
   readonly state: ConnectStatePort;
@@ -116,6 +117,8 @@ export interface ConnectHostServiceOptions {
     ConnectLibraryService,
     "attach" | "leaving" | "listens" | "look" | "soon" | "takingOff"
   >;
+  /** Artifacts that people share with each other, which go by the same. */
+  readonly shares?: Pick<ConnectSharedService, "attach" | "listens" | "look" | "soon">;
   readonly profile: {
     readonly read: () => UserProfile;
     /** False when the profile, or its picture, cannot be used here. */
@@ -270,6 +273,7 @@ export class ConnectHostService {
       changed: (circle) => {
         this.#introductions.settle(circle);
         options.library?.soon();
+        options.shares?.soon();
       },
       takenOut: ({ endsSignIn }) => this.#takenOut(endsSignIn),
       now: this.#now,
@@ -296,14 +300,14 @@ export class ConnectHostService {
       reachChanged: () => this.#contact?.reachChanged(),
       now: this.#now,
     });
-    options.library?.attach({
+    const host: ConnectLibraryHost = {
       account: () => {
         const { signedIn } = this.#state;
         if (signedIn === undefined) return undefined;
         const { address, email, ended } = signedIn;
         return { address, email, ended: ended === true };
       },
-      ask: (request) => this.#askLibrary(request),
+      ask: (request) => this.#askForFiles(request),
       circle: async () => (this.#isOnList() ? await this.#circle.held() : undefined),
       circleIsNewer: () => this.#later(() => this.#readCircle()),
       matched: () => this.#state.matched ?? [],
@@ -314,7 +318,9 @@ export class ConnectHostService {
         if (signedIn !== undefined && signedIn.ended !== true) this.#markEnded(signedIn);
       },
       keepsChanged: () => this.#contact?.reachChanged(),
-    });
+    };
+    options.library?.attach(host);
+    options.shares?.attach(host);
   }
 
   status(): ConnectHostStatus {
@@ -1363,8 +1369,8 @@ export class ConnectHostService {
     return reply;
   }
 
-  /** The artifact library reads the answers itself: some are files, and some say to wait. */
-  async #askLibrary(
+  /** The library and shares read the answers themselves: some are files, and some say to wait. */
+  async #askForFiles(
     request: Omit<Parameters<ConnectClient["askLibrary"]>[0], "address" | "key">,
   ): Promise<ConnectBytes | ConnectHostRefusalKind> {
     const { signedIn } = this.#state;
@@ -1433,10 +1439,11 @@ export class ConnectHostService {
 
   /** Every device paired with this computer: a device is let in by its pairing key, never by Connect's word. */
   #reach(): ConnectReach {
-    // A service that has never heard of circles, or of a library, would refuse the word.
+    // A service that has never heard of circles, of a library or of shares would refuse the word.
     const reads = {
       ...(this.#circle.service === "keeps-circles" ? { circle: true as const } : {}),
       ...(this.#options.library?.listens === true ? { library: true as const } : {}),
+      ...(this.#options.shares?.listens === true ? { shares: true as const } : {}),
     };
     if (!this.#takesDevices()) return { reachable: false, fingerprints: [], ...reads };
     const active = this.#options.devices.list().filter(({ state }) => state === "active");
@@ -1480,6 +1487,7 @@ export class ConnectHostService {
     if (this.#now() >= this.#linksDueAt) await this.#readLinks();
     if (this.#now() >= this.#noticesDueAt) await this.#readNotices();
     this.#options.library?.look();
+    this.#options.shares?.look();
     await this.#threadSettings?.look();
   }
 
@@ -1519,6 +1527,7 @@ export class ConnectHostService {
       ended: () => this.#markEnded(signedIn),
       circleChanged: () => this.#later(() => this.#readCircle()),
       libraryChanged: () => this.#options.library?.soon(),
+      sharesChanged: () => this.#options.shares?.soon(),
       answer: (introduction) => this.#next(() => this.#introductions.answer(introduction)),
       serve: this.#options.serve,
       ...(this.#options.timing === undefined ? {} : { timing: this.#options.timing }),

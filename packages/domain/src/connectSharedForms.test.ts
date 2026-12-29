@@ -31,7 +31,7 @@ describe("what is signed, and what names and keys are made from", () => {
     };
     const texts = {
       card: sharedCardText(card),
-      statement: sharedStatementText({ entry: "E", number: 2 }, "C"),
+      statement: sharedStatementText({ entry: "E", number: 2, knows: ["K1", "K2"] }, "C"),
       entry: sharedEntryText("D"),
       key: SHARED_KEY_USES.key(key),
       seal: SHARED_KEY_USES.seal(key, { sealedBy: "B", card: "C" }),
@@ -53,7 +53,7 @@ describe("what is signed, and what names and keys are made from", () => {
     };
     expect(texts).toEqual({
       card: "octant/share-card/v1|S|R",
-      statement: "octant/share-card-of/v1|E|2|C",
+      statement: "octant/share-card-of/v1|E|2|C|K1|K2",
       entry: "octant/share-entry/v1|D",
       key: `octant/share-key/v1|${SHARE}|7`,
       seal: `octant/share-seal/v1|${SHARE}|7|B|C`,

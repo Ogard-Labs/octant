@@ -38,6 +38,7 @@ import {
   sharedKeyName,
   sharedKeysAt,
   type KeptShare,
+  type SharedHomeKept,
   type SharedStore,
 } from "./connectSharedStore";
 import {
@@ -50,7 +51,7 @@ import {
 const NAMES = {
   /** What this computer states of the card that it goes by. */
   card: "card",
-  /** Acceptances of its person's other computers that it knows by what is in books. */
+  /** The acceptances of its person's computers that it knows. */
   knows: "knows",
   /** The first entries of the shares that it began, or was offered and asked for. */
   began: "began",
@@ -142,7 +143,7 @@ export class SharedComputer {
 
   /**
    * Goes by a list that this computer is in on, by those of its person's
-   * computers that it `knows` already, and by the cards that they state.
+   * computers that it `knows` already, and by what these state.
    */
   goBy(
     list: SharedList,
@@ -155,12 +156,12 @@ export class SharedComputer {
     },
   ): void {
     this.#list = list;
+    const stated = this.#stated(statements);
     const cards = this.#entries.size;
-    for (const { card, entry } of this.#stated(statements)) {
-      this.#entries.set(sharedCardNameOf(card), entry);
-    }
+    for (const { card, entry } of stated) this.#entries.set(sharedCardNameOf(card), entry);
     if (this.#entries.size > cards) this.#store.kept.write(NAMES.cards, [...this.#entries]);
     this.#learn([list.own.entry, ...knows]);
+    this.#learnFromStatements(stated);
   }
 
   /** Those that the computer that they name has signed. */
@@ -176,37 +177,49 @@ export class SharedComputer {
 
   /**
    * The card that this computer goes by, made where it has none for this time
-   * that it is in. `stated` are those that the service has.
+   * that it is in, and stated once more where it knows more by now. `stated`
+   * are those that the service has.
    */
   card(stated: ReadonlyArray<ConnectSharedStatement>): ConnectSharedStatement {
-    const entry = this.#list?.own.entry;
-    if (entry === undefined) throw new Error("A card is stated by a computer that is in.");
-    const highest = Math.max(
-      0,
-      ...stated.flatMap((each) => (each.entry === entry ? [each.number] : [])),
-    );
+    const list = this.#list;
+    if (list === undefined) throw new Error("A card is stated by a computer that is in.");
+    const { entry } = list.own;
+    const there = stated.filter((each) => each.entry === entry);
+    const highest = Math.max(0, ...there.map(({ number }) => number));
     const { own, statement } = this;
     const isNewest =
       statement !== undefined &&
       (statement.number > highest ||
-        stated.some((each) => each.entry === entry && each.signature === statement.signature));
-    if (own !== undefined && isNewest) return statement;
-    const { keys, secret } = makeSharedCard();
-    const made = stateSharedCard(
-      { entry, number: (highest + 1) as ConnectSharedStatement["number"] },
-      keys,
-      this.#sign,
+        there.some(({ signature }) => signature === statement.signature));
+    const knows = this.#knownIn(list);
+    if (isNewest && knows.every((each) => statement.knows.includes(each))) return statement;
+    const isItsOwnThere = there.some(
+      ({ card, number }) => number === highest && sharedCardNameOf(card) === own?.name,
     );
+    const { keys, secret }: { readonly keys: SharedCardKeys; readonly secret?: string } =
+      own !== undefined && (isNewest || isItsOwnThere) ? { keys: own } : makeSharedCard();
+    const number = Math.max(highest, statement?.number ?? 0) + 1;
+    const made = stateSharedCard({ entry, number, knows }, keys, this.#sign);
     this.#store.together(() => {
-      // Nothing is sealed to the one before it any more.
-      this.#store.kept.forgetSecrets("card/");
-      this.#store.kept.addSecret(this.#vault, `card/${keys.name}`, Buffer.from(secret, "utf8"));
+      if (secret !== undefined) {
+        // Nothing is sealed to the one before it any more.
+        this.#store.kept.forgetSecrets("card/");
+        this.#store.kept.addSecret(this.#vault, `card/${keys.name}`, Buffer.from(secret, "utf8"));
+      }
       this.#store.kept.write(NAMES.card, made);
     });
     this.#own = keys;
     this.#statement = made;
     this.#entries.set(keys.name, entry);
     return made;
+  }
+
+  /** The others that it knows and that are in, which is what it says to them. */
+  #knownIn({ list, own }: SharedList): ReadonlyArray<string> {
+    const others = [...list.computers.values()].flatMap(({ entry, off }) =>
+      off === undefined && entry !== own.entry && this.#knows.has(entry) ? [entry] : [],
+    );
+    return others.sort();
   }
 
   /** Those that a share begins with: its own, and those of its person's others that it knows. */
@@ -229,9 +242,34 @@ export class SharedComputer {
     if (this.#knows.size > before) this.#store.kept.write(NAMES.knows, [...this.#knows]);
   }
 
-  /** The acceptance of a computer of this person's, by its card. */
-  entryOf(card: string): string | undefined {
-    return this.#entries.get(card);
+  /**
+   * Those that one which it knows states that it knows: outward from itself, so
+   * that some which only know each other prove nothing. One that is off teaches
+   * nothing any more, since nobody can say when it stated that.
+   */
+  #learnFromStatements(stated: ReadonlyArray<ConnectSharedStatement>): void {
+    const computers = this.#list?.list.computers;
+    const those = stated.filter(({ entry }) => computers?.get(entry)?.off === undefined);
+    for (let last = -1; last !== this.#knows.size;) {
+      last = this.#knows.size;
+      const said = those.flatMap(({ entry, knows }) => (this.#knows.has(entry) ? knows : []));
+      // What is not on the list is nobody.
+      this.#learn(said.filter((entry) => computers?.has(entry)));
+    }
+  }
+
+  /** The computer of this person's that a card is of, by its host identity, while that is in. */
+  memberOf(card: string): string | undefined {
+    const computer = this.#list?.list.computers.get(this.#entries.get(card) ?? "");
+    return computer?.off === undefined ? computer?.member : undefined;
+  }
+
+  /** Those of this person's computers with a card that this one does not know, and lets in nowhere. */
+  strangers(statements: ReadonlyArray<ConnectSharedStatement>): ReadonlyArray<string> {
+    const members = this.#ownCards(statements).flatMap(({ name, standing }) =>
+      standing === "unknown" ? (this.memberOf(name) ?? []) : [],
+    );
+    return [...new Set(members)];
   }
 
   /** Whether a card is of a computer of this person's that this one knows. */
@@ -403,6 +441,12 @@ export class SharedComputer {
     }
   }
 
+  /** The artifact of this person's own that a share is of, as it stands in a thread here. */
+  setHome(share: string, home: SharedHomeKept): void {
+    const kept = this.share(share);
+    if (kept !== undefined) this.#store.put({ ...kept, home });
+  }
+
   // Addresses.
 
   /** Those of the people in a share, as the service says it. */
@@ -445,10 +489,20 @@ export class SharedComputer {
 
   /**
    * Of a share that is over here nothing stays but its book, for as long as it
-   * says whom this person has met, and the pieces that `shown` names. `listed`
-   * are those that the service still says something about.
+   * says whom this person has met, and the pieces that `shown` names. The rest
+   * waits as long as that where something here `needs` it. `listed` are those
+   * that the service still says something about.
    */
-  sweep(listed: ReadonlySet<string>, shown: (share: string) => ReadonlySet<string>): void {
+  sweep(
+    listed: ReadonlySet<string>,
+    {
+      needs,
+      shown,
+    }: {
+      readonly needs: (share: string) => boolean;
+      readonly shown: (share: string) => ReadonlySet<string>;
+    },
+  ): void {
     for (const kept of this.shares.values()) {
       const { book, end, isMet } = kept;
       const { share } = book;
@@ -462,6 +516,7 @@ export class SharedComputer {
         this.#forget(share);
         continue;
       }
+      if (!isLong && needs(share)) continue;
       this.#keys.delete(share);
       this.#store.empty(share, shown(share));
       if (!isLong || end.before === undefined) continue;

@@ -119,6 +119,10 @@ const NAMES = {
   gone: "gone",
   statements: "statements",
 } as const;
+/** The acceptances of the person's computers that the one with this store knows. */
+export const libraryKnown = (store: Pick<LibraryStore, "read">): ReadonlyArray<string> =>
+  store.read<ReadonlyArray<string>>(NAMES.knows) ?? [];
+
 interface GoesBy {
   readonly list: string;
   readonly own: string;
@@ -223,7 +227,7 @@ export class LibraryComputer {
     this.#identity = identity;
     this.#goesBy = store.read(NAMES.goesBy);
     this.#row = store.read(NAMES.row);
-    this.#knows = new Set(store.read<ReadonlyArray<string>>(NAMES.knows));
+    this.#knows = new Set(libraryKnown(store));
     this.#read = new Map(store.read<ReadonlyArray<[string, LibraryExtent]>>(NAMES.read));
     this.#gone = new Set(store.read<ReadonlyArray<string>>(NAMES.gone));
     this.#statements = new Map(store.read<ReadonlyArray<[string, number]>>(NAMES.statements));

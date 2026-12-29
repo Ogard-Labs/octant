@@ -269,6 +269,24 @@ describe("a card", () => {
     expect(anna.state().cards.map(({ card }) => card)).toEqual([newer.card, two.card.card]);
   });
 
+  test("is stated once more, by a higher number, with whom its computer knows by then", () => {
+    const shares = open();
+    const anna = new Somebody(shares, "anna", 2);
+    const [one, entry] = [anna.first, anna.person.entryOf(anna.first)];
+    const knows = [anna.person.entryOf(anna.at(1))];
+    const more = (number: number) => one.card.statement(entry, one.identity, number, knows);
+    const state = (statement: ReturnType<typeof more>) =>
+      word(shares.setCard(anna.person.asking(one), statement));
+    expect(state(more(1))).toBe("not-next");
+    expect(state({ ...one.card.statement(entry, one.identity, 2), knows })).toBe("bad-proof");
+    expect(state(more(2))).toBe("done");
+    expect(state(more(2))).toBe("done");
+    expect(anna.state().cards).toMatchObject([
+      { number: 2, card: one.card.card, knows },
+      { number: 1, card: anna.at(1).card.card, knows: [] },
+    ]);
+  });
+
   test("is not taken from another computer, with another signature or of somebody else", () => {
     const shares = open();
     const [anna, ben] = [new Somebody(shares, "anna", 2), new Somebody(shares, "ben")];

@@ -224,9 +224,14 @@ describe.each(builds)("the examples that are %s, read by hand", (_which, vectors
       const digits = (BigInt(`0x${drawn.toString("hex")}`) % 10n ** 20n).toString();
       expect(number.replaceAll(" ", "")).toBe(digits.padStart(20, "0"));
       expect(number).toMatch(/^(\d{4} ){4}\d{4}$/);
-      const text = `octant/share-card-of/v1|${statement.entry}|${String(statement.number)}|${card}`;
-      expect(isStated(host.publicKey, text, statement.signature)).toBe(true);
+      const { entry, knows, signature } = statement;
+      const text = ["octant/share-card-of/v1", entry, statement.number, card, ...knows].join("|");
+      expect(isStated(host.publicKey, text, signature)).toBe(true);
     }
+    const [desk, laptop, ben] = vectors.computers.map(({ statement }) => statement);
+    expect(desk?.knows).toEqual([laptop?.entry]);
+    expect(laptop?.knows).toEqual([desk?.entry]);
+    expect(ben?.knows).toHaveLength(2);
   });
 
   it("are one book, in which each entry names the one before it and is signed by its card", () => {
@@ -478,11 +483,11 @@ describe("what this build makes, read by hand", () => {
     expect(readSharedCard(secret)).toMatchObject({ name: own.name, card: own.card });
     expect(() => readSharedCard(secret.slice(0, 40))).toThrow();
     const host = exampleCurveKey(randomBytes(32));
-    const entry = hex("let in");
-    const statement = stateSharedCard({ entry, number: 2 }, own, (text) =>
+    const [entry, knows] = [hex("let in"), [hex("another one"), hex("a third one")]];
+    const statement = stateSharedCard({ entry, number: 2, knows }, own, (text) =>
       exampleHostSignature(host.privateKey, text),
     );
-    const text = `octant/share-card-of/v1|${entry}|2|${own.name}`;
+    const text = `octant/share-card-of/v1|${entry}|2|${own.name}|${knows.join("|")}`;
     expect(isStated(host.publicKey, text, statement.signature)).toBe(true);
     expect(isSharedStatementOf(statement, host.publicKey)).toBe(true);
   });

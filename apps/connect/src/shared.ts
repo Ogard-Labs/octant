@@ -238,19 +238,19 @@ export class Shares {
   /** The card that a computer goes by from now on, which it states with its own identity. */
   setCard(asking: StoredEntry, statement: ConnectSharedStatement): Outcome {
     const listed = whoAsks(this.#store, asking);
-    const { card, entry, number, signature } = statement;
+    const { card, entry, knows, number, signature } = statement;
     if (listed === undefined || listed.own.entry !== entry) return refused("not-allowed");
     const crypto = LIBRARY_KEY_FILE_CRYPTO;
     if (!crypto.isSigningKey(card.signs) || !crypto.isReceivingKey(card.receives)) {
       return notTaken("broken");
     }
     const name = cardNameOf(card);
-    const text = sharedStatementText({ entry, number }, name);
+    const text = sharedStatementText({ entry, knows, number }, name);
     if (!crypto.holdsByHost(listed.own.publicKey, text, signature)) return refused("bad-proof");
     const { accountId } = asking;
     const before = this.#records.statement(accountId, entry);
     if (before !== undefined && before.statement.number >= number) {
-      const isSame = before.card === name && before.statement.number === number;
+      const isSame = sharedStatementText(before.statement, before.card) === text;
       return isSame ? DONE : notTaken("not-next");
     }
     // Two keys that another computer goes by are in books, and everybody there can read them.

@@ -109,26 +109,26 @@ export async function sharedNumberOf(cardName: string): Promise<string> {
   return writeSharedNumber(await derive(cardName, salt, rounds, bytes, "sha256"));
 }
 
-/** Says with the host identity key whose card it is. */
+/** Says with the host identity key whose card it is, and which others that computer knows. */
 export function stateSharedCard(
-  of: Pick<ConnectSharedStatement, "entry" | "number">,
+  of: Pick<ConnectSharedStatement, "entry" | "knows" | "number">,
   { card, name }: SharedCardKeys,
   sign: (text: string) => string,
 ): ConnectSharedStatement {
-  const { entry, number } = of;
+  const { entry, knows, number } = of;
   const signature = sign(sharedStatementText(of, name));
-  return decodeConnectSharedStatement({ entry, number, card, signature });
+  return decodeConnectSharedStatement({ entry, number, card, knows, signature });
 }
 
 /** Whether the computer with this host identity said so. */
 export const isSharedStatementOf = (
-  { card, entry, number, signature }: ConnectSharedStatement,
+  { card, entry, knows, number, signature }: ConnectSharedStatement,
   publicKey: string,
 ): boolean =>
   isSharedCard(card) &&
   Buffer.from(signature, "base64url").toString("base64url") === signature &&
   verifySignature({
-    payload: sharedStatementText({ entry, number }, sharedCardNameOf(card)),
+    payload: sharedStatementText({ entry, knows, number }, sharedCardNameOf(card)),
     signature,
     publicKey,
   });

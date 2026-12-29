@@ -25,6 +25,29 @@ export interface SharedEnd {
   readonly before?: SharedBook;
 }
 
+/** The artifact of this person's own that a share is of, where that is in a thread here. */
+export interface SharedHomeKept {
+  readonly canvasId: string;
+  /**
+   * Something came to it, and is still to be put together with what was made
+   * here meanwhile: that version, and the one that both were made from.
+   */
+  readonly due?: { readonly base: string; readonly second: string };
+  /** What the last two that were put together left for the person to look at. */
+  readonly both?: SharedBoth;
+}
+
+/** Two versions that were made at once, and what became of the second. */
+export interface SharedBoth {
+  readonly versionId: string;
+  /** Blocks that stand twice now, or have a paragraph that does. */
+  readonly twice: ReadonlyArray<string>;
+  /** Blocks whose change is not in it. */
+  readonly aside: ReadonlyArray<string>;
+  /** Nothing of the second is in it. */
+  readonly isAside?: true;
+}
+
 export interface KeptShare {
   readonly book: SharedBook;
   /** What each key shows of itself, by its number, while something is locked with it. */
@@ -40,6 +63,7 @@ export interface KeptShare {
   readonly addresses?: Readonly<Record<number, string>>;
   /** The numbers of those whose computers sealed something else than the key that the book means. */
   readonly sealedWrong?: ReadonlyArray<number>;
+  readonly home?: SharedHomeKept;
 }
 
 const SCHEMA = `
@@ -109,6 +133,7 @@ export class SharedStore {
   empty(share: string, except: ReadonlySet<string> = new Set()): void {
     this.keepTexts(share, new Set());
     this.kept.forgetSecrets(sharedKeysAt(share));
+    this.kept.forgetSecrets(sharedBringsAt(share));
     this.#dropShown(share, except);
   }
 
@@ -175,3 +200,5 @@ export class SharedStore {
 export const sharedKeysAt = (share: string): string => `key/${share}/`;
 export const sharedKeyName = (share: string, number: number): string =>
   `${sharedKeysAt(share)}${String(number)}`;
+/** What this computer sends of the things that versions show, until an entry names it. */
+export const sharedBringsAt = (share: string): string => `bring/${share}/`;

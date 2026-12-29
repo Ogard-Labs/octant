@@ -1,8 +1,23 @@
 // Small things that this computer keeps beside what it has at Octant Connect,
 // each by a name of its own, and keys that only its vault opens.
 
+import { createHash } from "node:crypto";
+import { connectEmailKey } from "@octant/domain/octant-connect-policy";
 import type { SqliteConnection } from "../persistence/sqlitePort";
 import type { LibraryVault } from "./library/connectLibraryVault";
+
+/** Whose it is: an account on an Octant Connect. */
+export interface ConnectKeptAccount {
+  readonly address: string;
+  readonly email: string;
+}
+
+/** What the files of an account are called here, which does not say whose they are. */
+export const connectKeptName = ({ address, email }: ConnectKeptAccount): string =>
+  createHash("sha256")
+    .update(`${address}|${connectEmailKey(email)}`)
+    .digest("hex")
+    .slice(0, 32);
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS kept (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
@@ -39,6 +54,15 @@ export class ConnectKept {
   addSecret(vault: LibraryVault, name: string, secret: Uint8Array): void {
     this.#database
       .prepare("INSERT INTO secrets VALUES (?, ?) ON CONFLICT DO NOTHING")
+      .run(name, vault.lock(name, secret));
+  }
+
+  /** In place of what it was before. */
+  setSecret(vault: LibraryVault, name: string, secret: Uint8Array): void {
+    this.#database
+      .prepare(
+        "INSERT INTO secrets VALUES (?, ?) ON CONFLICT DO UPDATE SET locked = excluded.locked",
+      )
       .run(name, vault.lock(name, secret));
   }
 

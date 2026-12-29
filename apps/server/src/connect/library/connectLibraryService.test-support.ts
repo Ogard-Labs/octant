@@ -19,8 +19,10 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasVersion,
   type CanvasBlock,
+  type CanvasDefinition,
   type CanvasId,
   type CanvasVersion,
+  type CanvasVersionId,
 } from "@octant/contracts/canvas";
 import { decodeCanvasCommentEvent } from "@octant/contracts/canvas-board";
 import type {
@@ -34,6 +36,7 @@ import { canvasVideoName } from "@octant/domain/canvas-enclosures";
 import type { CanvasDesignAssetRead } from "../../canvas/canvasDesignAssets";
 import { CanvasEnclosureCollector } from "../../canvas/canvasEnclosureCollector";
 import { CanvasEnclosureStore } from "../../canvas/canvasEnclosureStore";
+import { replicaVersionAuthor } from "../../canvas/canvasOutsideContentMark";
 import { AggregateHeadsProjection } from "../../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../../persistence/eventRegistry";
 import { Journal } from "../../persistence/journal";
@@ -103,8 +106,8 @@ export class TestHost {
   /** Its host identity and its place on the signed list. */
   readonly listed: TestComputer;
   readonly #service: TestService | undefined;
-  readonly #folder = mkdtempSync(join(tmpdir(), "octant-library-host-"));
-  readonly #journalAt = join(this.#folder, "events.sqlite3");
+  readonly folder = mkdtempSync(join(tmpdir(), "octant-library-host-"));
+  readonly #journalAt = join(this.folder, "events.sqlite3");
   #connection: SqliteConnection;
   readonly credentials = new Map<string, string>();
   /** The next time that its credential store is written to. */
@@ -114,8 +117,11 @@ export class TestHost {
   isSignedIn = true;
   isMemberElsewhere = false;
   otherStoreIsOn = false;
-  /** Its thread is in Plan. */
+  /** Its thread is in Plan, or was archived. */
   isPlan = false;
+  isArchived = false;
+  /** Hears of each version that an artifact in a thread here has from now on. */
+  onVersion: ((version: CanvasVersion) => void) | undefined;
   /** Pictures that were made on it, and files of its Project. */
   readonly pictures = new Map<string, Uint8Array>();
   readonly files = new Map<string, { readonly bytes: Uint8Array; readonly changedAt: number }>();
@@ -135,7 +141,7 @@ export class TestHost {
     this.name = name;
     this.#service = service;
     this.listed = TestComputer.onList(service ?? new TestService());
-    folders.push(this.#folder);
+    folders.push(this.folder);
     this.#connection = openSqlite(this.#journalAt);
     applyMigrations(this.#connection, MIGRATIONS, () => this.now());
     this.start();
@@ -190,15 +196,15 @@ export class TestHost {
       journal: replicaJournal,
     });
     this.enclosures = new CanvasEnclosureStore({
-      folder: join(this.#folder, "artifact-enclosures"),
+      folder: join(this.folder, "artifact-enclosures"),
       now: () => this.#clock(),
       freeBytes: () => this.freeBytes,
     });
     this.collector = this.#collector(this.enclosures);
     const library = new ConnectLibraryService({
-      folder: join(this.#folder, "library"),
+      folder: join(this.folder, "library"),
       enclosures: { store: this.enclosures, collector: this.collector },
-      credentials: this.#credentials(),
+      credentials: this.credentialStore,
       displayName: () => this.name,
       otherStore: {
         isMember: () => this.isMemberElsewhere,
@@ -302,7 +308,7 @@ export class TestHost {
       video: (jobId) => {
         const bytes = this.videos.get(String(jobId));
         if (bytes === undefined) return undefined;
-        const path = join(this.#folder, `${canvasVideoName(String(jobId)).replace(":", "-")}.mp4`);
+        const path = join(this.folder, `${canvasVideoName(String(jobId)).replace(":", "-")}.mp4`);
         // What is kept of a finished one is the same file, which nobody writes to again.
         if (!existsSync(path)) writeFileSync(path, bytes);
         const sha256 = createHash("sha256").update(bytes).digest("hex");
@@ -311,7 +317,7 @@ export class TestHost {
     });
   }
 
-  #credentials(): ProviderCredentialStore {
+  get credentialStore(): ProviderCredentialStore {
     return {
       resolve: async (ref) => this.credentials.get(ref) ?? Promise.reject(new Error("Not there.")),
       has: async (ref) => this.credentials.has(ref),
@@ -337,7 +343,7 @@ export class TestHost {
    */
   backup(): () => void {
     const canvases = [...this.canvases];
-    const copy = join(this.#folder, `${randomUUID()}.sqlite3`);
+    const copy = join(this.folder, `${randomUUID()}.sqlite3`);
     this.#connection.exec(`VACUUM INTO '${copy}'`);
     return () => {
       this.#connection.close();
@@ -352,7 +358,7 @@ export class TestHost {
   restartFromBefore(meanwhile?: () => void): void {
     this.restart(() => {
       meanwhile?.();
-      const folder = join(this.#folder, "library");
+      const folder = join(this.folder, "library");
       for (const name of readdirSync(folder).filter((each) => each.endsWith(".sqlite"))) {
         const kept = openSqlite(join(folder, name));
         kept.exec("UPDATE files SET facts = json_remove(facts, '$.textDigest') WHERE text IS NULL");
@@ -364,13 +370,13 @@ export class TestHost {
   restartWithoutPictures(meanwhile?: () => void): void {
     this.restart(() => {
       meanwhile?.();
-      rmSync(join(this.#folder, "artifact-enclosures"), { recursive: true });
+      rmSync(join(this.folder, "artifact-enclosures"), { recursive: true });
       for (const all of [this.pictures, this.files, this.videos]) all.clear();
     });
   }
   /** Its disk opens every library for so long, and does not say which there are. */
   async whileLibrariesHide(run: () => Promise<void>): Promise<void> {
-    const folder = join(this.#folder, "library");
+    const folder = join(this.folder, "library");
     chmodSync(folder, 0o300);
     try {
       await run();
@@ -409,6 +415,8 @@ export class TestHost {
       readonly canvasId?: string;
       /** What it shows below its text. */
       readonly shows?: ReadonlyArray<CanvasBlock>;
+      /** Everything in it, where that is more than its text. */
+      readonly change?: (definition: CanvasDefinition) => CanvasDefinition;
     } = {},
   ): Promise<CanvasVersion> {
     const canvasId = options.canvasId ?? randomUUID();
@@ -417,7 +425,7 @@ export class TestHost {
     const at = this.now();
     // Other computers have to read one that is only text whatever Octant they run.
     const schemaVersion = options.shows === undefined ? 1 : CANVAS_SCHEMA_VERSION;
-    const version = decodeCanvasVersion({
+    const written = decodeCanvasVersion({
       schemaVersion,
       canvasId,
       versionId: randomUUID(),
@@ -444,10 +452,46 @@ export class TestHost {
       createdBy: { kind: "system", actorId: ACTOR },
       createdAt: at,
     });
+    const version = {
+      ...written,
+      definition: options.change?.(written.definition) ?? written.definition,
+    };
     this.canvases.set(canvasId, [...before, version]);
     const syncing = this.sync.versionCommitted(version);
     this.library.versionMade(String(version.versionId));
+    this.onVersion?.(version);
     await syncing;
+    return version;
+  }
+
+  /** Records a version that was not made here as the next one of an artifact, as the host does. */
+  adopt({
+    canvasId,
+    content,
+    createdAt,
+    versionId,
+  }: {
+    readonly canvasId: string;
+    readonly versionId: string;
+    readonly content: CanvasDefinition;
+    readonly createdAt: string;
+  }): CanvasVersion {
+    const before = this.canvases.get(canvasId) ?? [];
+    const now = before.at(-1);
+    const { provenance = content.provenance } = now?.definition ?? {};
+    const version = decodeCanvasVersion({
+      schemaVersion: content.schemaVersion,
+      canvasId,
+      versionId,
+      sequence: (now?.sequence ?? 0) + 1,
+      definition: { ...content, provenance },
+      createdBy: replicaVersionAuthor(versionId as CanvasVersionId),
+      createdAt,
+    });
+    this.canvases.set(canvasId, [...before, version]);
+    void this.sync.versionCommitted(version);
+    this.library.versionMade(versionId);
+    this.onVersion?.(version);
     return version;
   }
 
@@ -468,8 +512,8 @@ export class TestHost {
     await this.sync.commentCommitted({ canvasId: canvasId as CanvasId, event });
   }
 
-  /** Restores an artifact that was deleted, and says what came of it. */
-  async restore(canvasId: string): Promise<string> {
+  /** What the person can do with artifacts that sync knows. */
+  get syncedArtifacts(): SyncedArtifactService {
     const localCanvas = (id: string) => {
       const versions = this.canvases.get(id);
       const currentVersion = versions?.at(-1);
@@ -486,40 +530,37 @@ export class TestHost {
         mode: "work" as const,
         active: true,
         projectActive: true,
-        readOnly: this.isPlan,
+        readOnly: this.isPlan || this.isArchived,
         workspaceResolved: true,
       },
     };
-    const synced = new SyncedArtifactService({
+    return new SyncedArtifactService({
       artifacts: () => this.artifacts.state(),
       membership: this.#sharing,
       sync: this.sync,
       localCanvas: (id) => localCanvas(String(id)),
       threads: () => [thread],
       ingest: () => true,
-      adopt: ({ content, createdAt, versionId }) => {
-        const before = this.canvases.get(canvasId) ?? [];
-        const version = decodeCanvasVersion({
-          schemaVersion: content.schemaVersion,
-          canvasId,
-          versionId,
-          sequence: (before.at(-1)?.sequence ?? 0) + 1,
-          definition: content,
-          createdBy: { kind: "system", actorId: ACTOR },
-          createdAt,
-        });
-        this.canvases.set(canvasId, [...before, version]);
-        void this.sync.versionCommitted(version);
-        this.library.versionMade(String(versionId));
-        return { kind: "committed", version };
-      },
+      adopt: ({ canvasId, versionId, ...version }) => ({
+        kind: "committed",
+        version: this.adopt({
+          ...version,
+          canvasId: String(canvasId),
+          versionId: String(versionId),
+        }),
+      }),
       revise: () => ({ kind: "denied", message: "Nobody asks for that here." }),
       entry: () => undefined,
       uuid: randomUUID,
       clock: () => this.now() as UtcTimestamp,
     });
+  }
+
+  /** Restores an artifact that was deleted, and says what came of it. */
+  async restore(canvasId: string): Promise<string> {
     this.#passes(1);
-    return (await synced.execute({ kind: "restore", canvasId: canvasId as CanvasId })).kind;
+    const command = { kind: "restore", canvasId: canvasId as CanvasId } as const;
+    return (await this.syncedArtifacts.execute(command)).kind;
   }
 
   /** Deletes an artifact on this computer for good, which its journal has no more of either. */
@@ -536,11 +577,11 @@ export class TestHost {
 
   /** One more account's library lies there, which does not open any more. */
   hasDamagedLibrary(): void {
-    writeFileSync(join(this.#folder, "library", DAMAGED), randomBytes(20_000));
+    writeFileSync(join(this.folder, "library", DAMAGED), randomBytes(20_000));
   }
   /** All that its library keeps of the files there, which outlives what they were about. */
   libraryText(): string {
-    const folder = join(this.#folder, "library");
+    const folder = join(this.folder, "library");
     return readdirSync(folder)
       .filter((name) => name.endsWith(".sqlite") && name !== DAMAGED)
       .map((name) => {

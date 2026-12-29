@@ -20,9 +20,9 @@ export const sharedCardText = ({ receives, signs }: ConnectSharedCard): string =
 
 /** The text a computer's host identity key signs for its card, by the card's name. */
 export const sharedStatementText = (
-  { entry, number }: Pick<ConnectSharedStatement, "entry" | "number">,
+  { entry, knows, number }: Pick<ConnectSharedStatement, "entry" | "knows" | "number">,
   card: string,
-): string => joined("octant/share-card-of/v1", entry, number, card);
+): string => joined("octant/share-card-of/v1", entry, number, card, ...knows);
 
 /** How a card's number is worked out from its name: slowly, so that no other card is made to fit. */
 export const SHARED_NUMBER = {

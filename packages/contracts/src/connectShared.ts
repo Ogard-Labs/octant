@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { UtcTimestamp } from "./events";
 import { ConnectName, ConnectPublicKey, ConnectSignature } from "./octantConnect";
+import { CONNECT_CIRCLE_MAX_ACCEPTED } from "./octantConnectCircle";
 import { ReplicaDevicePublicKey } from "./replicaEntry";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
@@ -88,6 +89,8 @@ export const ConnectSharedStatement = Schema.Struct({
   entry: Digest,
   number: PositiveInt,
   card: ConnectSharedCard,
+  /** Its person's other computers that it knows, by the entries that let them in. */
+  knows: Schema.Array(Digest).check(Schema.isMaxLength(CONNECT_CIRCLE_MAX_ACCEPTED)),
   signature: ConnectSignature,
 });
 export type ConnectSharedStatement = typeof ConnectSharedStatement.Type;

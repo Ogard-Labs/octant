@@ -18,6 +18,12 @@ export type ConnectSharedContent = Pick<
   "schemaVersion" | "title" | "designSystem" | "document" | "directions" | "blocks"
 >;
 
+/** Whether two say the same to a reader. The format that each is written in is no part of that. */
+export const sameConnectShared = (
+  { schemaVersion: _first, ...first }: ConnectSharedContent,
+  { schemaVersion: _second, ...second }: ConnectSharedContent,
+): boolean => sameCanvasValue(first, second);
+
 export type ConnectSharedMerge<Made> =
   | {
       readonly kind: "merged";

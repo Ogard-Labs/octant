@@ -51,6 +51,8 @@ export interface ConnectContactOptions {
   readonly circleChanged: () => void;
   /** Another of the person's computers wrote something in the artifact library. */
   readonly libraryChanged: () => void;
+  /** Something is new in what the person shares or is given, or somebody asked to be let in. */
+  readonly sharesChanged: () => void;
   /** An accepted device asks this computer to add it. */
   readonly answer: (introduction: ConnectIntroduction) => Promise<ConnectIntroductionAnswer>;
   /** Serves one device's bytes as the private listener does; false while it is off. */
@@ -76,6 +78,7 @@ const sameReach = (left: ConnectReach | undefined, right: ConnectReach) =>
   left.reachable === right.reachable &&
   left.circle === right.circle &&
   left.library === right.library &&
+  left.shares === right.shares &&
   left.fingerprints.join() === right.fingerprints.join();
 
 export class ConnectContact {
@@ -252,12 +255,15 @@ export class ConnectContact {
         this.#tellReach();
         this.#options.circleChanged();
         this.#options.libraryChanged();
+        this.#options.sharesChanged();
       } else if (message.kind === "connection") {
         this.#open(message.connectionId, message.pairingKeyFingerprint);
       } else if (message.kind === "circle") {
         this.#options.circleChanged();
       } else if (message.kind === "library") {
         this.#options.libraryChanged();
+      } else if (message.kind === "shares") {
+        this.#options.sharesChanged();
       } else if (message.kind === "introduction") {
         const { introductionId } = message;
         void this.#options.answer(message.introduction).then(

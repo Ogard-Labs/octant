@@ -115,6 +115,19 @@ export function markedTemplateWriter(versionId: CanvasVersionId): string {
   return `marked-template:${String(versionId)}`;
 }
 
+const SHARED_WRITER = "shared-artifact:";
+
+/**
+ * The writer recorded for an artifact that its person shares through Octant
+ * Connect, once somebody else has written in it there. It is one for the whole
+ * share, whoever of them wrote, and never a thread. So every reader is marked,
+ * the artifact's own thread included, also after a person cleared that thread.
+ */
+export const sharedArtifactWriter = (share: string): string => `${SHARED_WRITER}${share}`;
+
+export const isSharedArtifactWriter = (writerId: string): boolean =>
+  writerId.startsWith(SHARED_WRITER);
+
 /** Whether the writer id names a synced version's own author rather than a thread. */
 export function isReplicaWriter(version: CanvasVersion, writerId: string): boolean {
   return writerId === String(version.versionId);

@@ -6,6 +6,7 @@ import { artifactOfHome, digestOf } from "./connectSharedArtifact.test-support";
 import {
   mergeConnectShared,
   mergeConnectSharedOwn,
+  sameConnectShared,
   type ConnectSharedContent,
 } from "./connectSharedMerge";
 
@@ -55,6 +56,18 @@ const says = ({ blocks }: Pick<CanvasDefinition, "blocks">): ReadonlyArray<strin
   blocks.map((block) =>
     block.kind === "rich-text" ? block.text : block.kind === "status" ? block.label : block.kind,
   );
+
+describe("two that say the same", () => {
+  it("do so whichever format each is written in, and not when one word is another", () => {
+    const content = { title: "Lighthouse", blocks: artifact([words("a", "One")]).blocks };
+    const one = { ...content, schemaVersion: CANVAS_SCHEMA_VERSION } as ConnectSharedContent;
+    const older: ConnectSharedContent = { ...one, schemaVersion: 1 };
+    expect(sameConnectShared(one, older)).toBe(true);
+    expect(sameConnectShared(one, { ...older, title: "A lighthouse" })).toBe(false);
+    const { blocks } = artifact([words("a", "Two")]);
+    expect(sameConnectShared(one, { ...older, blocks })).toBe(false);
+  });
+});
 
 describe("two changes at once", () => {
   const base = artifact([words("a", "One"), words("b", "Two"), status("c", "Three")]);

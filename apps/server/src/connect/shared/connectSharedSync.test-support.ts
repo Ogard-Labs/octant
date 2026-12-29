@@ -2,10 +2,12 @@
 // the sign-in and the signed list as a host has them. What the service answers
 // can be put in a false one's place, one request at a time.
 
+import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConnectSharedRight } from "@octant/contracts/connect-shared";
+import type { ConnectSharedArtifact } from "@octant/contracts/connect-shared-version";
 import { expect } from "vitest";
 import {
   acceptComputer,
@@ -20,15 +22,20 @@ import type { ConnectLibraryHost } from "../library/connectLibraryService";
 import { LibraryVault } from "../library/connectLibraryVault";
 import { ConnectSharedClient } from "./connectSharedClient";
 import { SharedComputer } from "./connectSharedComputer";
+import { openSharedPiece } from "./connectSharedFiles";
 import { SharedInvitations } from "./connectSharedInvitations";
 import { openSharedName } from "./connectSharedKeys";
 import { SharedStore, type KeptShare } from "./connectSharedStore";
+import { sendSharedVersion } from "./connectSharedSending";
 import { SharedSync } from "./connectSharedSync";
+import type { SharedVersionText } from "./connectSharedVersions";
 
 type Asks = { readonly [Name in keyof ConnectSharedClient]: ConnectSharedClient[Name] };
+/** What a false service answers in place of the real one. */
+export type Instead = { -readonly [Name in keyof Asks]?: Asks[Name] | undefined };
 
 /** Everything that the service can be asked, each answered by what stands in `instead`, or by it. */
-function answering(honest: ConnectSharedClient, instead: SharingComputer["instead"]): Asks {
+export function answering(honest: ConnectSharedClient, instead: Instead): Asks {
   const asks = <Name extends keyof Asks>(name: Name): Asks[Name] =>
     ((...args: ReadonlyArray<never>) =>
       Reflect.apply(instead[name] ?? honest[name], honest, args)) as Asks[Name];
@@ -76,8 +83,7 @@ export class SharingComputer {
   readonly #folder = mkdtempSync(join(tmpdir(), "octant-sharing-"));
   readonly #credentials = new Map<string, string>();
   #attached: ConnectLibraryHost | undefined;
-  /** What a false service answers in place of the real one. */
-  readonly instead: { -readonly [Name in keyof Asks]?: Asks[Name] | undefined } = {};
+  readonly instead: Instead = {};
   /** The real one, whatever stands in its place. */
   service!: ConnectSharedClient;
   store!: SharedStore;
@@ -88,6 +94,8 @@ export class SharingComputer {
   ahead = 0;
   /** The digests of pieces that something written here still shows. */
   shown: ReadonlySet<string> = new Set();
+  /** Something here has still to take in what is in a share that is over. */
+  needs = false;
 
   private constructor(at: ConnectServiceProcess, name: string) {
     this.#at = at;
@@ -158,6 +166,7 @@ export class SharingComputer {
       member: () => this.host.identity.identityFingerprint,
       knows: attached.matched,
       shown: () => this.shown,
+      needs: () => this.needs,
       now,
     });
     this.invitations = new SharedInvitations({
@@ -184,6 +193,7 @@ export class SharingComputer {
     const stop = await this.sync.tend();
     if (stop !== undefined) return stop;
     expect(await this.invitations.tend()).toBeUndefined();
+    this.sync.sweep();
     return undefined;
   }
 
@@ -211,6 +221,47 @@ export class SharingComputer {
     const asked = await this.invitations.ask({ pasted, name: this.name, hasCompared });
     expect(asked).toEqual({ status: "asked" });
     expect(await this.looks()).toBeUndefined();
+  }
+
+  /** Changes what stands in a share, as somebody who can edit does. */
+  async writes(
+    share: string,
+    change: (artifact: ConnectSharedArtifact) => ConnectSharedArtifact,
+  ): Promise<void> {
+    expect(await this.looks()).toBeUndefined();
+    const { artifact, shows } = this.stands(share);
+    const after = this.kept(share).book.versions.at(-1)?.entry;
+    const going = {
+      artifact: change(artifact),
+      after,
+      shows: [...shows.values()].map(({ thing: _thing, ...shown }) => shown),
+    };
+    const { computer, service: client, sync } = this;
+    const sent = await sendSharedVersion({ client, computer, sync }, share, going);
+    expect(sent).toEqual({ status: "sent" });
+  }
+
+  /** The version that stands in a share. */
+  stands(share: string): SharedVersionText {
+    const { standing } = this.computer.standing(this.kept(share));
+    if (standing.kind !== "stands") throw new Error(`Nothing stands there: ${standing.kind}`);
+    return standing.text;
+  }
+
+  /** What that version shows: the digests of all of it, once its pieces were fetched and opened. */
+  async sees(share: string): Promise<ReadonlyArray<string>> {
+    const { things } = this.kept(share).book;
+    const seen: string[] = [];
+    for (const { thing, ...shown } of this.stands(share).shows.values()) {
+      const hash = createHash("sha256");
+      for (const [piece, { digest }] of (things[thing]?.files ?? []).entries()) {
+        const file = await this.service.file(share, digest);
+        if (file.status !== "ok") throw new Error(`The service gave no piece: ${file.kind}`);
+        hash.update(openSharedPiece(share, shown, piece, file.value) ?? "It does not open.");
+      }
+      seen.push(hash.digest("hex"));
+    }
+    return seen.toSorted();
   }
 
   /** Those who used an invitation of this person's, as this computer asks about them. */

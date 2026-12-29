@@ -49,7 +49,7 @@ export class SharedRunRefused extends Error {
 export class SharedRun {
   readonly #share: string;
   readonly #own: SharedCardKeys;
-  readonly #at: string;
+  readonly #at: () => string;
   readonly #keys: Map<number, Uint8Array>;
   readonly #made = new Map<number, Uint8Array>();
   readonly #entries: ConnectSharedSigned[] = [];
@@ -69,7 +69,8 @@ export class SharedRun {
     /** Those of its keys that this computer has. */
     readonly keys?: ReadonlyMap<number, Uint8Array>;
     readonly own: SharedCardKeys;
-    readonly at: string;
+    /** When an entry is signed, since a file may have to be sent between two of them. */
+    readonly at: () => string;
   }) {
     this.#share = share;
     this.#book = book;
@@ -90,6 +91,11 @@ export class SharedRun {
     const key = this.#keys.get(number);
     if (key === undefined) throw new Error("The present key of the share is not here.");
     return { share: this.#share, number, key };
+  }
+
+  /** The one that the next version is locked with, also where a new one has to begin before it. */
+  get coming(): SharedKeyAt {
+    return this.#isKeyDue() ? this.#newKey(this.book.key.number + 1) : this.present;
   }
 
   /** The keys that begin with this, which its computer keeps once the entries are in the book. */
@@ -130,10 +136,13 @@ export class SharedRun {
     });
   }
 
-  /** A new key where one has to be there first, or where the present one is not here. */
+  /** Whether a new one has to be there first, or the present one is not here. */
+  #isKeyDue(): boolean {
+    return this.book.keyDue || !this.#keys.has(this.book.key.number);
+  }
+
   keyIfDue(): void {
-    const isHere = this.#keys.has(this.book.key.number);
-    if (this.book.keyDue || !isHere) this.key();
+    if (this.#isKeyDue()) this.key();
   }
 
   /** Lets somebody new in, who is the next person in the book. */
@@ -160,13 +169,15 @@ export class SharedRun {
     this.#say({ kind: "admit", cards });
   }
 
-  /** Its file is locked with the present key, and is at the service. */
+  /** Its file is locked with the `coming` key, and is at the service. */
   version(says: Said<"version">): void {
+    this.keyIfDue();
     this.#say({ kind: "version", ...says });
   }
 
+  /** The same one for as long as it is not in the book. */
   #newKey(number: number): SharedKeyAt {
-    const key = newSharedKey();
+    const key = this.#made.get(number) ?? newSharedKey();
     this.#keys.set(number, key);
     this.#made.set(number, key);
     return { share: this.#share, number, key };
@@ -180,7 +191,7 @@ export class SharedRun {
         share: this.#share,
         place: (book?.place ?? 0) + 1,
         previous: book?.last ?? SHARED_FIRST,
-        at: this.#at,
+        at: this.#at(),
         says,
       },
       this.#own,

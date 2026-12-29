@@ -20,7 +20,11 @@ import {
 } from "@octant/contracts/connect-shared-store";
 import { isConnectAddress } from "@octant/contracts/octant-connect";
 import { SHARED_OWNER } from "@octant/domain/connect-shared-book";
-import { readSharedCode, writeSharedCode } from "@octant/domain/connect-shared-forms";
+import {
+  readSharedCode,
+  writeSharedCode,
+  type ConnectInvitationCode,
+} from "@octant/domain/connect-shared-forms";
 import type { LibraryVault } from "../library/connectLibraryVault";
 import type { ConnectSharedClient } from "./connectSharedClient";
 import type { SharedComputer } from "./connectSharedComputer";
@@ -443,11 +447,9 @@ export class SharedInvitations {
   }
 
   async #find(pasted: string): Promise<NotFound | InvitationOpened> {
-    const code = readSharedCode(pasted, sharedDigestOf);
-    if (code === undefined || !isConnectAddress(code.address)) return { status: "no-code" };
-    const { address: there } = code;
-    if (there !== this.#address) return { status: "elsewhere", address: there };
-    const keys = sharedInvitationOf(code);
+    const read = sharedCodeIn(pasted, this.#address);
+    if (read.status !== "code") return read;
+    const keys = sharedInvitationOf(read.code);
     const reply = await this.#client.invitation(keys.name);
     if (reply.status === "refused") {
       if (reply.kind === "not-found") return { status: "over" };
@@ -466,6 +468,20 @@ export class SharedInvitations {
 }
 
 type NotFound = Exclude<SharedInvitationFound, { readonly status: "found" }>;
+
+/** The code in what was pasted, if it is one for the Octant Connect at this address. */
+export function sharedCodeIn(
+  pasted: string,
+  address: string,
+):
+  | { readonly status: "code"; readonly code: ConnectInvitationCode }
+  | Extract<NotFound, { readonly status: "no-code" | "elsewhere" }> {
+  const code = readSharedCode(pasted, sharedDigestOf);
+  if (code === undefined || !isConnectAddress(code.address)) return { status: "no-code" };
+  return code.address === address
+    ? { status: "code", code }
+    : { status: "elsewhere", address: code.address };
+}
 
 /** Somebody's invitation, once it was read. */
 interface InvitationOpened extends Opened {

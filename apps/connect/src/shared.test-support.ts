@@ -66,10 +66,15 @@ export class TestCard {
   }
 
   /** That it is of the computer that this entry of a signed list let in. */
-  statement(entry: string, identity: TestKey, number = 1): ConnectSharedStatement {
-    const text = sharedStatementText({ entry, number }, this.name);
+  statement(
+    entry: string,
+    identity: TestKey,
+    number = 1,
+    knows: ReadonlyArray<string> = [],
+  ): ConnectSharedStatement {
+    const text = sharedStatementText({ entry, knows, number }, this.name);
     const signature = signText(identity, text) as ConnectSharedStatement["signature"];
-    return { entry, number, card: this.card, signature };
+    return { entry, number, card: this.card, knows, signature };
   }
 
   signed(text: string): ConnectSharedSigned {

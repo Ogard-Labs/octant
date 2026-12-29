@@ -49,6 +49,8 @@ export interface SharedSyncOptions {
   readonly knows: () => Iterable<string>;
   /** The digests of the pieces that stay of a share that is over, for what was written here. */
   readonly shown: (share: string) => ReadonlySet<string>;
+  /** Whether something here has still to take in what is in a share that is over. */
+  readonly needs: (share: string) => boolean;
   readonly now: () => number;
 }
 
@@ -104,7 +106,7 @@ const BECAUSE: Readonly<Record<SharedRefusal, SharedStop>> = {
 };
 
 /** Whether the service said that about everything, and not about one share. */
-const isOfAll = (
+export const isSharedStopOfAll = (
   stop: SharedStop,
 ): stop is { readonly status: "refused"; readonly kind: ConnectHostRefusalKind } =>
   stop.status === "refused" && stop.kind !== "not-allowed" && stop.kind !== "not-found";
@@ -187,16 +189,21 @@ export class SharedSync {
 
   /** Does what there is to do in each share, after all of it was read. */
   async tend(): Promise<ConnectHostRefusalKind | undefined> {
-    const { shares = [] } = this.#state ?? {};
     if (!this.hasPart) return undefined;
-    for (const { share } of shares) {
+    for (const { share } of this.#state?.shares ?? []) {
       const stop = await this.#tend(share);
       if (stop !== undefined) return stop;
       await turnOver();
     }
     this.#computer.noteSeen();
-    this.#computer.sweep(new Set(shares.map(({ share }) => share)), this.#options.shown);
     return undefined;
+  }
+
+  /** Lets go of what is over, after all else had its turn with it. */
+  sweep(): void {
+    if (!this.hasPart) return;
+    const listed = new Set<string>(this.#state?.shares.map(({ share }) => share));
+    this.#computer.sweep(listed, this.#options);
   }
 
   /** Goes by the newest list, and by what its person's computers state there. */
@@ -242,7 +249,7 @@ export class SharedSync {
     for (const head of heads) {
       const { share } = head;
       const stop = this.#isAsRead(head) ? undefined : await this.#readBook(share);
-      if (stop !== undefined && isOfAll(stop)) return stop.kind;
+      if (stop !== undefined && isSharedStopOfAll(stop)) return stop.kind;
       this.#there.set(share, { head, ...troubleIn(stop) });
     }
     return undefined;
@@ -272,7 +279,7 @@ export class SharedSync {
       const isKnown = before?.trouble !== undefined && before.head === undefined;
       if (listed.has(share) || end !== undefined || isKnown) continue;
       const stop = await this.#readBook(share);
-      if (stop !== undefined && isOfAll(stop)) return stop.kind;
+      if (stop !== undefined && isSharedStopOfAll(stop)) return stop.kind;
       this.#there.set(share, troubleIn(stop));
     }
     return undefined;
@@ -310,7 +317,7 @@ export class SharedSync {
   /** The book there is another than the one here. Its owner may have closed it all the same. */
   async #readEnd(share: string, place: number): Promise<SharedStop | undefined> {
     const reply = await this.#client.book(share, place - 1);
-    if (reply.status === "refused") return isOfAll(reply) ? reply : troubled("other");
+    if (reply.status === "refused") return isSharedStopOfAll(reply) ? reply : troubled("other");
     const last = reply.value.status === "ok" ? reply.value.entries.at(-1) : undefined;
     const isClosed = last !== undefined && this.#computer.closedElsewhere(share, last);
     return isClosed ? undefined : troubled("other");
@@ -334,14 +341,14 @@ export class SharedSync {
           : ((await this.#getKey(share)) ??
             (await this.#putRight(share, head)) ??
             (await this.#sealForOthers(share, head)));
-      if (stop !== undefined && isOfAll(stop)) return stop.kind;
+      if (stop !== undefined && isSharedStopOfAll(stop)) return stop.kind;
       if (stop?.status === "trouble") this.#there.set(share, { head, trouble: stop.trouble });
       else if (stop !== undefined) {
         this.#rests.set(share, { until: this.#options.now() + RESTS_MS, stop });
       }
     }
     const stop = (await this.#readPeople(share)) ?? (await this.#readStanding(share));
-    if (stop !== undefined && isOfAll(stop)) return stop.kind;
+    if (stop !== undefined && isSharedStopOfAll(stop)) return stop.kind;
     if (stop?.status === "trouble") this.#there.set(share, { head, trouble: stop.trouble });
     return undefined;
   }
@@ -456,12 +463,16 @@ export class SharedSync {
   // Saying something.
 
   /**
-   * Adds to a book what `build` makes of it as it is by then. When somebody
-   * else's entry comes first, that is read, and it is built once more.
+   * Adds to a book what `build` makes of it as it is by then, unless that says
+   * why not. When somebody else's entry comes first, that is read, and it is
+   * built once more.
    */
   async say(
     share: string,
-    build: (run: SharedRun, kept: KeptShare) => void,
+    build: (
+      run: SharedRun,
+      kept: KeptShare,
+    ) => SharedStop | undefined | void | Promise<SharedStop | undefined>,
   ): Promise<SharedStop | undefined> {
     const computer = this.#computer;
     let stop: SharedStop | undefined;
@@ -472,9 +483,10 @@ export class SharedSync {
         return kept?.end === undefined ? NOT_ALLOWED : BECAUSE.closed;
       }
       const keys = computer.keys(share);
-      const run = new SharedRun({ share, book: kept.book, keys, own, at: this.#at() });
+      const run = new SharedRun({ share, book: kept.book, keys, own, at: this.#at });
       try {
-        build(run, kept);
+        const notSaid = await build(run, kept);
+        if (notSaid !== undefined) return notSaid;
       } catch (error) {
         if (error instanceof SharedRunRefused) return BECAUSE[error.because];
         throw error;
@@ -496,6 +508,18 @@ export class SharedSync {
     return stop;
   }
 
+  /** Says it in the book here alone, since the service has none that it could go into. */
+  sayHere(share: string, build: (run: SharedRun) => void): void {
+    const computer = this.#computer;
+    const { own } = computer;
+    const kept = computer.share(share);
+    if (own === undefined || kept === undefined || computer.personIn(kept) === undefined) return;
+    const keys = computer.keys(share);
+    const run = new SharedRun({ share, book: kept.book, keys, own, at: this.#at });
+    build(run);
+    computer.wrote(share, { entries: run.request.entries, keys: run.made });
+  }
+
   /** Begins a share of an artifact, with nobody in it but the computers of this person. */
   async begin({
     after,
@@ -512,7 +536,7 @@ export class SharedSync {
     const { own } = computer;
     if (own === undefined) return NOT_ALLOWED;
     const share = randomBytes(16).toString("hex");
-    const run = new SharedRun({ share, own, at: this.#at() });
+    const run = new SharedRun({ share, own, at: this.#at });
     run.open({
       cards: computer.cardsToBegin(this.#cards),
       mark: sharedDigestOf(sharedMarkText(share, canvasId)),
@@ -526,12 +550,14 @@ export class SharedSync {
     if (reply.status !== "done") return reply;
     computer.wrote(share, { entries: request.entries, keys: made });
     computer.meet();
+    const { last, place } = run.book;
+    // As the service says it from now on, so what goes into it need not wait for the next look.
+    const head = { share, person: SHARED_OWNER, place, last } as ConnectShareHead;
+    this.#there.set(share, { head });
     return { status: "begun", share };
   }
 
-  #at(): string {
-    return new Date(this.#options.now()).toISOString();
-  }
+  readonly #at = (): string => new Date(this.#options.now()).toISOString();
 }
 
 const troubleIn = (stop: SharedStop | undefined): Pick<SharedThere, "trouble"> =>
