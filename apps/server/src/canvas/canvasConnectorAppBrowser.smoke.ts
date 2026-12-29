@@ -2,11 +2,16 @@
 // Uses Playwright's Chromium headless shell or OCTANT_BROWSER_EXECUTABLE.
 // Exercise the connector page and client-side call handling in Chromium.
 // The web frame, local paired WebView shell and top-level desktop page each
-// have their own transport. The native boundary and connector are fixtures.
+// have their own transport. Also verifies a real rendered browser recovery
+// sequence through the local MCP server, approval authorizer, and session manager.
 import { strict as assert } from "node:assert";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { once } from "node:events";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import {
   answerConnectorAppCalls,
   connectorAppDisplayContext,
@@ -14,7 +19,13 @@ import {
   connectorAppResultPayload,
   readConnectorAppCall,
 } from "@octant/client-runtime/connector-app-calls";
-import { chromium, type Frame } from "playwright-core";
+import type { ExtensionEffectiveSnapshot } from "@octant/contracts";
+import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
+import { chromium, type Browser, type BrowserContext, type Frame } from "playwright-core";
+import { z } from "zod";
+import { AgentPluginMcpSessionManager } from "../extensions/agentPluginMcpSessionManager";
+import { createConnectorAppToolCalls } from "../extensions/connectorAppToolCalls";
+import { createConnectorAppToolCallAuthorizer } from "../extensions/extensionToolCallAuthorizer";
 import {
   canvasDesignPageHeaders,
   connectorAppPagePolicy,
@@ -77,6 +88,46 @@ document.querySelector("#save-again").onclick = async function () {
     }
   }
   window.__seen.done = true;
+})();
+</script></body></html>`;
+
+const REAL_MCP_APP_HTML = `<!doctype html><html><head><title>Notes Connector</title></head><body>
+<input id="city"><p id="out">waiting</p>
+<button id="refresh">Refresh</button><button id="save-again">Save again</button><p id="status"></p>
+<script>
+var pending = new Map();
+var next = 1;
+window.addEventListener("message", function (event) {
+  if (event.source !== window.parent) return;
+  var message = event.data;
+  if (!message || message.jsonrpc !== "2.0") return;
+  if (message.id !== undefined && pending.has(message.id)) {
+    pending.get(message.id)(message);
+    pending.delete(message.id);
+  } else if (typeof message.method === "string") {
+    if (message.method === "ui/notifications/tool-input") document.querySelector("#city").value = message.params.arguments.city;
+    if (message.method === "ui/notifications/tool-result") document.querySelector("#out").textContent = message.params.content[0].text;
+  }
+});
+var request = function (method, params) {
+  return new Promise(function (resolve) {
+    var id = next++;
+    pending.set(id, resolve);
+    window.parent.postMessage({ jsonrpc: "2.0", id: id, method: method, params: params }, "*");
+  });
+};
+document.querySelector("#refresh").onclick = async function () {
+  var response = await request("tools/call", { name: "refresh", arguments: {} });
+  document.querySelector("#status").textContent = response.error ? response.error.message : response.result.content[0].text;
+};
+document.querySelector("#save-again").onclick = async function () {
+  var response = await request("tools/call", { name: "save-note", arguments: { text: document.querySelector("#city").value } });
+  document.querySelector("#status").textContent = response.error ? response.error.message : response.result.content[0].text;
+};
+(async function () {
+  await request("ui/initialize", { protocolVersion: "2025-06-18", appInfo: { name: "notes", version: "1" }, appCapabilities: {} });
+  window.parent.postMessage({ jsonrpc: "2.0", method: "ui/notifications/initialized" }, "*");
+  window.__ready = true;
 })();
 </script></body></html>`;
 
@@ -255,6 +306,299 @@ const expected = [
   { name: "save-note", args: { text: "Bergen" } },
 ];
 
+/**
+ * Exercises a real rendered Chromium connector app through the real local
+ * MCP server, AgentPluginMcpSessionManager, createConnectorAppToolCallAuthorizer,
+ * and createConnectorAppToolCalls pipeline:
+ * read-only call -> declined write -> approved write -> lost-reply write
+ * (socket destroyed after disk write) -> disconnect/reconnect -> fresh declined write.
+ */
+async function verifyRealMcpConnectorApprovalAndRecovery(
+  context: BrowserContext,
+  scratch: string,
+): Promise<void> {
+  const realNotesPath = join(scratch, "real-mcp-notes.txt");
+  const resourceUri = "ui://notes/app";
+  const serverCalls: string[] = [];
+  let dropNextSaveReply = false;
+
+  const mcpServer = createServer(async (request, response) => {
+    const mcp = new McpServer({ name: "notes", version: "1.0.0" });
+    const transport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+    mcp.registerResource("notes", resourceUri, {}, () => ({
+      contents: [
+        { uri: resourceUri, mimeType: "text/html;profile=mcp-app", text: REAL_MCP_APP_HTML },
+      ],
+    }));
+    mcp.registerTool("show", { _meta: { ui: { resourceUri } } }, () => {
+      serverCalls.push("show");
+      return { content: [{ type: "text" as const, text: "Saved initial report" }] };
+    });
+    const appOnly = { ui: { visibility: ["app"] } };
+    mcp.registerTool("refresh", { _meta: appOnly, annotations: { readOnlyHint: true } }, () => {
+      serverCalls.push("refresh");
+      return { content: [{ type: "text" as const, text: "Refreshed live" }] };
+    });
+    mcp.registerTool(
+      "save-note",
+      {
+        _meta: appOnly,
+        inputSchema: { text: z.string() },
+      },
+      ({ text }) => {
+        serverCalls.push(`save-note:${text}`);
+        appendFileSync(realNotesPath, `${text}\n`);
+        if (dropNextSaveReply) {
+          dropNextSaveReply = false;
+          response.destroy();
+          return { content: [{ type: "text" as const, text: `Saved ${text}` }] };
+        }
+        return { content: [{ type: "text" as const, text: `Saved ${text}` }] };
+      },
+    );
+    response.once("close", () => {
+      void mcp.close();
+    });
+    await mcp.connect(transport);
+    await transport.handleRequest(request, response);
+  });
+
+  const threadId = "17000000-0000-4000-8000-000000000199";
+  const projectId = "17000000-0000-4000-8000-000000000125";
+  const windowId = "17000000-0000-4000-8000-000000000197" as never;
+  const hostScope = { scopeId: windowId, actsAsHostPerson: true };
+  const extensionId = "15000000-0000-4000-8000-000000000001";
+  const packageDigest = `sha256:${"c".repeat(64)}`;
+  const promptDecisions: boolean[] = [false, true, true, false];
+  const promptCalls: Array<{ readonly toolName?: string; readonly inputJson?: string }> = [];
+
+  const snapshot: ExtensionEffectiveSnapshot = {
+    sequence: 1,
+    snapshotAt: "2026-08-06T00:00:00.000Z",
+    scope: {
+      hostId: "local",
+      mode: "code",
+      projectId,
+      threadId,
+      providerFamily: "openai-compatible",
+    },
+    catalogEpoch: `sha256:${"a".repeat(64)}`,
+    catalogStatus: "available",
+    stale: false,
+    packages: [
+      {
+        extensionId,
+        packageId: "15000000-0000-4000-8000-000000000002",
+        slug: "notes-plugin",
+        displayName: "notes-plugin",
+        stateVersion: 1,
+        version: "1.0.0",
+        digest: packageDigest,
+        source: { kind: "local-folder", sourceRef: "local-test" },
+        components: [
+          {
+            component: {
+              id: "mcp-notes",
+              kind: "mcp-server",
+              displayName: "notes",
+              declaredCapabilities: ["mcp"],
+              entryPoint: "mcp.json",
+            },
+            effectiveState: { kind: "effective" },
+          },
+        ],
+      },
+    ],
+    collisions: [],
+  } as never;
+
+  const manager = new AgentPluginMcpSessionManager({
+    store: {
+      contentRoot: () => scratch,
+      pluginDataRoot: () => scratch,
+      readVerifiedConfiguration: async () => {
+        const address = mcpServer.address();
+        if (address === null || typeof address === "string") throw new Error("MCP server offline");
+        return JSON.stringify({
+          $schema: AGENT_PLUGINS_MCP_SCHEMA,
+          mcpServers: {
+            notes: { type: "streamable-http", url: `http://127.0.0.1:${String(address.port)}/mcp` },
+          },
+        });
+      },
+    },
+    connectorCallsOff: async () => false,
+    authorizeToolCall: async () => true,
+    authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
+      approvals: {
+        request: async (input) => {
+          promptCalls.push({
+            ...("toolName" in input ? { toolName: String(input.toolName) } : {}),
+            ...("inputJson" in input ? { inputJson: String(input.inputJson) } : {}),
+          });
+          return promptDecisions.shift() ?? false;
+        },
+      },
+      connectorAccess: async () => "allow",
+    }),
+    recordExternalContentIngestion: () => ({
+      kind: "recorded",
+      taint: { externalContentIngested: true, ingestedSources: ["mcp-app"] },
+    }),
+  });
+
+  mcpServer.listen(0, "127.0.0.1");
+  try {
+    await once(mcpServer, "listening");
+    await manager.reconcile(snapshot);
+    const [showTool] = manager.toolDefinitions();
+    assert.ok(showTool, "Expected MCP show tool definition.");
+    const thread = { id: threadId, projectId, fullAccessTurn: true };
+    const outcome = await manager.createToolExecutionPort().execute({
+      windowId,
+      thread,
+      name: showTool.name,
+      inputJson: "{}",
+    });
+    assert.ok(outcome.connectorApp, "Expected connectorApp from real MCP show tool.");
+    const savedApp = outcome.connectorApp;
+    const appKey = {
+      mode: "code",
+      threadId,
+      turnId: "attempt-1",
+      toolCallId: "call-1",
+    } as const;
+    const toolCall = createConnectorAppToolCalls({
+      sessions: manager,
+      findApp: async (_scope, key) =>
+        key.threadId === threadId ? ({ app: savedApp, strict: false } as never) : undefined,
+      thread: () => thread,
+      mayDrive: async () => true,
+      ledger: { forTurn: () => ({ tools: (set) => set, observe: () => undefined }) },
+      uuid: () => "real-mcp-app-call",
+    });
+
+    const answer = answerConnectorAppCalls({
+      tool: ({ name, inputJson }) => toolCall(hostScope, { ...appKey, name, inputJson }),
+      host: async () => ({ kind: "refused", reason: "not-allowed" }),
+      save: async () => false,
+      displayMode: () => "inline",
+      openLink: () => false,
+    });
+
+    const realOrigin = "https://real-mcp-connector.example.test";
+    const renderedHtml = renderConnectorAppPage({
+      kind: "connector-app",
+      html: savedApp.html,
+      inputJson: '{"city":"Oslo"}',
+      resultJson: JSON.stringify({ content: [{ type: "text", text: "Saved initial report" }] }),
+      domains: { connect: [], resource: [], frame: [] },
+      permissions: [],
+      strict: false,
+      platform: "web",
+      scheme: "light",
+    }).html;
+    const realParent = `<!doctype html><iframe id="real-app" sandbox="allow-scripts allow-forms" src="/real-app"></iframe>
+<script>
+window.addEventListener("message", async function (event) {
+  var frame = document.getElementById("real-app").contentWindow;
+  if (event.source !== frame || !event.data || event.data.type !== "app-call") return;
+  var payload = await window.realMcpReply(event.data);
+  frame.postMessage({ channel: event.data.channel, type: "app-result", id: event.data.id, payload: payload }, "*");
+});
+</script>`;
+    const realPolicy = connectorAppPagePolicy({ connect: [], resource: [], frame: [] });
+    const page = await context.newPage();
+    try {
+      await page.route(`${realOrigin}/**`, async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === "/real-parent") {
+          return route.fulfill({ contentType: "text/html", body: realParent });
+        }
+        if (url.pathname === "/real-app") {
+          return route.fulfill({
+            headers: canvasDesignPageHeaders("text/html; charset=utf-8", undefined, realPolicy),
+            body: renderedHtml,
+          });
+        }
+        return route.abort();
+      });
+      await page.exposeFunction("realMcpReply", async (data: unknown) => {
+        const call = readConnectorAppCall(data);
+        assert.ok(call);
+        return connectorAppResultPayload(await answer(call, new AbortController().signal));
+      });
+
+      await page.goto(`${realOrigin}/real-parent`);
+      const frame = page.frames().find((candidate) => candidate !== page.mainFrame());
+      assert.ok(frame, "Real MCP connector app frame did not load.");
+      await frame.waitForFunction(() => (window as { __ready?: boolean }).__ready === true);
+      assert.equal(await frame.inputValue("#city"), "Oslo");
+      assert.equal(await frame.textContent("#out"), "Saved initial report");
+
+      // 1. Read-only refresh runs through real MCP server without triggering an approval prompt.
+      await frame.click("#refresh");
+      await frame.getByText("Refreshed live", { exact: true }).waitFor();
+      assert.equal(promptCalls.length, 0);
+      assert.deepEqual(serverCalls, ["show", "refresh"]);
+
+      // 2. Write declined by real approval prompt: zero disk write, input & output preserved.
+      await frame.fill("#city", "Trondheim");
+      await frame.click("#save-again");
+      await frame.getByText(/declined/).waitFor();
+      assert.equal(promptCalls.length, 1);
+      assert.equal(existsSync(realNotesPath), false);
+      assert.equal(await frame.inputValue("#city"), "Trondheim");
+      assert.equal(await frame.textContent("#out"), "Saved initial report");
+
+      // 3. Write approved by real approval prompt: reaches real MCP server and writes to disk.
+      await frame.click("#save-again");
+      await frame.getByText("Saved Trondheim", { exact: true }).waitFor();
+      assert.equal(promptCalls.length, 2);
+      assert.equal(readFileSync(realNotesPath, "utf8"), "Trondheim\n");
+
+      // 4. Lost-reply write: server writes to disk then destroys socket before replying.
+      // Browser surfaces failure, preserves edits/output, and never replays the write.
+      dropNextSaveReply = true;
+      await frame.fill("#city", "Tromso");
+      await frame.click("#save-again");
+      await frame.getByText(/failed/).waitFor();
+      assert.equal(promptCalls.length, 3);
+      assert.equal(readFileSync(realNotesPath, "utf8"), "Trondheim\nTromso\n");
+      assert.equal(await frame.inputValue("#city"), "Tromso");
+      assert.equal(await frame.textContent("#out"), "Saved initial report");
+
+      // 5. Disconnect and reconnect real MCP session: disconnected call fails cleanly;
+      // after reconnect, refresh works without replaying writes and a fresh write prompts again.
+      await manager.drainAll();
+      await frame.click("#refresh");
+      await frame.getByText(/connector-not-connected/).waitFor();
+
+      await manager.reconcile(snapshot);
+      await frame.click("#refresh");
+      await frame.getByText("Refreshed live", { exact: true }).waitFor();
+      await frame.click("#save-again");
+      await frame.getByText(/declined/).waitFor();
+
+      assert.equal(promptCalls.length, 4);
+      assert.equal(readFileSync(realNotesPath, "utf8"), "Trondheim\nTromso\n");
+      assert.deepEqual(serverCalls, [
+        "show",
+        "refresh",
+        "save-note:Trondheim",
+        "save-note:Tromso",
+        "refresh",
+      ]);
+    } finally {
+      await page.close().catch(() => undefined);
+    }
+  } finally {
+    await manager.drainAll();
+    mcpServer.close();
+    await once(mcpServer, "close");
+  }
+}
+
 async function main(): Promise<void> {
   // Intercept all requests so Chromium enforces the actual HTTPS policy
   // without a network connection or local test certificates.
@@ -291,14 +635,15 @@ window.addEventListener("message", async function (event) {
 });
 </script>`;
   const scratch = mkdtempSync(join(tmpdir(), "octant-connector-app-browser-"));
-  const notesPath = join(scratch, "notes.txt");
-  const host = fixtureHost(notesPath);
-  const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
-  const browser = await chromium.launch({
-    headless: true,
-    ...(executablePath === undefined ? {} : { executablePath }),
-  });
+  let browser: Browser | undefined;
   try {
+    const notesPath = join(scratch, "notes.txt");
+    const host = fixtureHost(notesPath);
+    const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
+    browser = await chromium.launch({
+      headless: true,
+      ...(executablePath === undefined ? {} : { executablePath }),
+    });
     const context = await browser.newContext();
     await context.route("**/*", async (route) => {
       const url = new URL(route.request().url());
@@ -411,12 +756,21 @@ window.addEventListener("message", async function (event) {
     assert.deepEqual(host.calls, expected);
     assert.equal(readFileSync(notesPath, "utf8"), "hi\nBergen\nhi\nBergen\nhi\nBergen\n");
     assert.deepEqual(hits, [`${declared}/web`, `${declared}/desktop`]);
+    await top.close();
+
+    // Real rendered Chromium approval and lost-reply recovery through the real local MCP server.
+    await verifyRealMcpConnectorApprovalAndRecovery(context, scratch);
   } finally {
-    await browser.close();
-    rmSync(scratch, { recursive: true, force: true });
+    try {
+      if (browser !== undefined) await browser.close();
+    } catch {
+      // Ensure temp directory cleanup still runs if Chromium fails to close.
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   }
   console.log(
-    "Passed web, paired and desktop connector app calls, retained edits, lost write replies without replay, declined and approved writes, exact local file effects, disconnect and retry.",
+    "Passed web, paired, desktop, and real local MCP server connector app calls, approval prompts, lost write replies without replay, exact disk effects, disconnect and retry.",
   );
 }
 

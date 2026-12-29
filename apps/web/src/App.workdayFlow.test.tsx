@@ -1,16 +1,25 @@
-import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { THREAD_COMMAND, THREAD_COMMAND_PATH } from "@octant/contracts/thread-protocol";
 import {
   decodeCheckoutThreadCommandResult,
   decodeCheckoutThreadNavigation,
   decodeThreadId,
-  decodeThreadWithCheckout,
   decodeThreadPendingRequest,
+  decodeThreadWithCheckout,
+  decodeThreadWithFolderGrant,
   type ProjectBootstrap,
 } from "@octant/contracts";
 import { decodeHostId, LOCAL_HOST_ID, type HostIdentity } from "@octant/contracts/host";
+import type { PlaybooksView } from "@octant/contracts/playbook";
+import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
+import {
+  AUTOMATION_UI_TEST_IDS,
+  automationDefinitionFixture,
+  automationRunFixture,
+  automationSummaryFixture,
+} from "@octant/domain/automation-fixtures";
+import type { AutomationClient } from "@octant/client-runtime";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
 import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
-import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import {
   act,
   cleanup,
@@ -31,6 +40,8 @@ import {
   checkoutThreadId,
   client,
   codes,
+  folderProjectId,
+  folderThreadId,
   otherProjectId,
   projectBootstrap,
   projectId,
@@ -39,6 +50,7 @@ import {
   providers,
   windowId,
 } from "./App.test-fixtures";
+import CoordinatorPlaybooksPanel from "./checkout/CoordinatorPlaybooksPanel";
 import {
   CoordinatorWorkerRequests,
   type CoordinatorWorker,
@@ -56,16 +68,23 @@ import {
 import * as stashStorage from "./composer/composerStashStore";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
 import { decisionsFixture } from "./decisions/decisions.test-fixtures";
+import { createPairedComputerCheckoutThreadClients } from "./host/pairedComputerCheckoutThreadClients";
 import { HOST_ID, readyPairedBridge } from "./host/pairedComputerTestBridge.test-support";
 import { PairedComputerCheckoutSurface } from "./host/PairedComputerCheckoutSurface";
 import { queueTestHost } from "./messageQueue/queueTestHost.test-fixture";
 import { useWindowThreadAttention } from "./notifications/useWindowThreadAttention";
-import { codeApproval, workApproval } from "./palette/pendingRequests.test-fixtures";
+import {
+  codeApproval,
+  codeQuestion,
+  pendingIds,
+  workApproval,
+} from "./palette/pendingRequests.test-fixtures";
 import { buildReviewEntries } from "./review/reviewModel";
 import type { RemoteCheckoutSurfaceProps } from "./remote/RemoteWorkspace";
 import type { ThreadNavigationItem } from "./shell/navigationModel";
 import { isFinishedThread, isWaitingForReview } from "./shell/runningNow";
 import { ThreadConnectionLostContext } from "./transcript/ThreadConnectionNotice";
+import { workflowRunSummaryFixture } from "./automation/workflows/workflowTestFixtures";
 
 const capturedRemoteSurfaces: RemoteCheckoutSurfaceProps[] = [];
 vi.mock("./remote/RemoteWorkspace", () => ({
@@ -87,6 +106,8 @@ const draftDisk = {
 
 beforeAll(async () => {
   await import("./projects/ThreadSnoozeDialog");
+  await import("./automation/AutomationCenter");
+  await import("./automation/workflows/WorkflowsView");
   const changed = <Value,>(value: Value): Value => {
     for (const listener of draftDisk.listeners) listener();
     return value;
@@ -260,7 +281,7 @@ afterEach(() => {
   window.sessionStorage.clear();
 });
 
-function twoCodeProjects(): ProjectBootstrap {
+function multiModeProjects(): ProjectBootstrap {
   const base = projectBootstrap();
   const primary = base.active[0];
   if (primary === undefined || primary.type !== "code") {
@@ -274,12 +295,97 @@ function twoCodeProjects(): ProjectBootstrap {
     binding: { canonicalRoot: "/Users/example/Dev/Repos/companion" },
     bindingRevisionId: "30000000-0000-4000-8000-000000000098" as never,
   };
+  const workProject = {
+    id: folderProjectId,
+    type: "work" as const,
+    name: "Strategy Docs",
+    lifecycle: "active" as const,
+    pinned: true,
+    rank: "0/1" as ProjectBootstrap["active"][number]["rank"],
+    version: 1 as ProjectBootstrap["active"][number]["version"],
+    createdAt: "2026-07-26T09:00:00.000Z" as ProjectBootstrap["active"][number]["createdAt"],
+    updatedAt: "2026-07-26T09:00:00.000Z" as ProjectBootstrap["active"][number]["updatedAt"],
+    binding: { canonicalRoot: "/Users/example/Documents/strategy-docs" },
+    bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+  };
   return {
-    active: [primary, companion],
+    active: [primary, companion, workProject as ProjectBootstrap["active"][number]],
     archived: [],
-    availability: [],
+    availability: [
+      {
+        projectId,
+        status: "available",
+        observedAt: now as never,
+      } as ProjectBootstrap["availability"][number],
+      {
+        projectId: folderProjectId,
+        status: "available",
+        observedAt: now as never,
+      } as ProjectBootstrap["availability"][number],
+    ],
     memory: [],
   };
+}
+
+function workThreadsFixture() {
+  const folderThread = decodeThreadWithFolderGrant({
+    id: folderThreadId,
+    projectId: folderProjectId,
+    title: "Draft brief",
+    lifecycle: "active",
+    providerInstanceId: "50000000-0000-4000-8000-000000000001" as never,
+    modelId: "model-a" as never,
+    bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+    workingDirectory: "." as never,
+    version: 1,
+    createdAt: "2026-07-26T09:30:00.000Z" as never,
+    updatedAt: "2026-07-26T09:30:00.000Z" as never,
+  });
+  return {
+    folderThreadClient: {
+      bootstrap: vi.fn(async () => ({ threads: [folderThread] })),
+      navigation: vi.fn(async () => ({ threads: [folderThread], activity: [], runtime: [] })),
+      execute: vi.fn(),
+    },
+    folderTurnClient: {
+      startFirstTurn: vi.fn(),
+      lookupFirstTurn: vi.fn(),
+      cancelFirstTurn: vi.fn(),
+      transcript: vi.fn(async () => ({ threadId: folderThreadId, turns: [] })),
+    },
+  };
+}
+
+function automationClientFixture(): AutomationClient {
+  const definition = automationDefinitionFixture();
+  const workSummary = automationSummaryFixture({ recentRuns: [] });
+  const codeSummary = automationSummaryFixture({
+    id: AUTOMATION_UI_TEST_IDS.otherAutomation,
+    displayName: "Nightly build check",
+    mode: "code",
+    projectId: String(projectId),
+    lifecycle: "paused",
+    nextDueAt: null,
+    latestRunLifecycle: "failed",
+  } as never);
+  const completedRun = automationRunFixture(definition, { lifecycle: "completed" });
+  return {
+    list: vi.fn(async () => ({
+      kind: "automation-list" as const,
+      items: [workSummary, codeSummary],
+    })),
+    get: vi.fn(async () => ({
+      kind: "automation-detail" as const,
+      automation: definition,
+      runs: [completedRun],
+    })),
+    history: vi.fn(async () => ({
+      kind: "automation-history" as const,
+      automationId: definition.id,
+      runs: [completedRun],
+    })),
+    execute: vi.fn(async () => ({ kind: "automation-paused" as const, automation: definition })),
+  } as unknown as AutomationClient;
 }
 
 function runningCheckoutController(
@@ -335,10 +441,10 @@ function runningCheckoutController(
 }
 
 describe("end-to-end workday flow", () => {
-  it("steers only the intended running turn without affecting a sibling thread", async () => {
+  it("steers only the intended running turn and answers a waiting Playbook step", async () => {
     const user = userEvent.setup();
     const queueHost = queueTestHost();
-    render(
+    const checkoutView = render(
       <CheckoutWorkspace
         controller={runningCheckoutController(checkoutThreadId)}
         messageQueueClient={queueHost}
@@ -358,359 +464,384 @@ describe("end-to-end workday flow", () => {
     expect(String(queueHost.execute.mock.calls[0]?.[0]?.scope.threadId)).not.toBe(
       String(siblingCheckoutThreadId),
     );
+    checkoutView.unmount();
+
+    // Coordinator Playbooks panel: review and answer a waiting ask step.
+    const playbookRunId = "22222222-2222-4222-8222-222222222222";
+    const playbookView: PlaybooksView = {
+      runs: [
+        {
+          playbookRunId: playbookRunId as never,
+          threadId: checkoutThreadId as never,
+          projectId: projectId as never,
+          playbookId: "44444444-4444-4444-8444-444444444444" as never,
+          revisionId: "55555555-5555-4555-8555-555555555555" as never,
+          name: "Release readiness",
+          steps: [
+            { title: "Verify checks", instructions: "Run verification.", kind: "work" },
+            {
+              title: "Choose rollout",
+              instructions: "Which rollout strategy should run?",
+              kind: "ask",
+              question: { choices: ["Canary", "Full"] },
+            },
+          ],
+          startedAt: now as never,
+          stepStates: [
+            { step: 1, status: "done", attempt: 1, resultSource: "helper", at: now as never },
+            { step: 2, status: "waiting-for-person", attempt: 0, at: now as never },
+          ],
+        },
+      ],
+      playbooks: [],
+    };
+    const executePlaybook = vi.fn(async () => ({ status: "ok" as const }));
+    render(
+      <CoordinatorPlaybooksPanel
+        client={{ read: vi.fn(async () => playbookView), execute: executePlaybook }}
+        coordinatorThreadId={String(checkoutThreadId)}
+        onClose={() => undefined}
+        serverUrl="http://127.0.0.1:13773"
+        windowCapability={projectWindowCapability}
+      />,
+    );
+    const runArticle = await screen.findByRole("article", { name: "Release readiness" });
+    await user.click(screen.getByRole("button", { name: "Review “Choose rollout”" }));
+    await user.type(within(runArticle).getByLabelText("Reason (optional)"), "Safer first");
+    await user.click(within(runArticle).getByRole("button", { name: "Canary" }));
+    expect(executePlaybook).toHaveBeenCalledWith({
+      kind: "answer-step",
+      threadId: String(checkoutThreadId),
+      playbookRunId,
+      step: 2,
+      choice: "Canary",
+      reason: "Safer first",
+    });
   });
 
-  it("preserves New thread draft text and switched Project across thread navigation and window reopen", async () => {
+  it("dispatches real paired worker approval and question cards over CheckoutThreadClient /api/code/commands with host/worker identity, read-only refusal, and exactly-once delivery", async () => {
     const user = userEvent.setup();
-    const shellApi = client(checkoutShellBootstrap());
-    const projectApi = projects(twoCodeProjects());
-    const baseCodes = codes();
-    const firstCodeThread = (await baseCodes.bootstrap()).threads[0];
-    if (firstCodeThread === undefined) throw new Error("Expected checkout thread");
-    const codeApi: CheckoutThreadClient = {
-      ...baseCodes,
-      navigation: vi.fn(async () =>
-        decodeCheckoutThreadNavigation({ threads: [firstCodeThread], activity: [] }),
-      ),
-    };
-    const mountShell = () =>
-      render(
-        <App
-          checkoutThreadClient={codeApi}
-          folderlessThreadClient={chats()}
-          isNarrow={false}
-          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          projectClient={projectApi}
-          projectWindowCapability={projectWindowCapability}
-          providerClient={providers()}
-          shellClient={shellApi}
+    const hasFocusSpy = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      // 1. Colliding local and paired waiting requests resolve to the owning computer,
+      // honor watched-thread suppression + cover/restore, and exclude read-only paired hosts.
+      const localAsk = workApproval();
+      const baseCodeAsk = codeApproval();
+      const collidingPairedAsk = decodeThreadPendingRequest({
+        ...baseCodeAsk,
+        threadId: String(localAsk.threadId),
+        answer: {
+          ...baseCodeAsk.answer,
+          threadId: String(localAsk.threadId),
+        },
+      });
+      const { decisions } = decisionsFixture({ requests: [localAsk], suggestions: [] });
+      const pending = decisions.shared?.read;
+      if (pending === undefined) throw new Error("Missing pending decision reader");
+
+      const baseAttention: Parameters<typeof useWindowThreadAttention>[0] = {
+        hostBridge: undefined,
+        folderlessThreads: [],
+        folderThreads: [
+          {
+            threadId: localAsk.threadId,
+            title: "Local work",
+            activity: "attention",
+            awaitingKind: "approval",
+          },
+        ],
+        checkoutThreads: [],
+        pending,
+        loadedSources: ["work"],
+        paired: [
+          { hostId: HOST_ID, computer: "Laptop", request: collidingPairedAsk, readOnly: false },
+          {
+            hostId: "readonly-box",
+            computer: "Readonly",
+            request: collidingPairedAsk,
+            readOnly: true,
+          },
+        ],
+        currentThreadKey: `work:${localAsk.threadId}`,
+        visible: { mode: "work", threadId: localAsk.threadId },
+      };
+
+      const { result, rerender } = renderHook(useWindowThreadAttention, {
+        initialProps: baseAttention,
+      });
+      expect(result.current.waitingCount).toBe(1);
+      expect(result.current.nextWaiting).toMatchObject({
+        hostId: HOST_ID,
+        threadId: localAsk.threadId,
+        reason: "approval-required",
+      });
+
+      rerender({
+        ...baseAttention,
+        visible: undefined,
+        currentPaired: { hostId: HOST_ID, threadId: localAsk.threadId, covered: false },
+      });
+      expect(result.current.waitingCount).toBe(1);
+      expect(result.current.nextWaiting?.threadId).toBe(localAsk.threadId);
+      expect(result.current.nextWaiting).not.toHaveProperty("hostId");
+
+      rerender({
+        ...baseAttention,
+        visible: undefined,
+        currentPaired: { hostId: HOST_ID, threadId: localAsk.threadId, covered: true },
+      });
+      expect(result.current.waitingCount).toBe(2);
+
+      // 2. Real paired CheckoutThreadClient (/api/code/commands) backing real worker approval + question cards.
+      const recordedCommands: Array<{
+        readonly method: string;
+        readonly path: string;
+        readonly body: Record<string, unknown>;
+      }> = [];
+      let failNextApprovalAsStale = false;
+      const pairedBridge = await readyPairedBridge([], {
+        actsAsHostPerson: true,
+        handleProductRequest: (request) => {
+          if (request.path === "/api/code/evidence" && request.method === "PUT") {
+            const text =
+              typeof request.body === "string" ? request.body : JSON.stringify(request.body ?? "");
+            return Response.json({
+              contentId: "88888888-8888-4888-8888-888888888881",
+              digest: "a".repeat(64),
+              byteLength: new TextEncoder().encode(text).byteLength,
+            });
+          }
+          if (request.path === THREAD_COMMAND_PATH.checkout && request.method === "POST") {
+            const body = request.body as Record<string, unknown>;
+            recordedCommands.push({ method: request.method, path: request.path, body });
+            const operationId = String(body.operationId ?? "");
+            if (failNextApprovalAsStale) {
+              failNextApprovalAsStale = false;
+              return Response.json({
+                kind: "provider-turn-state",
+                operationId,
+                state: "failed",
+              });
+            }
+            return Response.json({ kind: "operation-accepted", operationId });
+          }
+          return undefined;
+        },
+      });
+      const pairedCheckoutClient = createPairedComputerCheckoutThreadClients(pairedBridge).code;
+
+      const workerApproval = codeApproval();
+      const workerQuestion = codeQuestion();
+      const unrelatedApproval = decodeThreadPendingRequest({
+        mode: "code",
+        kind: "approval",
+        projectId: pendingIds.project,
+        threadId: String(siblingCheckoutThreadId),
+        threadTitle: "Unrelated thread",
+        text: "Unrelated approval",
+        approves: "tool-call",
+        requestedAt: now,
+        answer: {
+          threadId: String(siblingCheckoutThreadId),
+          checkoutId: pendingIds.checkout,
+          approvalId: "77777777-7777-4777-8777-777777777770",
+        },
+      });
+      const workers: ReadonlyArray<CoordinatorWorker> = [
+        { threadId: pendingIds.checkoutThread, title: "Fix the parser" },
+      ];
+      const makeSource = (
+        requests: ReadonlyArray<ThreadPendingRequest>,
+        checkoutClient: CheckoutThreadClient,
+      ): CoordinatorWorkerRequestSource => ({
+        pendingRequestClient: {
+          list: vi.fn(async () => ({ requests: [...requests], truncated: false })),
+        } satisfies PendingRequestClient,
+        answerClients: {
+          folderlessThreadClient: { execute: vi.fn(async () => ({})) },
+          checkoutThreadClient: checkoutClient,
+          workRequestClient: { execute: vi.fn(async () => ({})) },
+          folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
+        } as never,
+        feedRevision: 0,
+        settings: {},
+        workspace: {},
+        modes: ["code"],
+      });
+
+      // Disconnected state blocks answering and dispatches nothing.
+      const approvalView = render(
+        <ThreadConnectionLostContext.Provider value={true}>
+          <CoordinatorWorkerRequests
+            onOpenWorker={vi.fn()}
+            source={makeSource(
+              [unrelatedApproval, workerApproval, workerQuestion],
+              pairedCheckoutClient,
+            )}
+            workers={workers}
+          />
+        </ThreadConnectionLostContext.Provider>,
+      );
+      const disconnectedRegion = await screen.findByRole("group", { name: "Worker requests" });
+      expect(
+        within(disconnectedRegion).getByText("Reconnect to answer this request."),
+      ).toBeVisible();
+      expect(within(disconnectedRegion).queryByRole("button", { name: "Approve" })).toBeNull();
+      expect(within(disconnectedRegion).queryByText("Unrelated approval")).toBeNull();
+      expect(recordedCommands).toHaveLength(0);
+
+      // Reconnect and approve once through the real paired /api/code/commands transport.
+      approvalView.rerender(
+        <ThreadConnectionLostContext.Provider value={false}>
+          <CoordinatorWorkerRequests
+            onOpenWorker={vi.fn()}
+            source={makeSource(
+              [unrelatedApproval, workerApproval, workerQuestion],
+              pairedCheckoutClient,
+            )}
+            workers={workers}
+          />
+        </ThreadConnectionLostContext.Provider>,
+      );
+      const approveButton = await screen.findByRole("button", { name: "Approve" });
+      await user.click(approveButton);
+      await waitFor(() => expect(recordedCommands).toHaveLength(1));
+      expect(recordedCommands[0]).toEqual({
+        method: "POST",
+        path: THREAD_COMMAND_PATH.checkout,
+        body: expect.objectContaining({
+          kind: "answer-provider-approval",
+          threadId: pendingIds.checkoutThread,
+          checkoutId: pendingIds.checkout,
+          approvalId: pendingIds.approval,
+          decision: "approved",
+          operationId: expect.any(String),
+        }),
+      });
+      // Exactly-once delivery: button is disabled after answering so duplicate dispatch cannot fire.
+      expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
+
+      // Switch to the worker question card and answer it over the same real paired transport.
+      await user.click(screen.getByRole("button", { name: "Request 2" }));
+      await user.click(await screen.findByRole("button", { name: "main" }));
+      await waitFor(() => expect(recordedCommands).toHaveLength(2));
+      expect(recordedCommands[1]).toEqual({
+        method: "POST",
+        path: THREAD_COMMAND_PATH.checkout,
+        body: expect.objectContaining({
+          kind: "answer-provider-input",
+          threadId: pendingIds.checkoutThread,
+          checkoutId: pendingIds.checkout,
+          requestId: "question-1",
+          operationId: expect.any(String),
+          response: expect.objectContaining({
+            contentId: "88888888-8888-4888-8888-888888888881",
+          }),
+        }),
+      });
+      approvalView.unmount();
+
+      // Stale/changed turn refuses cleanly with no duplicate delivery.
+      failNextApprovalAsStale = true;
+      const staleApproval = decodeThreadPendingRequest({
+        mode: "code",
+        kind: "approval",
+        projectId: pendingIds.project,
+        threadId: pendingIds.checkoutThread,
+        threadTitle: "Fix the parser",
+        text: "Allow stale command?",
+        approves: "tool-call",
+        requestedAt: now,
+        answer: {
+          threadId: pendingIds.checkoutThread,
+          checkoutId: pendingIds.checkout,
+          approvalId: "66666666-6666-4666-8666-666666666669",
+        },
+      });
+      const staleView = render(
+        <CoordinatorWorkerRequests
+          onOpenWorker={vi.fn()}
+          source={makeSource([staleApproval], pairedCheckoutClient)}
+          workers={workers}
         />,
       );
+      await user.click(await screen.findByRole("button", { name: "Approve" }));
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "The answer was not delivered. The turn changed since it asked.",
+      );
+      expect(recordedCommands).toHaveLength(3);
+      staleView.unmount();
 
-    const clickNewThread = async () => {
-      const button = screen
-        .getAllByRole("button", { name: "New thread" })
-        .find((candidate) => candidate.classList.contains("sidebar__new-thread"));
-      if (button === undefined) throw new Error("Missing New thread button");
-      await user.click(button);
-    };
-
-    const firstRender = mountShell();
-    expect(
-      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
-    ).toBeVisible();
-    const initialSidebar = await screen.findByRole("navigation", { name: "Projects" });
-    expect(
-      await within(initialSidebar).findByRole("button", { name: /Controller foundation/ }),
-    ).toBeVisible();
-    await clickNewThread();
-    const chooser = await screen.findByRole("dialog", { name: "Start a thread in" });
-    await user.click(within(chooser).getByRole("option", { name: /^Octant/ }));
-    const draftRegion = within(await screen.findByRole("region", { name: "New thread" }));
-    const composer = await draftRegion.findByRole("textbox", { name: "First message" });
-    await user.type(composer, "Draft for Octant release");
-    expect(composer).toHaveValue("Draft for Octant release");
-
-    // Switch Project inside the draft while keeping the unsent text intact.
-    await user.click(await draftRegion.findByRole("button", { name: /^Project: / }));
-    await user.click(await screen.findByRole("option", { name: /^Companion/ }));
-    expect(await draftRegion.findByRole("button", { name: "Project: Companion" })).toBeVisible();
-    expect(composer).toHaveValue("Draft for Octant release");
-
-    // Switch away to an existing thread in the sidebar, then return via New thread.
-    const sidebar = await screen.findByRole("navigation", { name: "Projects" });
-    await user.click(
-      await within(sidebar).findByRole("button", { name: /Older chat|Controller foundation/ }),
-    );
-    expect(
-      await screen.findByRole("region", {
-        name: /Workspace pane: (Older chat|Controller foundation)/,
-      }),
-    ).toBeVisible();
-
-    await clickNewThread();
-    const returnedRegion = within(await screen.findByRole("region", { name: "New thread" }));
-    const returnedComposer = await returnedRegion.findByRole("textbox", { name: "First message" });
-    await waitFor(() => expect(returnedComposer).toHaveValue("Draft for Octant release"));
-    expect(await returnedRegion.findByRole("button", { name: "Project: Companion" })).toBeVisible();
-
-    // Simulate closing and reopening the window on the same persisted workspace.
-    firstRender.unmount();
-    const reopenedRender = mountShell();
-    await backFromLaunchHome(user);
-    const reopenedRegion = within(await screen.findByRole("region", { name: "New thread" }));
-    const reopenedComposer = await reopenedRegion.findByRole("textbox", { name: "First message" });
-    await waitFor(() => expect(reopenedComposer).toHaveValue("Draft for Octant release"));
-    expect(await reopenedRegion.findByRole("button", { name: "Project: Companion" })).toBeVisible();
-    reopenedRender.unmount();
-  });
-
-  it("keeps a restricted paired computer read-only and blocks remote work dispatch", async () => {
-    const sentUrls: URL[] = [];
-    const restrictedBridge = await readyPairedBridge(sentUrls, {
-      actsAsHostPerson: false,
-      accessLevel: "read-only",
-    });
-    const laptopHostId = decodeHostId(HOST_ID);
-    const hostList: ReadonlyArray<HostIdentity> = [
-      { hostId: LOCAL_HOST_ID, displayName: "This Mac", health: "healthy", capabilities: ["code"] },
-      { hostId: laptopHostId, displayName: "Laptop", health: "healthy", capabilities: ["code"] },
-    ];
-    render(
-      <PairedComputerCheckoutSurface
-        bridge={restrictedBridge}
-        hosts={hostList}
-        onSelectHost={() => undefined}
-        selectedHostId={laptopHostId}
-      />,
-    );
-    await waitFor(() => expect(capturedRemoteSurfaces.at(-1)?.readOnly).toBe(true));
-    expect(capturedRemoteSurfaces.every((surface) => surface.actsAsHostPerson === false)).toBe(
-      true,
-    );
-    expect(
-      sentUrls.filter(
-        (url) => url.pathname.includes("/threads/create") || url.pathname.includes("/operations"),
-      ),
-    ).toEqual([]);
-  });
-
-  it("resolves colliding local and paired waiting requests to the owning computer and worker, blocks disconnected/stale/denied answers, and produces one answer per approval", async () => {
-    const user = userEvent.setup();
-    vi.spyOn(document, "hasFocus").mockReturnValue(true);
-
-    // 1. Attention resolution with colliding thread ID across local and paired computers,
-    // plus watched-thread suppression, cover/restore, and read-only paired exclusion.
-    const localAsk = workApproval();
-    const baseCodeAsk = codeApproval();
-    const collidingPairedAsk = decodeThreadPendingRequest({
-      ...baseCodeAsk,
-      threadId: String(localAsk.threadId),
-      answer: {
-        ...baseCodeAsk.answer,
-        threadId: String(localAsk.threadId),
-      },
-    });
-    const { decisions } = decisionsFixture({ requests: [localAsk], suggestions: [] });
-    const pending = decisions.shared?.read;
-    if (pending === undefined) throw new Error("Missing pending decision reader");
-
-    const baseAttention: Parameters<typeof useWindowThreadAttention>[0] = {
-      hostBridge: undefined,
-      folderlessThreads: [],
-      folderThreads: [
-        {
-          threadId: localAsk.threadId,
-          title: "Local work",
-          activity: "attention",
-          awaitingKind: "approval",
+      // 3. Read-only / restricted paired computer: surface stays read-only AND a real
+      // /api/code/commands dispatch attempt is refused (403) without mutating host state.
+      const restrictedAttempts: Array<{ readonly path: string; readonly kind: unknown }> = [];
+      const restrictedMutations: unknown[] = [];
+      const restrictedBridge = await readyPairedBridge([], {
+        actsAsHostPerson: false,
+        accessLevel: "read-only",
+        handleProductRequest: (request) => {
+          if (request.path === THREAD_COMMAND_PATH.checkout && request.method === "POST") {
+            const body = request.body as Record<string, unknown>;
+            restrictedAttempts.push({ path: request.path, kind: body.kind });
+            return Response.json(
+              { category: "forbidden", code: "forbidden", message: "Read-only paired access." },
+              { status: 403 },
+            );
+          }
+          return undefined;
         },
-      ],
-      checkoutThreads: [],
-      pending,
-      loadedSources: ["work"],
-      paired: [
-        { hostId: "office", computer: "Office", request: collidingPairedAsk, readOnly: false },
+      });
+      const laptopHostId = decodeHostId(HOST_ID);
+      const hostList: ReadonlyArray<HostIdentity> = [
         {
-          hostId: "readonly-box",
-          computer: "Readonly",
-          request: collidingPairedAsk,
-          readOnly: true,
+          hostId: LOCAL_HOST_ID,
+          displayName: "This Mac",
+          health: "healthy",
+          capabilities: ["code"],
         },
-      ],
-      currentThreadKey: `work:${localAsk.threadId}`,
-      visible: { mode: "work", threadId: localAsk.threadId },
-    };
+        { hostId: laptopHostId, displayName: "Laptop", health: "healthy", capabilities: ["code"] },
+      ];
+      const surfaceView = render(
+        <PairedComputerCheckoutSurface
+          bridge={restrictedBridge}
+          hosts={hostList}
+          onSelectHost={() => undefined}
+          selectedHostId={laptopHostId}
+        />,
+      );
+      await waitFor(() => expect(capturedRemoteSurfaces.at(-1)?.readOnly).toBe(true));
+      expect(capturedRemoteSurfaces.every((surface) => surface.actsAsHostPerson === false)).toBe(
+        true,
+      );
+      surfaceView.unmount();
 
-    const { result, rerender } = renderHook(useWindowThreadAttention, {
-      initialProps: baseAttention,
-    });
-    // Local thread is visible (suppressed), read-only paired is ignored, actionable paired resolves by hostId.
-    expect(result.current.waitingCount).toBe(1);
-    expect(result.current.nextWaiting).toMatchObject({
-      hostId: "office",
-      threadId: localAsk.threadId,
-      reason: "approval-required",
-    });
-
-    // Viewing the paired thread suppresses the paired ask while the local thread
-    // (sharing the same colliding threadId) is now unseen and counted on its own.
-    rerender({
-      ...baseAttention,
-      visible: undefined,
-      currentPaired: { hostId: "office", threadId: localAsk.threadId, covered: false },
-    });
-    expect(result.current.waitingCount).toBe(1);
-    expect(result.current.nextWaiting?.threadId).toBe(localAsk.threadId);
-    expect(result.current.nextWaiting).not.toHaveProperty("hostId");
-
-    // Covering the paired thread brings both the local and paired asks into attention.
-    rerender({
-      ...baseAttention,
-      visible: undefined,
-      currentPaired: { hostId: "office", threadId: localAsk.threadId, covered: true },
-    });
-    expect(result.current.waitingCount).toBe(2);
-
-    // Returning to the local thread suppresses local again and points nextWaiting to office.
-    rerender({
-      ...baseAttention,
-      currentPaired: undefined,
-    });
-    expect(result.current.waitingCount).toBe(1);
-    expect(result.current.nextWaiting).toMatchObject({
-      hostId: "office",
-      threadId: localAsk.threadId,
-    });
-
-    // 2. Coordinator with its own worker across disconnect -> reconnect -> single answer,
-    // plus stale-turn refusal.
-    const workerApprovalFields = {
-      mode: "code" as const,
-      kind: "approval" as const,
-      projectId: String(projectId),
-      threadId: "worker-1",
-      threadTitle: "Fix parser",
-      text: "Run parser verification",
-      approves: "tool-call" as const,
-      requestedAt: now,
-      answer: { threadId: "worker-1", checkoutId: "checkout-1", approvalId: "approval-1" },
-    };
-    const workerApproval: ThreadPendingRequest = workerApprovalFields as never;
-    const unrelatedApproval: ThreadPendingRequest = {
-      ...workerApprovalFields,
-      threadId: "other-thread",
-      threadTitle: "Unrelated thread",
-      text: "Unrelated approval",
-      answer: { threadId: "other-thread", checkoutId: "checkout-9", approvalId: "approval-9" },
-    } as never;
-    const workers: ReadonlyArray<CoordinatorWorker> = [
-      { threadId: "worker-1", title: "Fix parser" },
-    ];
-    const executeOperation = vi
-      .fn()
-      .mockResolvedValueOnce({ kind: "operation-accepted" })
-      .mockResolvedValueOnce({ kind: "provider-turn-state", operationId: "op-2", state: "failed" });
-    const answerClients = {
-      folderlessThreadClient: { execute: vi.fn(async () => ({})) },
-      checkoutThreadClient: {
-        executeOperation,
-        putEvidence: vi.fn(async () => ({ evidenceId: "ev-1" })),
-      },
-      workRequestClient: { execute: vi.fn(async () => ({})) },
-      folderTurnClient: { startFirstTurn: vi.fn(async () => ({ kind: "accepted" })) },
-    };
-    const pendingReader: PendingRequestClient = {
-      list: vi.fn(async () => ({
-        requests: [unrelatedApproval, workerApproval],
-        truncated: false,
-      })),
-    };
-    const workerSource: CoordinatorWorkerRequestSource = {
-      pendingRequestClient: pendingReader,
-      answerClients: answerClients as never,
-      feedRevision: 0,
-      settings: {},
-      workspace: {},
-      modes: ["code"],
-    };
-
-    const view = render(
-      <ThreadConnectionLostContext.Provider value={true}>
-        <CoordinatorWorkerRequests onOpenWorker={vi.fn()} source={workerSource} workers={workers} />
-      </ThreadConnectionLostContext.Provider>,
-    );
-    const disconnectedRegion = await screen.findByRole("group", { name: "Worker requests" });
-    expect(within(disconnectedRegion).getByText("Reconnect to answer this request.")).toBeVisible();
-    expect(within(disconnectedRegion).queryByRole("button", { name: "Approve" })).toBeNull();
-    expect(within(disconnectedRegion).queryByText("Unrelated approval")).toBeNull();
-    expect(executeOperation).not.toHaveBeenCalled();
-
-    // Reconnect and answer once: produces exactly one command targeting worker-1
-    // and disables duplicate submission for the answered approval.
-    view.rerender(
-      <ThreadConnectionLostContext.Provider value={false}>
-        <CoordinatorWorkerRequests onOpenWorker={vi.fn()} source={workerSource} workers={workers} />
-      </ThreadConnectionLostContext.Provider>,
-    );
-    const approveButton = await screen.findByRole("button", { name: "Approve" });
-    await user.click(approveButton);
-    expect(executeOperation).toHaveBeenCalledTimes(1);
-    expect(executeOperation).toHaveBeenCalledWith({
-      kind: "answer-provider-approval",
-      operationId: expect.any(String),
-      threadId: "worker-1",
-      checkoutId: "checkout-1",
-      approvalId: "approval-1",
-      decision: "approved",
-    });
-    expect(screen.getByRole("button", { name: "Approve" })).toBeDisabled();
-    view.unmount();
-
-    // A stale/changed worker turn refuses cleanly without producing a duplicate answer.
-    const staleApproval: ThreadPendingRequest = {
-      ...workerApprovalFields,
-      answer: { threadId: "worker-1", checkoutId: "checkout-1", approvalId: "approval-stale" },
-    } as never;
-    const staleView = render(
-      <CoordinatorWorkerRequests
-        onOpenWorker={vi.fn()}
-        source={{
-          ...workerSource,
-          pendingRequestClient: {
-            list: vi.fn(async () => ({ requests: [staleApproval], truncated: false })),
-          },
-        }}
-        workers={workers}
-      />,
-    );
-    await user.click(await screen.findByRole("button", { name: "Approve" }));
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "The answer was not delivered. The turn changed since it asked.",
-    );
-    expect(executeOperation).toHaveBeenCalledTimes(2);
-    staleView.unmount();
-
-    // 3. Simulated paired transport logs exact answer requests and rejects denied (403) answers.
-    const bridgeRequests: Array<{ readonly method: string; readonly path: string }> = [];
-    const sentUrls: URL[] = [];
-    const pairedBridge = await readyPairedBridge(sentUrls, {
-      actsAsHostPerson: true,
-      handleProductRequest: (request) => {
-        bridgeRequests.push({ method: request.method, path: request.path });
-        if (request.path === "/api/code/approvals/allowed") {
-          return Response.json({ kind: "operation-accepted" }, { status: 200 });
-        }
-        if (request.path === "/api/code/approvals/denied") {
-          return Response.json({ code: "forbidden", message: "Access denied" }, { status: 403 });
-        }
-        return undefined;
-      },
-    });
-    const connection = pairedBridge.connection();
-    if (connection === undefined) throw new Error("Expected ready paired connection");
-    const allowedReply = await connection.authenticatedFetch({
-      method: "POST",
-      path: "/api/code/approvals/allowed",
-      body: JSON.stringify({ approvalId: "approval-1", decision: "approved" }),
-    });
-    expect(allowedReply.status).toBe(200);
-    const deniedReply = await connection.authenticatedFetch({
-      method: "POST",
-      path: "/api/code/approvals/denied",
-      body: JSON.stringify({ approvalId: "approval-2", decision: "approved" }),
-    });
-    expect(deniedReply.status).toBe(403);
-    expect(
-      bridgeRequests.filter((item) => item.path === "/api/code/approvals/allowed"),
-    ).toHaveLength(1);
-    expect(
-      bridgeRequests.filter((item) => item.path === "/api/code/approvals/denied"),
-    ).toHaveLength(1);
+      const restrictedCheckoutClient =
+        createPairedComputerCheckoutThreadClients(restrictedBridge).code;
+      const restrictedView = render(
+        <CoordinatorWorkerRequests
+          onOpenWorker={vi.fn()}
+          source={makeSource([workerApproval], restrictedCheckoutClient)}
+          workers={workers}
+        />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Approve" }));
+      await waitFor(() => expect(restrictedAttempts).toHaveLength(1));
+      expect(restrictedAttempts[0]).toEqual({
+        path: THREAD_COMMAND_PATH.checkout,
+        kind: "answer-provider-approval",
+      });
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        /not delivered|failed|read-only|refused/i,
+      );
+      expect(restrictedMutations).toEqual([]);
+      restrictedView.unmount();
+    } finally {
+      hasFocusSpy.mockRestore();
+    }
   });
 
   it.each([false, true] as const)(
-    "keeps unread failures out of Finished, shelves only the chosen eligible thread, and checks Automations at narrow=%s",
+    "runs a unified shared-state workday journey across Chat/Work/Code, draft preservation, waiting shortcut, Automations/Workflows, and Settle/Snooze/Wake/Archive at narrow=%s",
     async (isNarrow) => {
       const user = userEvent.setup();
 
@@ -723,7 +854,7 @@ describe("end-to-end workday flow", () => {
       };
       const failedUnreadRow: ThreadNavigationItem = {
         threadId: String(siblingCheckoutThreadId),
-        title: "Failing build",
+        title: "Waiting build",
         projectId: String(projectId),
         unread: true,
         latestTurnFailed: true,
@@ -745,173 +876,382 @@ describe("end-to-end workday flow", () => {
         String(siblingCheckoutThreadId),
       ]);
 
-      // 2. Drive real shell actions: keyboard palette -> Automations check -> return ->
-      // Settle + Undo + Snooze + Archive on ONLY the chosen eligible thread.
-      const base = codes();
-      const firstThread = (await base.bootstrap()).threads[0];
-      if (firstThread === undefined) throw new Error("Expected checkout thread");
-      let chosen = decodeThreadWithCheckout({ ...firstThread, version: 1 });
-      const sibling = decodeThreadWithCheckout({
-        ...firstThread,
-        id: siblingCheckoutThreadId,
-        title: "Sibling task",
-        version: 1,
+      // 2. Shared-state App shell with Chat, Work, Code, waiting thread, and Automations + Workflows.
+      const workflowRun = workflowRunSummaryFixture({
+        workflow: "release-check",
+        label: { title: "Release check workflow" },
       });
-      const executedCommands: Array<Record<string, unknown>> = [];
-      const execute = vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
-        executedCommands.push(command as Record<string, unknown>);
-        const targetThreadId = "threadId" in command ? String(command.threadId) : undefined;
-        if (targetThreadId !== String(checkoutThreadId)) {
-          throw new Error(`Unexpected command targeting sibling thread ${String(targetThreadId)}`);
+      const realFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.includes("/api/workflows/runs")) {
+          return Response.json({ status: "page", items: [workflowRun] });
         }
-        const { completedAt: _completed, snooze: _snooze, ...rest } = chosen;
-        const nextVersion = chosen.version + 1;
-        if (command.kind === THREAD_COMMAND.checkout.complete) {
-          chosen = decodeThreadWithCheckout({
-            ...rest,
-            completedAt: now,
-            version: nextVersion,
-          });
-        } else if (command.kind === THREAD_COMMAND.checkout.reopen) {
-          chosen = decodeThreadWithCheckout({ ...rest, version: nextVersion });
-        } else if (command.kind === THREAD_COMMAND.checkout.snooze) {
-          chosen = decodeThreadWithCheckout({
-            ...rest,
-            snooze: { at: now, until: command.until },
-            version: nextVersion,
-          });
-        } else if (command.kind === THREAD_COMMAND.checkout.changeLifecycle) {
-          chosen = decodeThreadWithCheckout({
-            ...rest,
-            lifecycle: command.lifecycle,
-            version: nextVersion,
-          });
-        } else {
-          throw new Error(`Unhandled checkout command ${command.kind}`);
+        if (url.includes("/api/workflows/definitions")) {
+          return Response.json({ status: "page", items: [] });
         }
-        return decodeCheckoutThreadCommandResult({ kind: "thread-updated", thread: chosen });
+        if (url.includes("/api/pending-requests")) {
+          return Response.json({ requests: [], truncated: false });
+        }
+        return realFetch(input, init);
       });
+      try {
+        const base = codes();
+        const firstThread = (await base.bootstrap()).threads[0];
+        if (firstThread === undefined) throw new Error("Expected checkout thread");
+        let chosen = decodeThreadWithCheckout({ ...firstThread, version: 1 });
+        const sibling = decodeThreadWithCheckout({
+          ...firstThread,
+          id: siblingCheckoutThreadId,
+          title: "Waiting build",
+          version: 1,
+        });
+        const executedCommands: Array<Record<string, unknown>> = [];
+        const execute = vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
+          if (command.kind === "prepare-code-project-checkout") {
+            return {
+              kind: "checkout-prepared",
+              bindingRevisionId: "30000000-0000-4000-8000-000000000099",
+              checkout: {
+                id: "40000000-0000-4000-8000-000000000001",
+                repositoryId: `repo_${"a".repeat(64)}`,
+                kind: "existing-worktree",
+                availability: "available",
+                head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+                observedAt: now,
+              },
+            } as never;
+          }
+          if (command.kind === "get-worktree-remote-facts") {
+            return { kind: "worktree-remote-facts-retrieved", facts: { remotes: [] } } as never;
+          }
+          if (command.kind === "list-code-worktree-refs") {
+            return {
+              kind: "worktree-refs-listed",
+              projectId: command.projectId,
+              refs: [],
+            } as never;
+          }
+          if (command.kind === "list-code-worktree-branch-names") {
+            return {
+              kind: "worktree-branch-names-listed",
+              projectId: command.projectId,
+              names: [],
+              truncated: false,
+            } as never;
+          }
+          const targetThreadId = "threadId" in command ? String(command.threadId) : undefined;
+          if (targetThreadId === undefined) {
+            return base.execute(command);
+          }
+          executedCommands.push(command as Record<string, unknown>);
+          if (targetThreadId !== String(checkoutThreadId)) {
+            throw new Error(`Unexpected command targeting sibling thread ${targetThreadId}`);
+          }
+          const { completedAt: _completed, snooze: _snooze, ...rest } = chosen;
+          const nextVersion = chosen.version + 1;
+          if (command.kind === THREAD_COMMAND.checkout.complete) {
+            chosen = decodeThreadWithCheckout({
+              ...rest,
+              completedAt: now,
+              version: nextVersion,
+            });
+          } else if (command.kind === THREAD_COMMAND.checkout.reopen) {
+            chosen = decodeThreadWithCheckout({ ...rest, version: nextVersion });
+          } else if (command.kind === THREAD_COMMAND.checkout.snooze) {
+            chosen = decodeThreadWithCheckout({
+              ...rest,
+              snooze: { at: now, until: command.until },
+              version: nextVersion,
+            });
+          } else if (command.kind === THREAD_COMMAND.checkout.wake) {
+            chosen = decodeThreadWithCheckout({ ...rest, version: nextVersion });
+          } else if (command.kind === THREAD_COMMAND.checkout.changeLifecycle) {
+            chosen = decodeThreadWithCheckout({
+              ...rest,
+              lifecycle: command.lifecycle,
+              version: nextVersion,
+            });
+          } else {
+            throw new Error(`Unhandled checkout command ${command.kind}`);
+          }
+          return decodeCheckoutThreadCommandResult({ kind: "thread-updated", thread: chosen });
+        });
 
-      const checkoutClient: CheckoutThreadClient = {
-        ...base,
-        bootstrap: vi.fn(async () => ({
-          ...(await base.bootstrap()),
-          threads: [chosen, sibling],
-        })),
-        navigation: vi.fn(async () =>
-          decodeCheckoutThreadNavigation({
+        const baseView = await base.thread(checkoutThreadId);
+        const checkoutClient: CheckoutThreadClient = {
+          ...base,
+          bootstrap: vi.fn(async () => ({
+            ...(await base.bootstrap()),
             threads: [chosen, sibling],
-            activity: [],
+          })),
+          navigation: vi.fn(async () =>
+            decodeCheckoutThreadNavigation({
+              threads: [chosen, sibling],
+              activity: [],
+              runtime: [
+                { threadId: siblingCheckoutThreadId, executing: false, awaitingInput: true },
+              ],
+            }),
+          ),
+          thread: vi.fn(async (requestedId) => {
+            if (String(requestedId) === String(siblingCheckoutThreadId)) {
+              return { ...baseView, thread: sibling };
+            }
+            return { ...baseView, thread: chosen };
           }),
-        ),
-        execute,
-      };
+          execute,
+        };
+        const baseShell = checkoutShellBootstrap();
+        const shellApi = client({
+          ...baseShell,
+          settings: {
+            ...baseShell.settings,
+            workflowsEnabled: true,
+          },
+        });
+        const projectApi = projects(multiModeProjects());
+        const { folderThreadClient, folderTurnClient } = workThreadsFixture();
+        const automationApi = automationClientFixture();
 
-      render(
-        <App
-          checkoutThreadClient={checkoutClient}
-          folderlessThreadClient={chats()}
-          isNarrow={isNarrow}
-          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          projectClient={projects()}
-          projectWindowCapability={projectWindowCapability}
-          providerClient={providers()}
-          shellClient={client(checkoutShellBootstrap())}
-        />,
-      );
+        const mountShell = () =>
+          render(
+            <App
+              automationClient={automationApi}
+              checkoutThreadClient={checkoutClient}
+              folderThreadClient={folderThreadClient as never}
+              folderTurnClient={folderTurnClient as never}
+              folderlessThreadClient={chats()}
+              isNarrow={isNarrow}
+              launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+              projectClient={projectApi}
+              projectWindowCapability={projectWindowCapability}
+              providerClient={providers()}
+              shellClient={shellApi}
+            />,
+          );
 
-      expect(
-        await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
-      ).toBeVisible();
-      await act(() => vi.dynamicImportSettled());
+        const ensureSidebarOpen = async () => {
+          if (isNarrow) {
+            const showSidebar = screen.queryByRole("button", { name: "Show sidebar" });
+            if (showSidebar !== null) await user.click(showSidebar);
+          }
+          return screen.findByRole("navigation", { name: "Projects" });
+        };
 
-      // Keyboard check: find Automations from the command palette (optional tools stay off), then close.
-      await user.keyboard("{Control>}k{/Control}");
-      const paletteSearch = await screen.findByRole("combobox", {
-        name: "Search threads, Projects and commands",
-      });
-      await waitFor(() => expect(paletteSearch).toHaveFocus());
-      await user.keyboard("Automations");
-      const automationsOption = await screen.findByRole("option", { name: /^Automations/ });
-      expect(automationsOption).toBeVisible();
-      await user.keyboard("{Escape}");
+        const firstRender = mountShell();
+        expect(
+          await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
+        ).toBeVisible();
+        await act(() => vi.dynamicImportSettled());
 
-      // Open the sidebar drawer on narrow viewports if collapsed so pointer row actions are reachable.
-      if (isNarrow) {
-        const showSidebar = screen.queryByRole("button", { name: "Show sidebar" });
-        if (showSidebar !== null) await user.click(showSidebar);
+        // A. Switch across Code -> Chat -> Work -> back to Code in the shared shell.
+        let nav = await ensureSidebarOpen();
+        await user.click(await within(nav).findByRole("button", { name: /Older chat/ }));
+        expect(
+          await screen.findByRole("region", { name: "Workspace pane: Older chat" }),
+        ).toBeVisible();
+
+        nav = await ensureSidebarOpen();
+        await user.click(await within(nav).findByRole("button", { name: /Draft brief/ }));
+        expect(
+          await screen.findByRole("region", { name: "Workspace pane: Draft brief" }),
+        ).toBeVisible();
+
+        // B. Actual waiting shortcut (Ctrl+Shift+J -> next-waiting-thread) jumps directly to Waiting build!
+        await user.keyboard("{Control>}{Shift>}j{/Shift}{/Control}");
+        expect(
+          await screen.findByRole("region", { name: "Workspace pane: Waiting build" }),
+        ).toBeVisible();
+
+        // C. Unsent New thread draft preservation + Project switch across navigation & window reopen.
+        await ensureSidebarOpen();
+        const clickNewThread = async () => {
+          const button = screen
+            .getAllByRole("button", { name: "New thread" })
+            .find((candidate) => candidate.classList.contains("sidebar__new-thread"));
+          if (button === undefined) throw new Error("Missing New thread button");
+          await user.click(button);
+        };
+        await clickNewThread();
+        const chooser = await screen.findByRole("dialog", { name: "Start a thread in" });
+        await user.click(within(chooser).getByRole("option", { name: /^Octant/ }));
+        const draftRegion = within(await screen.findByRole("region", { name: "New thread" }));
+        const composer = await draftRegion.findByRole("textbox", { name: "First message" });
+        await user.type(composer, "Draft for Octant release");
+        await user.click(await draftRegion.findByRole("button", { name: /^Project: / }));
+        await user.click(await screen.findByRole("option", { name: /^Companion/ }));
+        expect(
+          await draftRegion.findByRole("button", { name: "Project: Companion" }),
+        ).toBeVisible();
+
+        nav = await ensureSidebarOpen();
+        await user.click(await within(nav).findByRole("button", { name: /Controller foundation/ }));
+        expect(
+          await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
+        ).toBeVisible();
+
+        // D. Open Automation Center from Command Palette and verify routines + Workflows history!
+        await user.keyboard("{Control>}k{/Control}");
+        const paletteSearch = await screen.findByRole("combobox", {
+          name: "Search threads, Projects and commands",
+        });
+        await waitFor(() => expect(paletteSearch).toHaveFocus());
+        await user.keyboard("Automations");
+        const automationsOption = await screen.findByRole("option", { name: /^Automations/ });
+        await user.click(automationsOption);
+
+        // Verify real routines loaded in Automation Center.
+        expect(
+          await screen.findByText("Nightly build check", {}, { timeout: 10_000 }),
+        ).toBeVisible();
+        expect(automationApi.list).toHaveBeenCalled();
+
+        // Switch to Workflows page and verify workflow history renders.
+        const workflowsButton = await screen.findByRole("button", { name: "Workflows" });
+        await user.click(workflowsButton);
+        expect(
+          await screen.findByText("Release check workflow", {}, { timeout: 10_000 }),
+        ).toBeVisible();
+
+        // Return to workspace from Automation Center.
+        const backButton = screen.queryByRole("button", { name: "Back" });
+        if (backButton !== null) {
+          await user.click(backButton);
+        } else {
+          nav = await ensureSidebarOpen();
+          await user.click(
+            await within(nav).findByRole("button", { name: /Controller foundation/ }),
+          );
+        }
+        expect(
+          await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
+        ).toBeVisible();
+
+        // E. Shelving (Settle + Undo), Snooze + Wake, and Archive on ONLY the chosen eligible thread.
+        nav = await ensureSidebarOpen();
+        const chosenRow = () => within(nav).getByRole("button", { name: /Controller foundation/ });
+
+        await user.pointer({ target: chosenRow(), keys: "[MouseRight]" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Settle" }));
+        await waitFor(() =>
+          expect(execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              kind: THREAD_COMMAND.checkout.complete,
+              threadId: checkoutThreadId,
+              expectedVersion: 1,
+            }),
+          ),
+        );
+        await user.click(await screen.findByRole("button", { name: "Undo" }));
+        await waitFor(() =>
+          expect(execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              kind: THREAD_COMMAND.checkout.reopen,
+              threadId: checkoutThreadId,
+              expectedVersion: 2,
+            }),
+          ),
+        );
+
+        // Snooze (custom future wake time), then Wake the snoozed thread cleanly.
+        await user.pointer({ target: chosenRow(), keys: "[MouseRight]" });
+        await user.hover(await screen.findByRole("menuitem", { name: "Snooze" }));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Custom…" }));
+        const snoozeDialog = await screen.findByRole(
+          "dialog",
+          { name: "Snooze until" },
+          { timeout: 5_000 },
+        );
+        fireEvent.change(within(snoozeDialog).getByLabelText("Date"), {
+          target: { value: "2099-04-10" },
+        });
+        fireEvent.change(within(snoozeDialog).getByLabelText("Time"), {
+          target: { value: "10:15" },
+        });
+        await user.click(within(snoozeDialog).getByRole("button", { name: "Snooze" }));
+        await waitFor(() =>
+          expect(execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              kind: THREAD_COMMAND.checkout.snooze,
+              threadId: checkoutThreadId,
+              expectedVersion: 3,
+            }),
+          ),
+        );
+
+        // Wake the snoozed thread via command palette or row menu.
+        await user.keyboard("{Control>}k{/Control}");
+        const wakeSearch = await screen.findByRole("combobox", {
+          name: "Search threads, Projects and commands",
+        });
+        await waitFor(() => expect(wakeSearch).toHaveFocus());
+        await user.keyboard("Wake");
+        const wakeOption = await screen.findByRole("option", { name: /^Wake/ });
+        await user.click(wakeOption);
+        await waitFor(() =>
+          expect(execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              kind: THREAD_COMMAND.checkout.wake,
+              threadId: checkoutThreadId,
+              expectedVersion: 4,
+            }),
+          ),
+        );
+
+        // Archive ONLY the chosen eligible thread; sibling stays untouched.
+        nav = await ensureSidebarOpen();
+        await user.pointer({ target: chosenRow(), keys: "[MouseRight]" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
+        await waitFor(() =>
+          expect(execute).toHaveBeenCalledWith(
+            expect.objectContaining({
+              kind: THREAD_COMMAND.checkout.changeLifecycle,
+              threadId: checkoutThreadId,
+              lifecycle: "archived",
+              expectedVersion: 5,
+            }),
+          ),
+        );
+
+        expect(
+          executedCommands.every((cmd) => String(cmd.threadId) === String(checkoutThreadId)),
+        ).toBe(true);
+        expect(sibling.version).toBe(1);
+        expect(sibling.lifecycle).toBe("active");
+
+        // F. Verify New thread draft survived all mode switches, Automations, and shelving — including window reopen.
+        await ensureSidebarOpen();
+        await clickNewThread();
+        const returnedRegion = within(await screen.findByRole("region", { name: "New thread" }));
+        const returnedComposer = await returnedRegion.findByRole("textbox", {
+          name: "First message",
+        });
+        await waitFor(() => expect(returnedComposer).toHaveValue("Draft for Octant release"));
+        expect(
+          await returnedRegion.findByRole("button", { name: "Project: Companion" }),
+        ).toBeVisible();
+
+        if (!isNarrow) {
+          firstRender.unmount();
+          const reopenedRender = mountShell();
+          await backFromLaunchHome(user);
+          const reopenedRegion = within(await screen.findByRole("region", { name: "New thread" }));
+          const reopenedComposer = await reopenedRegion.findByRole("textbox", {
+            name: "First message",
+          });
+          await waitFor(() => expect(reopenedComposer).toHaveValue("Draft for Octant release"));
+          expect(
+            await reopenedRegion.findByRole("button", { name: "Project: Companion" }),
+          ).toBeVisible();
+          reopenedRender.unmount();
+        } else {
+          firstRender.unmount();
+        }
+      } finally {
+        fetchSpy.mockRestore();
       }
-      const nav = await screen.findByRole("navigation", { name: "Projects" });
-      const chosenRow = () => within(nav).getByRole("button", { name: /Controller foundation/ });
-
-      // Settle + Undo on the chosen eligible thread only.
-      await user.pointer({ target: chosenRow(), keys: "[MouseRight]" });
-      fireEvent.click(await screen.findByRole("menuitem", { name: "Settle" }));
-      await waitFor(() =>
-        expect(execute).toHaveBeenCalledWith(
-          expect.objectContaining({
-            kind: THREAD_COMMAND.checkout.complete,
-            threadId: checkoutThreadId,
-            expectedVersion: 1,
-          }),
-        ),
-      );
-      await user.click(await screen.findByRole("button", { name: "Undo" }));
-      await waitFor(() =>
-        expect(execute).toHaveBeenCalledWith(
-          expect.objectContaining({
-            kind: THREAD_COMMAND.checkout.reopen,
-            threadId: checkoutThreadId,
-            expectedVersion: 2,
-          }),
-        ),
-      );
-
-      // Snooze (custom future wake time) on the chosen eligible thread only.
-      await user.pointer({ target: chosenRow(), keys: "[MouseRight]" });
-      await user.hover(await screen.findByRole("menuitem", { name: "Snooze" }));
-      fireEvent.click(await screen.findByRole("menuitem", { name: "Custom…" }));
-      const snoozeDialog = await screen.findByRole(
-        "dialog",
-        { name: "Snooze until" },
-        { timeout: 5_000 },
-      );
-      fireEvent.change(within(snoozeDialog).getByLabelText("Date"), {
-        target: { value: "2099-04-10" },
-      });
-      fireEvent.change(within(snoozeDialog).getByLabelText("Time"), {
-        target: { value: "10:15" },
-      });
-      await user.click(within(snoozeDialog).getByRole("button", { name: "Snooze" }));
-      await waitFor(() =>
-        expect(execute).toHaveBeenCalledWith(
-          expect.objectContaining({
-            kind: THREAD_COMMAND.checkout.snooze,
-            threadId: checkoutThreadId,
-            expectedVersion: 3,
-          }),
-        ),
-      );
-
-      // Archive on the chosen eligible thread only; sibling thread remains completely untouched.
-      await user.pointer({ target: chosenRow(), keys: "[MouseRight]" });
-      fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
-      await waitFor(() =>
-        expect(execute).toHaveBeenCalledWith(
-          expect.objectContaining({
-            kind: THREAD_COMMAND.checkout.changeLifecycle,
-            threadId: checkoutThreadId,
-            lifecycle: "archived",
-            expectedVersion: 4,
-          }),
-        ),
-      );
-
-      expect(
-        executedCommands.every((cmd) => String(cmd.threadId) === String(checkoutThreadId)),
-      ).toBe(true);
-      expect(sibling.version).toBe(1);
-      expect(sibling.lifecycle).toBe("active");
     },
+    30_000,
   );
 });

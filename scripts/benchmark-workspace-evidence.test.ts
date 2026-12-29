@@ -1,11 +1,78 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
+  assembleReportFromDirectory,
   buildWorkspaceEvidenceReport,
+  capturePairedClientTraffic,
   evaluateVisibleThreadSwitch,
   parseServerStartJsonl,
   renderWorkspaceEvidenceMarkdown,
   summarizeDurations,
+  type CaptureProvenance,
+  type PairedClientTrafficSummary,
+  type ScaleBenchmarkData,
 } from "./benchmark-workspace-evidence";
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function sampleScaleData(threadsPerMode: number): ScaleBenchmarkData {
+  return {
+    warmupRuns: 1,
+    measuredRuns: 9,
+    transport: {
+      local: "in-process-local-http",
+      paired: "in-process-simulated-paired-session",
+    },
+    threads: { chat: threadsPerMode, work: threadsPerMode, code: threadsPerMode },
+    reads: {},
+    localCodeSwitch: { medianMs: 12.5, p90Ms: 18.2, runs: 18 },
+    pairedCodeSwitch: { medianMs: 6.4, p90Ms: 9.1, runs: 18 },
+    localCodeSwitchDuringStreaming: { medianMs: 16.0, p90Ms: 24.5, runs: 18 },
+    pairedCodeSwitchDuringStreaming: { medianMs: 8.5, p90Ms: 12.0, runs: 18 },
+    longestEventLoopStallMs: 14.3,
+  };
+}
+
+function samplePairedProfiles(): ReadonlyArray<PairedClientTrafficSummary> {
+  return [
+    {
+      transport: "local-loopback-paired-simulation",
+      computerCount: 1,
+      windowDurationMs: 60_000,
+      visibleIdleRequests: 8,
+      visibleIdleBytes: 1_240,
+      optionalReadsDuringIdle: 0,
+      coveredIdleRequests: 8,
+      coveredIdleBytes: 1_240,
+      hiddenIdleRequests: 0,
+      hiddenIdleBytes: 0,
+      restoredAndReconnectRequests: 4,
+      restoredAndReconnectBytes: 2_480,
+    },
+    {
+      transport: "local-loopback-paired-simulation",
+      computerCount: 3,
+      windowDurationMs: 60_000,
+      visibleIdleRequests: 24,
+      visibleIdleBytes: 3_720,
+      optionalReadsDuringIdle: 0,
+      coveredIdleRequests: 24,
+      coveredIdleBytes: 3_720,
+      hiddenIdleRequests: 0,
+      hiddenIdleBytes: 0,
+      restoredAndReconnectRequests: 12,
+      restoredAndReconnectBytes: 7_440,
+    },
+  ];
+}
 
 describe("workspace performance evidence aggregation", () => {
   it("computes exact percentiles from known timestamps and rejects missing or non-finite samples", () => {
@@ -30,7 +97,6 @@ describe("workspace performance evidence aggregation", () => {
   });
 
   it("never counts a stale pane, merely selected thread, or disconnected host as a completed switch", () => {
-    // Delayed response for thread-a arriving after switching to thread-b.
     expect(
       evaluateVisibleThreadSwitch({
         requestedThreadId: "thread-b",
@@ -43,7 +109,6 @@ describe("workspace performance evidence aggregation", () => {
       }),
     ).toMatchObject({ status: "stale", threadId: "thread-b" });
 
-    // Superseded first switch when the person switched twice quickly.
     expect(
       evaluateVisibleThreadSwitch({
         requestedThreadId: "thread-a",
@@ -55,7 +120,6 @@ describe("workspace performance evidence aggregation", () => {
       }),
     ).toMatchObject({ status: "stale", threadId: "thread-a" });
 
-    // Merely selected thread without rendered transcript and usable composer.
     expect(
       evaluateVisibleThreadSwitch({
         requestedThreadId: "thread-b",
@@ -66,7 +130,6 @@ describe("workspace performance evidence aggregation", () => {
       }),
     ).toMatchObject({ status: "incomplete", threadId: "thread-b" });
 
-    // Host disconnected before thread became usable.
     expect(
       evaluateVisibleThreadSwitch({
         requestedThreadId: "thread-b",
@@ -75,7 +138,6 @@ describe("workspace performance evidence aggregation", () => {
       }),
     ).toMatchObject({ status: "disconnected", threadId: "thread-b" });
 
-    // Completed visible switch keeps host read latency separate from rendered latency.
     expect(
       evaluateVisibleThreadSwitch({
         requestedThreadId: "thread-b",
@@ -98,12 +160,15 @@ describe("workspace performance evidence aggregation", () => {
     });
   });
 
-  it("explicitly names missing evidence on partial runs and keeps local, paired, host and rendered metrics distinct", () => {
+  it("renders all sections including rounds vs switch samples, rendered switches, and paired traffic", () => {
     const report = buildWorkspaceEvidenceReport({
       revision: "abc1234",
       runtime: "bun 1.4.4",
+      host: "bench-host",
       machine: { arch: "arm64", logicalCpus: 10, memoryMiB: 32_768, osRelease: "24.0.0" },
+      capturedAt: "2026-12-29T09:30:00.000Z",
       generatedAt: "2026-12-29T10:00:00.000Z",
+      requestedSize: "small",
       startup: {
         emptyCold: {
           samples: 3,
@@ -113,21 +178,7 @@ describe("workspace performance evidence aggregation", () => {
         },
       },
       hostSwitches: {
-        small: {
-          warmupRuns: 1,
-          measuredRuns: 9,
-          transport: {
-            local: "in-process-local-http",
-            paired: "in-process-simulated-paired-session",
-          },
-          threads: { chat: 40, work: 40, code: 40 },
-          reads: {},
-          localCodeSwitch: { medianMs: 12.5, p90Ms: 18.2, runs: 18 },
-          pairedCodeSwitch: { medianMs: 6.4, p90Ms: 9.1, runs: 18 },
-          localCodeSwitchDuringStreaming: { medianMs: 16.0, p90Ms: 24.5, runs: 18 },
-          pairedCodeSwitchDuringStreaming: { medianMs: 8.5, p90Ms: 12.0, runs: 18 },
-          longestEventLoopStallMs: 14.3,
-        },
+        small: sampleScaleData(40),
       },
       renderedSwitches: {
         transport: "chromium-local-fixture",
@@ -151,20 +202,13 @@ describe("workspace performance evidence aggregation", () => {
           },
         ],
       },
+      pairedTraffic: samplePairedProfiles(),
     });
 
     expect(report.complete).toBe(false);
     expect(report.missingEvidence).toContain("startup.largeFirst");
     expect(report.missingEvidence).toContain("hostThreadSwitches.large");
-    expect(report.missingEvidence).toContain("idleAndBackground.pairedClientTraffic");
-    expect(report.hostThreadSwitches.small).toMatchObject({
-      status: "measured",
-      totalThreads: 120,
-      localTransport: "in-process-local-http",
-      pairedTransport: "in-process-simulated-paired-session",
-      local: { medianMs: 12.5 },
-      paired: { medianMs: 6.4 },
-    });
+    expect(report.missingEvidence).not.toContain("idleAndBackground.pairedClientTraffic");
     expect(report.renderedThreadSwitches).toMatchObject({
       status: "measured",
       completedCount: 1,
@@ -175,11 +219,29 @@ describe("workspace performance evidence aggregation", () => {
 
     const markdown = renderWorkspaceEvidenceMarkdown(report);
     expect(markdown).toContain("partial (missing:");
-    expect(markdown).toContain("Local (in-process-local-http)");
-    expect(markdown).toContain("Paired (in-process-simulated-paired-session)");
+    expect(markdown).toContain("Host: `bench-host`");
+    expect(markdown).toContain("Captured at: `2026-12-29T09:30:00.000Z`");
+    expect(markdown).toContain(
+      "120-thread store (120 threads, 1 warmup round, 9 measured rounds, 18 local / 18 paired switch samples)",
+    );
+    expect(markdown).toContain(
+      "Local (in-process-local-http): p50 12.50 ms, p90 18.20 ms (18 switch samples)",
+    );
+    expect(markdown).toContain("## Rendered Thread Switches");
+    expect(markdown).toContain("Switches: 1 completed, 1 rejected");
+    expect(markdown).toContain("Rendered usable latency: min 75.0 ms");
+    expect(markdown).toContain("Separate host read latency: min 15.0 ms");
+    expect(markdown).toContain(
+      "## Connected-Client & Paired Traffic (Visible, Covered, Hidden, Restored)",
+    );
+    expect(markdown).toContain("Visible idle: 8 requests, 1240 bytes (0 optional reads)");
+    expect(markdown).toContain("Covered idle: 8 requests, 1240 bytes");
+    expect(markdown).toContain("Hidden idle: 0 requests, 0 bytes");
+    expect(markdown).toContain("Restored & reconnect: 4 requests, 2480 bytes");
+    expect(markdown).toContain("3 computers (local-loopback-paired-simulation");
   });
 
-  it("parses server start JSONL including per-process peak and end idle RSS samples", () => {
+  it("marks missing CPU or RSS fields as unavailable instead of coercing to zeros or inferred RSS", () => {
     const parsed = parseServerStartJsonl(
       [
         JSON.stringify({
@@ -187,12 +249,8 @@ describe("workspace performance evidence aggregation", () => {
             pid: 4242,
             processRole: "octant-host",
             elapsedMs: 30_010,
-            cpuMs: 45,
-            percentOfCore: 0.15,
             startMiB: 98.2,
-            peakMiB: 104.6,
-            endMiB: 101.4,
-            rssSamples: 16,
+            // cpuMs, percentOfCore, peakMiB, endMiB intentionally omitted
           },
           sustainedIdleHost: {
             pid: 4242,
@@ -201,9 +259,8 @@ describe("workspace performance evidence aggregation", () => {
             cpuMs: 60,
             percentOfCore: 0.05,
             startMiB: 101.4,
-            peakMiB: 102.0,
+            peakMiB: 100.0, // invalid: peakMiB < startMiB
             endMiB: 101.8,
-            rssSamples: 61,
           },
         }),
         JSON.stringify({
@@ -218,14 +275,142 @@ describe("workspace performance evidence aggregation", () => {
       ].join("\n"),
     );
 
-    expect(parsed.summary?.seededLaterStart?.readyMs.p50).toBe(145.2);
     expect(parsed.idleHost).toMatchObject({
-      pid: 4242,
-      processRole: "octant-host",
-      startMiB: 98.2,
-      peakMiB: 104.6,
-      endMiB: 101.4,
+      status: "unavailable",
     });
-    expect(parsed.sustainedIdleHost?.peakMiB).toBe(102.0);
+    if (parsed.idleHost !== undefined && "status" in parsed.idleHost) {
+      expect(parsed.idleHost.reason).toContain("cpuMs");
+      expect(parsed.idleHost.reason).toContain("percentOfCore");
+      expect(parsed.idleHost.reason).toContain("peakMiB");
+      expect(parsed.idleHost.reason).toContain("endMiB");
+    }
+    expect(parsed.sustainedIdleHost).toMatchObject({
+      status: "unavailable",
+    });
+
+    const report = buildWorkspaceEvidenceReport({
+      revision: "abc1234",
+      runtime: "bun 1.4.4",
+      machine: { arch: "arm64", logicalCpus: 10, memoryMiB: 32_768, osRelease: "24.0.0" },
+      generatedAt: "2026-12-29T10:00:00.000Z",
+      hostIdle: {
+        ...(parsed.idleHost === undefined ? {} : { smallEarly: parsed.idleHost }),
+        ...(parsed.sustainedIdleHost === undefined
+          ? {}
+          : { smallSustained: parsed.sustainedIdleHost }),
+      },
+    });
+    expect(report.complete).toBe(false);
+    expect(report.missingEvidence).toContain("idleAndBackground.noClientHostIdle.smallEarly");
+    expect(report.missingEvidence).toContain("idleAndBackground.noClientHostIdle.smallSustained");
+    const markdown = renderWorkspaceEvidenceMarkdown(report);
+    expect(markdown).toContain("120-thread early: unavailable (");
+    expect(markdown).toContain("120-thread sustained: unavailable (");
+  });
+
+  it("preserves capture-time provenance on report-only assembly and isolates unrequested stale files", () => {
+    const outDir = mkdtempSync(join(tmpdir(), "octant-evidence-provenance-"));
+    tempDirs.push(outDir);
+    mkdirSync(join(outDir, "small"), { recursive: true });
+    mkdirSync(join(outDir, "large"), { recursive: true });
+
+    // Simulate a stale large capture left over in the same directory from an earlier run.
+    writeFileSync(
+      join(outDir, "large", "scale-benchmark.json"),
+      JSON.stringify(sampleScaleData(2_000)),
+    );
+    writeFileSync(
+      join(outDir, "small", "scale-benchmark.json"),
+      JSON.stringify(sampleScaleData(40)),
+    );
+    writeFileSync(
+      join(outDir, "empty-start.jsonl"),
+      [
+        JSON.stringify({
+          idleHost: {
+            pid: 1001,
+            processRole: "octant-host",
+            elapsedMs: 30_000,
+            cpuMs: 30,
+            percentOfCore: 0.1,
+            startMiB: 80,
+            peakMiB: 84,
+            endMiB: 82,
+            rssSamples: 16,
+          },
+        }),
+        JSON.stringify({
+          summary: {
+            cold: { samples: 3, readyMs: { p50: 190, p95: 220 }, rssMiB: { p50: 82, p95: 85 } },
+            cached: { samples: 3, readyMs: { p50: 140, p95: 160 }, rssMiB: { p50: 80, p95: 83 } },
+          },
+        }),
+      ].join("\n"),
+    );
+
+    // Missing capture-metadata.json must fail closed instead of attributing to current checkout.
+    expect(() => assembleReportFromDirectory({ outDir })).toThrow(/Missing capture provenance/);
+
+    const provenance: CaptureProvenance = {
+      runId: "run-old-1",
+      capturedAt: "2026-12-01T08:15:00.000Z",
+      gitCommit: "deadbee",
+      runtime: "bun 1.3.0 / node v22.10.0",
+      host: "origin-capture-box",
+      machine: { arch: "x64", logicalCpus: 16, memoryMiB: 65_536, osRelease: "6.8.0" },
+      size: "small",
+      runs: 3,
+      includePrimed: false,
+      artifacts: {
+        emptyStart: "empty-start.jsonl",
+        smallScale: join("small", "scale-benchmark.json"),
+      },
+    };
+    writeFileSync(join(outDir, "capture-metadata.json"), JSON.stringify(provenance, null, 2));
+
+    // Requesting a mismatched size refuses to mix captures.
+    expect(() => assembleReportFromDirectory({ outDir, expectedSize: "large" })).toThrow(
+      /refusing to mix captures/,
+    );
+
+    const report = assembleReportFromDirectory({
+      outDir,
+      expectedSize: "small",
+      generatedAt: "2026-12-29T12:00:00.000Z",
+    });
+
+    // Preserves capture-time provenance, never current checkout/host.
+    expect(report.metadata.revision).toBe("deadbee");
+    expect(report.metadata.host).toBe("origin-capture-box");
+    expect(report.metadata.capturedAt).toBe("2026-12-01T08:15:00.000Z");
+    expect(report.metadata.generatedAt).toBe("2026-12-29T12:00:00.000Z");
+    expect(report.metadata.machine).toEqual(provenance.machine);
+
+    // Stale large/scale-benchmark.json is ignored because provenance only declared smallScale.
+    expect(report.hostThreadSwitches.small.status).toBe("measured");
+    expect(report.hostThreadSwitches.large.status).toBe("missing");
+  });
+
+  it("captures real timed loopback paired traffic distinguishing visible, covered, hidden and restored states", async () => {
+    const profiles = await capturePairedClientTraffic({
+      windowDurationMs: 60,
+      pollIntervalMs: 30,
+    });
+    expect(profiles).toHaveLength(2);
+    const [single, triple] = profiles;
+    expect(single?.computerCount).toBe(1);
+    expect(triple?.computerCount).toBe(3);
+    expect(single?.visibleIdleRequests).toBeGreaterThan(0);
+    expect(single?.coveredIdleRequests).toBeGreaterThan(0);
+    expect(single?.hiddenIdleRequests).toBe(0);
+    expect(single?.hiddenIdleBytes).toBe(0);
+    expect(single?.optionalReadsDuringIdle).toBe(0);
+    expect(single?.restoredAndReconnectRequests).toBeGreaterThan(0);
+    expect(triple?.visibleIdleRequests).toBe((single?.visibleIdleRequests ?? 0) * 3);
+    expect(triple?.coveredIdleRequests).toBe((single?.coveredIdleRequests ?? 0) * 3);
+    expect(triple?.hiddenIdleRequests).toBe(0);
+    expect(triple?.restoredAndReconnectBytes).toBeGreaterThan(
+      single?.restoredAndReconnectBytes ?? 0,
+    );
   });
 });

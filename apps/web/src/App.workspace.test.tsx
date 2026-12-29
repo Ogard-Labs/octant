@@ -19,10 +19,15 @@ import {
 import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fixture";
 import {
   decodeThreadWithFolderGrant,
+  decodeThreadWithCheckout,
   decodeThreadId,
   decodeCheckoutThreadFollowUpView,
+  decodeCheckoutThreadNavigation,
   decodeCodeCheckoutIdentity,
   decodeCheckoutConversationTurn,
+  decodeFolderThreadTranscript,
+  decodeFolderThreadTranscriptWindow,
+  decodeFolderlessThreadView,
   decodeWorkspaceOperation,
   decodeThreadBoardPullRequestSummary,
   decodeCodeProjectPullRequestDetailView,
@@ -33,6 +38,7 @@ import {
   type ShellBootstrap,
   type ProjectBootstrap,
 } from "@octant/contracts";
+import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -2380,62 +2386,585 @@ describe("App", () => {
     expect(JSON.stringify(vi.mocked(shellApi.execute).mock.calls)).toContain("Launch plan");
   });
 
-  it("opens the owning thread rather than a standalone Canvas when a visual search hit carries a turnId", async () => {
-    const user = userEvent.setup();
-    const canvasId = "00000000-0000-4000-8000-0000000009c2";
-    const shellApi = client(checkoutShellBootstrap());
-    const threadSearchClient = {
-      search: vi.fn(async () => ({
-        status: "ready" as const,
-        search: {
-          query: "Monthly 60",
-          scope: "all" as const,
-          truncated: false,
-          unavailable: [],
-          hits: [
-            {
-              mode: "code" as const,
-              threadId: checkoutThreadId,
-              operationId: "00000000-0000-4000-8000-0000000009d1" as never,
-              field: "canvas" as const,
-              canvasId: canvasId as never,
-              canvasTitle: "Budget visual",
-              title: "Controller foundation",
-              lifecycle: "active" as const,
-              projectId,
-              updatedAt: "2026-11-15T10:00:00.000Z",
-              snippet: "Monthly 60",
-            },
+  it.each(["chat", "work", "code"] as const)(
+    "navigates from a different thread to the owning %s thread, reveals the target turn, and selects the saved visual without opening a standalone Canvas",
+    async (targetMode) => {
+      const user = userEvent.setup();
+      const targetCodeThreadId = decodeThreadId("00000000-0000-4000-8000-0000000009e1");
+      const earlierTurnId = "00000000-0000-4000-8000-0000000009d0";
+      const targetTurnId = "00000000-0000-4000-8000-0000000009d1";
+      const otherCanvasId = "00000000-0000-4000-8000-0000000009c1";
+      const targetCanvasId = "00000000-0000-4000-8000-0000000009c2";
+      const nowIso = "2026-11-15T10:00:00.000Z";
+      const earlierIso = "2026-11-15T09:50:00.000Z";
+
+      const targetThreadId =
+        targetMode === "chat"
+          ? oldFolderlessThreadId
+          : targetMode === "work"
+            ? folderThreadId
+            : targetCodeThreadId;
+      const targetTitle =
+        targetMode === "chat"
+          ? "Older chat"
+          : targetMode === "work"
+            ? "Draft brief"
+            : "Budget review";
+      const targetReplyText = `Budget reply in ${targetMode}`;
+
+      // Start on a DIFFERENT thread ("Controller foundation", checkoutThreadId) in every case.
+      const shellApi = client(checkoutShellBootstrap());
+      const baseCodes = codes();
+      const baseBootstrap = await baseCodes.bootstrap();
+      const startingCodeThread = baseBootstrap.threads[0];
+      if (startingCodeThread === undefined) throw new Error("Expected starting checkout thread");
+      const destinationCodeThread = decodeThreadWithCheckout({
+        ...startingCodeThread,
+        id: targetCodeThreadId,
+        title: "Budget review",
+      });
+      const baseView = await baseCodes.thread(checkoutThreadId);
+      const codeTurnPromptId = "60000000-0000-4000-8000-0000000009a1";
+      const codeTurnReplyId = "60000000-0000-4000-8000-0000000009a2";
+      const checkoutApi: CheckoutThreadClient = {
+        ...baseCodes,
+        bootstrap: vi.fn(async () => ({
+          ...baseBootstrap,
+          threads: [startingCodeThread, destinationCodeThread],
+        })),
+        navigation: vi.fn(async () =>
+          decodeCheckoutThreadNavigation({
+            threads: [startingCodeThread, destinationCodeThread],
+            activity: [],
+          }),
+        ),
+        thread: vi.fn(async (requestedId) =>
+          String(requestedId) === String(targetCodeThreadId)
+            ? { ...baseView, thread: destinationCodeThread }
+            : baseView,
+        ),
+        conversation: vi.fn(async (requestedId) => {
+          if (String(requestedId) !== String(targetCodeThreadId)) {
+            return {
+              version: 3 as const,
+              threadId: requestedId,
+              turns: [],
+              nextCursor: 0,
+              hasMore: false,
+            };
+          }
+          return {
+            version: 3 as const,
+            threadId: requestedId,
+            turns: [
+              decodeCheckoutConversationTurn({
+                operationId: earlierTurnId,
+                checkoutId: startingCodeThread.checkoutId,
+                providerInstanceId: "50000000-0000-4000-8000-000000000001",
+                modelId: "model-a",
+                sessionId: "80000000-0000-4000-8000-000000000051",
+                prompt: {
+                  contentId: "60000000-0000-4000-8000-0000000009a0",
+                  digest: "a".repeat(64),
+                  byteLength: 14,
+                },
+                assistant: [],
+                status: "completed",
+                startedAt: earlierIso,
+                updatedAt: earlierIso,
+              }),
+              decodeCheckoutConversationTurn({
+                operationId: targetTurnId,
+                checkoutId: startingCodeThread.checkoutId,
+                providerInstanceId: "50000000-0000-4000-8000-000000000001",
+                modelId: "model-a",
+                sessionId: "80000000-0000-4000-8000-000000000052",
+                prompt: {
+                  contentId: codeTurnPromptId,
+                  digest: "b".repeat(64),
+                  byteLength: 14,
+                },
+                assistant: [
+                  {
+                    contentId: codeTurnReplyId,
+                    digest: "c".repeat(64),
+                    byteLength: targetReplyText.length,
+                  },
+                ],
+                status: "completed",
+                startedAt: nowIso,
+                updatedAt: nowIso,
+              }),
+            ],
+            nextCursor: 2,
+            hasMore: false,
+          };
+        }),
+        operationContent: vi.fn(async (_threadId, _operationId, contentId) =>
+          new TextEncoder().encode(
+            String(contentId) === codeTurnReplyId ? targetReplyText : "Show monthly 60",
+          ),
+        ),
+      };
+
+      const baseChats = chats();
+      const chatUserRef1 = "60000000-0000-4000-8000-0000000009b0";
+      const chatUserRef2 = "60000000-0000-4000-8000-0000000009b1";
+      const chatReplyRef2 = "60000000-0000-4000-8000-0000000009b2";
+      const folderlessApi = {
+        ...baseChats,
+        thread: vi.fn(async () => {
+          const baseThread = (await baseChats.bootstrap()).threads[0]!;
+          return decodeFolderlessThreadView({
+            thread: baseThread,
+            lastSequence: 2,
+            turns: [
+              {
+                id: earlierTurnId,
+                threadId: oldFolderlessThreadId,
+                sequence: 1,
+                userMessageRef: {
+                  contentId: chatUserRef1,
+                  digest: "a".repeat(64),
+                  byteLength: 12,
+                },
+                attachmentIds: [],
+                attempts: [],
+                createdAt: earlierIso,
+              },
+              {
+                id: targetTurnId,
+                threadId: oldFolderlessThreadId,
+                sequence: 2,
+                userMessageRef: {
+                  contentId: chatUserRef2,
+                  digest: "b".repeat(64),
+                  byteLength: 15,
+                },
+                attachmentIds: [],
+                attempts: [
+                  {
+                    id: "70000000-0000-4000-8000-0000000009b1",
+                    turnId: targetTurnId,
+                    threadId: oldFolderlessThreadId,
+                    providerInstanceId: "10000000-0000-4000-8000-000000000001",
+                    providerSessionId: "20000000-0000-4000-8000-000000000001",
+                    modelId: "model-a",
+                    contextManifestId: "30000000-0000-4000-8000-000000000001",
+                    outcome: "completed",
+                    responseRefs: [
+                      {
+                        contentId: chatReplyRef2,
+                        digest: "c".repeat(64),
+                        byteLength: targetReplyText.length,
+                      },
+                    ],
+                    citationIds: [],
+                    createdAt: nowIso,
+                    updatedAt: nowIso,
+                  },
+                ],
+                createdAt: nowIso,
+              },
+            ],
+            contents: [
+              {
+                contentId: chatUserRef1,
+                role: "user",
+                body: "Earlier note",
+                digest: "a".repeat(64),
+                byteLength: 12,
+              },
+              {
+                contentId: chatUserRef2,
+                role: "user",
+                body: "Show monthly 60",
+                digest: "b".repeat(64),
+                byteLength: 15,
+              },
+              {
+                contentId: chatReplyRef2,
+                role: "assistant",
+                body: targetReplyText,
+                digest: "c".repeat(64),
+                byteLength: targetReplyText.length,
+              },
+            ],
+            attachments: [],
+            citations: [],
+            workItems: [],
+            workListVersion: 0,
+            followUpVersion: 0,
+          });
+        }),
+      };
+
+      const workThread = decodeThreadWithFolderGrant({
+        id: folderThreadId,
+        projectId: folderProjectId,
+        title: "Draft brief",
+        lifecycle: "active",
+        providerInstanceId: "50000000-0000-4000-8000-000000000001" as never,
+        modelId: "model-a" as never,
+        bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+        workingDirectory: "." as never,
+        version: 1,
+        createdAt: earlierIso as never,
+        updatedAt: nowIso as never,
+      });
+      const workTurns = [
+        {
+          requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+          threadId: folderThreadId,
+          turnId: earlierTurnId,
+          projectId: folderProjectId,
+          authority: {
+            hostId: "local",
+            projectId: folderProjectId,
+            bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+            workingDirectory: ".",
+            confinementPosture: "project-root-confined",
+            providerInstanceId: "50000000-0000-4000-8000-000000000001",
+            modelId: "model-a",
+          },
+          status: "completed",
+          prompt: "Earlier note",
+          transcript: [
+            { role: "user", text: "Earlier note" },
+            { role: "assistant", text: "Earlier reply" },
           ],
+          capabilities: {
+            workspace: "project-backed",
+            confinement: "project-root-confined",
+            shell: "denied",
+            git: "denied",
+            worktree: "denied",
+            pullRequest: "denied",
+            code: "denied",
+          },
+          version: 2,
+          acceptedAt: earlierIso,
+          updatedAt: earlierIso,
         },
-      })),
-    };
-    render(
-      <App
-        folderlessThreadClient={chats()}
-        checkoutThreadClient={codes()}
-        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
-        projectWindowCapability={projectWindowCapability}
-        providerClient={providers()}
-        shellClient={shellApi}
-        threadSearchClient={threadSearchClient}
-      />,
-    );
+        {
+          requestId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2",
+          threadId: folderThreadId,
+          turnId: targetTurnId,
+          projectId: folderProjectId,
+          authority: {
+            hostId: "local",
+            projectId: folderProjectId,
+            bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+            workingDirectory: ".",
+            confinementPosture: "project-root-confined",
+            providerInstanceId: "50000000-0000-4000-8000-000000000001",
+            modelId: "model-a",
+          },
+          status: "completed",
+          prompt: "Show monthly 60",
+          transcript: [
+            { role: "user", text: "Show monthly 60" },
+            { role: "assistant", text: targetReplyText },
+          ],
+          capabilities: {
+            workspace: "project-backed",
+            confinement: "project-root-confined",
+            shell: "denied",
+            git: "denied",
+            worktree: "denied",
+            pullRequest: "denied",
+            code: "denied",
+          },
+          version: 2,
+          acceptedAt: nowIso,
+          updatedAt: nowIso,
+        },
+      ];
+      const folderThreadClient = {
+        bootstrap: vi.fn(async () => ({ threads: [workThread] })),
+        navigation: vi.fn(async () => ({ threads: [workThread], activity: [], runtime: [] })),
+        execute: vi.fn(),
+      };
+      const folderTurnClient = {
+        startFirstTurn: vi.fn(),
+        lookupFirstTurn: vi.fn(),
+        cancelFirstTurn: vi.fn(),
+        transcript: vi.fn(async () =>
+          decodeFolderThreadTranscript({ threadId: folderThreadId, turns: workTurns }),
+        ),
+        transcriptWindow: vi.fn(async () =>
+          decodeFolderThreadTranscriptWindow({
+            version: 1,
+            threadId: folderThreadId,
+            turns: workTurns,
+            liveCursor: 0,
+            hasEarlier: false,
+            hasLater: false,
+          }),
+        ),
+      };
 
-    await openThreadSearchFromPalette(user);
-    await user.type(screen.getByRole("combobox", { name: "Search threads" }), "Monthly 60");
-    const hit = await screen.findByRole("option", { name: /Monthly 60/ });
-    await user.click(hit);
+      const makeVisualCard = (cardCanvasId: string, cardTitle: string) => ({
+        schemaVersion: 1 as const,
+        kind: "canvas-reference-card" as const,
+        cardId: cardCanvasId,
+        canvasId: cardCanvasId,
+        versionId: "20000000-0000-4000-8000-000000000003",
+        title: cardTitle,
+        presentation: "inline" as const,
+        scope: {
+          hostId: "local",
+          mode: targetMode,
+          workspace:
+            targetMode === "chat"
+              ? { kind: "chat-virtual" as const, projectId: null }
+              : targetMode === "work"
+                ? {
+                    kind: "work-root" as const,
+                    projectId: folderProjectId,
+                    rootId: "33333333-3333-4333-8333-333333333333",
+                  }
+                : {
+                    kind: "code-checkout" as const,
+                    projectId,
+                    checkoutId: "40000000-0000-4000-8000-000000000001",
+                  },
+        },
+        originThreadId: targetThreadId,
+        visualTurnId: targetTurnId,
+        canvasCreatedAt: nowIso,
+        status: "ready" as const,
+        authority: {
+          filesystem: false,
+          shell: false,
+          git: false,
+          network: false,
+          tools: true,
+          subagents: false,
+          executionPolicy: "plan" as const,
+          permissionPersistence: "current-session" as const,
+        },
+        actorId: "99999999-9999-4999-8999-999999999999",
+        providerInstanceId: "50000000-0000-4000-8000-000000000001",
+        modelId: "model-a",
+        createdAt: nowIso,
+        actionCount: 0,
+      });
 
-    await waitFor(() =>
+      const canvasApi = {
+        ...createLazyCanvasClient({
+          baseUrl: "http://127.0.0.1:13773",
+          fetch: globalThis.fetch,
+          windowCapability: projectWindowCapability,
+        }),
+        threadReferenceCards: vi.fn(async (scope: { readonly threadId: string }) => ({
+          cards:
+            scope.threadId === String(targetThreadId)
+              ? [
+                  makeVisualCard(otherCanvasId, "Earlier visual"),
+                  makeVisualCard(targetCanvasId, "Budget visual"),
+                ]
+              : [],
+        })),
+        get: vi.fn(async (requestedCanvasId: string) => {
+          const title =
+            String(requestedCanvasId) === targetCanvasId ? "Budget visual" : "Earlier visual";
+          return {
+            kind: "ready" as const,
+            version: {
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              canvasId: requestedCanvasId,
+              versionId: "20000000-0000-4000-8000-000000000003",
+              sequence: 1,
+              definition: {
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                title,
+                presentation: "inline" as const,
+                blocks: [
+                  {
+                    blockId: "inline-visual",
+                    schemaVersion: 32,
+                    kind: "design" as const,
+                    title,
+                    size: "document" as const,
+                    theme: "workspace" as const,
+                    runsScript: true,
+                    frames: [
+                      {
+                        frameId: "page",
+                        title,
+                        customSize: { width: 728, height: 480 },
+                        html: `<p>${title} Monthly 60</p>`,
+                      },
+                    ],
+                  },
+                ],
+                provenance: {
+                  actor: {
+                    kind: "agent" as const,
+                    actorId: "99999999-9999-4999-8999-999999999999",
+                  },
+                  originThreadId: targetThreadId,
+                  originMode: targetMode,
+                  createdAt: nowIso,
+                },
+              },
+              createdBy: {
+                kind: "agent" as const,
+                actorId: "99999999-9999-4999-8999-999999999999",
+              },
+              createdAt: nowIso,
+            },
+          };
+        }),
+        runDesign: vi.fn(async () => ({
+          kind: "ready" as const,
+          url: "http://127.0.0.1:13773/api/canvas/design-page?ticket=t",
+        })),
+      } as unknown as CanvasClient;
+
+      const baseProjects = projectBootstrap();
+      const combinedProjects = projects({
+        active: [
+          ...baseProjects.active,
+          {
+            id: folderProjectId,
+            type: "work",
+            name: "Strategy Docs",
+            lifecycle: "active",
+            pinned: true,
+            rank: "1/1" as ProjectBootstrap["active"][number]["rank"],
+            version: 1 as ProjectBootstrap["active"][number]["version"],
+            createdAt: earlierIso as ProjectBootstrap["active"][number]["createdAt"],
+            updatedAt: nowIso as ProjectBootstrap["active"][number]["updatedAt"],
+            binding: { canonicalRoot: "/Users/example/Documents/strategy-docs" },
+            bindingRevisionId: "30000000-0000-4000-8000-000000000001" as never,
+          } as ProjectBootstrap["active"][number],
+        ],
+        archived: [],
+        availability: [
+          ...baseProjects.availability,
+          {
+            projectId: folderProjectId,
+            status: "available",
+            observedAt: nowIso as never,
+          } as ProjectBootstrap["availability"][number],
+        ],
+        memory: [],
+      });
+
+      const baseHit = {
+        threadId: targetThreadId,
+        field: "canvas" as const,
+        canvasId: targetCanvasId as never,
+        canvasTitle: "Budget visual",
+        title: targetTitle,
+        lifecycle: "active" as const,
+        updatedAt: nowIso as never,
+        snippet: "Monthly 60",
+      };
+      const searchHit =
+        targetMode === "chat"
+          ? { ...baseHit, mode: "chat" as const, turnId: targetTurnId as never }
+          : targetMode === "work"
+            ? {
+                ...baseHit,
+                mode: "work" as const,
+                projectId: folderProjectId,
+                turnId: targetTurnId as never,
+              }
+            : {
+                ...baseHit,
+                mode: "code" as const,
+                projectId,
+                operationId: targetTurnId as never,
+              };
+      const threadSearchClient = {
+        search: vi.fn(async () => ({
+          status: "ready" as const,
+          search: {
+            query: "Monthly 60",
+            scope: "all" as const,
+            truncated: false,
+            unavailable: [],
+            hits: [searchHit],
+          },
+        })),
+        findInThread: vi.fn(async () => ({
+          status: "ready" as const,
+          find: {
+            query: "Monthly 60",
+            scope: targetMode,
+            truncated: false,
+            unavailable: [],
+            hits: [
+              {
+                ...searchHit,
+                canvasId: otherCanvasId as never,
+                canvasTitle: "Earlier visual",
+              },
+              searchHit,
+            ],
+          },
+        })),
+      };
+
+      render(
+        <App
+          canvasClient={canvasApi}
+          checkoutThreadClient={checkoutApi}
+          folderThreadClient={folderThreadClient as never}
+          folderTurnClient={folderTurnClient as never}
+          folderlessThreadClient={folderlessApi}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={combinedProjects}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={shellApi}
+          threadSearchClient={threadSearchClient}
+        />,
+      );
+
+      // Verify we start in a DIFFERENT thread ("Controller foundation"), not the target thread.
       expect(
-        screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
-      ).toBeVisible(),
-    );
-    // Routing a visual hit with a turnId opens the owning thread, never a standalone Canvas surface.
-    expect(JSON.stringify(vi.mocked(shellApi.execute).mock.calls)).not.toContain('"kind":"canvas"');
-  });
+        await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
+      ).toBeVisible();
+
+      await openThreadSearchFromPalette(user);
+      await user.type(screen.getByRole("combobox", { name: "Search threads" }), "Monthly 60");
+      const hit = await screen.findByRole("option", { name: /Monthly 60/ });
+      await user.click(hit);
+
+      // Workspace navigates to the target thread and reveals the target turn.
+      const targetPane = await screen.findByRole("region", {
+        name: `Workspace pane: ${targetTitle}`,
+      });
+      expect(targetPane).toBeVisible();
+      expect(await within(targetPane).findByText(targetReplyText)).toBeVisible();
+
+      // Find bar is seeded with the search query and selects the exact saved visual identity.
+      await waitFor(
+        () => {
+          const targetVisual = targetPane.querySelector(
+            `[data-transcript-canvas="${targetCanvasId}"]`,
+          );
+          const otherVisual = targetPane.querySelector(
+            `[data-transcript-canvas="${otherCanvasId}"]`,
+          );
+          expect(targetVisual).not.toBeNull();
+          expect(targetVisual).toHaveAttribute("data-find-visual", "current");
+          expect(otherVisual).not.toHaveAttribute("data-find-visual", "current");
+        },
+        { timeout: 10_000 },
+      );
+
+      // Routing a visual hit with a turn/operation ID never opens a standalone Canvas surface.
+      expect(JSON.stringify(vi.mocked(shellApi.execute).mock.calls)).not.toContain(
+        '"kind":"canvas"',
+      );
+    },
+    20_000,
+  );
 
   it("shows the thread a search hit opens instead of leaving Home over it", async () => {
     const user = userEvent.setup();

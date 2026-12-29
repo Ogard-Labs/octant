@@ -133,10 +133,43 @@ export function clearInteractionMarks(): void {
   current.__OCTANT_PERF_MARKS = [];
 }
 
+function isCssHidden(element: Element): boolean {
+  if (typeof getComputedStyle !== "function") return false;
+  let current: Element | null = element;
+  while (current !== null) {
+    const style = getComputedStyle(current);
+    if (
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      style.visibility === "collapse" ||
+      style.opacity === "0" ||
+      Number.parseFloat(style.opacity) === 0
+    ) {
+      return true;
+    }
+    current = current.parentElement;
+  }
+  return false;
+}
+
+function hasRealLayout(pane: HTMLElement): boolean {
+  if (typeof document.elementFromPoint === "function") return true;
+  const paneRect = pane.getBoundingClientRect();
+  if (paneRect.width > 0 || paneRect.height > 0) return true;
+  const bodyRect = document.body?.getBoundingClientRect();
+  return bodyRect !== undefined && (bodyRect.width > 0 || bodyRect.height > 0);
+}
+
+function hasPositiveSize(element: Element): boolean {
+  const rect = element.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
 /**
  * Marks `thread-switch-ready` only when the latest requested thread is active
- * in a visible pane, its transcript is rendered, and its composer input can
- * accept input. A newer switch cancels the previous watch so a delayed answer
+ * in a visible pane, its transcript is rendered, its composer input is
+ * unobstructed and can accept input, and a painted frame has elapsed before
+ * the deadline. A newer switch cancels the previous watch so a delayed answer
  * for an earlier thread cannot count as a completed switch.
  */
 export function traceThreadSwitchReady(
@@ -152,9 +185,11 @@ export function traceThreadSwitchReady(
   let cancelled = false;
   let frameId: number | undefined;
   let timerId: ReturnType<typeof setTimeout> | undefined;
+  let readyComposer: HTMLElement | undefined;
 
   const stop = () => {
     cancelled = true;
+    readyComposer = undefined;
     if (frameId !== undefined && typeof cancelAnimationFrame === "function") {
       cancelAnimationFrame(frameId);
       frameId = undefined;
@@ -169,7 +204,8 @@ export function traceThreadSwitchReady(
   };
   current.__OCTANT_THREAD_SWITCH_CANCEL = stop;
 
-  const isVisibleActivePaneReady = (): boolean => {
+  const findReadyComposer = (): HTMLElement | undefined => {
+    if (document.visibilityState === "hidden") return undefined;
     const panes = Array.from(
       document.querySelectorAll<HTMLElement>('.workspace-pane[data-active="true"]'),
     );
@@ -177,20 +213,42 @@ export function traceThreadSwitchReady(
     const pane = panes.find(
       (candidate) =>
         candidate.getAttribute("data-pane-thread-id") === requestedThreadId &&
-        candidate.closest(hiddenSelector) === null,
+        candidate.closest(hiddenSelector) === null &&
+        !isCssHidden(candidate),
     );
-    if (pane === undefined || pane.querySelector('[aria-busy="true"]') !== null) return false;
+    if (pane === undefined || pane.querySelector('[aria-busy="true"]') !== null) {
+      return undefined;
+    }
     const transcript = pane.querySelector("[data-transcript-row]");
-    if (transcript === null || transcript.closest(hiddenSelector) !== null) {
-      return false;
+    if (
+      transcript === null ||
+      transcript.closest(hiddenSelector) !== null ||
+      isCssHidden(transcript)
+    ) {
+      return undefined;
     }
     const composer = pane.querySelector<HTMLElement>(
       ".composer-input:not([disabled]):not([readonly])",
     );
-    if (composer === null || composer.closest(hiddenSelector) !== null) {
-      return false;
+    if (composer === null || composer.closest(hiddenSelector) !== null || isCssHidden(composer)) {
+      return undefined;
     }
-    return true;
+    if (hasRealLayout(pane)) {
+      if (!hasPositiveSize(pane) || !hasPositiveSize(transcript) || !hasPositiveSize(composer)) {
+        return undefined;
+      }
+      if (typeof document.elementFromPoint === "function") {
+        const rect = composer.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        );
+        if (hit === null || !composer.contains(hit)) {
+          return undefined;
+        }
+      }
+    }
+    return composer;
   };
 
   const scheduleNext = () => {
@@ -206,15 +264,17 @@ export function traceThreadSwitchReady(
     frameId = undefined;
     timerId = undefined;
     if (cancelled || current.__OCTANT_THREAD_SWITCH_GEN !== generation) return;
-    if (isVisibleActivePaneReady()) {
-      markInteraction("renderer", "thread-switch-ready", requestedThreadId);
-      stop();
-      return;
-    }
     if (performance.now() >= deadline) {
       stop();
       return;
     }
+    const composer = findReadyComposer();
+    if (composer !== undefined && composer === readyComposer) {
+      markInteraction("renderer", "thread-switch-ready", requestedThreadId);
+      stop();
+      return;
+    }
+    readyComposer = composer;
     scheduleNext();
   };
 
