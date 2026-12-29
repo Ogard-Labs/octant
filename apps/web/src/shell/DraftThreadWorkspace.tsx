@@ -952,7 +952,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const toolsOff = useToolsOffDraft(
     props.mode === THREAD_ROUTE.checkout &&
       selectedProjectId === undefined &&
-      props.todoSource === undefined &&
+      props.todoSource?.current === undefined &&
       createFromSelection === undefined &&
       props.onCreateCheckoutThread !== undefined,
     props.creating === true,

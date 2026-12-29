@@ -10,6 +10,8 @@ import { ProjectClientFailure, type ProjectClient } from "@octant/client-runtime
 import { FolderThreadClientFailure } from "@octant/client-runtime/folder-thread-client";
 import { applyWorkspaceOperation } from "@octant/domain";
 import {
+  decodeCodeProjectPullRequestDetailView,
+  decodeCodeProjectPullRequestView,
   decodeMentionableThreadId,
   decodeFolderSettingsUpdated,
   decodeThreadWithFolderGrant,
@@ -31,6 +33,7 @@ import { decodeWindowId, decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { shownNotice } from "./composer/composerNotices.test-support";
+import { troubleshootingAccount } from "./support/troubleshooting.test-fixtures";
 import {
   backFromLaunchHome,
   bootstrap,
@@ -87,6 +90,12 @@ const disk = {
   recovered: new Map<string, ComposerDraftRecovery>(),
   openWindows: new Set<string>(),
   listeners: new Set<() => void>(),
+  holdNextKeep: undefined as
+    | {
+        readonly onCommitted: () => void;
+        readonly gate: Promise<void>;
+      }
+    | undefined,
 };
 
 // A send clears the pane, welcome and new-thread records concurrently.
@@ -205,9 +214,20 @@ beforeAll(() => {
       if (disk.saved.get(id)?.source.host === host) disk.saved.delete(id);
       changed(undefined);
     },
-    keep: async (location: ComposerStashLocation, draft: ComposerStashDraft) => {
+    keep: async (
+      location: ComposerStashLocation,
+      draft: ComposerStashDraft,
+      stillCurrent?: () => boolean,
+    ) => {
+      if (stillCurrent !== undefined && !stillCurrent()) return undefined;
       const entry = save(location, draft);
       disk.recovered.delete(composerStashRecoveryKey(location));
+      const hold = disk.holdNextKeep;
+      if (hold !== undefined) {
+        disk.holdNextKeep = undefined;
+        hold.onCommitted();
+        await hold.gate;
+      }
       return changed(entry);
     },
     track: async (location: ComposerStashLocation, draft: ComposerStashDraft) => {
@@ -249,6 +269,7 @@ afterEach(() => {
   disk.saved.clear();
   disk.recovered.clear();
   disk.openWindows.clear();
+  disk.holdNextKeep = undefined;
   vi.unstubAllGlobals();
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -2798,5 +2819,884 @@ describe("Work scratch folders and Turn into Project", () => {
     ).toBeVisible();
     expect(within(sidebar).queryByRole("button", { name: /Collapse No Project/ })).toBeNull();
     expect(within(sidebar).getByRole("button", { name: /^Draft Q3 launch brief/ })).toBeVisible();
+  });
+
+  it("leaves a newer draft's text, error state and submission count intact when an earlier slow Chat create fails late", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const folderlessApi = chats();
+    let rejectFirstCreate: ((reason?: unknown) => void) | undefined;
+    let createCalls = 0;
+    const originalExecute = folderlessApi.execute;
+    folderlessApi.execute = vi.fn<typeof originalExecute>(async (command) => {
+      if (command.kind === THREAD_COMMAND.text.create) {
+        createCalls += 1;
+        if (createCalls === 1) {
+          return new Promise((_, reject) => {
+            rejectFirstCreate = reject;
+          });
+        }
+      }
+      return originalExecute(command);
+    });
+
+    render(
+      <App
+        folderlessThreadClient={folderlessApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects(twoMemoryProjects())}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(folderlessShellBootstrap())}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+
+    await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
+    await act(() => vi.dynamicImportSettled());
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "First slow prompt");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(createCalls).toBe(1));
+
+    // Start a brand-new draft in another Project while the first create is still pending.
+    await user.click(screen.getByRole("button", { name: "New thread in Site" }));
+    const newerPrompt = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() => expect(newerPrompt).toHaveValue(""));
+    await user.type(newerPrompt, "Second fresher prompt");
+    expect(newerPrompt).toHaveValue("Second fresher prompt");
+
+    // The earlier slow create now rejects late: it must not overwrite the newer
+    // draft's text, surface a stale refusal over it, or trigger a second send.
+    await act(async () => {
+      rejectFirstCreate?.(
+        new FolderlessThreadClientFailure({ category: "invalid", message: "Stale create refused" }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+      "Second fresher prompt",
+    );
+    expect(screen.queryByText(/Stale create refused/)).toBeNull();
+    expect(createCalls).toBe(1);
+  });
+
+  it("drops coordinator state from a later ordinary Code draft so its create payload stays ordinary", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const codeApi = codesRecordingCreates();
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+
+    // Open a coordinator draft in Octant and type into it.
+    await user.keyboard("{Control>}{Alt>}c{/Alt}{/Control}");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: /Start a coordinator in/ })).getByRole(
+        "option",
+        { name: /Octant/ },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Coordinator words",
+    );
+
+    // Start an ordinary draft in Octant: coordinator must reset and stay off on send.
+    await user.click(await screen.findByRole("button", { name: "New thread in Octant" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+        "aria-pressed",
+        "false",
+      ),
+    );
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Ordinary task payload",
+    );
+    await user.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(
+        codeApi.execute.mock.calls.some(
+          ([command]) =>
+            command.kind === THREAD_COMMAND.checkout.create ||
+            command.kind === THREAD_COMMAND.checkout.createManaged,
+        ),
+      ).toBe(true),
+    );
+    expect(
+      codeApi.execute.mock.calls.some(
+        ([command]) => command.kind === "set-code-thread-coordinator",
+      ),
+    ).toBe(false);
+    expect([...disk.saved.values()].map((entry) => entry.draft.text)).toContain(
+      "Coordinator words",
+    );
+  });
+
+  it("preserves unsent text and file attachments across supersession during keep and window reload", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const baseProjects = projectBootstrap();
+    const octant = baseProjects.active[0];
+    if (octant === undefined) throw new Error("Missing fixture project");
+    const twoCodeProjects: ProjectBootstrap = {
+      ...baseProjects,
+      active: [
+        octant,
+        {
+          ...octant,
+          id: otherProjectId,
+          name: "Site",
+          pinned: true,
+        },
+      ] as ProjectBootstrap["active"],
+      availability: [],
+    };
+    const shell = client(checkoutDraftShellBootstrap(projectId));
+    const codeApi = codesRecordingCreates();
+    const projectApi = projects(twoCodeProjects);
+    const first = render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projectApi}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={shell}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Draft with attachment");
+    const attachment = new File(["spec-notes"], "diagram.md", { type: "text/markdown" });
+    await user.upload(screen.getByLabelText("Choose attachment file"), attachment);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Remove diagram.md" })).toBeVisible(),
+    );
+    await waitFor(() =>
+      expect(
+        [...disk.recovered.values()].some(
+          (record) =>
+            record.draft.text === "Draft with attachment" && record.draft.files.length === 1,
+        ),
+      ).toBe(true),
+    );
+
+    // Pause keep right after it commits to saved drafts and deletes open recovery.
+    let notifyCommitted!: () => void;
+    let releaseKeep!: () => void;
+    const committed = new Promise<void>((resolve) => {
+      notifyCommitted = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseKeep = resolve;
+    });
+    disk.holdNextKeep = { onCommitted: notifyCommitted, gate };
+
+    // Start a transition that triggers keep on Octant's draft.
+    await user.click(await screen.findByRole("button", { name: "New thread in Site" }));
+    await committed;
+    expect(disk.saved.size).toBe(1);
+    expect(disk.recovered.size).toBe(0);
+
+    // Supersede the in-flight keep with a Project switch in the composer
+    // (advances transition ownership without writing a replacement keep or
+    // recovery record), then settle the delayed keep.
+    await user.click(screen.getByRole("button", { name: "Project: Octant" }));
+    await user.click(
+      within(await screen.findByRole("listbox", { name: "Project options" })).getByRole("option", {
+        name: /^Site/,
+      }),
+    );
+    await act(async () => {
+      releaseKeep();
+      await Promise.resolve();
+    });
+    // Keep deleted open recovery, so the committed saved entry must survive.
+    expect(disk.saved.size).toBe(1);
+    expect(disk.recovered.size).toBe(0);
+
+    // Reload the window with a fresh windowId: the draft text AND attachment
+    // must still be durably saved and restorable from Saved drafts.
+    first.unmount();
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{
+          serverUrl: "http://127.0.0.1:13773",
+          windowId: decodeWindowId("00000000-0000-4000-8000-000000000699"),
+        }}
+        projectClient={projectApi}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={shell}
+      />,
+    );
+    await act(() => vi.dynamicImportSettled());
+
+    const keptRow = await within(
+      await screen.findByRole("region", { name: "Saved drafts" }),
+    ).findByRole("button", { name: /^Draft: Draft with attachment/ });
+    await user.click(keptRow);
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+        "Draft with attachment",
+      ),
+    );
+    expect(await screen.findByRole("button", { name: "Remove diagram.md" })).toBeVisible();
+  });
+
+  it("keeps a new coordinator draft's metadata intact when an earlier delayed start-and-stay Code create resolves", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const baseCode = codesRecordingCreates();
+    let releaseFirstCreate!: () => void;
+    const firstCreateGate = new Promise<void>((resolve) => {
+      releaseFirstCreate = resolve;
+    });
+    let createCalls = 0;
+    let createdThread: Record<string, unknown> | undefined;
+    const execute = vi.fn(async (command: { readonly kind: string } & Record<string, unknown>) => {
+      if (command.kind === THREAD_COMMAND.checkout.create) {
+        createCalls += 1;
+        if (createCalls === 1) {
+          await firstCreateGate;
+        }
+        createdThread = command.thread as Record<string, unknown>;
+        return { kind: "thread-created", thread: command.thread } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+        createCalls += 1;
+        if (createCalls === 1) {
+          await firstCreateGate;
+        }
+        const thread = {
+          id: command.threadId,
+          projectId: command.projectId,
+          bindingRevisionId: "30000000-0000-4000-8000-000000000099",
+          repositoryId: `repo_${"a".repeat(64)}`,
+          checkoutId: "40000000-0000-4000-8000-000000000001",
+          title: command.title,
+          lifecycle: "active",
+          providerInstanceId: command.providerInstanceId,
+          modelId: command.modelId,
+          executionPolicy: command.executionPolicy,
+          permissionPersistence: command.permissionPersistence,
+          deliveryTarget: {
+            branchIntent: "development",
+            remoteName: "origin",
+            proposedBaseRepository: "local/Octant",
+            proposedBaseBranch: "development",
+            outcomeKind: "local-implementation",
+            confirmedAt: "2026-07-21T12:00:00.000Z",
+          },
+          version: 1,
+          createdAt: "2026-07-21T12:00:00.000Z",
+          updatedAt: "2026-07-21T12:00:00.000Z",
+        };
+        createdThread = thread;
+        return {
+          kind: "managed-thread-created",
+          thread,
+          checkout: {
+            id: "40000000-0000-4000-8000-000000000001",
+            repositoryId: `repo_${"a".repeat(64)}`,
+            kind: "managed-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+            observedAt: "2026-07-21T12:00:00.000Z",
+          },
+        } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.setCoordinator) {
+        return {
+          kind: "thread-updated",
+          thread: { ...(createdThread ?? {}), coordinator: true, version: 2 },
+        } as never;
+      }
+      return baseCode.execute(command as never);
+    });
+    const codeApi = {
+      ...baseCode,
+      execute,
+    } as unknown as import("@octant/client-runtime/checkout-thread-client").CheckoutThreadClient & {
+      readonly execute: typeof execute;
+    };
+
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+
+    // Start a coordinator draft and submit it in the background with start-and-stay (⌘↩).
+    const coordinatorButton = await screen.findByRole("button", { name: "Coordinator" });
+    await user.click(coordinatorButton);
+    expect(coordinatorButton).toHaveAttribute("aria-pressed", "true");
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Background coordinator start");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(createCalls).toBe(1));
+
+    // Before the delayed background create resolves, open a brand-new coordinator draft.
+    await user.keyboard("{Control>}{Alt>}c{/Alt}{/Control}");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: /Start a coordinator in/ })).getByRole(
+        "option",
+        { name: /Octant/ },
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+
+    // Now let the earlier delayed background create resolve.
+    await act(async () => {
+      releaseFirstCreate();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(codeApi.execute.mock.calls.map(([command]) => command.kind)).toContain(
+        THREAD_COMMAND.checkout.setCoordinator,
+      ),
+    );
+
+    // The newly opened coordinator draft MUST still have Coordinator enabled.
+    expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("ignores a late Project selection binding once a newer draft replaces the initiating draft", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const baseProjects = projectBootstrap();
+    const octant = baseProjects.active[0];
+    if (octant === undefined) throw new Error("Missing fixture project");
+    const twoCodeProjects: ProjectBootstrap = {
+      ...baseProjects,
+      active: [
+        octant,
+        {
+          ...octant,
+          id: otherProjectId,
+          name: "Site",
+          pinned: true,
+        },
+      ] as ProjectBootstrap["active"],
+      availability: [],
+    };
+    const shell = client(checkoutDraftShellBootstrap(projectId));
+    let releaseSlowProjectBind!: () => void;
+    const slowProjectBindGate = new Promise<void>((resolve) => {
+      releaseSlowProjectBind = resolve;
+    });
+    let delayedSiteBind = false;
+    const originalExecute = shell.execute;
+    shell.execute = vi.fn(async (command) => {
+      if (
+        command.kind === "apply-workspace-operation" &&
+        (command.operation.kind === "open-surface" ||
+          command.operation.kind === "switch-project-surface") &&
+        command.operation.surface.kind === "draft-thread" &&
+        command.operation.surface.projectId === otherProjectId &&
+        !delayedSiteBind
+      ) {
+        delayedSiteBind = true;
+        await slowProjectBindGate;
+      }
+      return originalExecute(command);
+    });
+
+    render(
+      <App
+        checkoutThreadClient={codesRecordingCreates()}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects(twoCodeProjects)}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={shell}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+
+    // Choose Site from the composer's Project menu while its openDraftThread binding stalls.
+    await user.click(await screen.findByRole("button", { name: "Project: Octant" }));
+    await user.click(
+      within(await screen.findByRole("listbox", { name: "Project options" })).getByRole("option", {
+        name: /^Site/,
+      }),
+    );
+    await waitFor(() => expect(delayedSiteBind).toBe(true));
+
+    // Replace the draft with a fresh coordinator draft in Octant before Site's binding finishes.
+    await user.keyboard("{Control>}{Alt>}c{/Alt}{/Control}");
+    await user.click(
+      within(await screen.findByRole("dialog", { name: /Start a coordinator in/ })).getByRole(
+        "option",
+        { name: /Octant/ },
+      ),
+    );
+
+    // Release the stale Site binding: it must NOT overwrite Octant or mutate coordinator state
+    // once the queued Octant coordinator draft finishes opening.
+    await act(async () => {
+      releaseSlowProjectBind();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible(),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      ),
+    );
+  });
+
+  it("preserves coordinator limits edited in the same composer while a background start-and-stay create resolves", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const baseCode = codesRecordingCreates();
+    let releaseFirstCreate!: () => void;
+    const firstCreateGate = new Promise<void>((resolve) => {
+      releaseFirstCreate = resolve;
+    });
+    let createCalls = 0;
+    let createdThread: Record<string, unknown> | undefined;
+    const execute = vi.fn(async (command: { readonly kind: string } & Record<string, unknown>) => {
+      if (command.kind === THREAD_COMMAND.checkout.create) {
+        createCalls += 1;
+        if (createCalls === 1) {
+          await firstCreateGate;
+        }
+        createdThread = command.thread as Record<string, unknown>;
+        return { kind: "thread-created", thread: command.thread } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.createManaged) {
+        createCalls += 1;
+        if (createCalls === 1) {
+          await firstCreateGate;
+        }
+        const thread = {
+          id: command.threadId,
+          projectId: command.projectId,
+          bindingRevisionId: "30000000-0000-4000-8000-000000000099",
+          repositoryId: `repo_${"a".repeat(64)}`,
+          checkoutId: "40000000-0000-4000-8000-000000000001",
+          title: command.title,
+          lifecycle: "active",
+          providerInstanceId: command.providerInstanceId,
+          modelId: command.modelId,
+          executionPolicy: command.executionPolicy,
+          permissionPersistence: command.permissionPersistence,
+          deliveryTarget: {
+            branchIntent: "development",
+            remoteName: "origin",
+            proposedBaseRepository: "local/Octant",
+            proposedBaseBranch: "development",
+            outcomeKind: "local-implementation",
+            confirmedAt: "2026-07-21T12:00:00.000Z",
+          },
+          version: 1,
+          createdAt: "2026-07-21T12:00:00.000Z",
+          updatedAt: "2026-07-21T12:00:00.000Z",
+        };
+        createdThread = thread;
+        return {
+          kind: "managed-thread-created",
+          thread,
+          checkout: {
+            id: "40000000-0000-4000-8000-000000000001",
+            repositoryId: `repo_${"a".repeat(64)}`,
+            kind: "managed-worktree",
+            availability: "available",
+            head: { kind: "branch", name: "development", oid: "a".repeat(40) },
+            observedAt: "2026-07-21T12:00:00.000Z",
+          },
+        } as never;
+      }
+      if (command.kind === THREAD_COMMAND.checkout.setCoordinator) {
+        return {
+          kind: "thread-updated",
+          thread: { ...(createdThread ?? {}), coordinator: true, version: 2 },
+        } as never;
+      }
+      return baseCode.execute(command as never);
+    });
+    const codeApi = {
+      ...baseCode,
+      execute,
+    } as unknown as import("@octant/client-runtime/checkout-thread-client").CheckoutThreadClient & {
+      readonly execute: typeof execute;
+    };
+
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(checkoutDraftShellBootstrap(projectId))}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+
+    // Start a coordinator draft and submit it in the background with start-and-stay (⌘↩).
+    const coordinatorButton = await screen.findByRole("button", { name: "Coordinator" });
+    await user.click(coordinatorButton);
+    expect(coordinatorButton).toHaveAttribute("aria-pressed", "true");
+    const prompt = await screen.findByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Background coordinator start");
+    await user.keyboard("{Meta>}{Enter}{/Meta}");
+    await waitFor(() => expect(createCalls).toBe(1));
+
+    // Stay in the same composer and edit coordinator limits while the background create is in flight.
+    await user.click(await screen.findByRole("button", { name: "Limits" }));
+    await act(() => vi.dynamicImportSettled());
+    const limitsDialog = await screen.findByRole("dialog", { name: "Coordinator limits" });
+    await user.click(
+      within(limitsDialog).getByRole("button", { name: "Increase Check-ins an hour" }),
+    );
+    await user.click(within(limitsDialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Limits" })).toHaveAttribute(
+        "title",
+        expect.stringContaining("31 check-ins an hour"),
+      ),
+    );
+
+    // Release the delayed background create: it must NOT clear Coordinator or the newly edited limits.
+    await act(async () => {
+      releaseFirstCreate();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(codeApi.execute.mock.calls.map(([command]) => command.kind)).toContain(
+        THREAD_COMMAND.checkout.setCoordinator,
+      ),
+    );
+
+    expect(screen.getByRole("button", { name: "Coordinator" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Limits" })).toHaveAttribute(
+      "title",
+      expect.stringContaining("31 check-ins an hour"),
+    );
+  });
+
+  it("delivers a pull request question from Code into Chat's draft while keeping Code's draft clean", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    const baseCode = codes();
+    const prQuery = {
+      projectId,
+      repositoryOwner: "octant",
+      repositoryName: "octant",
+      number: 12,
+    };
+    const prListView = decodeCodeProjectPullRequestView({
+      version: 1,
+      query: { version: 1 },
+      projects: [
+        {
+          kind: "connected",
+          projectId,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          host: "github.com",
+        },
+      ],
+      rows: [
+        {
+          projectId,
+          projectName: "Octant",
+          repositoryOwner: "octant",
+          repositoryName: "octant",
+          number: 12,
+          title: "List active pull requests",
+          draft: false,
+          state: "open",
+          mergeability: "mergeable",
+          author: "octocat",
+          headBranch: "feature/manual-refresh",
+          baseBranch: "development",
+          updatedAt: "2026-08-22T07:00:00.000Z",
+          checks: "passing",
+          review: "approved",
+          linkedThreads: [],
+        },
+      ],
+      repositoriesTruncated: false,
+      pullRequestsTruncated: false,
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
+    const prDetailView = decodeCodeProjectPullRequestDetailView({
+      version: 1,
+      query: prQuery,
+      detail: {
+        state: "observed",
+        freshness: "fresh",
+        ambiguous: false,
+        staleSections: [],
+        number: 12,
+        url: "https://github.com/octant/octant/pull/12",
+        title: "List active pull requests",
+        pullRequestState: "open",
+        baseRepository: "octant/octant",
+        baseBranch: "development",
+        headRepository: "octant/octant",
+        headBranch: "feature/manual-refresh",
+        headSha: "9".repeat(40),
+        author: "octocat",
+        mergeability: "mergeable",
+        matchesDeliveryBranch: false,
+        description: "Adds manual refresh.",
+        diff: "diff --git a/README.md b/README.md",
+        diffTruncated: false,
+        commits: [{ oid: "a".repeat(40), messageHeadline: "Refresh by hand", author: "octocat" }],
+        files: [{ path: "src/refresh.ts", additions: 12, deletions: 3 }],
+        checks: [{ name: "lint", state: "success" }],
+        reviews: [{ author: "reviewer", state: "approved", body: "" }],
+        comments: [],
+      },
+      freshness: { status: "fresh", lastSuccessfulRefreshAt: "2026-08-22T08:00:00.000Z" },
+      linkedThreads: [],
+      generatedAt: "2026-08-22T08:00:00.000Z",
+    });
+    const codeApi = {
+      ...baseCode,
+      queryProjectPullRequests: vi.fn(async () => prListView),
+      queryProjectPullRequestDetail: vi.fn(async () => prDetailView),
+    };
+
+    render(
+      <App
+        checkoutThreadClient={codeApi}
+        contextClient={contextClient()}
+        folderlessThreadClient={chats()}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(checkoutShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+
+    // Open Pull requests while Code is active, open PR #12, and ask a question in Chat.
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: "Pull requests" }));
+    await act(() => vi.dynamicImportSettled());
+    await user.click(await screen.findByText("List active pull requests"));
+    await act(() => vi.dynamicImportSettled());
+    const askInput = await screen.findByRole("textbox", { name: "Ask about this pull request" });
+    await user.type(askInput, "Does this touch auth middleware?{Enter}");
+    await act(() => vi.dynamicImportSettled());
+
+    // Chat must open with the PR question seeded in its composer.
+    const chatPrompt = await screen.findByRole("textbox", { name: "First message" });
+    await waitFor(() =>
+      expect(chatPrompt).toHaveValue(
+        [
+          "Does this touch auth middleware?",
+          "Pull request #12: List active pull requests",
+          "https://github.com/octant/octant/pull/12",
+        ].join("\n"),
+      ),
+    );
+
+    // Returning to a Code draft must show a clean Code composer, not the PR question.
+    await user.click(await screen.findByRole("button", { name: "New thread in Octant" }));
+    await act(() => vi.dynamicImportSettled());
+    const codePrompt = await screen.findByRole("textbox", { name: "First message" });
+    expect(codePrompt).toHaveValue("");
+  });
+
+  it("ignores a delayed Tools off refusal after a newer Code draft submission produces its own error", async () => {
+    const user = userEvent.setup();
+    writeThreadArrangement("projects", undefined, globalThis, "all");
+    let rejectToolsOff!: (error: unknown) => void;
+    const toolsOffGate = new Promise<never>((_resolve, reject) => {
+      rejectToolsOff = reject;
+    });
+    const folderlessApi = chats();
+    let toolsOffCalls = 0;
+    vi.mocked(folderlessApi.execute).mockImplementation(async (command) => {
+      if (command.kind === THREAD_COMMAND.text.createToolsOff) {
+        toolsOffCalls += 1;
+        return toolsOffGate;
+      }
+      return chats().execute(command);
+    });
+    const baseCode = codes();
+    const baseCodeBootstrap = baseCode.bootstrap;
+    const codeApi = {
+      ...baseCode,
+      bootstrap: vi.fn(async () => {
+        const value = await baseCodeBootstrap();
+        return { ...value, settings: { ...value.settings, requireGitRepository: false } };
+      }),
+      execute: vi.fn(async () => {
+        throw new CheckoutThreadClientFailure({
+          category: "unavailable",
+          message: "New code draft refusal",
+        });
+      }),
+    };
+    const { client: baseProviderApi } = troubleshootingAccount();
+    const toolProviders = providersWithToolModel();
+    const toolInstanceId = "90000000-0000-4000-8000-000000000002" as never;
+    const providerApi = {
+      ...baseProviderApi,
+      bootstrap: vi.fn(async () => {
+        const [direct, tool] = await Promise.all([
+          baseProviderApi.bootstrap(),
+          toolProviders.bootstrap(),
+        ]);
+        return {
+          ...direct,
+          instances: [
+            ...direct.instances,
+            ...tool.instances.map((item) => ({ ...item, id: toolInstanceId })),
+          ],
+          observedStates: [
+            ...direct.observedStates,
+            ...tool.observedStates.map((item) => ({ ...item, instanceId: toolInstanceId })),
+          ],
+        };
+      }),
+    };
+    const shell = checkoutDraftShellBootstrap(projectId);
+
+    render(
+      <App
+        checkoutThreadClient={codeApi as never}
+        contextClient={contextClient()}
+        folderlessThreadClient={folderlessApi}
+        hostClient={hostClient() as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providerApi}
+        shellClient={client({
+          ...shell,
+          settings: { ...shell.settings, textThreadsEnabled: true },
+        })}
+      />,
+    );
+    await backFromLaunchHome(user);
+    await act(() => vi.dynamicImportSettled());
+
+    // Switch to No Project so Tools off is available in the draft plus menu,
+    // turn Tools off, and submit (deferred).
+    await user.click(await screen.findByRole("button", { name: "Project: Octant" }));
+    await user.click(
+      within(await screen.findByRole("listbox", { name: "Project options" })).getByRole("option", {
+        name: /^No Project/,
+      }),
+    );
+    await screen.findByRole("button", { name: "Project: No Project" });
+    await chooseFromPlus(user, "Turn tools off");
+    await screen.findByRole("button", { name: "Tools off, turn tools on" });
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "First tools-off prompt",
+    );
+    await user.click(await screen.findByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(toolsOffCalls).toBe(1));
+
+    // Starting another thread while Tools off is still pending refuses until the
+    // Tools off draft is turned off or discarded, then starting a fresh Code draft
+    // in Octant supersedes the pending Tools off submission and records its own error.
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: "New thread in Octant" }));
+    await waitFor(() =>
+      expect(shownNotice()).toHaveTextContent(
+        "Send or discard your Tools off draft before starting another thread.",
+      ),
+    );
+    await user.click(await screen.findByRole("button", { name: "Tools off, turn tools on" }));
+    await user.click(await sidebar.findByRole("button", { name: "New thread in Octant" }));
+    await act(() => vi.dynamicImportSettled());
+    await user.type(
+      await screen.findByRole("textbox", { name: "First message" }),
+      "Replacement code prompt",
+    );
+    await user.click(await screen.findByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(shownNotice()).toHaveTextContent("New code draft refusal"));
+
+    // Resolve the stale Tools off refusal: it must NOT overwrite the newer Code draft's error.
+    await act(async () => {
+      rejectToolsOff(
+        new FolderlessThreadClientFailure({
+          category: "unavailable",
+          message: "Old tools-off refusal",
+        }),
+      );
+      await Promise.resolve();
+    });
+    expect(shownNotice()).toHaveTextContent("New code draft refusal");
+    expect(shownNotice()).not.toHaveTextContent("Old tools-off refusal");
   });
 });

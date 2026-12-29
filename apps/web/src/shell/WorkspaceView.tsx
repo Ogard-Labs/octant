@@ -1237,6 +1237,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
             <main
               className="workspace"
               hidden={props.hidden}
+              inert={props.hidden || undefined}
               {...(props.welcomeGround === true && onlyStartScreens(props.layout)
                 ? { "data-octant-start-only": "true" }
                 : {})}

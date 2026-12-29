@@ -35,7 +35,7 @@ import {
   nativeHarnessReadinessById,
 } from "../harness/modelRoleOptions";
 import { threadRowActivity } from "../shell/navigationModel";
-import { memo, useMemo, type ReactNode, type RefObject } from "react";
+import { memo, useMemo, useRef, type ReactNode } from "react";
 import type { useAgentProfiles } from "../agentProfile/useAgentProfiles";
 import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import type {
@@ -261,7 +261,11 @@ export interface ThreadPaneContainerProps {
   readonly draftCreating: boolean;
   readonly draftError?: string;
   readonly draftPendingMessage?: string;
-  readonly draftProjectBinding: RefObject<Promise<void> | undefined>;
+  readonly bindDraftProject: (
+    mode: ThreadRoute,
+    bind: () => Promise<boolean>,
+    onAccepted: () => void,
+  ) => Promise<void>;
   readonly draftProjectSelection: Partial<Readonly<Record<ThreadRoute, ProjectId>>>;
   readonly draftProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly draftResetRevisions: Readonly<Record<string, number>>;
@@ -373,7 +377,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     draftCreating,
     draftError,
     draftPendingMessage,
-    draftProjectBinding,
+    bindDraftProject,
     draftProjectSelection,
     draftProviderGroups,
     draftResetRevisions,
@@ -521,6 +525,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     touchMemoryRevision,
     viewAllMemoryProjectThreads,
   } = actions;
+  const pendingDraftCoordinatorRef = useRef(pendingDraftCoordinator);
+  pendingDraftCoordinatorRef.current = pendingDraftCoordinator;
+  const allProjectsRef = useRef(allProjects);
+  allProjectsRef.current = allProjects;
   // A checkout thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
@@ -877,8 +885,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     const targetProjectId = isScratchProject(project) ? undefined : request.projectId;
     void afterDraftKept(resetNewTaskDraft(request.mode), () => {
       closeWorkspaceReaders();
-      setDraftError(undefined);
-      setDraftPendingMessage(undefined);
+      setDraftError(undefined, request.mode);
+      setDraftPendingMessage(undefined, request.mode);
       setPendingDraftPrompt(request.prompt);
       setDraftProjectSelection((current) => {
         if (targetProjectId === undefined) {
@@ -984,8 +992,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         // persisted workspace does not name. Re-opening the draft
                         // with the Project records it on the surface the server
                         // reads.
-                        const binding = openDraftThread(mode, projectId).then((accepted) => {
-                          if (accepted) {
+                        void bindDraftProject(
+                          mode,
+                          () => openDraftThread(mode, projectId),
+                          () => {
                             if (mode === THREAD_ROUTE.checkout) {
                               // A branch handed in by Start a fix names a
                               // branch of the Project it came from.
@@ -993,8 +1003,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                               // A coordinator is a choice about the thread, so
                               // it follows the draft; a server's Project
                               // cannot hold one.
-                              if (pendingDraftCoordinator !== undefined) {
-                                if (allProjects.some((project) => project.id === projectId))
+                              if (pendingDraftCoordinatorRef.current !== undefined) {
+                                if (
+                                  allProjectsRef.current.some((project) => project.id === projectId)
+                                )
                                   coordinateDraft(projectId);
                                 else cancelCoordinatorDraft();
                               }
@@ -1003,31 +1015,30 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                               ...current,
                               [mode]: projectId,
                             }));
-                          }
-                        });
-                        draftProjectBinding.current = binding;
-                        void binding.catch(() => undefined);
+                          },
+                        );
                       }}
                       onDraftSelectUnfiled={(mode) => {
                         // No Project from the question works in every mode that
                         // offers it, as it does in New thread's own list: the
                         // draft keeps its words and names no Project. Only a
                         // Folderless draft leaves the window's Project as well.
-                        const binding = openDraftThread(
+                        void bindDraftProject(
                           mode,
-                          undefined,
-                          mode === THREAD_ROUTE.text ? { unfiled: true } : undefined,
-                        ).then((accepted) => {
-                          if (accepted) {
+                          () =>
+                            openDraftThread(
+                              mode,
+                              undefined,
+                              mode === THREAD_ROUTE.text ? { unfiled: true } : undefined,
+                            ),
+                          () => {
                             if (mode === THREAD_ROUTE.checkout) {
                               setPendingDraftBranch(undefined);
                               cancelCoordinatorDraft();
                             }
                             setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
-                          }
-                        });
-                        draftProjectBinding.current = binding;
-                        void binding.catch(() => undefined);
+                          },
+                        );
                       }}
                       onOpenCodeWorkerBeside={actions.openCodeWorkerBeside}
                       onOpenProjectDestination={actions.openSelectedProject}
@@ -1074,8 +1085,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onStartPlanTask={(request) => {
                         void afterDraftKept(resetNewTaskDraft(request.mode), () => {
                           closeWorkspaceReaders();
-                          setDraftError(undefined);
-                          setDraftPendingMessage(undefined);
+                          setDraftError(undefined, request.mode);
+                          setDraftPendingMessage(undefined, request.mode);
                           setPendingDraftPrompt(request.prompt);
                           setDraftProjectSelection((current) => ({
                             ...current,
@@ -1451,7 +1462,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           action: "create-project",
                           requiredCapability: mode,
                           onlyThisHost: true,
-                          onRefuse: (reason) => setDraftError(reason),
+                          onRefuse: (reason) => setDraftError(reason, mode),
                         });
                         if (destinationHostId === undefined) {
                           return Promise.resolve(undefined);
@@ -1484,7 +1495,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           action: "create-project",
                           requiredCapability: mode,
                           onlyThisHost: true,
-                          onRefuse: (reason) => setDraftError(reason),
+                          onRefuse: (reason) => setDraftError(reason, mode),
                         });
                         if (destinationHostId === undefined) {
                           return Promise.resolve(undefined);
