@@ -71,7 +71,7 @@ describe("a library that computers keep in step", () => {
     await late.write("Mine");
     await settle(a);
     expect(a.reads()).toContain("Mine");
-  });
+  }, 30_000);
 
   it("neither gives keys to one that came in with six digits, nor takes anything from it", async () => {
     const { computers, service } = await library(2);

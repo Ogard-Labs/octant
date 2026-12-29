@@ -6,7 +6,10 @@ import {
 } from "@octant/client-runtime/connect-words";
 import { isConnectHostCommand, type ConnectHostSignIn } from "@octant/contracts/octant-connect";
 import { connectAddressFromTyped } from "@octant/domain";
-import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
+import {
+  PUBLIC_OCTANT_CONNECT,
+  PUBLIC_OCTANT_CONNECT_PAGES,
+} from "@octant/domain/public-octant-connect";
 import { useId, useState, type ReactNode } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { SettingRow, SettingsAddField, SettingsState } from "../settings/primitives";
@@ -14,6 +17,7 @@ import { openExternalUrl, type ExternalUrlHost } from "../shell/openExternalUrl"
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { ConnectTermsSentence } from "./ConnectTermsAndData";
 import { useBrowserAnswer } from "./useBrowserAnswer";
 import type { ConnectHost, ConnectLook } from "./useConnectHost";
 
@@ -91,14 +95,20 @@ export function ConnectSignIn(props: {
     );
   }
 
-  // The service Octant comes with mails a code and takes a passkey, and is
-  // asked nothing just to say so.
+  // The service Octant comes with mails a code, takes a passkey and has terms,
+  // and is asked nothing just to say so.
   const service =
     found === undefined
       ? ownServer || PUBLIC_OCTANT_CONNECT === undefined
         ? undefined
-        : { address: PUBLIC_OCTANT_CONNECT, email: true, passkeys: true, provider: undefined }
-      : { ...found.about, passkeys: found.passkeys };
+        : {
+            address: PUBLIC_OCTANT_CONNECT,
+            email: true,
+            passkeys: true,
+            provider: undefined,
+            terms: PUBLIC_OCTANT_CONNECT_PAGES,
+          }
+      : { ...found.about, passkeys: found.passkeys, terms: found.terms };
   if (service === undefined) {
     const next = async () => {
       const origin = connectAddressFromTyped(address);
@@ -192,6 +202,13 @@ export function ConnectSignIn(props: {
   return (
     <>
       {ownServer ? addressRow : null}
+      {service.terms === undefined ? null : (
+        <ConnectTermsSentence
+          address={service.address}
+          externalUrlHost={props.externalUrlHost}
+          pages={service.terms}
+        />
+      )}
       <ConnectFieldRow
         autoComplete="email"
         busy={connect.busy}

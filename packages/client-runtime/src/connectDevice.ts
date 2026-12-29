@@ -12,9 +12,12 @@ import {
   decodeConnectDeviceRecord,
   decodeConnectDone,
   decodeConnectEmailSignInStarted,
+  decodeConnectLeavingAnswer,
+  decodeConnectNotices,
   decodeConnectPasskeysOffered,
   decodeConnectProviderStarted,
   decodeConnectSignedIn,
+  decodeConnectTermsAnswer,
   type ConnectAbout,
   type ConnectAccount,
   type ConnectBrowserSignInRequest,
@@ -23,16 +26,21 @@ import {
   type ConnectEntryId,
   type ConnectHostRefusalKind,
   type ConnectHostSignIn,
+  type ConnectLeaveWhen,
+  type ConnectLeaving,
+  type ConnectNotices,
   type ConnectOpenRequest,
   type ConnectPlatform,
   type ConnectRegistration,
   type ConnectSignOutRequest,
   type ConnectSocketHello,
+  type ConnectTerms,
 } from "@octant/contracts/octant-connect";
 import type {
   ConnectCircleState,
   ConnectHostAddAnswer,
   ConnectHostAddRequest,
+  ConnectLeaveRequest,
 } from "@octant/contracts/octant-connect-circle";
 import type { UserEmailAddress } from "@octant/contracts/user-profile";
 import { connectCircleComputers, type ConnectCircle } from "@octant/domain/octant-connect-circle";
@@ -98,7 +106,7 @@ export interface ConnectDeviceOptions {
 
 interface Request<A> {
   readonly address: string;
-  readonly method: "GET" | "POST";
+  readonly method: "GET" | "POST" | "DELETE";
   readonly path: string;
   readonly body?: unknown;
   readonly key?: ConnectDeviceKey;
@@ -108,6 +116,9 @@ interface Request<A> {
 
 type Refusal = ConnectHostRefusalKind | undefined;
 const refused = (kind: ConnectHostRefusalKind) => ({ status: "refused", kind }) as const;
+/** A service from before there was such a thing answers as to an address it does not have. */
+const olderThanThis = (kind: ConnectHostRefusalKind): ConnectHostRefusalKind =>
+  kind === "not-found" ? "service-older" : kind;
 
 /** One for the app: what it keeps is changed one step at a time. */
 export class ConnectDevice {
@@ -171,6 +182,17 @@ export class ConnectDevice {
     // It checks signatures against the address it was set up with.
     if (reply.status === "ok" && reply.value.address !== address) return refused("other-address");
     return reply;
+  }
+
+  /** What signing in there accepts; undefined where there are no terms, and at an older service. */
+  async terms(address: string): Promise<ConnectTerms | undefined> {
+    const reply = await this.#ask({
+      address,
+      method: "GET",
+      path: CONNECT_ROUTES.terms,
+      decode: decodeConnectTermsAnswer,
+    });
+    return reply.status === "ok" ? reply.value.terms : undefined;
   }
 
   /** Asks for a mailed code; the answer never says whether the address may sign in. */
@@ -468,6 +490,85 @@ export class ConnectDevice {
         decode: decodeConnectDone,
       });
       return reply.status === "ok" ? undefined : reply.kind;
+    });
+  }
+
+  /** The service's terms, and whether the account is about to go. Told also to a phone that waits. */
+  notices(): Promise<ConnectReply<ConnectNotices>> {
+    return this.#next(() => this.#notices()).catch(() => refused("no-key-storage"));
+  }
+
+  #notices(): Promise<ConnectReply<ConnectNotices>> {
+    return this.#signed({
+      method: "GET",
+      path: CONNECT_ROUTES.notices,
+      decode: decodeConnectNotices,
+    });
+  }
+
+  /** `from` names the version that the person was shown. */
+  acceptTerms(from: ConnectTerms["from"]): Promise<Refusal> {
+    return this.#command(async () => {
+      const reply = await this.#signed({
+        method: "POST",
+        path: CONNECT_ROUTES.terms,
+        body: { from },
+        decode: decodeConnectDone,
+      });
+      if (reply.status === "ok") return undefined;
+      if (reply.kind !== "not-found") return reply.kind;
+      // Others stand there by now, which the person has not seen, or none at all.
+      const now = await this.#notices();
+      return now.status === "ok" && now.value.terms === undefined ? undefined : "terms-changed";
+    });
+  }
+
+  /** Whether this phone may delete the account, and when it would go. */
+  leaving(): Promise<ConnectReply<ConnectLeaving>> {
+    return this.#next(async (): Promise<ConnectReply<ConnectLeaving>> => {
+      const reply = await this.#signed({
+        method: "GET",
+        path: CONNECT_ROUTES.leave,
+        decode: decodeConnectLeavingAnswer,
+      });
+      return reply.status === "ok"
+        ? { status: "ok", value: reply.value.may }
+        : refused(olderThanThis(reply.kind));
+    }).catch(() => refused("no-key-storage"));
+  }
+
+  /**
+   * A phone may do it at once only where no computer is on a list, so there is
+   * no list to close with it. Then nothing is left there to be signed in to.
+   */
+  deleteAccount(when: ConnectLeaveWhen): Promise<Refusal> {
+    return this.#command(async () => {
+      const reply = await this.#signed({
+        method: "POST",
+        path: CONNECT_ROUTES.leave,
+        body: { when } satisfies ConnectLeaveRequest,
+        decode: decodeConnectDone,
+      });
+      if (reply.status === "refused") return olderThanThis(reply.kind);
+      if (when === "now") await this.#write({});
+      return undefined;
+    });
+  }
+
+  /** Stops a deletion that waits. */
+  keepAccount(): Promise<Refusal> {
+    return this.#command(async () => {
+      const reply = await this.#signed({
+        method: "DELETE",
+        path: CONNECT_ROUTES.leave,
+        decode: decodeConnectDone,
+      });
+      if (reply.status === "ok") return undefined;
+      // A computer may have stopped it a moment before.
+      const now = await this.#notices();
+      return now.status === "ok" && now.value.goesAt === undefined
+        ? undefined
+        : olderThanThis(reply.kind);
     });
   }
 

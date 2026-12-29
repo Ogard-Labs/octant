@@ -79,6 +79,8 @@ interface Waiting {
   readonly addFor: StoredEntry | undefined;
   /** The address is not listed, and a place is held for it until the code is typed. */
   readonly signsUp: boolean;
+  /** The day of the terms that stood when it was asked for, which completing it accepts. */
+  readonly accepts: string | undefined;
 }
 
 /** One trip to the provider, held to the browser that started it by a cookie. */
@@ -265,6 +267,7 @@ export class SignIn {
       passkey: undefined,
       addFor: undefined,
       signsUp: false,
+      accepts: this.#store.terms.current()?.from,
       ...rest,
     };
   }
@@ -307,7 +310,8 @@ export class SignIn {
       delivery,
       after: () => {
         if (delivery !== "mail" || this.#stopped) return;
-        const about = { to: key, code, address: this.#address(), at: this.#clock() };
+        const terms = this.#store.terms.current();
+        const about = { to: key, code, address: this.#address(), at: this.#clock(), terms };
         const { expiresAt: until, requestId } = waiting;
         let admission: Admission = { does: "nothing" };
         try {
@@ -391,6 +395,13 @@ export class SignIn {
   passkeyTrip(requestId: string): ConnectWayBack | undefined {
     const back = this.#forPasskey(requestId)?.back;
     return back === undefined || back.kind === "page" ? undefined : back;
+  }
+
+  /** What a browser opened a request for, while an app waits for that. */
+  opened(requestId: string): "signs-in" | "adds" | undefined {
+    const waiting = this.#waiting(requestId);
+    if (waiting === undefined || waiting.expiresAt <= this.#clock()) return undefined;
+    return waiting.addFor === undefined ? "signs-in" : "adds";
   }
 
   /** A new challenge for that page, in place of any it had, and what the request is for. */
@@ -597,6 +608,7 @@ export class SignIn {
               name: this.#provider?.name ?? "",
             },
           }),
+      accepts: waiting.accepts,
     });
     if (entry === undefined) return refused;
     if (passkey !== undefined) this.#store.usedPasskey(passkey.credentialId);

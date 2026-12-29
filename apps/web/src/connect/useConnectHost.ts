@@ -10,6 +10,7 @@ import {
   type ConnectHostLookAnswer,
   type ConnectHostRefusalKind,
   type ConnectHostStatus,
+  type ConnectLeaving,
 } from "@octant/contracts/octant-connect";
 import { useEffect, useSyncExternalStore } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -25,11 +26,15 @@ export interface ConnectOutcome {
   readonly accepted?: NonNullable<
     Extract<ConnectHostAnswer, { readonly status: "ok" }>["accepted"]
   >;
+  /** All that the service keeps, once it was asked for, as the text of a file. */
+  readonly copy?: string;
+  /** Whether this computer may delete the account, once that was asked. */
+  readonly leaving?: ConnectLeaving;
   /** The state it left, unless the host did not answer. */
   readonly status?: ConnectHostStatus;
 }
 
-/** What answers at an address, and whether a passkey can sign in there. */
+/** What answers at an address, whether a passkey can sign in there, and what its terms are. */
 export type ConnectLook = Extract<ConnectHostLookAnswer, { readonly status: "ok" }>;
 
 /**
@@ -171,9 +176,12 @@ export class ConnectHostStore {
         if (answer.status === "refused") {
           return { status, kind: answer.kind, refused: connectRefusalWords(answer.kind) };
         }
+        const { accepted, copy, leaving } = answer;
         return {
           status,
-          ...(answer.accepted === undefined ? {} : { accepted: answer.accepted }),
+          ...(accepted === undefined ? {} : { accepted }),
+          ...(copy === undefined ? {} : { copy }),
+          ...(leaving === undefined ? {} : { leaving }),
         };
       } catch {
         return { refused: NOT_DONE };

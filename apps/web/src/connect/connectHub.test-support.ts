@@ -2,7 +2,11 @@ import type {
   ConnectLibraryHostCommand,
   ConnectLibraryHostStatus,
 } from "@octant/contracts/connect-library-host";
-import type { ConnectHostCommand, ConnectHostStatus } from "@octant/contracts/octant-connect";
+import type {
+  ConnectHostCommand,
+  ConnectHostStatus,
+  ConnectTerms,
+} from "@octant/contracts/octant-connect";
 import { createHostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import {
   createClientHostRegistry,
@@ -88,8 +92,12 @@ export function connectHub(options: {
   readonly about?: Readonly<Record<string, unknown>>;
   /** Signing in with a passkey can work at every address. */
   readonly passkeys?: true;
+  /** What signing in accepts at every address. */
+  readonly terms?: ConnectTerms;
   readonly account?: () => unknown;
   readonly library?: ReturnType<typeof libraryStatus>;
+  /** The library says how it stands only after this. */
+  readonly whenLibrary?: Promise<void>;
   /** What the library answers a command, now or later, besides how it stands after. */
   readonly libraryAnswer?: (
     command: ConnectLibraryHostCommand,
@@ -119,6 +127,7 @@ export function connectHub(options: {
               ...options.about,
             },
             ...(options.passkeys === undefined ? {} : { passkeys: options.passkeys }),
+            ...(options.terms === undefined ? {} : { terms: options.terms }),
           });
         case "connect-account":
           return reply(options.account?.() ?? { status: "refused", kind: "unreachable" });
@@ -130,6 +139,7 @@ export function connectHub(options: {
           return reply(answer);
         }
         case "connect-library":
+          await options.whenLibrary;
           return library === undefined ? { status: 404, body: undefined } : reply(library);
         case "connect-library-command": {
           if (library === undefined) return { status: 404, body: undefined };

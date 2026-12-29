@@ -426,6 +426,13 @@ export class ShareStore {
     return true;
   }
 
+  /** Ends every link of the account with this mark, as if each had been revoked, and says how many. */
+  endAccount(mark: string): number {
+    const its = [...this.#entries].filter(([, entry]) => entry.mark === mark);
+    for (const [id, entry] of its) this.#removeSummary(id, entry, "revoked");
+    return its.length;
+  }
+
   addReport(report: {
     readonly shareId: string;
     readonly reason: CanvasPublicShareReportReason;

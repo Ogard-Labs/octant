@@ -13,10 +13,13 @@ import {
   decodeCanvasPublicShareStatus,
   decodeCanvasPublicShareUpdated,
   decodeCanvasPublicShareUpdateRequest,
+  CONNECT_SHARE_END_PATH,
   CONNECT_SHARE_PASS_HEADER,
+  connectShareEndPayload,
   connectSharePassIsTimely,
   connectSharePassPayload,
   type ConnectSharePassFacts,
+  decodeConnectShareEndRequest,
   parseConnectSharePass,
 } from "./shareKit.ts";
 import { PRIVATE_HEADERS, type ServiceContext } from "./context.ts";
@@ -32,6 +35,7 @@ const DAY_MS = 86_400_000;
 /** Room in a request body for the envelope around the document. */
 const BODY_ENVELOPE_BYTES = 16 * 1024;
 const REPORT_BODY_MAX_BYTES = 8 * 1024;
+const ACCOUNT_END_BODY_MAX_BYTES = 1024;
 
 const REFUSAL_STATUS: Readonly<Record<CanvasPublicShareRefusalCode, number>> = {
   malformed: 400,
@@ -156,10 +160,36 @@ function passOf(request: Request, ctx: ServiceContext): ConnectSharePassFacts | 
   if (pass === undefined || !connectSharePassIsTimely(pass.expiresAt, ctx.store.now())) {
     return undefined;
   }
-  const expected = createHmac("sha256", connectPassKey)
-    .update(connectSharePassPayload({ ...pass, shareOrigin: ctx.publicOrigin }))
-    .digest("base64url");
-  return digestsMatch(expected, pass.signature) ? pass : undefined;
+  const payload = connectSharePassPayload({ ...pass, shareOrigin: ctx.publicOrigin });
+  return isSignedWith(connectPassKey, payload, pass.signature) ? pass : undefined;
+}
+
+const isSignedWith = (key: string, payload: string, signature: string): boolean =>
+  digestsMatch(createHmac("sha256", key).update(payload).digest("base64url"), signature);
+
+/** Ends the links of an account that is gone. Only the Octant Connect beside it can ask. */
+async function endAccount(
+  request: Request,
+  ctx: ServiceContext,
+  client: string,
+): Promise<Response> {
+  const { connectPassKey } = ctx.config;
+  if (connectPassKey === undefined || request.method !== "POST") {
+    return refusal("not-found", "There is no such route.");
+  }
+  const parsed = await parseBody(request, ACCOUNT_END_BODY_MAX_BYTES, decodeConnectShareEndRequest);
+  if (parsed.status === "refused") return parsed.response;
+  const { expiresAt, mark, signature } = parsed.value;
+  const payload = connectShareEndPayload({ shareOrigin: ctx.publicOrigin, mark, expiresAt });
+  if (
+    connectSharePassIsTimely(expiresAt, ctx.store.now()) &&
+    isSignedWith(connectPassKey, payload, signature)
+  ) {
+    return jsonResponse({ ended: ctx.store.endAccount(mark) }, 200);
+  }
+  return ctx.limiter.allow("owner", client)
+    ? refusal("unauthorized", "Only the Octant Connect beside this service may ask this.")
+    : refusal("rate-limited", "Too many requests. Try again in a minute.");
 }
 
 /** What a link that is published or gets new days now keeps of its account. */
@@ -442,6 +472,7 @@ export async function handleApi(
   ctx: ServiceContext,
   client: string,
 ): Promise<Response | undefined> {
+  if (url.pathname === CONNECT_SHARE_END_PATH) return endAccount(request, ctx, client);
   const match = /^\/api\/v1\/shares(?:\/([^/]+)(\/reports)?)?$/.exec(url.pathname);
   if (match === null) return undefined;
   const id = match[1];

@@ -29,6 +29,8 @@ type SignedIn = NonNullable<ConnectDeviceStatus["signedIn"]>;
 export function ConnectAcceptance(props: {
   readonly connect: Pick<ConnectDevice, "account" | "confirm" | "signOut" | "tryAgain">;
   readonly signedIn: SignedIn;
+  /** Offered where no computer answers, since there may be none left to accept this phone. */
+  readonly onDelete: () => void;
 }) {
   const { connect, signedIn } = props;
   const { standing } = signedIn;
@@ -39,6 +41,15 @@ export function ConnectAcceptance(props: {
     onPress: () => askSignOutHere(connect, signedIn),
     testID: "mobile-connect-sign-out",
   };
+  const goOn = [
+    signOut,
+    {
+      danger: true,
+      label: t("Delete my account…"),
+      onPress: props.onDelete,
+      testID: "mobile-connect-delete-account",
+    },
+  ];
   switch (standing.kind) {
     case "confirm": {
       const { code } = standing;
@@ -100,8 +111,8 @@ export function ConnectAcceptance(props: {
           connect={connect}
           email={signedIn.email}
           left={standing.left === true}
+          links={goOn}
           progress={progress}
-          signOut={signOut}
         />
       );
     case "service-older":
@@ -118,7 +129,7 @@ export function ConnectAcceptance(props: {
     default: {
       const code = standing.kind === "waiting" ? standing.code : undefined;
       return code === undefined ? (
-        <NoAnswerYet asked={standing.kind === "waiting"} progress={progress} signOut={signOut} />
+        <NoAnswerYet asked={standing.kind === "waiting"} links={goOn} progress={progress} />
       ) : (
         <ConnectStep
           body={t(
@@ -145,7 +156,7 @@ export function ConnectAcceptance(props: {
   }
 }
 
-type Link = Parameters<typeof StepLinks>[0]["links"][number];
+type Links = Parameters<typeof StepLinks>[0]["links"];
 
 /** A computer that is on answers within seconds. */
 const NO_ANSWER_MS = 10_000;
@@ -154,8 +165,8 @@ const NO_ANSWER_MS = 10_000;
 function NoAnswerYet(props: {
   /** Connect took the request; until then it is not the computers that have not answered. */
   readonly asked: boolean;
+  readonly links: Links;
   readonly progress: ConnectProgress;
-  readonly signOut: Link;
 }) {
   const { asked, progress } = props;
   const [late, setLate] = useState(false);
@@ -183,7 +194,7 @@ function NoAnswerYet(props: {
       title={late ? t("Turn on one of your computers") : t("Accept this phone")}
     >
       {late ? null : <Waiting words={t("Asking your computers…")} />}
-      <StepLinks links={[props.signOut]} />
+      <StepLinks links={late ? props.links : props.links.slice(0, 1)} />
     </ConnectStep>
   );
 }
@@ -202,8 +213,8 @@ function NoComputer(props: {
   readonly email: string;
   /** There was a computer on the list, and the last one signed out. */
   readonly left: boolean;
+  readonly links: Links;
   readonly progress: ConnectProgress;
-  readonly signOut: Link;
 }) {
   const { connect, left, progress } = props;
   const [signedIn, setSignedIn] = useState<string>();
@@ -244,7 +255,7 @@ function NoComputer(props: {
   return (
     <ConnectStep body={body} progress={progress} testID="mobile-connect-no-computer" title={title}>
       <Waiting words={waiting} />
-      <StepLinks links={[props.signOut]} />
+      <StepLinks links={props.links} />
     </ConnectStep>
   );
 }
@@ -287,7 +298,7 @@ function AcceptCode(props: { readonly code: string }) {
   );
 }
 
-function Waiting(props: { readonly words: string }) {
+export function Waiting(props: { readonly words: string }) {
   const { colors } = useTheme();
   return (
     <View style={{ alignItems: "center", flexDirection: "row", gap: space.sm }}>
@@ -299,7 +310,7 @@ function Waiting(props: { readonly words: string }) {
   );
 }
 
-function Problem(props: { readonly words: string | undefined }) {
+export function Problem(props: { readonly words: string | undefined }) {
   const { colors } = useTheme();
   if (props.words === undefined) return null;
   return (
