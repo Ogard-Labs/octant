@@ -286,6 +286,7 @@ export function useThreadMessageQueue(options: {
           }
           receipt = existing;
         }
+        const alreadyRefused = receipt.refused === true;
         let result: ThreadMessageQueueResult | undefined;
         if (!receipt.accepted && !receipt.refused) {
           try {
@@ -355,7 +356,7 @@ export function useThreadMessageQueue(options: {
             )
               draft.clear();
           }
-        } else await request.onRefused?.();
+        } else if (!alreadyRefused) await request.onRefused?.();
         if (!removeQueueReceipt(receipt)) {
           keepUncertain(
             "This queue receipt could not be removed. Check queue before submitting another message.",

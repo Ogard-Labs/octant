@@ -86,9 +86,11 @@ export { attachmentMediaType, isImageAttachment };
  */
 export function useCheckoutAttachments(input: {
   readonly client: Pick<CheckoutThreadClient, "putAttachment" | "discardAttachment">;
+  readonly hostId?: string | undefined;
   readonly threadId: ThreadId | undefined;
 }): CheckoutAttachments {
-  const { client, threadId } = input;
+  const { client, hostId, threadId } = input;
+  const attachmentScope = threadId === undefined ? undefined : `${hostId ?? "local"}:${threadId}`;
   const [staged, setStaged] = useState<ReadonlyArray<StagedCheckoutAttachment>>([]);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -106,6 +108,8 @@ export function useCheckoutAttachments(input: {
   const mounted = useRef(true);
   const activeThread = useRef(threadId);
   activeThread.current = threadId;
+  const activeScope = useRef(attachmentScope);
+  activeScope.current = attachmentScope;
 
   const apply = useCallback(
     (
@@ -124,15 +128,16 @@ export function useCheckoutAttachments(input: {
     URL.revokeObjectURL(previewUrl);
   }, []);
 
-  // Switching threads leaves the previous thread's chips behind: an image is
-  // staged against the thread it was pasted into, not against the composer.
+  // Switching threads or hosts leaves the previous thread's chips behind: an
+  // image is staged against the host and thread it was pasted into, not
+  // against the composer.
   useEffect(() => {
     apply((list) => {
       for (const attachment of list) forget(attachment.previewUrl);
       return [];
     });
     setMessage(undefined);
-  }, [apply, forget, threadId]);
+  }, [apply, attachmentScope, forget]);
 
   useEffect(() => {
     mounted.current = true;
@@ -378,10 +383,7 @@ export function useCheckoutAttachments(input: {
     releaseQueueClaim: (entries) => {
       for (const entry of entries) {
         if (!queueClaims.current.delete(String(entry.reference.attachmentId))) continue;
-        if (
-          threadId === undefined ||
-          (mounted.current && String(activeThread.current) === String(threadId))
-        )
+        if (threadId === undefined || (mounted.current && activeScope.current === attachmentScope))
           continue;
         void client
           .discardAttachment(threadId, entry.reference.attachmentId)

@@ -1,5 +1,5 @@
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
-import { decodeMentionableThreadId } from "@octant/contracts";
+import { decodeHostId, decodeMentionableThreadId } from "@octant/contracts";
 import { threadImageOfferKey, threadImageOffers } from "../composer/threadImageOffers";
 import { nativeFolderTransfer } from "../composer/folderDrop.test-fixture";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
@@ -380,6 +380,276 @@ describe("Work host queue", () => {
     await waitFor(() => expect(clients.turnClient.discardAttachment).toHaveBeenCalledOnce());
     expect(clients.turnClient.discardAttachment).toHaveBeenCalledWith(threadId, slowAttachmentId);
     expect(clients.turnClient.startFirstTurn).not.toHaveBeenCalled();
+  });
+
+  it("queues on an idle held queue or automatic compaction without running-turn timing, and holds manual compaction", async () => {
+    writeTurnSendPreference("queue");
+    try {
+      const heldHost = queueTestHost();
+      heldHost.publish(
+        decodeThreadMessageQueueSnapshot({
+          scope: { mode: "work", threadId },
+          version: 1,
+          paused: false,
+          holdReason: "failed",
+          items: [],
+        }),
+      );
+      const user = userEvent.setup();
+      const heldView = render(
+        <FolderWorkspace
+          initialThread={folderThread()}
+          messageQueueClient={heldHost}
+          {...queuedFolderThreadClients("completed")}
+          threadId={threadId}
+          title="Draft brief"
+        />,
+      );
+      const heldComposer = await screen.findByLabelText("Message");
+      await user.clear(heldComposer);
+      await user.type(heldComposer, "After hold");
+      await user.click(await screen.findByRole("button", { name: "Queue message" }));
+      await waitFor(() => expect(heldHost.execute).toHaveBeenCalledOnce());
+      expect(heldHost.execute.mock.calls[0]?.[0]).toMatchObject({ kind: "enqueue" });
+      expect(heldHost.execute.mock.calls[0]?.[0]).not.toHaveProperty("timing");
+      heldView.unmount();
+
+      const autoHost = queueTestHost();
+      const autoView = render(
+        <CompactingThread cause={{ kind: "window-fill", filledPercent: 85, thresholdPercent: 80 }}>
+          <FolderWorkspace
+            initialThread={folderThread()}
+            messageQueueClient={autoHost}
+            {...queuedFolderThreadClients("completed")}
+            threadId={threadId}
+            title="Draft brief"
+          />
+        </CompactingThread>,
+      );
+      const autoComposer = await screen.findByLabelText("Message");
+      await user.clear(autoComposer);
+      await user.type(autoComposer, "After auto compact");
+      await user.click(await screen.findByRole("button", { name: "Queue message" }));
+      await waitFor(() => expect(autoHost.execute).toHaveBeenCalledOnce());
+      expect(autoHost.execute.mock.calls[0]?.[0]).toMatchObject({ kind: "enqueue" });
+      expect(autoHost.execute.mock.calls[0]?.[0]).not.toHaveProperty("timing");
+      autoView.unmount();
+
+      const manualClients = queuedFolderThreadClients("completed");
+      const manualHost = queueTestHost();
+      render(
+        <CompactingThread>
+          <FolderWorkspace
+            initialThread={folderThread()}
+            messageQueueClient={manualHost}
+            {...manualClients}
+            threadId={threadId}
+            title="Draft brief"
+          />
+        </CompactingThread>,
+      );
+      const manualComposer = await screen.findByLabelText("Message");
+      await user.clear(manualComposer);
+      await user.type(manualComposer, "Blocked during manual compact");
+      expect(screen.getByRole("button", { name: "Send follow-up" })).toBeDisabled();
+      expect(manualHost.execute).not.toHaveBeenCalled();
+      expect(manualClients.turnClient.startFirstTurn).not.toHaveBeenCalled();
+    } finally {
+      writeTurnSendPreference("steer");
+    }
+  });
+
+  it("sends the first queued message now via shortcut on a running folder composer", async () => {
+    writeTurnSendPreference("queue");
+    try {
+      const host = queueTestHost();
+      const user = userEvent.setup();
+      render(
+        <FolderWorkspace
+          initialThread={folderThread()}
+          messageQueueClient={host}
+          {...queuedFolderThreadClients()}
+          threadId={threadId}
+          title="Draft brief"
+        />,
+      );
+      const composer = await screen.findByLabelText("Message");
+      await user.clear(composer);
+      await user.type(composer, "Wait for next");
+      await user.click(await screen.findByRole("button", { name: "Queue for the next turn" }));
+      await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+      const queuedId = host.snapshot({
+        mode: "work",
+        threadId: decodeMentionableThreadId(threadId),
+      }).items[0]?.messageId;
+      await screen.findByText("1 message in queue");
+
+      await user.type(composer, "Keep typing");
+      await user.keyboard("{Meta>}{Shift>}{Enter}{/Shift}{/Meta}");
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+      expect(host.execute.mock.calls[1]?.[0]).toMatchObject({
+        kind: "send-now",
+        messageId: queuedId,
+      });
+      expect(composer).toHaveValue("Keep typing");
+    } finally {
+      writeTurnSendPreference("steer");
+    }
+  });
+
+  it.each(["thread", "host"] as const)(
+    "preserves the newly active draft when a late folder queue acceptance resolves after switching %s",
+    async (switchKind) => {
+      const host = queueTestHost();
+      const response = Promise.withResolvers<ThreadMessageQueueResult>();
+      host.execute.mockImplementationOnce(() => response.promise);
+      const clients = queuedFolderThreadClients();
+      const otherThreadId = decodeThreadId("10000000-0000-4000-8000-000000000099");
+      const user = userEvent.setup();
+      const { rerender } = render(
+        <FolderWorkspace
+          hostId={decodeHostId("local")}
+          initialThread={folderThread()}
+          messageQueueClient={host}
+          {...clients}
+          threadId={threadId}
+          title="Draft brief"
+        />,
+      );
+      const composer = await screen.findByLabelText("Message");
+      await user.clear(composer);
+      await user.type(composer, "First draft");
+      await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+      await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
+      const command = host.execute.mock.calls[0]?.[0];
+      if (command === undefined) throw new Error("Expected enqueue");
+
+      const nextThreadId = switchKind === "thread" ? otherThreadId : threadId;
+      rerender(
+        <FolderWorkspace
+          hostId={decodeHostId(switchKind === "host" ? "remote-mac" : "local")}
+          initialThread={folderThread({ id: nextThreadId })}
+          messageQueueClient={host}
+          {...clients}
+          threadId={nextThreadId}
+          title="Other brief"
+        />,
+      );
+      const nextComposer = await screen.findByLabelText("Message");
+      await user.clear(nextComposer);
+      await user.type(nextComposer, "Keep destination draft");
+
+      await act(async () => {
+        response.resolve(host.apply(command));
+      });
+      expect(nextComposer).toHaveValue("Keep destination draft");
+    },
+  );
+
+  it("recovers a refused folder receipt after remount and discards only its original attachments once", async () => {
+    const host = queueTestHost();
+    host.execute.mockRejectedValueOnce(new Error("offline"));
+    const clients = queuedFolderThreadClients();
+    const user = userEvent.setup();
+    const first = render(
+      <FolderWorkspace
+        initialThread={folderThread()}
+        messageQueueClient={host}
+        {...clients}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+    );
+    const composer = await screen.findByLabelText("Message");
+    await user.clear(composer);
+    await user.type(composer, "Retry folder");
+    fireEvent.paste(composer, {
+      clipboardData: {
+        files: [new File(["image"], "original.png", { type: "image/png" })],
+        items: [],
+      },
+    });
+    await screen.findByAltText("original.png");
+    await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
+    await screen.findByText(/This computer has not confirmed/, { selector: "[role=status]" });
+    const command = host.execute.mock.calls[0]?.[0];
+    if (command?.kind !== "enqueue") throw new Error("Expected enqueue");
+    first.unmount();
+
+    host.execute.mockImplementationOnce(async (retried) => ({
+      status: "refused",
+      requestId: retried.requestId,
+      reason: "queue-full",
+    }));
+    render(
+      <FolderWorkspace
+        initialThread={folderThread()}
+        messageQueueClient={host}
+        {...clients}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Check queue" }));
+    await waitFor(() => expect(clients.turnClient.discardAttachment).toHaveBeenCalledOnce());
+    expect(clients.turnClient.discardAttachment).toHaveBeenCalledWith(
+      threadId,
+      command.payload.attachmentIds?.[0],
+    );
+  });
+
+  it("keeps the draft recoverable and leaves pending approvals untouched when an older host lacks the queue route", async () => {
+    const clients = queuedFolderThreadClients();
+    const requestClient = {
+      list: vi.fn(async () => ({
+        requests: [
+          {
+            requestId: "a3333333-3333-4333-8333-333333333333",
+            projectId: "20000000-0000-4000-8000-000000000101",
+            threadId,
+            providerInstanceId: providerId,
+            providerSessionId: "55555555-5555-4555-8555-555555555555",
+            providerRequestId: "provider-a333",
+            status: "pending",
+            requestedAt: "2026-12-07T10:00:00.000Z",
+            detail: {
+              kind: "approval",
+              action: "write-file",
+              description: "Save brief.md.",
+            },
+            version: 1,
+          },
+        ],
+      })),
+      execute: vi.fn(async () => ({ kind: "work-request-resolved" })),
+    };
+    const olderHost = {
+      read: vi.fn(async () => {
+        throw new Error("404");
+      }),
+      execute: vi.fn(),
+    };
+    const user = userEvent.setup();
+    render(
+      <FolderWorkspace
+        initialThread={folderThread()}
+        messageQueueClient={olderHost}
+        requestClient={requestClient as never}
+        {...clients}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+    );
+    const composer = await screen.findByLabelText("Message");
+    await screen.findByText(/Save brief\.md\./);
+    await user.clear(composer);
+    await user.type(composer, "Do not fall back");
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeDisabled();
+    expect(composer).toHaveValue("Do not fall back");
+    expect(clients.turnClient.startFirstTurn).not.toHaveBeenCalled();
+    expect(olderHost.execute).not.toHaveBeenCalled();
+    expect(requestClient.execute).not.toHaveBeenCalled();
   });
 });
 
