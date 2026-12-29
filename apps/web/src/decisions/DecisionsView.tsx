@@ -523,6 +523,14 @@ function SourceActions(
   );
 }
 
+/** An agent's sentence as it reads, without the marks its Markdown was written with. */
+function withoutMarkdownMarks(text: string): string {
+  return text
+    .replace(/^\s{0,3}(?:#{1,6}|>|[-*+])\s+/gmu, "")
+    .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/gsu, "$2")
+    .replace(/`([^`\n]+)`/gu, "$1");
+}
+
 function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSuggestion }) {
   const { suggestion, decisions, rows } = props;
   const { busy, change, error } = useDecisionChange(rows.refresh);
@@ -569,8 +577,8 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
         <Clock aria-hidden="true" size={16} />
         {elapsedLabel(suggestion.requestedAt, decisions.now)}
       </div>
-      <h3 className="oct-row-label">{suggestion.text}</h3>
-      {context ? <p className="oct-row-detail">{context}</p> : null}
+      <h3 className="oct-row-label">{withoutMarkdownMarks(suggestion.text)}</h3>
+      {context ? <p className="oct-row-detail">{withoutMarkdownMarks(context)}</p> : null}
       {deferred ? (
         <p className="oct-meta">Suggested · Deferred until {new Date(until).toLocaleString()}</p>
       ) : null}

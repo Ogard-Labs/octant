@@ -444,7 +444,7 @@ describe("a waiting subagent row", () => {
     expect(within(row).getByText("Research agent needs your approval")).toBeInTheDocument();
     expect(within(row).getByText(/Collect last quarter's figures\./)).toBeInTheDocument();
     expect(within(row).getByText("shell: bun run collect")).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
     expect(
       within(row)
@@ -580,7 +580,7 @@ describe("an agent approval row", () => {
     const row = screen.getByRole("group", { name: "Quarterly report needs your approval" });
     expect(within(row).getByText("edit: summary.md")).toBeInTheDocument();
     expect(within(row).getByText("Waiting 3m")).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
     expect(
       within(row)
@@ -829,7 +829,7 @@ describe("the second press of a double click", () => {
     render(row);
     const answers = screen
       .getAllByRole("button")
-      .filter((button) => /^(?:Deny|Approve|Allow once|Run|\d?main)$/.test(button.textContent));
+      .filter((button) => /^(?:Deny|Allow once|Run|\d?main)$/.test(button.textContent));
     expect(answers).not.toHaveLength(0);
     for (const answer of answers) fireEvent.click(answer, { detail: 2 });
     expect(onAnswer).not.toHaveBeenCalled();
@@ -858,7 +858,7 @@ describe("a waiting request in a Home slot", () => {
     render(
       <PendingRequestRow now={NOW} onAnswer={onAnswer} onOpenThread={vi.fn()} request={request} />,
     );
-    screen.getByRole("button", { name: "Approve" }).focus();
+    screen.getByRole("button", { name: "Allow once" }).focus();
     await user.keyboard("{Enter}");
     expect(onAnswer).not.toHaveBeenCalled();
     await user.keyboard(" ");
@@ -925,6 +925,34 @@ describe("a waiting request in a Home slot", () => {
     await user.click(within(row).getByRole("button", { name: "release" }));
 
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request, { kind: "choice", label: "release" });
+  });
+
+  it("offers Answer… instead of an answer when the row had to cut what is asked", async () => {
+    const user = userEvent.setup();
+    const onAnswer = vi.fn();
+    const onOpenThread = vi.fn();
+    const request = workApproval();
+    const width = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
+    const room = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+    try {
+      render(
+        <PendingRequestRow
+          now={NOW}
+          onAnswer={onAnswer}
+          onOpenThread={onOpenThread}
+          presentation="slot"
+          request={request}
+        />,
+      );
+      const row = screen.getByRole("group");
+      expect(answers(row)).toEqual([{ words: "Answer…", variant: "secondary", size: "default" }]);
+      await user.click(within(row).getByRole("button", { name: "Answer…" }));
+      expect(onOpenThread).toHaveBeenCalledOnce();
+      expect(onAnswer).not.toHaveBeenCalled();
+    } finally {
+      width.mockRestore();
+      room.mockRestore();
+    }
   });
 
   const threeChoices = () =>

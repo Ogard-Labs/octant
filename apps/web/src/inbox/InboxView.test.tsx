@@ -461,7 +461,7 @@ describe("InboxView triage", () => {
       />,
     );
     expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("2");
-    expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
     expect(screen.queryByText("Duplicate approval")).not.toBeInTheDocument();
     const deferred = screen.getByRole("region", { name: "Later" });
     expect(deferred).toHaveTextContent(later.text);
@@ -586,7 +586,7 @@ describe("InboxView waiting subagents", () => {
     expect(
       screen.queryByText("Threads that need an answer or an approval show here."),
     ).not.toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: /Approve|Deny/ })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /Allow once|Deny/ })).toBeNull();
 
     await user.click(within(row).getByRole("button", { name: "Review request" }));
     expect(source.onOpenThread).toHaveBeenCalledExactlyOnceWith(workChildApproval());
@@ -606,7 +606,7 @@ describe("InboxView waiting agent approvals", () => {
     expect(
       screen.queryByText("Threads that need an answer or an approval show here."),
     ).not.toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: /Approve|Deny/ })).toBeNull();
+    expect(within(row).queryByRole("button", { name: /Allow once|Deny/ })).toBeNull();
 
     await user.click(within(row).getByRole("button", { name: "Review request" }));
     expect(source.onOpenThread).toHaveBeenCalledExactlyOnceWith(workLeadApproval());

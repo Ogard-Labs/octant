@@ -144,7 +144,9 @@ provider keeps no such record beyond its transcript, so its panel has no
 Answered part. Inbox never shows it.
 
 **Later** holds deferred questions, decisions and suggestions. Choosing a
-time from **Snooze** moves the card there without sending an answer.
+time from **Snooze** moves the card there without sending an answer. Snooze stands in the
+card's one row of actions, beside **Open** too. A suggestion is drawn as words, without the
+marks its Markdown was written with.
 Confirm before losing unsent text. It returns at the chosen time. The clock advances even
 when the thread has no new activity.
 

@@ -551,6 +551,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         {deferred ? props.decisionActions?.(busy) : null}
       </div>
     ) : null;
+  // One line of answers: a set of questions opens in its thread, and Snooze
+  // stands beside that as it does beside a choice's Reply.
+  const deferralBesideOpen = decisions && questionnaire !== undefined && !collapsed;
   const replyAction = confirmChoice ? (
     <OctantButton
       className="pending-request__reply"
@@ -701,7 +704,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           {decisions ? null : `. The ${noun} remains unanswered.`}
         </p>
       ) : null}
-      {confirmChoice && !deferred ? null : deferral}
+      {(confirmChoice || deferralBesideOpen) && !deferred ? null : deferral}
       {snoozeUntil && open && !deferred ? (
         <OctantConfirmDialog
           title="Snooze and discard your draft?"
@@ -754,15 +757,18 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
               Review request
             </OctantButton>
           ) : questionnaire !== undefined ? (
-            <OctantButton
-              disabled={busy}
-              onClick={() => openRequest(request)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Open
-            </OctantButton>
+            <>
+              {deferralBesideOpen ? deferral : null}
+              <OctantButton
+                disabled={busy}
+                onClick={() => openRequest(request)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                Open
+              </OctantButton>
+            </>
           ) : request.kind === "approval" ? (
             <>
               {/* Answered as on every card that asks: the way out has an edge,
@@ -780,7 +786,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 onClick={() => void answer({ kind: "approve" })}
                 tone="proceed"
               >
-                Approve
+                Allow once
               </AskAnswer>
             </>
           ) : (

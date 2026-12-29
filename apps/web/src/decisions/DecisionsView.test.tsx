@@ -275,7 +275,7 @@ describe("Decisions", () => {
     expect(
       screen.getByRole("button", { name: "Wait for review", pressed: false }),
     ).toBeInTheDocument();
-    const approve = screen.getByRole("button", { name: "Approve" });
+    const approve = screen.getByRole("button", { name: "Allow once" });
     approve.focus();
     await user.keyboard("1{Enter}");
     expect(approve).toHaveFocus();
@@ -366,7 +366,7 @@ describe("Decisions", () => {
       open.getByRole("group", { name: "Quarterly report has an agent waiting for you" }),
     ).toBeVisible();
     expect(open.getByText(ask.text)).toBeInTheDocument();
-    expect(open.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    expect(open.queryByRole("button", { name: "Allow once" })).not.toBeInTheDocument();
     await user.click(open.getByRole("button", { name: "Review request" }));
     expect(props.onOpenSource).toHaveBeenCalledWith(workChildApproval());
     await user.click(open.getByRole("button", { name: "Open thread" }));
@@ -408,6 +408,45 @@ describe("Decisions", () => {
     });
     expect(execute).not.toHaveBeenCalled();
     expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts Snooze and Open for a set of questions side by side, in one row", () => {
+    const request = decodeThreadPendingRequest({
+      ...codeQuestion(),
+      deferralKey: decision.deferralKey,
+      options: [],
+      questionnaire: {
+        allowComment: false,
+        questions: [
+          {
+            id: "q0",
+            prompt: "Which layout?",
+            selection: "single",
+            options: [{ id: "o0", label: "Grid" }],
+          },
+        ],
+      },
+    });
+    const { props } = setup({ requests: [request], suggestions: [] });
+    render(<DecisionsView {...props} />);
+    const open = screen.getByRole("button", { name: "Open" });
+    expect(open.parentElement).toContainElement(screen.getByRole("button", { name: /^Snooze/ }));
+  });
+
+  it("draws a suggestion's words without the marks its Markdown was written with", () => {
+    const marked = {
+      ...suggestion,
+      text: "Set the timer to **3 minutes** in `timer.ts`?",
+      excerpt:
+        "- **snake_case_name** stays 2 * 3 * 4.\n\nSet the timer to **3 minutes** in `timer.ts`?",
+    };
+    const { props } = setup({ requests: [], suggestions: [marked] });
+    render(<DecisionsView {...props} />);
+    const suggested = within(screen.getByRole("region", { name: "Suggested" }));
+    expect(
+      suggested.getByRole("heading", { name: "Set the timer to 3 minutes in timer.ts?" }),
+    ).toBeVisible();
+    expect(suggested.getByText("snake_case_name stays 2 * 3 * 4.")).toBeVisible();
   });
 
   it("can defer a suggestion and bring it back without changing the thread", async () => {

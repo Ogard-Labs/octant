@@ -733,7 +733,7 @@ describe("CheckoutBoard", () => {
       threadId: code.threadId,
       projectId: projectB,
     });
-    fireEvent.click(within(cardFor("Brief")).getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(cardFor("Brief")).getByRole("button", { name: "Allow once" }));
     await waitFor(() =>
       expect(clients.workRequestClient.execute).toHaveBeenCalledWith({
         kind: "resolve-work-request",
@@ -2002,7 +2002,7 @@ describe("CheckoutBoard waiting cards", () => {
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(await within(waiting).findByText("Run: bun run test")).toBeVisible();
-    fireEvent.click(within(waiting).getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(waiting).getByRole("button", { name: "Allow once" }));
 
     await waitFor(() =>
       expect(clients.checkoutThreadClient.executeOperation).toHaveBeenCalledWith(
@@ -2145,13 +2145,13 @@ describe("CheckoutBoard waiting cards", () => {
     );
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
-    fireEvent.click(await within(waiting).findByRole("button", { name: "Approve" }));
+    fireEvent.click(await within(waiting).findByRole("button", { name: "Allow once" }));
 
     expect(await within(waiting).findByRole("status")).toHaveTextContent(
       "The answer was not delivered. The turn changed since it asked.",
     );
     await waitFor(() =>
-      expect(within(waiting).getByRole("button", { name: "Approve" })).toBeEnabled(),
+      expect(within(waiting).getByRole("button", { name: "Allow once" })).toBeEnabled(),
     );
   });
 
@@ -2281,7 +2281,7 @@ describe("CheckoutBoard waiting cards", () => {
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(waiting.className).toContain("code-board__list-group");
-    expect(await within(waiting).findByRole("button", { name: "Approve" })).toBeVisible();
+    expect(await within(waiting).findByRole("button", { name: "Allow once" })).toBeVisible();
   });
 
   it("keeps a list card's status word for screen readers under its status heading", async () => {
@@ -2300,7 +2300,7 @@ describe("CheckoutBoard waiting cards", () => {
     );
 
     const running = await screen.findByRole("region", { name: "Working (1)" });
-    expect(await within(running).findByRole("button", { name: "Approve" })).toBeVisible();
+    expect(await within(running).findByRole("button", { name: "Allow once" })).toBeVisible();
     expect(within(running).queryByText("Working…")).toBeNull();
   });
 
@@ -2335,7 +2335,7 @@ describe("CheckoutBoard waiting cards", () => {
 
     const waiting = await screen.findByRole("region", { name: "Needs you (1)" });
     expect(within(waiting).getByText("Waiting for a decision or answer")).toBeVisible();
-    expect(within(waiting).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(waiting).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(waiting).queryByRole("group")).toBeNull();
   });
 
