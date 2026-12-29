@@ -991,7 +991,7 @@ export class CanvasEnclosureStore {
   coming(
     isMeant: (
       version: CanvasEnclosedVersion & {
-        /** Since when that is known here. */
+        /** Since when it may come, or 0 for one that was made here, which had it or never will. */
         readonly since: number;
       },
       what: CanvasEnclosedBytes,
@@ -1007,7 +1007,7 @@ export class CanvasEnclosureStore {
     for (const [canvasId, { parts, versions, whole }] of this.#artifacts) {
       const lacks = new Map<string, number>();
       for (const [versionId, { madeAt, shown, since }] of versions) {
-        const version = { canvasId, versionId, madeAt, since: since === 0 ? madeAt : since };
+        const version = { canvasId, versionId, madeAt, since };
         for (const each of shown.values()) {
           if (whole.has(each.sha256) || !isMeant(version, each)) continue;
           lacks.set(each.sha256, each.bytes);

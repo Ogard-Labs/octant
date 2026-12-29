@@ -168,7 +168,8 @@ export class LibraryEnclosures {
         ? own
         : this.#store.makerOf(version.canvasId, version.versionId);
       const isSender = maker !== undefined && maker === memberOf(shows.row);
-      const by = isSender ? CANVAS_SHOWN_BY.sender : CANVAS_SHOWN_BY.another;
+      const { another, here, sender } = CANVAS_SHOWN_BY;
+      const by = !isSender ? another : version.isFromHere ? here : sender;
       // Whatever else a list names is nothing that the version could show.
       const isShown = canvasShows(version.definition);
       const things = shows.things.filter(({ name }) => isShown(name));
@@ -182,16 +183,19 @@ export class LibraryEnclosures {
    * Versions that were made here and whose pictures were not all found yet,
    * newest first, also one whose text still waits to go.
    */
-  uncollected(
-    view: LibraryView,
-    { artifacts, outbox }: ReplicaArtifactState,
-  ): ReadonlyArray<CanvasMadeVersion> {
+  uncollected(view: LibraryView, state: ReplicaArtifactState): ReadonlyArray<CanvasMadeVersion> {
+    // What this computer has said of them already holds, whatever is found now.
+    this.settle(view, state);
+    const { artifacts, outbox } = state;
     const isThere = this.#versionsThere(view);
     const queued = outbox.filter(({ kind }) => kind === "artifact-version");
     const all = [
       ...artifacts.flatMap(({ canvasId, versions }) =>
-        versions.map(({ bundle, local, versionId }) => {
-          return { canvasId, bundle, isOurs: local && isThere.has(String(versionId)) };
+        versions.map(({ bundle, local, versionId: id }) => {
+          const versionId = String(id);
+          // Octant's own database may be an older one, which knows nothing of having made it.
+          const isMadeHere = local || this.#store.isMadeHere(String(canvasId), versionId);
+          return { canvasId, bundle, isOurs: isMadeHere && isThere.has(versionId) };
         }),
       ),
       ...queued.map(({ artifact, bundle }) => {

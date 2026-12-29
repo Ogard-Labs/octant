@@ -266,7 +266,7 @@ export class TestHost {
     ): Promise<CanvasDesignAssetRead> =>
       Promise.resolve(
         found === undefined
-          ? { status: "unavailable", reason: "missing" }
+          ? { status: "unavailable", reason: "missing", hasNoFile: true }
           : {
               status: "read",
               bytes: found.bytes,
@@ -287,11 +287,10 @@ export class TestHost {
         projectFile: ({ path }) => read(this.files.get(path)),
       },
       inThread: (canvasId, versionId) => {
-        const versions = this.canvases.get(canvasId) ?? [];
+        const versions = this.canvases.get(canvasId);
+        if (versions === undefined) return undefined;
         const version = versions.find((each) => String(each.versionId) === versionId);
-        return version === undefined
-          ? undefined
-          : { version, isCurrent: version === versions.at(-1) };
+        return { version, isCurrent: version !== undefined && version === versions.at(-1) };
       },
       madeFrom: (canvasId, versionId) =>
         replicaVersionsBefore(this.artifacts.state(), canvasId as CanvasId, versionId),

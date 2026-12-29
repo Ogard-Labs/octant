@@ -53,10 +53,16 @@ export type CanvasDesignAssetRead =
   | {
       readonly status: "unavailable";
       /**
-       * `not-an-image` is a capture the port knows is a video without reading
-       * its bytes: a recording is drawn as a placeholder that says so.
+       * `not-an-image` is something the port knows to be none without reading
+       * its bytes: a capture that is a video, which is drawn as a placeholder
+       * that says so, or a file that is still what the caller could not use.
        */
       readonly reason: "missing" | "refused" | "too-large" | "not-an-image";
+      /**
+       * There is certainly no such file: its folder was looked in, or there is
+       * none. One in a folder that is away just now may only be `missing`.
+       */
+      readonly hasNoFile?: true;
     };
 
 /**
@@ -89,7 +95,8 @@ export interface CanvasDesignAssetPorts {
   }) => Promise<CanvasDesignAssetRead>;
   /**
    * A file under the folder a folder thread is bound to, or the checkout a Code
-   * thread is bound to. Never called for Chat.
+   * thread is bound to. Never called for Chat. For as long as its change time
+   * is `unfitAt` it is what the caller could not use then, and is not read.
    */
   readonly projectFile: (input: {
     readonly mode: FolderBoundRoute;
@@ -97,6 +104,7 @@ export interface CanvasDesignAssetPorts {
     readonly threadId: string;
     readonly path: string;
     readonly maximumBytes: number;
+    readonly unfitAt?: bigint | undefined;
   }) => Promise<CanvasDesignAssetRead>;
   /**
    * A copy kept with `projectId` when an image block was written, checked
@@ -122,6 +130,7 @@ export async function readCanvasDesignAssetSource(
   provenance: Pick<CanvasProvenance, "mode" | "projectId" | "threadId">,
   ports: CanvasDesignAssetPorts,
   maximumBytes: number,
+  unfitAt?: bigint,
 ): Promise<CanvasDesignAssetRead> {
   if (source.kind === "generated-image") {
     return ports.generatedImage({
@@ -144,7 +153,7 @@ export async function readCanvasDesignAssetSource(
   if (provenance.mode === THREAD_ROUTE.text || provenance.projectId === null) {
     // A memory Project is virtual: it has no folder for a path to name, and so
     // nothing was ever kept from one.
-    return { status: "unavailable", reason: "refused" };
+    return { status: "unavailable", reason: "refused", hasNoFile: true };
   }
   if (source.kind === "kept-image") {
     if (ports.keptImage === undefined) return { status: "unavailable", reason: "refused" };
@@ -161,6 +170,7 @@ export async function readCanvasDesignAssetSource(
     threadId: String(provenance.threadId),
     path: source.path,
     maximumBytes,
+    unfitAt,
   });
 }
 
@@ -246,7 +256,8 @@ async function readCanvasDesignAssetShown(
   const live = async (): Promise<CanvasShown> => {
     const read = await readCanvasDesignAssetSource(source, provenance, ports, maximumBytes);
     if (read.status === "unavailable") {
-      return { ...read, reason: read.reason === "too-large" ? tooLarge : read.reason };
+      const { reason } = read;
+      return { status: "unavailable", reason: reason === "too-large" ? tooLarge : reason };
     }
     const { bytes } = read;
     const reason = refuses(bytes);
@@ -403,12 +414,17 @@ export async function readCanvasDesignAssetFile(input: {
   readonly path: string;
   readonly maximumBytes: number;
   readonly pathRefused?: (absolutePath: string) => boolean;
+  /** As in the port that this reads for. */
+  readonly unfitAt?: bigint | undefined;
 }): Promise<CanvasDesignAssetRead> {
   const prepared = await prepareCanvasDesignAssetFile({
     ...input,
     pathRefused: input.pathRefused ?? isProtectedSecretPath,
   });
   if (prepared.status === "unavailable") return prepared;
+  if (input.unfitAt !== undefined && prepared.changedAt === input.unfitAt) {
+    return { status: "unavailable", reason: "not-an-image" };
+  }
   const bytes = await prepared.read();
   return bytes === undefined
     ? { status: "unavailable", reason: "refused" }
@@ -467,8 +483,10 @@ export async function prepareCanvasDesignAssetFile(input: {
       ) {
         latestChangedAt = segmentStat.changedAt;
       }
-    } catch {
-      return { status: "unavailable", reason: "missing" };
+    } catch (error) {
+      const code = error instanceof Error && "code" in error ? error.code : undefined;
+      const hasNoFile = code === "ENOENT" || code === "ENOTDIR";
+      return { status: "unavailable", reason: "missing", ...(hasNoFile ? { hasNoFile } : {}) };
     }
   }
   const resolved = await resolveContainedWorkPath(input.filesystem, canonicalRoot, candidate);

@@ -1,11 +1,16 @@
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CanvasBlock, CanvasVersion, CanvasVersionImagesRecorded } from "@octant/contracts";
 import { canvasEnclosures } from "@octant/domain/canvas-enclosures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CanvasDesignAssetRead } from "./canvasDesignAssets";
+import { liveWorkFilesystem } from "../folder/workFilesystemPort";
+import {
+  readCanvasDesignAssetFile,
+  type CanvasDesignAssetPorts,
+  type CanvasDesignAssetRead,
+} from "./canvasDesignAssets";
 import { CanvasEnclosureCollector, type CanvasMadeVersion } from "./canvasEnclosureCollector";
 import {
   CANVAS_SHOWN_BY,
@@ -32,6 +37,8 @@ let store: CanvasEnclosureStore;
 let versions: CanvasVersion[];
 let isPlan: boolean;
 let files: Map<string, { readonly bytes: Uint8Array; readonly changedAt?: number }>;
+/** Reads those, unless a test says otherwise. */
+let readFile: CanvasDesignAssetPorts["projectFile"];
 let images: Map<string, Uint8Array>;
 let videos: Map<string, Uint8Array>;
 let faces: Array<{ weight: string; style: "normal" | "italic"; bytes: Uint8Array }>;
@@ -44,7 +51,7 @@ let collector: CanvasEnclosureCollector;
 
 const read = (bytes: Uint8Array | undefined, changedAt?: number): CanvasDesignAssetRead =>
   bytes === undefined
-    ? { status: "unavailable", reason: "missing" }
+    ? { status: "unavailable", reason: "missing", hasNoFile: true }
     : {
         status: "read",
         bytes,
@@ -59,6 +66,7 @@ beforeEach(() => {
   versions = [];
   isPlan = false;
   files = new Map();
+  readFile = async ({ path }) => read(files.get(path)?.bytes, files.get(path)?.changedAt);
   images = new Map();
   videos = new Map();
   faces = [];
@@ -78,14 +86,13 @@ function begin(): void {
     ports: {
       generatedImage: async ({ imageId }) => read(images.get(String(imageId))),
       browserCapture: async ({ captureId }) => read(images.get(String(captureId))),
-      projectFile: async ({ path }) => read(files.get(path)?.bytes, files.get(path)?.changedAt),
+      projectFile: (input) => readFile(input),
       keptImage: async ({ sha256 }) => read(images.get(sha256)),
     },
     inThread: (_canvasId, versionId) => {
+      if (versions.length === 0) return undefined;
       const version = versions.find((each) => String(each.versionId) === versionId);
-      return version === undefined
-        ? undefined
-        : { version, isCurrent: version === versions.at(-1) };
+      return { version, isCurrent: version !== undefined && version === versions.at(-1) };
     },
     madeFrom: (_canvasId, versionId) => madeFrom.get(versionId) ?? [],
     isPlan: () => isPlan,
@@ -107,10 +114,11 @@ function made(
   versionId: string,
   blocks: ReadonlyArray<CanvasBlock>,
   madeAt = 1_000,
+  mode = "work",
 ): CanvasMadeVersion {
   const definition = {
     blocks,
-    provenance: { mode: "work", projectId: "project", threadId: "thread" },
+    provenance: { mode, projectId: "project", threadId: "thread" },
   } as unknown as CanvasVersion["definition"];
   const createdAt = new Date(madeAt).toISOString();
   versions.push({ canvasId: CANVAS, versionId, createdAt, definition } as unknown as CanvasVersion);
@@ -432,6 +440,107 @@ describe("a file of the Project", () => {
     files.set(HERO, { bytes, changedAt: now + 60 * 60_000 });
     await collector.collect(version);
     expect(shown("v2")).toEqual({ [name]: digestOf(bytes) });
+  });
+
+  describe("where an earlier version of another computer showed one", () => {
+    let came: string;
+    beforeEach(() => {
+      const what = store.keepBytes(CANVAS, picture()) ?? { sha256: "", bytes: 0 };
+      const before = { canvasId: CANVAS, versionId: "v1", madeAt: 1 };
+      store.came([before]);
+      store.tell(before, [{ name, ...what }], CANVAS_SHOWN_BY.sender);
+      madeFrom.set("v2", ["v1"]);
+      came = what.sha256;
+    });
+
+    it.each([
+      ["is too large", { status: "unavailable", reason: "too-large" }],
+      ["is still being written", { status: "unavailable", reason: "refused" }],
+      ["is no picture", { status: "read", bytes: Buffer.from("<svg/>"), changedAt: 0n }],
+      ["may be in a folder that is away", { status: "unavailable", reason: "missing" }],
+    ] as const)("is not taken for that while the one here %s", async (_, found) => {
+      const version = hero("v2", 1_000);
+      const reads = readFile;
+      readFile = async () => found;
+      for (let turn = 0; turn < 2; turn += 1) {
+        await collector.collect(version);
+        expect(shown("v2")).toEqual({});
+        expect(collector.isWorth(version)).toBe(true);
+      }
+      readFile = reads;
+      const bytes = picture();
+      files.set(HERO, { bytes, changedAt: 900 });
+      await collector.collect(version);
+      expect(shown("v2")).toEqual({ [name]: digestOf(bytes) });
+    });
+
+    it("is that once there is none here any more", async () => {
+      const version = hero("v2", 1_000);
+      files.set(HERO, { bytes: Buffer.from("<svg/>") });
+      await collector.collect(version);
+      expect(shown("v2")).toEqual({});
+      files.clear();
+      await collector.collect(version);
+      expect(shown("v2")).toEqual({ [name]: came });
+      expect(collector.isWorth(version)).toBe(false);
+    });
+
+    it("is that in a Chat, which has no files of its own", async () => {
+      const asset = { assetId: "hero", source: projectFile(HERO) };
+      await collector.collect(made("v2", [design({ assets: [asset] })], 1_000, "chat"));
+      expect(shown("v2")).toEqual({ [name]: came });
+    });
+
+    it("is not taken for that before its version is back in the thread", async () => {
+      // An older backup knows the thread, and not this version of its artifact.
+      const asset = { assetId: "hero", source: projectFile(HERO) };
+      const version = made("v2", [image(), design({ assets: [asset] })], 2_000);
+      const back = versions.splice(0);
+      hero("v1", 1_000);
+      const [bytes, cover] = [picture(), picture()];
+      files.set(HERO, { bytes, changedAt: 1_500 });
+      images.set(IMAGE, cover);
+      await collector.collect(version);
+      expect(shown("v2")).toEqual({});
+      expect(collector.isWorth(version)).toBe(false);
+      versions.push(...back);
+      expect(collector.isWorth(version)).toBe(true);
+      await collector.collect(version);
+      expect(shown("v2")).toEqual({
+        [`generated-image:${IMAGE}`]: digestOf(cover),
+        [name]: digestOf(bytes),
+      });
+    });
+  });
+
+  it("is read once where it is no picture, for as long as nobody changes it", async () => {
+    const root = join(folder, "project");
+    const at = join(root, HERO);
+    mkdirSync(join(root, "art"), { recursive: true });
+    readFile = (input) =>
+      readCanvasDesignAssetFile({ ...input, filesystem: liveWorkFilesystem, root });
+    const opened = vi.spyOn(liveWorkFilesystem, "openFile");
+    const timesRead = () => opened.mock.calls.splice(0).length;
+    const version = hero("v1", Date.now());
+    const looks = async () => {
+      for (let turn = 0; turn < 3; turn += 1) await collector.collect(version);
+    };
+    writeFileSync(at, "<svg/>");
+    // Somebody may still be at it.
+    now = Date.now();
+    await looks();
+    expect(timesRead()).toBe(3);
+    now += 60_000;
+    await looks();
+    expect(timesRead()).toBe(1);
+    expect(collector.isWorth(version)).toBe(true);
+    const bytes = picture();
+    writeFileSync(at, bytes);
+    now = Date.now() + 60_000;
+    await looks();
+    expect(timesRead()).toBe(1);
+    expect(shown("v1")).toEqual({ [name]: digestOf(bytes) });
+    opened.mockRestore();
   });
 
   it("stays as it was where something else is still looked for", async () => {

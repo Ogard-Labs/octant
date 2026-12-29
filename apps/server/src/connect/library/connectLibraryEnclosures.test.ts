@@ -466,6 +466,77 @@ describe("what an artifact shows", SLOW, () => {
     expect(studio.library.status().enclosures).toBeUndefined();
   });
 
+  it.each([
+    ["", false],
+    [", and a video is finished before anything of that was read again", true],
+  ])("holds what was said once that is lost and the file is another%s", async (_, isFirst) => {
+    const made = await on("Studio", "Laptop");
+    const [studio, laptop] = made.hosts as [Host, Host];
+    const path = "assets/hero.png";
+    const hero = projectFile(studio, path);
+    const version = await studio.write("Launch", { shows: [hero.block] });
+    await settleHosts(studio, laptop);
+    studio.restartWithoutPictures();
+    studio.files.set(path, { bytes: picture(), changedAt: Date.parse(studio.now()) });
+    made.service.now += MINUTE_MS;
+    if (isFirst) {
+      const { canvasId, versionId } = version;
+      const says = () => studio.enclosures.ownWord(canvasId, versionId, hero.name)?.sha256;
+      // Right after its first look at the service, while sync did not get round to that yet.
+      const sync = studio.sync.sync.bind(studio.sync);
+      const goesOn = Promise.withResolvers<void>();
+      vi.spyOn(studio.sync, "sync").mockImplementationOnce(async () => {
+        await goesOn.promise;
+        return await sync();
+      });
+      studio.library.soon();
+      studio.collector.sourcesChanged();
+      await vi.waitFor(() => expect(says()).toBeDefined());
+      expect(says()).toBe(digestOf(hero.bytes));
+      goesOn.resolve();
+      await studio.library.idle();
+    }
+    await settleHosts(studio, laptop);
+    expect(saidBy(studio, version)).toEqual([hero.name]);
+    const late = await comesLate(made, studio, laptop);
+    for (const host of [studio, laptop, late]) {
+      expect(await seen(host, version, hero)).toBe(digestOf(hero.bytes));
+    }
+  });
+
+  it.each([
+    ["a video", "video"],
+    ["a file of the Project", "file"],
+    ["a picture that had no room", "picture"],
+  ] as const)("comes later also where an older backup was put back before %s", async (_, kind) => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    await studio.write("First", { canvasId });
+    await settleHosts(studio, laptop);
+    const putBack = studio.backup();
+    const path = "assets/hero.png";
+    const waves = madeVideo(studio, randomBytes(9_000));
+    const late = { video: waves, file: projectFile(studio, path), picture: madePicture(studio) };
+    const id = waves.name.slice("video:".length);
+    studio.videos.delete(id);
+    studio.files.delete(path);
+    studio.freeBytes = 0;
+    const version = await studio.write("Second", { canvasId, shows: [late[kind].block] });
+    await settleHosts(studio, laptop);
+    studio.restart(putBack);
+    await settleHosts(studio, laptop);
+    expect(await seen(laptop, version, late[kind])).toBe("comes");
+    // Sync takes it into its thread there again.
+    studio.canvases.set(canvasId, [...(studio.canvases.get(canvasId) ?? []), version]);
+    studio.videos.set(id, waves.bytes);
+    if (kind === "video") studio.collector.sourcesChanged();
+    studio.files.set(path, { bytes: late.file.bytes, changedAt: Date.parse(studio.now()) });
+    studio.freeBytes = Number.MAX_SAFE_INTEGER;
+    for (const host of [studio, laptop]) await host.looksByItself();
+    expect(await seen(laptop, version, late[kind])).toBe(digestOf(late[kind].bytes));
+  });
+
   it("goes also where another version cannot be looked at just then", async () => {
     const { hosts } = await testHosts("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -1230,6 +1301,29 @@ describe("room", SLOW, () => {
     await studio.look();
     expect(studio.library.status()).toMatchObject({ standing: "in-step" });
     expect(studio.library.status().enclosures).toBeUndefined();
+  });
+
+  it("is not waited for by the computer that made it, where that lost it before it went", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const path = "assets/hero.png";
+    const hero = projectFile(studio, path);
+    service.down = "unreachable";
+    const { canvasId } = await studio.write("Launch", { shows: [hero.block] });
+    await studio.library.idle();
+    rmSync((await studio.enclosures.pathOf(String(canvasId), digestOf(hero.bytes))) ?? "");
+    studio.files.set(path, { bytes: picture(), changedAt: Date.parse(studio.now()) });
+    service.down = undefined;
+    await settleHosts(studio, laptop);
+    expect(studio.library.status().enclosures).toBeUndefined();
+    // The others cannot know that nobody has it.
+    const toCome = { things: 1, bytes: hero.bytes.byteLength };
+    expect(laptop.library.status().enclosures).toEqual({ toCome });
+    // It would come to the studio too, had anybody sent it.
+    studio.files.set(path, { bytes: hero.bytes, changedAt: Date.parse(studio.now()) });
+    studio.collector.sourcesChanged();
+    await settleHosts(studio, laptop);
+    for (const host of hosts) expect(host.library.status().enclosures).toBeUndefined();
   });
 
   it("is waited for a month where the rest of it is never sent", async () => {

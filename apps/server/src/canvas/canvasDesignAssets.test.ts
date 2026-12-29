@@ -341,6 +341,45 @@ describe("resolveCanvasDesignAssets", () => {
     ]);
   });
 
+  it("tells where there is certainly no such file, and does not read one again that it could not use", async () => {
+    const opened = vi.spyOn(liveWorkFilesystem, "openFile");
+    const reads = (
+      path: string,
+      more: { readonly root?: string; readonly unfitAt?: bigint } = {},
+    ) =>
+      readCanvasDesignAssetFile({
+        filesystem: liveWorkFilesystem,
+        root,
+        path,
+        maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
+        ...more,
+      });
+    const missing = { status: "unavailable", reason: "missing" };
+    for (const path of ["screens/gone.png", "gone/home.png", "notes.txt/home.png"]) {
+      expect(await reads(path)).toEqual({ ...missing, hasNoFile: true });
+    }
+    // The disk that the folder is on may be back in a moment.
+    expect(await reads("screens/home.png", { root: join(root, "away") })).toEqual(missing);
+    const lstat = vi.spyOn(liveWorkFilesystem, "lstat");
+    lstat.mockRejectedValueOnce(Object.assign(new Error("Not now."), { code: "EACCES" }));
+    expect(await reads("screens/home.png")).toEqual(missing);
+    lstat.mockRestore();
+
+    const read = await reads("screens/logo.svg");
+    const unfitAt = read.status === "read" ? read.changedAt : undefined;
+    expect(unfitAt).toBeDefined();
+    opened.mockClear();
+    const still = { status: "unavailable", reason: "not-an-image" };
+    expect(await reads("screens/logo.svg", { unfitAt: unfitAt ?? 0n })).toEqual(still);
+    expect(opened).not.toHaveBeenCalled();
+    await writeFile(join(root, "screens", "logo.svg"), PNG);
+    expect(await reads("screens/logo.svg", { unfitAt: unfitAt ?? 0n })).toMatchObject({
+      status: "read",
+      bytes: PNG,
+    });
+    opened.mockRestore();
+  });
+
   it("stops at the design's budget once earlier images have spent it", async () => {
     const big = new Uint8Array(CANVAS_DESIGN_ASSET_MAX_BYTES);
     big.set(PNG);

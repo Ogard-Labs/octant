@@ -525,7 +525,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       }
       return { status: "read", bytes: kept.bytes };
     },
-    projectFile: async ({ mode, projectId, threadId, path, maximumBytes }) => {
+    projectFile: async ({ mode, projectId, threadId, path, maximumBytes, unfitAt }) => {
       const root = await threadProjectAssetRoot({ mode, projectId, threadId });
       if (root === undefined) return { status: "unavailable", reason: "refused" };
       return await readCanvasDesignAssetFile({
@@ -534,6 +534,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         path,
         maximumBytes,
         pathRefused: isProtectedSecretPath,
+        unfitAt,
       });
     },
     keptImage: (input) => canvasKeptImages.read(input),
@@ -584,10 +585,10 @@ export function wireCanvas(deps: CanvasDependencies) {
     ports: canvasDesignAssetPorts,
     inThread: (canvasId, versionId) => {
       const entry = persistence.canvasProjection.getById(decodeCanvasId(canvasId));
-      const version = entry?.versions.find((each) => String(each.versionId) === versionId);
-      return version === undefined
-        ? undefined
-        : { version, isCurrent: version.versionId === entry?.currentVersion.versionId };
+      if (entry === undefined) return undefined;
+      const version = entry.versions.find((each) => String(each.versionId) === versionId);
+      const isCurrent = String(entry.currentVersion.versionId) === versionId;
+      return { version, isCurrent };
     },
     madeFrom: (canvasId, versionId) =>
       replicaVersionsBefore(

@@ -680,9 +680,9 @@ describe("what a version shows", () => {
       asked.push([canvasId, versionId, since, sha256, bytes]);
       return true;
     });
-    // One that was made here is known since then.
+    // Nothing is waited for that was made here.
     expect(asked).toEqual([
-      [CANVAS, "v1", 1, digestOf(other), 300],
+      [CANVAS, "v1", 0, digestOf(other), 300],
       [CANVAS, "v3", now, digestOf(other), 300],
     ]);
     freeBytes = 0;

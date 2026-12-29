@@ -296,10 +296,13 @@ from before these kinds reads every text all the same, and says that something i
 - **What it does not have itself** and an earlier version brought along, it takes over from the
   versions that this one was made from, the nearest first, as the computer that each of those is
   from said it. That is so too when that computer says it only later, as of a video that was still
-  being made there or one more face of a font. Of a file of the Project it is so only for the
-  version that stands, and only where no such file is here, since that may have become something
-  else. A version that somebody put beside those, or what a third computer said of them or of this
-  one, is never passed on as this computer's own word.
+  being made there or one more face of a font. A version that somebody put beside those, or what a
+  third computer said of them or of this one, is never passed on as this computer's own word.
+- **A file of the Project** it takes over like that only for the version that stands, and only when
+  it is certain that there is no such file here. One that is being written, is too large, is nothing
+  a design draws, or lies in a folder that is away may be something else than what came along, so
+  nothing is said of it until that is known. One that is written here only after that goes along
+  with the next version, as a change does.
 - **After all texts.** Lists go first, then pieces, and those of the newest version before others. A
   video has room or [waits](connect-allowances.md#when-a-number-is-reached) as a whole. What has no
   room keeps nothing smaller waiting, and pieces wait for the list of a version that shows them.
@@ -323,7 +326,8 @@ from before these kinds reads every text all the same, and says that something i
 - **What was not there yet when the version was made** goes along with it once it is: a video that
   is finished by then, a font that was downloaded, and a file of the Project while that version
   stands and once nobody has written to it for ten seconds. What the version has already stays as it
-  is, so a file that was changed without a new version goes along with the next one.
+  is, so a file that was changed without a new version goes along with the next one. A file that is
+  nothing a design draws is read again only once it was changed.
 - **What waits is looked for again** whenever something comes or goes, and with every
   [look](#what-the-service-does) at the service, so after five minutes at the latest. That is so
   too while the service cannot be reached or a text waits for room there, so a file is kept as it
@@ -339,7 +343,8 @@ such.
 - **A thing is here when one row has all pieces of it** and they make its digest. When they do not,
   that row is passed over for it, and another computer that has it may send it anew.
 - **It counts as still to come** for 30 days after its version came, and longer only where the
-  library has all of it, as when this computer has no room.
+  library has all of it, as when this computer has no room. What a version shows that was made on
+  this computer counts only in that second case, since no other computer has it before.
 - **It stays** when the library is turned off or deleted on the service. **It goes** when the
   artifact is deleted for good on that computer, with its title and every name in the lists of it.
   That is so in each library that is kept there, whoever is signed in to Octant Connect at that
@@ -366,8 +371,9 @@ such.
   backup. That word names the file by its digest beside its place, since the place of one that was
   never sent goes to the next. What follows such a change waits for it, as for [anything else that is
   missing](#what-is-held-back-is-noticed), so no artifact shows two versions meanwhile. What this
-  computer had sent still counts as made on it, by its row. What a [note](#deleting-one-artifact)
-  deleted since does not come again.
+  computer had sent still counts as made on it, by its row. So what such a version lacks is still
+  looked for, a file of the Project once the version is in its thread again. What a
+  [note](#deleting-one-artifact) deleted since does not come again.
 - **Where Octant cannot go through every library as it starts**, it lets go of no picture that time.
   After such a backup it could not tell which of them are still to be sent.
 - **One case is not told apart.** Something of a new artifact was sent, the answer was lost, and
@@ -381,10 +387,10 @@ such.
   computer says that too. It goes along once there is more: a file of the Project as it is then
   while the version stands, and in any other version only where it is still the same. A video that is
   a second name needs no room.
-- When the folder is lost, what the library has of it comes from there again, and what this computer
-  said of its own versions still goes before what others do. Its index is put aside only when it is
-  damaged. While the disk is full or away the index stays as it is, and Octant goes on without it
-  until it starts the next time.
+- When the folder is lost, what the library has of it comes from there again. What this computer
+  said of its own versions holds then too, also where a file is something else by now, and goes
+  before what others say. Its index is put aside only when it is damaged. While the disk is full or
+  away the index stays as it is, and Octant goes on without it until it starts the next time.
 
 ### Which bytes a version shows
 
