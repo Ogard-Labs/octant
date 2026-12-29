@@ -9087,8 +9087,10 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 /* The grid marks the cells chosen and copies them itself, so the words in them
-   are never marked as text too, by a drag or by Shift and a click. */
-.canvas-spreadsheet__grid {
+   are never marked as text too, by a drag or by Shift and a click. The cells
+   are named because the app makes every table cell's text selectable. */
+.canvas-spreadsheet__grid,
+.canvas-spreadsheet__grid td {
   user-select: none;
 }
 

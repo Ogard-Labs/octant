@@ -82,3 +82,15 @@ describe("a document's column", () => {
     for (const kind of kinds) expect(() => decodeCanvasBlockKind(kind)).not.toThrow();
   });
 });
+
+describe("a sheet's grid", () => {
+  it("turns text selection off on its cells, not only on the table around them", () => {
+    // Every table cell is made selectable by a rule of its own, which a value
+    // inherited from the table never reaches.
+    const off = [...read("styles/canvas.css").matchAll(/([^{}]+)\{\s*user-select: none;\s*\}/g)]
+      .flatMap((match) => (match[1] ?? "").split(","))
+      .map((selector) => selector.trim());
+
+    expect(off).toContain(".canvas-spreadsheet__grid td");
+  });
+});
