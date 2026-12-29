@@ -332,15 +332,15 @@ export function ConnectSharedSection(props: ConnectSharedSectionProps) {
               const lacks =
                 item.lacks === undefined ? undefined : connectSharedLacksWords(item.lacks);
               const title = item.title ?? "Shared artifact";
-              const canOpenHere =
-                item.canvasId !== undefined && props.onOpenOwnCanvas !== undefined;
+              const itemCanvasId = item.canvasId;
+              const openOwnCanvas = props.onOpenOwnCanvas;
               return (
                 <li className="connect-shared__row" key={String(item.share)}>
                   <div className="connect-shared__row-main">
-                    {canOpenHere ? (
+                    {itemCanvasId !== undefined && openOwnCanvas !== undefined ? (
                       <OctantButton
                         className="connect-shared__open"
-                        onClick={() => props.onOpenOwnCanvas?.(item.canvasId!, title)}
+                        onClick={() => openOwnCanvas(itemCanvasId, title)}
                         type="button"
                         variant="bare"
                       >

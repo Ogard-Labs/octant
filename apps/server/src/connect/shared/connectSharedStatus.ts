@@ -178,9 +178,12 @@ function troubleOf(
   }
   const { trouble } = sync.there(share);
   if (trouble === "later") return { kind: "later" };
-  if (trouble === "wrong" || trouble === "other") return { kind: "wrong" };
+  if (trouble === "wrong") return { kind: "wrong" };
+  // A restored service behind this computer's local book reports `held: true` with `trouble: "other"`.
+  if (head?.held === true) return { kind: "held" };
+  if (trouble === "other") return { kind: "wrong" };
   if (trouble !== undefined || head?.stopped === true) return { kind: "gone" };
-  return head?.held === true ? { kind: "held" } : undefined;
+  return undefined;
 }
 
 /** Something that this computer does for the others in it was not taken. */

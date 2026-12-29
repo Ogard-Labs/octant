@@ -320,6 +320,7 @@ export class SharedStore {
     this.#database.prepare("DELETE FROM work WHERE work_id = ?").run(workId);
     this.#works.delete(workId);
     rmSync(this.#workShownIn(workId), { recursive: true, force: true });
+    rmSync(join(this.#folder, "video-cache-work", workId), { recursive: true, force: true });
   }
 
   #workShownIn(workId: string): string {
@@ -358,10 +359,18 @@ export class SharedStore {
     return folder;
   }
 
+  /** Folder for decrypted video files belonging to a 30-day kept work item. */
+  workVideoCacheFolder(workId: string): string {
+    const folder = join(this.#folder, "video-cache-work", assertToken(WORK_ID, workId, "workId"));
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    return folder;
+  }
+
   clearVideoCache(share?: string): void {
     const base = join(this.#folder, "video-cache");
     if (share === undefined) {
       rmSync(base, { recursive: true, force: true });
+      rmSync(join(this.#folder, "video-cache-work"), { recursive: true, force: true });
       return;
     }
     if (!SHARE_ID.test(share)) return;

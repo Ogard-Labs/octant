@@ -606,7 +606,7 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
             targetVersionId,
             expectedSequence: sequence,
             scope: { kind: "whole-version" },
-            acknowledgeConflicts: false,
+            acknowledgeConflicts: true,
             actor: SHARED_GUEST_ACTOR,
             issuedAt: decodeUtcTimestamp(new Date().toISOString()),
           },

@@ -11,9 +11,9 @@ computers. [Connect allowances](connect-allowances.md) owns how much room there 
 how many people. [Public links](canvas-public-links.md) stay what they are: a readable copy
 for anyone with the link.
 
-**Specified, not built.** The maintainer decided on 2026-12-28 that an artifact can be shared with
-named people, that the owner lets in each new one, that Octant sets no most number of them, and
-that a link that needs no account stays for viewing only.
+The maintainer decided on 2026-12-28 that an artifact can be shared with named people,
+that the owner lets in each new one, that Octant sets no most number of them, and that a
+link that needs no account stays for viewing only.
 
 ## What it gives
 
@@ -648,7 +648,8 @@ computer's own.
   share](octant-connect.md#reaching-a-computer-when-away) of what the service carries.
 
 **Misuse.** Whoever runs the service cannot read what is shared, and so cannot look for misuse.
-**Report…** in a shared artifact shows whom to write to, which the operator sets, and what the share is
+**Report…** in a shared artifact shows whom to write to — which the operator sets with
+`octant-connect report-to <contact>` (or `OCTANT_CONNECT_REPORT_TO`) — and what the share is
 called at the service. It sends nothing by itself. The operator can end a share by that name, with
 `octant-connect stop-share`, turn sharing off for the whole service, or block the account.
 

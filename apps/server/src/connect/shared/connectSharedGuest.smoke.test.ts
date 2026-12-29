@@ -429,4 +429,125 @@ describe("Connect shared artifacts (guest reading, editing, copy & beginning ane
     expect(ben.status.work).toHaveLength(1);
     expect(ben.status.work?.[0]).toMatchObject({ share, kind: "unsent" });
   });
+
+  it("classifies a restored held share ahead of backup as held (not wrong), and 3-way merges carried guest edits onto the new share", async () => {
+    const { anna, ben, canvasId, share } = await shareBetweenHosts("edit", () => ({
+      shows: [paragraph("a1", "Anna v1"), paragraph("b1", "Ben v1")],
+    }));
+
+    // Ben edits block b1 locally (unsent).
+    const got = await ben.shares.pageGet({ kind: "share", share });
+    if (got.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(got.outcome.version.canvasId), got.outcome.version.sequence, [
+        ...got.outcome.version.definition.blocks.filter((block) => String(block.blockId) !== "b1"),
+        paragraph("b1", "Ben unsent edit"),
+      ]),
+    );
+    expect(ben.status.others[0]?.unsent).toBe(true);
+
+    // Simulate a restored service where the backup is behind Anna's local book (`held: true` + lower `place`).
+    const realState = anna.instead.state;
+    anna.instead.state = async () => {
+      const answered = await anna.service.state();
+      if (answered.status !== "ok") return answered;
+      return {
+        status: "ok",
+        value: {
+          ...answered.value,
+          shares: answered.value.shares.map((s) =>
+            s.share === share ? { ...s, place: 1, last: "0".repeat(64), held: true as const } : s,
+          ),
+        },
+      };
+    };
+    await anna.looks();
+    expect(anna.status.own.find((o) => o.share === share)?.standing).toEqual({ kind: "held" });
+    anna.instead.state = realState;
+    await anna.looks();
+
+    // Anna edits block t1 on her artifact, then begins the share anew.
+    await anna.has.write("Anna newer on new share", {
+      canvasId,
+      shows: [paragraph("a1", "Anna v1"), paragraph("b1", "Ben v1")],
+    });
+    const begun = await anna.does({ kind: "begin-anew", shares: [share] });
+    const nextShare = begun.begunAnew?.[0]?.next;
+    expect(nextShare).toBeDefined();
+
+    // Ben looks -> his unsent edit on b1 carries over and 3-way merges with Anna's t1 on nextShare!
+    await ben.looks();
+    await ben.passes(70_000);
+    await anna.looks();
+    expect(texts(anna.head(canvasId).definition)).toMatchObject({
+      t1: "Anna newer on new share",
+      b1: "Ben unsent edit",
+    });
+  });
+
+  it("allows restoring an earlier version that contained a picture removed in the current version, and enforces expectedSequence on restore", async () => {
+    const png = picture(4_000);
+    const { ben, share } = await shareBetweenHosts("edit", (anna) => {
+      const pic = madePicture(anna.has, png);
+      return { shows: [pic.block] };
+    });
+
+    // Capture the versionId that had the picture.
+    const histBefore = await ben.shares.pageHistory(share);
+    if (histBefore.outcome.kind !== "ready") throw new Error("expected history");
+    const withPicVersionId = histBefore.outcome.history.entries[0]!.versionId;
+
+    // Ben removes the picture and sends that version.
+    const got1 = await ben.shares.pageGet({ kind: "share", share });
+    if (got1.outcome.kind !== "ready") throw new Error("expected ready");
+    await ben.shares.pageEdit(
+      share,
+      docEdit(String(got1.outcome.version.canvasId), got1.outcome.version.sequence, [
+        paragraph("t1", "Picture removed"),
+      ]),
+    );
+    await ben.passes(70_000);
+    await ben.looks();
+
+    const got2 = await ben.shares.pageGet({ kind: "share", share });
+    if (got2.outcome.kind !== "ready") throw new Error("expected ready");
+
+    // Stale expectedSequence on restore is refused.
+    const staleRestore = await ben.shares.pageEdit(share, {
+      kind: "restore",
+      command: {
+        kind: "canvas-version-restore",
+        canvasId: got2.outcome.version.canvasId,
+        versionId: decodeCanvasVersionId("99999999-9999-4999-8999-999999999991"),
+        targetVersionId: withPicVersionId,
+        expectedSequence: got2.outcome.version.sequence + 99,
+        scope: { kind: "whole-version" },
+        acknowledgeConflicts: true,
+        actor: ACTOR,
+        issuedAt: decodeUtcTimestamp("2026-04-01T12:00:00.000Z"),
+      },
+    });
+    expect(staleRestore.result.kind).toBe("denied");
+    if (staleRestore.result.kind === "denied") {
+      expect(staleRestore.result.denialCode).toBe("stale-version");
+    }
+
+    // Valid restore brings the picture back without being rejected as a guest-added image.
+    const restored = await ben.shares.pageEdit(share, {
+      kind: "restore",
+      command: {
+        kind: "canvas-version-restore",
+        canvasId: got2.outcome.version.canvasId,
+        versionId: decodeCanvasVersionId("99999999-9999-4999-8999-999999999992"),
+        targetVersionId: withPicVersionId,
+        expectedSequence: got2.outcome.version.sequence,
+        scope: { kind: "whole-version" },
+        acknowledgeConflicts: true,
+        actor: ACTOR,
+        issuedAt: decodeUtcTimestamp("2026-04-01T12:00:00.000Z"),
+      },
+    });
+    expect(restored.result.kind).toBe("accepted");
+  });
 });

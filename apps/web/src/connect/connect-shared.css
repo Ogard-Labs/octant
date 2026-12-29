@@ -108,8 +108,8 @@
 }
 
 .connect-shared__badge--held {
-  background: color-mix(in oklab, var(--oct-warning) 16%, transparent);
-  color: var(--oct-warning);
+  background: var(--oct-held-wash);
+  color: var(--octant-warning-text);
 }
 
 .connect-shared__dialog {
@@ -306,7 +306,7 @@
 }
 
 .shared-artifact-page__history-item[data-selected="true"] {
-  border-color: var(--oct-border-strong);
+  border-color: var(--octant-border-strong);
   background: var(--oct-fill-1);
 }
 

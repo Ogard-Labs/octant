@@ -326,6 +326,8 @@ export class SharedHome {
       if (!comesFromShare) {
         begins();
         if (!this.#artifacts.adopt(canvasId, versionId)) return NOT_TAKEN;
+        // A synced version adopted from a share may carry another person's prototype changes.
+        this.#artifacts.revokeNetwork?.(canvasId);
         last = knownOf(this.#headNow(canvasId));
         took = true;
         continue;

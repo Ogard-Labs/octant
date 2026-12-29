@@ -457,9 +457,12 @@ export function wireReplica(deps: ReplicaDependencies) {
         },
         project,
       );
-      return adopted.kind === "adopted"
-        ? { kind: "committed", version: adopted.version }
-        : { kind: "denied", message: adopted.message };
+      if (adopted.kind === "adopted") {
+        // What the person allowed before a change from another computer (which may hold another person's edit) is asked again.
+        canvasNetworkAccess.set(canvasId, false);
+        return { kind: "committed", version: adopted.version };
+      }
+      return { kind: "denied", message: adopted.message };
     },
     revise: ({ canvasId, blocks, prompt }) => {
       const entry = persistence.canvasProjection.getById(canvasId);

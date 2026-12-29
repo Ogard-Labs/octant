@@ -10,6 +10,7 @@ import { inflateRawSync } from "node:zlib";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
+  decodeCanvasId,
   decodeCanvasVersion,
   decodeUtcTimestamp,
   isCanvasShareSafeText,
@@ -899,6 +900,8 @@ export class SharedGuest {
     }
 
     let nextDef: CanvasDefinition;
+    let validationBefore = beforeArtifact;
+    let validationBeforeDef = beforeDef;
     let extraShows: ReadonlyArray<SharedKeptShown> = [];
     let restoredFrom:
       | { readonly versionId: CanvasVersionId; readonly sequence: number }
@@ -948,7 +951,7 @@ export class SharedGuest {
           ...edit.command,
           canvasId,
           actor: GUEST_ACTOR,
-          expectedSequence: currentVersion.sequence,
+          expectedSequence: edit.command.expectedSequence,
           versionId: nextVersionId,
         },
         versions:
@@ -964,6 +967,9 @@ export class SharedGuest {
         );
       }
       restoredFrom = { versionId: targetVersion.versionId, sequence: targetVersion.sequence };
+      // Restoring an earlier book version preserves the enclosures and links already in that book version.
+      validationBefore = targetRead.text.artifact;
+      validationBeforeDef = targetDef;
       nextDef = admitted.next.definition;
     } else if (edit.kind === "design-system") {
       // Only built-in looks (or clearing) are allowed on a shared artifact; never a local Project file.
@@ -1054,7 +1060,7 @@ export class SharedGuest {
             ...edit.command,
             canvasId,
             actor: GUEST_ACTOR,
-            expectedSequence: currentVersion.sequence,
+            expectedSequence: edit.command.expectedSequence,
           },
           current: currentVersion,
           receiptId: randomUUID(),
@@ -1113,8 +1119,8 @@ export class SharedGuest {
     // Validate the resulting shared artifact against every sharing rule.
     const checked = validateGuestEdit({
       share,
-      before: beforeArtifact,
-      beforeDef,
+      before: validationBefore,
+      beforeDef: validationBeforeDef,
       candidateDef: nextDef,
       availableShows,
     });
@@ -1242,7 +1248,7 @@ export class SharedGuest {
       const work = store.work(target.workId);
       if (work === undefined) {
         return {
-          canvasId: sharedWorkVersionId(target.workId) as unknown as CanvasId,
+          canvasId: decodeCanvasId(sharedIdOf(sharedDigestOf(`work:${target.workId}`))),
           unavailable: "That kept copy is no longer on this computer.",
         };
       }
@@ -1512,11 +1518,11 @@ export class SharedGuest {
     const { share } = kept.book;
     const { head, trouble } = sync.there(share);
     if (trouble === "later") return { kind: "later" };
-    if (trouble === "wrong" || trouble === "other") return { kind: "wrong" };
-    if (trouble !== undefined || head?.stopped === true || kept.end !== undefined) {
-      return { kind: "gone" };
-    }
+    if (trouble === "wrong") return { kind: "wrong" };
+    if (kept.end !== undefined) return { kind: "gone" };
     if (head?.held === true) return { kind: "held" };
+    if (trouble === "other") return { kind: "wrong" };
+    if (trouble !== undefined || head?.stopped === true) return { kind: "gone" };
     if (!computer.hasPresentKey(kept)) return { kind: "no-key" };
     if (computer.standing(kept).standing.kind === "later") return { kind: "later" };
     const problem = this.#problems.get(share);
@@ -1536,31 +1542,63 @@ export class SharedGuest {
     const nextBase = nextStanding.kind === "stands" ? nextStanding.text : undefined;
     const nowMs = goesAt();
 
-    const remapShows = (
+    const remapCarried = (
       oldShows: ReadonlyArray<SharedKeptShown>,
-    ): ReadonlyArray<SharedKeptShown> => {
-      if (nextBase === undefined) return oldShows;
+      baseArtifact: ConnectSharedArtifact,
+      carriedArtifact: ConnectSharedArtifact,
+    ): {
+      readonly shows: ReadonlyArray<SharedKeptShown>;
+      readonly base: ConnectSharedArtifact;
+      readonly artifact: ConnectSharedArtifact;
+    } => {
+      if (nextBase === undefined) {
+        return { shows: [], base: baseArtifact, artifact: carriedArtifact };
+      }
       const byContent = new Map<string, SharedKeptShown>();
       for (const each of keptShowsFrom(nextKept.book, nextBase.shows.values())) {
         byContent.set(`${each.sha256}/${String(each.bytes)}`, each);
       }
-      return oldShows.flatMap((each) => {
+      const shows: SharedKeptShown[] = [];
+      const renames = new Map<string, string>();
+      for (const each of oldShows) {
         const matched = byContent.get(`${each.sha256}/${String(each.bytes)}`);
-        return matched === undefined ? [] : [{ ...matched, name: each.name }];
-      });
+        if (matched === undefined) continue;
+        shows.push(matched);
+        const oldColon = each.name.indexOf(":");
+        const nextColon = matched.name.indexOf(":");
+        if (
+          oldColon > 0 &&
+          nextColon === oldColon &&
+          each.name.slice(0, oldColon) === matched.name.slice(0, nextColon)
+        ) {
+          const oldPlace = each.name.slice(oldColon + 1);
+          const nextPlace = matched.name.slice(nextColon + 1);
+          if (oldPlace !== "" && oldPlace !== nextPlace) renames.set(oldPlace, nextPlace);
+        }
+      }
+      if (renames.size === 0) {
+        return { shows, base: baseArtifact, artifact: carriedArtifact };
+      }
+      return {
+        shows,
+        base: remapArtifactPlaces(baseArtifact, renames),
+        artifact: remapArtifactPlaces(carriedArtifact, renames),
+      };
     };
 
     if (oldGuest.draft !== undefined) {
       const { draft } = oldGuest;
+      const carried = remapCarried(draft.shows, draft.base, draft.artifact);
       computer.setGuest(nextShare, {
         ...nextKept.guest,
         draft: {
           revision: 1,
           sequence: (nextKept.book.versions.at(-1)?.place ?? 0) + 1,
-          baseEntry: nextBase?.at.entry ?? "",
-          base: draft.base,
-          artifact: draft.artifact,
-          shows: remapShows(draft.shows),
+          // Empty baseEntry forces tend() to 3-way merge carried changes onto nextBase.
+          baseEntry: "",
+          base: carried.base,
+          artifact: carried.artifact,
+          shows: carried.shows,
           since: nowMs,
           last: nowMs,
         },
@@ -1575,7 +1613,7 @@ export class SharedGuest {
 
     if (oldGuest.lastSent !== undefined && oldGuest.lastSent.place > afterPlace) {
       const { lastSent } = oldGuest;
-      const forkVersion = (oldKept.end?.before ?? oldKept.book).versions.find(
+      const forkVersion = (oldKept.end?.before ?? oldKept.book).versions.findLast(
         (v) => v.place <= afterPlace,
       );
       const forkRead =
@@ -1584,15 +1622,17 @@ export class SharedGuest {
         forkRead?.kind === "good"
           ? forkRead.text.artifact
           : (nextBase?.artifact ?? lastSent.artifact);
+      const carried = remapCarried(lastSent.shows, baseArtifact, lastSent.artifact);
       computer.setGuest(nextShare, {
         ...nextKept.guest,
         draft: {
           revision: 1,
           sequence: (nextKept.book.versions.at(-1)?.place ?? 0) + 1,
-          baseEntry: nextBase?.at.entry ?? "",
-          base: baseArtifact,
-          artifact: lastSent.artifact,
-          shows: remapShows(lastSent.shows),
+          // Empty baseEntry forces tend() to 3-way merge carried changes onto nextBase.
+          baseEntry: "",
+          base: carried.base,
+          artifact: carried.artifact,
+          shows: carried.shows,
           since: nowMs,
           last: nowMs,
         },
@@ -1819,3 +1859,27 @@ const namesFor = (
   enclosure.kind === "google-font"
     ? [...new Set(names)].filter((name) => isCanvasFontNameOf(enclosure, name))
     : [enclosure.name];
+
+/** Rewrites old-share enclosure place identifiers to their new-share equivalents on carry-over. */
+function remapArtifactPlaces(
+  artifact: ConnectSharedArtifact,
+  renames: ReadonlyMap<string, string>,
+): ConnectSharedArtifact {
+  const visit = (value: unknown): unknown => {
+    if (typeof value === "string") return renames.get(value) ?? value;
+    if (Array.isArray(value)) return value.map(visit);
+    if (typeof value === "object" && value !== null) {
+      const out: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(value)) {
+        out[key] = visit(item);
+      }
+      return out;
+    }
+    return value;
+  };
+  try {
+    return decodeConnectSharedArtifact(visit(artifact));
+  } catch {
+    return artifact;
+  }
+}

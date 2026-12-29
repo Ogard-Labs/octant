@@ -515,18 +515,23 @@ export class ConnectSharedService {
   }
 
   async #drainPendingCloses({ engine, opened }: Ready): Promise<void> {
-    const pending = opened.store.kept.read<ReadonlyArray<string>>(PENDING_CLOSES) ?? [];
-    if (pending.length === 0) return;
-    const remaining: string[] = [];
-    for (const share of pending) {
+    const raw =
+      opened.store.kept.read<
+        ReadonlyArray<string | { readonly share: string; readonly next?: string }>
+      >(PENDING_CLOSES) ?? [];
+    if (raw.length === 0) return;
+    const remaining: Array<string | { readonly share: string; readonly next?: string }> = [];
+    for (const item of raw) {
+      const share = typeof item === "string" ? item : item.share;
+      const next = (typeof item === "string" ? undefined : item.next) as Share | undefined;
       const kept = engine.computer.share(share);
       if (kept === undefined || kept.end !== undefined) continue;
-      const stop = await endShare(engine, share, "close");
+      const stop = await endShare(engine, share, "close", next);
       if (stop !== undefined && isSharedStopOfAll(stop)) {
-        remaining.push(share);
+        remaining.push(item);
         continue;
       }
-      if (engine.computer.share(share)?.end === undefined) remaining.push(share);
+      if (engine.computer.share(share)?.end === undefined) remaining.push(item);
     }
     opened.store.kept.write(PENDING_CLOSES, remaining);
   }
@@ -1271,7 +1276,22 @@ export class ConnectSharedService {
           reinvite.push(people.who(kept, person));
         }
       }
-      await endShare(engine, oldShare, "close", nextShare);
+      const closeStop = await endShare(engine, oldShare, "close", nextShare);
+      if (closeStop !== undefined || computer.share(oldShare)?.end === undefined) {
+        const existing =
+          ready.opened.store.kept.read<
+            ReadonlyArray<string | { readonly share: string; readonly next?: string }>
+          >(PENDING_CLOSES) ?? [];
+        const has = existing.some(
+          (item) => (typeof item === "string" ? item : item.share) === oldShare,
+        );
+        if (!has) {
+          ready.opened.store.kept.write(PENDING_CLOSES, [
+            ...existing,
+            { share: oldShare, next: nextShare },
+          ]);
+        }
+      }
       results.push({
         from: oldShare,
         next: nextShare,

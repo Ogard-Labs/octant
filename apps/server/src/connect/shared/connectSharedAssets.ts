@@ -306,7 +306,10 @@ export async function readSharedVideoFile(input: {
   if (shown === undefined) return undefined;
   const bytes = await readSharedShownBytes(deps, source, shown);
   if (bytes === undefined) return undefined;
-  const folder = deps.store.videoCacheFolder(source.share);
+  const folder =
+    source.workId !== undefined
+      ? deps.store.workVideoCacheFolder(source.workId)
+      : deps.store.videoCacheFolder(source.share);
   const path = join(folder, shown.sha256);
   const temp = `${path}.new`;
   writeFileSync(temp, bytes, { mode: 0o600 });
