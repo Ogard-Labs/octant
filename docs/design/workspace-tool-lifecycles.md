@@ -463,7 +463,8 @@ under them. The line under an empty plot says **Collecting readings…**, and **
 reported** when three samples have brought it nothing (2026-12-29). Each reading other than the two rates is drawn
 only when that host reports it; a host with no battery draws no Battery reading (maintainer request, 2026-11-16), and a figure the host cannot read
 is left out rather than drawn as zero. The tool keeps the last five minutes of
-samples in the window (nothing is stored), reads about every five seconds only
+samples in the window (nothing is stored), so going to another tool and back
+finds the charts as they were. It reads about every five seconds only
 while it is mounted and the window is visible, never overlaps reads, abandons one
 after five seconds, and on a failed read drops its figures and history instead
 of showing old ones as current. A window without authority to read the host is
