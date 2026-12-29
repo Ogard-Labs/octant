@@ -23,10 +23,10 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantMenuIconSlot } from "../ui/base/OctantMenuIconSlot";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { IconButton } from "./IconButton";
 import type { DockBarChoice, DockBarItem, DockBarText } from "./dockBarControls";
-import { menuIconColumn } from "../ui/shadcn/menu-row";
 
 /** A 24px control, and the 4px between two. */
 const CONTROL = 24;
@@ -374,11 +374,7 @@ export function MenuEntries(props: { readonly item: Extract<DockBarItem, { kind:
           key={entry.id}
           onClick={() => item.onSelect(entry.id)}
         >
-          {hasIcons ? (
-            <span aria-hidden="true" className={menuIconColumn}>
-              {entry.icon}
-            </span>
-          ) : null}
+          {hasIcons ? <OctantMenuIconSlot>{entry.icon}</OctantMenuIconSlot> : null}
           <span>{entry.label}</span>
         </OctantMenuItem>,
       );

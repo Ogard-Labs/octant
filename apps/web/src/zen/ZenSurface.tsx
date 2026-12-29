@@ -1828,6 +1828,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                     </OctantButton>
                   </div>
                   {referenceProblem === undefined ? null : (
+                    /* ui-boundary-exception: inline-field-error */
                     <p className="zen-add__problem" role="alert">
                       {referenceProblem}
                     </p>
