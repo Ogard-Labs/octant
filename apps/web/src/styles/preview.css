@@ -399,6 +399,119 @@
   box-shadow: inset 0 0 0 1px var(--oct-accent);
 }
 
+/* A range that can be edited. A changed cell takes the sheet's own 3px edge in
+   the neutral ink: a changed value isn't waiting for anyone, so never amber. */
+.preview-workbook .preview-table[data-editable] td {
+  cursor: cell;
+  user-select: none;
+}
+
+.preview-workbook .preview-table tbody td[data-changed] {
+  box-shadow: inset 3px 0 0 var(--oct-muted);
+}
+
+.preview-workbook .preview-table tbody tr td[data-changed][aria-selected="true"][tabindex="0"] {
+  box-shadow:
+    inset 0 0 0 1px var(--oct-accent),
+    inset 3px 0 0 var(--oct-muted);
+}
+
+/* The open field lies over its cell and grows over the cells beside it, under
+   the letters and numbers. The cell's own text keeps the column's width. */
+.preview-workbook .preview-table td[data-editing] {
+  position: relative;
+  overflow: visible;
+}
+
+.preview-table__held {
+  display: block;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+/* A person typing up to the pane's edge has to read the end of the text. */
+.preview-workbook .preview-viewer__body:has(td[data-editing]) {
+  mask: none;
+}
+
+.preview-table__field {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: auto;
+  min-width: min(100%, var(--sheet-cell-room, 100%));
+  max-width: min(max(100%, 40ch), var(--sheet-cell-room, 100%));
+  height: 100%;
+  padding: 0 var(--oct-space-3);
+  background: var(--grid-base);
+  box-shadow: inset 0 0 0 1px var(--oct-accent);
+  field-sizing: content;
+  font: inherit;
+  cursor: text;
+}
+
+/* The bar as a field: its text stands on one line with the address and with
+   what the cell was. It is one line high whatever the cell holds, and shows a
+   longer text over the table while it has the caret: a bar that grew with the
+   cell moved the rows between the two presses of a double click, and the
+   second one landed a row further down. */
+.preview-workbook__formula--field {
+  position: relative;
+  z-index: 1;
+  padding-block: var(--oct-space-1);
+}
+
+.preview-workbook__formula--field > span {
+  flex: none;
+  white-space: nowrap;
+  padding-block: calc((round(2rem, 2px) - 1lh) / 2);
+}
+
+.preview-workbook__entry {
+  position: relative;
+  flex: 1 1 8rem;
+  min-width: 0;
+  height: round(2rem, 2px);
+}
+
+.preview-workbook__entry-over {
+  position: absolute;
+  inset: 0 0 auto;
+  border-radius: var(--oct-radius-lg);
+}
+
+/* The field's own wash is see-through, so over the table it needs a ground. */
+.preview-workbook__entry-over:focus-within {
+  background: var(--octant-workspace-base, var(--oct-bg));
+}
+
+.preview-workbook__entry .preview-workbook__field {
+  display: block;
+  height: round(2rem, 2px);
+  min-height: round(2rem, 2px);
+  overflow: hidden;
+  padding: calc((round(2rem, 2px) - 1lh) / 2 - 1px) var(--oct-space-2);
+  font: inherit;
+  white-space: pre;
+}
+
+.preview-workbook__entry .preview-workbook__field:focus {
+  height: auto;
+  max-height: calc(5lh + 2 * var(--oct-space-1) + 2px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.preview-workbook__formula--field > .preview-workbook__was {
+  flex: 0 1 auto;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--oct-muted);
+  text-overflow: ellipsis;
+}
+
 .preview-workbook [data-result="error"] {
   color: var(--oct-danger-fg);
 }
@@ -409,7 +522,13 @@
 }
 
 @media (forced-colors: active) {
-  .preview-workbook td[aria-selected="true"] {
+  .preview-workbook td[data-changed] {
+    outline: 2px dashed CanvasText;
+    outline-offset: -2px;
+  }
+
+  .preview-workbook td[aria-selected="true"],
+  .preview-table__field:focus {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }

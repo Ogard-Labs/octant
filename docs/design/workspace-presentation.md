@@ -209,6 +209,23 @@ tint every selected cell and expose the selection to screen readers. Keep
 one tab stop at the moving end. Show the range address beside the active
 cell's address and contents. The full tab has no **Quote** button.
 
+Where a worksheet range can be edited (a connected account's sheet), its bar is
+a field and a cell opens in place. A typed character replaces the active cell.
+Enter, F2 or a double click opens it with the caret last. Enter writes and moves
+down, Tab and Shift+Tab write and move right and left, leaving the field writes
+and Escape puts the old text back. Delete or Backspace empties the selected
+cells. Dragging selects cells, and the usual keys select all, copy, cut, paste,
+undo and redo. Outside a cell's field Tab leaves the table. No column or row
+moves while a person types or presses twice: the open field lies over its cell
+inside the active cell's frame and grows as far as the pane's edge, over the
+cells before it where the pane ends beside it, and the bar is one line high and
+shows a longer text over the table while it has the caret. A changed cell has a
+3px edge at its leading side in the neutral ink, never amber, with a dashed
+outline under forced colours, and its accessible name ends in what it was ("B3
+Northern, was North"). The end of the bar says the same, cut with an ellipsis at
+40% of the bar. By touch, tap a cell and type in the bar. File previews stay
+read-only.
+
 In a [local workbook](workspace.md#panes-and-content-navigation), keep frozen
 rows below the letters and frozen columns beside the row numbers. Their
 intersection stays in place when scrolling in either direction. Set the

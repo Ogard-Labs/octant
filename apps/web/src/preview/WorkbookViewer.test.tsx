@@ -150,6 +150,20 @@ it("keeps a range while new rows arrive and drops it when an endpoint disappears
   expect(selected()).toEqual(["B1"]);
 });
 
+it("takes no typing, no key and no paste in a file preview", async () => {
+  size(390);
+  const user = userEvent.setup();
+  render(workbook(undefined));
+  const cell = screen.getByRole("gridcell", { name: "B2" });
+  await user.dblClick(cell);
+  await user.keyboard("x{Enter}{F2}{Delete}");
+  await user.paste("y");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(cell).toHaveTextContent(/^B2$/);
+  expect(cell).toHaveFocus();
+  expect(screen.getByRole("grid")).toHaveAttribute("aria-readonly", "true");
+});
+
 describe("Workbook merged cells", () => {
   afterEach(() => vi.restoreAllMocks());
   const corner = { startRow: 1, startColumn: 1, endRow: 2, endColumn: 2 };
