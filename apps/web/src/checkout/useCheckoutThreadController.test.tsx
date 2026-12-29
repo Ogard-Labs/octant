@@ -4740,8 +4740,9 @@ describe("useCheckoutThreadController", () => {
           summary: "src/index.ts",
         }),
       );
+      // The words streamed so far already count as activity, so wait for the call itself.
       await waitFor(() =>
-        expect(result.current.turnActivity.get(sentTurns[0] ?? "")).toBeDefined(),
+        expect(result.current.turnActivity.get(sentTurns[0] ?? "")?.rows).toHaveLength(1),
       );
       const activity = result.current.turnActivity.get(sentTurns[0] ?? "");
       const reads = vi.mocked(host.client.conversationWindow).mock.calls.length;
