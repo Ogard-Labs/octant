@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
-import { ExtensionSnapshot as ExtensionSnapshotSchema } from "@octant/contracts/extension-rpc";
+import {
+  decodeConnectorAccessRequest,
+  ExtensionSnapshot as ExtensionSnapshotSchema,
+} from "@octant/contracts/extension-rpc";
 import type {
   ExtensionCommand,
   ExtensionCommandResult,
@@ -179,6 +182,57 @@ describe("bounded authenticated extension routes", () => {
     // The device that cannot change the mark still reads it.
     const snapshot = await handler(pairedDeviceRequest("/api/extensions/snapshot", undefined));
     await expect(snapshot?.json()).resolves.toMatchObject({ newThreadOffers: [extensionId] });
+  });
+
+  it("marks a server added by hand for every new thread and gives it nothing else", async () => {
+    const marked = new Set<string>();
+    const append = vi.fn();
+    const access = new ConnectorAccessStore({
+      journal: { append, replayAggregateType: () => [] },
+      uuid: () => "44000000-0000-4000-8000-000000000009",
+      now: () => decodeUtcTimestamp("2026-07-28T12:00:00.000Z"),
+      readConnection: async () => undefined,
+      offerable: (target) => target.componentId === "mcp-notes",
+      providerDestinations: () => [{ id: "provider" as never, label: "Provider" }],
+      newThreadOffers: {
+        offered: (id) => marked.has(id),
+        set: (id) => {
+          marked.add(id);
+          return "recorded";
+        },
+      },
+    });
+    const run = (value: Record<string, unknown>) =>
+      access.execute(
+        decodeConnectorAccessRequest({ extensionId, componentId: "mcp-notes", ...value }),
+        localUser as never,
+        async () => undefined,
+      );
+    await expect(run({ kind: "read" })).resolves.toEqual({
+      kind: "access",
+      revision: 0,
+      needsConfirmation: false,
+      offeredInNewThreads: false,
+    });
+    await expect(run({ kind: "set-new-thread-offer", offered: true })).resolves.toMatchObject({
+      offeredInNewThreads: true,
+    });
+    for (const refused of [
+      { kind: "set", revision: 0, mode: "allow" },
+      { kind: "set", revision: 0, mode: "off" },
+      {
+        kind: "set-provider-destination",
+        revision: 0,
+        mode: "allow",
+        binding: `sha256:${"a".repeat(64)}`,
+        providerInstanceId: "44000000-0000-4000-8000-000000000010",
+      },
+      { kind: "set-new-thread-offer", componentId: "mcp-other", offered: true },
+      { kind: "read", componentId: "mcp-other" },
+    ])
+      await expect(run(refused)).resolves.toMatchObject({ kind: "refused" });
+    expect(append).not.toHaveBeenCalled();
+    expect(await access.modeFor({ extensionId, componentId: "mcp-notes" })).toBeUndefined();
   });
 
   it("resolves a native skill-purpose receipt only for its local window, without installing or enabling", async () => {

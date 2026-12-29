@@ -445,6 +445,11 @@
   line-height: 1.45;
 }
 
+.mcp-servers__choice {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin-block-start: var(--oct-space-3);
+}
 .mcp-servers__groups {
   display: grid;
   gap: 28px;

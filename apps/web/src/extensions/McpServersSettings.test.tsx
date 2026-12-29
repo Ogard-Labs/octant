@@ -1,6 +1,7 @@
 import type { BlockedToolsClient } from "@octant/client-runtime/blocked-tools-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type {
+  ConnectorAccessRequest,
   DiscoveredAgentToolingListing,
   ExtensionCommand,
   ExtensionSnapshot,
@@ -117,6 +118,7 @@ function host(
 ) {
   let servers = initial.map((server) => ({ ...server }));
   const calls: ExtensionCommand[] = [];
+  const offered = new Set<string>();
   const snapshot = (): ExtensionSnapshot =>
     ({
       sequence: 1,
@@ -126,7 +128,23 @@ function host(
     }) as never;
   const client = {
     toolGrantsAvailable: options.mayChange ?? true,
-    snapshot: vi.fn(async () => snapshot()),
+    snapshot: vi.fn(async () => ({ ...snapshot(), newThreadOffers: [...offered] })),
+    ...(options.mayChange === false
+      ? {}
+      : {
+          connectorAccess: vi.fn(async (request: ConnectorAccessRequest) => {
+            if (request.kind === "set-new-thread-offer") {
+              if (request.offered) offered.add(request.extensionId);
+              else offered.delete(request.extensionId);
+            }
+            return {
+              kind: "access",
+              revision: 0,
+              needsConfirmation: false,
+              offeredInNewThreads: offered.has(request.extensionId),
+            } as never;
+          }),
+        }),
     mcpServerConnections: vi.fn(async () => ({
       servers: servers.map((server) => ({
         extensionId: extensionIdOf(server.number),
@@ -240,7 +258,7 @@ describe("Settings › MCP servers", () => {
     page(client);
     expect(
       await screen.findByText(
-        "Turning a server off stops it and takes its tools from every thread. Its settings, sign-in and approvals stay.",
+        /Turning a server off stops it and takes its tools from every thread\. Its settings, sign-in and approvals stay\.$/,
       ),
     ).toBeVisible();
     await user.click(await power("Docs"));
@@ -363,6 +381,46 @@ describe("Settings › MCP servers", () => {
     expect(calls).toEqual([]);
   });
 
+  it("says how a thread gets a server and offers it in every new thread from its details", async () => {
+    const user = userEvent.setup();
+    const { client, spies } = host([fixture("Docs", 1), fixture("Local", 4, { plugin: false })]);
+    page(client);
+    expect(
+      await screen.findByText(
+        /when you name it with @, use it in the thread's Project or offer it in every new thread\./,
+      ),
+    ).toBeVisible();
+    await user.click(await screen.findByRole("button", { name: "Docs" }));
+    const mark = () => screen.getByRole("switch", { name: "Offer in every new thread" });
+    expect(mark()).not.toBeChecked();
+    await user.click(mark());
+    await waitFor(() => expect(mark()).toBeChecked());
+    expect(spies.connectorAccess).toHaveBeenCalledWith({
+      kind: "set-new-thread-offer",
+      extensionId: extensionIdOf(1),
+      componentId: "server",
+      offered: true,
+    });
+    // Another command's answer names no marks, and the switch still stands.
+    await user.click(await power("Local"));
+    await waitFor(async () => expect(await power("Local")).toBeChecked());
+    expect(mark()).toBeChecked();
+  });
+
+  it("shows a device that may only read whether every new thread gets a server", async () => {
+    const user = userEvent.setup();
+    const { client } = host([fixture("Docs", 1)], { mayChange: false });
+    page(client);
+    await user.click(await screen.findByRole("button", { name: "Docs" }));
+    expect(screen.getByRole("switch", { name: "Offer in every new thread" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(
+      screen.getByText("Only the computer's own window or a device you paired can change this."),
+    ).toBeVisible();
+  });
+
   it("opens a server's details with its tools, its command, trust and removal", async () => {
     const user = userEvent.setup();
     const onOpenToolApprovals = vi.fn();
@@ -448,6 +506,31 @@ describe("Settings › MCP servers", () => {
       kind: "add-server",
       id: "gemini-00000000000000000000000000000001",
     });
+    // The choice was off and nobody ticked it.
+    expect(spies.connectorAccess).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "set-new-thread-offer" }),
+    );
+  });
+
+  it("offers a found server in every new thread when the person ticks it while turning it on", async () => {
+    const user = userEvent.setup();
+    const { client, spies } = host([], { found: FOUND });
+    page(client);
+    const list = await screen.findByRole("list", { name: "Servers found on this computer" });
+    await user.click(within(list).getAllByRole("switch")[0]!);
+    const question = await screen.findByRole("dialog", { name: "Turn on docs?" });
+    const choice = within(question).getByRole("checkbox", { name: "Offer in every new thread" });
+    expect(choice).not.toBeChecked();
+    await user.click(choice);
+    await user.click(within(question).getByRole("button", { name: "Turn on" }));
+    await waitFor(() =>
+      expect(spies.connectorAccess).toHaveBeenCalledWith({
+        kind: "set-new-thread-offer",
+        extensionId: extensionIdOf(90),
+        componentId: "server",
+        offered: true,
+      }),
+    );
   });
 
   it("turns a program's own server off for Octant only", async () => {

@@ -38,12 +38,12 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { connectConnector, connectPaperLocalServer } from "./connectConnector";
 import { connectorLogoInks } from "../theme/connectorBrandColors";
 import { CONNECTOR_LOGOS } from "./connectorLogos";
 import { McpServerSignInControl } from "./McpServerSignInControl";
 import { ConnectionStatus, connectionNeedsAttention } from "./ConnectionStatus";
+import { NEW_THREAD_OFFER_READ_ONLY, NewThreadOfferSwitch } from "./NewThreadOfferSwitch";
 import {
   ALL_PROVIDERS,
   LIBRARY_KIND_LABEL,
@@ -1093,45 +1093,6 @@ function ConnectorAccessControl({
   );
 }
 
-/**
- * The person's mark to offer a connector in every new thread. It grants
- * nothing, so it sits under Agent access, which still decides every call.
- */
-function NewThreadOfferSwitch(props: {
-  readonly checked: boolean;
-  readonly disabled: boolean;
-  readonly disabledReason?: string;
-  readonly agentAccessOff: boolean;
-  readonly onCheckedChange: (checked: boolean) => void;
-}) {
-  const help = useId();
-  return (
-    <div className="library-detail__new-thread-offer">
-      <span className="library-detail__label">Offer in every new thread</span>
-      <OctantSwitch
-        checked={props.checked}
-        describedBy={help}
-        disabled={props.disabled}
-        {...(props.disabledReason === undefined ? {} : { disabledReason: props.disabledReason })}
-        label="Offer in every new thread"
-        onCheckedChange={props.onCheckedChange}
-      />
-      <div id={help}>
-        <p className="oct-meta">
-          New threads start with this connector, without @. Running threads keep their tools. Agent
-          access still applies.
-        </p>
-        {props.agentAccessOff ? (
-          <p className="oct-meta">Agent access is Off, so it is not offered.</p>
-        ) : null}
-        {props.disabledReason === undefined ? null : (
-          <p className="oct-meta">{props.disabledReason}</p>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function LibraryDetail(props: LibraryDetailProps) {
   const { item } = props;
   const display = useSettingsDisplay();
@@ -1427,7 +1388,7 @@ function LibraryDetail(props: LibraryDetailProps) {
           agentAccessOff={false}
           checked={props.newThreadOffers.includes(signInExtension)}
           disabled
-          disabledReason="Only the computer's own window or a device you paired can change this."
+          disabledReason={NEW_THREAD_OFFER_READ_ONLY}
           onCheckedChange={() => undefined}
         />
       ) : null}

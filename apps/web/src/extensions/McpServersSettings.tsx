@@ -1,5 +1,6 @@
 import type { BlockedToolsClient } from "@octant/client-runtime/blocked-tools-client";
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import { decodeConnectorAccessRequest } from "@octant/contracts/extension-rpc";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type {
   BlockedToolsSettings,
@@ -50,6 +51,12 @@ import {
 } from "./mcpServerList";
 import { McpServerRow, SERVER_STATE_TONE } from "./McpServerRow";
 import { McpServerSignInControl } from "./McpServerSignInControl";
+import {
+  NEW_THREAD_OFFER_READ_ONLY,
+  NewThreadOfferChoice,
+  NewThreadOfferSwitch,
+  setNewThreadOffer,
+} from "./NewThreadOfferSwitch";
 import { providerFit } from "./providerFit";
 
 export interface McpServersSettingsProps {
@@ -182,6 +189,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
   const [failure, setFailure] = useState<{ readonly key?: string; readonly message: string }>();
   const [busy, setBusy] = useState<string>();
   const [asking, setAsking] = useState<Asking>();
+  const [offerFound, setOfferFound] = useState(false);
   const [adding, setAdding] = useState(false);
   const [connector, setConnector] = useState<string>();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -323,7 +331,13 @@ export function McpServersSettings(props: McpServersSettingsProps) {
           break;
         }
         if (result.kind !== "extension-state-updated") continue;
-        setSnapshot(result.snapshot);
+        // A command's answer leaves out the new-thread marks, which it never changes.
+        setSnapshot((before) => ({
+          ...result.snapshot,
+          ...(before?.newThreadOffers === undefined
+            ? {}
+            : { newThreadOffers: before.newThreadOffers }),
+        }));
         current = result.snapshot.packages.find(
           (candidate) =>
             candidate.extensionId === server.pkg.extensionId &&
@@ -342,7 +356,28 @@ export function McpServersSettings(props: McpServersSettingsProps) {
     }
   };
 
-  const add = async (server: DiscoveredMcpServer) => {
+  /** Marks a server for every new thread, or takes the mark away. */
+  const offer = async (
+    target: { readonly extensionId: string; readonly componentId: string },
+    offered: boolean,
+  ) => {
+    if (client.connectorAccess === undefined) return;
+    const problem = await setNewThreadOffer(client.connectorAccess, target, offered);
+    if (problem !== undefined) setFailure({ key: serverKey(target), message: problem });
+  };
+  const switchOffer = async (
+    target: { readonly extensionId: string; readonly componentId: string },
+    offered: boolean,
+  ) => {
+    generation.current += 1;
+    setBusy(serverKey(target));
+    setFailure(undefined);
+    await offer(target, offered);
+    await readState();
+    setBusy(undefined);
+  };
+
+  const add = async (server: DiscoveredMcpServer, offerInNewThreads: boolean) => {
     generation.current += 1;
     setBusy(server.id);
     setFailure(undefined);
@@ -353,10 +388,12 @@ export function McpServersSettings(props: McpServersSettingsProps) {
         return;
       }
       if (result.kind === "extension-state-updated" && result.addedPackage !== undefined) {
-        follow.current = serverKey({
-          extensionId: result.addedPackage.extensionId,
-          componentId: result.addedPackage.componentId,
-        });
+        const added = {
+          extensionId: String(result.addedPackage.extensionId),
+          componentId: String(result.addedPackage.componentId),
+        };
+        follow.current = serverKey(added);
+        if (offerInNewThreads) await offer(added, true);
       }
       await Promise.all([readState(), readFound()]);
     } catch (error) {
@@ -370,6 +407,11 @@ export function McpServersSettings(props: McpServersSettingsProps) {
     } finally {
       setBusy(undefined);
     }
+  };
+
+  const askToAdd = (server: DiscoveredMcpServer) => {
+    setOfferFound(false);
+    setAsking({ kind: "add", server });
   };
 
   const switchOwn = async (server: OwnServer, on: boolean) => {
@@ -475,6 +517,18 @@ export function McpServersSettings(props: McpServersSettingsProps) {
     // A command starts here and an address is contacted, so each has its verb.
     const startsHere =
       server.connection?.transport === "stdio" || server.pkg.failedStart !== undefined;
+    const target =
+      server.component === undefined
+        ? undefined
+        : {
+            extensionId: String(server.pkg.extensionId),
+            componentId: String(server.component.component.id),
+          };
+    const offerable =
+      target !== undefined &&
+      server.pkg.addedInSettings === true &&
+      server.connection?.catalogSetupChanged !== true &&
+      snapshot?.newThreadOffers !== undefined;
     return (
       <McpServerRow
         action={
@@ -540,6 +594,23 @@ export function McpServersSettings(props: McpServersSettingsProps) {
                 pins,
                 onPin: (projectId: string, pinned: boolean) => void pin(server, projectId, pinned),
               })}
+          offerable={offerable}
+          offer={
+            !offerable || target === undefined ? null : (
+              <ServerNewThreadOffer
+                // The connector's own dialog changes Agent access, so it is read again after it.
+                key={connector === undefined ? "page" : "dialog"}
+                access={client.connectorAccess}
+                busy={busy !== undefined}
+                connector={item !== undefined}
+                offered={
+                  snapshot?.newThreadOffers?.map(String).includes(target.extensionId) === true
+                }
+                onChange={(offered) => void switchOffer(target, offered)}
+                target={target}
+              />
+            )
+          }
           server={server}
           signIn={
             // A connector signs in, takes its key and changes its access in its
@@ -647,7 +718,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
           name={name}
           onAdd={(element) => {
             opener.current = element;
-            if (server.found !== undefined) setAsking({ kind: "add", server: server.found });
+            if (server.found !== undefined) askToAdd(server.found);
           }}
           server={server.found}
           text={`Only ${programs} can use it now. Add it to Octant to let every agent use it with one sign-in.`}
@@ -676,7 +747,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
           on: false,
           busy: busy !== undefined,
           held,
-          onChange: () => setAsking({ kind: "add", server }),
+          onChange: () => askToAdd(server),
         }}
         reason={failureOf(server.id) ?? held}
         rowKey={server.id}
@@ -745,8 +816,8 @@ export function McpServersSettings(props: McpServersSettingsProps) {
       .map(ownProviderLabel),
   );
   const notes = discovered?.notes ?? [];
-  const offMeans =
-    "Turning a server off stops it and takes its tools from every thread. Its settings, sign-in and approvals stay.";
+  const onMeans =
+    "A thread gets a server that is on when you name it with @, use it in the thread's Project or offer it in every new thread. Turning a server off stops it and takes its tools from every thread. Its settings, sign-in and approvals stay.";
   const addRow = addButton === undefined ? null : <SettingsAddRow>{addButton}</SettingsAddRow>;
 
   return (
@@ -789,7 +860,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
           </SettingsSection>
         ) : null}
         {on.length === 0 ? null : (
-          <SettingsSection description={offMeans} title="On">
+          <SettingsSection description={onMeans} title="On">
             <div className="setgroup">
               <ul aria-label="MCP servers that are on" className="mcp-servers__list">
                 {on.map(renderInstalled)}
@@ -870,10 +941,21 @@ export function McpServersSettings(props: McpServersSettingsProps) {
       <OctantDialogPresence>
         {adding ? (
           <AddMcpServerDialog
+            canOffer={client.connectorAccess !== undefined}
             client={client}
-            onAdded={() => {
+            onAdded={(added, offerInNewThreads) => {
               setAdding(false);
-              void Promise.all([readState(), readFound()]);
+              void (async () => {
+                if (added !== undefined && offerInNewThreads)
+                  await offer(
+                    {
+                      extensionId: String(added.extensionId),
+                      componentId: String(added.componentId),
+                    },
+                    true,
+                  );
+                await Promise.all([readState(), readFound()]);
+              })();
             }}
             onClose={() => setAdding(false)}
             open
@@ -885,11 +967,18 @@ export function McpServersSettings(props: McpServersSettingsProps) {
         {asking === undefined ? null : asking.kind === "add" ? (
           <OctantConfirmDialog
             confirmLabel="Turn on"
-            details={<WhatRuns summary={display.text(asking.server.summary, "host")} />}
+            details={
+              <>
+                <WhatRuns summary={display.text(asking.server.summary, "host")} />
+                {client.connectorAccess === undefined ? null : (
+                  <NewThreadOfferChoice checked={offerFound} onChange={setOfferFound} />
+                )}
+              </>
+            }
             onCancel={() => setAsking(undefined)}
             onConfirm={() => {
               setAsking(undefined);
-              void add(asking.server);
+              void add(asking.server, offerFound);
             }}
             title={`Turn on ${foundName(asking.server.id, asking.server.name)}?`}
           >
@@ -1001,6 +1090,9 @@ function InstalledDetails(props: {
   readonly name: string;
   readonly busy: boolean;
   readonly signIn: ReactNode;
+  /** Whether the person may have every new thread start with it. */
+  readonly offerable: boolean;
+  readonly offer: ReactNode;
   readonly actions: ReactNode;
   readonly pins?: ExtensionProjectPinListing;
   readonly onPin?: (projectId: string, pinned: boolean) => void;
@@ -1039,13 +1131,27 @@ function InstalledDetails(props: {
     ...(problems.length === 0
       ? []
       : [{ label: "Problems", value: display.text(problems.join(" "), "host") }]),
-    { label: "Threads", value: [fit.sentence, ...fit.limits].join(" ") },
+    {
+      label: "Threads",
+      value: [
+        ...(server.component === undefined
+          ? []
+          : [
+              props.offerable
+                ? "A thread gets it when you name it with @, use it in the thread's Project or offer it in every new thread."
+                : "A thread gets it when you name it with @ or use it in the thread's Project.",
+            ]),
+        fit.sentence,
+        ...fit.limits,
+      ].join(" "),
+    },
     { label: "Version", value: String(pkg.version) },
   ];
   return (
     <>
       <SettingsFactList facts={facts} />
       {props.signIn}
+      {props.offer}
       {props.pins === undefined || props.pins.projects.length === 0 ? null : (
         <SettingsDisclosure title="Use in a Project" variant="inline">
           <p className="mcp-servers__note">
@@ -1076,6 +1182,44 @@ function InstalledDetails(props: {
       )}
       {props.actions === null ? null : <div className="mcp-servers__actions">{props.actions}</div>}
     </>
+  );
+}
+
+/** The new-thread mark on one server, with the connector's Agent access read for its note. */
+function ServerNewThreadOffer(props: {
+  readonly access: ExtensionClient["connectorAccess"];
+  readonly target: { readonly extensionId: string; readonly componentId: string };
+  readonly connector: boolean;
+  readonly offered: boolean;
+  readonly busy: boolean;
+  readonly onChange: (offered: boolean) => void;
+}) {
+  const { access, connector } = props;
+  const { extensionId, componentId } = props.target;
+  const [accessOff, setAccessOff] = useState(false);
+  useEffect(() => {
+    if (access === undefined || !connector) return;
+    const controller = new AbortController();
+    void access(
+      decodeConnectorAccessRequest({ kind: "read", extensionId, componentId }),
+      controller.signal,
+    ).then(
+      (view) => {
+        if (!controller.signal.aborted) setAccessOff(view.kind === "access" && view.mode === "off");
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [access, connector, extensionId, componentId]);
+  return (
+    <NewThreadOfferSwitch
+      agentAccessOff={accessOff}
+      checked={props.offered}
+      disabled={props.busy || access === undefined}
+      {...(access === undefined ? { disabledReason: NEW_THREAD_OFFER_READ_ONLY } : {})}
+      kind={connector ? "connector" : "server"}
+      onCheckedChange={props.onChange}
+    />
   );
 }
 

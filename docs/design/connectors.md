@@ -885,8 +885,14 @@ has no Project and no pins.
 
 **Offer in every new thread.** The connector detail in Library carries one
 switch under Agent access, off by default (maintainer decision, 2026-12-14).
+The MCP servers page carries the same switch in the details of every server
+Octant itself runs, a connector or one the person added, and offers the choice,
+off, in the question that turns on a found server and in Add an MCP server.
+A server added by hand has no Agent access or earlier connector data to set, so
+the Agent access route answers it for the mark alone and refuses the rest; its
+tools ask as they did.
 When it is on, every Chat, Work and Code thread created afterwards, including
-a Chat branch or a Work or Code fork, starts with that connector as if the
+a Chat branch or a Work or Code fork, starts with that connector or server as if the
 person had named it with `@`. The mark is journaled as its own aggregate per
 connector (`extension.new-thread-offer-changed@1`) and projected like pins.
 The creating service copies the marked ids into the thread
@@ -1424,6 +1430,10 @@ connector's own dialog for sign-in and access.
   a found server is the same act as Add to Octant and asks the same way. A server that
   cannot run holds its switch, with the reason on the row, unless all that is wrong is
   that it failed to start.
+- **How a thread gets one.** On alone puts a server in no thread. The On group and each
+  server's details say it in one sentence: a thread gets it when the person names it with
+  `@`, uses it in the thread's Project, or offers it in every new thread. The last is a
+  switch in the details, described under **Offer in every new thread** above.
 - **Remove** takes the server out of Octant with its settings, stored keys, sign-in, Project
   choices and remembered approvals, so the same name can be added again. A removal that
   still waits for the server to stop keeps them for the next try.

@@ -1402,6 +1402,19 @@ export function wireProviders(deps: ProvidersDependencies) {
       uuid: randomUUID,
       now: () => decodeUtcTimestamp(new Date().toISOString()),
       readConnection: readConnectorConnection,
+      offerable: ({ extensionId, componentId }) => {
+        const record = readExtensionRecord(persistence.connection, extensionId);
+        const manifest = record?.current;
+        return (
+          record?.tombstoned === false &&
+          manifest !== undefined &&
+          "sourceRef" in manifest.source &&
+          userAddedMcpServers.addedByHand(manifest.source.sourceRef) &&
+          manifest.components.some(
+            (component) => component.kind === "mcp-server" && String(component.id) === componentId,
+          )
+        );
+      },
       providerDestinations: () =>
         persistence
           .readProviderInstances()
