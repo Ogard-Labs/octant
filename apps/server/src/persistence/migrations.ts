@@ -3549,6 +3549,12 @@ CREATE INDEX validation_evidence_authority_idx
     name: "name_thread_records_by_binding",
     sql: THREAD_RECORD_MIGRATION_SQL,
   },
+  {
+    version: 152,
+    name: "accept_the_worker_that_woke_its_coordinator",
+    // Older readers refuse a wake whose sender names a worker.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

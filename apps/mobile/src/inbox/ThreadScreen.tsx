@@ -83,6 +83,7 @@ import {
   requestDesktopContinuation,
 } from "@octant/client-runtime/continue-on-desktop";
 import { useConnectionStatus } from "@octant/client-runtime/use-connection-status";
+import type { MessageThread } from "@octant/client-runtime/message-sender-words";
 import { accessLevelName, parkedStopReleased, presentStaleHostSecurity } from "@octant/domain";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { MemoryProposalCard, RoutineProposalCard } from "../surfaces/AgentProposalCards";
@@ -188,11 +189,7 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
-import {
-  ThreadTranscriptList,
-  type MessageThread,
-  type SenderThreads,
-} from "./thread/senderThreads";
+import { ThreadTranscriptList, type SenderThreads } from "./thread/senderThreads";
 import { useThreadLinks } from "../ui/threadLinks";
 import { useKeptThreadPage } from "./thread/useKeptThreadPage";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";

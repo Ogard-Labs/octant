@@ -2697,6 +2697,7 @@ export function startOctantServer(
       hostSiblingThreadsSlot,
       isPairedDeviceScope,
       isRestrictedDeviceScope,
+      liveTurns,
       machineChangeFeed,
       navigatorStopSlot,
       onWindowRevoked,

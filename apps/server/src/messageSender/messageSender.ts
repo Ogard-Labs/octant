@@ -1,7 +1,10 @@
 import {
   decodeMessageSender,
+  type CoordinatorWorkerNotice,
   type MessageSender,
   type ThreadSentMessageReceipt,
+  type WorkerWake,
+  type WorkerWakeChange,
 } from "@octant/contracts";
 import {
   messageFirstWords,
@@ -55,6 +58,40 @@ export function coordinatorSender(coordinator: {
     kind: "coordinator",
     threadId: String(coordinator.id),
     projectId: String(coordinator.projectId),
+  };
+}
+
+const WORKER_WAKE_CHANGES: Readonly<Record<CoordinatorWorkerNotice, WorkerWakeChange | undefined>> =
+  {
+    // Starting to work wakes nobody.
+    working: undefined,
+    idle: "finished",
+    "waiting-for-person": "needs-person",
+    done: "settled",
+    escalated: "asked",
+    "continued-on-fallback": "changed-model",
+  };
+
+/** What a coordinator is woken for, so its transcript can name the worker and what it did. */
+export function workerWake(input: {
+  readonly threadId: string;
+  readonly state: CoordinatorWorkerNotice;
+  readonly latestTurnFailed?: true | undefined;
+  /** The computer a linked worker runs on; its id names no thread here, so it needs the name. */
+  readonly linked?: { readonly computer?: string | undefined } | undefined;
+  /** How many more workers changed before this wake. */
+  readonly others: number;
+}): WorkerWake | undefined {
+  const { threadId, state, linked, others } = input;
+  const change =
+    state === "idle" && input.latestTurnFailed === true ? "failed" : WORKER_WAKE_CHANGES[state];
+  const computer = messageSenderName(linked?.computer);
+  if (change === undefined || (linked !== undefined && computer === undefined)) return undefined;
+  return {
+    threadId,
+    change,
+    ...(computer === undefined ? {} : { computer }),
+    ...(others > 0 ? { others } : {}),
   };
 }
 

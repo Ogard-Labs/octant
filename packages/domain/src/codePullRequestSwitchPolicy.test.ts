@@ -16,6 +16,7 @@ import {
   emptyPullRequestSwitchFold,
   followUpAwaitsPerson,
   pullRequestHandoffHasNotice,
+  pullRequestOfferTarget,
   pullRequestWatchBaseline,
   pullRequestWatchExpired,
   withPullRequestHandoffLine,
@@ -79,6 +80,19 @@ describe("Pull request updates lines", () => {
     for (const threadIds of [[], [otherId], [threadId, otherId]]) {
       expect(autoFixOfferFor({ ...input, link: { ...link, threadIds } })).toBeUndefined();
     }
+  });
+
+  it("reads the pull request back from either offer, and from no other line", () => {
+    const named = { repositoryOwner: "octant", repositoryName: "octant", number: 7 };
+    expect(pullRequestOfferTarget(fix)).toEqual(named);
+    expect(pullRequestOfferTarget(merge)).toEqual(named);
+    expect(pullRequestOfferTarget(`acme/site.dev_2#12 ${AUTO_FIX_OFFER}`)).toEqual({
+      repositoryOwner: "acme",
+      repositoryName: "site.dev_2",
+      number: 12,
+    });
+    for (const line of [notice, other, AUTO_FIX_OFFER, `acme/platform/app!12 ${AUTO_FIX_OFFER}`])
+      expect(pullRequestOfferTarget(line)).toBeUndefined();
   });
 
   it("removes only the answered line, leaving nothing for the last one", () => {

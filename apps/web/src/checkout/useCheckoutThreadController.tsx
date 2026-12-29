@@ -95,6 +95,7 @@ import {
   ThreadTouchedIssues,
   ThreadLinkedIssue,
   type ThreadLiveStep,
+  type ThreadTurnProgress,
   type ThreadUsageLimited,
 } from "@octant/contracts";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -271,6 +272,8 @@ export interface CheckoutThreadNavigationItem {
   /** When the running turn began and its latest step; absent outside a live turn. */
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
+  /** How far the running turn is; a total only where the agent keeps a task list. */
+  readonly turnProgress?: ThreadTurnProgress;
   readonly limited?: ThreadUsageLimited;
   /** The host says the latest turn failed; absent otherwise. */
   readonly latestTurnFailed?: true;
@@ -3047,6 +3050,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
         readonly turnStartedAt?: string;
         readonly liveStep?: ThreadLiveStep;
+        readonly turnProgress?: ThreadTurnProgress;
         readonly limited?: ThreadUsageLimited;
         readonly latestTurnFailed?: true;
         readonly stopId?: string;
@@ -3064,6 +3068,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ...(entry.awaitingInput === true ? { awaitingKind: entry.awaitingKind ?? "approval" } : {}),
         ...(entry.turnStartedAt === undefined ? {} : { turnStartedAt: entry.turnStartedAt }),
         ...(entry.liveStep === undefined ? {} : { liveStep: entry.liveStep }),
+        ...(entry.turnProgress === undefined ? {} : { turnProgress: entry.turnProgress }),
         ...(entry.limited === undefined ? {} : { limited: entry.limited }),
         ...(entry.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
         ...(entry.stoppedTurnId === undefined ? {} : { stopId: String(entry.stoppedTurnId) }),
@@ -3165,6 +3170,7 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
               ? {}
               : { turnStartedAt: runtime.turnStartedAt }),
             ...(runtime?.liveStep === undefined ? {} : { liveStep: runtime.liveStep }),
+            ...(runtime?.turnProgress === undefined ? {} : { turnProgress: runtime.turnProgress }),
             ...(runtime?.limited === undefined ? {} : { limited: runtime.limited }),
             ...(runtime?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
             ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),

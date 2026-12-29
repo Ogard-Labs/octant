@@ -340,6 +340,25 @@ export function decideMessageWake(input: {
   return { status: "wake" };
 }
 
+/**
+ * Whether a change in a worker that a coordinator's turn starts would wake the
+ * coordinator again: its switch is on, and neither the hourly count nor the
+ * rounds are used up. The worker's turn is one hop on from the turn that
+ * started it, and its answer one more; a turn a person started counts none.
+ */
+export function workerChangeWouldWake(input: {
+  readonly messageWake: boolean;
+  /** The hop count of the wake that started the coordinator's turn; absent for any other turn. */
+  readonly wakeHop: number | undefined;
+  readonly wakeTurnsInLastHour: number;
+  readonly bounds?: CoordinatorBounds | undefined;
+  readonly defaults?: MessageWakeDefaults | undefined;
+}): boolean {
+  const { rounds, wakesPerHour } = coordinatorBoundsFor(input.bounds, input.defaults);
+  const hop = input.wakeHop === undefined ? 1 : input.wakeHop + 2;
+  return input.messageWake && hop < rounds && input.wakeTurnsInLastHour < wakesPerHour;
+}
+
 /** How many requests one worker may have waiting for an answer at once. */
 export const MAX_OPEN_WORKER_ESCALATIONS = 4;
 

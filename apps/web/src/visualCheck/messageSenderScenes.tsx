@@ -32,7 +32,7 @@ const steered = (n: number, body: string, sender?: MessageSender) => ({
 });
 const RELEASE_BOT: MessageSender = { kind: "outside-agent", name: "Release bot" };
 
-function Received(props: { readonly sender: MessageSender }) {
+export function Received(props: { readonly sender: MessageSender }) {
   return (
     <MessageArticle
       className="checkout-workspace__message turn-sender"

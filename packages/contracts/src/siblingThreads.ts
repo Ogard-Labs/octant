@@ -316,6 +316,8 @@ export const SiblingThreadsToolResult = Schema.Union([
     status: Schema.Literal("waited"),
     reference: AnySiblingThreadReference,
     state: SiblingThreadState,
+    /** Set when the wait ended because the person wrote to the waiting thread. */
+    endedBy: Schema.optional(Schema.Literal("person-message")),
   }),
   Schema.Struct({
     status: Schema.Literal("refused"),

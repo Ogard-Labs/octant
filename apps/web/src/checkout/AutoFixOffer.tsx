@@ -15,6 +15,31 @@ export type AutoFixOfferClient = Pick<
   "queryProjectPullRequestSwitches" | "setProjectPullRequestAutoFix"
 >;
 
+/**
+ * Starts Auto-fix on a pull request for the thread that opened it. The answer
+ * is why it did not start, or nothing once it is on.
+ */
+export async function startAutoFix(
+  client: Pick<AutoFixOfferClient, "setProjectPullRequestAutoFix">,
+  target: CodeProjectPullRequestSwitchTarget,
+  threadId: ThreadId,
+): Promise<string | undefined> {
+  const failed = "Octant could not start Auto-fix.";
+  try {
+    const outcome = await client.setProjectPullRequestAutoFix?.({
+      kind: "enable",
+      target,
+      threadId,
+    });
+    if (outcome === undefined) return failed;
+    return outcome.status === "applied" ? undefined : switchRefusalCopy("auto-fix", outcome);
+  } catch (error) {
+    return error instanceof CheckoutThreadClientFailure && error.category === "unauthorized"
+      ? "Auto-fix can be started only from this computer's Octant window or a device you paired at Full."
+      : (pullRequestControlsLoadMessage(error) ?? failed);
+  }
+}
+
 export function AutoFixOffer({
   client,
   target,
@@ -67,21 +92,15 @@ export function AutoFixOffer({
     setMessage(undefined);
     try {
       if (start) {
-        const outcome = await enable({ kind: "enable", target, threadId });
-        if (outcome.status !== "applied") {
-          setMessage(switchRefusalCopy("auto-fix", outcome));
+        const refusal = await startAutoFix(client, target, threadId);
+        if (refusal !== undefined) {
+          setMessage(refusal);
           return;
         }
         setState("started");
       }
       if (!(await onAnswered().catch(() => false)))
         setMessage("Octant could not dismiss the offer.");
-    } catch (error) {
-      setMessage(
-        error instanceof CheckoutThreadClientFailure && error.category === "unauthorized"
-          ? "Auto-fix can be started only from this computer's Octant window or a device you paired at Full."
-          : (pullRequestControlsLoadMessage(error) ?? "Octant could not start Auto-fix."),
-      );
     } finally {
       running.current = false;
       setBusy(false);

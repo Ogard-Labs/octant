@@ -145,6 +145,7 @@ function startHost(
   });
   let deaf = options.deaf === true;
   const wakes: string[] = [];
+  const wokenBy: Array<MessageSender["worker"]> = [];
   const messages: string[] = [];
   /** How many requests asked the person each time the lists were told to look again. */
   const refreshes: number[] = [];
@@ -160,8 +161,9 @@ function startHost(
     executeCode: async () => {
       throw new Error("unexpected command");
     },
-    startHostTurn: async (threadId) => {
+    startHostTurn: async (threadId, _prompt, sender) => {
       wakes.push(String(threadId));
+      wokenBy.push(sender.worker);
       startTurn(String(threadId));
       return { status: "started", operationId: randomUUID() };
     },
@@ -250,6 +252,7 @@ function startHost(
     service,
     escalations,
     wakes,
+    wokenBy,
     messages,
     delivered,
     refreshes,
@@ -393,6 +396,7 @@ describe("who a worker's request asks", () => {
       });
       expect(host.askedPerson()).toEqual([SUMMARY]);
       expect(host.wakes).toEqual([COORDINATOR]);
+      expect(host.wokenBy).toEqual([{ threadId: WORKER, change: "asked" }]);
       expect(host.messages[0]).toContain(SUMMARY);
     },
   );

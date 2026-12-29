@@ -389,7 +389,7 @@ describe("message queue routes", () => {
       expect(sent.map(({ hubIntroduced }) => hubIntroduced)).toEqual([false, false, false, true]);
     });
 
-    it("tells a waiting move of every message a person writes, for now or a later turn, and none from an agent", async () => {
+    it("reports every message a person writes, for now or a later turn, and none from an agent", async () => {
       const wrote: unknown[] = [];
       let answer = applied();
       const { handle } = setup(

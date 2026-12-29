@@ -1,3 +1,4 @@
+import { WORKER_STATE_PRESENTATION } from "@octant/theme/work-presentation";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AgentListRow, agentCounts } from "../agents/AgentListRow";
 import { stopAllConsequence } from "../agents/stopAllAgents";
@@ -6,7 +7,12 @@ import { useSubagentProviders } from "../agents/subagentProviders";
 import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import type { ChildRunStatusController } from "../agents/useChildRunStatus";
 import { useNow } from "../agents/useNow";
+import {
+  coordinatorWorkersStanding,
+  type CoordinatorWorkerRow,
+} from "../checkout/coordinatorWorkerPanel";
 import { ThreadTaskSteps, type ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import "./work-pill-lists.css";
@@ -151,6 +157,80 @@ function AgentsFoot(props: {
           Stop all
         </OctantButton>
       ) : null}
+    </div>
+  );
+}
+
+export interface ActiveWorkersProps {
+  readonly workers: ReadonlyArray<CoordinatorWorkerRow>;
+  readonly onOpenWorker: (threadId: string) => void;
+  /** Opens the Workers panel, which lists every worker. Absent while it is open. */
+  readonly onOpenPanel: (() => void) | undefined;
+}
+
+/**
+ * The coordinator's workers that wait for the person or are at work, in the
+ * rows the Agents tool draws them in. Each opens the worker's thread. One that
+ * works down a task list says how far it is, and any other its state.
+ */
+export function ActiveWorkers(props: ActiveWorkersProps) {
+  const { onOpenPanel, workers } = props;
+  return (
+    <div className="work-list">
+      <p className="work-list__head">
+        <strong>Workers</strong>
+        <span>{coordinatorWorkersStanding(workers).words}</span>
+      </p>
+      <ul aria-label="Active workers" className="work-list__agents">
+        {workers.map((row) => (
+          <li key={row.threadId}>
+            <ActiveWorker onOpen={props.onOpenWorker} row={row} />
+          </li>
+        ))}
+      </ul>
+      {onOpenPanel === undefined ? null : (
+        <div className="work-list__foot">
+          <OctantButton onClick={onOpenPanel} size="sm" type="button" variant="ghost">
+            Open in side panel
+          </OctantButton>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ActiveWorker(props: {
+  readonly row: CoordinatorWorkerRow;
+  readonly onOpen: (threadId: string) => void;
+}) {
+  const { row } = props;
+  const { progress } = row;
+  const state = WORKER_STATE_PRESENTATION[row.state];
+  const said = progress === undefined ? state.label : `${progress.count} · ${progress.step}`;
+  const spoken =
+    progress === undefined
+      ? state.label
+      : `${state.label}, ${progress.count} tasks done, now: ${progress.step}`;
+  return (
+    <div className="agent-list-row" data-active={row.state === "working"}>
+      <OctantButton
+        aria-label={`${row.title}. ${row.modelLabel}. ${spoken}`}
+        className="agent-list-row__open"
+        onClick={() => props.onOpen(row.threadId)}
+        title={`${row.title}\n${said}`}
+        type="button"
+        variant="bare"
+      >
+        <StatusMark state={state} />
+        <span className="agent-list-row__name">{row.title}</span>
+        <span className="agent-list-row__model">{row.modelLabel}</span>
+        <span
+          className="agent-list-row__latest"
+          data-tone={row.state === "needs-you" ? "held" : undefined}
+        >
+          {said}
+        </span>
+      </OctantButton>
     </div>
   );
 }

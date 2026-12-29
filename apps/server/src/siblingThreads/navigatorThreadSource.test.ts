@@ -31,6 +31,7 @@ function toolsFor(input: { readonly bound?: boolean; readonly personTurn?: boole
     readsPerTurn: () => 8,
     waitsPerTurn: () => 4,
     waitLimitMs: () => 120_000,
+    personMessages: () => 0,
     clock: () => "2026-11-30T08:00:00.000Z",
   });
 }

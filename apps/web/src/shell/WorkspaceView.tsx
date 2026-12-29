@@ -228,7 +228,6 @@ import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
 import { ThreadAsksContext, ThreadOpeningContext } from "../transcript/threadAsks";
 import {
-  CoordinatorWorkerCards,
   CoordinatorWorkersPanelSlot,
   type CoordinatorWorkersSource,
 } from "../checkout/CoordinatorWorkersPanel";
@@ -3285,7 +3284,7 @@ function renderNonCodeTab(
         );
       }
     };
-    const workCoordinatorSource: CoordinatorWorkersSource | undefined = isWorkCoordinator
+    const workCoordinatorWorkers: CoordinatorWorkersSource | undefined = isWorkCoordinator
       ? {
           rows: workWorkerRows,
           onOpenWorker: (workerId) => openWorkWorker(workerId),
@@ -3324,24 +3323,17 @@ function renderNonCodeTab(
           )}
         </Suspense>
       ) : undefined;
-    const workCoordinatorWorkers: ReactNode = isWorkCoordinator ? (
-      <>
-        <CoordinatorWorkerCards
-          onOpenWorker={(workerId) => openWorkWorker(workerId)}
-          rows={workWorkerRows}
-        />
-        {props.workerRequestSource === undefined || workWorkersList.length === 0 ? null : (
-          <Suspense fallback={null}>
-            <CoordinatorWorkerAskRows
-              mode={THREAD_ROUTE.folder}
-              onOpenWorker={(worker) => openWorkWorker(worker.threadId, worker.title)}
-              source={props.workerRequestSource}
-              workers={workWorkersList}
-            />
-          </Suspense>
-        )}
-      </>
-    ) : undefined;
+    const workCoordinatorWorkerAsks: ReactNode =
+      props.workerRequestSource === undefined || workWorkersList.length === 0 ? undefined : (
+        <Suspense fallback={null}>
+          <CoordinatorWorkerAskRows
+            mode={THREAD_ROUTE.folder}
+            onOpenWorker={(worker) => openWorkWorker(worker.threadId, worker.title)}
+            source={props.workerRequestSource}
+            workers={workWorkersList}
+          />
+        </Suspense>
+      );
     return (
       <FolderThreadDisplayBoundary
         key={tab.id}
@@ -3533,14 +3525,17 @@ function renderNonCodeTab(
                     {...(workCoordinatorWorkers === undefined
                       ? {}
                       : { coordinatorWorkers: workCoordinatorWorkers })}
+                    {...(workCoordinatorWorkerAsks === undefined
+                      ? {}
+                      : { coordinatorWorkerAsks: workCoordinatorWorkerAsks })}
                   />
                 </Suspense>
               </ThreadActivityPictureInPicture>
-              {workCoordinatorSource === undefined ? null : (
+              {workCoordinatorWorkers === undefined ? null : (
                 <CoordinatorWorkersPanelSlot
                   coordinatorThreadId={String(tab.threadId)}
                   coordinatorTitle={initialThread?.title ?? tab.title}
-                  source={workCoordinatorSource}
+                  source={workCoordinatorWorkers}
                 />
               )}
             </FolderEnvironment>

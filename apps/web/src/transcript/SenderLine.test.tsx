@@ -242,6 +242,44 @@ describe("a message somebody else wrote", () => {
     ).toBeVisible();
   });
 
+  it("says which worker woke its coordinator and what it did, and opens it", async () => {
+    const prompt = "Octant started this turn because one of your workers changed state.";
+    const { onOpen } = draw(
+      <SenderLine
+        prompt={prompt}
+        sender={{ kind: "wake", worker: { threadId: sending, change: "finished", others: 1 } }}
+      />,
+    );
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Octant woke this thread · Budget numbers finished its turn · 1 more, not written by you.",
+      }),
+    );
+    expect(screen.getByText(prompt)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Open thread" }));
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("names a worker by its thread on the computer it runs on, and opens it there", async () => {
+    const { onOpenElsewhere } = draw(
+      <SenderLine
+        prompt="Octant started this turn because one of your workers changed state."
+        sender={{
+          kind: "wake",
+          worker: { threadId: sending, change: "needs-person", computer: "Studio" },
+        }}
+      />,
+      { elsewhere: true },
+    );
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: "Octant woke this thread · Release branch on Studio needs you, not written by you.",
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Open on Studio" }));
+    expect(onOpenElsewhere).toHaveBeenCalledExactlyOnceWith("studio", sending);
+  });
+
   it("says that a mailbox message was received and is no longer kept", async () => {
     draw(
       <SenderLine

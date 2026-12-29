@@ -2,8 +2,11 @@ import { decodeUtcTimestamp } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import { listedWorkerStanding } from "../agents/coordinatorWorkers";
 import {
+  activeCoordinatorWorkers,
   coordinatorWorkerRows,
   coordinatorWorkerState,
+  coordinatorWorkersStanding,
+  type CoordinatorWorkerRow,
   type CoordinatorWorkerSource,
 } from "./coordinatorWorkerPanel";
 
@@ -143,5 +146,101 @@ describe("the Workers panel's rows", () => {
       ["plain", undefined],
     ]);
     expect(rows[1]).not.toHaveProperty("flow");
+  });
+
+  it("says how far a running worker is only from the task list its agent keeps", () => {
+    const running = { executing: true, turnProgress: { completed: 2, total: 5 } };
+    const rows = coordinatorWorkerRows(
+      [
+        worker({
+          id: "testing",
+          ...running,
+          liveStep: { kind: "tool", tool: "Command", argument: "bun run test" },
+          updatedAt: "6" as never,
+        }),
+        worker({ id: "between-steps", ...running, updatedAt: "5" as never }),
+        // Steps already run do not say how many are left.
+        worker({
+          id: "no-list",
+          executing: true,
+          turnProgress: { completed: 9 },
+          updatedAt: "4" as never,
+        }),
+        worker({ id: "asks", ...running, awaitingInput: true, updatedAt: "3" as never }),
+        worker({ id: "rests", turnProgress: running.turnProgress, updatedAt: "2" as never }),
+        worker({ id: "just-begun", executing: true, updatedAt: "1" as never }),
+      ],
+      "c",
+      () => "Sonnet 5.5",
+    );
+    expect(rows.map((row) => [row.threadId, row.progress])).toEqual([
+      ["testing", { count: "2 of 5", step: "Running bun run test" }],
+      ["between-steps", { count: "2 of 5", step: "Thinking" }],
+      ["no-list", undefined],
+      ["asks", undefined],
+      ["rests", undefined],
+      ["just-begun", undefined],
+    ]);
+  });
+
+  it("names every pull request still open, past the one its row shows", () => {
+    const items = ["merged", "open", "closed", "draft", "unknown"].map((state, index) => ({
+      identity: { number: index + 1 },
+      state,
+      checks: "passing",
+    }));
+    const [several, landed] = coordinatorWorkerRows(
+      [
+        worker({
+          id: "several",
+          pullRequestSummaries: { items, hiddenCount: 0 } as never,
+          updatedAt: "2" as never,
+        }),
+        worker({
+          id: "landed",
+          pullRequestSummaries: pullRequest("merged"),
+          updatedAt: "1" as never,
+        }),
+      ],
+      "c",
+      () => "Sonnet 5.5",
+    );
+    expect(several?.pullRequest?.identity).toEqual({ number: 1 });
+    expect(several?.openPullRequests).toEqual([{ number: 2 }, { number: 4 }, { number: 5 }]);
+    expect(landed?.pullRequest?.identity).toEqual({ number: 7 });
+    expect(landed).not.toHaveProperty("openPullRequests");
+  });
+});
+
+describe("where a coordinator's workers stand together", () => {
+  const rows = (...states: ReadonlyArray<CoordinatorWorkerRow["state"]>) =>
+    states.map((state, index) => ({ threadId: String(index), state }) as CoordinatorWorkerRow);
+
+  it("counts those in hand, the ones that wait for the person first", () => {
+    expect(
+      activeCoordinatorWorkers(
+        rows("working", "settled", "needs-you", "idle", "failed", "working", "in-review"),
+      ).map((row) => [row.threadId, row.state]),
+    ).toEqual([
+      ["2", "needs-you"],
+      ["0", "working"],
+      ["5", "working"],
+    ]);
+  });
+
+  it("says one word where all stand alike, and counts each state where they do not", () => {
+    expect(coordinatorWorkersStanding(rows("working", "working"))).toEqual({
+      state: "working",
+      words: "Working",
+    });
+    expect(coordinatorWorkersStanding(rows("working", "needs-you", "working"))).toEqual({
+      state: "needs-you",
+      words: "1 needs you, 2 working",
+    });
+    expect(coordinatorWorkersStanding(rows("needs-you", "needs-you")).words).toBe("2 need you");
+    expect(coordinatorWorkersStanding(rows("in-review", "failed", "finished"))).toEqual({
+      state: "failed",
+      words: "1 failed, 1 finished, 1 in review",
+    });
   });
 });

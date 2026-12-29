@@ -6,10 +6,11 @@ import {
   type MessageSender,
   type FolderThreadAccess,
 } from "@octant/contracts";
-import { decideMessageWake, type MessageWakeDefaults } from "@octant/domain";
+import { decideMessageWake, workerChangeWouldWake, type MessageWakeDefaults } from "@octant/domain";
 import { agentThreadMessageWakePrompt } from "@octant/domain/agent-thread-message";
 import type { CoordinatorCounts } from "../coordinator/coordinatorCountStore";
 import { describeWorkerOutcome, type WorkerOutcome } from "../coordinator/workerOutcome";
+import { workerWake } from "../messageSender/messageSender";
 
 const HOUR_MS = 60 * 60_000;
 
@@ -72,6 +73,8 @@ export interface WorkMessageWakePorts {
  */
 export class WorkMessageWake {
   readonly #ports: WorkMessageWakePorts;
+  /** The hop count of the wake whose turn is being started on each thread. */
+  readonly #waking = new Map<string, number>();
 
   constructor(ports: WorkMessageWakePorts) {
     this.#ports = ports;
@@ -98,17 +101,22 @@ export class WorkMessageWake {
   /**
    * Wakes an idle Work coordinator when one of its workers settles, waits for
    * the person, or finishes, under the exact same wake bounds and hop tracking.
+   * Says whether it decided to, so the caller can ask again for a coordinator
+   * that was busy or past a bound. A turn that then does not start is not asked
+   * for again: that would spend the hour's wakes on it.
    */
   async wakeForWorkerNotice(
     input: WorkerOutcome & {
       readonly coordinatorThreadId: string;
       readonly workerThreadId: string;
-      readonly linked?: true;
+      readonly linked?: { readonly computer?: string };
       readonly state: CoordinatorWorkerState;
+      /** How many more workers changed before this wake. */
+      readonly others?: number;
     },
-  ): Promise<void> {
+  ): Promise<boolean> {
     const recipient = this.#ports.readThread(input.coordinatorThreadId);
-    if (recipient === undefined) return;
+    if (recipient === undefined) return false;
     const now = this.#ports.now();
     // The last turn in a linked exchange that this host can verify is its coordinator's.
     const hop = this.#hopFrom(input.linked ? input.coordinatorThreadId : input.workerThreadId);
@@ -129,18 +137,67 @@ export class WorkMessageWake {
       wakeTurnsInLastHour: this.#ports.counts.wakesSince(input.coordinatorThreadId, now - HOUR_MS),
       defaults: this.#ports.messageWakeDefaults?.(),
     });
-    if (decision.status !== "wake") return;
-    this.#ports.counts.recordWake(input.coordinatorThreadId, now);
-    const turn = await this.#ports.startHostTurn(
+    if (decision.status !== "wake") return false;
+    const { workerThreadId: threadId, others = 0 } = input;
+    const worker = workerWake({ ...input, threadId, others });
+    await this.#startWakeTurn(
       input.coordinatorThreadId,
+      hop,
       `Octant started this turn because worker thread ${input.workerThreadId} became ${input.state}${describeWorkerOutcome(input)}.`,
-      { kind: "wake" },
+      { kind: "wake", ...(worker === undefined ? {} : { worker }) },
+    ).catch((error: unknown) =>
+      this.#ports.onError?.("The coordinator could not start a wake turn.", error),
     );
-    if (turn.status === "started") {
-      this.#ports.counts.recordHostTurn(input.coordinatorThreadId, {
-        operationId: turn.turnId,
-        hop,
-      });
+    return true;
+  }
+
+  /**
+   * Counts the round of a worker that a coordinator's turn started, as a
+   * message to it would: the wakes between the two then end after the rounds.
+   */
+  workerStarted(input: {
+    readonly coordinatorThreadId: string;
+    readonly workerThreadId: string;
+    readonly turnId: string;
+  }): void {
+    this.#ports.counts.recordHostTurn(input.workerThreadId, {
+      operationId: input.turnId,
+      hop: this.#hopFrom(input.coordinatorThreadId),
+    });
+  }
+
+  /** Whether a change in a worker this coordinator's turn starts would wake it again. */
+  workerChangeWouldWake(coordinatorThreadId: string): boolean {
+    const coordinator = this.#ports.readThread(coordinatorThreadId);
+    return (
+      coordinator !== undefined &&
+      coordinator.access !== "plan" &&
+      workerChangeWouldWake({
+        messageWake: coordinator.messageWake,
+        wakeHop: this.#waking.get(coordinatorThreadId),
+        wakeTurnsInLastHour: this.#ports.counts.wakesSince(
+          coordinatorThreadId,
+          this.#ports.now() - HOUR_MS,
+        ),
+        defaults: this.#ports.messageWakeDefaults?.(),
+      })
+    );
+  }
+
+  async #startWakeTurn(
+    threadId: string,
+    hop: number,
+    prompt: string,
+    sender: MessageSender,
+  ): Promise<void> {
+    this.#ports.counts.recordWake(threadId, this.#ports.now());
+    this.#waking.set(threadId, hop);
+    try {
+      const turn = await this.#ports.startHostTurn(threadId, prompt, sender);
+      if (turn.status === "started")
+        this.#ports.counts.recordHostTurn(threadId, { operationId: turn.turnId, hop });
+    } finally {
+      this.#waking.delete(threadId);
     }
   }
 
@@ -167,15 +224,11 @@ export class WorkMessageWake {
       defaults: this.#ports.messageWakeDefaults?.(),
     });
     if (decision.status !== "wake") return;
-    this.#ports.counts.recordWake(recipientId, now);
-    const turn = await this.#ports.startHostTurn(
-      recipientId,
-      agentThreadMessageWakePrompt(senderId),
-      { kind: "wake", threadId: senderId, textNotKept: true },
-    );
-    if (turn.status === "started") {
-      this.#ports.counts.recordHostTurn(recipientId, { operationId: turn.turnId, hop });
-    }
+    await this.#startWakeTurn(recipientId, hop, agentThreadMessageWakePrompt(senderId), {
+      kind: "wake",
+      threadId: senderId,
+      textNotKept: true,
+    });
   }
 
   /**

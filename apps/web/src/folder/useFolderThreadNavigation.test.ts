@@ -92,7 +92,7 @@ describe("buildFolderThreadNavigation", () => {
     ).toBe(active.updatedAt);
   });
 
-  it("carries a running turn's start time and latest step onto the Work row", () => {
+  it("carries a running turn's start time, latest step and progress onto the Work row", () => {
     const active = folderThread();
     const [row] = buildFolderThreadNavigation(
       [active],
@@ -102,6 +102,7 @@ describe("buildFolderThreadNavigation", () => {
           executing: true,
           turnStartedAt: "2026-10-06T12:00:00.000Z",
           liveStep: { kind: "tool", tool: "Command", argument: "ls" },
+          turnProgress: { completed: 2, total: 5 },
           runningTerminalCount: 1,
         },
       ],
@@ -110,6 +111,7 @@ describe("buildFolderThreadNavigation", () => {
       activity: "working",
       turnStartedAt: "2026-10-06T12:00:00.000Z",
       liveStep: { kind: "tool", tool: "Command", argument: "ls" },
+      turnProgress: { completed: 2, total: 5 },
       runningTerminalCount: 1,
     });
   });

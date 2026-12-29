@@ -1,11 +1,7 @@
-import type { SenderPlace } from "@octant/client-runtime/message-sender-words";
-import type { MessageSender } from "@octant/contracts/message-sender";
+import type { MessageThread, SenderPlace } from "@octant/client-runtime/message-sender-words";
 import { createContext, forwardRef, useContext } from "react";
 import { TranscriptList } from "./TranscriptList";
 import type { TranscriptListProps, TranscriptListRef } from "./transcriptListShape";
-
-/** The thread at the other end of a message: its id, and whose word that id is. */
-export type MessageThread = Pick<MessageSender, "kind" | "threadId">;
 
 /** The threads this phone lists, on the computer the transcript is from and on the person's others. */
 export interface SenderThreads {

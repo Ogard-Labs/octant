@@ -172,7 +172,13 @@ make changes itself.
   in Project memory, as for any thread. It also carries the person's
   Orchestration text, which no ordinary thread gets; the text guides when and
   how it starts workers and grants nothing
-  ([Octant instructions](octant-instructions.md)).
+  ([Octant instructions](octant-instructions.md)). Where a change in a worker
+  this turn starts would wake it, the roster also tells it to end its turn once
+  only waiting for workers is left, so the person can talk to it meanwhile. It
+  would when the coordinator is not at Plan, its wake switch is on, and neither
+  the rounds nor the hourly count stops the next wake. That is advice: `wait`
+  stays offered. The roster explains other computers only while one is linked or
+  holds a worker of its.
 - **It is set apart in the workspace, and its workers live inside it.** A
   coordinator sits in its own section at the top of its Project. Its workers are
   not part of the thread list: by default they are not listed in the sidebar or
@@ -317,7 +323,7 @@ its original ID. A missing reply never moves the assignment elsewhere.
   one to 256 such pairs. Among the named, responding, compatible targets the
   host prefers the fewest active assignments from this coordinator, then
   lighter load, then input order. Each start sends the assignment to one
-  computer. Start independent tasks before waiting so their turns overlap.
+  computer. Start independent tasks together so their turns overlap.
   There is no fallback to local execution or an unlisted computer.
 - **Authority.** Role, starting policy, worker level, profile, Strict, open
   worker and hourly limits apply before dispatch. A proposed or Strict start
@@ -723,6 +729,22 @@ capped ([Starting workers](#starting-workers)).
   no text an agent wrote, so it does not mark the coordinator. At most one
   state notice waits per worker; a newer state replaces it. Notices reach the coordinator's next turn
   beside its roster and wake it when it is idle, under the wake bounds below.
+- **A change while the coordinator works** wakes it once it is idle, and one
+  that the hourly count, the rounds or the switch holds back wakes it when it is
+  allowed again. One wake covers every change waiting then. A change wakes
+  nothing once a turn has carried its notice, once the coordinator's own `read`
+  or `wait` told it that state, or once the worker works again, as it does when
+  the person answers it first. That a worker moved to another model is news
+  while it works on, and no `read` tells it. A helper's look tells the helper
+  alone, a paged read names no state and a refused call says nothing, so none
+  of them counts. What changed during a turn that is then stopped waits for the
+  next turn, as the messages queued behind it do, so a Stop is not answered with
+  a wake. Settling or archiving the coordinator and **Stop coordinating** drop
+  the changes it was still to be woken for. All of this holds for a linked
+  worker too, except that one that finished is not asked again until the
+  coordinator writes to it: started again on its own computer, it still reads as
+  finished. Rationale: the coordinator is told to end its turn and trust the
+  wake, so a worker that finished in the meantime must not be left unheard.
 - **Bounds on waking.** Wake turns keep the messaging bounds: one at a time per
   thread, an hourly count per thread, and the hop count. The hourly count and
   the rounds are settings a person changes per coordinator, with defaults of
@@ -737,7 +759,9 @@ capped ([Starting workers](#starting-workers)).
   state notice
   takes the hop count of the worker turn that caused it, so a coordinator and a
   worker answering each other stop waking each other after the round bound and
-  continue when a person runs a turn on either. The wake turns and hops are
+  continue when a person runs a turn on either. A worker's first turn counts
+  from the turn that started it, so a coordinator that answers each finished
+  worker with a new one stops as well. The wake turns and hops are
   recorded in host storage, so a restart neither resets the hourly bound nor
   lets a round past the bound wake; pending state notices stay in memory, since the
   first sweep after a restart reads every worker's state again. Each wake is
@@ -747,7 +771,8 @@ capped ([Starting workers](#starting-workers)).
   ([Architecture: coordinator wake restart recovery](journal-and-replay.md#diagnostics-recovery-and-reads)).
 
 Rationale: without notices, a coordinator learns that a worker finished only by
-polling with `wait`, which spends its turn budget and its context. A closed set
+polling with `wait`, which spends its turn budget and its context and keeps the
+person from being answered. A closed set
 of states is enough to decide whether to read the worker, and it keeps the
 coordinator unmarked until it chooses to read.
 
@@ -1265,7 +1290,12 @@ the start setting and the role refused from an agent, a routine, and a paired
 device; a marked coordinator's worker starting marked, and a mark that cannot be
 journaled refusing the start; the open-worker and hourly bounds; state notices
 not marking the coordinator; the hop count stopping a coordinator and worker
-after the round bound; and, under Strict, a coordinator's own write, shell, and Git actions refused by the read-only gate. For the model choice: every hard rule, the size
+after the round bound; a worker's change while the coordinator works, or while
+the hourly count, the rounds or the switch holds the wake back, waking it once
+when it may be woken, and not at all once the coordinator read that state itself,
+the worker works again or the coordinator's turn was stopped; the advice to end
+the turn standing only while such a wake would come; the wake naming its worker from the host's own state, and
+naming none for a playbook run, a staged start or a computer that is gone; and, under Strict, a coordinator's own write, shell, and Git actions refused by the read-only gate. For the model choice: every hard rule, the size
 map, an empty role using Builder, a Project's role beating Settings, a retry
 climbing and never dropping, borrowing and the lower-tier flag, a review
 avoiding the reviewed provider, an override without `why` refused, a named
@@ -1332,8 +1362,9 @@ for viewing, adding, removing, and clearing items in the coordinator controls.
 
 Use `coordinator:eval` when changing coordinator instructions or the threads
 tool. It compares the same synthetic cases on two checked-out revisions:
-answer a status question, start two separate assignments, and send a revision
-to the worker already assigned. The named coordinator cases exercise these
+answer a status question, leave a worker to finish without waiting for it,
+start two separate assignments, and send a revision to the worker already
+assigned. The named coordinator cases exercise these
 decisions with explicit requests. The Project conversation cases ask a
 question about work in progress, request two pieces of work without telling
 the model how to delegate, and revise an assignment by title. Each checkout assembles its own roster,

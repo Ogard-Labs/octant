@@ -143,6 +143,24 @@ describe("a thread's live turn", () => {
     expect(registry.read("t1")).toEqual({ turnStartedAt: START });
   });
 
+  it("counts what the person wrote since the turn began, and nothing between turns", () => {
+    const registry = new LiveTurnRegistry();
+    const tracker = registry.tracker("t1", "code-navigation");
+    // The message that starts a turn is written before the turn begins.
+    registry.personWrote("t1");
+    expect(registry.personMessages("t1")).toBe(0);
+    tracker.begin(START);
+    expect(registry.personMessages("t1")).toBe(0);
+    registry.personWrote("t1");
+    registry.personWrote("t1");
+    registry.personWrote("t2");
+    expect(registry.personMessages("t1")).toBe(2);
+    tracker.end();
+    expect(registry.personMessages("t1")).toBe(0);
+    tracker.begin(START);
+    expect(registry.personMessages("t1")).toBe(0);
+  });
+
   it("updates its step on tool activity and on an approval wait", () => {
     const registry = new LiveTurnRegistry();
     const tracker = registry.tracker("t1", "code-navigation");
