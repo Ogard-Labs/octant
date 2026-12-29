@@ -205,6 +205,10 @@ The thirty count what a person passes on the page. A row that is drawn only
 inside another setting's form or fold, or only once that setting is on, is part
 of that setting: it names the setting it belongs to, it stands on the same
 page, and it does not count. Search still finds it and a link still opens it.
+One kind is left out of search: the rows of an existing group of computers.
+Nobody can set such a group up any more, and Settings learns that a computer is
+in one only once the page is open, so on every other computer the result led to
+nothing. A link still opens them, and "hub" finds the page (2026-12-29).
 Computers & devices has such rows (the steps of the set-up guide, the
 fields of a sign-in, a store or a hub), and so does Orchestration (the six
 bounds in the Review flows Limits fold).
@@ -503,9 +507,8 @@ neither permission nor delivery. A browser window cannot set phone notifications
 up, so there the group says to open this page in the Octant app on the computer
 that runs the threads (2026-12-29). Next come **Push for other
 computers**, a **Push sender** row whose secondary **Open Computers & devices** opens
-the hub's switch there (the switch stays with the hub it belongs to; Settings
-search finds it from both words; a row's action is a button, not a link in a
-sentence), and **Automation notifications**, whose on and off is a switch like
+the hub's switch there (the switch stays with the hub it belongs to; a row's
+action is a button, not a link in a sentence), and **Automation notifications**, whose on and off is a switch like
 every other setting's, in one card with what delivery looks like now as
 ordinary rows (one **Delivery** row, Not set up, On or Off, since a provider
 delivery row over a delivery row said one thing twice) and, while push is not

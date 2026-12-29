@@ -113,6 +113,37 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
+  it.each([
+    ["Act as hub", "hub-role"],
+    ["Wake service", "hub-wake-service"],
+    ["Owner unlock before a phone or browser merges", "hub-paired-merge-unlock"],
+    ["Owner unlock for each approval answer", "hub-owner-approval-answer-unlock"],
+    ["Confirm new members", "hub-confirm-new-members"],
+    ["Push sender", "hub-push-sender"],
+    ["Offers and proposals", "hub-offers"],
+    ["Apply offers automatically", "hub-auto-apply"],
+  ])("leaves %s, a row of an existing group, to links and out of search", (label, setting) => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, label)).not.toContainEqual(
+      expect.objectContaining({ settingId: setting }),
+    );
+    expect(
+      resolveDeepLink(octantSettingsRegistry, capabilities, {
+        section: "remote-access",
+        setting,
+      })?.settingId,
+    ).toBe(setting);
+  });
+
+  it("finds Computers & devices, and no row of a group there, by the word hub", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(
+      searchSettings(sections, capabilities, "hub").filter(
+        (result) => result.sectionId === "remote-access",
+      ),
+    ).toEqual([expect.objectContaining({ kind: "section" })]);
+  });
+
   it("does not list retired switches in Settings search", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     const ids = sections.flatMap((section) =>
@@ -328,11 +359,13 @@ describe("octantSettingsRegistry", () => {
 
   it("still finds and opens a row that is part of another", () => {
     const available = listAvailableSections(octantSettingsRegistry, capabilities);
-    expect(searchSettings(available, capabilities, "push sender")[0]).toMatchObject({
-      kind: "setting",
-      sectionId: "remote-access",
-      settingId: "hub-push-sender",
-    });
+    expect(searchSettings(available, capabilities, "Use a Tailscale certificate")[0]).toMatchObject(
+      {
+        kind: "setting",
+        sectionId: "remote-access",
+        settingId: "hub-tailscale-certificate",
+      },
+    );
     for (const page of octantSettingsRegistry.sections) {
       for (const setting of page.settings) {
         if (setting.partOf === undefined) continue;
