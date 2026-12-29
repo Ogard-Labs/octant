@@ -85,8 +85,10 @@ export function SelectItem({
       {...props}
     >
       {/* The text takes the row's room and no more, so a long second line
-          wraps inside the popup instead of widening it. */}
-      <SelectPrimitive.ItemText className="min-w-0 flex-1">{children}</SelectPrimitive.ItemText>
+          or a long word wraps inside the popup instead of widening it. */}
+      <SelectPrimitive.ItemText className="min-w-0 flex-1 break-words">
+        {children}
+      </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator className="absolute right-(--oct-menu-row-inset) flex size-(--oct-icon-md) items-center justify-center">
         <Check aria-hidden="true" size={16} />
       </SelectPrimitive.ItemIndicator>

@@ -153,4 +153,13 @@ describe("OctantSelectField", () => {
     expect(option.querySelector(".oct-menu-detail")).toHaveTextContent("Offline since 9:41");
     expect(option).not.toHaveAttribute("title");
   });
+
+  it("wraps a long word inside the list instead of cutting it at the edge", async () => {
+    const user = userEvent.setup();
+    const name = "OCTANT_EXPERIMENTAL_LANGUAGE_SERVER_EGRESS_DECISION_TIMEOUT_MS";
+    render(<OctantSelectField aria-label="Part" options={[{ id: "a", label: name }]} value="a" />);
+    await user.click(screen.getByRole("combobox", { name: "Part" }));
+    const option = await screen.findByRole("option", { name });
+    expect(option.firstElementChild).toHaveClass("min-w-0", "break-words");
+  });
 });
