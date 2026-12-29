@@ -355,6 +355,21 @@ describe("Web search on Settings › Integrations", () => {
     }
   });
 
+  it("says whose index a service searches, and when Linkup needs an address", async () => {
+    const user = userEvent.setup();
+    render(<WebSearchSettingsView client={client()} />);
+    const service = await screen.findByRole("combobox", { name: "Search service" });
+    const row = () => screen.getByRole("group", { name: "Add a search service setting" });
+    await chooseSelectFieldOption(user, service, "Mojeek");
+    expect(row()).toHaveTextContent("Its own independent index, with a key you add afterwards.");
+    expect(row()).not.toHaveTextContent("ordinary one");
+    await chooseSelectFieldOption(user, service, "Linkup");
+    expect(row()).toHaveTextContent(
+      "Its own retrieval index; give an address only if your agreement names an EU one.",
+    );
+    expect(row()).toHaveTextContent("Without an address, queries go to Linkup's ordinary one.");
+  });
+
   it("says where web search is set when this window has no host to ask", () => {
     render(<WebSearchSettingsView />);
     expect(screen.getByText("Web search is set on the computer Octant runs on.")).toBeVisible();

@@ -73,7 +73,7 @@ has:
   ([Providers and model endpoints](model-endpoints.md#endpoint-address-and-stored-key));
 - the processing region the person chose, where the vendor offers a choice;
 - two statements the person makes about their own agreement with the vendor:
-  "This vendor keeps no record of my queries" (ZDR) and "This vendor processes
+  "This service keeps no record of my queries" (ZDR) and "This service processes
   my queries only in the EU or UK" (EU processing). Octant cannot read a
   contract, so it relies on the person's statement, and accepts a statement
   only for a kind whose vendor offers it (below).
@@ -372,7 +372,8 @@ code's word (2026-12-29). It shows:
   **Held back until you state it keeps no record** (or that it processes in the
   EU or UK) in the held ink, since the person can change it, and Off plain;
 - **Add a search service**, which asks for the kind, then the address, key, region, and
-  statements the kind takes. An address the host would refuse keeps what the
+  statements the kind takes, and says whose index the service searches and, where the
+  address is optional, when to give one (2026-12-29). An address the host would refuse keeps what the
   person typed and gets one red line under the add line, with the field marked
   invalid: said when the person leaves the field or presses Add, checked as the
   host checks it, and gone as soon as the address is one the host takes. A

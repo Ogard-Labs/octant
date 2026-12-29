@@ -305,7 +305,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
   return (
     <>
       <SettingsSection
-        description="Where Octant's web search may send a query. Octant does not check what you say about each service."
+        description="Where Octant's web search may send a query. Octant cannot see your agreements, so it goes by what you say."
         title="Web search"
       >
         <div className="setgroup">
@@ -492,7 +492,12 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
                 ? `${addOffer.index}, with a key you add afterwards.`
                 : addKind === "searxng"
                   ? "The address of your SearXNG service: HTTPS, or HTTP on this computer."
-                  : "Give an address only if your agreement names one; you add the key afterwards."
+                  : `${addOffer.index}; give an address only if your agreement names an EU one.`
+            }
+            more={
+              addOffer.address === "optional"
+                ? `Without an address, queries go to ${addOffer.label}'s ordinary one. You add the key afterwards.`
+                : undefined
             }
             focused={props.focusedSetting === "web-search-add"}
             htmlFor={`${ids}-kind`}
