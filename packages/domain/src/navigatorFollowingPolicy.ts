@@ -4,9 +4,11 @@ import {
   type HostId,
   type NavigatorBriefing,
   type NavigatorBriefingDecision,
+  type NavigatorBriefingItem,
   type NavigatorSavedAccessibleState,
   type NavigatorSavedEntry,
   type NavigatorSavedEntryState,
+  type NavigatorSavedOwnerCoordinator,
   type NavigatorSavedSelectionId,
   type NavigatorSavedTarget,
   type ProjectId,
@@ -276,16 +278,61 @@ export interface ScrubNavigatorBriefingInput {
   readonly briefing: NavigatorBriefing;
   /** Currently live-accessible saved selection entries. */
   readonly currentEntries: ReadonlyArray<NavigatorSavedEntry>;
+  /**
+   * All Project scope keys (`navigatorProjectScopeKey(hostId, projectId)`)
+   * currently accessible to the reading window — including Projects of workers
+   * owned by a followed coordinator even when those workers are not directly
+   * followed. When omitted, defaults to Projects of accessible `currentEntries`.
+   */
+  readonly accessibleProjectKeys?: ReadonlySet<string>;
+  /**
+   * All live accessible thread keys (`${hostId}:${mode}:${threadId}`) visible
+   * to the reading window. When provided, every cached decision's `origin`
+   * thread and optional `ownerCoordinator` thread are revalidated against this
+   * live set.
+   */
+  readonly accessibleThreadKeys?: ReadonlySet<string>;
+  /**
+   * Live authorized pending decision IDs visible to the reading window across
+   * its currently followed selections. When provided, any cached decision whose
+   * ID is no longer live-authorized is dropped immediately.
+   */
+  readonly liveDecisionIds?: ReadonlySet<string>;
+  /**
+   * Live authorized `ownerCoordinator` by thread key (`${hostId}:${mode}:${threadId}`),
+   * used to revalidate or strip `ownerCoordinator` metadata on cached decisions
+   * whenever a coordinator or its Project is revoked.
+   */
+  readonly liveOwnerCoordinatorByThreadKey?: ReadonlyMap<
+    string,
+    NavigatorSavedOwnerCoordinator | undefined
+  >;
+  /**
+   * Freshly derived briefing items computed strictly from the caller's live
+   * authorized snapshot, keyed by `selectionId`. Used to replace derived
+   * coordinator or thread text (`progress`, `whatChanged`, `blockedBy`,
+   * `nextStepOwner`) whenever a referenced worker, coordinator, Project, or
+   * decision is revoked or removed.
+   */
+  readonly liveItemsBySelectionId?: ReadonlyMap<string, NavigatorBriefingItem>;
+  /**
+   * Selection IDs whose previously cached briefing item depended on a worker,
+   * Project, or decision that is no longer authorized, so their cached item
+   * must be replaced from `liveItemsBySelectionId` without generating a new
+   * briefing timestamp.
+   */
+  readonly staleItemSelectionIds?: ReadonlySet<string>;
 }
 
 /**
  * Fail-closed scrubber for a cached/displayed briefing whenever access changes
  * or an entry is unfollowed.
  *
- * Strips every decision, blocker, and update referencing a selection, thread,
- * or Project that is no longer accessible to the reading window, and updates
- * `unavailableCount` / `staleCount` from the current live entries without
- * generating a new report.
+ * Revalidates every decision (`decisionId`, origin Project, origin thread,
+ * remaining sources, and `ownerCoordinator`) and every briefing item against
+ * the caller's live authorized snapshot, replacing any item whose derived
+ * progress/blocker/next-step text depended on revoked work so zero restricted
+ * titles, summaries, or questions can survive.
  */
 export function scrubNavigatorBriefing(input: ScrubNavigatorBriefingInput): {
   readonly briefing: NavigatorBriefing;
@@ -293,30 +340,35 @@ export function scrubNavigatorBriefing(input: ScrubNavigatorBriefingInput): {
 } {
   const { briefing, currentEntries } = input;
   const accessibleSelectionIds = new Set<string>();
-  const accessibleProjectKeys = new Set<string>();
-  const accessibleThreadKeys = new Set<string>();
+  const entryAccessibleProjectKeys = new Set<string>();
+  const unavailableThreadKeys = new Set<string>();
   let unavailableCount = 0;
   let staleCount = 0;
 
   for (const entry of currentEntries) {
     if (entry.access === "accessible") {
       accessibleSelectionIds.add(String(entry.selectionId));
-      accessibleProjectKeys.add(navigatorProjectScopeKey(entry.hostId, entry.projectId));
-      if (entry.openTarget.kind === "thread") {
-        accessibleThreadKeys.add(
-          `${String(entry.openTarget.hostId)}:${entry.openTarget.mode}:${String(entry.openTarget.threadId)}`,
-        );
-      } else if (entry.openTarget.threadId !== undefined) {
-        accessibleThreadKeys.add(
-          `${String(entry.openTarget.hostId)}:${entry.openTarget.mode}:${String(entry.openTarget.threadId)}`,
+      entryAccessibleProjectKeys.add(navigatorProjectScopeKey(entry.hostId, entry.projectId));
+    } else {
+      if (entry.target.kind === "thread") {
+        unavailableThreadKeys.add(
+          `${String(entry.target.hostId)}:${entry.target.mode}:${String(entry.target.threadId)}`,
         );
       }
-    } else if (entry.state === "stale") {
-      staleCount += 1;
-    } else {
-      unavailableCount += 1;
+      if (entry.state === "stale") {
+        staleCount += 1;
+      } else {
+        unavailableCount += 1;
+      }
     }
   }
+
+  const accessibleProjectKeys = input.accessibleProjectKeys ?? entryAccessibleProjectKeys;
+  const accessibleThreadKeys = input.accessibleThreadKeys;
+  const liveDecisionIds = input.liveDecisionIds;
+  const liveOwnerByThread = input.liveOwnerCoordinatorByThreadKey;
+  const liveItemsBySelectionId = input.liveItemsBySelectionId;
+  const affectedSelectionIds = new Set<string>(input.staleItemSelectionIds ?? []);
 
   let removedAny = false;
 
@@ -326,37 +378,124 @@ export function scrubNavigatorBriefing(input: ScrubNavigatorBriefingInput): {
       decision.origin.hostId,
       decision.origin.projectId,
     );
+    const originThreadKey = `${String(decision.origin.hostId)}:${decision.origin.mode}:${String(decision.origin.threadId)}`;
     const remainingSources = decision.sourceSelectionIds.filter((id) =>
       accessibleSelectionIds.has(String(id)),
     );
-    const originAccessible =
-      accessibleProjectKeys.has(originProjectKey) &&
-      (remainingSources.length > 0 ||
-        accessibleThreadKeys.has(
-          `${String(decision.origin.hostId)}:${decision.origin.mode}:${String(decision.origin.threadId)}`,
-        ));
-    if (!originAccessible || remainingSources.length === 0) {
+    const projectAuthorized = accessibleProjectKeys.has(originProjectKey);
+    const threadAuthorized =
+      accessibleThreadKeys !== undefined
+        ? accessibleThreadKeys.has(originThreadKey)
+        : !unavailableThreadKeys.has(originThreadKey);
+    const decisionAuthorized =
+      liveDecisionIds === undefined || liveDecisionIds.has(decision.decisionId);
+
+    if (
+      !projectAuthorized ||
+      !threadAuthorized ||
+      !decisionAuthorized ||
+      remainingSources.length === 0
+    ) {
       removedAny = true;
+      for (const sourceId of decision.sourceSelectionIds) {
+        affectedSelectionIds.add(String(sourceId));
+      }
       continue;
     }
-    if (remainingSources.length !== decision.sourceSelectionIds.length) {
+
+    let nextOwner = decision.ownerCoordinator;
+    let ownerChanged = false;
+    if (decision.ownerCoordinator !== undefined) {
+      const ownerThreadKey = `${String(decision.origin.hostId)}:${decision.origin.mode}:${String(decision.ownerCoordinator.threadId)}`;
+      const ownerAuthorized =
+        (accessibleThreadKeys !== undefined
+          ? accessibleThreadKeys.has(ownerThreadKey)
+          : !unavailableThreadKeys.has(ownerThreadKey)) &&
+        (liveOwnerByThread === undefined ||
+          (liveOwnerByThread.get(originThreadKey) !== undefined &&
+            String(liveOwnerByThread.get(originThreadKey)?.threadId) ===
+              String(decision.ownerCoordinator.threadId)));
+      if (!ownerAuthorized) {
+        nextOwner = undefined;
+        ownerChanged = true;
+        removedAny = true;
+      } else {
+        const liveOwner = liveOwnerByThread?.get(originThreadKey);
+        if (liveOwner !== undefined && liveOwner.title !== decision.ownerCoordinator.title) {
+          nextOwner = liveOwner;
+          ownerChanged = true;
+          removedAny = true;
+        }
+      }
+    }
+
+    const sourcesChanged = remainingSources.length !== decision.sourceSelectionIds.length;
+    if (sourcesChanged) {
       removedAny = true;
-      decisions.push({ ...decision, sourceSelectionIds: remainingSources });
+      for (const sourceId of remainingSources) {
+        affectedSelectionIds.add(String(sourceId));
+      }
+    }
+
+    if (sourcesChanged || ownerChanged) {
+      const { ownerCoordinator: _droppedOwner, ...rest } = decision;
+      decisions.push({
+        ...rest,
+        ...(nextOwner === undefined ? {} : { ownerCoordinator: nextOwner }),
+        sourceSelectionIds: remainingSources,
+      });
     } else {
       decisions.push(decision);
     }
   }
 
-  const keepItem = (item: NavigatorBriefing["updates"][number]): boolean => {
-    const kept =
-      accessibleSelectionIds.has(String(item.selectionId)) &&
+  const reconcileItem = (
+    item: NavigatorBriefingItem,
+    requireBlocker: boolean,
+  ): NavigatorBriefingItem | undefined => {
+    const id = String(item.selectionId);
+    const accessible =
+      accessibleSelectionIds.has(id) &&
       accessibleProjectKeys.has(navigatorProjectScopeKey(item.hostId, item.projectId));
-    if (!kept) removedAny = true;
-    return kept;
+    if (!accessible) {
+      removedAny = true;
+      return undefined;
+    }
+    if (liveItemsBySelectionId !== undefined && affectedSelectionIds.has(id)) {
+      const liveItem = liveItemsBySelectionId.get(id);
+      if (liveItem === undefined) {
+        removedAny = true;
+        return undefined;
+      }
+      if (
+        requireBlocker &&
+        liveItem.state !== "failed" &&
+        liveItem.state !== "blocked" &&
+        liveItem.blockedBy === undefined
+      ) {
+        removedAny = true;
+        return undefined;
+      }
+      if (!sameBriefingItemContent(item, liveItem)) {
+        removedAny = true;
+        return liveItem;
+      }
+    }
+    return item;
   };
 
-  const blockers = briefing.blockers.filter(keepItem);
-  const updates = briefing.updates.filter(keepItem);
+  const blockers: NavigatorBriefingItem[] = [];
+  for (const item of briefing.blockers) {
+    const next = reconcileItem(item, true);
+    if (next !== undefined) blockers.push(next);
+  }
+
+  const updates: NavigatorBriefingItem[] = [];
+  for (const item of briefing.updates) {
+    const next = reconcileItem(item, false);
+    if (next !== undefined) updates.push(next);
+  }
+
   const countsChanged =
     unavailableCount !== briefing.unavailableCount || staleCount !== briefing.staleCount;
   const changed = removedAny || countsChanged;
@@ -379,4 +518,20 @@ export function scrubNavigatorBriefing(input: ScrubNavigatorBriefingInput): {
         : {}),
     },
   };
+}
+
+function sameBriefingItemContent(
+  left: NavigatorBriefingItem,
+  right: NavigatorBriefingItem,
+): boolean {
+  return (
+    left.title === right.title &&
+    left.projectName === right.projectName &&
+    left.state === right.state &&
+    left.whatChanged === right.whatChanged &&
+    left.blockedBy === right.blockedBy &&
+    left.nextStepOwner === right.nextStepOwner &&
+    left.progress?.text === right.progress?.text &&
+    left.progress?.kind === right.progress?.kind
+  );
 }

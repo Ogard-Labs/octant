@@ -3067,7 +3067,9 @@ export function startOctantServer(
               capabilityGeneration: 0,
             })
           ).rows,
-        listPendingRequests: (windowId) => pendingRequestService.list(windowId, "local-window"),
+        listPendingRequests: (windowId) =>
+          pendingRequestService.listPassive(windowId, "local-window"),
+        remoteThreads: () => hostSiblingThreadsSlot.currentRemote(),
       }),
     );
     const {

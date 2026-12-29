@@ -1,5 +1,6 @@
 import { FolderBoundRoute, ThreadRoute } from "./threadRoute";
 import { Schema } from "effect";
+import { AgentRunId } from "./agentRun";
 import {
   GuidString,
   NonEmptyTrimmedString,
@@ -519,6 +520,10 @@ export const NavigatorSavedOpenTarget = Schema.Union([
     mode: ThreadRoute,
     threadId: ThreadId,
     projectId: Schema.NullOr(ProjectId),
+    /** Underlying request/approval/ask identifier when opening a specific pending decision. */
+    requestId: Schema.optional(NonEmptyTrimmedString),
+    /** Child subagent run identifier when opening a subagent approval or question. */
+    childRunId: Schema.optional(AgentRunId),
   }),
   Schema.Struct({
     kind: Schema.Literal("project-conversation"),
@@ -627,6 +632,10 @@ export const NavigatorBriefingDecision = Schema.Struct({
     projectName: Schema.optional(NonEmptyTrimmedString),
     threadId: ThreadId,
     threadTitle: NonEmptyTrimmedString,
+    /** Underlying request/approval/ask identifier so opening preserves exact request identity. */
+    requestId: Schema.optional(NonEmptyTrimmedString),
+    /** Subagent run identifier when the decision belongs to a child subagent run. */
+    childRunId: Schema.optional(AgentRunId),
   }),
   ownerCoordinator: Schema.optional(NavigatorSavedOwnerCoordinator),
   sourceSelectionIds: Schema.Array(NavigatorSavedSelectionId).check(Schema.isMinLength(1)),
@@ -700,6 +709,33 @@ export const NavigatorRemoveFollowingInput = Schema.Struct({
 });
 export type NavigatorRemoveFollowingInput = typeof NavigatorRemoveFollowingInput.Type;
 
+export const NavigatorResolveOpenInput = Schema.Struct({
+  target: NavigatorSavedOpenTarget,
+  /** Optional canonical decision ID when clicking Open original request from a briefing. */
+  decisionId: Schema.optional(NonEmptyTrimmedString),
+});
+export type NavigatorResolveOpenInput = typeof NavigatorResolveOpenInput.Type;
+
+/**
+ * Result of a live server access recheck performed right before opening a saved
+ * selection or briefing decision. When access was revoked or the computer is
+ * unreachable, the host refuses navigation and returns the freshly scrubbed
+ * state snapshot so open views stay consistent immediately.
+ */
+export const NavigatorResolveOpenResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("navigator-saved-open-authorized"),
+    openTarget: NavigatorSavedOpenTarget,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("navigator-saved-open-unavailable"),
+    state: NavigatorSavedUnavailableState,
+    reason: NonEmptyTrimmedString,
+    stateSnapshot: NavigatorSavedFollowingState,
+  }),
+]);
+export type NavigatorResolveOpenResult = typeof NavigatorResolveOpenResult.Type;
+
 export const decodeNavigatorSavedSelectionId = Schema.decodeUnknownSync(NavigatorSavedSelectionId);
 export const decodeNavigatorSavedTarget = Schema.decodeUnknownSync(
   NavigatorSavedTarget,
@@ -743,5 +779,13 @@ export const decodeNavigatorSaveFollowingInput = Schema.decodeUnknownSync(
 );
 export const decodeNavigatorRemoveFollowingInput = Schema.decodeUnknownSync(
   NavigatorRemoveFollowingInput,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorResolveOpenInput = Schema.decodeUnknownSync(
+  NavigatorResolveOpenInput,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeNavigatorResolveOpenResult = Schema.decodeUnknownSync(
+  NavigatorResolveOpenResult,
   STRICT_DECODE_OPTIONS,
 );

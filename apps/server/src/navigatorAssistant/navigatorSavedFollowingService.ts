@@ -5,6 +5,7 @@ import {
   MAX_NAVIGATOR_BRIEFING_DECISIONS,
   MAX_NAVIGATOR_SAVED_CANDIDATES,
   decodeNavigatorBriefing,
+  decodeNavigatorResolveOpenResult,
   decodeNavigatorSavedCandidateList,
   decodeNavigatorSavedFollowingState,
   decodeThreadId,
@@ -13,12 +14,15 @@ import {
   type ActiveWorkIssue,
   type ActiveWorkPullRequest,
   type ActiveWorkRow,
+  type AgentRunId,
   type CoordinatorProgressLine,
   type HostId,
   type NavigatorBriefing,
   type NavigatorBriefingDecision,
   type NavigatorBriefingDecisionKind,
   type NavigatorBriefingItem,
+  type NavigatorResolveOpenInput,
+  type NavigatorResolveOpenResult,
   type NavigatorSavedAccessibleState,
   type NavigatorSavedCandidate,
   type NavigatorSavedCandidateList,
@@ -40,6 +44,7 @@ import {
   compareNavigatorSavedAccessibleEntries,
   deduplicateNavigatorDecisions,
   deriveCoordinatorProgress,
+  navigatorProjectScopeKey,
   navigatorSavedSelectionId,
   navigatorSavedStateRank,
   scrubNavigatorBriefing,
@@ -52,6 +57,8 @@ import {
   type NavigatorSavedFollowingStore,
   type NavigatorSavedSelectionRecord,
 } from "./navigatorSavedFollowingStore";
+
+const MAX_CACHED_WINDOW_BRIEFINGS = 64;
 
 export interface NavigatorFollowingProjectFacts {
   readonly id: ProjectId;
@@ -80,6 +87,7 @@ export interface NavigatorFollowingThreadFacts {
   readonly hasFailingChecks?: boolean | undefined;
   readonly hasPendingChecks?: boolean | undefined;
   readonly limited?: boolean | undefined;
+  readonly limitedResetsAt?: string | undefined;
   readonly interrupted?: boolean | undefined;
   readonly waitingSince?: string | undefined;
   readonly lastTurnCompletedAt?: string | undefined;
@@ -105,6 +113,22 @@ export interface NavigatorFollowingRemoteResolution {
   readonly progress?: CoordinatorProgressLine | undefined;
   readonly updatedAt?: string | undefined;
   readonly resolvedThreadId?: ThreadId | undefined;
+  readonly pullRequests?: ReadonlyArray<ActiveWorkPullRequest> | undefined;
+  readonly issues?: ReadonlyArray<ActiveWorkIssue> | undefined;
+}
+
+export interface NavigatorFollowingRemoteCandidate {
+  readonly hostId: HostId;
+  readonly hostName: string;
+  readonly mode: FolderBoundRoute;
+  readonly projectId: ProjectId;
+  readonly projectName?: string | undefined;
+  readonly threadId: ThreadId;
+  readonly role: NavigatorSavedEntryRole;
+  readonly title: string;
+  readonly state: NavigatorSavedAccessibleState;
+  readonly progress?: CoordinatorProgressLine | undefined;
+  readonly updatedAt?: string | undefined;
 }
 
 /**
@@ -139,6 +163,7 @@ export interface NavigatorSavedFollowingDataPort {
   readonly listActiveWork: (
     windowId: WindowId,
   ) => Promise<ReadonlyArray<ActiveWorkRow>> | ReadonlyArray<ActiveWorkRow>;
+  /** Must be strictly passive and side-effect-free (no second-opinion model calls). */
   readonly listPendingRequests: (
     windowId: WindowId,
   ) => Promise<PendingRequestList> | PendingRequestList;
@@ -148,6 +173,9 @@ export interface NavigatorSavedFollowingDataPort {
     hostId: HostId,
     target: NavigatorSavedTarget,
   ) => Promise<NavigatorFollowingRemoteResolution | undefined>;
+  readonly listRemoteCandidates?: (
+    windowId: WindowId,
+  ) => Promise<ReadonlyArray<NavigatorFollowingRemoteCandidate>>;
 }
 
 /** Late-binding slot populated in `server.ts` after Work/Code/PendingRequests wire. */
@@ -173,10 +201,22 @@ export interface NavigatorSavedFollowingServiceOptions {
   readonly onChanged?: () => void;
 }
 
+interface CachedItemProvenance {
+  readonly contributorThreadKeys: ReadonlyArray<string>;
+  readonly contributorProjectKeys: ReadonlyArray<string>;
+  readonly contributorDecisionIds: ReadonlyArray<string>;
+}
+
+interface CachedWindowBriefing {
+  readonly briefing: NavigatorBriefing;
+  readonly itemProvenance: ReadonlyMap<string, CachedItemProvenance>;
+}
+
 interface ResolvedSelectionContext {
   readonly entry: NavigatorSavedEntry;
   readonly decisions: ReadonlyArray<NavigatorBriefingDecision>;
   readonly briefingItem?: NavigatorBriefingItem;
+  readonly provenance?: CachedItemProvenance;
 }
 
 interface LiveHostSnapshot {
@@ -195,20 +235,33 @@ interface LiveHostSnapshot {
   readonly remoteHostsById: ReadonlyMap<string, NavigatorFollowingRemoteHost>;
 }
 
+interface LiveAuthorizationContext {
+  readonly accessibleProjectKeys: ReadonlySet<string>;
+  readonly accessibleThreadKeys: ReadonlySet<string>;
+  readonly liveDecisionIds: ReadonlySet<string>;
+  readonly liveOwnerCoordinatorByThreadKey: ReadonlyMap<
+    string,
+    NavigatorSavedOwnerCoordinator | undefined
+  >;
+  readonly liveItemsBySelectionId: ReadonlyMap<string, NavigatorBriefingItem>;
+  readonly liveProvenanceBySelectionId: ReadonlyMap<string, CachedItemProvenance>;
+}
+
 /**
  * Authoritative host service for Navigator's explicit Saved following
  * selections and on-demand **Report back** briefings.
  *
  * Hard boundaries enforced here:
- * 1. Every read, save, browse, and briefing rechecks live access on the host;
- *    revoked or inaccessible Projects and threads never expose titles, Project
- *    names, summaries, progress lines, or decisions.
+ * 1. Every read, save, browse, open recheck, and briefing rechecks live access
+ *    on the host; revoked or inaccessible Projects and threads never expose
+ *    titles, Project names, summaries, progress lines, or decisions.
  * 2. Reading or reopening Saved following never triggers a provider turn, model
- *    call, or automatic briefing. Only explicit `requestBriefing` synthesizes
- *    a briefing, purely from host-verified facts.
- * 3. Any cached briefing is held outside the append-only journal and scrubbed
- *    in place whenever access is lost or an entry is unfollowed, removing
- *    revoked details from both open views and saved briefing state immediately.
+ *    call, second-opinion review, or automatic briefing. Only explicit
+ *    `requestBriefing` synthesizes a briefing, purely from host-verified facts.
+ * 3. Any cached briefing is scoped strictly per calling window outside the
+ *    append-only journal and revalidated/scrubbed in place against live
+ *    authorized Projects, threads, coordinators, and pending requests whenever
+ *    access changes or an entry is unfollowed.
  * 4. Works identically when experimental Bots are off and grants Navigator zero
  *    new authority over any Project, coordinator, or worker.
  */
@@ -217,7 +270,7 @@ export class NavigatorSavedFollowingService {
   readonly #data: () => NavigatorSavedFollowingDataPort | undefined;
   readonly #clock: () => string;
   readonly #onChanged: (() => void) | undefined;
-  #cachedBriefing: NavigatorBriefing | null = null;
+  readonly #cachedBriefings = new Map<string, CachedWindowBriefing>();
 
   constructor(options: NavigatorSavedFollowingServiceOptions) {
     this.#store = options.store;
@@ -228,40 +281,12 @@ export class NavigatorSavedFollowingService {
 
   /**
    * Read all explicit Saved selections with live access rechecks and live
-   * verified status, plus any previously requested briefing scrubbed against
-   * current access. Never generates a briefing or calls a model.
+   * verified status, plus this window's previously requested briefing scrubbed
+   * against current live access. Never generates a briefing or calls a model.
    */
   async readState(windowId: WindowId): Promise<NavigatorSavedFollowingState> {
-    const records = this.#store.list();
     const snapshot = await this.#loadSnapshot(windowId);
-    if (snapshot === undefined) {
-      const unavailableEntries = records.map((record) =>
-        unavailableEntry(record, "unavailable", "Following status unavailable"),
-      );
-      this.#scrubCachedBriefingInPlace(unavailableEntries);
-      return decodeNavigatorSavedFollowingState({
-        kind: "navigator-saved-following-state",
-        entries: unavailableEntries,
-        uniqueDecisionCount: 0,
-        briefing: this.#cachedBriefing,
-      });
-    }
-
-    const resolved = await Promise.all(
-      records.map((record) => this.#resolveRecord(windowId, record, snapshot)),
-    );
-    const entries = resolved.map((item) => item.entry);
-    const uniqueDecisions = deduplicateNavigatorDecisions(
-      resolved.flatMap((item) => item.decisions),
-    );
-    this.#scrubCachedBriefingInPlace(entries);
-
-    return decodeNavigatorSavedFollowingState({
-      kind: "navigator-saved-following-state",
-      entries,
-      uniqueDecisionCount: uniqueDecisions.length,
-      briefing: this.#cachedBriefing,
-    });
+    return await this.#buildStateSnapshot(windowId, snapshot);
   }
 
   /**
@@ -273,7 +298,10 @@ export class NavigatorSavedFollowingService {
     windowId: WindowId,
     target: NavigatorSavedTarget,
   ): Promise<NavigatorSavedFollowingState> {
-    const snapshot = await this.#loadSnapshot(windowId);
+    const snapshot = await this.#loadSnapshot(windowId, {
+      includePendingRequests: false,
+      includeActiveWork: true,
+    });
     if (snapshot === undefined) {
       throw new NavigatorAssistantServiceError(
         "unavailable",
@@ -332,7 +360,7 @@ export class NavigatorSavedFollowingService {
   async clear(windowId: WindowId): Promise<NavigatorSavedFollowingState> {
     try {
       const cleared = this.#store.clear({ clearedAt: this.#clock() });
-      this.#cachedBriefing = null;
+      this.#cachedBriefings.clear();
       if (cleared) this.#onChanged?.();
     } catch {
       throw new NavigatorAssistantServiceError(
@@ -344,14 +372,14 @@ export class NavigatorSavedFollowingService {
   }
 
   /**
-   * Explicitly synthesize a fresh on-demand briefing on what changed, what is
-   * blocked, who owns the next step, and which deduplicated decisions need the
-   * person. Never called automatically on open or refresh; makes zero model calls.
+   * Explicitly synthesize a fresh on-demand briefing scoped strictly to the
+   * requesting window's live authority. Never called automatically on open or
+   * refresh; makes zero model calls.
    */
   async requestBriefing(windowId: WindowId): Promise<NavigatorSavedFollowingState> {
     const records = this.#store.list();
     if (records.length === 0) {
-      this.#cachedBriefing = null;
+      this.#cachedBriefings.delete(String(windowId));
       return await this.readState(windowId);
     }
     const snapshot = await this.#loadSnapshot(windowId);
@@ -395,7 +423,14 @@ export class NavigatorSavedFollowingService {
       unavailableCount,
       staleCount,
     });
-    this.#cachedBriefing = briefing;
+
+    const itemProvenance = new Map<string, CachedItemProvenance>();
+    for (const item of resolved) {
+      if (item.briefingItem !== undefined && item.provenance !== undefined) {
+        itemProvenance.set(String(item.entry.selectionId), item.provenance);
+      }
+    }
+    this.#setCachedBriefing(windowId, { briefing, itemProvenance });
     this.#onChanged?.();
 
     return decodeNavigatorSavedFollowingState({
@@ -406,22 +441,258 @@ export class NavigatorSavedFollowingService {
     });
   }
 
-  /** Hide and discard the cached briefing without touching Saved selections. */
+  /** Hide and discard this window's cached briefing without touching Saved selections. */
   async dismissBriefing(windowId: WindowId): Promise<NavigatorSavedFollowingState> {
-    if (this.#cachedBriefing !== null) {
-      this.#cachedBriefing = null;
+    if (this.#cachedBriefings.delete(String(windowId))) {
       this.#onChanged?.();
     }
     return await this.readState(windowId);
   }
 
   /**
-   * List eligible ordinary threads, workers, named coordinators, and permanent
-   * Project conversations that this window can currently access, for Navigator's
-   * Browse picker. Never creates a thread or starts a turn.
+   * Perform an explicit live server access recheck right before opening a saved
+   * selection or briefing decision. Refuses revoked, unreachable, or gone
+   * targets and returns the freshly scrubbed state snapshot so open views never
+   * navigate to stale/revoked content.
+   */
+  async resolveOpen(
+    windowId: WindowId,
+    input: NavigatorResolveOpenInput,
+  ): Promise<NavigatorResolveOpenResult> {
+    const snapshot = await this.#loadSnapshot(windowId);
+    if (snapshot === undefined) {
+      const stateSnapshot = await this.#buildStateSnapshot(windowId, undefined);
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-unavailable",
+        state: "unavailable",
+        reason: "Access unavailable",
+        stateSnapshot,
+      });
+    }
+
+    const { target, decisionId } = input;
+    if (String(target.hostId) !== String(snapshot.port.localHostId)) {
+      const host = snapshot.remoteHostsById.get(String(target.hostId));
+      if (host === undefined || host.reach === "unavailable") {
+        return decodeNavigatorResolveOpenResult({
+          kind: "navigator-saved-open-unavailable",
+          state: "unavailable",
+          reason: "Access unavailable",
+          stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+        });
+      }
+      if (host.reach === "stale") {
+        return decodeNavigatorResolveOpenResult({
+          kind: "navigator-saved-open-unavailable",
+          state: "stale",
+          reason: "Computer unreachable",
+          stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+        });
+      }
+      const remoteTarget: NavigatorSavedTarget =
+        target.kind === "project-conversation"
+          ? {
+              kind: "project-conversation",
+              hostId: target.hostId,
+              mode: target.mode,
+              projectId: target.projectId,
+            }
+          : {
+              kind: "thread",
+              hostId: target.hostId,
+              mode: target.mode,
+              projectId: target.projectId,
+              threadId: target.threadId,
+            };
+      const resolved = await snapshot.port.readRemoteSavedEntry?.(
+        windowId,
+        target.hostId,
+        remoteTarget,
+      );
+      if (resolved === undefined || resolved.access === "unavailable") {
+        return decodeNavigatorResolveOpenResult({
+          kind: "navigator-saved-open-unavailable",
+          state: "unavailable",
+          reason: "Access unavailable",
+          stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+        });
+      }
+      if (resolved.access === "stale") {
+        return decodeNavigatorResolveOpenResult({
+          kind: "navigator-saved-open-unavailable",
+          state: "stale",
+          reason: "Computer unreachable",
+          stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+        });
+      }
+      const authorizedTarget: NavigatorSavedOpenTarget =
+        target.kind === "project-conversation"
+          ? {
+              kind: "project-conversation",
+              hostId: target.hostId,
+              mode: target.mode,
+              projectId: target.projectId,
+              ...(resolved.resolvedThreadId === undefined
+                ? target.threadId === undefined
+                  ? {}
+                  : { threadId: target.threadId }
+                : { threadId: resolved.resolvedThreadId }),
+            }
+          : {
+              kind: "thread",
+              hostId: target.hostId,
+              mode: target.mode,
+              threadId: target.threadId,
+              projectId: target.projectId,
+              ...(target.requestId === undefined ? {} : { requestId: target.requestId }),
+              ...(target.childRunId === undefined ? {} : { childRunId: target.childRunId }),
+            };
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-authorized",
+        openTarget: authorizedTarget,
+      });
+    }
+
+    if (!snapshot.enabledModeSet.has(target.mode)) {
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-unavailable",
+        state: "unavailable",
+        reason: "Access unavailable",
+        stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+      });
+    }
+
+    if (target.kind === "project-conversation") {
+      const project = snapshot.projectsById.get(String(target.projectId));
+      if (
+        project === undefined ||
+        !project.accessible ||
+        project.type !== target.mode ||
+        project.origin === "scratch"
+      ) {
+        return decodeNavigatorResolveOpenResult({
+          kind: "navigator-saved-open-unavailable",
+          state: "unavailable",
+          reason: "Access unavailable",
+          stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+        });
+      }
+      const boundThreadId = snapshot.port.projectConversationThreadId(target.mode, project.id);
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-authorized",
+        openTarget: {
+          kind: "project-conversation",
+          hostId: snapshot.port.localHostId,
+          mode: target.mode,
+          projectId: project.id,
+          ...(boundThreadId === undefined ? {} : { threadId: boundThreadId }),
+        },
+      });
+    }
+
+    const thread = snapshot.threadsByKey.get(threadKey(target.mode, target.threadId));
+    if (thread === undefined || !isAccessibleThreadLifecycle(thread)) {
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-unavailable",
+        state: "unavailable",
+        reason: "Access unavailable",
+        stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+      });
+    }
+    const project =
+      thread.projectId === null ? undefined : snapshot.projectsById.get(String(thread.projectId));
+    if (thread.mode !== THREAD_ROUTE.text && (project === undefined || !project.accessible)) {
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-unavailable",
+        state: "unavailable",
+        reason: "Access unavailable",
+        stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+      });
+    }
+    if (thread.projectId !== null && project !== undefined && !project.accessible) {
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-unavailable",
+        state: "unavailable",
+        reason: "Access unavailable",
+        stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+      });
+    }
+
+    if (decisionId !== undefined) {
+      const dummySelectionId = navigatorSavedSelectionId({
+        kind: "thread",
+        hostId: snapshot.port.localHostId,
+        mode: thread.mode,
+        projectId: thread.projectId,
+        threadId: thread.threadId,
+      });
+      const directDecisions: NavigatorBriefingDecision[] = [];
+      const projectName =
+        project === undefined || project.origin === "scratch" ? undefined : project.name;
+      this.#appendThreadDecisions(
+        directDecisions,
+        dummySelectionId,
+        thread,
+        snapshot,
+        projectName,
+        this.#resolveOwnerCoordinator(thread, snapshot),
+      );
+      const matched = directDecisions.find((candidate) => candidate.decisionId === decisionId);
+      if (matched === undefined) {
+        return decodeNavigatorResolveOpenResult({
+          kind: "navigator-saved-open-unavailable",
+          state: "unavailable",
+          reason: "That request is no longer available.",
+          stateSnapshot: await this.#buildStateSnapshot(windowId, snapshot),
+        });
+      }
+      return decodeNavigatorResolveOpenResult({
+        kind: "navigator-saved-open-authorized",
+        openTarget: {
+          kind: "thread",
+          hostId: snapshot.port.localHostId,
+          mode: thread.mode,
+          threadId: thread.threadId,
+          projectId: thread.projectId,
+          ...(matched.origin.requestId === undefined
+            ? target.requestId === undefined
+              ? {}
+              : { requestId: target.requestId }
+            : { requestId: matched.origin.requestId }),
+          ...(matched.origin.childRunId === undefined
+            ? target.childRunId === undefined
+              ? {}
+              : { childRunId: target.childRunId }
+            : { childRunId: matched.origin.childRunId }),
+        },
+      });
+    }
+
+    return decodeNavigatorResolveOpenResult({
+      kind: "navigator-saved-open-authorized",
+      openTarget: {
+        kind: "thread",
+        hostId: snapshot.port.localHostId,
+        mode: thread.mode,
+        threadId: thread.threadId,
+        projectId: thread.projectId,
+        ...(target.requestId === undefined ? {} : { requestId: target.requestId }),
+        ...(target.childRunId === undefined ? {} : { childRunId: target.childRunId }),
+      },
+    });
+  }
+
+  /**
+   * List eligible ordinary threads, workers, named coordinators, permanent
+   * Project conversations, and reachable linked-computer threads that this
+   * window can currently access, for Navigator's Browse picker. Never creates a
+   * thread, starts a turn, or calls a model.
    */
   async listCandidates(windowId: WindowId): Promise<NavigatorSavedCandidateList> {
-    const snapshot = await this.#loadSnapshot(windowId);
+    const snapshot = await this.#loadSnapshot(windowId, {
+      includePendingRequests: false,
+      includeActiveWork: true,
+    });
     if (snapshot === undefined) {
       return decodeNavigatorSavedCandidateList({
         kind: "navigator-saved-candidates",
@@ -477,9 +748,9 @@ export class NavigatorSavedFollowingService {
       });
     }
 
-    // 2. Active eligible threads, named coordinators, and workers.
+    // 2. Accessible local threads (including interrupted Code threads), named coordinators, and workers.
     for (const thread of snapshot.threadsByKey.values()) {
-      if (thread.lifecycle !== "active") continue;
+      if (!isAccessibleThreadLifecycle(thread)) continue;
       if (!snapshot.enabledModeSet.has(thread.mode)) continue;
       if (thread.projectConversation) continue;
       const project =
@@ -535,6 +806,40 @@ export class NavigatorSavedFollowingService {
       });
     }
 
+    // 3. Accessible threads on reachable linked computers (read-only peer list).
+    if (snapshot.port.listRemoteCandidates !== undefined) {
+      const remoteCandidates = await snapshot.port.listRemoteCandidates(windowId).catch(() => []);
+      for (const remote of remoteCandidates) {
+        if (!snapshot.enabledModeSet.has(remote.mode)) continue;
+        const target: NavigatorSavedTarget = {
+          kind: "thread",
+          hostId: remote.hostId,
+          mode: remote.mode,
+          projectId: remote.projectId,
+          threadId: remote.threadId,
+        };
+        const selectionId = navigatorSavedSelectionId(target);
+        if (seen.has(String(selectionId))) continue;
+        seen.add(String(selectionId));
+        candidates.push({
+          selectionId,
+          target,
+          role: remote.role,
+          hostId: remote.hostId,
+          hostName: cleanTitle(remote.hostName, "Linked computer"),
+          projectId: remote.projectId,
+          ...(remote.projectName === undefined ? {} : { projectName: remote.projectName }),
+          title: cleanTitle(remote.title, "Untitled thread"),
+          state: remote.state,
+          ...(remote.progress === undefined ? {} : { progress: remote.progress }),
+          saved: this.#store.has(selectionId),
+          ...(remote.updatedAt === undefined
+            ? {}
+            : { updatedAt: decodeUtcTimestamp(remote.updatedAt) }),
+        });
+      }
+    }
+
     const roleOrder: Readonly<Record<NavigatorSavedEntryRole, number>> = {
       "project-conversation": 0,
       coordinator: 1,
@@ -544,6 +849,7 @@ export class NavigatorSavedFollowingService {
     candidates.sort(
       (left, right) =>
         (left.projectName ?? "No Project").localeCompare(right.projectName ?? "No Project") ||
+        left.hostName.localeCompare(right.hostName) ||
         roleOrder[left.role] - roleOrder[right.role] ||
         navigatorSavedStateRank(left.state) - navigatorSavedStateRank(right.state) ||
         left.title.localeCompare(right.title) ||
@@ -558,33 +864,168 @@ export class NavigatorSavedFollowingService {
 
   /**
    * Filter window-local Recent threads against current live access so a revoked
-   * Project never exposes its title in Recent either.
+   * Project never exposes its title in Recent either. Short-circuits when empty
+   * and never queries pending requests or triggers model reviews.
    */
   async filterAccessibleRecent<
     T extends { readonly mode: FolderBoundRoute; readonly threadId: string },
   >(windowId: WindowId, recent: ReadonlyArray<T>): Promise<ReadonlyArray<T>> {
-    const snapshot = await this.#loadSnapshot(windowId);
+    if (recent.length === 0) return [];
+    const snapshot = await this.#loadSnapshot(windowId, {
+      includePendingRequests: false,
+      includeActiveWork: false,
+    });
     if (snapshot === undefined) return recent;
     return recent.filter((item) => {
       if (!snapshot.enabledModeSet.has(item.mode)) return false;
       const thread = snapshot.threadsByKey.get(`${item.mode}:${String(item.threadId)}`);
-      if (thread === undefined || thread.lifecycle !== "active") return false;
+      if (thread === undefined || !isAccessibleThreadLifecycle(thread)) return false;
       if (thread.projectId === null) return false;
       const project = snapshot.projectsById.get(String(thread.projectId));
       return project !== undefined && project.accessible;
     });
   }
 
-  async #loadSnapshot(windowId: WindowId): Promise<LiveHostSnapshot | undefined> {
+  async #buildStateSnapshot(
+    windowId: WindowId,
+    snapshot: LiveHostSnapshot | undefined,
+  ): Promise<NavigatorSavedFollowingState> {
+    const records = this.#store.list();
+    if (snapshot === undefined) {
+      const unavailableEntries = records.map((record) =>
+        unavailableEntry(record, "unavailable", "Following status unavailable"),
+      );
+      this.#scrubCachedBriefingInPlace(windowId, unavailableEntries, {
+        accessibleProjectKeys: new Set(),
+        accessibleThreadKeys: new Set(),
+        liveDecisionIds: new Set(),
+        liveOwnerCoordinatorByThreadKey: new Map(),
+        liveItemsBySelectionId: new Map(),
+        liveProvenanceBySelectionId: new Map(),
+      });
+      return decodeNavigatorSavedFollowingState({
+        kind: "navigator-saved-following-state",
+        entries: unavailableEntries,
+        uniqueDecisionCount: 0,
+        briefing: this.#cachedBriefings.get(String(windowId))?.briefing ?? null,
+      });
+    }
+
+    const resolved = await Promise.all(
+      records.map((record) => this.#resolveRecord(windowId, record, snapshot)),
+    );
+    const entries = resolved.map((item) => item.entry);
+    const uniqueDecisions = deduplicateNavigatorDecisions(
+      resolved.flatMap((item) => item.decisions),
+    );
+    const liveAuth = this.#buildLiveAuthorizationContext(snapshot, resolved, uniqueDecisions);
+    this.#scrubCachedBriefingInPlace(windowId, entries, liveAuth);
+
+    return decodeNavigatorSavedFollowingState({
+      kind: "navigator-saved-following-state",
+      entries,
+      uniqueDecisionCount: uniqueDecisions.length,
+      briefing: this.#cachedBriefings.get(String(windowId))?.briefing ?? null,
+    });
+  }
+
+  #buildLiveAuthorizationContext(
+    snapshot: LiveHostSnapshot,
+    resolved: ReadonlyArray<ResolvedSelectionContext>,
+    uniqueDecisions: ReadonlyArray<NavigatorBriefingDecision>,
+  ): LiveAuthorizationContext {
+    const accessibleProjectKeys = new Set<string>();
+    const accessibleThreadKeys = new Set<string>();
+    const liveOwnerCoordinatorByThreadKey = new Map<
+      string,
+      NavigatorSavedOwnerCoordinator | undefined
+    >();
+
+    // Every Project accessible to this window — including Projects of workers
+    // owned by a followed coordinator even when those workers are not directly followed.
+    for (const project of snapshot.projectsById.values()) {
+      if (!project.accessible) continue;
+      if (!snapshot.enabledModeSet.has(project.type)) continue;
+      accessibleProjectKeys.add(navigatorProjectScopeKey(snapshot.port.localHostId, project.id));
+    }
+    if (snapshot.enabledModeSet.has(THREAD_ROUTE.text)) {
+      accessibleProjectKeys.add(navigatorProjectScopeKey(snapshot.port.localHostId, null));
+    }
+
+    // Every accessible local thread visible to this window.
+    for (const thread of snapshot.threadsByKey.values()) {
+      if (!isAccessibleThreadLifecycle(thread)) continue;
+      if (!snapshot.enabledModeSet.has(thread.mode)) continue;
+      const project =
+        thread.projectId === null ? undefined : snapshot.projectsById.get(String(thread.projectId));
+      if (thread.mode !== THREAD_ROUTE.text && (project === undefined || !project.accessible)) {
+        continue;
+      }
+      if (thread.projectId !== null && project !== undefined && !project.accessible) {
+        continue;
+      }
+      const key = `${String(snapshot.port.localHostId)}:${thread.mode}:${String(thread.threadId)}`;
+      accessibleThreadKeys.add(key);
+      liveOwnerCoordinatorByThreadKey.set(key, this.#resolveOwnerCoordinator(thread, snapshot));
+    }
+
+    const liveItemsBySelectionId = new Map<string, NavigatorBriefingItem>();
+    const liveProvenanceBySelectionId = new Map<string, CachedItemProvenance>();
+    for (const item of resolved) {
+      if (item.entry.access === "accessible") {
+        accessibleProjectKeys.add(
+          navigatorProjectScopeKey(item.entry.hostId, item.entry.projectId),
+        );
+        if (item.entry.openTarget.kind === "thread") {
+          accessibleThreadKeys.add(
+            `${String(item.entry.openTarget.hostId)}:${item.entry.openTarget.mode}:${String(item.entry.openTarget.threadId)}`,
+          );
+        } else if (item.entry.openTarget.threadId !== undefined) {
+          accessibleThreadKeys.add(
+            `${String(item.entry.openTarget.hostId)}:${item.entry.openTarget.mode}:${String(item.entry.openTarget.threadId)}`,
+          );
+        }
+        if (item.briefingItem !== undefined) {
+          liveItemsBySelectionId.set(String(item.entry.selectionId), item.briefingItem);
+        }
+        if (item.provenance !== undefined) {
+          liveProvenanceBySelectionId.set(String(item.entry.selectionId), item.provenance);
+        }
+      }
+    }
+
+    const liveDecisionIds = new Set(uniqueDecisions.map((decision) => decision.decisionId));
+
+    return {
+      accessibleProjectKeys,
+      accessibleThreadKeys,
+      liveDecisionIds,
+      liveOwnerCoordinatorByThreadKey,
+      liveItemsBySelectionId,
+      liveProvenanceBySelectionId,
+    };
+  }
+
+  async #loadSnapshot(
+    windowId: WindowId,
+    options?: {
+      readonly includePendingRequests?: boolean;
+      readonly includeActiveWork?: boolean;
+    },
+  ): Promise<LiveHostSnapshot | undefined> {
     const port = this.#data();
     if (port === undefined) return undefined;
+    const includePendingRequests = options?.includePendingRequests !== false;
+    const includeActiveWork = options?.includeActiveWork !== false;
     const enabledModeSet = new Set(port.enabledModes());
     const [projects, codeThreads, workThreads, activeWork, pendingRequests] = await Promise.all([
       port.listProjects(windowId),
       enabledModeSet.has(THREAD_ROUTE.checkout) ? port.listCodeThreads(windowId) : [],
       enabledModeSet.has(THREAD_ROUTE.folder) ? port.listWorkThreads(windowId) : [],
-      port.listActiveWork(windowId),
-      port.listPendingRequests(windowId),
+      includeActiveWork ? port.listActiveWork(windowId) : [],
+      includePendingRequests
+        ? port.listPendingRequests(windowId)
+        : ({ requests: [], truncated: false } satisfies PendingRequestList),
     ]);
     const chatThreads = enabledModeSet.has(THREAD_ROUTE.text) ? port.listChatThreads() : [];
 
@@ -701,7 +1142,7 @@ export class NavigatorSavedFollowingService {
     }
 
     const thread = snapshot.threadsByKey.get(threadKey(target.mode, target.threadId));
-    if (thread === undefined || thread.lifecycle !== "active") {
+    if (thread === undefined || !isAccessibleThreadLifecycle(thread)) {
       throw new NavigatorAssistantServiceError("unavailable", "That thread cannot be followed.");
     }
     const project =
@@ -793,7 +1234,7 @@ export class NavigatorSavedFollowingService {
         projectId: project.id,
         ...(boundThreadId === undefined ? {} : { threadId: boundThreadId }),
       };
-      const entry: NavigatorSavedEntry = {
+      const entry: Extract<NavigatorSavedEntry, { readonly access: "accessible" }> = {
         access: "accessible",
         selectionId: record.selectionId,
         target,
@@ -810,6 +1251,10 @@ export class NavigatorSavedFollowingService {
         openTarget,
         ...(evaluation.updatedAt === undefined ? {} : { updatedAt: evaluation.updatedAt }),
       };
+      const workers =
+        thread === undefined
+          ? []
+          : this.#accessibleWorkersOf(target.mode, thread.threadId, snapshot);
       return {
         entry,
         decisions,
@@ -821,16 +1266,14 @@ export class NavigatorSavedFollowingService {
             thread === undefined
               ? undefined
               : snapshot.activeWorkByKey.get(threadKey(target.mode, thread.threadId)),
-          workers:
-            thread === undefined
-              ? []
-              : this.#accessibleWorkersOf(target.mode, thread.threadId, snapshot),
+          workers,
         }),
+        provenance: buildItemProvenance(entry, workers, decisions),
       };
     }
 
     const thread = snapshot.threadsByKey.get(threadKey(target.mode, target.threadId));
-    if (thread === undefined || thread.lifecycle !== "active") {
+    if (thread === undefined || !isAccessibleThreadLifecycle(thread)) {
       return {
         entry: unavailableEntry(record, "unavailable", "Access unavailable"),
         decisions: [],
@@ -891,7 +1334,7 @@ export class NavigatorSavedFollowingService {
             projectId: thread.projectId,
           };
 
-    const entry: NavigatorSavedEntry = {
+    const entry: Extract<NavigatorSavedEntry, { readonly access: "accessible" }> = {
       access: "accessible",
       selectionId: record.selectionId,
       target,
@@ -913,6 +1356,10 @@ export class NavigatorSavedFollowingService {
       ...(evaluation.updatedAt === undefined ? {} : { updatedAt: evaluation.updatedAt }),
     };
 
+    const workers = isCoordinator
+      ? this.#accessibleWorkersOf(thread.mode, thread.threadId, snapshot)
+      : [];
+
     return {
       entry,
       decisions,
@@ -921,10 +1368,9 @@ export class NavigatorSavedFollowingService {
         thread,
         decisions,
         activeRow: snapshot.activeWorkByKey.get(threadKey(thread.mode, thread.threadId)),
-        workers: isCoordinator
-          ? this.#accessibleWorkersOf(thread.mode, thread.threadId, snapshot)
-          : [],
+        workers,
       }),
+      provenance: buildItemProvenance(entry, workers, decisions),
     };
   }
 
@@ -983,7 +1429,7 @@ export class NavigatorSavedFollowingService {
             threadId: record.target.threadId,
             projectId: record.target.projectId,
           };
-    const entry: NavigatorSavedEntry = {
+    const entry: Extract<NavigatorSavedEntry, { readonly access: "accessible" }> = {
       access: "accessible",
       selectionId: record.selectionId,
       target: record.target,
@@ -1015,7 +1461,10 @@ export class NavigatorSavedFollowingService {
         decisions: [],
         activeRow: undefined,
         workers: [],
+        remotePullRequests: remote.pullRequests,
+        remoteIssues: remote.issues,
       }),
+      provenance: buildItemProvenance(entry, [], []),
     };
   }
 
@@ -1026,7 +1475,7 @@ export class NavigatorSavedFollowingService {
   ): ReadonlyArray<NavigatorFollowingThreadFacts> {
     const raw = snapshot.workersByCoordinatorKey.get(threadKey(mode, coordinatorThreadId)) ?? [];
     return raw.filter((worker) => {
-      if (worker.lifecycle !== "active") return false;
+      if (!isAccessibleThreadLifecycle(worker)) return false;
       if (worker.projectId === null) return worker.mode === THREAD_ROUTE.text;
       const project = snapshot.projectsById.get(String(worker.projectId));
       return project !== undefined && project.accessible;
@@ -1039,7 +1488,7 @@ export class NavigatorSavedFollowingService {
   ): NavigatorSavedOwnerCoordinator | undefined {
     if (thread.coordinatorThreadId === undefined) return undefined;
     const owner = snapshot.threadsByKey.get(threadKey(thread.mode, thread.coordinatorThreadId));
-    if (owner === undefined || owner.lifecycle !== "active") return undefined;
+    if (owner === undefined || !isAccessibleThreadLifecycle(owner)) return undefined;
     if (owner.projectId !== null) {
       const ownerProject = snapshot.projectsById.get(String(owner.projectId));
       if (ownerProject === undefined || !ownerProject.accessible) return undefined;
@@ -1066,22 +1515,43 @@ export class NavigatorSavedFollowingService {
       return { state: "idle", progress: undefined, updatedAt: undefined };
     }
     const activeRow = snapshot.activeWorkByKey.get(threadKey(mode, thread.threadId));
+    const allWorkers = isCoordinator
+      ? (snapshot.workersByCoordinatorKey.get(threadKey(mode, thread.threadId)) ?? [])
+      : [];
     const workers = isCoordinator ? this.#accessibleWorkersOf(mode, thread.threadId, snapshot) : [];
-    const progress =
-      thread.coordinatorProgress ??
-      activeRow?.coordinatorProgress ??
-      (isCoordinator
+    const hasInaccessibleWorker = workers.length < allWorkers.length;
+
+    // Never trust a precomputed coordinator progress line when any worker is
+    // inaccessible to the calling window: re-derive strictly from accessible workers.
+    let progress =
+      isCoordinator && hasInaccessibleWorker
         ? deriveCoordinatorProgress({
             coordinator: toProgressFacts(thread),
             workers: workers.map(toProgressFacts),
             allowWorkerTitles: true,
           })
-        : undefined);
+        : (thread.coordinatorProgress ??
+          activeRow?.coordinatorProgress ??
+          (isCoordinator
+            ? deriveCoordinatorProgress({
+                coordinator: toProgressFacts(thread),
+                workers: workers.map(toProgressFacts),
+                allowWorkerTitles: true,
+              })
+            : undefined));
 
     const activeWorkers = workers.filter(
       (worker) => worker.completedAt === undefined && worker.completionConfirmed !== true,
     );
     const boardGroup = activeRow === undefined ? undefined : threadBoardGroup(activeRow.board);
+    const isInterrupted =
+      thread.interrupted === true ||
+      thread.lifecycle === "interrupted" ||
+      activeWorkers.some(
+        (worker) => worker.interrupted === true || worker.lifecycle === "interrupted",
+      );
+    const isLimited =
+      thread.limited === true || activeWorkers.some((worker) => worker.limited === true);
 
     let state: NavigatorSavedAccessibleState;
     if (
@@ -1107,17 +1577,18 @@ export class NavigatorSavedFollowingService {
       boardGroup === "working"
     ) {
       state = "working";
-    } else if (thread.interrupted === true || boardGroup === "paused") {
+    } else if (isInterrupted || boardGroup === "paused") {
       state = "paused";
     } else if (
       thread.hasPendingChecks === true ||
-      thread.limited === true ||
+      isLimited ||
       thread.waitingSince !== undefined ||
+      thread.lifecycle === "waiting" ||
       activeWorkers.some(
         (worker) =>
           worker.hasPendingChecks === true ||
-          worker.limited === true ||
-          worker.waitingSince !== undefined,
+          worker.waitingSince !== undefined ||
+          worker.lifecycle === "waiting",
       ) ||
       progress?.kind === "waiting" ||
       boardGroup === "waiting"
@@ -1142,10 +1613,21 @@ export class NavigatorSavedFollowingService {
       progress?.updatedAt,
       ...activeWorkers.map((worker) => worker.updatedAt),
     ]);
+    const updatedTimestamp = updated === undefined ? undefined : decodeUtcTimestamp(updated);
+
+    // Surface usage-limit state honestly on ordinary threads as well as coordinators.
+    if (progress === undefined && isLimited) {
+      progress = {
+        text: "Paused at usage limit",
+        kind: "waiting",
+        updatedAt: updatedTimestamp ?? decodeUtcTimestamp(this.#clock()),
+      };
+    }
+
     return {
       state,
       progress,
-      updatedAt: updated === undefined ? undefined : decodeUtcTimestamp(updated),
+      updatedAt: updatedTimestamp,
     };
   }
 
@@ -1192,7 +1674,7 @@ export class NavigatorSavedFollowingService {
     ownerCoordinator: NavigatorSavedOwnerCoordinator | undefined,
   ): void {
     const key = threadKey(thread.mode, thread.threadId);
-    const origin = {
+    const baseOrigin = {
       hostId: snapshot.port.localHostId,
       hostName: snapshot.localHostName,
       mode: thread.mode,
@@ -1205,12 +1687,17 @@ export class NavigatorSavedFollowingService {
     };
 
     for (const request of snapshot.requestsByThreadKey.get(key) ?? []) {
+      const identity = pendingRequestOriginIdentity(request);
       target.push({
         decisionId: canonicalPendingRequestKey(request),
         kind: pendingRequestDecisionKind(request),
         prompt: cleanTitle(request.text, "Needs your decision"),
         requestedAt: request.requestedAt,
-        origin,
+        origin: {
+          ...baseOrigin,
+          ...(identity.requestId === undefined ? {} : { requestId: identity.requestId }),
+          ...(identity.childRunId === undefined ? {} : { childRunId: identity.childRunId }),
+        },
         ...(ownerCoordinator === undefined ? {} : { ownerCoordinator }),
         sourceSelectionIds: [selectionId],
       });
@@ -1222,7 +1709,10 @@ export class NavigatorSavedFollowingService {
         kind: "ask",
         prompt: cleanTitle(ask.text, "Needs your approval"),
         requestedAt: ask.requestedAt,
-        origin,
+        origin: {
+          ...baseOrigin,
+          requestId: ask.askId,
+        },
         ...(ownerCoordinator === undefined ? {} : { ownerCoordinator }),
         sourceSelectionIds: [selectionId],
       });
@@ -1235,20 +1725,27 @@ export class NavigatorSavedFollowingService {
     readonly decisions: ReadonlyArray<NavigatorBriefingDecision>;
     readonly activeRow: ActiveWorkRow | undefined;
     readonly workers: ReadonlyArray<NavigatorFollowingThreadFacts>;
+    readonly remotePullRequests?: ReadonlyArray<ActiveWorkPullRequest> | undefined;
+    readonly remoteIssues?: ReadonlyArray<ActiveWorkIssue> | undefined;
   }): NavigatorBriefingItem {
     const { entry, thread, decisions, activeRow, workers } = input;
-    const pullRequests = (thread?.pullRequests ?? activeRow?.pullRequests ?? []).slice(
+    const pullRequests = (
+      thread?.pullRequests ??
+      activeRow?.pullRequests ??
+      input.remotePullRequests ??
+      []
+    ).slice(0, MAX_ACTIVE_WORK_LINKS);
+    const issues = (thread?.issues ?? activeRow?.issues ?? input.remoteIssues ?? []).slice(
       0,
       MAX_ACTIVE_WORK_LINKS,
     );
-    const issues = (thread?.issues ?? activeRow?.issues ?? []).slice(0, MAX_ACTIVE_WORK_LINKS);
     const activeWorkers = workers.filter(
       (worker) => worker.completedAt === undefined && worker.completionConfirmed !== true,
     );
 
     const blockedBy = deriveBlockedBy(entry, decisions, thread, activeWorkers);
     const whatChanged = deriveWhatChanged(entry, pullRequests, thread, activeWorkers);
-    const nextStepOwner = deriveNextStepOwner(entry, decisions, activeWorkers);
+    const nextStepOwner = deriveNextStepOwner(entry, decisions, thread, activeWorkers);
 
     return {
       selectionId: entry.selectionId,
@@ -1271,20 +1768,127 @@ export class NavigatorSavedFollowingService {
     };
   }
 
-  #scrubCachedBriefingInPlace(currentEntries: ReadonlyArray<NavigatorSavedEntry>): void {
-    if (this.#cachedBriefing === null) return;
-    if (currentEntries.length === 0) {
-      this.#cachedBriefing = null;
-      return;
-    }
-    const scrubbed = scrubNavigatorBriefing({
-      briefing: this.#cachedBriefing,
-      currentEntries,
-    });
-    if (scrubbed.changed) {
-      this.#cachedBriefing = scrubbed.briefing;
+  #setCachedBriefing(windowId: WindowId, entry: CachedWindowBriefing): void {
+    const key = String(windowId);
+    this.#cachedBriefings.delete(key);
+    this.#cachedBriefings.set(key, entry);
+    while (this.#cachedBriefings.size > MAX_CACHED_WINDOW_BRIEFINGS) {
+      const oldest = this.#cachedBriefings.keys().next().value;
+      if (oldest === undefined) break;
+      this.#cachedBriefings.delete(oldest);
     }
   }
+
+  #scrubCachedBriefingInPlace(
+    windowId: WindowId,
+    currentEntries: ReadonlyArray<NavigatorSavedEntry>,
+    liveAuth: LiveAuthorizationContext,
+  ): void {
+    const key = String(windowId);
+    const cached = this.#cachedBriefings.get(key);
+    if (cached === undefined) return;
+    if (currentEntries.length === 0) {
+      this.#cachedBriefings.delete(key);
+      return;
+    }
+
+    const staleItemSelectionIds = new Set<string>();
+    for (const [selectionId, prov] of cached.itemProvenance) {
+      const threadMissing = prov.contributorThreadKeys.some(
+        (threadKeyId) => !liveAuth.accessibleThreadKeys.has(threadKeyId),
+      );
+      const projectMissing = prov.contributorProjectKeys.some(
+        (projectKeyId) => !liveAuth.accessibleProjectKeys.has(projectKeyId),
+      );
+      const decisionMissing = prov.contributorDecisionIds.some(
+        (decisionId) => !liveAuth.liveDecisionIds.has(decisionId),
+      );
+      if (threadMissing || projectMissing || decisionMissing) {
+        staleItemSelectionIds.add(selectionId);
+      }
+    }
+
+    const scrubbed = scrubNavigatorBriefing({
+      briefing: cached.briefing,
+      currentEntries,
+      accessibleProjectKeys: liveAuth.accessibleProjectKeys,
+      accessibleThreadKeys: liveAuth.accessibleThreadKeys,
+      liveDecisionIds: liveAuth.liveDecisionIds,
+      liveOwnerCoordinatorByThreadKey: liveAuth.liveOwnerCoordinatorByThreadKey,
+      liveItemsBySelectionId: liveAuth.liveItemsBySelectionId,
+      staleItemSelectionIds,
+    });
+    if (scrubbed.changed) {
+      const keptSelectionIds = new Set<string>([
+        ...scrubbed.briefing.updates.map((item) => String(item.selectionId)),
+        ...scrubbed.briefing.blockers.map((item) => String(item.selectionId)),
+      ]);
+      const nextProvenance = new Map<string, CachedItemProvenance>();
+      for (const selectionId of keptSelectionIds) {
+        if (staleItemSelectionIds.has(selectionId)) {
+          const liveProv = liveAuth.liveProvenanceBySelectionId.get(selectionId);
+          if (liveProv !== undefined) nextProvenance.set(selectionId, liveProv);
+        } else {
+          const existingProv = cached.itemProvenance.get(selectionId);
+          if (existingProv !== undefined) nextProvenance.set(selectionId, existingProv);
+        }
+      }
+      this.#setCachedBriefing(windowId, {
+        briefing: scrubbed.briefing,
+        itemProvenance: nextProvenance,
+      });
+    }
+  }
+}
+
+function isAccessibleThreadLifecycle(
+  thread: Pick<NavigatorFollowingThreadFacts, "mode" | "lifecycle">,
+): boolean {
+  if (thread.mode === THREAD_ROUTE.checkout) {
+    return thread.lifecycle !== "archived";
+  }
+  return thread.lifecycle === "active";
+}
+
+function buildItemProvenance(
+  entry: Extract<NavigatorSavedEntry, { readonly access: "accessible" }>,
+  workers: ReadonlyArray<NavigatorFollowingThreadFacts>,
+  decisions: ReadonlyArray<NavigatorBriefingDecision>,
+): CachedItemProvenance {
+  const threadKeys = new Set<string>();
+  const projectKeys = new Set<string>([navigatorProjectScopeKey(entry.hostId, entry.projectId)]);
+  const decisionIds = new Set<string>();
+
+  if (entry.openTarget.kind === "thread") {
+    threadKeys.add(
+      `${String(entry.openTarget.hostId)}:${entry.openTarget.mode}:${String(entry.openTarget.threadId)}`,
+    );
+  } else if (entry.openTarget.threadId !== undefined) {
+    threadKeys.add(
+      `${String(entry.openTarget.hostId)}:${entry.openTarget.mode}:${String(entry.openTarget.threadId)}`,
+    );
+  }
+  for (const worker of workers) {
+    threadKeys.add(`${String(entry.hostId)}:${worker.mode}:${String(worker.threadId)}`);
+    projectKeys.add(navigatorProjectScopeKey(entry.hostId, worker.projectId));
+  }
+  for (const decision of decisions) {
+    decisionIds.add(decision.decisionId);
+    threadKeys.add(
+      `${String(decision.origin.hostId)}:${decision.origin.mode}:${String(decision.origin.threadId)}`,
+    );
+    projectKeys.add(navigatorProjectScopeKey(decision.origin.hostId, decision.origin.projectId));
+    if (decision.ownerCoordinator !== undefined) {
+      threadKeys.add(
+        `${String(decision.origin.hostId)}:${decision.origin.mode}:${String(decision.ownerCoordinator.threadId)}`,
+      );
+    }
+  }
+  return {
+    contributorThreadKeys: [...threadKeys],
+    contributorProjectKeys: [...projectKeys],
+    contributorDecisionIds: [...decisionIds],
+  };
 }
 
 function unavailableEntry(
@@ -1343,6 +1947,39 @@ function pendingRequestDecisionKind(request: ThreadPendingRequest): NavigatorBri
   }
 }
 
+function pendingRequestOriginIdentity(request: ThreadPendingRequest): {
+  readonly requestId?: string;
+  readonly childRunId?: AgentRunId;
+} {
+  switch (request.kind) {
+    case "child-approval":
+    case "child-question":
+      return {
+        requestId: canonicalPendingRequestKey(request),
+        childRunId: request.child.runId,
+      };
+    case "lead-approval":
+    case "lead-question":
+      return { requestId: canonicalPendingRequestKey(request) };
+    case "approval":
+      return {
+        requestId:
+          request.mode === THREAD_ROUTE.checkout
+            ? String(request.answer.approvalId)
+            : String(request.answer.requestId),
+      };
+    case "question":
+      return { requestId: String(request.answer.requestId) };
+    case "decision":
+      return {
+        requestId:
+          request.mode === THREAD_ROUTE.checkout
+            ? String(request.answer.operationId)
+            : String(request.answer.turnId),
+      };
+  }
+}
+
 function canonicalPendingRequestKey(request: ThreadPendingRequest): string {
   if (request.kind === "decision" && request.deferralKey !== undefined) {
     return `decision:${request.mode}:${String(request.threadId)}:${request.deferralKey}`;
@@ -1354,6 +1991,20 @@ function canonicalPendingRequestKey(request: ThreadPendingRequest): string {
     return `${request.kind}:${request.mode}:${String(request.threadId)}:${request.text}`;
   }
   return `${request.kind}:${request.mode}:${String(request.threadId)}:${JSON.stringify(request.answer)}`;
+}
+
+function formatUsageLimitReason(
+  thread: NavigatorFollowingThreadFacts | undefined,
+  activeWorkers: ReadonlyArray<NavigatorFollowingThreadFacts>,
+): string {
+  const limitedWorker = activeWorkers.find((worker) => worker.limited === true);
+  const resetsAt =
+    thread?.limited === true ? thread.limitedResetsAt : limitedWorker?.limitedResetsAt;
+  const suffix = resetsAt === undefined ? "" : ` (resets ${resetsAt})`;
+  if (thread?.limited !== true && limitedWorker !== undefined) {
+    return `${cleanTitle(limitedWorker.title, "Worker")} paused at provider usage limit${suffix}`;
+  }
+  return `Paused at provider usage limit${suffix}`;
 }
 
 function deriveBlockedBy(
@@ -1385,8 +2036,17 @@ function deriveBlockedBy(
     }
     return "Blocked";
   }
+  if (entry.state === "paused") {
+    const interruptedWorker = activeWorkers.find(
+      (worker) => worker.interrupted === true || worker.lifecycle === "interrupted",
+    );
+    if (interruptedWorker !== undefined) {
+      return `${cleanTitle(interruptedWorker.title, "Worker")} was interrupted`;
+    }
+    return "Interrupted before completion";
+  }
   if (thread?.limited === true || activeWorkers.some((worker) => worker.limited === true)) {
-    return "Paused at provider usage limit";
+    return formatUsageLimitReason(thread, activeWorkers);
   }
   return undefined;
 }
@@ -1397,6 +2057,9 @@ function deriveWhatChanged(
   thread: NavigatorFollowingThreadFacts | undefined,
   activeWorkers: ReadonlyArray<NavigatorFollowingThreadFacts>,
 ): string {
+  if (thread?.limited === true || activeWorkers.some((worker) => worker.limited === true)) {
+    return formatUsageLimitReason(thread, activeWorkers);
+  }
   if (entry.progress !== undefined) return entry.progress.text;
   if (pullRequests.length === 1 && pullRequests[0] !== undefined) {
     const pr = pullRequests[0];
@@ -1425,7 +2088,7 @@ function deriveWhatChanged(
     case "waiting":
       return "Waiting for external update";
     case "paused":
-      return "Paused before completion";
+      return "Interrupted before completion";
     case "finished":
       return "Completed turn ready for review";
     case "settled":
@@ -1438,6 +2101,7 @@ function deriveWhatChanged(
 function deriveNextStepOwner(
   entry: Extract<NavigatorSavedEntry, { readonly access: "accessible" }>,
   decisions: ReadonlyArray<NavigatorBriefingDecision>,
+  thread: NavigatorFollowingThreadFacts | undefined,
   activeWorkers: ReadonlyArray<NavigatorFollowingThreadFacts>,
 ): string {
   if (decisions.length > 0 || entry.state === "needs-you") {
@@ -1459,6 +2123,9 @@ function deriveNextStepOwner(
     return `Agent (${entry.title})`;
   }
   if (entry.state === "waiting") {
+    if (thread?.limited === true || activeWorkers.some((worker) => worker.limited === true)) {
+      return "You (wait for usage limit reset or switch model)";
+    }
     const runningWorkers = activeWorkers.filter((worker) => worker.executing === true);
     if (runningWorkers.length > 0) return `Coordinator: ${entry.title}`;
     return "Waiting on checks or external update";

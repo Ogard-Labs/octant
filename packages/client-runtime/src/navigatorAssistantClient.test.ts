@@ -1,4 +1,10 @@
-import { LOCAL_HOST_ID, decodeNavigatorSavedSelectionId, decodeProjectId } from "@octant/contracts";
+import {
+  LOCAL_HOST_ID,
+  decodeAgentRunId,
+  decodeNavigatorSavedSelectionId,
+  decodeProjectId,
+  decodeThreadId,
+} from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   createNavigatorAssistantClient,
@@ -127,6 +133,20 @@ describe("navigatorAssistantClient", () => {
       if (url.endsWith("/saved-following/candidates")) {
         return json({ kind: "navigator-saved-candidates", candidates: [] });
       }
+      if (url.endsWith("/saved-following/resolve-open")) {
+        return json({
+          kind: "navigator-saved-open-authorized",
+          openTarget: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: "9e000000-0000-4000-8000-0000000000f2",
+            projectId,
+            requestId: "req-42",
+            childRunId: "9e000000-0000-4000-8000-0000000000f3",
+          },
+        });
+      }
       return json(emptyState);
     });
 
@@ -142,6 +162,19 @@ describe("navigatorAssistantClient", () => {
     await navigatorAssistant.clearSavedFollowing?.();
     await navigatorAssistant.requestFollowingBriefing?.();
     await navigatorAssistant.dismissFollowingBriefing?.();
+    const resolved = await navigatorAssistant.resolveSavedFollowingOpen?.({
+      target: {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        threadId: decodeThreadId("9e000000-0000-4000-8000-0000000000f2"),
+        projectId,
+        requestId: "req-42",
+        childRunId: decodeAgentRunId("9e000000-0000-4000-8000-0000000000f3"),
+      },
+      decisionId: "child-approval:code:test",
+    });
+    expect(resolved?.kind).toBe("navigator-saved-open-authorized");
 
     expect(calls.map((c) => new URL(c.url).pathname)).toEqual([
       "/api/navigator-assistant/saved-following",
@@ -151,6 +184,7 @@ describe("navigatorAssistantClient", () => {
       "/api/navigator-assistant/saved-following/clear",
       "/api/navigator-assistant/saved-following/briefing",
       "/api/navigator-assistant/saved-following/briefing/dismiss",
+      "/api/navigator-assistant/saved-following/resolve-open",
     ]);
   });
 });

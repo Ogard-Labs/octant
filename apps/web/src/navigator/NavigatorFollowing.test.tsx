@@ -1,7 +1,9 @@
+import { NavigatorAssistantClientFailure } from "@octant/client-runtime";
 import type { ActiveWorkAnswer } from "@octant/client-runtime/active-work-client";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
 import {
   LOCAL_HOST_ID,
+  decodeAgentRunId,
   decodeHostId,
   decodeNavigatorFollowedThread,
   decodeProjectId,
@@ -9,6 +11,8 @@ import {
   decodeUtcTimestamp,
   type NavigatorBriefing,
   type NavigatorFollowedThread,
+  type NavigatorResolveOpenInput,
+  type NavigatorResolveOpenResult,
   type NavigatorSavedCandidate,
   type NavigatorSavedFollowingState,
   type NavigatorSavedOpenTarget,
@@ -772,5 +776,483 @@ describe("Navigator Saved following and on-demand briefings", () => {
     expect(screen.getByText("Computer unreachable")).toBeVisible();
     expect(screen.queryByText("Finished")).toBeNull();
     expect(container.querySelector(".navigator-following--narrow")).not.toBeNull();
+  });
+
+  it("refreshes Browse immediately on accessRevision change and discards stale in-flight Browse responses", async () => {
+    const user = userEvent.setup();
+    const { release, siteConv } = section11Targets();
+
+    const initialCandidates: NavigatorSavedCandidate[] = [
+      {
+        selectionId: navigatorSavedSelectionId(release),
+        target: release,
+        role: "coordinator",
+        hostId: LOCAL_HOST_ID,
+        hostName: "This Mac",
+        projectId: PROJECT_OCTANT,
+        projectName: "Octant",
+        title: "Release 2.0",
+        state: "working",
+        saved: false,
+      },
+      {
+        selectionId: navigatorSavedSelectionId(siteConv),
+        target: siteConv,
+        role: "project-conversation",
+        hostId: LOCAL_HOST_ID,
+        hostName: "This Mac",
+        projectId: PROJECT_SITE,
+        projectName: "Secret Site Project",
+        title: "Project conversation",
+        state: "idle",
+        saved: false,
+      },
+    ];
+    const postRevokeCandidates: NavigatorSavedCandidate[] = [initialCandidates[0]!];
+
+    let resolveSlowFirstBrowse!: (value: ReadonlyArray<NavigatorSavedCandidate>) => void;
+    let browseCallCount = 0;
+    const listSavedFollowingCandidates = vi.fn(() => {
+      browseCallCount += 1;
+      if (browseCallCount === 1) {
+        return new Promise<ReadonlyArray<NavigatorSavedCandidate>>((resolve) => {
+          resolveSlowFirstBrowse = resolve;
+        });
+      }
+      if (browseCallCount === 2) {
+        return Promise.resolve(postRevokeCandidates);
+      }
+      return Promise.reject(
+        new NavigatorAssistantClientFailure("Navigator is not authorized for this window.", 403),
+      );
+    });
+
+    const emptyState: NavigatorSavedFollowingState = {
+      kind: "navigator-saved-following-state",
+      entries: [],
+      uniqueDecisionCount: 0,
+      briefing: null,
+    };
+    const sharedClient: NavigatorFollowingClients["client"] = {
+      listFollowed: vi.fn(async () => []),
+      clearFollowed: vi.fn(async () => []),
+      readSavedFollowing: vi.fn(async () => emptyState),
+      listSavedFollowingCandidates,
+      saveFollowing: vi.fn(async () => emptyState),
+      removeSavedFollowing: vi.fn(async () => emptyState),
+      clearSavedFollowing: vi.fn(async () => emptyState),
+      requestFollowingBriefing: vi.fn(async () => emptyState),
+      dismissFollowingBriefing: vi.fn(async () => emptyState),
+    };
+    const activeWork = {
+      read: vi.fn(async () => ({
+        status: "answered" as const,
+        work: { rows: [], truncated: false },
+      })),
+    };
+
+    const { rerender } = render(
+      <NavigatorFollowing
+        following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 1 }}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    await screen.findByRole("button", { name: "Browse" });
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+    expect(listSavedFollowingCandidates).toHaveBeenCalledTimes(1);
+
+    // While the first Browse request is still in flight, access changes and bumps accessRevision.
+    rerender(
+      <NavigatorFollowing
+        following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 2 }}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    const browse = await screen.findByLabelText("Browse conversations to follow");
+    await waitFor(() => expect(within(browse).getByText("Release 2.0")).toBeVisible());
+    expect(within(browse).queryByText("Secret Site Project")).toBeNull();
+
+    // Now the older stale Browse response arrives late -> MUST be discarded!
+    resolveSlowFirstBrowse(initialCandidates);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(within(browse).queryByText("Secret Site Project")).toBeNull();
+    expect(within(browse).getByText("Release 2.0")).toBeVisible();
+
+    // If Browse then fails with 403, visible candidates are immediately cleared!
+    rerender(
+      <NavigatorFollowing
+        following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 3 }}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+    await waitFor(() => expect(within(browse).queryByText("Release 2.0")).toBeNull());
+    expect(within(browse).getByText(/not authorized/i)).toBeVisible();
+  });
+
+  it("discards a late in-flight Report back that resolves after a newer access-revocation read, and clears visible state immediately on 403 auth failure", async () => {
+    const user = userEvent.setup();
+    const { release, siteConv } = section11Targets();
+    const releaseId = navigatorSavedSelectionId(release);
+    const siteId = navigatorSavedSelectionId(siteConv);
+
+    const preRevokeState: NavigatorSavedFollowingState = {
+      kind: "navigator-saved-following-state",
+      entries: [
+        {
+          access: "accessible",
+          selectionId: releaseId,
+          target: release,
+          savedAt: TS,
+          role: "coordinator",
+          hostId: LOCAL_HOST_ID,
+          hostName: "This Mac",
+          projectId: PROJECT_OCTANT,
+          projectName: "Octant",
+          title: "Release 2.0",
+          state: "working",
+          pendingDecisionCount: 0,
+          openTarget: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: THREAD_RELEASE,
+            projectId: PROJECT_OCTANT,
+          },
+        },
+        {
+          access: "accessible",
+          selectionId: siteId,
+          target: siteConv,
+          savedAt: TS,
+          role: "project-conversation",
+          hostId: LOCAL_HOST_ID,
+          hostName: "This Mac",
+          projectId: PROJECT_SITE,
+          projectName: "Octant Site",
+          title: "Project conversation",
+          state: "needs-you",
+          pendingDecisionCount: 1,
+          openTarget: {
+            kind: "project-conversation",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            projectId: PROJECT_SITE,
+          },
+        },
+      ],
+      uniqueDecisionCount: 1,
+      briefing: null,
+    };
+
+    const postRevokeState: NavigatorSavedFollowingState = {
+      kind: "navigator-saved-following-state",
+      entries: [
+        preRevokeState.entries[0]!,
+        {
+          access: "unavailable",
+          selectionId: siteId,
+          target: siteConv,
+          savedAt: TS,
+          state: "unavailable",
+          reason: "Access unavailable",
+        },
+      ],
+      uniqueDecisionCount: 0,
+      briefing: null,
+    };
+
+    const staleBriefingResponse: NavigatorSavedFollowingState = {
+      ...preRevokeState,
+      briefing: {
+        generatedAt: TS,
+        decisions: [
+          {
+            decisionId: "question:code:revoked-site",
+            kind: "question",
+            prompt: "Leaked revoked Octant Site question?",
+            requestedAt: TS,
+            origin: {
+              hostId: LOCAL_HOST_ID,
+              hostName: "This Mac",
+              mode: "code",
+              projectId: PROJECT_SITE,
+              projectName: "Octant Site",
+              threadId: THREAD_NOTES,
+              threadTitle: "Revoked worker",
+            },
+            sourceSelectionIds: [siteId],
+          },
+        ],
+        blockers: [],
+        updates: [],
+        unavailableCount: 0,
+        staleCount: 0,
+      },
+    };
+
+    let currentReadMode: "pre" | "post" | "forbidden" = "pre";
+    let resolveSlowBriefing!: (state: NavigatorSavedFollowingState) => void;
+
+    const sharedClient: NavigatorFollowingClients["client"] = {
+      listFollowed: vi.fn(async () => []),
+      clearFollowed: vi.fn(async () => []),
+      readSavedFollowing: vi.fn(async () => {
+        if (currentReadMode === "forbidden") {
+          throw new NavigatorAssistantClientFailure(
+            "Navigator is not authorized for this window.",
+            403,
+          );
+        }
+        return currentReadMode === "pre" ? preRevokeState : postRevokeState;
+      }),
+      listSavedFollowingCandidates: vi.fn(async () => []),
+      saveFollowing: vi.fn(async () => preRevokeState),
+      removeSavedFollowing: vi.fn(async () => postRevokeState),
+      clearSavedFollowing: vi.fn(async () => postRevokeState),
+      requestFollowingBriefing: vi.fn(
+        () =>
+          new Promise<NavigatorSavedFollowingState>((resolve) => {
+            resolveSlowBriefing = resolve;
+          }),
+      ),
+      dismissFollowingBriefing: vi.fn(async () => postRevokeState),
+    };
+    const activeWork = {
+      read: vi.fn(async () => ({
+        status: "answered" as const,
+        work: { rows: [], truncated: false },
+      })),
+    };
+
+    const { rerender } = render(
+      <NavigatorFollowing
+        following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 1 }}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    expect(await screen.findByText("Octant Site")).toBeVisible();
+
+    // Start Report back (stays in flight).
+    await user.click(screen.getByRole("button", { name: "Report back" }));
+
+    // While Report back is in flight, access is revoked and accessRevision bumps.
+    currentReadMode = "post";
+    rerender(
+      <NavigatorFollowing
+        following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 2 }}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    await waitFor(() => expect(screen.queryByText("Octant Site")).toBeNull());
+    expect(screen.getByText("Release 2.0")).toBeVisible();
+
+    // Now the stale Report back resolves late -> MUST be discarded and CANNOT resurrect the revoked question!
+    resolveSlowBriefing(staleBriefingResponse);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByText(/Leaked revoked Octant Site question/)).toBeNull();
+    expect(screen.queryByText("Octant Site")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Briefing" })).toBeNull();
+
+    // Now authorization fails with 403 -> all visible sensitive state is immediately cleared!
+    currentReadMode = "forbidden";
+    rerender(
+      <NavigatorFollowing
+        following={{ client: sharedClient, activeWork, openThread: vi.fn(), accessRevision: 3 }}
+        onReport={vi.fn(async () => true)}
+        turnActive={false}
+      />,
+    );
+
+    await waitFor(() => expect(screen.queryByText("Release 2.0")).toBeNull());
+    expect(screen.getByText(/not authorized/i)).toBeVisible();
+  });
+
+  it("rechecks live access before opening and preserves requestId and childRunId on Open original request", async () => {
+    const user = userEvent.setup();
+    const { release, siteConv } = section11Targets();
+    const releaseId = navigatorSavedSelectionId(release);
+    const siteId = navigatorSavedSelectionId(siteConv);
+    const CHILD_RUN_ID = decodeAgentRunId("60000000-0000-4000-8000-000000000055");
+    const DECISION_ID = `child-approval:code:${String(THREAD_NOTES)}:${String(CHILD_RUN_ID)}:Approve subagent write`;
+
+    const stateWithBriefing: NavigatorSavedFollowingState = {
+      kind: "navigator-saved-following-state",
+      entries: [
+        {
+          access: "accessible",
+          selectionId: releaseId,
+          target: release,
+          savedAt: TS,
+          role: "coordinator",
+          hostId: LOCAL_HOST_ID,
+          hostName: "This Mac",
+          projectId: PROJECT_OCTANT,
+          projectName: "Octant",
+          title: "Release 2.0",
+          state: "needs-you",
+          pendingDecisionCount: 1,
+          openTarget: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: THREAD_RELEASE,
+            projectId: PROJECT_OCTANT,
+          },
+        },
+        {
+          access: "accessible",
+          selectionId: siteId,
+          target: siteConv,
+          savedAt: TS,
+          role: "project-conversation",
+          hostId: LOCAL_HOST_ID,
+          hostName: "This Mac",
+          projectId: PROJECT_SITE,
+          projectName: "Octant Site",
+          title: "Project conversation",
+          state: "working",
+          pendingDecisionCount: 0,
+          openTarget: {
+            kind: "project-conversation",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            projectId: PROJECT_SITE,
+          },
+        },
+      ],
+      uniqueDecisionCount: 1,
+      briefing: {
+        generatedAt: TS,
+        decisions: [
+          {
+            decisionId: DECISION_ID,
+            kind: "approval",
+            prompt: "Approve subagent write",
+            requestedAt: TS,
+            origin: {
+              hostId: LOCAL_HOST_ID,
+              hostName: "This Mac",
+              mode: "code",
+              projectId: PROJECT_OCTANT,
+              projectName: "Octant",
+              threadId: THREAD_NOTES,
+              threadTitle: "Draft release notes",
+              requestId: "req-subagent-1",
+              childRunId: CHILD_RUN_ID,
+            },
+            ownerCoordinator: { threadId: THREAD_RELEASE, title: "Release 2.0" },
+            sourceSelectionIds: [releaseId],
+          },
+        ],
+        blockers: [],
+        updates: [],
+        unavailableCount: 0,
+        staleCount: 0,
+      },
+    };
+
+    const scrubbedState: NavigatorSavedFollowingState = {
+      ...stateWithBriefing,
+      entries: [
+        stateWithBriefing.entries[0]!,
+        {
+          access: "unavailable",
+          selectionId: siteId,
+          target: siteConv,
+          savedAt: TS,
+          state: "unavailable",
+          reason: "Access unavailable",
+        },
+      ],
+    };
+
+    const openSaved = vi.fn<(target: NavigatorSavedOpenTarget) => void>();
+    const resolveSavedFollowingOpen = vi.fn(
+      async (input: NavigatorResolveOpenInput): Promise<NavigatorResolveOpenResult> => {
+        if (input.target.kind === "project-conversation") {
+          return {
+            kind: "navigator-saved-open-unavailable",
+            state: "unavailable",
+            reason: "Access unavailable",
+            stateSnapshot: scrubbedState,
+          };
+        }
+        return {
+          kind: "navigator-saved-open-authorized",
+          openTarget: input.target,
+        };
+      },
+    );
+
+    const lent: NavigatorFollowingClients = {
+      client: {
+        listFollowed: vi.fn(async () => []),
+        clearFollowed: vi.fn(async () => []),
+        readSavedFollowing: vi.fn(async () => stateWithBriefing),
+        listSavedFollowingCandidates: vi.fn(async () => []),
+        saveFollowing: vi.fn(async () => stateWithBriefing),
+        removeSavedFollowing: vi.fn(async () => stateWithBriefing),
+        clearSavedFollowing: vi.fn(async () => stateWithBriefing),
+        requestFollowingBriefing: vi.fn(async () => stateWithBriefing),
+        dismissFollowingBriefing: vi.fn(async () => stateWithBriefing),
+        resolveSavedFollowingOpen,
+      },
+      activeWork: {
+        read: vi.fn(async () => ({
+          status: "answered" as const,
+          work: { rows: [], truncated: false },
+        })),
+      },
+      openThread: vi.fn(),
+      openSaved,
+    };
+
+    render(
+      <NavigatorFollowing following={lent} onReport={vi.fn(async () => true)} turnActive={false} />,
+    );
+
+    // 1. Clicking Open original request rechecks live access and preserves BOTH requestId and childRunId.
+    const openOriginal = await screen.findByRole("button", { name: "Open original request" });
+    await user.click(openOriginal);
+
+    expect(resolveSavedFollowingOpen).toHaveBeenCalledWith({
+      target: {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        threadId: THREAD_NOTES,
+        projectId: PROJECT_OCTANT,
+        requestId: "req-subagent-1",
+        childRunId: CHILD_RUN_ID,
+      },
+      decisionId: DECISION_ID,
+    });
+    expect(openSaved).toHaveBeenCalledWith({
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      threadId: THREAD_NOTES,
+      projectId: PROJECT_OCTANT,
+      requestId: "req-subagent-1",
+      childRunId: CHILD_RUN_ID,
+    });
+
+    // 2. Clicking a revoked saved selection fails the live recheck -> does NOT call openSaved,
+    //    scrubs Octant Site immediately, and shows the honest unavailable state!
+    openSaved.mockClear();
+    await user.click(screen.getByRole("button", { name: /^Project conversation/ }));
+
+    await waitFor(() => expect(screen.queryByText("Octant Site")).toBeNull());
+    expect(openSaved).not.toHaveBeenCalled();
+    expect(screen.getAllByText("Access unavailable").length).toBeGreaterThan(0);
   });
 });

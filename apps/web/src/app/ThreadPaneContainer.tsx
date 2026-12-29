@@ -15,6 +15,7 @@ import {
   decodeFolderlessTurnId,
   decodeCodeOperationId,
   decodeFolderTurnId,
+  type NavigatorSavedTarget,
 } from "@octant/contracts";
 import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
 import { ThreadFindContext, type ThreadFindHost } from "../transcript/threadFind";
@@ -577,27 +578,24 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
     if (surface.kind !== "thread") return undefined;
     const { mode } = surface;
-    const isCodeProjectConv =
-      mode === THREAD_ROUTE.checkout &&
-      checkoutThreadController.bootstrap?.projectConversationIds?.some(
-        (id) => String(id) === String(surface.threadId),
-      ) === true;
-    const isWorkProjectConv =
-      mode === THREAD_ROUTE.folder &&
-      folderThreadNavigation.bootstrap?.projectConversationIds?.some(
-        (id) => String(id) === String(surface.threadId),
-      ) === true;
     const surfaceProjectId =
       "projectId" in surface && surface.projectId !== undefined && surface.projectId !== null
         ? String(surface.projectId)
         : undefined;
     const navTarget =
       savedFollowing?.supported === true && workspace.contextByMode[mode].host === "local"
-        ? buildNavigatorSavedTarget({
+        ? resolveThreadPaneNavigatorTarget({
             mode,
             threadId: String(surface.threadId),
-            projectId: surfaceProjectId,
-            projectConversation: isCodeProjectConv || isWorkProjectConv,
+            surfaceProjectId,
+            checkoutThreads: checkoutThreadController.bootstrap?.threads,
+            checkoutProjectConversationIds:
+              checkoutThreadController.bootstrap?.projectConversationIds,
+            checkoutNavRows: navigation.checkoutProjectThreads,
+            folderThreads: folderThreadNavigation.bootstrap?.threads,
+            folderProjectConversationIds: folderThreadNavigation.bootstrap?.projectConversationIds,
+            folderNavRows: navigation.folderPaneThreads,
+            folderlessThreads: folderlessThreadController.navigation,
           })
         : undefined;
     const followItem =
@@ -1686,3 +1684,114 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     </ToolStepSettingsContext.Provider>
   );
 });
+
+/**
+ * Resolve the canonical Navigator saved target for a thread open inside a pane.
+ *
+ * `ThreadWorkspaceTab` carries only `{ mode, threadId }`, not `projectId`, so
+ * resolving `projectId` and `projectConversation` from live navigation metadata
+ * ensures permanent Project conversations use the same canonical
+ * `project-conversation` key as the server and Follow / Unfollow toggles cleanly.
+ */
+export function resolveThreadPaneNavigatorTarget(input: {
+  readonly mode: ThreadRoute;
+  readonly threadId: string;
+  readonly surfaceProjectId?: string | null | undefined;
+  readonly checkoutThreads?:
+    | ReadonlyArray<{ readonly id: string; readonly projectId: string }>
+    | undefined;
+  readonly checkoutProjectConversationIds?: ReadonlyArray<string> | undefined;
+  readonly checkoutNavRows?:
+    | ReadonlyArray<{
+        readonly threadId: string;
+        readonly navigationId?: string | undefined;
+        readonly projectId?: string | undefined;
+        readonly projectConversation?: boolean | undefined;
+      }>
+    | undefined;
+  readonly folderThreads?:
+    | ReadonlyArray<{ readonly id: string; readonly projectId: string }>
+    | undefined;
+  readonly folderProjectConversationIds?: ReadonlyArray<string> | undefined;
+  readonly folderNavRows?:
+    | ReadonlyArray<{
+        readonly threadId: string;
+        readonly navigationId?: string | undefined;
+        readonly projectId?: string | undefined;
+        readonly projectConversation?: boolean | undefined;
+      }>
+    | undefined;
+  readonly folderlessThreads?:
+    | ReadonlyArray<{
+        readonly id?: string | undefined;
+        readonly threadId?: string | undefined;
+        readonly projectId?: string | undefined;
+      }>
+    | undefined;
+}): NavigatorSavedTarget | undefined {
+  const { mode, threadId } = input;
+  const fallbackProjectId =
+    input.surfaceProjectId !== undefined && input.surfaceProjectId !== null
+      ? String(input.surfaceProjectId)
+      : undefined;
+
+  if (mode === THREAD_ROUTE.checkout) {
+    const bootstrapThread = input.checkoutThreads?.find(
+      (candidate) => String(candidate.id) === threadId,
+    );
+    const navRow = input.checkoutNavRows?.find(
+      (candidate) =>
+        String(candidate.threadId) === threadId ||
+        String(candidate.navigationId ?? "") === threadId,
+    );
+    const projectId =
+      bootstrapThread?.projectId !== undefined
+        ? String(bootstrapThread.projectId)
+        : (navRow?.projectId ?? fallbackProjectId);
+    const projectConversation =
+      input.checkoutProjectConversationIds?.some((id) => String(id) === threadId) === true ||
+      navRow?.projectConversation === true;
+    return buildNavigatorSavedTarget({
+      mode,
+      threadId,
+      projectId,
+      projectConversation,
+    });
+  }
+
+  if (mode === THREAD_ROUTE.folder) {
+    const bootstrapThread = input.folderThreads?.find(
+      (candidate) => String(candidate.id) === threadId,
+    );
+    const navRow = input.folderNavRows?.find(
+      (candidate) =>
+        String(candidate.threadId) === threadId ||
+        String(candidate.navigationId ?? "") === threadId,
+    );
+    const projectId =
+      bootstrapThread?.projectId !== undefined
+        ? String(bootstrapThread.projectId)
+        : (navRow?.projectId ?? fallbackProjectId);
+    const projectConversation =
+      input.folderProjectConversationIds?.some((id) => String(id) === threadId) === true ||
+      navRow?.projectConversation === true;
+    return buildNavigatorSavedTarget({
+      mode,
+      threadId,
+      projectId,
+      projectConversation,
+    });
+  }
+
+  const chatThread = input.folderlessThreads?.find(
+    (candidate) => String(candidate.threadId ?? candidate.id ?? "") === threadId,
+  );
+  const projectId =
+    chatThread?.projectId !== undefined ? String(chatThread.projectId) : fallbackProjectId;
+  return buildNavigatorSavedTarget({
+    mode,
+    threadId,
+    projectId,
+    projectConversation: false,
+  });
+}

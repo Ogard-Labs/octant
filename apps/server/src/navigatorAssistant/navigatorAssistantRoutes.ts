@@ -2,6 +2,7 @@ import {
   encodeNavigatorOpenRequestList,
   decodeNavigatorProposalDecision,
   decodeNavigatorRemoveFollowingInput,
+  decodeNavigatorResolveOpenInput,
   decodeNavigatorSaveFollowingInput,
   type WindowId,
 } from "@octant/contracts";
@@ -36,6 +37,7 @@ const SAVED_FOLLOWING_CLEAR_PATH = "/api/navigator-assistant/saved-following/cle
 const SAVED_FOLLOWING_BRIEFING_PATH = "/api/navigator-assistant/saved-following/briefing";
 const SAVED_FOLLOWING_BRIEFING_DISMISS_PATH =
   "/api/navigator-assistant/saved-following/briefing/dismiss";
+const SAVED_FOLLOWING_RESOLVE_OPEN_PATH = "/api/navigator-assistant/saved-following/resolve-open";
 
 function corsHeaders(origin: string | null): Record<string, string> {
   return loopbackCorsHeaders(origin, METHODS, HEADERS);
@@ -66,6 +68,7 @@ export interface NavigatorAssistantRouteDependencies {
     | "requestBriefing"
     | "dismissBriefing"
     | "listCandidates"
+    | "resolveOpen"
     | "filterAccessibleRecent"
   >;
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -141,7 +144,8 @@ export function createNavigatorAssistantRouteHandler(
       (request.method === "POST" && url.pathname === SAVED_FOLLOWING_REMOVE_PATH) ||
       (request.method === "POST" && url.pathname === SAVED_FOLLOWING_CLEAR_PATH) ||
       (request.method === "POST" && url.pathname === SAVED_FOLLOWING_BRIEFING_PATH) ||
-      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_BRIEFING_DISMISS_PATH)
+      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_BRIEFING_DISMISS_PATH) ||
+      (request.method === "POST" && url.pathname === SAVED_FOLLOWING_RESOLVE_OPEN_PATH)
     ) {
       // Authorize before the service is reached, so an unauthorized caller
       // cannot create the Navigator conversation or spend a provider turn.
@@ -189,7 +193,8 @@ export function createNavigatorAssistantRouteHandler(
       url.pathname === SAVED_FOLLOWING_REMOVE_PATH ||
       url.pathname === SAVED_FOLLOWING_CLEAR_PATH ||
       url.pathname === SAVED_FOLLOWING_BRIEFING_PATH ||
-      url.pathname === SAVED_FOLLOWING_BRIEFING_DISMISS_PATH
+      url.pathname === SAVED_FOLLOWING_BRIEFING_DISMISS_PATH ||
+      url.pathname === SAVED_FOLLOWING_RESOLVE_OPEN_PATH
     ) {
       const saved = dependencies.savedFollowing;
       if (saved === undefined) {
@@ -238,6 +243,20 @@ export function createNavigatorAssistantRouteHandler(
         }
         if (request.method === "POST" && url.pathname === SAVED_FOLLOWING_BRIEFING_DISMISS_PATH) {
           return json(await saved.dismissBriefing(windowId), 200, origin);
+        }
+        if (request.method === "POST" && url.pathname === SAVED_FOLLOWING_RESOLVE_OPEN_PATH) {
+          const body = await readJson(request);
+          if (body.kind === "too-large") {
+            return json({ error: "Request body is too large." }, 413, origin);
+          }
+          let parsed: ReturnType<typeof decodeNavigatorResolveOpenInput>;
+          try {
+            if (body.kind === "invalid") throw new Error();
+            parsed = decodeNavigatorResolveOpenInput(body.value);
+          } catch {
+            return json({ error: "The saved following open target is invalid." }, 400, origin);
+          }
+          return json(await saved.resolveOpen(windowId, parsed), 200, origin);
         }
       } catch (error) {
         if (error instanceof NavigatorAssistantServiceError) {

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import {
   LOCAL_HOST_ID,
   CodeProviderRequestId,
+  decodeAgentRunId,
+  decodeAgentRunParentThreadId,
   decodeCodeCheckoutId,
   decodeHostId,
   decodeProjectId,
@@ -13,6 +15,7 @@ import {
   type PendingRequestList,
   type ProjectId,
   type ThreadId,
+  type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { groupNavigatorSavedEntries, navigatorSavedSelectionId } from "@octant/domain";
@@ -550,6 +553,428 @@ describe("NavigatorSavedFollowingService", () => {
       const reported = await service.requestBriefing(WINDOW_A);
       expect(reported.briefing?.staleCount).toBe(1);
       expect(reported.briefing?.unavailableCount).toBe(0);
+    } finally {
+      host.connection.close();
+    }
+  });
+
+  it("blocks all four cached-briefing leak scenarios: worker Project revoke, coordinator Project revoke, removed worker navigation, and cross-window briefing isolation", async () => {
+    const db = createJournalDb();
+    const THREAD_CROSS_WORKER = decodeThreadId("20000000-0000-4000-8000-000000000020");
+    const THREAD_SAME_PROJ_WORKER = decodeThreadId("20000000-0000-4000-8000-000000000021");
+    const CROSS_REQ = decodeCodeProviderRequestId("cross-worker-question");
+    const SAME_PROJ_REQ = decodeCodeProviderRequestId("same-project-worker-question");
+
+    const world: MutableWorld = {
+      projects: [
+        { id: PROJECT_OCTANT, name: "Octant", type: "code", lifecycle: "active", accessible: true },
+        {
+          id: PROJECT_SITE,
+          name: "Octant Site",
+          type: "code",
+          lifecycle: "active",
+          accessible: true,
+        },
+      ],
+      codeThreads: [
+        {
+          threadId: THREAD_RELEASE,
+          mode: "code",
+          projectId: PROJECT_OCTANT,
+          title: "Release 2.0 Coordinator",
+          lifecycle: "active",
+          coordinator: true,
+          projectConversation: false,
+          coordinatorProgress: {
+            text: "Secret Site Worker is waiting for your answer",
+            kind: "blocked",
+            updatedAt: T2,
+          },
+          updatedAt: T2,
+        },
+        {
+          threadId: THREAD_CROSS_WORKER,
+          mode: "code",
+          projectId: PROJECT_SITE,
+          title: "Secret Site Worker",
+          lifecycle: "active",
+          coordinator: false,
+          projectConversation: false,
+          coordinatorThreadId: THREAD_RELEASE,
+          awaitingKind: "user-input",
+          updatedAt: T2,
+        },
+        {
+          threadId: THREAD_SAME_PROJ_WORKER,
+          mode: "code",
+          projectId: PROJECT_OCTANT,
+          title: "Ephemeral Octant Worker",
+          lifecycle: "active",
+          coordinator: false,
+          projectConversation: false,
+          coordinatorThreadId: THREAD_RELEASE,
+          awaitingKind: "user-input",
+          updatedAt: T2,
+        },
+      ],
+      workThreads: [],
+      chatThreads: [],
+      projectConversations: new Map(),
+      pendingRequests: {
+        requests: [
+          {
+            kind: "question",
+            mode: "code",
+            projectId: PROJECT_SITE,
+            threadId: THREAD_CROSS_WORKER,
+            threadTitle: "Secret Site Worker",
+            text: "Approve secret Octant Site banner?",
+            options: [{ label: "Yes" }, { label: "No" }],
+            requestedAt: T2,
+            answer: {
+              threadId: THREAD_CROSS_WORKER,
+              checkoutId: CHECKOUT_ID,
+              requestId: CROSS_REQ,
+            },
+          },
+          {
+            kind: "question",
+            mode: "code",
+            projectId: PROJECT_OCTANT,
+            threadId: THREAD_SAME_PROJ_WORKER,
+            threadTitle: "Ephemeral Octant Worker",
+            text: "Keep ephemeral Octant worker task?",
+            options: [{ label: "Yes" }, { label: "No" }],
+            requestedAt: T2,
+            answer: {
+              threadId: THREAD_SAME_PROJ_WORKER,
+              checkoutId: CHECKOUT_ID,
+              requestId: SAME_PROJ_REQ,
+            },
+          },
+        ],
+        truncated: false,
+      },
+      remoteHosts: [],
+    };
+
+    // Window B has zero authorized pending requests while Window A sees all pending requests.
+    const port: NavigatorSavedFollowingDataPort = {
+      ...makePort(world),
+      listPendingRequests: (windowId: WindowId) =>
+        String(windowId) === String(WINDOW_B)
+          ? { requests: [], truncated: false }
+          : world.pendingRequests,
+    };
+
+    const host = db.open();
+    try {
+      const store = new JournalNavigatorSavedFollowingStore({ journal: host.journal });
+      const service = new NavigatorSavedFollowingService({
+        store,
+        data: () => port,
+        clock: () => T3,
+      });
+
+      await service.save(WINDOW_A, {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        projectId: PROJECT_OCTANT,
+        threadId: THREAD_RELEASE,
+      });
+      await service.save(WINDOW_A, {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        projectId: PROJECT_SITE,
+        threadId: THREAD_CROSS_WORKER,
+      });
+
+      const reportedA = await service.requestBriefing(WINDOW_A);
+      expect(reportedA.briefing?.decisions).toHaveLength(2);
+
+      // Leak #4: Window B (with zero authorized pending requests) MUST NOT receive Window A's cached briefing/questions.
+      const stateB = await service.readState(WINDOW_B);
+      expect(stateB.briefing).toBeNull();
+      expect(stateB.uniqueDecisionCount).toBe(0);
+      expect(JSON.stringify(stateB)).not.toContain("Approve secret Octant Site banner?");
+      expect(JSON.stringify(stateB)).not.toContain("Keep ephemeral Octant worker task?");
+
+      // Leak #1: Revoking worker's Project (Octant Site) must strip "Secret Site Worker" from the
+      // accessible coordinator's live progress, briefing progress, blocker, whatChanged, and nextStepOwner!
+      world.projects = world.projects.map((p) =>
+        String(p.id) === String(PROJECT_SITE) ? { ...p, accessible: false } : p,
+      );
+      const afterWorkerProjectRevoke = await service.readState(WINDOW_A);
+      const serializedAfterWorkerRevoke = JSON.stringify(afterWorkerProjectRevoke);
+      expect(serializedAfterWorkerRevoke).not.toContain("Secret Site Worker");
+      expect(serializedAfterWorkerRevoke).not.toContain("Octant Site");
+      expect(serializedAfterWorkerRevoke).not.toContain("Approve secret Octant Site banner?");
+
+      // Leak #3: Removing Ephemeral Octant Worker from navigation (even while coordinator stays
+      // accessible in Project Octant) must immediately drop its cached question and title!
+      world.codeThreads = world.codeThreads.filter(
+        (t) => String(t.threadId) !== String(THREAD_SAME_PROJ_WORKER),
+      );
+      const afterWorkerRemoved = await service.readState(WINDOW_A);
+      const serializedAfterWorkerRemoved = JSON.stringify(afterWorkerRemoved);
+      expect(serializedAfterWorkerRemoved).not.toContain("Ephemeral Octant Worker");
+      expect(serializedAfterWorkerRemoved).not.toContain("Keep ephemeral Octant worker task?");
+      expect(afterWorkerRemoved.briefing?.decisions).toEqual([]);
+      expect(afterWorkerRemoved.briefing?.blockers).toEqual([]);
+
+      // Leak #2: Restore both Projects, request a fresh briefing, then revoke the COORDINATOR'S
+      // Project (Octant) while Secret Site Worker (in Octant Site) stays accessible:
+      // the coordinator's title MUST be stripped from the worker's cached decision!
+      world.projects = world.projects.map((p) => ({ ...p, accessible: true }));
+      const freshReport = await service.requestBriefing(WINDOW_A);
+      expect(
+        freshReport.briefing?.decisions.find(
+          (d) => String(d.origin.threadId) === String(THREAD_CROSS_WORKER),
+        )?.ownerCoordinator?.title,
+      ).toBe("Release 2.0 Coordinator");
+
+      world.projects = world.projects.map((p) =>
+        String(p.id) === String(PROJECT_OCTANT) ? { ...p, accessible: false } : p,
+      );
+      const afterCoordinatorRevoke = await service.readState(WINDOW_A);
+      expect(afterCoordinatorRevoke.briefing?.decisions).toHaveLength(1);
+      expect(afterCoordinatorRevoke.briefing?.decisions[0]?.origin.threadId).toBe(
+        THREAD_CROSS_WORKER,
+      );
+      expect(afterCoordinatorRevoke.briefing?.decisions[0]?.ownerCoordinator).toBeUndefined();
+      expect(JSON.stringify(afterCoordinatorRevoke)).not.toContain("Release 2.0 Coordinator");
+    } finally {
+      host.connection.close();
+    }
+  });
+
+  it("retains a cross-Project accessible worker decision across refreshes when only the coordinator is followed, and scrubs it immediately upon worker Project revocation", async () => {
+    const db = createJournalDb();
+    const THREAD_SITE_WORKER = decodeThreadId("20000000-0000-4000-8000-000000000030");
+    const SITE_REQ = decodeCodeProviderRequestId("cross-project-decision");
+
+    const world: MutableWorld = {
+      projects: [
+        { id: PROJECT_OCTANT, name: "Octant", type: "code", lifecycle: "active", accessible: true },
+        {
+          id: PROJECT_SITE,
+          name: "Octant Site",
+          type: "code",
+          lifecycle: "active",
+          accessible: true,
+        },
+      ],
+      codeThreads: [
+        {
+          threadId: THREAD_RELEASE,
+          mode: "code",
+          projectId: PROJECT_OCTANT,
+          title: "Release 2.0",
+          lifecycle: "active",
+          coordinator: true,
+          projectConversation: false,
+          updatedAt: T2,
+        },
+        {
+          threadId: THREAD_SITE_WORKER,
+          mode: "code",
+          projectId: PROJECT_SITE,
+          title: "Update Site Changelog",
+          lifecycle: "active",
+          coordinator: false,
+          projectConversation: false,
+          coordinatorThreadId: THREAD_RELEASE,
+          awaitingKind: "user-input",
+          updatedAt: T2,
+        },
+      ],
+      workThreads: [],
+      chatThreads: [],
+      projectConversations: new Map(),
+      pendingRequests: {
+        requests: [
+          {
+            kind: "question",
+            mode: "code",
+            projectId: PROJECT_SITE,
+            threadId: THREAD_SITE_WORKER,
+            threadTitle: "Update Site Changelog",
+            text: "Include 2.0 migration link?",
+            options: [{ label: "Yes" }, { label: "No" }],
+            requestedAt: T2,
+            answer: {
+              threadId: THREAD_SITE_WORKER,
+              checkoutId: CHECKOUT_ID,
+              requestId: SITE_REQ,
+            },
+          },
+        ],
+        truncated: false,
+      },
+      remoteHosts: [],
+    };
+
+    const host = db.open();
+    try {
+      const store = new JournalNavigatorSavedFollowingStore({ journal: host.journal });
+      const service = new NavigatorSavedFollowingService({
+        store,
+        data: () => makePort(world),
+        clock: () => T3,
+      });
+
+      // Follow ONLY the coordinator (do NOT follow the worker or Octant Site directly).
+      await service.save(WINDOW_A, {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        projectId: PROJECT_OCTANT,
+        threadId: THREAD_RELEASE,
+      });
+
+      const reported = await service.requestBriefing(WINDOW_A);
+      expect(reported.briefing?.decisions).toHaveLength(1);
+      expect(reported.briefing?.decisions[0]?.origin.threadId).toBe(THREAD_SITE_WORKER);
+      expect(reported.briefing?.decisions[0]?.origin.projectId).toBe(PROJECT_SITE);
+
+      // Refresh / read again -> cross-Project accessible worker decision MUST survive!
+      const refreshed = await service.readState(WINDOW_A);
+      expect(refreshed.briefing?.decisions).toHaveLength(1);
+      expect(refreshed.briefing?.decisions[0]?.origin.threadId).toBe(THREAD_SITE_WORKER);
+      expect(refreshed.briefing?.scrubbedForAccessChange).toBeUndefined();
+
+      // Now revoke the worker's Project (Octant Site) -> decision AND worker title disappear immediately!
+      world.projects = world.projects.map((p) =>
+        String(p.id) === String(PROJECT_SITE) ? { ...p, accessible: false } : p,
+      );
+      const afterRevoke = await service.readState(WINDOW_A);
+      expect(afterRevoke.briefing?.decisions).toEqual([]);
+      expect(afterRevoke.briefing?.scrubbedForAccessChange).toBe(true);
+      expect(JSON.stringify(afterRevoke)).not.toContain("Update Site Changelog");
+      expect(JSON.stringify(afterRevoke)).not.toContain("Octant Site");
+      expect(JSON.stringify(afterRevoke)).not.toContain("Include 2.0 migration link?");
+    } finally {
+      host.connection.close();
+    }
+  });
+
+  it("preserves requestId and childRunId on briefing decisions and enforces live access recheck in resolveOpen", async () => {
+    const db = createJournalDb();
+    const CHILD_RUN_ID = decodeAgentRunId("50000000-0000-4000-8000-000000000077");
+    const PARENT_THREAD = decodeAgentRunParentThreadId(String(THREAD_NOTES));
+
+    const world: MutableWorld = {
+      projects: [
+        { id: PROJECT_OCTANT, name: "Octant", type: "code", lifecycle: "active", accessible: true },
+      ],
+      codeThreads: [
+        {
+          threadId: THREAD_NOTES,
+          mode: "code",
+          projectId: PROJECT_OCTANT,
+          title: "Draft release notes",
+          lifecycle: "active",
+          coordinator: false,
+          projectConversation: false,
+          awaitingKind: "approval",
+          updatedAt: T2,
+        },
+      ],
+      workThreads: [],
+      chatThreads: [],
+      projectConversations: new Map(),
+      pendingRequests: {
+        requests: [
+          {
+            kind: "child-approval",
+            mode: "code",
+            projectId: PROJECT_OCTANT,
+            threadId: PARENT_THREAD,
+            threadTitle: "Draft release notes",
+            text: "Approve subagent git diff write",
+            requestedAt: T2,
+            child: {
+              runId: CHILD_RUN_ID,
+              role: "implementation",
+              task: "Write release notes draft",
+            },
+          },
+        ],
+        truncated: false,
+      },
+      remoteHosts: [],
+    };
+
+    const host = db.open();
+    try {
+      const store = new JournalNavigatorSavedFollowingStore({ journal: host.journal });
+      const service = new NavigatorSavedFollowingService({
+        store,
+        data: () => makePort(world),
+        clock: () => T3,
+      });
+
+      await service.save(WINDOW_A, {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        projectId: PROJECT_OCTANT,
+        threadId: THREAD_NOTES,
+      });
+
+      const reported = await service.requestBriefing(WINDOW_A);
+      const decision = reported.briefing?.decisions[0];
+      expect(decision).toBeDefined();
+      expect(decision?.origin.childRunId).toBe(CHILD_RUN_ID);
+      expect(decision?.origin.requestId).toBeDefined();
+
+      // Live recheck succeeds and preserves both requestId and childRunId.
+      const authorized = await service.resolveOpen(WINDOW_A, {
+        target: {
+          kind: "thread",
+          hostId: LOCAL_HOST_ID,
+          mode: "code",
+          threadId: THREAD_NOTES,
+          projectId: PROJECT_OCTANT,
+          ...(decision?.origin.requestId === undefined
+            ? {}
+            : { requestId: decision.origin.requestId }),
+          ...(decision?.origin.childRunId === undefined
+            ? {}
+            : { childRunId: decision.origin.childRunId }),
+        },
+        decisionId: decision!.decisionId,
+      });
+      expect(authorized.kind).toBe("navigator-saved-open-authorized");
+      if (authorized.kind === "navigator-saved-open-authorized") {
+        expect(authorized.openTarget.kind).toBe("thread");
+        if (authorized.openTarget.kind === "thread") {
+          expect(authorized.openTarget.childRunId).toBe(CHILD_RUN_ID);
+          expect(authorized.openTarget.requestId).toBe(decision?.origin.requestId);
+        }
+      }
+
+      // Revoking Project access causes resolveOpen to refuse and return a scrubbed snapshot.
+      world.projects = world.projects.map((p) => ({ ...p, accessible: false }));
+      const blocked = await service.resolveOpen(WINDOW_A, {
+        target: {
+          kind: "thread",
+          hostId: LOCAL_HOST_ID,
+          mode: "code",
+          threadId: THREAD_NOTES,
+          projectId: PROJECT_OCTANT,
+          childRunId: CHILD_RUN_ID,
+        },
+        decisionId: decision!.decisionId,
+      });
+      expect(blocked.kind).toBe("navigator-saved-open-unavailable");
+      if (blocked.kind === "navigator-saved-open-unavailable") {
+        expect(blocked.state).toBe("unavailable");
+        expect(JSON.stringify(blocked.stateSnapshot)).not.toContain("Draft release notes");
+        expect(JSON.stringify(blocked.stateSnapshot)).not.toContain("Approve subagent git diff");
+      }
     } finally {
       host.connection.close();
     }

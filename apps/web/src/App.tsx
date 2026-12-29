@@ -317,7 +317,11 @@ import type { ShellClient } from "@octant/client-runtime/shell-client";
 import type { ThemeClient } from "@octant/client-runtime/theme-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
-import { decodeAgentRunId, decodeAgentRunParentThreadId } from "@octant/contracts";
+import {
+  decodeAgentRunId,
+  decodeAgentRunParentThreadId,
+  type NavigatorSavedOpenTarget,
+} from "@octant/contracts";
 import { decodeAppleProjectPath } from "@octant/contracts/apple-toolchain";
 import { LOCAL_TOOL_HOST_ID } from "@octant/contracts/tool-actions";
 import {
@@ -5915,6 +5919,7 @@ function LaunchedShell(
     accessRevision: navigatorSavedAccessRevision,
   });
   const showForNavigator = useRef<(open: NavigatorShown) => void>(() => {});
+  const openSavedForNavigator = useRef<(target: NavigatorSavedOpenTarget) => void>(() => {});
   const navigatorConversation = useMemo<NavigatorConversationClients | undefined>(
     () =>
       folderlessThreadClient === undefined
@@ -5937,37 +5942,7 @@ function LaunchedShell(
                     accessRevision: navigatorSavedAccessRevision,
                     openThread: (thread) =>
                       showForNavigator.current({ kind: "open-thread", ...thread }),
-                    openSaved: (target) => {
-                      if (zen.active) zen.exitZen();
-                      else setNavigatorOpen(false);
-                      if (String(target.hostId) !== String(LOCAL_HOST_ID)) {
-                        if (target.kind === "thread") {
-                          openPairedComputerThreadLatest(
-                            String(target.hostId),
-                            String(target.threadId),
-                          );
-                        }
-                        return;
-                      }
-                      if (target.kind === "project-conversation") {
-                        const project = projectController.allProjects.find(
-                          (candidate) => String(candidate.id) === String(target.projectId),
-                        );
-                        if (project !== undefined && project.lifecycle === "active") {
-                          void openSelectedProject(project, "conversation");
-                          return;
-                        }
-                        if (target.threadId !== undefined) {
-                          showNavigatorThread(target.mode, String(target.threadId));
-                        }
-                        return;
-                      }
-                      if (target.mode === THREAD_ROUTE.text) {
-                        selectThread(THREAD_ROUTE.text, String(target.threadId));
-                        return;
-                      }
-                      showNavigatorThread(target.mode, String(target.threadId));
-                    },
+                    openSaved: (target) => openSavedForNavigator.current(target),
                   },
                 }),
             ...(navigatorMentionClient === undefined
@@ -5983,9 +5958,7 @@ function LaunchedShell(
       navigatorMentionClient,
       navigatorSavedAccessRevision,
       navigatorSavedFollowing,
-      projectController.allProjects,
       providerController.snapshot,
-      zen,
     ],
   );
   // Navigator shows a thread or a Settings page by asking this window to; the
@@ -6000,6 +5973,40 @@ function LaunchedShell(
     else setNavigatorOpen(false);
     showNavigatorThread(open.mode, open.threadId);
   };
+  useLayoutEffect(() => {
+    openSavedForNavigator.current = (target) => {
+      if (zen.active) zen.exitZen();
+      else setNavigatorOpen(false);
+      if (String(target.hostId) !== String(LOCAL_HOST_ID)) {
+        if (target.kind === "thread") {
+          openPairedComputerThreadLatest(String(target.hostId), String(target.threadId));
+        }
+        return;
+      }
+      if (target.kind === "project-conversation") {
+        const project = projectController.allProjects.find(
+          (candidate) => String(candidate.id) === String(target.projectId),
+        );
+        if (project !== undefined && project.lifecycle === "active") {
+          void openSelectedProject(project, "conversation");
+          return;
+        }
+        if (target.threadId !== undefined) {
+          showNavigatorThread(target.mode, String(target.threadId));
+        }
+        return;
+      }
+      if (target.mode === THREAD_ROUTE.text) {
+        selectThread(THREAD_ROUTE.text, String(target.threadId));
+        return;
+      }
+      showNavigatorThread(
+        target.mode,
+        String(target.threadId),
+        target.childRunId === undefined ? undefined : String(target.childRunId),
+      );
+    };
+  });
   const navigatorAsks = useNavigatorAsks(
     navigatorAssistantClient,
     (open) => showForNavigator.current(open),
@@ -6012,11 +6019,37 @@ function LaunchedShell(
   const [awaitedNavigatorOpen, setAwaitedNavigatorOpen] = useState<{
     readonly mode: FolderBoundRoute;
     readonly threadId: string;
+    readonly childRunId?: string;
     readonly refreshed: boolean;
   }>();
-  function showNavigatorThread(mode: FolderBoundRoute, threadId: string): void {
+  function revealNavigatorChildRun(mode: FolderBoundRoute, threadId: string, childRunId: string) {
+    const key = threadUtilityDockKey(mode, threadId);
+    setAddAgentInvokedByThread((current) => {
+      if (current.has(key)) return current;
+      return new Set(current).add(key);
+    });
+    setRequestedAgentView({
+      threadKey: key,
+      view: { kind: "child", runId: childRunId },
+    });
+    if (bottomPanelPresentation.open) {
+      persistBottomPanelPresentation({ ...bottomPanelPresentation, open: false });
+    }
+    setDockVisible(true);
+    setDockStatesByThread((current) => openThreadUtilityTab(current, key, "agents"));
+  }
+  function showNavigatorThread(
+    mode: FolderBoundRoute,
+    threadId: string,
+    childRunId?: string,
+  ): void {
     if (!windowListsThread(mode, threadId)) {
-      setAwaitedNavigatorOpen({ mode, threadId, refreshed: false });
+      setAwaitedNavigatorOpen({
+        mode,
+        threadId,
+        ...(childRunId === undefined ? {} : { childRunId }),
+        refreshed: false,
+      });
       const reread =
         mode === THREAD_ROUTE.folder
           ? folderThreadNavigation.refresh()
@@ -6029,13 +6062,19 @@ function LaunchedShell(
       return;
     }
     selectThread(mode, threadId);
+    if (childRunId !== undefined) {
+      revealNavigatorChildRun(mode, threadId, childRunId);
+    }
   }
   useEffect(() => {
     if (awaitedNavigatorOpen === undefined) return;
-    const { mode, threadId, refreshed } = awaitedNavigatorOpen;
+    const { mode, threadId, childRunId, refreshed } = awaitedNavigatorOpen;
     if (windowListsThread(mode, threadId)) {
       setAwaitedNavigatorOpen(undefined);
       selectThread(mode, threadId);
+      if (childRunId !== undefined) {
+        revealNavigatorChildRun(mode, threadId, childRunId);
+      }
     } else if (refreshed) {
       setAwaitedNavigatorOpen(undefined);
       setWindowNotice(

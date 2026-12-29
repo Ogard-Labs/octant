@@ -7,6 +7,9 @@ import {
   decodeNavigatorAssistantFailure,
   decodeNavigatorAssistantSettings,
   decodeNavigatorAssistantSnapshot,
+  decodeNavigatorBriefing,
+  decodeNavigatorResolveOpenInput,
+  decodeNavigatorResolveOpenResult,
   decodeNavigatorSavedEntry,
   decodeNavigatorSavedFollowingState,
   decodeNavigatorSavedSelectionSaved,
@@ -236,5 +239,72 @@ describe("Navigator saved following contracts", () => {
       briefing: null,
     });
     expect(emptyState.entries).toHaveLength(1);
+  });
+
+  it("preserves requestId and childRunId on briefing decisions and open recheck payloads", () => {
+    const childRunId = "00000000-0000-4000-8000-00000000b099";
+    const selectionId = `thread:${String(LOCAL_HOST_ID)}:code:${threadId}`;
+    const briefing = decodeNavigatorBriefing({
+      generatedAt: TIMESTAMP,
+      decisions: [
+        {
+          decisionId: `child-approval:code:${threadId}:${childRunId}:Approve write`,
+          kind: "approval",
+          prompt: "Approve write",
+          requestedAt: TIMESTAMP,
+          origin: {
+            hostId: LOCAL_HOST_ID,
+            hostName: "This Mac",
+            mode: "code",
+            projectId,
+            projectName: "Octant",
+            threadId,
+            threadTitle: "Draft release notes",
+            requestId: "req-123",
+            childRunId,
+          },
+          sourceSelectionIds: [selectionId],
+        },
+      ],
+      blockers: [],
+      updates: [],
+      unavailableCount: 0,
+      staleCount: 0,
+    });
+    expect(briefing.decisions[0]?.origin.requestId).toBe("req-123");
+    expect(String(briefing.decisions[0]?.origin.childRunId)).toBe(childRunId);
+
+    const resolveInput = decodeNavigatorResolveOpenInput({
+      target: {
+        kind: "thread",
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        threadId,
+        projectId,
+        requestId: "req-123",
+        childRunId,
+      },
+      decisionId: briefing.decisions[0]!.decisionId,
+    });
+    expect(resolveInput.target.kind).toBe("thread");
+
+    const authorized = decodeNavigatorResolveOpenResult({
+      kind: "navigator-saved-open-authorized",
+      openTarget: resolveInput.target,
+    });
+    expect(authorized.kind).toBe("navigator-saved-open-authorized");
+
+    const refused = decodeNavigatorResolveOpenResult({
+      kind: "navigator-saved-open-unavailable",
+      state: "unavailable",
+      reason: "Access unavailable",
+      stateSnapshot: {
+        kind: "navigator-saved-following-state",
+        entries: [],
+        uniqueDecisionCount: 0,
+        briefing: null,
+      },
+    });
+    expect(refused.kind).toBe("navigator-saved-open-unavailable");
   });
 });

@@ -15,6 +15,7 @@ import {
   groupNavigatorSavedEntries,
   isCompletedOrSettledState,
   isStaleOrUnavailableState,
+  navigatorProjectScopeKey,
   navigatorSavedSelectionId,
   navigatorSavedStateRank,
   scrubNavigatorBriefing,
@@ -429,5 +430,240 @@ describe("navigatorFollowingPolicy", () => {
     expect(serialized).not.toContain("Octant Site");
     expect(serialized).not.toContain("Update download page");
     expect(serialized).not.toContain("Broken download link");
+  });
+
+  it("preserves cross-Project accessible worker decisions, strips revoked ownerCoordinator titles, drops removed worker questions, and replaces stale coordinator derived text", () => {
+    const releaseTarget: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_OCTANT,
+      threadId: THREAD_RELEASE,
+    };
+    const notesTarget: NavigatorSavedTarget = {
+      kind: "thread",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_SITE,
+      threadId: THREAD_NOTES,
+    };
+    const releaseId = navigatorSavedSelectionId(releaseTarget);
+    const notesId = navigatorSavedSelectionId(notesTarget);
+
+    const briefing: NavigatorBriefing = {
+      generatedAt: TS_2,
+      decisions: [
+        {
+          decisionId: "question:code:cross-project-worker",
+          kind: "question",
+          prompt: "Deploy site download banner?",
+          requestedAt: TS_1,
+          origin: {
+            hostId: LOCAL_HOST_ID,
+            hostName: "This computer",
+            mode: "code",
+            projectId: PROJECT_SITE,
+            projectName: "Octant Site",
+            threadId: THREAD_NOTES,
+            threadTitle: "Secret Site Worker",
+          },
+          ownerCoordinator: { threadId: THREAD_RELEASE, title: "Release 2.0" },
+          sourceSelectionIds: [releaseId],
+        },
+      ],
+      blockers: [
+        {
+          selectionId: releaseId,
+          target: releaseTarget,
+          hostId: LOCAL_HOST_ID,
+          hostName: "This computer",
+          projectId: PROJECT_OCTANT,
+          projectName: "Octant",
+          role: "coordinator",
+          title: "Release 2.0",
+          state: "needs-you",
+          whatChanged: "Secret Site Worker is waiting for your answer",
+          blockedBy: "Waiting for your decision on Secret Site Worker",
+          nextStepOwner: "You (Secret Site Worker)",
+          progress: {
+            text: "Secret Site Worker is waiting for your answer",
+            kind: "blocked",
+            updatedAt: TS_1,
+          },
+          openTarget: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: THREAD_RELEASE,
+            projectId: PROJECT_OCTANT,
+          },
+          pullRequests: [],
+          issues: [],
+        },
+      ],
+      updates: [
+        {
+          selectionId: releaseId,
+          target: releaseTarget,
+          hostId: LOCAL_HOST_ID,
+          hostName: "This computer",
+          projectId: PROJECT_OCTANT,
+          projectName: "Octant",
+          role: "coordinator",
+          title: "Release 2.0",
+          state: "needs-you",
+          whatChanged: "Secret Site Worker is waiting for your answer",
+          blockedBy: "Waiting for your decision on Secret Site Worker",
+          nextStepOwner: "You (Secret Site Worker)",
+          progress: {
+            text: "Secret Site Worker is waiting for your answer",
+            kind: "blocked",
+            updatedAt: TS_1,
+          },
+          openTarget: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: THREAD_RELEASE,
+            projectId: PROJECT_OCTANT,
+          },
+          pullRequests: [],
+          issues: [],
+        },
+      ],
+      unavailableCount: 0,
+      staleCount: 0,
+    };
+
+    const onlyCoordinatorEntries: ReadonlyArray<NavigatorSavedEntry> = [
+      {
+        access: "accessible",
+        selectionId: releaseId,
+        target: releaseTarget,
+        savedAt: TS_1,
+        role: "coordinator",
+        hostId: LOCAL_HOST_ID,
+        hostName: "This computer",
+        projectId: PROJECT_OCTANT,
+        projectName: "Octant",
+        title: "Release 2.0",
+        state: "needs-you",
+        pendingDecisionCount: 1,
+        openTarget: {
+          kind: "thread",
+          hostId: LOCAL_HOST_ID,
+          mode: "code",
+          threadId: THREAD_RELEASE,
+          projectId: PROJECT_OCTANT,
+        },
+      },
+    ];
+
+    // 1. Cross-Project worker decision SURVIVES when both Projects and threads are accessible.
+    const kept = scrubNavigatorBriefing({
+      briefing,
+      currentEntries: onlyCoordinatorEntries,
+      accessibleProjectKeys: new Set([
+        navigatorProjectScopeKey(LOCAL_HOST_ID, PROJECT_OCTANT),
+        navigatorProjectScopeKey(LOCAL_HOST_ID, PROJECT_SITE),
+      ]),
+      accessibleThreadKeys: new Set([
+        `${String(LOCAL_HOST_ID)}:code:${String(THREAD_RELEASE)}`,
+        `${String(LOCAL_HOST_ID)}:code:${String(THREAD_NOTES)}`,
+      ]),
+      liveDecisionIds: new Set(["question:code:cross-project-worker"]),
+    });
+    expect(kept.changed).toBe(false);
+    expect(kept.briefing.decisions).toHaveLength(1);
+
+    // 2. Revoking worker's Project replaces coordinator's derived progress/blocker/next-step text
+    //    and removes worker title completely.
+    const liveCleanCoordinatorItem = {
+      selectionId: releaseId,
+      target: releaseTarget,
+      hostId: LOCAL_HOST_ID,
+      hostName: "This computer",
+      projectId: PROJECT_OCTANT,
+      projectName: "Octant",
+      role: "coordinator" as const,
+      title: "Release 2.0",
+      state: "idle" as const,
+      whatChanged: "No new changes",
+      nextStepOwner: "You (start or assign work)",
+      openTarget: {
+        kind: "thread" as const,
+        hostId: LOCAL_HOST_ID,
+        mode: "code" as const,
+        threadId: THREAD_RELEASE,
+        projectId: PROJECT_OCTANT,
+      },
+      pullRequests: [],
+      issues: [],
+    };
+    const afterWorkerRevoke = scrubNavigatorBriefing({
+      briefing,
+      currentEntries: onlyCoordinatorEntries,
+      accessibleProjectKeys: new Set([navigatorProjectScopeKey(LOCAL_HOST_ID, PROJECT_OCTANT)]),
+      accessibleThreadKeys: new Set([`${String(LOCAL_HOST_ID)}:code:${String(THREAD_RELEASE)}`]),
+      liveDecisionIds: new Set(),
+      liveItemsBySelectionId: new Map([[String(releaseId), liveCleanCoordinatorItem]]),
+      staleItemSelectionIds: new Set([String(releaseId)]),
+    });
+    expect(afterWorkerRevoke.changed).toBe(true);
+    expect(afterWorkerRevoke.briefing.decisions).toEqual([]);
+    expect(afterWorkerRevoke.briefing.blockers).toEqual([]);
+    expect(afterWorkerRevoke.briefing.updates[0]?.whatChanged).toBe("No new changes");
+    expect(JSON.stringify(afterWorkerRevoke.briefing)).not.toContain("Secret Site Worker");
+    expect(JSON.stringify(afterWorkerRevoke.briefing)).not.toContain("Deploy site download banner");
+
+    // 3. Revoking coordinator's Project while worker stays accessible strips ownerCoordinator title.
+    const workerOnlyBriefing: NavigatorBriefing = {
+      ...briefing,
+      decisions: [
+        {
+          ...briefing.decisions[0]!,
+          sourceSelectionIds: [notesId],
+        },
+      ],
+      blockers: [],
+      updates: [],
+    };
+    const workerOnlyEntries: ReadonlyArray<NavigatorSavedEntry> = [
+      {
+        access: "accessible",
+        selectionId: notesId,
+        target: notesTarget,
+        savedAt: TS_1,
+        role: "thread",
+        hostId: LOCAL_HOST_ID,
+        hostName: "This computer",
+        projectId: PROJECT_SITE,
+        projectName: "Octant Site",
+        title: "Secret Site Worker",
+        state: "needs-you",
+        pendingDecisionCount: 1,
+        openTarget: {
+          kind: "thread",
+          hostId: LOCAL_HOST_ID,
+          mode: "code",
+          threadId: THREAD_NOTES,
+          projectId: PROJECT_SITE,
+        },
+      },
+    ];
+    const afterCoordinatorRevoke = scrubNavigatorBriefing({
+      briefing: workerOnlyBriefing,
+      currentEntries: workerOnlyEntries,
+      accessibleProjectKeys: new Set([navigatorProjectScopeKey(LOCAL_HOST_ID, PROJECT_SITE)]),
+      accessibleThreadKeys: new Set([`${String(LOCAL_HOST_ID)}:code:${String(THREAD_NOTES)}`]),
+      liveDecisionIds: new Set(["question:code:cross-project-worker"]),
+      liveOwnerCoordinatorByThreadKey: new Map([
+        [`${String(LOCAL_HOST_ID)}:code:${String(THREAD_NOTES)}`, undefined],
+      ]),
+    });
+    expect(afterCoordinatorRevoke.changed).toBe(true);
+    expect(afterCoordinatorRevoke.briefing.decisions).toHaveLength(1);
+    expect(afterCoordinatorRevoke.briefing.decisions[0]?.ownerCoordinator).toBeUndefined();
+    expect(JSON.stringify(afterCoordinatorRevoke.briefing)).not.toContain("Release 2.0");
   });
 });

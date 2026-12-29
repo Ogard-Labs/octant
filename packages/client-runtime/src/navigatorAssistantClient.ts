@@ -10,6 +10,9 @@ import {
   type NavigatorProposalDecision,
   NavigatorProposalDecisionResult,
   NavigatorProposalList,
+  type NavigatorResolveOpenInput,
+  type NavigatorResolveOpenResult,
+  NavigatorResolveOpenResult as NavigatorResolveOpenResultSchema,
   type NavigatorSavedCandidate,
   NavigatorSavedCandidateList,
   type NavigatorSavedFollowingState,
@@ -61,6 +64,8 @@ export interface NavigatorAssistantClient {
   requestFollowingBriefing?(): Promise<NavigatorSavedFollowingState>;
   /** Dismiss the currently displayed briefing without removing saved selections. */
   dismissFollowingBriefing?(): Promise<NavigatorSavedFollowingState>;
+  /** Perform an explicit live server access recheck before opening a saved selection or decision. */
+  resolveSavedFollowingOpen?(input: NavigatorResolveOpenInput): Promise<NavigatorResolveOpenResult>;
 }
 
 /**
@@ -308,6 +313,26 @@ export function createNavigatorAssistantClient(
         "Could not dismiss briefing.",
       );
       return decodeHostAnswer(NavigatorSavedFollowingStateSchema)(body);
+    },
+
+    async resolveSavedFollowingOpen(input) {
+      const body = await send(
+        fetch,
+        new URL(
+          "/api/navigator-assistant/saved-following/resolve-open",
+          options.baseUrl,
+        ).toString(),
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-octant-window-capability": options.windowCapability,
+          },
+          body: JSON.stringify(input),
+        },
+        "Could not verify access to open this selection.",
+      );
+      return decodeHostAnswer(NavigatorResolveOpenResultSchema)(body);
     },
   };
 }

@@ -28,7 +28,7 @@ import {
 import { threadBoardGroup, type ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
@@ -39,6 +39,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { MessageSquare, Network, Plus, Search, X } from "../ui/icons";
 import { StateWord, StatusMark } from "../ui/StatusMark";
 import {
+  isNavigatorAuthFailure,
   useNavigatorSavedFollowing,
   useNavigatorSavedFollowingContext,
   type NavigatorSavedFollowingController,
@@ -62,6 +63,7 @@ export type NavigatorFollowingClient = Pick<
   | "clearSavedFollowing"
   | "requestFollowingBriefing"
   | "dismissFollowingBriefing"
+  | "resolveSavedFollowingOpen"
 >;
 
 /** What a window lends Navigator's panel so it can follow threads and coordinators across Projects. */
@@ -150,14 +152,27 @@ export function NavigatorFollowing(props: {
   const [candidatesLoading, setCandidatesLoading] = useState(false);
   const [candidatesError, setCandidatesError] = useState<string>();
   const revision = useThreadActivityRevision("toolApprovals");
-
+  const accessRevision = following?.accessRevision;
   const client = following?.client;
+  const clientRef = useRef(client);
+  const browseEpochRef = useRef(0);
+  const browseAccessRevisionRef = useRef(accessRevision);
+
+  useLayoutEffect(() => {
+    if (clientRef.current !== client) {
+      clientRef.current = client;
+      browseEpochRef.current += 1;
+    }
+  }, [client]);
+
   useEffect(() => {
     setRecentThreads([]);
     setRecentStates({});
     setBrowseOpen(false);
     setBrowseQuery("");
     setCandidates([]);
+    setCandidatesError(undefined);
+    setCandidatesLoading(false);
     userPickedTab.current = false;
   }, [client]);
 
@@ -167,7 +182,11 @@ export function NavigatorFollowing(props: {
       let listed: ReadonlyArray<NavigatorFollowedThread>;
       try {
         listed = await following.client.listFollowed(signal);
-      } catch {
+      } catch (caught) {
+        if (!signal.aborted && isNavigatorAuthFailure(caught)) {
+          setRecentThreads([]);
+          setRecentStates({});
+        }
         return;
       }
       if (signal.aborted) return;
@@ -194,25 +213,65 @@ export function NavigatorFollowing(props: {
     }
   }, [browseOpen, recentThreads.length, saved.state.entries.length]);
 
-  const loadCandidates = useCallback(async () => {
-    const listCandidates = following?.client.listSavedFollowingCandidates;
+  useEffect(() => {
+    const accessChanged = browseAccessRevisionRef.current !== accessRevision;
+    browseAccessRevisionRef.current = accessRevision;
+    if (!browseOpen) {
+      browseEpochRef.current += 1;
+      setCandidates([]);
+      setCandidatesError(undefined);
+      setCandidatesLoading(false);
+      return;
+    }
+    const listCandidates = client?.listSavedFollowingCandidates;
     if (listCandidates === undefined) return;
+    const controller = new AbortController();
+    const requestEpoch = ++browseEpochRef.current;
+    const requestClient = client;
+    // Clear stale candidates immediately on access change so revoked titles
+    // never linger while the fresh authorized list loads.
+    if (accessChanged) {
+      setCandidates([]);
+    }
     setCandidatesLoading(true);
     setCandidatesError(undefined);
-    try {
-      const next = await listCandidates();
-      setCandidates(next);
-    } catch {
-      setCandidatesError("Could not load available conversations. Try again.");
-    } finally {
-      setCandidatesLoading(false);
-    }
-  }, [following?.client]);
-
-  useEffect(() => {
-    if (!browseOpen) return;
-    void loadCandidates();
-  }, [browseOpen, loadCandidates]);
+    void listCandidates(controller.signal)
+      .then((next) => {
+        if (
+          controller.signal.aborted ||
+          requestEpoch !== browseEpochRef.current ||
+          clientRef.current !== requestClient
+        ) {
+          return;
+        }
+        setCandidates(next);
+      })
+      .catch((caught: unknown) => {
+        if (
+          controller.signal.aborted ||
+          requestEpoch !== browseEpochRef.current ||
+          clientRef.current !== requestClient
+        ) {
+          return;
+        }
+        if (isNavigatorAuthFailure(caught)) {
+          setCandidates([]);
+        }
+        setCandidatesError(
+          caught instanceof Error && caught.message.trim().length > 0
+            ? caught.message
+            : "Could not load available conversations. Try again.",
+        );
+      })
+      .finally(() => {
+        if (requestEpoch === browseEpochRef.current && clientRef.current === requestClient) {
+          setCandidatesLoading(false);
+        }
+      });
+    return () => {
+      controller.abort();
+    };
+  }, [accessRevision, browseOpen, client, revision]);
 
   const groupedSaved = useMemo(
     () => groupNavigatorSavedEntries(saved.state.entries),
@@ -326,27 +385,56 @@ export function NavigatorFollowing(props: {
     );
   }
 
-  function openTarget(target: NavigatorSavedOpenTarget): void {
+  async function openTarget(target: NavigatorSavedOpenTarget, decisionId?: string): Promise<void> {
     if (following === undefined) return;
+    let authorizedTarget: NavigatorSavedOpenTarget | undefined = target;
+    if (
+      saved.resolveOpen !== undefined &&
+      following.client.resolveSavedFollowingOpen !== undefined
+    ) {
+      authorizedTarget = await saved.resolveOpen(target, decisionId);
+      if (authorizedTarget === undefined) return;
+    }
     if (following.openSaved !== undefined) {
-      following.openSaved(target);
+      following.openSaved(authorizedTarget);
       return;
     }
-    if (target.kind === "thread" && (target.mode === "code" || target.mode === "work")) {
-      following.openThread({ mode: target.mode, threadId: String(target.threadId) });
-    } else if (target.kind === "project-conversation" && target.threadId !== undefined) {
-      following.openThread({ mode: target.mode, threadId: String(target.threadId) });
+    if (
+      authorizedTarget.kind === "thread" &&
+      (authorizedTarget.mode === "code" || authorizedTarget.mode === "work")
+    ) {
+      following.openThread({
+        mode: authorizedTarget.mode,
+        threadId: String(authorizedTarget.threadId),
+      });
+    } else if (
+      authorizedTarget.kind === "project-conversation" &&
+      authorizedTarget.threadId !== undefined
+    ) {
+      following.openThread({
+        mode: authorizedTarget.mode,
+        threadId: String(authorizedTarget.threadId),
+      });
     }
   }
 
   function openDecisionOrigin(decision: NavigatorBriefingDecision): void {
-    openTarget({
-      kind: "thread",
-      hostId: decision.origin.hostId,
-      mode: decision.origin.mode,
-      threadId: decision.origin.threadId,
-      projectId: decision.origin.projectId,
-    });
+    void openTarget(
+      {
+        kind: "thread",
+        hostId: decision.origin.hostId,
+        mode: decision.origin.mode,
+        threadId: decision.origin.threadId,
+        projectId: decision.origin.projectId,
+        ...(decision.origin.requestId === undefined
+          ? {}
+          : { requestId: decision.origin.requestId }),
+        ...(decision.origin.childRunId === undefined
+          ? {}
+          : { childRunId: decision.origin.childRunId }),
+      },
+      decision.decisionId,
+    );
   }
 
   async function reportRecent() {
@@ -633,7 +721,7 @@ export function NavigatorFollowing(props: {
               identifyHost={groupedSaved.identifyHost}
               onDismiss={() => void saved.dismissBriefing()}
               onOpenDecision={openDecisionOrigin}
-              onOpenItem={(item) => openTarget(item.openTarget)}
+              onOpenItem={(item) => void openTarget(item.openTarget)}
             />
           )}
 
@@ -650,7 +738,7 @@ export function NavigatorFollowing(props: {
                   group={group}
                   identifyHost={groupedSaved.identifyHost}
                   key={group.key}
-                  onOpen={openTarget}
+                  onOpen={(target) => void openTarget(target)}
                   onUnfollow={(selectionId) => void saved.unfollow(selectionId)}
                 />
               ))}

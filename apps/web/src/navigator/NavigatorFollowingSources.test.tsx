@@ -8,7 +8,9 @@ import {
 import { navigatorSavedSelectionId } from "@octant/domain";
 import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveThreadPaneNavigatorTarget } from "../app/ThreadPaneContainer";
 import { CoordinatorMenu } from "../checkout/CoordinatorWorkersPanel";
 import { ProjectActionsMenuItems } from "../projects/ProjectActionsMenuItems";
 import { ThreadRowMenu } from "../projects/ThreadRowMenuItems";
@@ -228,5 +230,80 @@ describe("Source Follow / Unfollow controls for Navigator", () => {
     const rowMenuItem = await screen.findByRole("menuitem", { name: "Follow in Navigator" });
     await user.click(rowMenuItem);
     expect(rowToggle).toHaveBeenCalledOnce();
+  });
+
+  it("resolves permanent Project conversations open in a thread pane without tab projectId so Follow switches to Unfollow and removes cleanly", async () => {
+    const user = userEvent.setup();
+    const CODE_CONV_THREAD_ID = decodeThreadId("20000000-0000-4000-8000-000000000041");
+    const WORK_PROJECT_ID = decodeProjectId("10000000-0000-4000-8000-000000000042");
+    const WORK_CONV_THREAD_ID = decodeThreadId("20000000-0000-4000-8000-000000000043");
+
+    // ThreadWorkspaceTab has NO projectId property — metadata must come from navigation/bootstrap.
+    const codeTarget = resolveThreadPaneNavigatorTarget({
+      mode: "code",
+      threadId: String(CODE_CONV_THREAD_ID),
+      surfaceProjectId: undefined,
+      checkoutThreads: [{ id: String(CODE_CONV_THREAD_ID), projectId: String(PROJECT_ID) }],
+      checkoutProjectConversationIds: [String(CODE_CONV_THREAD_ID)],
+    });
+    expect(codeTarget).toEqual({
+      kind: "project-conversation",
+      hostId: LOCAL_HOST_ID,
+      mode: "code",
+      projectId: PROJECT_ID,
+    });
+
+    const workTarget = resolveThreadPaneNavigatorTarget({
+      mode: "work",
+      threadId: String(WORK_CONV_THREAD_ID),
+      surfaceProjectId: undefined,
+      folderThreads: [{ id: String(WORK_CONV_THREAD_ID), projectId: String(WORK_PROJECT_ID) }],
+      folderProjectConversationIds: [String(WORK_CONV_THREAD_ID)],
+    });
+    expect(workTarget).toEqual({
+      kind: "project-conversation",
+      hostId: LOCAL_HOST_ID,
+      mode: "work",
+      projectId: WORK_PROJECT_ID,
+    });
+
+    // Simulate the server canonicalizing saved permanent Project conversations under the
+    // `project-conversation` key and toggling Follow -> Unfollow -> Follow in the pane menu.
+    function PaneFollowHarness() {
+      const [savedIds, setSavedIds] = useState<ReadonlySet<string>>(() => new Set());
+      const target = resolveThreadPaneNavigatorTarget({
+        mode: "code",
+        threadId: String(CODE_CONV_THREAD_ID),
+        surfaceProjectId: undefined,
+        checkoutThreads: [{ id: String(CODE_CONV_THREAD_ID), projectId: String(PROJECT_ID) }],
+        checkoutProjectConversationIds: [String(CODE_CONV_THREAD_ID)],
+      });
+      const selectionId =
+        target === undefined ? undefined : String(navigatorSavedSelectionId(target));
+      const followed = selectionId !== undefined && savedIds.has(selectionId);
+      return (
+        <button
+          onClick={() => {
+            if (selectionId === undefined) return;
+            setSavedIds((prev) => {
+              const next = new Set(prev);
+              if (next.has(selectionId)) next.delete(selectionId);
+              else next.add(selectionId);
+              return next;
+            });
+          }}
+          type="button"
+        >
+          {followed ? "Unfollow in Navigator" : "Follow in Navigator"}
+        </button>
+      );
+    }
+
+    render(<PaneFollowHarness />);
+    const button = screen.getByRole("button", { name: "Follow in Navigator" });
+    await user.click(button);
+    expect(screen.getByRole("button", { name: "Unfollow in Navigator" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Unfollow in Navigator" }));
+    expect(screen.getByRole("button", { name: "Follow in Navigator" })).toBeVisible();
   });
 });

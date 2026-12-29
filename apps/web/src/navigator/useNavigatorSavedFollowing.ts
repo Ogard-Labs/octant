@@ -1,6 +1,7 @@
 import type { NavigatorAssistantClient } from "@octant/client-runtime";
 import type {
   NavigatorSavedFollowingState,
+  NavigatorSavedOpenTarget,
   NavigatorSavedSelectionId,
   NavigatorSavedTarget,
 } from "@octant/contracts";
@@ -10,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -29,6 +31,7 @@ export type NavigatorSavedFollowingClient = Pick<
   | "clearSavedFollowing"
   | "requestFollowingBriefing"
   | "dismissFollowingBriefing"
+  | "resolveSavedFollowingOpen"
 >;
 
 export interface NavigatorSavedFollowingController {
@@ -44,6 +47,16 @@ export interface NavigatorSavedFollowingController {
   readonly clearSaved: () => Promise<boolean>;
   readonly requestBriefing: () => Promise<boolean>;
   readonly dismissBriefing: () => Promise<boolean>;
+  /**
+   * Perform an explicit live server access recheck before navigating to a saved
+   * selection or briefing decision. Returns the authorized open target or
+   * `undefined` when access was revoked/unreachable (scrubbing local state
+   * immediately).
+   */
+  readonly resolveOpen?: (
+    target: NavigatorSavedOpenTarget,
+    decisionId?: string,
+  ) => Promise<NavigatorSavedOpenTarget | undefined>;
   readonly refresh: () => Promise<void>;
 }
 
@@ -53,6 +66,13 @@ const EMPTY_STATE: NavigatorSavedFollowingState = {
   uniqueDecisionCount: 0,
   briefing: null,
 };
+
+/** True when a Navigator client error represents a 401/403 authorization failure. */
+export function isNavigatorAuthFailure(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("status" in error)) return false;
+  const status = (error as { readonly status?: unknown }).status;
+  return status === 401 || status === 403;
+}
 
 /**
  * Shared context so source menus (thread rows, pane headers, coordinators, and
@@ -73,8 +93,11 @@ export function useNavigatorSavedFollowingContext(): NavigatorSavedFollowingCont
  *
  * Re-reads live state on mount, visibility change, tool-approval feed updates,
  * and external workspace/Project access revisions so access revocation scrubs
- * open views and cached briefings immediately. Never calls `requestBriefing`
- * automatically.
+ * open views and cached briefings immediately. Guards all reads, mutations,
+ * and briefings with monotonic request epochs and client identity checks so
+ * late in-flight responses can never resurrect revoked items, and clears
+ * sensitive state immediately on 401/403 authorization failures. Never calls
+ * `requestBriefing` automatically.
  */
 export function useNavigatorSavedFollowing(
   client: NavigatorSavedFollowingClient | undefined,
@@ -93,6 +116,11 @@ export function useNavigatorSavedFollowing(
   const toolApprovalsRevision = useThreadActivityRevision("toolApprovals");
   const accessRevision = options?.accessRevision;
   const mounted = useRef(true);
+  const epochRef = useRef(0);
+  const clientRef = useRef(client);
+  const accessRevisionRef = useRef(accessRevision);
+  const busyCountRef = useRef(0);
+  const prevAccessRevisionRef = useRef(accessRevision);
 
   useEffect(() => {
     mounted.current = true;
@@ -101,10 +129,20 @@ export function useNavigatorSavedFollowing(
     };
   }, []);
 
+  // Invalidate any in-flight read or Report back synchronously on commit
+  // whenever client identity, enabled state, or accessRevision changes.
+  useLayoutEffect(() => {
+    if (clientRef.current !== client || accessRevisionRef.current !== accessRevision || !enabled) {
+      clientRef.current = client;
+      accessRevisionRef.current = accessRevision;
+      epochRef.current += 1;
+    }
+  }, [accessRevision, client, enabled]);
+
   useEffect(() => {
     setState(EMPTY_STATE);
     setError(undefined);
-  }, [client]);
+  }, [client, enabled]);
 
   const applyState = useCallback((next: NavigatorSavedFollowingState) => {
     setState((current) => (samePollingData(current, next) ? current : next));
@@ -112,13 +150,40 @@ export function useNavigatorSavedFollowing(
 
   const read = useCallback(
     async (signal?: AbortSignal) => {
-      if (!enabled || client?.readSavedFollowing === undefined) return;
+      const readSaved = client?.readSavedFollowing;
+      if (!enabled || client === undefined || readSaved === undefined) return;
+      const requestClient = client;
+      const requestAccessRevision = accessRevisionRef.current;
+      const requestEpoch = ++epochRef.current;
       try {
-        const next = await client.readSavedFollowing(signal);
-        if (!mounted.current || signal?.aborted === true) return;
+        const next = await readSaved(signal);
+        if (
+          !mounted.current ||
+          signal?.aborted === true ||
+          clientRef.current !== requestClient ||
+          accessRevisionRef.current !== requestAccessRevision ||
+          requestEpoch !== epochRef.current
+        ) {
+          return;
+        }
         applyState(next);
-      } catch {
-        // Keep last state on transient read failures; next refresh rechecks.
+      } catch (caught) {
+        if (
+          !mounted.current ||
+          signal?.aborted === true ||
+          clientRef.current !== requestClient ||
+          requestEpoch !== epochRef.current
+        ) {
+          return;
+        }
+        if (isNavigatorAuthFailure(caught)) {
+          setState(EMPTY_STATE);
+          setError(
+            caught instanceof Error && caught.message.trim().length > 0
+              ? caught.message
+              : "Navigator is not authorized for this window.",
+          );
+        }
       }
     },
     [applyState, client, enabled],
@@ -132,6 +197,8 @@ export function useNavigatorSavedFollowing(
 
   // Immediately recheck whenever accessRevision changes even if polling cadence hasn't ticked.
   useEffect(() => {
+    if (prevAccessRevisionRef.current === accessRevision) return;
+    prevAccessRevisionRef.current = accessRevision;
     if (!enabled || !supported) return;
     const abort = new AbortController();
     void read(abort.signal);
@@ -152,24 +219,49 @@ export function useNavigatorSavedFollowing(
   );
 
   const runMutation = useCallback(
-    async (fn: () => Promise<NavigatorSavedFollowingState>, fallbackMessage: string) => {
+    async (
+      requestClient: NavigatorSavedFollowingClient | undefined,
+      fn: () => Promise<NavigatorSavedFollowingState>,
+      fallbackMessage: string,
+    ) => {
+      if (requestClient === undefined) return false;
+      const requestAccessRevision = accessRevisionRef.current;
+      const requestEpoch = ++epochRef.current;
+      busyCountRef.current += 1;
       setBusy(true);
       setError(undefined);
       try {
         const next = await fn();
-        if (mounted.current) applyState(next);
+        if (
+          !mounted.current ||
+          clientRef.current !== requestClient ||
+          accessRevisionRef.current !== requestAccessRevision ||
+          requestEpoch !== epochRef.current
+        ) {
+          return false;
+        }
+        applyState(next);
         return true;
       } catch (caught) {
-        if (mounted.current) {
-          setError(
-            caught instanceof Error && caught.message.trim().length > 0
-              ? caught.message
-              : fallbackMessage,
-          );
+        if (
+          !mounted.current ||
+          clientRef.current !== requestClient ||
+          requestEpoch !== epochRef.current
+        ) {
+          return false;
         }
+        if (isNavigatorAuthFailure(caught)) {
+          setState(EMPTY_STATE);
+        }
+        setError(
+          caught instanceof Error && caught.message.trim().length > 0
+            ? caught.message
+            : fallbackMessage,
+        );
         return false;
       } finally {
-        if (mounted.current) setBusy(false);
+        busyCountRef.current = Math.max(0, busyCountRef.current - 1);
+        if (mounted.current && busyCountRef.current === 0) setBusy(false);
       }
     },
     [applyState],
@@ -179,7 +271,7 @@ export function useNavigatorSavedFollowing(
     async (target: NavigatorSavedTarget): Promise<boolean> => {
       const save = client?.saveFollowing;
       if (save === undefined) return false;
-      return await runMutation(() => save(target), "Could not follow this selection.");
+      return await runMutation(client, () => save(target), "Could not follow this selection.");
     },
     [client, runMutation],
   );
@@ -188,7 +280,11 @@ export function useNavigatorSavedFollowing(
     async (selectionId: NavigatorSavedSelectionId): Promise<boolean> => {
       const remove = client?.removeSavedFollowing;
       if (remove === undefined) return false;
-      return await runMutation(() => remove(selectionId), "Could not unfollow this selection.");
+      return await runMutation(
+        client,
+        () => remove(selectionId),
+        "Could not unfollow this selection.",
+      );
     },
     [client, runMutation],
   );
@@ -207,20 +303,77 @@ export function useNavigatorSavedFollowing(
   const clearSaved = useCallback(async (): Promise<boolean> => {
     const clear = client?.clearSavedFollowing;
     if (clear === undefined) return false;
-    return await runMutation(() => clear(), "Could not clear saved selections.");
+    return await runMutation(client, () => clear(), "Could not clear saved selections.");
   }, [client, runMutation]);
 
   const requestBriefing = useCallback(async (): Promise<boolean> => {
     const request = client?.requestFollowingBriefing;
     if (request === undefined) return false;
-    return await runMutation(() => request(), "Could not generate a briefing. Try again.");
+    return await runMutation(client, () => request(), "Could not generate a briefing. Try again.");
   }, [client, runMutation]);
 
   const dismissBriefing = useCallback(async (): Promise<boolean> => {
     const dismiss = client?.dismissFollowingBriefing;
     if (dismiss === undefined) return false;
-    return await runMutation(() => dismiss(), "Could not dismiss the briefing.");
+    return await runMutation(client, () => dismiss(), "Could not dismiss the briefing.");
   }, [client, runMutation]);
+
+  const resolveOpen = useCallback(
+    async (
+      target: NavigatorSavedOpenTarget,
+      decisionId?: string,
+    ): Promise<NavigatorSavedOpenTarget | undefined> => {
+      const resolve = client?.resolveSavedFollowingOpen;
+      if (resolve === undefined) return target;
+      const requestClient = client;
+      const requestAccessRevision = accessRevisionRef.current;
+      const requestEpoch = ++epochRef.current;
+      busyCountRef.current += 1;
+      setBusy(true);
+      setError(undefined);
+      try {
+        const result = await resolve({
+          target,
+          ...(decisionId === undefined ? {} : { decisionId }),
+        });
+        if (
+          !mounted.current ||
+          clientRef.current !== requestClient ||
+          accessRevisionRef.current !== requestAccessRevision ||
+          requestEpoch !== epochRef.current
+        ) {
+          return undefined;
+        }
+        if (result.kind === "navigator-saved-open-authorized") {
+          return result.openTarget;
+        }
+        applyState(result.stateSnapshot);
+        setError(result.reason);
+        return undefined;
+      } catch (caught) {
+        if (
+          !mounted.current ||
+          clientRef.current !== requestClient ||
+          requestEpoch !== epochRef.current
+        ) {
+          return undefined;
+        }
+        if (isNavigatorAuthFailure(caught)) {
+          setState(EMPTY_STATE);
+        }
+        setError(
+          caught instanceof Error && caught.message.trim().length > 0
+            ? caught.message
+            : "Could not verify access to open this selection.",
+        );
+        return undefined;
+      } finally {
+        busyCountRef.current = Math.max(0, busyCountRef.current - 1);
+        if (mounted.current && busyCountRef.current === 0) setBusy(false);
+      }
+    },
+    [applyState, client],
+  );
 
   const refresh = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -245,6 +398,7 @@ export function useNavigatorSavedFollowing(
       clearSaved,
       requestBriefing,
       dismissBriefing,
+      resolveOpen,
       refresh,
     }),
     [
@@ -257,6 +411,7 @@ export function useNavigatorSavedFollowing(
       loading,
       refresh,
       requestBriefing,
+      resolveOpen,
       state,
       supported,
       toggle,

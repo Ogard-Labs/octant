@@ -503,4 +503,122 @@ describe("navigator assistant routes", () => {
     expect(removeRes?.status).toBe(200);
     expect(await removeRes?.json()).toMatchObject({ entries: [] });
   });
+
+  it("enforces auth, validation, and live access recheck on saved-following/resolve-open", async () => {
+    const projectId = decodeProjectId("9e000000-0000-4000-8000-0000000000e2");
+    const targetThreadId = decodeThreadId("9e000000-0000-4000-8000-0000000000e3");
+    let accessible = true;
+    const savedData: NavigatorSavedFollowingDataPort = {
+      localHostId: LOCAL_HOST_ID,
+      localHostName: () => "This Mac",
+      enabledModes: () => ["code"],
+      listProjects: () => [
+        { id: projectId, name: "Octant", type: "code", lifecycle: "active", accessible },
+      ],
+      listCodeThreads: () => [
+        {
+          threadId: targetThreadId,
+          mode: "code",
+          projectId,
+          title: "Live thread",
+          lifecycle: "active",
+          coordinator: false,
+          projectConversation: false,
+        },
+      ],
+      listWorkThreads: () => [],
+      listChatThreads: () => [],
+      projectConversationThreadId: () => undefined,
+      listActiveWork: () => [],
+      listPendingRequests: () => ({ requests: [], truncated: false }),
+    };
+
+    const { handle } = handler({ settings: {}, authorized: true, savedData });
+    const refused = handler({ settings: {}, authorized: false, savedData });
+
+    // Unauthorized window rejected with 403.
+    expect(
+      (
+        await refused.handle(
+          new Request("http://127.0.0.1/api/navigator-assistant/saved-following/resolve-open", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...capability },
+            body: JSON.stringify({
+              target: {
+                kind: "thread",
+                hostId: LOCAL_HOST_ID,
+                mode: "code",
+                threadId: targetThreadId,
+                projectId,
+              },
+            }),
+          }),
+        )
+      )?.status,
+    ).toBe(403);
+
+    // Invalid body rejected with 400.
+    expect(
+      (
+        await handle(
+          new Request("http://127.0.0.1/api/navigator-assistant/saved-following/resolve-open", {
+            method: "POST",
+            headers: { "content-type": "application/json", ...capability },
+            body: JSON.stringify({ target: { kind: "bogus" } }),
+          }),
+        )
+      )?.status,
+    ).toBe(400);
+
+    // Authorized when accessible.
+    const okRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/resolve-open", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...capability },
+        body: JSON.stringify({
+          target: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: targetThreadId,
+            projectId,
+            requestId: "req-99",
+          },
+        }),
+      }),
+    );
+    expect(okRes?.status).toBe(200);
+    expect(await okRes?.json()).toMatchObject({
+      kind: "navigator-saved-open-authorized",
+      openTarget: {
+        kind: "thread",
+        threadId: String(targetThreadId),
+        requestId: "req-99",
+      },
+    });
+
+    // Revoke access -> returns navigator-saved-open-unavailable with scrubbed snapshot.
+    accessible = false;
+    const blockedRes = await handle(
+      new Request("http://127.0.0.1/api/navigator-assistant/saved-following/resolve-open", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...capability },
+        body: JSON.stringify({
+          target: {
+            kind: "thread",
+            hostId: LOCAL_HOST_ID,
+            mode: "code",
+            threadId: targetThreadId,
+            projectId,
+          },
+        }),
+      }),
+    );
+    expect(blockedRes?.status).toBe(200);
+    expect(await blockedRes?.json()).toMatchObject({
+      kind: "navigator-saved-open-unavailable",
+      state: "unavailable",
+      reason: "Access unavailable",
+    });
+  });
 });
