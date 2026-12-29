@@ -3814,7 +3814,8 @@ describe("SettingsView", () => {
     const captures = screen.getByRole("spinbutton", { name: "Captures kept per thread" });
     const typing = userEvent.setup();
     await typing.clear(captures);
-    await typing.type(captures, "199");
+    await typing.type(captures, "199{Enter}");
+    await typing.click(await screen.findByRole("button", { name: "Delete older captures" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserCapturesPerThread: 199 });
   });
 

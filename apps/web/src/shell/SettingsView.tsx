@@ -261,14 +261,11 @@ import {
 } from "../harness/NativeHarnessRoutingPanel";
 import { modelRolePickerGroups, modelRoleProviderOptions } from "../harness/modelRoleOptions";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import {
-  DEFAULT_BROWSER_CAPTURES_PER_THREAD,
-  LOCAL_HOST_ID,
-  MAX_BROWSER_CAPTURES_PER_THREAD,
-} from "@octant/contracts";
+import { LOCAL_HOST_ID } from "@octant/contracts";
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
 import { ThemeAppearanceEditor } from "../theme/ThemeAppearanceEditor";
 import { AppUpdateSettings } from "../settings/AppUpdateSettings";
+import { BrowserCapturesSetting } from "../settings/BrowserCapturesSetting";
 import { DataFolderSettings } from "../settings/DataFolderSettings";
 import { BackgroundHostSettings } from "../settings/BackgroundHostSettings";
 import {
@@ -2214,26 +2211,11 @@ function ActiveSectionContent({
           />
           <SettingsSection title="Captures">
             <div className="setgroup">
-              <SettingRow
-                atDefault={
-                  props.settings.browserCapturesPerThread === DEFAULT_BROWSER_CAPTURES_PER_THREAD
-                }
-                defaultValue={String(DEFAULT_BROWSER_CAPTURES_PER_THREAD)}
-                description="Choosing fewer deletes the oldest screenshots and recordings for good."
+              <BrowserCapturesSetting
                 focused={focusedSetting === settingId("browser-captures-per-thread")}
-                label="Captures kept per thread"
-                scope="host"
-                settingId="browser-captures-per-thread"
-              >
-                <OctantNumberStepper
-                  field
-                  label="Captures kept per thread"
-                  max={MAX_BROWSER_CAPTURES_PER_THREAD}
-                  min={1}
-                  onChange={(value) => props.onSettingsChange({ browserCapturesPerThread: value })}
-                  value={props.settings.browserCapturesPerThread}
-                />
-              </SettingRow>
+                kept={props.settings.browserCapturesPerThread}
+                onSettingsChange={props.onSettingsChange}
+              />
             </div>
           </SettingsSection>
           <BrowserCaptureLimitSettings
