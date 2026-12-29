@@ -1162,9 +1162,17 @@
   gap: 4px;
 }
 
-.provider-data-tags__inline {
-  margin-inline-start: var(--oct-space-2);
-  vertical-align: middle;
+/* The provider row's own line stands above the first section already. */
+.prov-details > .provider-data-tags:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A section of an opened provider is named like a row: the name over its line
+   reads first. */
+.prov-details .provider-details__section > div > .oct-section-label,
+.prov-details .provider-model-visibility__head .oct-section-label {
+  color: var(--octant-text-primary);
 }
 
 /* A tag is a chip: the small recipe's 24px, never a height of its own. */
@@ -1399,7 +1407,6 @@
   overflow-y: auto;
   padding: 0;
   list-style: none;
-  scrollbar-gutter: stable;
 }
 
 .provider-model-visibility li {
@@ -1423,6 +1430,14 @@
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-regular);
   overflow-wrap: anywhere;
+}
+
+/* The labels stand on the name's own middle line. */
+.provider-model-visibility li > .provider-model-visibility__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--oct-space-2);
 }
 
 .provider-model-visibility__empty {
