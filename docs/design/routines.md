@@ -857,7 +857,7 @@ host that could miss the handoff evidence.
   and Archive, which asks first. The phone's form builds the same definition
   as the computer's editor, from the same rules in `@octant/domain`
   (`automation-center-model`, `automation-editor-form`,
-  `routine-schedule-form`): every save needs **I confirm these settings for
+  `routine-schedule-form`, `webhook-condition-form`): every save needs **I confirm these settings for
   every run** again, and a change to an automation somebody changed since is
   refused as stale. **Describe with Octant** reads a sentence into the form on
   the phone itself, with no model call. The form offers what that host's

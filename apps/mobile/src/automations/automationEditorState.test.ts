@@ -5,6 +5,7 @@ import {
   automationFolderDraftFixture,
 } from "@octant/domain/automation-fixtures";
 import { draftRoutineFromRequest } from "@octant/domain/routine-request-draft";
+import { changeWebhookCondition } from "@octant/domain/webhook-condition-form";
 import { describe, expect, it } from "vitest";
 import {
   automationEditorOffer,
@@ -189,6 +190,53 @@ describe("the phone's automation form", () => {
     ).toMatchObject({
       kind: "valid",
       draft: { displayName: "Renamed", trigger: initial.trigger },
+    });
+  });
+
+  it("saves a webhook's conditions as the text they were, whatever this version reads in them", () => {
+    const filters = {
+      endpoint: "aa000000-0000-4000-8000-0000000000d0",
+      "when-1": "body.action  is  opened,reopened",
+      "when-2": "body.count greater-than 4",
+      "when-3": "body.ref starts-with refs/heads/",
+    };
+    const trigger = {
+      kind: "integration-event" as const,
+      integrationId: "octant.webhooks",
+      sourceId: "deliveries",
+      sourceIdentity: "c".repeat(64),
+      filters,
+      pollMinutes: 5,
+      automaticStartLimit: 8,
+    };
+    const opened = automationEditorStateOf(automationDefinitionFixture({ trigger }), CONTEXT);
+    const triggerOf = (form: AutomationEditorState["trigger"]) => save(filled({ trigger: form }));
+    expect(triggerOf(opened.trigger)).toMatchObject({ draft: { trigger: { filters } } });
+
+    // A condition begun and not finished is named by its place, beside whatever else is missing.
+    const added = changeWebhookCondition(opened.trigger, "when-4", {
+      kind: "parts",
+      field: "body.sender.login",
+      comparison: "is-not",
+      value: "",
+    });
+    expect(triggerOf(added)).toEqual({
+      kind: "invalid",
+      issues: ["Condition 4: Enter a value, or choose “is present”."],
+    });
+    expect(
+      triggerOf(
+        changeWebhookCondition(added, "when-4", {
+          kind: "parts",
+          field: "body.sender.login",
+          comparison: "is-not",
+          value: "octant-bot",
+        }),
+      ),
+    ).toMatchObject({
+      draft: {
+        trigger: { filters: { ...filters, "when-4": "body.sender.login is-not octant-bot" } },
+      },
     });
   });
 

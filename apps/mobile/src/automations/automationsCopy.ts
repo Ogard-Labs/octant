@@ -1,6 +1,7 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { AutomationEventSourceCheckpoint } from "@octant/contracts";
-import { t, tShared } from "../language/translate";
+import type { WebhookComparison } from "@octant/domain/webhook-condition-form";
+import { t, tSense, tShared } from "../language/translate";
 
 /**
  * Every word the phone's Automations screens say, in the computer's own terms
@@ -350,24 +351,36 @@ export const AUTOMATIONS_COPY = {
   pollNote: t(
     "Octant has to be running on the computer. The first check only notes what is there and starts nothing.",
   ),
+  pollNoteWebhook: t(
+    "The first check only notes what is there and starts nothing. Deliveries that wait while Octant is closed on the computer can start runs when it is back.",
+  ),
   noLimit: t("No limit"),
   stopAfterNote: t(
-    "Leave it empty for no limit. Once the automation has stopped, turning it on again starts a new count.",
+    "Leave it empty for no limit. Turning a stopped automation on again starts a new count.",
   ),
   pendingLimit: t("Hold for review after this many events"),
   pendingNote: t(
-    "Events that Octant finds while a run is active wait until you have looked at them. Turning the automation on again skips the ones that wait.",
+    "Events found during a run wait for your review. Turning the automation on again skips the ones that wait.",
   ),
   // What a run opens at the source it watches is found there like anybody else's.
   ownItemNotes: {
-    issue: t("An issue the automation opens itself can start its next run."),
-    "pull-request": t(
-      "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.",
-    ),
-    "merge-request": t(
-      "A merge request the automation opens itself can start its next run, unless you hold its own merge requests above.",
-    ),
+    issue: t("An issue it opens itself can start its next run."),
+    "pull-request": t("Left off, a pull request it opens itself can start its next run."),
+    "merge-request": t("Left off, a merge request it opens itself can start its next run."),
   },
+  conditionField: (position: number) => t`Condition ${position} field`,
+  conditionComparison: (position: number) => t`Condition ${position} comparison`,
+  conditionValue: (position: number) => t`Condition ${position} value`,
+  conditionWritten: (position: number) => t`Condition ${position}, as written`,
+  removeCondition: (position: number) => t`Remove condition ${position}`,
+  addCondition: t("Add condition"),
+  commonFields: t("Common fields"),
+  comparisons: {
+    is: tSense("is", "comparison"),
+    "is-not": tSense("is not", "comparison"),
+    "starts-with": tSense("starts with", "comparison"),
+    exists: tSense("is present", "comparison"),
+  } satisfies Record<WebhookComparison, string>,
   requiredField: (label: string) => t`${label} (required)`,
   suggestionsFor: (label: string) => t`${label}: known values`,
   choose: t("Choose"),

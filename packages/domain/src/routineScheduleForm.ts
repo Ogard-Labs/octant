@@ -1,5 +1,4 @@
 import {
-  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
   AUTOMATION_WEBHOOK_INTEGRATION_ID,
   DEFAULT_AUTOMATION_FILE_START_LIMIT,
   type AutomationEventSourceChoice,
@@ -291,23 +290,6 @@ export function withRoutineEventSource(
     automaticStartLimit: source.readsBack === true ? "" : "8",
     pendingLimit: "",
   };
-}
-
-/**
- * A Webhook condition (`when-2`) shows once the one before it is filled, so
- * the conditions open as one empty field. Every other field, of this
- * source or any other, shows as it always has.
- */
-export function routineEventFieldShown(
-  source: Pick<AutomationEventSourceChoice, "integrationId">,
-  id: string,
-  values: Readonly<Record<string, string>>,
-): boolean {
-  if (source.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID) return true;
-  if (!id.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX)) return true;
-  const index = Number(id.slice(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX.length));
-  if (!Number.isInteger(index) || index <= 1 || (values[id] ?? "") !== "") return true;
-  return (values[`${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}${index - 1}`] ?? "").trim() !== "";
 }
 
 /** The note of the option a field holds, while it still has something to say. */

@@ -14,6 +14,7 @@ import {
   formatAutomationInstant,
 } from "@octant/domain/automation-center-model";
 import { routineNextRunLabel } from "@octant/domain/routine-presentation";
+import { routineMissedRunsApply } from "@octant/domain/routine-schedule-form";
 import { useCallback, useMemo, type ReactNode } from "react";
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../design-system";
@@ -520,10 +521,14 @@ function settingsFacts(
     ...(automation.agentMerge === "allowed"
       ? [{ label: AUTOMATIONS_COPY.mergesPullRequests, value: AUTOMATIONS_COPY.on }]
       : []),
-    {
-      label: AUTOMATIONS_COPY.missedRuns,
-      value: tShared(automationMissedRunPolicyLabel(automation.missedRunPolicy)),
-    },
+    ...(routineMissedRunsApply(automation.trigger)
+      ? [
+          {
+            label: AUTOMATIONS_COPY.missedRuns,
+            value: tShared(automationMissedRunPolicyLabel(automation.missedRunPolicy)),
+          },
+        ]
+      : []),
     {
       label: AUTOMATIONS_COPY.confirmation,
       value: AUTOMATIONS_COPY.confirmedAt(

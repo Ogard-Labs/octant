@@ -10,16 +10,18 @@ import {
 import {
   ROUTINE_WEEKDAY_OPTIONS,
   routineEventFieldNote,
-  routineEventFieldShown,
   routineEventOwnItem,
   routineEventSourceKey,
   routineMissedRunOptions,
+  routineMissedRunsApply,
+  ROUTINE_OWN_ITEM_FIELDS,
   routineScheduleKindOptions,
   routineWaitingEventsPlaceholder,
   supportedTimeZones,
   withRoutineEventSource,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
+import { isWebhookConditionField } from "@octant/domain/webhook-condition-form";
 import { localInputFromUtcInstant } from "@octant/domain/local-date-time";
 import { Fragment, useMemo, useState } from "react";
 import { FlatList, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
@@ -30,6 +32,7 @@ import { DateTimeField } from "../ui/DateTimeField";
 import { hapticSelect } from "../ui/haptics";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
+import { AutomationConditionFields } from "./AutomationConditionFields";
 import { TextField } from "./AutomationFields";
 import {
   COMMON_TIME_ZONES,
@@ -125,14 +128,16 @@ export function AutomationScheduleFields(props: {
       ) : (
         <EventFields onChange={onChange} set={set} sources={props.eventSources} trigger={trigger} />
       )}
-      <ChoiceRow
-        label={AUTOMATIONS_COPY.missedRuns}
-        onSelect={props.onMissedRunPolicyChange}
-        options={routineMissedRunOptions(trigger.kind)}
-        selected={props.missedRunPolicy}
-        testID="mobile-automation-missed"
-        title={AUTOMATIONS_COPY.missedRuns}
-      />
+      {routineMissedRunsApply(trigger) ? (
+        <ChoiceRow
+          label={AUTOMATIONS_COPY.missedRuns}
+          onSelect={props.onMissedRunPolicyChange}
+          options={routineMissedRunOptions(trigger.kind)}
+          selected={props.missedRunPolicy}
+          testID="mobile-automation-missed"
+          title={AUTOMATIONS_COPY.missedRuns}
+        />
+      ) : null}
     </ListSection>
   );
 }
@@ -399,6 +404,10 @@ function EventFields(props: {
   const chosenKey = routineEventSourceKey(trigger);
   const source = sources.find((choice) => routineEventSourceKey(choice) === chosenKey);
   const ownItem = routineEventOwnItem(source, trigger.eventFilters);
+  const missedRunsApply = routineMissedRunsApply(trigger);
+  const conditionIds = (source?.fields ?? [])
+    .map((field) => field.id)
+    .filter((id) => isWebhookConditionField(trigger.integrationId, id));
   return (
     <>
       {sources.length === 0 ? (
@@ -424,50 +433,62 @@ function EventFields(props: {
           <ListNote text={AUTOMATIONS_COPY.eventTextNote} />
         </>
       )}
-      {source?.fields
-        .filter((field) => routineEventFieldShown(source, field.id, trigger.eventFilters))
-        .map((field) => {
-          const value = trigger.eventFilters[field.id] ?? "";
-          const change = (next: string) =>
-            onChange((previous) => ({
-              ...previous,
-              eventFilters: { ...previous.eventFilters, [field.id]: next },
-            }));
-          const note = tShared(routineEventFieldNote(field, trigger.eventFilters));
-          return (
-            <Fragment key={field.id}>
-              <TextField
-                autoCapitalize="none"
-                autoCorrect={false}
-                label={field.required ? AUTOMATIONS_COPY.requiredField(field.label) : field.label}
-                maxLength={256}
-                note={tShared(note)}
-                onChangeText={change}
-                placeholder={field.placeholder}
-                value={value}
+      {source?.fields.map((field) => {
+        if (conditionIds.includes(field.id))
+          return field.id === conditionIds[0] ? (
+            <AutomationConditionFields
+              key="conditions"
+              offeredIds={conditionIds}
+              onChange={onChange}
+              trigger={trigger}
+            />
+          ) : null;
+        const value = trigger.eventFilters[field.id] ?? "";
+        const change = (next: string) =>
+          onChange((previous) => ({
+            ...previous,
+            eventFilters: { ...previous.eventFilters, [field.id]: next },
+          }));
+        const notes = [
+          tShared(routineEventFieldNote(field, trigger.eventFilters)),
+          ownItem !== undefined && ROUTINE_OWN_ITEM_FIELDS[ownItem] === field.id
+            ? AUTOMATIONS_COPY.ownItemNotes[ownItem]
+            : undefined,
+        ].filter((note) => note !== undefined);
+        return (
+          <Fragment key={field.id}>
+            <TextField
+              autoCapitalize="none"
+              autoCorrect={false}
+              label={field.required ? AUTOMATIONS_COPY.requiredField(field.label) : field.label}
+              maxLength={256}
+              note={notes.length === 0 ? undefined : notes.join(" ")}
+              onChangeText={change}
+              placeholder={field.placeholder}
+              value={value}
+            />
+            {field.options === undefined || field.options.length === 0 ? null : (
+              // What a computer's field suggests as one types, offered to be picked.
+              <ChoiceRow
+                divider
+                label={AUTOMATIONS_COPY.suggestionsFor(field.label)}
+                onSelect={change}
+                options={field.options.map((option) => ({
+                  id: option.value,
+                  label: option.label,
+                }))}
+                selected={value}
+                testID={`mobile-automation-event-${field.id}`}
+                title={AUTOMATIONS_COPY.choose}
               />
-              {field.options === undefined || field.options.length === 0 ? null : (
-                // What a computer's field suggests as one types, offered to be picked.
-                <ChoiceRow
-                  divider
-                  label={AUTOMATIONS_COPY.suggestionsFor(field.label)}
-                  onSelect={change}
-                  options={field.options.map((option) => ({
-                    id: option.value,
-                    label: option.label,
-                  }))}
-                  selected={value}
-                  testID={`mobile-automation-event-${field.id}`}
-                  title={AUTOMATIONS_COPY.choose}
-                />
-              )}
-            </Fragment>
-          );
-        })}
+            )}
+          </Fragment>
+        );
+      })}
       <TextField
         keyboardType="number-pad"
         label={AUTOMATIONS_COPY.pollMinutes}
-        note={AUTOMATIONS_COPY.pollNote}
+        note={missedRunsApply ? AUTOMATIONS_COPY.pollNote : AUTOMATIONS_COPY.pollNoteWebhook}
         onChangeText={(pollMinutes) => set({ pollMinutes })}
         value={trigger.pollMinutes}
       />
@@ -482,11 +503,8 @@ function EventFields(props: {
       <TextField
         keyboardType="number-pad"
         label={AUTOMATIONS_COPY.pendingLimit}
-        note={
-          ownItem === undefined
-            ? AUTOMATIONS_COPY.pendingNote
-            : `${AUTOMATIONS_COPY.pendingNote} ${AUTOMATIONS_COPY.ownItemNotes[ownItem]}`
-        }
+        last={!missedRunsApply}
+        note={AUTOMATIONS_COPY.pendingNote}
         onChangeText={(pendingLimit) => set({ pendingLimit })}
         placeholder={tShared(routineWaitingEventsPlaceholder(source))}
         value={trigger.pendingLimit}

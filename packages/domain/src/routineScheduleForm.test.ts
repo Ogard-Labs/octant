@@ -9,7 +9,6 @@ import { localInputFromUtcInstant } from "./localDateTime";
 import {
   initialRoutineScheduleState,
   routineEventFieldNote,
-  routineEventFieldShown,
   routineEventOwnItem,
   routineEventSourceKey,
   routineMissedRunOptions,
@@ -169,13 +168,6 @@ describe("the event source fields", () => {
       eventFilters: {},
       conditionEdits: {},
     });
-  });
-
-  it("shows a webhook condition once the one before it is filled", () => {
-    expect(routineEventFieldShown(webhook, "when-1", {})).toBe(true);
-    expect(routineEventFieldShown(webhook, "when-2", {})).toBe(false);
-    expect(routineEventFieldShown(webhook, "when-2", { "when-1": "a = b" })).toBe(true);
-    expect(routineEventFieldShown({ integrationId: "github" } as never, "when-2", {})).toBe(true);
   });
 
   it("keeps an option's note until the field it asks for is filled", () => {
