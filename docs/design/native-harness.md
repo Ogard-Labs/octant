@@ -883,8 +883,10 @@ the model at another size.
   between them, omitted for single-use approvals.
   A child's approval offers it only where the session view's `approvalAnswers`
   marks it: `offered` beside Allow once, or `only` in its place where the
-  child's runtime has no one-call allow. An `offered` mark goes when answers
-  stop being kept, and the answer then covers one action. An `only` mark
+  child's runtime has no one-call allow. An ask is marked `offered` only if
+  answers are kept when it is asked, so its words and its buttons agree; one
+  asked without the mark never gains it. The mark goes when answers stop being kept, and
+  the answer then covers one action. An `only` mark
   stands as long as the ask waits, so its card never falls back to Allow once;
   if answers stopped being kept meanwhile, the host refuses the allow, says so
   and leaves the ask open. The field is read live from the calls that wait and

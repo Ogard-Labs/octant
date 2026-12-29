@@ -338,9 +338,11 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
     }): Promise<AgentRunApprovalAnswer> => {
       const offer = input.event.sessionAnswer;
       const kept = () => input.strict === false && keepsAnswers(input.run);
-      // What the longer answer adds is said only on a card that offers it.
+      // One reading decides the words and the button together: a card that is
+      // not offered the longer answer when it goes up never gains it later.
+      const offered = offer !== undefined && kept();
       const description =
-        input.event.sessionDescription !== undefined && offer !== undefined && kept()
+        input.event.sessionDescription !== undefined && offered
           ? input.event.sessionDescription
           : input.event.description;
       const answered = await approveListing({
@@ -369,7 +371,8 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
                   boundRoot,
                 }),
             }),
-        sessionAnswer: offer === undefined ? undefined : { offer, kept },
+        sessionAnswer:
+          offer === undefined || (offer === "offered" && !offered) ? undefined : { offer, kept },
       });
       if (answered.outcome === "only-for-session") return "only-for-session";
       if (answered.outcome !== "approved") return false;

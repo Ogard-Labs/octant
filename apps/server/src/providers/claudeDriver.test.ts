@@ -1221,7 +1221,7 @@ describe("Claude execution policy", () => {
       );
       expect(raised.sessionAnswer).toBe("offered");
       expect(raised.sessionDescription).toBe(
-        `Claude is working in ${elsewhere}, outside the Project's folders. Allowing once covers this call only. Allowing for the session lets Claude keep working there. Bash · git status`,
+        `Claude is working in ${elsewhere}, outside the Project's folders. Allowing once covers this call only. Allowing for the session, where the card offers it, lets Claude keep working there. Bash · git status`,
       );
       await Effect.runPromise(
         gated.acquired.connection.answerApproval({

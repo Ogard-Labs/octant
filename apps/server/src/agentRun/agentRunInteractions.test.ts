@@ -359,9 +359,11 @@ describe("a child whose runtime can keep an answer for its session", () => {
     async (_where, strict, keeps) => {
       const child = interactionsWith({ keepsAnswers: () => keeps });
       expect(await child.approve(strict, offered)).toBe(true);
-      const asked = child.askAgentAction.mock.calls[0]?.[0];
-      expect(asked?.summary).toBe(`${event.action}: ${event.description}`);
-      expect(asked?.sessionAnswer.kept()).toBe(false);
+      expect(child.askAgentAction).not.toHaveBeenCalled();
+      expect(child.ask).toHaveBeenCalledWith(
+        expect.objectContaining({ summary: `${event.action}: ${event.description}` }),
+      );
+      expect(child.ask.mock.calls[0]?.[0]).not.toHaveProperty("sessionAnswer");
     },
   );
 

@@ -5137,7 +5137,7 @@ function makeConnection(
                   event: {
                     ...mapped.request.event,
                     description: `${fromOutside} ${mapped.request.event.description}`,
-                    sessionDescription: `${fromOutside} Allowing for the session lets Claude keep working there. ${mapped.request.event.description}`,
+                    sessionDescription: `${fromOutside} Allowing for the session, where the card offers it, lets Claude keep working there. ${mapped.request.event.description}`,
                   },
                 }
               : {}),
