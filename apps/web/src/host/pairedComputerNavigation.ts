@@ -44,7 +44,7 @@ function createSource(bridge: RemoteSessionBridge) {
 type Source = ReturnType<typeof createSource>;
 const sources = new WeakMap<RemoteSessionBridge, Source>();
 
-interface PairedNavigation {
+export interface PairedNavigation {
   readonly port: Source["port"];
   readonly invalidate: () => void;
   readonly isCurrent: (slot: FederatedHostTransportSlot | undefined) => boolean;
@@ -94,28 +94,88 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
   }
 
   type Consumer = "sidebar" | "todos";
-  let latest:
+  interface NavigationRead {
+    readonly generation: number;
+    readonly started: number;
+    readonly read: Promise<CheckoutThreadNavigation>;
+    readonly usedBy: Set<Consumer>;
+  }
+  let nextGeneration = 0;
+  let latest: NavigationRead | undefined;
+  let lastSettled:
     | {
-        readonly started: number;
-        readonly read: Promise<CheckoutThreadNavigation>;
-        readonly usedBy: Set<Consumer>;
+        readonly entry: NavigationRead;
+        readonly value: CheckoutThreadNavigation;
       }
     | undefined;
 
-  function readFor(consumer?: Consumer) {
+  function readFor(consumer?: Consumer): NavigationRead {
     if (consumer && latest && !latest.usedBy.has(consumer)) {
       const age = Date.now() - latest.started;
       if (age >= 0 && age <= SURFACE_INTERVAL_MS) {
         latest.usedBy.add(consumer);
-        return latest.read;
+        return latest;
       }
     }
     const read = reader[THREAD_ROUTE.checkout].navigation();
-    latest = { started: Date.now(), read, usedBy: new Set(consumer ? [consumer] : []) };
-    void read.catch(() => {
-      if (latest?.read === read) latest = undefined;
-    });
-    return read;
+    const entry: NavigationRead = {
+      generation: (nextGeneration += 1),
+      started: Date.now(),
+      read,
+      usedBy: new Set(consumer ? [consumer] : []),
+    };
+    latest = entry;
+    void read.then(
+      (value) => {
+        if (lastSettled === undefined || entry.generation > lastSettled.entry.generation) {
+          lastSettled = { entry, value };
+        }
+      },
+      () => {
+        if (latest === entry) latest = undefined;
+      },
+    );
+    return entry;
+  }
+
+  /**
+   * Follow overlapping refreshes in monotonic generation order so an older
+   * response (or older rejection) can never overtake a newer command refresh.
+   */
+  async function followLatest(
+    initial: NavigationRead,
+    consumer?: Consumer,
+    resolved?: CheckoutThreadNavigation,
+  ): Promise<{ readonly entry: NavigationRead; readonly navigation: CheckoutThreadNavigation }> {
+    let current = initial;
+    let value: CheckoutThreadNavigation | undefined = resolved;
+    for (;;) {
+      if (value === undefined) {
+        try {
+          value = await current.read;
+        } catch (error) {
+          if (latest !== undefined && latest.generation > current.generation) {
+            current = latest;
+            if (consumer !== undefined) current.usedBy.add(consumer);
+            continue;
+          }
+          if (lastSettled !== undefined && lastSettled.entry.generation > current.generation) {
+            return { entry: lastSettled.entry, navigation: lastSettled.value };
+          }
+          throw error;
+        }
+      }
+      if (latest !== undefined && latest.generation > current.generation) {
+        current = latest;
+        if (consumer !== undefined) current.usedBy.add(consumer);
+        value = undefined;
+        continue;
+      }
+      if (lastSettled !== undefined && lastSettled.entry.generation > current.generation) {
+        return { entry: lastSettled.entry, navigation: lastSettled.value };
+      }
+      return { entry: current, navigation: value };
+    }
   }
 
   const reader: PairedNavigation = {
@@ -150,18 +210,32 @@ export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNav
       });
       return projectRead;
     },
-    refresh: () => readFor(),
-    forTodos: () => readFor("todos"),
+    async refresh() {
+      return (await followLatest(readFor())).navigation;
+    },
+    async forTodos() {
+      return (await followLatest(readFor("todos"), "todos")).navigation;
+    },
     async forSidebar() {
       // Joining navigation never suppresses the independent Inbox read.
-      const read = readFor("sidebar");
-      const [navigation, pendingRequests] = await Promise.all([read, readRequests()]);
+      const initial = readFor("sidebar");
+      const pendingPromise = readRequests();
+      let settled: {
+        readonly entry: NavigationRead;
+        readonly navigation: CheckoutThreadNavigation;
+      };
+      try {
+        settled = await followLatest(initial, "sidebar");
+      } catch (error) {
+        await pendingPromise;
+        throw error;
+      }
+      const pendingRequests = await pendingPromise;
       // A command may have refreshed the surface while Inbox was slow. Use
-      // its newer answer rather than republishing the pre-command list.
-      const newer = latest && latest.read !== read ? latest : undefined;
-      newer?.usedBy.add("sidebar");
+      // its newest answer rather than republishing a pre-command list.
+      const { navigation } = await followLatest(settled.entry, "sidebar", settled.navigation);
       return {
-        navigation: newer ? await newer.read : navigation,
+        navigation,
         pendingRequests: pendingRequests.status === "ready" ? pendingRequests.list : undefined,
         requestStatus: pendingRequests.status,
       };

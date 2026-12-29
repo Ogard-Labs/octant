@@ -84,6 +84,7 @@ export function ZenRoot(props: ZenRootProps) {
       <div
         aria-hidden={props.active ? true : undefined}
         className={`zen-root__shell${props.active ? " zen-root__shell--hidden" : ""}`}
+        inert={props.active || undefined}
         ref={shellRef}
       >
         {props.children}

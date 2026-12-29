@@ -778,8 +778,8 @@ function buildHomeReadSources(
         // A draft only. The person sends it; this never starts a turn.
         void afterDraftKept(actions.resetNewTaskDraft(THREAD_ROUTE.checkout), () => {
           actions.closeWorkspaceReaders();
-          actions.setDraftError(undefined);
-          actions.setDraftPendingMessage(undefined);
+          actions.setDraftError(undefined, THREAD_ROUTE.checkout);
+          actions.setDraftPendingMessage(undefined, THREAD_ROUTE.checkout);
           actions.aimDraftAtThisComputer();
           actions.setPendingDraftPrompt(fix.prompt);
           actions.setPendingDraftBranch(fix.branch);

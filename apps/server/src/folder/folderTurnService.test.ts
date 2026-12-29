@@ -123,6 +123,11 @@ import type { ProviderDriver, ProviderConnection } from "@octant/provider-sdk/dr
 import { BROWSER_TOOL_HOST_LINE, browserUseSelection } from "@octant/plugin-host/browser-use";
 import { createFolderThreadMentionDirectory } from "../folderless/threadMentionService";
 import { createFolderTurnRouteHandler } from "../folderTurnRoutes";
+import { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
+import { createThreadMessageQueuePort } from "../messageQueue/threadMessageQueuePorts";
+import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
+import { ManagedRuntime } from "effect";
+import { decodeThreadMessageQueueCommand, decodeThreadQueueMessageId } from "@octant/contracts";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { FolderAttachmentStore } from "./folderAttachmentStore";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
@@ -10296,5 +10301,174 @@ describe("Work Auto reviewer resolution and Strict outside-content withdrawal", 
     await planFixture.service.startFirstTurn(ids.window, startCommand());
     await planFixture.waitForIdle();
     expect(planDestinations).toEqual([undefined]);
+  });
+
+  it("dispatches queued Work B once after A completes, keeps B running across a late targeted Stop for A, and holds on cancel or revoked window", async () => {
+    const dataDirectory = await mkdtemp(join(tmpdir(), "octant-work-queue-handoff-"));
+    const runtime = ManagedRuntime.make(makePersistenceLive({ dataDirectory }));
+    const turnAEntered = deferred<void>();
+    const turnARelease = deferred<void>();
+    const turnBEntered = deferred<void>();
+    const turnBRelease = deferred<void>();
+    const runSignals: Array<AbortSignal> = [];
+    const run = vi.fn<FolderTurnRuntimePort["run"]>(async (input) => {
+      runSignals.push(input.signal);
+      if (runSignals.length === 1) {
+        turnAEntered.resolve();
+        await turnARelease.promise;
+        return input.signal.aborted
+          ? { kind: "cancelled" }
+          : { kind: "completed", response: "Reply A" };
+      }
+      turnBEntered.resolve();
+      await turnBRelease.promise;
+      return input.signal.aborted
+        ? { kind: "cancelled" }
+        : { kind: "completed", response: "Reply B" };
+    });
+    const fixture = serviceFixture({ turnRuntime: { run } });
+    let windowLive = true;
+    let queueService: ThreadMessageQueueService | undefined;
+    let reconstructed: ThreadMessageQueueService | undefined;
+    try {
+      const persistence = await runtime.runPromise(Persistence);
+      const thread = await fixture.threads.read();
+      const project = (await fixture.projects.bootstrap()).active[0] as Project | undefined;
+      const scope = {
+        mode: "work" as const,
+        threadId: decodeMentionableThreadId(String(ids.thread)),
+      };
+      const buildPort = () =>
+        createThreadMessageQueuePort({
+          persistence: {
+            ...persistence,
+            readProject: () => project,
+            readProviderInstance: () => fixture.persistence.readProviderInstance(),
+          },
+          journal: persistence.journal,
+          chat: {
+            read: () => {
+              throw new Error("unused");
+            },
+            execute: vi.fn(),
+          },
+          work: {
+            readThread: () => thread,
+            listTurns: () => fixture.projection.listForThread(ids.thread),
+            startFirstTurn: (windowId, command, options) =>
+              fixture.service.startFirstTurn(windowId, command, options),
+          },
+          code: {},
+          turnUnderWay: () =>
+            fixture.service.isTurnActive(ids.thread) || fixture.service.isTurnStarting(ids.thread),
+          isModeEnabled: () => true,
+          isWindowLive: () => windowLive,
+          canAccess: () => true,
+          attachments: {
+            retain: () => ({ status: "retained" }),
+            commit: () => undefined,
+            release: async () => ({ status: "released" }),
+            prepare: async () => true,
+          },
+        });
+      queueService = new ThreadMessageQueueService({
+        connection: persistence.connection,
+        journal: persistence.journal,
+        port: buildPort(),
+        actor: decodeEventActor({ kind: "system", actorId: ids.window }),
+      });
+
+      // Start A and hold it at the runner barrier.
+      await fixture.service.startFirstTurn(ids.window, startCommand());
+      await turnAEntered.promise;
+
+      // Enqueue B while A is running; tick must not dispatch B yet.
+      const messageB = decodeThreadQueueMessageId(randomUUID());
+      expect(
+        await queueService.execute(
+          ids.window,
+          decodeThreadMessageQueueCommand({
+            kind: "enqueue",
+            scope,
+            expectedVersion: 0,
+            requestId: randomUUID(),
+            messageId: messageB,
+            payload: { mode: "work", prompt: "Queued B" },
+          }),
+        ),
+      ).toMatchObject({ status: "applied" });
+      await queueService.tick(scope);
+      expect(run).toHaveBeenCalledTimes(1);
+
+      // Complete A, then tick to admit B once.
+      turnARelease.resolve();
+      await fixture.waitForIdle();
+      await queueService.tick(scope);
+      await turnBEntered.promise;
+      expect(run).toHaveBeenCalledTimes(2);
+
+      // Late targeted Stop for A returns turn-already-terminal and leaves B unaborted.
+      await expect(
+        fixture.service.cancelFirstTurn(ids.window, {
+          kind: THREAD_COMMAND.folder.cancelTurn,
+          requestId: ids.request,
+          turnId: ids.turn,
+          threadId: ids.thread,
+        }),
+      ).resolves.toMatchObject({
+        kind: "turn-already-terminal",
+        requestId: ids.request,
+        status: "completed",
+      });
+      expect(runSignals[1]?.aborted).toBe(false);
+      expect(fixture.service.isTurnActive(ids.thread)).toBe(true);
+
+      // Reconstruct the queue from SQLite while B is accepted and running; it must not launch B twice.
+      await queueService.dispose();
+      queueService = undefined;
+      reconstructed = new ThreadMessageQueueService({
+        connection: persistence.connection,
+        journal: persistence.journal,
+        port: buildPort(),
+        actor: decodeEventActor({ kind: "system", actorId: ids.window }),
+      });
+      await reconstructed.recover();
+      await reconstructed.tick(scope);
+      expect(run).toHaveBeenCalledTimes(2);
+
+      // Queue C while B runs, then revoke the window and complete B: C stays unsent.
+      const snapBeforeC = await reconstructed.read(ids.window, scope);
+      if (snapBeforeC.status !== "ready") throw new Error("Expected ready queue snapshot");
+      expect(
+        await reconstructed.execute(
+          ids.window,
+          decodeThreadMessageQueueCommand({
+            kind: "enqueue",
+            scope,
+            expectedVersion: snapBeforeC.snapshot.version,
+            requestId: randomUUID(),
+            messageId: randomUUID(),
+            payload: { mode: "work", prompt: "Revoked C" },
+          }),
+        ),
+      ).toMatchObject({ status: "applied" });
+      windowLive = false;
+      turnBRelease.resolve();
+      await fixture.waitForIdle();
+      await reconstructed.tick(scope);
+      expect(run).toHaveBeenCalledTimes(2);
+      expect(fixture.projection.listForThread(ids.thread).map((turn) => turn.status)).toEqual([
+        "completed",
+        "completed",
+      ]);
+    } finally {
+      turnARelease.resolve();
+      turnBRelease.resolve();
+      await fixture.waitForIdle();
+      await queueService?.dispose();
+      await reconstructed?.dispose();
+      await runtime.dispose();
+      await rm(dataDirectory, { recursive: true, force: true });
+    }
   });
 });

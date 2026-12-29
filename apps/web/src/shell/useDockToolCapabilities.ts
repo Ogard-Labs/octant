@@ -17,11 +17,19 @@ import {
 
 export interface UseDockToolCapabilitiesOptions {
   readonly enabled?: boolean;
+  /**
+   * Pause optional capability reads while the workspace is covered or the
+   * window is hidden, preserving already-resolved flags for the same subject
+   * so mounted tools stay intact and resume once on return.
+   */
+  readonly paused?: boolean;
   readonly agentRunClient?: AgentRunClient;
   readonly addAgentInvoked: boolean;
   readonly canvasClient?: CanvasClient;
   readonly hasAppleSimulator: boolean;
   readonly hasWrittenDocument: boolean;
+  /** Owning host id so colliding thread IDs on distinct computers never share replies. */
+  readonly hostId?: string;
   readonly mode: ThreadRoute;
   readonly planClient?: PlanClient;
   readonly projectId?: ProjectId;
@@ -29,21 +37,31 @@ export interface UseDockToolCapabilitiesOptions {
   readonly threadId?: string;
 }
 
-interface ThreadFlag {
-  readonly threadId?: string;
+interface SubjectFlag {
+  readonly subjectKey?: string;
   readonly value: boolean | "unknown";
 }
 
-const UNKNOWN_FLAG: ThreadFlag = { value: "unknown" };
+const UNKNOWN_FLAG: SubjectFlag = { value: "unknown" };
+
+function capabilitySubjectKey(
+  hostId: string | undefined,
+  mode: ThreadRoute,
+  threadId: string | undefined,
+): string | undefined {
+  return threadId === undefined ? undefined : `${hostId ?? "local"}:${mode}:${threadId}`;
+}
 
 export function useDockToolCapabilities(
   options: UseDockToolCapabilitiesOptions,
 ): DockToolCapabilities {
-  const [plan, setPlan] = useState<ThreadFlag>(UNKNOWN_FLAG);
-  const [canvas, setCanvas] = useState<ThreadFlag>(UNKNOWN_FLAG);
-  const [childRuns, setChildRuns] = useState<ThreadFlag>(UNKNOWN_FLAG);
+  const [plan, setPlan] = useState<SubjectFlag>(UNKNOWN_FLAG);
+  const [canvas, setCanvas] = useState<SubjectFlag>(UNKNOWN_FLAG);
+  const [childRuns, setChildRuns] = useState<SubjectFlag>(UNKNOWN_FLAG);
   const enabled = options.enabled !== false;
-  const { agentRunClient, canvasClient, mode, planClient, projectId, threadId } = options;
+  const paused = options.paused === true;
+  const { agentRunClient, canvasClient, hostId, mode, planClient, projectId, threadId } = options;
+  const subjectKey = capabilitySubjectKey(hostId, mode, threadId);
   // Only folder and checkout threads carry a plan; the host refuses the read for a
   // Text thread, which showed as a 403 in the console on every Chat open.
   const planless = mode === THREAD_ROUTE.text;
@@ -51,44 +69,63 @@ export function useDockToolCapabilities(
   useEffect(() => {
     let alive = true;
     if (!enabled) {
-      setPlan({ ...(threadId === undefined ? {} : { threadId }), value: "unknown" });
+      setPlan({ ...(subjectKey === undefined ? {} : { subjectKey }), value: "unknown" });
       return;
     }
-    if (threadId === undefined || planClient === undefined || planless) {
-      setPlan({ ...(threadId === undefined ? {} : { threadId }), value: false });
+    if (
+      subjectKey === undefined ||
+      threadId === undefined ||
+      planClient === undefined ||
+      planless
+    ) {
+      setPlan({ ...(subjectKey === undefined ? {} : { subjectKey }), value: false });
       return () => {
         alive = false;
       };
     }
-    setPlan({ threadId, value: "unknown" });
+    if (paused) {
+      // Keep resolved capability for the same subject; clear immediately if the subject changed.
+      setPlan((current) =>
+        current.subjectKey === subjectKey ? current : { subjectKey, value: "unknown" },
+      );
+      return () => {
+        alive = false;
+      };
+    }
+    setPlan((current) =>
+      current.subjectKey === subjectKey ? current : { subjectKey, value: "unknown" },
+    );
     let updated = false;
     const unsubscribe = planClient.subscribeUpdates?.((projection) => {
       if (!alive || String(projection.plan.threadId) !== threadId) return;
       updated = true;
-      setPlan({ threadId, value: isCurrentPlanArtifact(projection.plan) });
+      setPlan({ subjectKey, value: isCurrentPlanArtifact(projection.plan) });
     });
     void planClient
       .read(threadId)
       .then((projection) => {
-        if (alive && !updated) setPlan({ threadId, value: isCurrentPlanArtifact(projection.plan) });
+        if (alive && !updated)
+          setPlan({ subjectKey, value: isCurrentPlanArtifact(projection.plan) });
       })
       .catch(() => {
-        if (alive && !updated) setPlan({ threadId, value: false });
+        if (alive && !updated) setPlan({ subjectKey, value: false });
       });
     return () => {
       alive = false;
       unsubscribe?.();
     };
-  }, [enabled, planClient, planless, threadId]);
+  }, [enabled, paused, planClient, planless, subjectKey, threadId]);
 
   // Delivery belongs to existing checkout threads. Its destinations belong to
-  // the host client, so switching between those threads needs no second read.
+  // the host client, so switching between those threads on the same host needs no second read.
+  const deliveryHostKey = hostId ?? "local";
   const shipClient =
     enabled && mode === THREAD_ROUTE.checkout && threadId !== undefined
       ? options.shipClient
       : undefined;
   const [delivery, setDelivery] = useState<{
     readonly client: ShipClient;
+    readonly hostKey: string;
     readonly value: boolean;
   }>();
   useEffect(() => {
@@ -96,64 +133,105 @@ export function useDockToolCapabilities(
       setDelivery(undefined);
       return;
     }
+    if (paused) {
+      setDelivery((current) =>
+        current !== undefined &&
+        current.client === shipClient &&
+        current.hostKey === deliveryHostKey
+          ? current
+          : undefined,
+      );
+      return;
+    }
     const controller = new AbortController();
     let updated = false;
     const unsubscribe = shipClient.subscribeTargetsChanged?.((targets) => {
       if (controller.signal.aborted) return;
       updated = true;
-      setDelivery({ client: shipClient, value: hasActionableDelivery({ targets }) });
+      setDelivery({
+        client: shipClient,
+        hostKey: deliveryHostKey,
+        value: hasActionableDelivery({ targets }),
+      });
     });
     void shipClient
       .targets(controller.signal)
       .then((targets) => {
         if (!controller.signal.aborted && !updated)
-          setDelivery({ client: shipClient, value: hasActionableDelivery({ targets }) });
+          setDelivery({
+            client: shipClient,
+            hostKey: deliveryHostKey,
+            value: hasActionableDelivery({ targets }),
+          });
       })
       .catch(() => {
         if (!controller.signal.aborted && !updated)
-          setDelivery({ client: shipClient, value: false });
+          setDelivery({ client: shipClient, hostKey: deliveryHostKey, value: false });
       });
     return () => {
       controller.abort();
       unsubscribe?.();
     };
-  }, [shipClient]);
+  }, [deliveryHostKey, paused, shipClient]);
 
   useEffect(() => {
-    if (!enabled || threadId === undefined || canvasClient === undefined) {
+    if (
+      !enabled ||
+      subjectKey === undefined ||
+      threadId === undefined ||
+      canvasClient === undefined
+    ) {
       setCanvas({
-        ...(threadId === undefined ? {} : { threadId }),
+        ...(subjectKey === undefined ? {} : { subjectKey }),
         value: enabled ? false : "unknown",
       });
       return;
     }
-    setCanvas({ threadId, value: "unknown" });
+    if (paused) {
+      setCanvas((current) =>
+        current.subjectKey === subjectKey ? current : { subjectKey, value: "unknown" },
+      );
+      return;
+    }
+    setCanvas((current) =>
+      current.subjectKey === subjectKey ? current : { subjectKey, value: "unknown" },
+    );
     return watchThreadCanvasCards(
       canvasClient,
       { mode, threadId, projectId: projectId ?? null },
       undefined,
-      (cards) => setCanvas({ threadId, value: cards?.some(isAuthorizedCanvasDocument) ?? false }),
+      (cards) => setCanvas({ subjectKey, value: cards?.some(isAuthorizedCanvasDocument) ?? false }),
     );
-  }, [canvasClient, enabled, mode, projectId, threadId]);
+  }, [canvasClient, enabled, mode, paused, projectId, subjectKey, threadId]);
 
   useEffect(() => {
     let alive = true;
     if (!enabled) {
-      setChildRuns({ ...(threadId === undefined ? {} : { threadId }), value: "unknown" });
+      setChildRuns({ ...(subjectKey === undefined ? {} : { subjectKey }), value: "unknown" });
       return;
     }
-    if (threadId === undefined || agentRunClient === undefined) {
-      setChildRuns({ ...(threadId === undefined ? {} : { threadId }), value: false });
+    if (subjectKey === undefined || threadId === undefined || agentRunClient === undefined) {
+      setChildRuns({ ...(subjectKey === undefined ? {} : { subjectKey }), value: false });
       return () => {
         alive = false;
       };
     }
-    setChildRuns({ threadId, value: "unknown" });
+    if (paused) {
+      setChildRuns((current) =>
+        current.subjectKey === subjectKey ? current : { subjectKey, value: "unknown" },
+      );
+      return () => {
+        alive = false;
+      };
+    }
+    setChildRuns((current) =>
+      current.subjectKey === subjectKey ? current : { subjectKey, value: "unknown" },
+    );
     let parentThreadId;
     try {
       parentThreadId = decodeAgentRunParentThreadId(threadId);
     } catch {
-      setChildRuns({ threadId, value: false });
+      setChildRuns({ subjectKey, value: false });
       return () => {
         alive = false;
       };
@@ -161,17 +239,17 @@ export function useDockToolCapabilities(
     void agentRunClient
       .parentSummary(parentThreadId)
       .then((summary) => {
-        if (alive) setChildRuns({ threadId, value: summary.entries.length > 0 });
+        if (alive) setChildRuns({ subjectKey, value: summary.entries.length > 0 });
       })
       .catch(() => {
-        if (alive) setChildRuns({ threadId, value: false });
+        if (alive) setChildRuns({ subjectKey, value: false });
       });
     return () => {
       alive = false;
     };
-  }, [agentRunClient, enabled, threadId]);
+  }, [agentRunClient, enabled, paused, subjectKey, threadId]);
 
-  if (threadId === undefined) {
+  if (threadId === undefined || subjectKey === undefined) {
     return {
       hasPlanArtifact: false,
       hasDelivery: false,
@@ -184,18 +262,18 @@ export function useDockToolCapabilities(
     };
   }
   return {
-    hasPlanArtifact: plan.threadId === threadId ? plan.value : "unknown",
+    hasPlanArtifact: plan.subjectKey === subjectKey ? plan.value : "unknown",
     hasDelivery: !enabled
       ? "unknown"
       : shipClient === undefined
         ? false
-        : delivery?.client === shipClient
+        : delivery?.client === shipClient && delivery.hostKey === deliveryHostKey
           ? delivery.value
           : "unknown",
-    hasCanvasDocument: canvas.threadId === threadId ? canvas.value : "unknown",
+    hasCanvasDocument: canvas.subjectKey === subjectKey ? canvas.value : "unknown",
     hasWrittenDocument: options.hasWrittenDocument,
     hasAppleSimulator: options.hasAppleSimulator,
-    hasChildRuns: childRuns.threadId === threadId ? childRuns.value : "unknown",
+    hasChildRuns: childRuns.subjectKey === subjectKey ? childRuns.value : "unknown",
     addAgentInvoked: options.addAgentInvoked,
     hasExistingThread: true,
   };

@@ -24,6 +24,7 @@ import { decodeDesktopPaneRequest } from "@octant/contracts";
 import { Clock, Keyboard, Monitor, Play, Power, RotateCw, Settings } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { DeviceCard } from "../device/DeviceCard";
@@ -150,13 +151,11 @@ export function DesktopPane(props: {
     }
   }, [ask, threadId]);
 
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void refresh();
-    }, OVERVIEW_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  useEffect(
+    () =>
+      scheduleVisibleInterval(() => void refresh(), OVERVIEW_INTERVAL_MS, { runImmediately: true }),
+    [refresh],
+  );
 
   const selected = overview === undefined ? undefined : selectedDesktop(overview, chosen);
   const state = desktopPaneState({

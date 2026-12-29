@@ -24,6 +24,7 @@ import {
 import type { ServerProjectCodeBinding } from "@octant/contracts/server-projects";
 import type {
   AutomationAuthorityProfileOption,
+  AutomationCoordinatorOption,
   AutomationEditorCatalog,
   AutomationExecutionProfileOption,
   AutomationProjectOption,
@@ -138,6 +139,55 @@ export function automationThreadOptions(threads: {
     ...open(THREAD_ROUTE.folder, threads[THREAD_ROUTE.folder]),
     ...open(THREAD_ROUTE.checkout, threads[THREAD_ROUTE.checkout]),
   ];
+}
+
+/** A listed Code thread row with the coordinator facts the window already holds. */
+export interface ListedCoordinatorThread extends ListedThread {
+  readonly coordinator?: boolean;
+  readonly routingOnly?: boolean;
+}
+
+/**
+ * Resolve eligible named Code coordinators from the current authorized window's
+ * existing thread facts. Excludes ordinary threads, routing-only Project
+ * conversations, inaccessible Projects, and settled/completed threads.
+ */
+export function automationCoordinatorOptions(input: {
+  readonly hostId: string;
+  readonly threads: ReadonlyArray<ListedCoordinatorThread>;
+  readonly accessibleProjectIds: ReadonlySet<string>;
+  readonly projectNames: ReadonlyMap<string, string>;
+  readonly projectConversationIds?: ReadonlySet<string>;
+}): ReadonlyArray<AutomationCoordinatorOption> {
+  const seen = new Set<string>();
+  const options: AutomationCoordinatorOption[] = [];
+  for (const row of input.threads) {
+    if (
+      row.coordinator !== true ||
+      row.routingOnly === true ||
+      row.projectId === undefined ||
+      row.completedAt !== undefined ||
+      row.markedDone === true ||
+      row.workDone === true
+    ) {
+      continue;
+    }
+    const threadId = String(row.threadId);
+    if (input.projectConversationIds?.has(threadId) === true) continue;
+    const projectId = String(row.projectId);
+    if (!input.accessibleProjectIds.has(projectId)) continue;
+    const key = `${input.hostId}\0${projectId}\0${threadId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    options.push({
+      hostId: input.hostId,
+      projectId,
+      projectName: input.projectNames.get(projectId) ?? "Project",
+      threadId,
+      title: row.title,
+    });
+  }
+  return options;
 }
 
 /**

@@ -1046,7 +1046,11 @@ never starts work the coordinator's agent did not start.
   On success the window reads the result when visible and ignores late answers
   from the cancelled read.
 - **The person's side.** **Coordinator → Playbooks** in the
-  pane header ([Workspace: Coordinators](workspace.md#coordinators))
+  pane header ([Workspace: Coordinators](workspace.md#coordinators)) and the
+  contextual **Playbooks** control in Automation Center (for eligible named
+  Code coordinators in the window's authorized Projects, including linked
+  same-thread Code routines and coordinators without a schedule) open the same
+  lazy dialog. It
   shows each live run and the Project's playbooks, and the person stops a
   run, answers or withdraws a waiting step, and deletes a playbook there, and
   stopping and deleting each ask first; the

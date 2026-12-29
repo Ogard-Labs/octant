@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ProjectHookResults, ProjectHookThread } from "@octant/contracts";
 import type { CheckoutThreadClient } from "@octant/client-runtime";
+import { scheduleVisibleTimeout, waitUntilDocumentVisible } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export function ProjectHookResultsPanel(
@@ -19,22 +20,24 @@ export function ProjectHookResultsPanel(
   useEffect(() => {
     if (read === undefined) return;
     const controller = new AbortController();
-    let pending: ReturnType<typeof setTimeout> | undefined;
+    let stopWait: (() => void) | undefined;
     const update = async () => {
-      if (document.visibilityState !== "hidden") {
-        try {
-          const current = await read({ mode, threadId }, controller.signal);
-          if (!controller.signal.aborted) setResults(current);
-        } catch {
-          // A reconnect restores readback through the same authenticated client.
-        }
+      await waitUntilDocumentVisible(controller.signal);
+      if (controller.signal.aborted) return;
+      try {
+        const current = await read({ mode, threadId }, controller.signal);
+        if (!controller.signal.aborted) setResults(current);
+      } catch {
+        // A reconnect restores readback through the same authenticated client.
       }
-      if (!controller.signal.aborted) pending = setTimeout(() => void update(), 5_000);
+      if (!controller.signal.aborted) {
+        stopWait = scheduleVisibleTimeout(() => void update(), 5_000);
+      }
     };
     void update();
     return () => {
       controller.abort();
-      clearTimeout(pending);
+      stopWait?.();
     };
   }, [read, mode, threadId, refresh]);
 
