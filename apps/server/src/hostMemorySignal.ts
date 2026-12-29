@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { totalmem } from "node:os";
+import { freemem, totalmem } from "node:os";
 import type { SystemMemorySignal } from "@octant/domain";
 
 export interface SystemMemorySample {
@@ -95,4 +95,77 @@ export async function readSystemMemory(
     return { signal: "unknown", totalBytes: total };
   }
   return { signal: "unknown", totalBytes: total };
+}
+
+/**
+ * Bytes macOS holds that a program could not be given: app memory, wired
+ * memory and compressed memory. Cache the kernel keeps in use and can take
+ * back counts as left, so free pages alone are never the answer.
+ */
+export function parseDarwinVmStat(output: string): number | undefined {
+  const pageSize = /page size of (\d+) bytes/.exec(output)?.[1];
+  const pages = (name: string): number | undefined => {
+    const match = new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(output);
+    return match?.[1] === undefined ? undefined : Number(match[1]);
+  };
+  const anonymous = pages("Anonymous pages");
+  const purgeable = pages("Pages purgeable");
+  const wired = pages("Pages wired down");
+  const compressed = pages("Pages occupied by compressor");
+  if (
+    pageSize === undefined ||
+    anonymous === undefined ||
+    purgeable === undefined ||
+    wired === undefined ||
+    compressed === undefined
+  )
+    return undefined;
+  return (Math.max(0, anonymous - purgeable) + wired + compressed) * Number(pageSize);
+}
+
+export interface MemoryUsageReaderOptions {
+  readonly platform?: NodeJS.Platform;
+  readonly totalBytes?: () => number;
+  readonly freeBytes?: () => number;
+  readonly runVmStat?: () => Promise<string>;
+  readonly readFile?: (path: string) => Promise<string>;
+}
+
+function runDarwinVmStat(): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile("/usr/bin/vm_stat", [], { timeout: 2_000 }, (error, stdout) =>
+      error === null ? resolve(stdout) : reject(error),
+    );
+  });
+}
+
+/**
+ * How much of the memory is in use, for showing to a person. Linux counts
+ * `MemAvailable` as left, as admission does, and macOS is read from `vm_stat`.
+ * Elsewhere, and when a reading fails, the system's free figure stands, which
+ * on Windows is the available memory.
+ */
+export async function readMemoryUsage(
+  options: MemoryUsageReaderOptions = {},
+): Promise<{ readonly usedBytes: number; readonly totalBytes: number }> {
+  const platform = options.platform ?? process.platform;
+  const total = (options.totalBytes ?? totalmem)();
+  try {
+    if (platform === "darwin") {
+      const used = parseDarwinVmStat(await (options.runVmStat ?? runDarwinVmStat)());
+      if (used !== undefined) return { usedBytes: Math.min(used, total), totalBytes: total };
+    }
+    if (platform === "linux") {
+      const read = options.readFile ?? ((path: string) => readFile(path, "utf8"));
+      const info = parseLinuxMemoryInfo(await read("/proc/meminfo"));
+      if (info !== undefined)
+        return {
+          usedBytes: Math.max(0, info.totalBytes - info.availableBytes),
+          totalBytes: info.totalBytes,
+        };
+    }
+  } catch {
+    // The free figure below still says something.
+  }
+  return { usedBytes: Math.max(0, total - (options.freeBytes ?? freemem)()), totalBytes: total };
 }
