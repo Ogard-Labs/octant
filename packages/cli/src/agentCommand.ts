@@ -22,6 +22,7 @@ import {
 import {
   approvalDecisionBody,
   approvalOutsideContentText,
+  approvalText,
   chosenCommandHosts,
   commandHostLines,
   listAgentThreads,
@@ -961,9 +962,12 @@ export async function decidePendingApproval(
 ): Promise<"answered" | "ask-again"> {
   const sessionAnswer = nativeHarnessApprovalSessionAnswer(approval, approvalAnswers);
   const hosts = approval.commandHosts;
-  const outside = approvalOutsideContentText(approval)
+  const { question, call, why } = approvalText(approval);
+  const notes = [...why, ...approvalOutsideContentText(approval)]
     .map((line) => `  ${line}\n`)
     .join("");
+  // A bar before each further line of the call, so none of it reads as the prompt's own.
+  const asked = `\n! ${question}: ${call.replaceAll("\n", "\n  | ")}\n${notes}`;
   if (input.command.json) {
     input.stdout.write(
       `${JSON.stringify({
@@ -977,11 +981,11 @@ export async function decidePendingApproval(
       .map((line) => `    ${line}\n`)
       .join("");
     input.stdout.write(
-      `\n! ${approval.toolName} wants to ${approval.summary} (${approval.approvalClass})\n${outside}  it may reach only the hosts you allow, for this command alone:\n${listed}  allow? [y]es with the ticked hosts / y 1,3 for those / y none / [n]o > `,
+      `${asked}  It may reach only the hosts you allow, for this command alone:\n${listed}  allow? [y]es with the ticked hosts / y 1,3 for those / y none / [n]o > `,
     );
   } else {
     input.stdout.write(
-      `\n! ${approval.toolName} wants to ${approval.summary} (${approval.approvalClass})\n${outside}  allow? ${sessionAnswer === "only" ? "" : "[y]es / "}${sessionAnswer === undefined ? "" : "[a]lways this session / "}[n]o > `,
+      `${asked}  allow? ${sessionAnswer === "only" ? "" : "[y]es / "}${sessionAnswer === undefined ? "" : "[a]lways this session / "}[n]o > `,
     );
   }
   // The same approval can be answered on the web or the phone while this

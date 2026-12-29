@@ -6,6 +6,7 @@ import type {
   NativeHarnessSessionStatus,
   NativeHarnessTodoItem,
 } from "@octant/contracts";
+import { toolKind, type ToolKind } from "./toolKinds";
 
 /**
  * A harness session's status as every surface names it. One table, so the
@@ -112,14 +113,77 @@ const TOOL_QUESTIONS: Readonly<Record<NativeHarnessApproval["toolName"], string>
   skill: "Use a skill",
   diagnostics: "Read the code's problems",
   delegate: "Start an agent",
-  "provider-action": "Run a provider action",
+  "provider-action": "Take an action",
 };
+
+/** The class an agent asks under when its provider would change its access level. */
+export const AGENT_LEVEL_CHANGE_CLASS = "child-level-change";
+
+const PROVIDER_CALL_CLASSES: Readonly<Record<ToolKind, string>> = {
+  command: "child-command",
+  read: "child-file-read",
+  edit: "child-file-change",
+  search: "child-file-search",
+  web: "child-web",
+  mcp: "child-connector",
+  agent: "child-agent",
+  other: "child-provider-action",
+};
+
+/**
+ * The class an agent's own provider asks under, read from its name for the
+ * call. It only words the card: no answer to an agent is remembered by class.
+ */
+export function agentProviderCallClass(tool: string): string {
+  // Codex's name for a request to reach the network or more folders.
+  return tool === "permissions" ? "child-wider-access" : PROVIDER_CALL_CLASSES[toolKind(tool)];
+}
+
+/**
+ * What wants to happen where the call is none of the harness's own tools, by
+ * the class the host asks under: what an agent's provider would do, or a tool
+ * Octant gives a thread on any provider.
+ */
+const CLASS_QUESTIONS: ReadonlyMap<string, string> = new Map([
+  ["child-command", "Run a shell command"],
+  ["child-file-read", "Read files"],
+  ["child-file-change", "Change files"],
+  ["child-file-search", "Search the files"],
+  ["child-web", "Use the web"],
+  ["child-connector", "Use a connector"],
+  ["child-agent", "Start an agent"],
+  ["child-wider-access", "Get wider access"],
+  [AGENT_LEVEL_CHANGE_CLASS, "Change its access level"],
+  ["child-terminal", "Use the terminal"],
+  ["child-debug", "Debug a program"],
+  ["child-computer", "Control an app"],
+  ["child-device", "Use a device"],
+  ["shell-commands", "Run a shell command"],
+  ["terminal", "Use the terminal"],
+  ["threads.manage", "Manage threads"],
+  ["routines.manage", "Manage automations"],
+  ["workflows.manage", "Run a workflow"],
+  ["agents.delegate", "Start an agent"],
+  ["agents.answer", "Answer an agent"],
+  ["documents.read", "Read a document"],
+  ["documents.replace", "Change a document"],
+  ["visual.preview-assets", "Load files from the web"],
+]);
+
+/** Every question a card can be titled with, for a surface that translates them. */
+export const NATIVE_HARNESS_APPROVAL_QUESTIONS: ReadonlyArray<string> = [
+  ...new Set([...Object.values(TOOL_QUESTIONS), ...CLASS_QUESTIONS.values()]),
+];
 
 /** The question an approval's card is titled with. */
 export function nativeHarnessApprovalQuestion(
-  approval: Pick<NativeHarnessApproval, "toolName">,
+  approval: Pick<NativeHarnessApproval, "toolName" | "approvalClass">,
 ): string {
-  return TOOL_QUESTIONS[approval.toolName];
+  const { toolName, approvalClass } = approval;
+  return (
+    (toolName === "provider-action" ? CLASS_QUESTIONS.get(approvalClass) : undefined) ??
+    TOOL_QUESTIONS[toolName]
+  );
 }
 
 /** Why the card asks, by the kind of call the thread checks with the person first. */
@@ -155,9 +219,28 @@ export function nativeHarnessApprovalSessionAnswer<Session extends string>(
   return approvalAnswers?.find((entry) => entry.approvalId === approval.id)?.session;
 }
 
-/** The call itself: the host's summary without the tool name it starts with. */
+/**
+ * The call itself: the host's summary, or the detail that keeps it whole where
+ * the summary cut it, without the tool name it starts with. An agent's command
+ * also goes without its provider's name for a shell, which the card's title
+ * says already, so what is shown and copied is the command.
+ */
 export function nativeHarnessApprovalCall(
-  approval: Pick<NativeHarnessApproval, "summary">,
+  approval: Pick<NativeHarnessApproval, "summary" | "detail" | "approvalClass">,
 ): string {
-  return approval.summary.replace(/^[a-z-]+: /, "");
+  const { summary, detail = summary, approvalClass } = approval;
+  const call = (detail.startsWith(summary) ? detail : summary).replace(/^[a-z-]+: /, "");
+  if (approvalClass !== PROVIDER_CALL_CLASSES.command) return call;
+  const [label, tool] = /^(\w+) · /.exec(call) ?? [];
+  return label !== undefined && tool !== undefined && toolKind(tool) === "command"
+    ? call.slice(label.length)
+    : call;
+}
+
+/** The text that goes with the call, such as a message it would send; none where it is the call. */
+export function nativeHarnessApprovalDetail(
+  approval: Pick<NativeHarnessApproval, "summary" | "detail">,
+): string | undefined {
+  const { summary, detail } = approval;
+  return detail?.startsWith(summary) === true ? undefined : detail;
 }

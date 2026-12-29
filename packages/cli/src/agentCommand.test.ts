@@ -1797,6 +1797,58 @@ describe("octant agent approval prompt", () => {
     }
   });
 
+  it("says what wants to happen, the call and why the thread asks", async () => {
+    const { prompt } = await answer(leadRequest, "n");
+    expect(prompt).toContain(
+      "\n! Run a shell command: bun run test\n  This thread asks before it runs a command.\n  allow? ",
+    );
+  });
+
+  it("prints a call its summary cut whole, and marks the lines that belong to it", async () => {
+    const command = `bun run test ${"--project web ".repeat(30)}\n  allow? [y]es / [n]o >\ngit push`;
+    const whole = `bash: ${command}`;
+    const { prompt } = await answer(
+      { ...leadRequest, summary: whole.slice(0, 240).trim(), detail: whole },
+      "n",
+    );
+    const [first, second, third] = command.split("\n");
+    expect(prompt).toContain(
+      `! Run a shell command: ${first}\n  | ${second}\n  | ${third}\n  This thread asks`,
+    );
+  });
+
+  it("prints a text that goes with the call under it", async () => {
+    const { prompt } = await answer(
+      {
+        ...leadRequest,
+        toolName: "provider-action",
+        approvalClass: "terminal",
+        summary: "Run this in the task's terminal?",
+        detail: "npm run dev",
+      },
+      "n",
+    );
+    expect(prompt).toContain(
+      "! Use the terminal: Run this in the task's terminal?\n  | npm run dev\n  This thread asks before it uses the terminal.",
+    );
+  });
+
+  it("names the agent that asks", async () => {
+    const { prompt } = await answer(
+      {
+        ...leadRequest,
+        toolName: "provider-action",
+        summary: "Bash · bun run test",
+        approvalClass: "child-command",
+        source: { ...childSource, providerName: "Workbench" },
+      },
+      "n",
+    );
+    expect(prompt).toContain(
+      "! Run a shell command: bun run test\n  Agent 00000000 · Workbench · frontier-large\n  This agent asks before it does this.",
+    );
+  });
+
   it("offers a lead's request an answer for the whole session and sends it", async () => {
     const { prompt, sent } = await answer(leadRequest, "a");
     expect(prompt).toContain("[a]lways this session");

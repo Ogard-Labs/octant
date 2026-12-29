@@ -78,6 +78,7 @@ function sessionView(approval: {
   readonly id: string;
   readonly toolName: string;
   readonly summary: string;
+  readonly detail?: string;
   readonly approvalClass: string;
   readonly status: "pending";
   readonly askedAt: string;
@@ -500,6 +501,31 @@ describe("phone harness approvals", () => {
     expect(container.textContent).not.toContain("session-lead");
     expect(container.textContent).toContain("Agent 00000000 · Workbench · session-small");
     expect(container.textContent).toContain("This agent asks before it does this.");
+  });
+
+  it("names what an agent asks to do and shows its whole command once", async () => {
+    const command = `bun run test ${"--project web ".repeat(30)}&& git push`;
+    const whole = `Bash · ${command}`;
+    const container = await renderPanel(
+      sessionView({
+        id: "00000000-0000-4000-8000-000000000061",
+        toolName: "provider-action",
+        summary: whole.slice(0, 240).trim(),
+        detail: whole,
+        approvalClass: "child-command",
+        status: "pending",
+        askedAt: "2026-09-05T12:06:00.000Z",
+        source: {
+          runId: "00000000-0000-4000-8000-000000000062",
+          providerInstanceId: "00000000-0000-4000-8000-000000000063",
+          providerName: "Workbench",
+          modelId: "session-small",
+        },
+      }),
+    );
+    expect(container.textContent).toContain("Run a shell command");
+    expect(container.textContent?.split(command)).toHaveLength(2);
+    expect(container.textContent?.split("bun run test")).toHaveLength(2);
   });
 
   it("offers a child whose agent can keep the answer Allow for this session between Deny and Allow once", async () => {

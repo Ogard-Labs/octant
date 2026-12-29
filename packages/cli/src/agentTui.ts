@@ -60,6 +60,7 @@ import {
   commandAgentSession,
   contextPercent,
   approvalDecisionBody,
+  approvalText,
   chosenCommandHosts,
   decideAgentApproval,
   preselectedCommandHosts,
@@ -1433,7 +1434,7 @@ class AgentScreen {
     } else if (approval !== undefined) {
       this.#panel.title = " Approval ";
       this.#panel.borderColor = p.warning;
-      const summary = approval.summary.replace(/^[a-z-]+: /, "");
+      const { question, call, why } = approvalText(approval);
       const outside =
         approval.outsideContent === undefined
           ? ""
@@ -1455,8 +1456,8 @@ class AgentScreen {
           : { key: "a", words: " allow for this session · " };
       this.#panelText.content =
         hosts.length > 0
-          ? t`${fg(p.text)(bold(approval.toolName))} ${fg(p.textSecondary)(summary)}\n${fg(p.warning)(outsideBlock)}${dim(fg(p.muted)("may reach only the hosts you tick, for this command alone"))}\n${fg(p.textSecondary)(hosts.join("\n"))}\n${fg(p.accent)("number")}${fg(p.textSecondary)(" tick or untick · ")}${fg(p.success)("y")}${fg(p.textSecondary)(" allow with the ticked hosts · ")}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`
-          : t`${fg(p.text)(bold(approval.toolName))} ${fg(p.textSecondary)(summary)}\n${fg(p.warning)(outsideBlock)}${dim(fg(p.muted)(`needs your say-so (${approval.approvalClass})`))}\n${fg(p.success)(allow.key)}${fg(p.textSecondary)(allow.words)}${fg(p.accent)(keep.key)}${fg(p.textSecondary)(keep.words)}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`;
+          ? t`${fg(p.text)(bold(question))}\n${fg(p.textSecondary)(call)}\n${dim(fg(p.muted)(why.join("\n")))}\n${fg(p.warning)(outsideBlock)}${dim(fg(p.muted)("It may reach only the hosts you tick, for this command alone."))}\n${fg(p.textSecondary)(hosts.join("\n"))}\n${fg(p.accent)("number")}${fg(p.textSecondary)(" tick or untick · ")}${fg(p.success)("y")}${fg(p.textSecondary)(" allow with the ticked hosts · ")}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`
+          : t`${fg(p.text)(bold(question))}\n${fg(p.textSecondary)(call)}\n${dim(fg(p.muted)(why.join("\n")))}\n${fg(p.warning)(outsideBlock)}${fg(p.success)(allow.key)}${fg(p.textSecondary)(allow.words)}${fg(p.accent)(keep.key)}${fg(p.textSecondary)(keep.words)}${fg(p.danger)("n")}${fg(p.textSecondary)(" deny — then Enter")}`;
       this.#panel.visible = true;
     } else if (site !== undefined) {
       this.#panel.title = " Site approval ";

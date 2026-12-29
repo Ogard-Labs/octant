@@ -1,7 +1,10 @@
 import { decodeNativeHarnessRouteDecision } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_LEVEL_CHANGE_CLASS,
+  agentProviderCallClass,
   nativeHarnessApprovalCall,
+  nativeHarnessApprovalDetail,
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
   nativeHarnessApprovalSessionAnswer,
@@ -31,7 +34,74 @@ describe("An approval's own words", () => {
   });
 
   it("calls what a thread starts an agent", () => {
-    expect(nativeHarnessApprovalQuestion({ toolName: "delegate" })).toBe("Start an agent");
+    expect(
+      nativeHarnessApprovalQuestion({ toolName: "delegate", approvalClass: "agents.delegate" }),
+    ).toBe("Start an agent");
+  });
+
+  it.each([
+    ["Bash", "Run a shell command"],
+    ["command", "Run a shell command"],
+    ["execute", "Run a shell command"],
+    ["file change", "Change files"],
+    ["Write", "Change files"],
+    ["read", "Read files"],
+    ["grep", "Search the files"],
+    ["WebFetch", "Use the web"],
+    ["mcp__linear__save_issue", "Use a connector"],
+    ["Task", "Start an agent"],
+    ["permissions", "Get wider access"],
+    ["think", "Take an action"],
+  ])("names what an agent's provider asks to do by its call, %s", (tool, question) => {
+    expect(
+      nativeHarnessApprovalQuestion({
+        toolName: "provider-action",
+        approvalClass: agentProviderCallClass(tool),
+      }),
+    ).toBe(question);
+  });
+
+  it("names what one of Octant's own tools asks to do, and falls back on plain words", () => {
+    const asked = (approvalClass: string) =>
+      nativeHarnessApprovalQuestion({ toolName: "provider-action", approvalClass });
+    expect(asked("routines.manage")).toBe("Manage automations");
+    expect(asked("terminal")).toBe("Use the terminal");
+    expect(asked(AGENT_LEVEL_CHANGE_CLASS)).toBe("Change its access level");
+    expect(asked("something-new")).toBe("Take an action");
+    expect(asked("constructor")).toBe("Take an action");
+  });
+
+  it("shows an agent's command as it would run, and keeps what else stands before it", () => {
+    const call = (summary: string, tool = "Bash") =>
+      nativeHarnessApprovalCall({ summary, approvalClass: agentProviderCallClass(tool) });
+    expect(call("Bash · npm test")).toBe("npm test");
+    expect(call("Command · npm test", "command")).toBe("npm test");
+    expect(call("execute: npm test", "execute")).toBe("npm test");
+    // Where a call runs is part of what the person decides on.
+    expect(call("Bash outside the sandbox · npm test")).toBe("Bash outside the sandbox · npm test");
+    // Not the tool's name, but the start of the command.
+    expect(call("git · npm test")).toBe("git · npm test");
+    // Whether a file is written or edited is told by the tool's own name.
+    expect(call("Write · src/app.ts", "Write")).toBe("Write · src/app.ts");
+  });
+
+  it("shows a call its summary cut whole, and beside it only a text of its own", () => {
+    const command = `bun run test ${"--project web ".repeat(30)}&& git push`;
+    const whole = `bash: ${command}`;
+    const cut = {
+      approvalClass: "shell-commands",
+      summary: whole.slice(0, 240).trim(),
+      detail: whole,
+    };
+    expect(nativeHarnessApprovalCall(cut)).toBe(command);
+    expect(nativeHarnessApprovalDetail(cut)).toBeUndefined();
+    const asked = {
+      approvalClass: "terminal",
+      summary: "Run this in the task's terminal?",
+      detail: command,
+    };
+    expect(nativeHarnessApprovalCall(asked)).toBe("Run this in the task's terminal?");
+    expect(nativeHarnessApprovalDetail(asked)).toBe(command);
   });
 
   it("still gives a reason for a class it has no words for", () => {

@@ -2016,6 +2016,14 @@ is granted in place of what was taken away.
   approval is worded the same way, from the folder the helper works in, on the
   card where it is answered (2026-12-29). That card shows paths in Work too, as it
   already shows the helper's folder; a row in a list keeps its mode's own bounds.
+- **What an approval is headed with.** The first line says what wants to happen
+  in plain words ("Run a shell command", "Change files", "Use a connector"),
+  never a tool's or a provider's own name. An agent's request takes the kind of
+  act from its provider's name for the call, and "Take an action" stands only
+  where that name says nothing (2026-12-29). The window, the phone and the
+  terminal use the same words, show the same whole call, and name the agent that
+  asks. In the terminal's line mode a bar stands before each further line of
+  the call, so no part of it reads as the prompt.
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,

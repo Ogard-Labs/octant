@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import type { NativeHarnessApproval, NativeHarnessChildApprovalOffer } from "@octant/contracts";
 import {
   nativeHarnessApprovalCall,
+  nativeHarnessApprovalDetail,
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
   nativeHarnessApprovalSessionAnswer,
@@ -79,6 +80,7 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
   const listed = approval.commandHosts;
   const where = props.where ?? childLine(approval);
   const sessionAnswer = nativeHarnessApprovalSessionAnswer(approval, props.approvalAnswers);
+  const detail = nativeHarnessApprovalDetail(approval);
 
   return (
     <OctantApprovalCard
@@ -132,8 +134,8 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
             label="The call it asks about"
             text={nativeHarnessApprovalCall(approval)}
           />
-          {approval.detail === undefined ? null : (
-            <pre className="native-harness-question__detail">{approval.detail}</pre>
+          {detail === undefined ? null : (
+            <pre className="native-harness-question__detail">{detail}</pre>
           )}
         </>
       }

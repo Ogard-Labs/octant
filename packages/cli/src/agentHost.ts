@@ -11,6 +11,10 @@ import {
   approvalOutsideContentLines,
   hasWorkToolAuthority,
   lastTurnTimes,
+  nativeHarnessApprovalCall,
+  nativeHarnessApprovalDetail,
+  nativeHarnessApprovalQuestion,
+  nativeHarnessApprovalReason,
   threadActivityTime,
 } from "@octant/domain";
 import { randomUUID } from "node:crypto";
@@ -285,6 +289,34 @@ export async function interruptAgentTurn(
     return { kind: "refused", message: refusalMessage(response, "The turn could not be stopped.") };
   }
   return { kind: "interrupted" };
+}
+
+/**
+ * An approval in the words its card uses: what wants to happen, the whole
+ * call with any text that goes with it, and the lines that say which agent
+ * asks and why.
+ */
+export function approvalText(approval: NativeHarnessApproval): {
+  readonly question: string;
+  readonly call: string;
+  readonly why: ReadonlyArray<string>;
+} {
+  const { source } = approval;
+  const detail = nativeHarnessApprovalDetail(approval);
+  return {
+    question: nativeHarnessApprovalQuestion(approval),
+    call: [nativeHarnessApprovalCall(approval), ...(detail === undefined ? [] : [detail])].join(
+      "\n",
+    ),
+    why: [
+      ...(source === undefined
+        ? []
+        : [
+            `Agent ${String(source.runId).slice(0, 8)} · ${source.providerName ?? "Provider"} · ${source.modelId}`,
+          ]),
+      nativeHarnessApprovalReason(approval),
+    ],
+  };
 }
 
 /**

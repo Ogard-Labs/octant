@@ -7,6 +7,7 @@ import type {
 } from "@octant/contracts";
 import {
   nativeHarnessApprovalCall,
+  nativeHarnessApprovalDetail,
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
 } from "@octant/domain";
@@ -57,6 +58,7 @@ export function NativeHarnessApprovalCard(props: {
   const { colors } = useTheme();
   const { approval, sessionAnswer } = props;
   const listed = approval.commandHosts;
+  const detail = nativeHarnessApprovalDetail(approval);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(
     () => new Set((listed ?? []).filter((entry) => entry.preselected).map(hostKey)),
   );
@@ -92,8 +94,8 @@ export function NativeHarnessApprovalCard(props: {
       )}
       <Text style={caption}>{tShared(nativeHarnessApprovalReason(approval))}</Text>
       <AskWell copyable value={nativeHarnessApprovalCall(approval)} />
-      {approval.detail === undefined ? null : (
-        <AskWell testID="mobile-native-harness-approval-detail" value={approval.detail} />
+      {detail === undefined ? null : (
+        <AskWell testID="mobile-native-harness-approval-detail" value={detail} />
       )}
       {approval.shield === undefined ? null : (
         <Text style={caption}>{MOBILE_COPY.approvalShieldAsks(approval.shield.reason)}</Text>

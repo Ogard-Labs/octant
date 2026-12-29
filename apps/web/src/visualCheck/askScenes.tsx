@@ -302,7 +302,7 @@ const HELPER_APPROVAL = decodeNativeHarnessApproval({
   source: HELPER_SOURCE,
   toolName: "provider-action",
   summary: "Command · git rebase --onto origin/release/0.9 origin/main fix/composer-focus",
-  approvalClass: "child-provider-action",
+  approvalClass: "child-command",
   status: "pending",
   askedAt: "2026-08-18T08:58:40.000Z",
 });

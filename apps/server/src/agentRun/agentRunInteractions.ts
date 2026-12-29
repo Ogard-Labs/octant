@@ -13,6 +13,7 @@ import type {
   NativeHarnessSlotCandidate,
   ShieldWatcherLabel,
 } from "@octant/contracts";
+import { AGENT_LEVEL_CHANGE_CLASS, agentProviderCallClass } from "@octant/domain";
 import {
   clampAgentRunAuthority,
   effectiveAgentRunExecutionTarget,
@@ -91,14 +92,18 @@ function harnessShieldCall(input: {
  * name, and a text too long for the card says it was cut.
  */
 function providerAskText(input: {
-  readonly action: string;
+  /** The provider's name for the call; absent where the description is the whole ask. */
+  readonly action: string | undefined;
   readonly description: string;
   readonly call: ProviderApprovalCall | undefined;
   readonly root: string | undefined;
 }): string {
   const { action, description, call, root } = input;
   const text = approvalRequestText({
-    text: namesAction(description, action) ? description : `${action}: ${description}`,
+    text:
+      action === undefined || namesAction(description, action)
+        ? description
+        : `${action}: ${description}`,
     call,
     root,
     files: "paths",
@@ -345,18 +350,20 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
         input.event.sessionDescription !== undefined && offered
           ? input.event.sessionDescription
           : input.event.description;
+      // A change of level names no call: its own sentence is the whole ask.
+      const named =
+        input.event.levelChange === undefined
+          ? { action: input.event.action, call: input.call }
+          : { action: undefined, call: undefined };
       const answered = await approveListing({
         run: input.run,
         signal: input.signal,
         toolName: "provider-action",
-        summary: providerAskText({
-          action: input.event.action,
-          description,
-          // A change of level names no call: its own sentence is the whole ask.
-          call: input.event.levelChange === undefined ? input.call : undefined,
-          root: childFolder(input.run),
-        }),
-        approvalClass: "child-provider-action",
+        summary: providerAskText({ ...named, description, root: childFolder(input.run) }),
+        approvalClass:
+          named.action === undefined
+            ? AGENT_LEVEL_CHANGE_CLASS
+            : agentProviderCallClass(named.call?.tool ?? named.action),
         // The person's alone, as on a thread: no reviewer answers an ask its
         // runtime marks so, nor a change of level.
         ...(input.event.requiresUser === true || input.event.levelChange !== undefined

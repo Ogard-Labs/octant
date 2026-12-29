@@ -92,6 +92,26 @@ describe("the agent's approval card in a thread", () => {
     );
   });
 
+  it("holds a call its summary cut whole in the well, and copies all of it", async () => {
+    const user = userEvent.setup();
+    const command = `bun run test ${"--project web ".repeat(30)}&& git push`;
+    const whole = `bash: ${command}`;
+    const client = clientFor(async () =>
+      view({
+        approvals: [{ ...approval, summary: whole.slice(0, 240).trim(), detail: whole }],
+      }),
+    );
+    render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
+
+    const card = await screen.findByRole("group", { name: "Approval requested" });
+    const well = within(card).getByRole("group", { name: "The call it asks about" });
+    expect(within(well).getByText(command)).toBeVisible();
+    // Once, not cut in the well and whole again under it.
+    expect(within(card).getAllByText(/^bun run test/)).toHaveLength(1);
+    await user.click(within(well).getByRole("button", { name: /Copy/ }));
+    expect(await navigator.clipboard.readText()).toBe(command);
+  });
+
   it("shows the call in a well, and sets Deny first and Allow once last in the accent", async () => {
     const client = clientFor(async () => view());
     render(<ThreadHarnessCards client={client as never} threadId={threadId} />);
