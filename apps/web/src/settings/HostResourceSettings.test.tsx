@@ -12,7 +12,7 @@ import { HostResourceSettings } from "./HostResourceSettings";
 
 describe("computer resource settings", () => {
   it.each([
-    { memory: { availableMemoryBytes: 8 * 2 ** 30 }, label: "8 GiB available" },
+    { memory: { availableMemoryBytes: 8 * 2 ** 30 }, label: "8 GB available" },
     { memory: { memoryPressure: "normal" as const }, label: "Memory pressure: normal" },
   ])(
     "shows $label and saves a pause without changing helper permissions",

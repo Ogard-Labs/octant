@@ -1568,6 +1568,9 @@ trigger provider discovery.
 Scope metadata remains available to assistive technology but does not compete
 with the setting label.
 
+A size on a Settings page reads in KB, MB and GB, counted in 1024s, so one page
+never spells the same measure two ways.
+
 ## Settings stability
 
 The app and Navigator open **Threads** with `threads` and **Instructions**
