@@ -790,8 +790,16 @@ instances, commands, and credentials are the same on every page. A setting lives
 on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Appearance holds the look (theme, window glass, accessibility and
 the background), Text (typography, and Reading: transcript text size and width)
-and Sidebar (layout, plan usage at the icon rail's foot,
-destinations, listed in the three places they can have, **Shown**, **Under
+and Sidebar, in five groups (2026-12-29), since one long Layout group held a tall list
+and six rows about other things: **Layout** (width, the icon rail and plan usage at its
+foot), **Thread list** (Headings in the thread list, off by default; **Thread groups**
+([Thread groups](workspace.md#thread-groups), off until the person turns it on or chooses
+Groups in the sidebar; on, it shows **Let agents suggest groups**, on by default, and
+**Sort new threads into groups**, off by default; off, it keeps the groups and rules; the
+person's paired phone has the same switch for each computer under Settings › Threads, and
+the two under it stay on the computer; it stood under Experimental until 2026-12-27, whose
+links and search words still lead here); and the Project view switcher), **Destinations**
+(listed in the three places they can have, **Shown**, **Under
 More** (**In the account menu** while the More row is off) and **Hidden**, so
 the page reads as the sidebar will; each row has a handle to drag it by, within
 its place or to another, up and down arrows as the keyboard way to move it, and
@@ -800,17 +808,11 @@ the row landed ("Board moved to Hidden, position 1 of 2"); Inbox cannot be
 hidden, so its row says "Always shown" in the menu's place, a row the sidebar cannot draw
 yet says what it waits for beside its name ("Appears once GitHub is connected",
 2026-12-28), and only the
-workspace destinations (Agents, Automations, Artifacts) can wait under More;
-Headings in the thread list, off by default, sidebar background, **Thread groups**
-([Thread groups](workspace.md#thread-groups), off until the person turns it on or chooses
-Groups in the sidebar; on, it shows **Let agents suggest groups**, on by default, and
-**Sort new threads into groups**, off by default; off, it keeps the groups and rules; the
-person's paired phone has the same switch for each computer under Settings › Threads, and
-the two under it stay on the computer; it stood under Experimental until 2026-12-27, whose
-links and search words still lead here), and Thread rows: the slot-based row editor on the page itself, one
+workspace destinations (Agents, Automations, Artifacts) can wait under More; and the
+More row), **Background**, and **Thread rows**: the slot-based row editor on the page itself, one
 list at a time (Activity, Projects, the sidebar's own names for the two views whose rows differ), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
-Copy from the other list and Reset at its foot). A page says once what its settings apply to, and only where that differs from
+Copy from the other list and Reset at its foot. A page says once what its settings apply to, and only where that differs from
 row to row: one line at the page's foot names what most of them apply to and then
 the exceptions ("Applies to this app, except Default folder, which applies to
 this computer."), the first two and a count when there are more than three; a

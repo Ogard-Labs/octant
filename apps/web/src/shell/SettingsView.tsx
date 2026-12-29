@@ -3488,70 +3488,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               />
             </SettingRow>
           ) : null}
-          {isAvailable("sidebar-destinations") ? (
-            <SettingRow
-              description="Drag a destination to move it, or use its menu."
-              focused={focusedSetting === settingId("sidebar-destinations")}
-              label="Sidebar destinations"
-              scope="app"
-              settingId="sidebar-destinations"
-            >
-              <SidebarDestinationSettings
-                customization={props.settings.sidebarDestinations}
-                moreEnabled={props.settings.sidebarMoreEnabled}
-                waitOf={(id) =>
-                  sidebarDestinationWait(id, {
-                    plugins: effectivePlugins,
-                    githubIssues: props.githubIssuesReadAvailable,
-                    linearIssues: props.linearIssuesRead,
-                  })
-                }
-                onChange={(sidebarDestinations) => props.onSettingsChange({ sidebarDestinations })}
-              />
-            </SettingRow>
-          ) : null}
-          {isAvailable("sidebar-more") ? (
-            <SettingRow
-              description="Puts destinations you use less under a More button instead of in the account menu."
-              focused={focusedSetting === settingId("sidebar-more")}
-              label="More row in the sidebar"
-              scope="app"
-              settingId="sidebar-more"
-            >
-              <OctantSwitch
-                checked={props.settings.sidebarMoreEnabled}
-                describedBy="sidebar-more-description"
-                label="More row in the sidebar"
-                onCheckedChange={(checked) =>
-                  props.onSettingsChange({ sidebarMoreEnabled: checked })
-                }
-              />
-            </SettingRow>
-          ) : null}
-          {isAvailable("sidebar-list-headings") ? (
-            <SettingRow
-              description="Groups threads under Needs you, Finished and Earlier instead of in one list."
-              focused={focusedSetting === settingId("sidebar-list-headings")}
-              label="Headings in the thread list"
-              more="The Activity view uses these headings. Without them, the threads that wait on you come first and the rest follow, newest first."
-              scope="app"
-              settingId="sidebar-list-headings"
-            >
-              <OctantSwitch
-                checked={props.settings.sidebarListHeadings === true}
-                describedBy="sidebar-list-headings-description"
-                label="Headings in the thread list"
-                onCheckedChange={(checked) =>
-                  props.onSettingsChange({ sidebarListHeadings: checked })
-                }
-              />
-            </SettingRow>
-          ) : null}
-          <ThreadGroupsSettings
-            focusedSetting={focusedSetting}
-            onSettingsChange={props.onSettingsChange}
-            settings={props.settings}
-          />
           {isAvailable("sidebar-collapsed") ? (
             <SettingRow
               description="A narrow column of the sidebar's destinations."
@@ -3601,6 +3537,34 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               </OctantToggleGroup>
             </SettingRow>
           ) : null}
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Thread list">
+        <div className="setgroup">
+          {isAvailable("sidebar-list-headings") ? (
+            <SettingRow
+              description="Groups threads under Needs you, Finished and Earlier instead of in one list."
+              focused={focusedSetting === settingId("sidebar-list-headings")}
+              label="Headings in the thread list"
+              more="The Activity view uses these headings. Without them, the threads that wait on you come first and the rest follow, newest first."
+              scope="app"
+              settingId="sidebar-list-headings"
+            >
+              <OctantSwitch
+                checked={props.settings.sidebarListHeadings === true}
+                describedBy="sidebar-list-headings-description"
+                label="Headings in the thread list"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ sidebarListHeadings: checked })
+                }
+              />
+            </SettingRow>
+          ) : null}
+          <ThreadGroupsSettings
+            focusedSetting={focusedSetting}
+            onSettingsChange={props.onSettingsChange}
+            settings={props.settings}
+          />
           <SettingRow
             description="How you switch between the Project views you saved: one menu, or a button for each."
             focused={focusedSetting === settingId("project-view-switcher")}
@@ -3622,6 +3586,50 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               <OctantToggleGroupItem value="inline">Buttons</OctantToggleGroupItem>
             </OctantToggleGroup>
           </SettingRow>
+        </div>
+      </SettingsSection>
+      <SettingsSection title="Destinations">
+        <div className="setgroup">
+          {isAvailable("sidebar-destinations") ? (
+            <SettingRow
+              description="Drag a destination to move it, or use its menu."
+              focused={focusedSetting === settingId("sidebar-destinations")}
+              label="Sidebar destinations"
+              scope="app"
+              settingId="sidebar-destinations"
+            >
+              <SidebarDestinationSettings
+                customization={props.settings.sidebarDestinations}
+                moreEnabled={props.settings.sidebarMoreEnabled}
+                waitOf={(id) =>
+                  sidebarDestinationWait(id, {
+                    plugins: effectivePlugins,
+                    githubIssues: props.githubIssuesReadAvailable,
+                    linearIssues: props.linearIssuesRead,
+                  })
+                }
+                onChange={(sidebarDestinations) => props.onSettingsChange({ sidebarDestinations })}
+              />
+            </SettingRow>
+          ) : null}
+          {isAvailable("sidebar-more") ? (
+            <SettingRow
+              description="Puts destinations you use less under a More button instead of in the account menu."
+              focused={focusedSetting === settingId("sidebar-more")}
+              label="More row in the sidebar"
+              scope="app"
+              settingId="sidebar-more"
+            >
+              <OctantSwitch
+                checked={props.settings.sidebarMoreEnabled}
+                describedBy="sidebar-more-description"
+                label="More row in the sidebar"
+                onCheckedChange={(checked) =>
+                  props.onSettingsChange({ sidebarMoreEnabled: checked })
+                }
+              />
+            </SettingRow>
+          ) : null}
         </div>
       </SettingsSection>
       <SettingsSection title="Background">

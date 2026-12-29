@@ -825,7 +825,7 @@ describe("SettingsView", () => {
 
   it("opens a page on one compact heading, with no breadcrumb and no section index under four sections", () => {
     renderSettings();
-    navigateTo("Sidebar");
+    navigateTo("Text");
 
     // The list already names the page, so nothing above the heading repeats it.
     expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull();
@@ -836,8 +836,8 @@ describe("SettingsView", () => {
       [...(header?.querySelectorAll("svg") ?? [])].map((glyph) => glyph.closest("button")),
     ).toEqual([screen.getByRole("button", { name: "Back to Settings" })]);
     expect(header?.querySelectorAll("p")).toHaveLength(1);
-    // Sidebar has three sections: too few for an index to save any scrolling.
-    expect(document.querySelectorAll(".settings-card-section")).toHaveLength(3);
+    // Text has one section here: too few for an index to save any scrolling.
+    expect(document.querySelectorAll(".settings-card-section")).toHaveLength(1);
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
   });
 
@@ -2297,6 +2297,34 @@ describe("SettingsView", () => {
     );
     await user.click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ sidebarMoreEnabled: false });
+  });
+
+  it("keeps each of the Sidebar page's rows under the heading it belongs to", () => {
+    renderSettings({ settings: { ...defaultShellSettings(), threadFoldersEnabled: true } });
+    navigateTo("Sidebar");
+
+    const outline = screen.getByRole("navigation", { name: "On this page" });
+    expect(
+      within(outline)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Layout", "Thread list", "Destinations", "Background", "Thread rows"]);
+    const rowsUnder = (title: string) =>
+      [
+        ...(screen
+          .getByRole("heading", { level: 2, name: title })
+          .closest("section")
+          ?.querySelectorAll<HTMLElement>("[data-testid='setting-row']") ?? []),
+      ].map((row) => row.dataset.settingId);
+    expect(rowsUnder("Layout")).toEqual(["sidebar-width", "sidebar-collapsed", "sidebar-usage"]);
+    expect(rowsUnder("Thread list")).toEqual([
+      "sidebar-list-headings",
+      "thread-folders",
+      "thread-folders-agent-proposals",
+      "thread-folders-auto-file",
+      "project-view-switcher",
+    ]);
+    expect(rowsUnder("Destinations")).toEqual(["sidebar-destinations", "sidebar-more"]);
   });
 
   it("says on the Sidebar page what each choice changes on screen", () => {
@@ -4211,8 +4239,8 @@ describe("SettingsView", () => {
       `#${replies.id}`,
     );
 
-    // Sidebar has three sections, so it has no row.
-    navigateTo("Sidebar");
+    // Text has two sections, so it has no row.
+    navigateTo("Text");
     expect(screen.queryByRole("navigation", { name: "On this page" })).toBeNull();
     // Appearance is a long page of a preview and five sections, so it has the row.
     navigateTo("Appearance");
