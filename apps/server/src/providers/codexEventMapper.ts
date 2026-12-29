@@ -95,6 +95,12 @@ export interface CodexEventContext {
   readonly taskIds: Map<string, string>;
   readonly toolStates: Map<string, CodexToolState>;
   /**
+   * The files each started file change names: the approval that gates the
+   * change names none itself. A change of one of Codex's own subagents stands
+   * here too, since this session answers for it.
+   */
+  readonly fileChanges: Map<string, ReadonlyArray<string>>;
+  /**
    * The latest thread-total usage Codex reported on each of its own subagent
    * threads, shared by the driver's connections. Absent, usage stays unknown.
    */
@@ -180,6 +186,8 @@ export type CodexPendingApproval =
   | (PendingApprovalBase & {
       readonly kind: "file-change";
       readonly grantRoot: RequestFor<"item/fileChange/requestApproval">["params"]["grantRoot"];
+      /** Every file it would change, as Codex named them; empty where it named none. */
+      readonly files: ReadonlyArray<string>;
     })
   | (PendingApprovalBase & {
       readonly kind: "permissions";
@@ -511,6 +519,28 @@ function toolArgument(context: CodexEventContext, item: ToolItem): string | unde
     return first === undefined ? undefined : confinedRelativePath(context, first.path);
   }
   return undefined;
+}
+
+/**
+ * Keeps the files a started change names, both ends of a move, for the
+ * approval that follows it.
+ */
+export function noteCodexFileChange(
+  context: CodexEventContext,
+  threadId: string,
+  item: ThreadItem,
+): void {
+  if (item.type !== "fileChange") return;
+  const files = item.changes.flatMap((change) =>
+    change.kind.type === "update" && change.kind.move_path !== null
+      ? [change.path, change.kind.move_path]
+      : [change.path],
+  );
+  context.fileChanges.set(fileChangeKey(threadId, item.id), [...new Set(files)]);
+}
+
+function fileChangeKey(threadId: string, itemId: string): string {
+  return `${threadId}/${itemId}`;
 }
 
 function confinedRelativePath(context: CodexEventContext, value: string): string | undefined {
@@ -858,7 +888,9 @@ function mapLifecycle(
       // started, already finished, or still reported as running, each settle
       // nothing and are dropped. A start is a start whatever status it names.
       if (message.method === "item/started") {
-        return state === undefined ? mapToolStart(context, item) : [{ kind: "ignored" }];
+        if (state !== undefined) return [{ kind: "ignored" }];
+        noteCodexFileChange(context, threadId, item);
+        return mapToolStart(context, item);
       }
       if (item.status === "inProgress" || state === undefined || state.lifecycle === "terminal") {
         return [{ kind: "ignored" }];
@@ -1256,7 +1288,15 @@ function approval(
       return [
         {
           kind: "approval",
-          approval: { ...base, kind: "file-change", grantRoot: message.params.grantRoot },
+          approval: {
+            ...base,
+            kind: "file-change",
+            grantRoot: message.params.grantRoot,
+            files:
+              context.fileChanges.get(
+                fileChangeKey(message.params.threadId, message.params.itemId),
+              ) ?? [],
+          },
         },
       ];
     case "item/permissions/requestApproval":

@@ -121,11 +121,15 @@ const JUDGED_FIELDS: ReadonlySet<string> = new Set([
   "dangerouslyDisableSandbox",
 ]);
 
+/** How many entries of one list a pending call keeps; the rest are left out. */
+export const MAX_JUDGED_ENTRIES = 64;
+
 function judged(value: unknown, depth = 0): unknown {
   if (typeof value === "string") return redactSecretShaped(redactHostSecrets(value));
   if (typeof value === "number" || typeof value === "boolean" || value === null) return value;
   if (depth > 4) return undefined;
-  if (Array.isArray(value)) return value.slice(0, 64).map((entry) => judged(entry, depth + 1));
+  if (Array.isArray(value))
+    return value.slice(0, MAX_JUDGED_ENTRIES).map((entry) => judged(entry, depth + 1));
   if (typeof value !== "object") return undefined;
   const picked: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {

@@ -18,7 +18,8 @@ or kept the sandbox at Full access, stays in Octant's profile, as Strict,
 Plan and Chat do. The mapping per level is Ask first `untrusted`, Accept
 edits `on-request` with Octant answering in-root file changes, Auto
 `on-request` with Codex's reviewer, each with `workspace-write`; Full access
-keeps `danger-full-access`. Accept edits runs `on-request` here (maintainer
+keeps `danger-full-access`. A file change is in-root only when Codex named its
+files and every one is in the Project's folders. Accept edits runs `on-request` here (maintainer
 decision, 2026-11-21): Codex decides when to ask, as in its own CLI, and
 Codex's own sandbox refuses what leaves the Project's folders, raising its
 escalation. Under Octant's profile (Strict, a chosen sandbox policy) Accept
@@ -53,6 +54,13 @@ run every command unasked (below).
   not say. In Work, where no path is shown, it gives each folder's own name. It
   says "outside the Project's folders" only when the folder Codex works in, or
   one it names, lies outside them. It offers no longer answer (2026-12-29).
+- Codex's request for a file change names no file. Octant reads them, both ends
+  of a move, from the change's own item, which Codex sends first, also for a
+  change one of its subagents makes. A change that names no file proves nothing
+  about where it writes, so it is asked about at Accept edits too and never kept
+  for the session. The card lists the files, or says that Codex did not name
+  them, or that they are too many to list (more than 64, or more text than the
+  request holds), never only some of them (2026-12-29).
 - An approval that reaches outside the Project's folders is put to the
   person below Full access, for that one request (wider access: until the
   turn ends, as above) and never remembered

@@ -80,6 +80,7 @@ import {
   mapCodexSubagentCall,
   mapCodexSubagentRequest,
   mapCodexSubagentWebSearch,
+  noteCodexFileChange,
   type CodexSubagentCall,
   type CodexEventContext,
   type CodexMappedMessage,
@@ -87,7 +88,7 @@ import {
   type CodexPendingQuestion,
 } from "./codexEventMapper";
 import { answerProviderQuestionnaire } from "./providerQuestionnaire";
-import { providerApprovalCall } from "./providerApprovalCall";
+import { MAX_JUDGED_ENTRIES, providerApprovalCall } from "./providerApprovalCall";
 import { launchOwnChannels } from "./providerOwnChannels";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import { isAtLeastRelease } from "./releaseVersion";
@@ -846,10 +847,11 @@ interface SessionState {
   active: boolean;
   context?: CodexEventContext;
   /**
-   * `outsideProject` marks an ask that reaches outside the Project's folders:
-   * it is answered for that one call, never kept for the session.
+   * `oneCall` marks an ask that reaches outside the Project's folders, or a
+   * file change that names no file: it is answered for that one call, never
+   * kept for the session.
    */
-  readonly pendingApprovals: Map<string, CodexPendingApproval & { readonly outsideProject?: true }>;
+  readonly pendingApprovals: Map<string, CodexPendingApproval & { readonly oneCall?: true }>;
   readonly pendingTools: Map<
     string,
     {
@@ -2908,6 +2910,8 @@ export function withHeldTurnInput(
   };
 }
 
+/** What a file change's own places may take of the pending call that holds them (`MAX_PROVIDER_APPROVAL_CALL_INPUT_LENGTH`). */
+const MAX_CODEX_LISTED_FILES_CHARACTERS = 7_000;
 /** How far a subagent's subagents are followed back to the thread that owns them. */
 const MAX_CODEX_SUBAGENT_DEPTH = 8;
 /** Subagent threads a driver remembers; the oldest is forgotten first. */
@@ -3589,11 +3593,12 @@ function makeConnection(
     };
     /**
      * A message on one of Codex's own subagent threads. A request it sends
-     * is answered through the owning session, below. Of its notifications two
+     * is answered through the owning session, below. Of its notifications three
      * things are read: a web search the subagent ran, which marks the owning
-     * thread, and a subagent call it made, which shows the agents it started,
-     * waited on, or closed as child runs under it. Everything else on those
-     * threads is Codex's own.
+     * thread; the files a change of its names, which the approval of that
+     * change is judged and worded by; and a subagent call it made, which shows
+     * the agents it started, waited on, or closed as child runs under it.
+     * Everything else on those threads is Codex's own.
      */
     const observeSubagentThread = (message: CodexServerMessage) => {
       if (message.kind === "request") {
@@ -3636,8 +3641,10 @@ function makeConnection(
         }
         return;
       }
-      if (message.method !== "item/started" || item.type !== "webSearch") return;
-      if (owner.terminal || owner.context === undefined) return;
+      if (message.method !== "item/started" || owner.terminal || owner.context === undefined)
+        return;
+      noteCodexFileChange(owner.context, subagentThread, item);
+      if (item.type !== "webSearch") return;
       const mark = mapCodexSubagentWebSearch(owner.context, item.query);
       if (mark.kind === "event") offer(mark.event);
     };
@@ -3710,8 +3717,13 @@ function makeConnection(
         );
         return "admitted";
       }
+      // A change Codex named no file for proves nothing about where it writes:
+      // nothing waives it, and no answer to it is kept.
+      const unnamedFiles =
+        item.approval.kind === "file-change" && fileChangeReach(item.approval).length === 0;
       if (
         !outsideProject &&
+        !unnamedFiles &&
         state.executionPolicy === "auto-accept-edits" &&
         item.approval.kind === "file-change"
       ) {
@@ -3732,43 +3744,36 @@ function makeConnection(
       // Codex keeps an allow for the session (`acceptForSession`) only on a
       // command or a file change inside the Project, and under Strict not in
       // its own sandbox; only there does the card offer Allow for this session.
+      const oneCall = outsideProject || unnamedFiles;
       const keepable =
-        !outsideProject &&
+        !oneCall &&
         item.approval.kind !== "permissions" &&
         !(state.sandbox.kind === "native" && state.strict !== false);
-      const widerAccessFrom = { projectRoot: state.projectRoot, extraFolders, mode };
-      const approval =
-        outsideProject && item.approval.event.kind === "approval-request"
-          ? {
-              ...item.approval,
-              outsideProject: true as const,
-              event: {
-                ...item.approval.event,
-                description:
-                  item.approval.kind === "permissions"
-                    ? widerAccessAsk(item.approval, widerAccessFrom)
-                    : `Codex asks to reach outside the Project's folders: ${approvalOutsideReach(item.approval)}. Approval applies to this request only.`,
-              },
-            }
-          : keepable && item.approval.event.kind === "approval-request"
+      const description =
+        item.approval.kind === "permissions"
+          ? widerAccessAsk(item.approval, { projectRoot: state.projectRoot, extraFolders, mode })
+          : item.approval.kind === "file-change"
+            ? fileChangeAsk(item.approval, outsideProject)
+            : outsideProject
+              ? outsideCommandAsk(item.approval)
+              : undefined;
+      const { event } = item.approval;
+      const approval = {
+        ...item.approval,
+        ...(oneCall ? { oneCall: true as const } : {}),
+        event:
+          event.kind === "approval-request"
             ? {
-                ...item.approval,
-                event: { ...item.approval.event, sessionAnswer: "offered" as const },
+                ...event,
+                ...(description === undefined ? {} : { description }),
+                ...(keepable ? { sessionAnswer: "offered" as const } : {}),
               }
-            : item.approval.kind === "permissions" &&
-                item.approval.event.kind === "approval-request"
-              ? {
-                  ...item.approval,
-                  event: {
-                    ...item.approval.event,
-                    description: widerAccessAsk(item.approval, widerAccessFrom),
-                  },
-                }
-              : item.approval;
+            : event,
+      };
       state.pendingApprovals.set(approval.requestId, approval);
       pendingApprovalOwners.set(approval.requestId, state.sessionId);
       if (message.kind === "request") {
-        const call = codexApprovalCall(approval.event, message.params);
+        const call = codexApprovalCall(item.approval, approval.event, message.params);
         if (call !== undefined) approvalCalls.set(approval.requestId, call);
       }
       offer(approval.event);
@@ -4734,7 +4739,8 @@ function makeConnection(
                   pending,
                   input.approved,
                   // A one-call answer is never accepted for the session, nor
-                  // is an ask that reaches outside the Project's folders.
+                  // is an ask that reaches outside the Project's folders or
+                  // names no file.
                   // Under Strict a command in Codex's own sandbox is not
                   // either: Codex would run a later matching command outside
                   // it unasked. Outside Strict the person's choice to keep the
@@ -4742,7 +4748,7 @@ function makeConnection(
                   // (maintainer decision, 2026-11-25): always answering
                   // `accept` made Codex ask again for every such command.
                   input.scope === "once" ||
-                    pending.outsideProject === true ||
+                    pending.oneCall === true ||
                     (state.sandbox.kind === "native" && state.strict !== false)
                     ? "project-default"
                     : (input.persistence ?? permissionPersistence(options)),
@@ -4931,7 +4937,7 @@ export function approvalRequestIsProjectConfined(
     return typeof pending.requestedCwd === "string" && inProject(pending.requestedCwd, projectRoot);
   }
   if (pending.kind === "file-change") {
-    return pending.grantRoot == null || inProject(pending.grantRoot, projectRoot);
+    return fileChangeReach(pending).every((path) => inProject(path, projectRoot));
   }
   if (pending.requestedCwd !== projectRoot) return false;
   const fileSystem = pending.permissions.fileSystem;
@@ -4950,16 +4956,61 @@ export function approvalRequestIsProjectConfined(
   });
 }
 
-/** What a command or a file change outside the Project's folders asks to reach, for the person's card. */
-function approvalOutsideReach(
-  pending: Exclude<CodexApprovalScope, { readonly kind: "permissions" }>,
+/** How long a yes to something outside the Project's folders lasts, as its card says. */
+const ONE_CALL_ONLY = "Approval applies to this request only.";
+
+/** The card's sentence on a command outside the Project's folders. */
+function outsideCommandAsk(
+  pending: Extract<CodexApprovalScope, { readonly kind: "command" }>,
 ): string {
-  if (pending.kind === "command") {
-    return typeof pending.requestedCwd === "string"
+  const where =
+    typeof pending.requestedCwd === "string"
       ? `a command in ${pending.requestedCwd}`
       : "a command with no working directory";
+  return `Codex asks to reach outside the Project's folders: ${where}. ${ONE_CALL_ONLY}`;
+}
+
+type CodexFileChangeScope = Extract<CodexApprovalScope, { readonly kind: "file-change" }>;
+
+/** Every place a file change would write to, as far as Codex named them; empty where it named none. */
+function fileChangeReach(pending: CodexFileChangeScope): ReadonlyArray<string> {
+  return pending.grantRoot == null ? pending.files : [pending.grantRoot, ...pending.files];
+}
+
+/**
+ * The files a change's card lists, or nothing where Codex named none or more
+ * than the pending call holds: a list cut short would read as all of them.
+ */
+function listedFiles(pending: CodexFileChangeScope): ReadonlyArray<string> | undefined {
+  const { files } = pending;
+  return files.length === 0 ||
+    files.length > MAX_JUDGED_ENTRIES ||
+    JSON.stringify(fileChangeReach(pending)).length > MAX_CODEX_LISTED_FILES_CHARACTERS
+    ? undefined
+    : files;
+}
+
+/**
+ * The card's sentence on a file change, where the files it lists do not say
+ * it all: one that reaches outside the Project's folders, one that asks for a
+ * whole folder, and one whose files are unknown or too many to list.
+ */
+function fileChangeAsk(pending: CodexFileChangeScope, outsideProject: boolean): string | undefined {
+  const { files, grantRoot } = pending;
+  const listed = listedFiles(pending) !== undefined;
+  const counted = `${String(files.length)} files`;
+  if (outsideProject) {
+    if (grantRoot != null)
+      return `Codex asks to reach outside the Project's folders: file changes under ${grantRoot}. ${ONE_CALL_ONLY}`;
+    return listed
+      ? `Codex asks to change files outside the Project's folders. ${ONE_CALL_ONLY}`
+      : `Codex asks to change ${counted}, too many to list here, some of them outside the Project's folders. ${ONE_CALL_ONLY}`;
   }
-  return `file changes under ${String(pending.grantRoot)}`;
+  if (grantRoot != null) return `Codex asks to change files under ${grantRoot}.`;
+  if (files.length === 0) return "Codex asks to change files and does not say which.";
+  return listed
+    ? undefined
+    : `Codex asks to change ${counted} in the Project's folders, too many to list here.`;
 }
 
 type CodexPermissionsScope = Extract<CodexApprovalScope, { readonly kind: "permissions" }>;
@@ -5159,6 +5210,7 @@ function makeEventContext(state: SessionState, factories: ConnectionFactories): 
     agentMessages: new Map(),
     taskIds: new Map(),
     toolStates: new Map(),
+    fileChanges: new Map(),
     subagentUsage: factories.subagentUsage,
     makeRequestId: factories.makeRequestId,
     makeTaskId: factories.makeTaskId,
@@ -5182,17 +5234,26 @@ function defaultSleep(milliseconds: number): Promise<void> {
 /**
  * The call a Codex approval request is about, from its own params without the
  * identifiers that only correlate it: a command and its working directory, a
- * file change's grant root, or the permissions a sandbox widening asks for.
+ * file change's grant root and the files its item named, or the permissions a
+ * sandbox widening asks for.
  */
 function codexApprovalCall(
+  pending: CodexPendingApproval,
   event: ProviderRuntimeEvent,
   params: object,
 ): ProviderApprovalCall | undefined {
   if (event.kind !== "approval-request") return undefined;
   const record = params as Record<string, unknown>;
+  const paths = pending.kind === "file-change" ? listedFiles(pending) : undefined;
   return providerApprovalCall({
     tool: event.action,
-    arguments: record,
+    arguments:
+      pending.kind === "file-change"
+        ? {
+            ...(pending.grantRoot == null ? {} : { grantRoot: pending.grantRoot }),
+            ...(paths === undefined ? {} : { paths }),
+          }
+        : record,
     workingDirectory: typeof record.cwd === "string" ? record.cwd : undefined,
   });
 }
