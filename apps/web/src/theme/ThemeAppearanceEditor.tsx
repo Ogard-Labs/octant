@@ -404,7 +404,7 @@ export function ThemeAppearanceEditor(props: {
               <SettingRow
                 atDefault={shownDepth === "flat"}
                 defaultValue="Flat"
-                description="How much cards stand out from the page; Increased contrast keeps them flat."
+                description="How much cards stand out from the page; they stay flat while contrast is increased."
                 focused={focusedSetting === "appearance.depth"}
                 label="Depth"
                 scope="app"
@@ -585,7 +585,7 @@ export function ThemeAppearanceEditor(props: {
               >
                 <TypographyControl
                   label="Terminal typography"
-                  familyLabel="Terminal font family"
+                  familyLabel="Terminal font"
                   surface="terminal"
                   focusedSetting={focusedSetting}
                   value={draft.typography.terminal}
@@ -750,6 +750,11 @@ function CustomSeedsEditor(props: {
   );
 }
 
+const FONT_SAMPLES = {
+  editor: "total = sum(items) // 0O 1lI",
+  terminal: "$ git status # 0O 1lI",
+} as const;
+
 function TypographyControl(props: {
   readonly label: string;
   readonly familyLabel: string;
@@ -771,6 +776,20 @@ function TypographyControl(props: {
     <fieldset className="settings-view__theme-group">
       <legend className={props.hideLegend ? "sr-only" : undefined}>{props.label}</legend>
       <SettingRow
+        // The interface face shows all over the page at once; the code and
+        // terminal faces show nowhere here without a line set in them.
+        {...(props.surface === "ui"
+          ? {}
+          : {
+              description: (
+                <span
+                  className="settings-font-sample"
+                  style={{ fontFamily: props.value.family, fontSize: props.value.size }}
+                >
+                  {FONT_SAMPLES[props.surface]}
+                </span>
+              ),
+            })}
         label={props.familyLabel}
         scope="app"
         settingId={rowId("family")}

@@ -592,7 +592,8 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
 
   const current = photos.find((photo) => String(photo.id) === selectedId);
   const fetcher = library?.fetch ?? NO_PHOTO;
-  const shownWhere = background.scope === "everywhere" ? "Everything" : "Start screens";
+  const shownWhere =
+    background.scope === "everywhere" ? "Shows on everything" : "Shows on start screens";
   const effectName = (field ? FIELD_EFFECTS : EFFECTS).find((option) => option.id === effect);
   const adjustState = [
     field ? SCENES.find((option) => option.id === scene)?.label : undefined,

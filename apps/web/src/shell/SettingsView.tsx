@@ -3382,6 +3382,11 @@ function TextSection({ focusedSetting, props, capabilities }: AppearanceSectionP
       <div className="setgroup">
         {isAvailable("transcript-text-size") ? (
           <SettingRow
+            description={
+              <span className="settings-font-sample settings-font-sample--transcript">
+                Replies in a thread are set this large.
+              </span>
+            }
             focused={focusedSetting === settingId("transcript-text-size")}
             label="Transcript text size"
             scope="app"

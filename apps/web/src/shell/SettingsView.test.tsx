@@ -2495,7 +2495,7 @@ describe("SettingsView", () => {
       }),
     ).toHaveAttribute("aria-pressed", "true");
     const note = screen.getByText(
-      "Transparency is off because a browser window has no translucent material.",
+      "Transparency is off because a browser window cannot be see-through.",
     );
     expect(note).toHaveClass("settings-view__effective-note");
     expect(note).toHaveAttribute("data-visible-when-material", "opaque");
@@ -2667,7 +2667,8 @@ describe("SettingsView", () => {
     // 150, 158 and 180 — seven staggered left edges under a right edge they
     // already shared. A stepper's width in particular moved by 16px depending
     // on whether it happened to spell out a unit.
-    expect(styles).toMatch(/--oct-settings-control:\s*180px;/);
+    // One column, from a token that grows with the interface size.
+    expect(styles).toMatch(/--oct-settings-control:\s*var\(--oct-control-column\);/);
     for (const selector of [
       "\\.settings-view__select",
       "\\.settings-font-picker",

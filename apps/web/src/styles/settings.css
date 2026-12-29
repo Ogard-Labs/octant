@@ -24,8 +24,8 @@
   font-family: var(--oct-font-display);
   --oct-settings-gutter: var(--oct-space-6);
   --oct-settings-reading-width: 760px;
-  --oct-settings-control: 180px;
-  --oct-settings-control-height: 28px;
+  --oct-settings-control: var(--oct-control-column);
+  --oct-settings-control-height: var(--oct-control-height);
   /* A box is the page with a 2% wash of ink over it and one hairline, so it
      reads as a quiet region of the page, not a raised object. */
   --oct-settings-card-fill: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
@@ -1339,11 +1339,7 @@
   /* Text that has scrolled off the top fades out, as the page list beside it
      does: cut hard by the box, a heading read as half printed. */
   scroll-padding-block-start: var(--oct-space-6);
-  mask-image: linear-gradient(
-    to bottom,
-    transparent,
-    var(--oct-fg) var(--settings-rail-fade-top)
-  );
+  mask-image: linear-gradient(to bottom, transparent, var(--oct-fg) var(--settings-rail-fade-top));
   animation: settings-rail-fade-top linear both;
   animation-range: 0 var(--oct-space-6);
   animation-timeline: scroll(self block);
@@ -1356,8 +1352,8 @@
    whose right edge was already common to all of them. The column is declared
    once here and every value control in the surface takes it. */
 .settings-view {
-  --oct-settings-control: 180px;
-  --oct-settings-control-height: 28px;
+  --oct-settings-control: var(--oct-control-column);
+  --oct-settings-control-height: var(--oct-control-height);
 }
 
 /* One centered reading column keeps long Settings pages balanced at wide widths. */
@@ -6453,4 +6449,18 @@ body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
     :disabled
   ) {
   color: var(--oct-fg);
+}
+
+/* A line set in the face and size being chosen. It stays one line, so a large
+   size does not move the rows under it far. */
+.settings-font-sample {
+  display: block;
+  overflow: hidden;
+  color: var(--oct-fg);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.settings-font-sample--transcript {
+  font-size: var(--oct-transcript-font-size);
 }

@@ -156,7 +156,7 @@ describe("ThemeAppearanceEditor", () => {
         .getElementById("appearance.scheme.accent-description")
         ?.querySelector("span")?.textContent;
       expect(document.getElementById("appearance.depth-description")).toHaveTextContent(
-        "How much cards stand out from the page; Increased contrast keeps them flat.",
+        "How much cards stand out from the page; they stay flat while contrast is increased.",
       );
       unmount();
       return words?.trim();
@@ -288,7 +288,7 @@ describe("ThemeAppearanceEditor", () => {
     render(<ThemeAppearanceEditor part="text" controller={controller()} />);
     expect(screen.getByLabelText("Interface font")).toBeVisible();
     expect(screen.getByLabelText("Code font")).not.toBeVisible();
-    expect(screen.getByLabelText("Terminal font family")).not.toBeVisible();
+    expect(screen.getByLabelText("Terminal font")).not.toBeVisible();
     await user.click(screen.getByText("Code typography", { selector: "summary span" }));
     expect(screen.getByLabelText("Code font")).toBeVisible();
     expect(screen.queryByLabelText("Focus ring color")).not.toBeInTheDocument();

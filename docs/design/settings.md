@@ -1477,7 +1477,11 @@ section labels, and row labels have distinct roles; sections stand 24px
 apart ([DESIGN.md: Settings page](../../DESIGN.md#settings-page)). Navigation groups use quiet sentence-case labels
 without hairlines between groups. Page names use reading ink. At the default
 size, a 15px semibold section heading leads 14px row names and 13px
-explanations. Section actions wrap when the column narrows. A section is a
+explanations. A control's height (28px) and the column its fields and menus
+share (180px) are sizes at the default and grow with the interface size; a
+width in pixels elsewhere in this document is at that size. The code and
+terminal fonts and the transcript size each show a line set in them, in their
+row. Section actions wrap when the column narrows. A section is a
 label and its one-line description, one hairline, then hairline-divided rows on
 the page's own ground with their text on the heading's left edge (maintainer
 decision, 2026-12-23: a grey box round every group, most of them with one or two

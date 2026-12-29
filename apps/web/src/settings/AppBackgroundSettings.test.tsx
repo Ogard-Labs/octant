@@ -623,7 +623,7 @@ describe("AppBackgroundSettings", () => {
     expect(screen.getByRole("radio", { name: "Ridges", hidden: true })).toBeChecked();
     // The closed fold says how it is drawn and where it shows.
     expect(screen.getByText("Adjust").closest("summary")).toHaveTextContent(
-      "Ridges · Dither · Start screens",
+      "Ridges · Dither · Shows on start screens",
     );
     expect(onChange).not.toHaveBeenCalled();
   });

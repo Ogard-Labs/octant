@@ -460,7 +460,7 @@ While Transparency is chosen and the window is opaque, the row says why in one
 sentence that starts "Transparency is off because", in place of the sentence on
 what shows through and never as a line of its own (2026-12-28), naming the host's reason
 (Reduce transparency, Increase contrast, thermal pressure, an unsupported
-system) or, in a browser, that it has no translucent material. The desktop app
+system) or, in a browser, that a browser window cannot be see-through. The desktop app
 logs the gate's inputs, and each change of them, to its log.
 
 **The native material, by platform.** Glass is the platform's own material
