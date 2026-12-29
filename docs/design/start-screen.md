@@ -723,8 +723,9 @@ the window's own pending-request read, the one the Inbox badge and the sidebar
 list from, so Home neither asks the host again nor disagrees with them. That
 read holds the Projects the window has open. Every other thread the sidebar
 counts as waiting is one row after them, with its Project and **Permission**,
-**Input**, the follow-up that is due or what it suggested, and **Open**: the
-line under Home's title never says more threads than the section lists. Then
+**Input**, the follow-up that is due or what it suggested, and **Answer…**
+(**Open** for a follow-up): the line under Home's title never says more threads
+than the section lists. Then
 come the requests the person's other computers hold, which open on that
 computer. When a computer's requests cannot be read, each thread there that
 still waits is one row that opens it, and a line under the section says that not
@@ -734,7 +735,8 @@ asks the host again, and the rows drawn stay until it answers.
 
 A request is a two-line row like the others: the mark of what is asked in the
 amber that waits on the person, the thread's title over one
-line that names the Project and says what is asked, and at most two answers at
+line that names the Project and says what is asked (several questions asked at
+once say the first and how many follow, never their headers alone), and at most two answers at
 the row's end: **Deny** in the quiet fill and **Allow once** in the accent, or
 a question's two short choices. The title opens the thread. A worker's line ends with
 "Worker of {coordinator}". Anything a row cannot hold whole (more choices, a
@@ -961,6 +963,12 @@ is empty.
 
 #### Today and this week
 
+Turns, runs and questions found in replies come from the Projects this window
+has open, not every Project on the computer. While others exist, one quiet line
+at the foot of Home names the ones counted ("Turns, runs and questions in
+replies are counted for harbor only, open in this window."), so a number is
+never read as the whole computer's. It leaves when every Project is open.
+
 One short strip of real numbers: today's turns ("9 turns today, 1 failed"), then
 four counts over the chosen period, **pull requests merged**, **issues closed**,
 **releases published** and **successful runs**, each a number and its words on a
@@ -980,8 +988,10 @@ another one stays. The comparison with the previous stretch and where the count 
 read (**Your GitHub account** or **Recorded by Octant**) are the line's tooltip
 and its text for screen readers. A count with records behind it is one button
 over the whole line and opens a drill-down dialog listing the records (at most
-25 a page against the frozen snapshot); a run opens its thread, a pull request
-or issue its GitHub page. The comparison is given only when the read is
+25 a page against the frozen snapshot); a run is named by its
+thread and says when it was, its Project, that an agent did it and how it ended,
+never an id, and opens the thread; a pull request
+or issue opens its GitHub page. The comparison is given only when the read is
 complete. Runs always read Octant's journal; the choice of source, in the
 section's arrange menu (History from), applies to the three delivery counts. A
 count pinned to its own timeframe before Home was arranged by widgets stays in

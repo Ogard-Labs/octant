@@ -111,7 +111,6 @@ import {
   folderDraftShellBootstrap,
   folderProjectId,
   folderProjects,
-  workShellBootstrap,
   folderThreadId,
   backFromLaunchHome,
 } from "./App.test-fixtures";

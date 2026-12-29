@@ -227,6 +227,8 @@ export type HomeSources = Omit<
   | "workingNowBoardFacts"
   | "workingNowModes"
 > & {
+  /** Every Project of this computer, for saying which of them the numbers cover. */
+  readonly allProjects: ReadonlyArray<ProjectSummary>;
   /** Code's own navigation revision: Home reads the board again when it moves. */
   readonly checkoutThreadNavigationRevision: number;
   /** Work's, for the same read. */
@@ -796,6 +798,7 @@ function buildHomeReadSources(
         ? undefined
         : {
             read: readHomeActivity,
+            projectNames: allProjectNames,
             choice: settings.homeCards?.activity ?? DEFAULT_HOME_ACTIVITY,
             onOpenThread: (target) => {
               actions.closeWorkspaceReaders();

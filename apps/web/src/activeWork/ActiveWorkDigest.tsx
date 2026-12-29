@@ -10,7 +10,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { Bot } from "../ui/icons";
 import { ActiveWorkRowItem, ageAt, type ActiveWorkViewProps } from "./ActiveWorkView";
-import { useActiveWork } from "./useActiveWork";
+import type { ActiveWorkRow } from "@octant/contracts/active-work";
+import { useActiveWork, type ActiveWorkHost } from "./useActiveWork";
 
 /** Rows that need the person shown before the rest is left to the overview. */
 const DIGEST_ROWS = 4;
@@ -24,6 +25,14 @@ export interface ActiveWorkDigestProps {
   /** Puts a thread that needs the person on the desk the digest stands beside; absent where there is no desk. */
   readonly onPin?: ActiveWorkViewProps["onOpen"];
   readonly canPin?: ActiveWorkViewProps["canOpen"];
+  /**
+   * Threads of this window that wait for the person without the host saying so
+   * in their row, such as a finished reply that ends in a question. They count
+   * as Needs you here because the Inbox lists them.
+   */
+  readonly alsoWaiting?: (host: ActiveWorkHost, row: ActiveWorkRow) => boolean;
+  /** What a waiting thread asks, in its own words, where this window has read them. */
+  readonly asks?: (host: ActiveWorkHost, row: ActiveWorkRow) => string | undefined;
   /**
    * The digest is the page and not a card over something else: every counted
    * group has its rows, and nothing to show is said.
@@ -53,7 +62,14 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
   const listed = props.hosts.flatMap((host) => {
     const reading = readings.get(host.hostId);
     return reading?.status === "answered"
-      ? reading.work.rows.map((row) => ({ host, row, at: ageAt(row, listedAt) }))
+      ? reading.work.rows.map((row) => ({
+          host,
+          row:
+            threadBoardGroup(row.board) === "finished" && props.alsoWaiting?.(host, row) === true
+              ? { ...row, board: { status: "waiting", reason: "decision-pending" } as const }
+              : row,
+          at: ageAt(row, listedAt),
+        }))
       : [];
   });
   const inGroup = (group: ThreadBoardGroup) =>
@@ -84,6 +100,7 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
           {needsYou.slice(0, DIGEST_ROWS).map(({ host, row, at }) => (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
               <ActiveWorkRowItem
+                asks={props.asks?.(host, row)}
                 at={at}
                 host={host}
                 marked
@@ -144,6 +161,7 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
                 <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
                   <div className="page-row">
                     <ActiveWorkRowItem
+                      asks={group === "needs-you" ? props.asks?.(host, row) : undefined}
                       at={at}
                       host={host}
                       now={now}

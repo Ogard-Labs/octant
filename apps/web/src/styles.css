@@ -1149,6 +1149,8 @@ strong {
 /* Groups stand 12px apart so flat Activity/Status lists read compactly. */
 .activity-nav {
   display: grid;
+  /* As wide as the sidebar: a line that does not wrap cuts, it never widens. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
 }
 
@@ -1175,6 +1177,7 @@ strong {
 
 .activity-nav__group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
 }
 
@@ -1286,6 +1289,7 @@ strong {
 
 .activity-nav__threads {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 

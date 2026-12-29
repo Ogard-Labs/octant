@@ -32,6 +32,8 @@ export interface HomePageProps {
   readonly onNewThread: () => void;
   /** The person's name from their profile, which the greeting takes the first of. */
   readonly displayName?: string | undefined;
+  /** Which Projects the numbers cover, while the window leaves some out. */
+  readonly scope?: string | undefined;
 }
 
 function sameSections(left: HomeSections, right: HomeSections): boolean {
@@ -261,6 +263,9 @@ export function HomePage(props: HomePageProps) {
           )
         }
       />
+      {arranging || props.scope === undefined ? null : (
+        <p className="home-page__scope oct-meta">{props.scope}</p>
+      )}
     </Surface>
   );
 }

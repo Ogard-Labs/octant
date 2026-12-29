@@ -70,6 +70,28 @@ describe("the active-work digest", () => {
     expect(onShowAll).toHaveBeenCalledOnce();
   });
 
+  it("counts a finished thread the Inbox lists as waiting under Needs you", async () => {
+    const asked = row({
+      threadId: id("35"),
+      title: "Build times",
+      board: { status: "waiting", reason: "delivery-waiting" },
+    });
+    render(
+      <ActiveWorkDigest
+        alsoWaiting={(_host, { threadId }) => threadId === id("35")}
+        canOpen={() => true}
+        hosts={[host([asked, row({ ...asked, threadId: id("36"), title: "Plain answer" })])]}
+        onOpen={vi.fn()}
+        whole
+      />,
+    );
+
+    const needsYou = await screen.findByRole("region", { name: "Needs you (1)" });
+    expect(within(needsYou).getByText("Build times")).toBeVisible();
+    const finished = screen.getByRole("region", { name: "Finished (1)" });
+    expect(within(finished).getByText("Plain answer")).toBeVisible();
+  });
+
   it("offers to pin an asking row only where the surface says the desk can hold it", async () => {
     const user = userEvent.setup();
     const onPin = vi.fn();

@@ -180,7 +180,16 @@ export function boardRuntimeActivityFromWorks(
   // lives, often long after the turn ended ("Worked for 7s" beside a Working
   // row); counting it filed idle threads under In progress.
   const executing = latestTurn !== undefined && latestTurn.work.state === "running" && !parked;
-  const asking = parked || contributing.some((entry) => entry.work.state === "waiting");
+  // A turn also ends as `waiting` when its process went away or its provider
+  // could not go on. Nothing is asked then, so without an open request it
+  // stopped; other work that waits still owes the person a decision.
+  const turnWaiting = latestTurn?.work.state === "waiting";
+  const stopped = turnWaiting && live.turnParkedOnPerson !== true;
+  const asking =
+    parked ||
+    contributing.some(
+      (entry) => entry.work.state === "waiting" && !(stopped && entry === latestTurn),
+    );
   const unconfirmed = contributing.some((entry) => entry.work.state === "ambiguous");
   // A push, creation, or comment is settled by looking at the remote; an
   // update or merge cannot be, so the card offers the person the say.
@@ -192,7 +201,7 @@ export function boardRuntimeActivityFromWorks(
       : [],
   );
   const awaitingInput = asking || unconfirmed;
-  const interrupted = latestTurn !== undefined && latestTurn.work.state === "interrupted";
+  const interrupted = latestTurn?.work.state === "interrupted" || stopped;
   const waiting = awaitingInput || interrupted;
   return {
     executing,
@@ -214,7 +223,9 @@ export function boardRuntimeActivityFromWorks(
               ? "Octant could not confirm whether the pull request change went through. Check GitHub, then mark it resolved."
               : unconfirmed
                 ? "Octant could not confirm how the last step ended. Opening the thread's Git or pull request tab checks the remote again."
-                : "The last agent turn was interrupted.",
+                : stopped
+                  ? "The last agent turn stopped before it finished."
+                  : "The last agent turn was interrupted.",
         }
       : {}),
   };

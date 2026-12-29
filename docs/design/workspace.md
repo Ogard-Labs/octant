@@ -4530,7 +4530,9 @@ composer at its foot told a person nothing (maintainer request, 2026-12-26). Onc
 has begun the same facts are one card above it: a
 line that counts them ("2 need you · 1 working"), up to four asking threads that each open their thread,
 and **Show all**. The card shows nothing when nothing
-asks and nothing works. Its counts are Active work's own. These are the facts the window already reads for
+asks and nothing works. Its counts are Active work's own, with one addition: a
+finished thread the Inbox lists because its reply asked something stands under
+**Needs you**, so the two never disagree. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
 On Zen's desk each asking thread on this computer also offers **Pin**, which
@@ -4844,8 +4846,8 @@ and its one answer goes back in the provider's own shape; the questionnaire
 capability uses the provider-neutral app tool boundary.
 
 A waiting questionnaire is found from everywhere a person looks for what waits
-on them. A Needs you, Inbox or Home row says how many questions wait, with
-their headers, and offers only **Open**, so the set is answered whole on its
+on them. A Needs you, Inbox or Home row shows the first question and says how many
+wait, and offers only **Answer…**, so the set is answered whole on its
 own card; a Work agent's own set and a subagent's set are counted the same way. A sidebar row whose thread waits on a question says **Input**, and an
 approval says **Permission**. The phone shows the same one card in Work,
 native-harness, Chat and Code threads, keeps its unsent draft in memory per

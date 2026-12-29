@@ -329,6 +329,7 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
+import { promptTitle } from "@octant/domain/thread-title-policy";
 import { lastTurnTimes } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import {
@@ -8916,6 +8917,7 @@ function LaunchedShell(
     actions,
     activeMode,
     allProjectNames: projectNamesById,
+    allProjects,
     threadBoardAvailable,
     activePaneId,
     agentRunClient,
@@ -10629,6 +10631,10 @@ function LaunchedShell(
             openPairedComputerThread: openPairedComputerThreadLatest,
           }}
           pairedRefreshTicks={pairedRefreshTicks}
+          waiting={unlistedWaiting}
+          {...(answeredRead.read.status === "ready"
+            ? { requests: answeredRead.read.requests }
+            : {})}
         />
       </Suspense>
     );
@@ -11236,7 +11242,7 @@ function LaunchedShell(
     }
     return createToolsOffConversation(prompt, selection, {
       mode: THREAD_ROUTE.checkout,
-      title: prompt.length > 60 ? prompt.slice(0, 57) + "…" : prompt,
+      title: promptTitle(prompt),
       onRefuse: (message, owner) => setDraftError(message, owner ?? THREAD_ROUTE.checkout),
       onCreated: () => {
         if (generation === newTaskDrafts.generation(scope))
@@ -11510,9 +11516,7 @@ function LaunchedShell(
         return false;
       }
       const timestamp = new Date().toISOString();
-      const title =
-        plannerReview?.proposal.title ??
-        (input.prompt.length > 60 ? `${input.prompt.slice(0, 57)}…` : input.prompt);
+      const title = plannerReview?.proposal.title ?? promptTitle(input.prompt);
       if (input.scratch === true) {
         // No Project is explicit. Never fall back to the last bound folder, or
         // create a private folder for an unsupported start.
@@ -11949,7 +11953,7 @@ function LaunchedShell(
           );
           return false;
         }
-        const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const title = promptTitle(prompt);
         const folderlessThreadDraftProjectId =
           draftProjectId ??
           (controller.workspace === undefined || activePaneId === undefined
@@ -12186,7 +12190,7 @@ function LaunchedShell(
           return false;
         }
         const timestamp = new Date().toISOString();
-        const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const title = promptTitle(prompt);
         const operationId = decodeCodeOperationId(crypto.randomUUID());
         attempt = await reserveFirstSend(
           source,
@@ -12290,7 +12294,7 @@ function LaunchedShell(
         }
         const providerInstanceId = workProviderChoice?.instanceId;
         const modelId = workProviderChoice?.modelId;
-        const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
+        const title = promptTitle(prompt);
         const useScratchFolder =
           draftProjectId === undefined &&
           String(destinationHostId) === String(LOCAL_HOST_ID) &&

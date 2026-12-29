@@ -2482,13 +2482,13 @@ server-authoritative statuses and the reason the host gives for each. The view
 draws them as lanes, a pure reading of status and reason in the domain policy
 (`threadBoardGroup`), in this order (maintainer decision, 2026-12-23):
 
-| Lane          | What it holds                                                  | Mark          |
-| ------------- | -------------------------------------------------------------- | ------------- |
-| **Needs you** | Waits on an answer, a permission or a decision from the person | question mark |
-| **Working**   | A turn is under way                                            | spinner       |
-| **Finished**  | Its latest turn came to an end and it is not settled yet       | check circle  |
-| **Waiting**   | Waits on something that is not the person, such as a restart   | fading clock  |
-| **Paused**    | Never ran, failed or was stopped, with nothing under way       | pause         |
+| Lane          | What it holds                                                     | Mark          |
+| ------------- | ----------------------------------------------------------------- | ------------- |
+| **Needs you** | Waits on an answer, a permission or a decision from the person    | question mark |
+| **Working**   | A turn is under way                                               | spinner       |
+| **Finished**  | Its latest turn came to an end and it is not settled yet          | check circle  |
+| **Waiting**   | Waits on something that is not the person, such as a restart      | fading clock  |
+| **Paused**    | Never ran, failed or was stopped, with nothing under way or asked | pause         |
 
 A thread from before settling replaced Done can still carry the old completion
 mark. While one does, a sixth lane, **Settled**, stands last and holds it.
@@ -2559,9 +2559,11 @@ Under a status heading, as in a status lane, the card's own status word is
 said only to a screen reader, which the heading already says to everyone else;
 the full row of facts, with its checkout, plan and review, is the
 List layout's, chosen in View. There the provider is named rather than the
-model's id (the id stays on hover), a stale read says "Details may
-be out of date", times use the app's date style, and what the thread waits on
-is a meta line, not a framed box.
+model's id (the id stays on hover), a stale read of something the row shows says
+"Details may be out of date", the time is an age with the moment on hover, and what
+the thread waits on is a meta line, not a framed box. A checkout is named only
+when it is a worktree or on another machine, and a folder only when it is not the
+Project's own: said on every row, neither told one row from another.
 
 Working's mark turns while a thread in the lane executes. Lanes stand 12px apart
 on the page. Under All columns an empty lane

@@ -3597,6 +3597,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A fact's mark stands off its word, and the word alone gives way. */
+.issuerow .issuerow-meta > .fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+.issuerow .issuerow-meta .fact__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .issuerow .issuerow-right {
   display: flex;
   align-items: center;
@@ -5528,7 +5538,8 @@ html[data-octant-reduced-motion="true"]
     /* Only an unobstructed prompt can take text beneath it. Empty pending
        request and reference slots stay mounted between the two. The 24px
        gap and 44px of the field: the text is gone before the strip, whose
-       words would otherwise be read over it. */
+       words would otherwise be read over it. Navigator's start page has no
+       messages: its composer keeps all of its height under the list. */
     html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
       :is(
         .transcript-scroll,
@@ -5539,7 +5550,9 @@ html[data-octant-reduced-motion="true"]
           > :is(.composer-handoff-said, .composer-handoff-said + .composer-pills:empty)
           + .composer-notices:empty
           + .thread-composer__surface
-      ):not(:has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)) {
+      ):not(
+        :has(~ :not(:empty) ~ .thread-composer, ~ .thread-composer .composer-progress__line)
+      ):not(.navigator-panel--start *) {
       --oct-composer-overlap: 68px;
       --oct-composer-fade:
         color-mix(in srgb, currentColor 40%, transparent) calc(100% - 44px), transparent;

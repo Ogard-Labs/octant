@@ -1927,6 +1927,11 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
+/* The one line that says which Projects the page's numbers cover. */
+.home-page__scope {
+  margin: var(--oct-space-6) 0 0;
+}
+
 /* What stands under the header is laid out by the page's own width, never the
    window's. */
 .home-page > .surface__body > .surface__inner {

@@ -30,11 +30,7 @@ import type { ThreadId } from "@octant/contracts/thread-id";
 import type { HostId } from "@octant/contracts/host";
 import type { FolderBoundRoute, ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import type {
-  ProviderInstanceId,
-  ProviderModelId,
-  ProviderModelOptionValues,
-} from "@octant/contracts/providers";
+import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { PaneId } from "@octant/contracts/shell";
 import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import type { ZenSourceContext } from "@octant/contracts/zen";
