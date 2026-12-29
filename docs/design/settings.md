@@ -104,7 +104,9 @@ sidebar, the page and a composer) in the colours that theme's own preset paints,
 System parted between the two on a slant and saying which it follows now. A
 theme chosen by eye was three words in a tray. **Accent** shows six swatches and
 keeps any other selected swatch visible. **Theme accent** shows and restores the
-preset's own colour. **All colors** reveals the full palette. Custom seed
+preset's own colour. The row's sentence says what the chosen accent does, follow the
+theme or replace its own colour, since its name alone read as a repeated label
+(2026-12-29). **All colors** reveals the full palette. Custom seed
 swatches retain hex readouts and one-click Reset.
 **Transparency** is one row of three words, Off, Sidebar and Window, whose
 sentence says what shows through now; three drawn cards took a third of the page
