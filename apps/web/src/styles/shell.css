@@ -196,6 +196,20 @@ html[data-octant-host-vibrancy="active"]:not(
   --octant-text-muted: var(--octant-text-muted-glass-strong);
 }
 
+/* A light page over a dark desktop goes grey, so a field's hint lifts with the
+   quiet inks there, a step on for the field's own wash. In dark the hint keeps
+   the page's own ink, which already leans that way. */
+html[data-octant-host-vibrancy="active"][data-octant-theme-mode="light"]:not(
+    [data-octant-increased-contrast="true"],
+    [data-octant-reduced-transparency="true"]
+  )
+  :is(
+    .shell.shell--material-translucent:not([data-octant-sidebar-vibrancy="off"]),
+    .shell.shell--sidebar-translucent:not(.shell--sidebar-collapsed) :is(.sidebar-rail, .sidebar)
+  ) {
+  --oct-field-hint: color-mix(in srgb, var(--octant-text-muted) 70%, var(--octant-text-secondary));
+}
+
 /* The material class already carries the host's contrast and
    reduced-transparency gates; these cover the person's own Reduced
    transparency switch and the system setting, which a page can see first.

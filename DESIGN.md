@@ -516,7 +516,18 @@ sidebar held the same step darker.
 The density is the coat with a second coat over it at 55%, written as one fill, and
 never more than 90% in dark or 92% in light, so the window never reads nearly
 opaque; a coat at or over that takes no second one. For a coat `c` it is
-`1 - 0.45(1 - c)` up to that ceiling.
+`1 - 0.45(1 - c)` up to that ceiling. An Opacity the person set in light may pass
+it, up to 95.5%.
+
+**Light lets less through than dark** (maintainer decision, 2026-12-29). The
+slider is the coat itself in dark. In light its 45% to 90% spread evenly over a
+coat of 76% to 90% (`LIGHT_GLASS_COAT_FLOOR`), so the thinnest light window is as
+dense as light Strong and each step still changes it. Until a person moves it, the
+slider stands where it paints the ground the window has (light 65% in Subtle, 45%
+in Strong; `GLASS_TINT_RESTS`). _Why:_ with one floor for both, a light page at 45%
+was `#c0c0c0` over a black desktop and a field's hint read 2.8:1 on it; the page is now
+`#e3e3e3` there. The share of a dark desktop a dark theme takes in deepens it, while the
+same share greys a white page.
 
 | Level   | Token                                                                                                      | Dark  | Light |
 | ------- | ---------------------------------------------------------------------------------------------------------- | ----- | ----- |
@@ -525,7 +536,8 @@ opaque; a coat at or over that takes no second one. For a coat `c` it is
 | Strong  | Coat (`--octant-{workspace,sidebar}-translucent-strong`)                                                   | 58%   | 76%   |
 |         | Both grounds (`--octant-{workspace,sidebar}-ground-strong`)                                                | 81.1% | 89.2% |
 | Opacity | The person's Opacity slider (45% to 90%, stored in `glassTint`; saved values under 45 clamp at paint time) |       |       |
-|         | At that floor (a coat of 45%) both grounds are 75.3% in both modes                                         |       |       |
+|         | Both grounds at 45%                                                                                        | 75.3% | 89.2% |
+|         | Both grounds at 90%                                                                                        | 90.0% | 95.5% |
 
 The coat alone is still what a Tint sets, and what a start screen lays half of
 over its picture ([Application ground](docs/design/application-ground.md)). A
@@ -552,8 +564,8 @@ colours and rounded up:
 The dimmer an ink, the thicker the coat it needs over a bare bright desktop. So
 under Glass the two quiet inks lift as far as the density asks, and no further.
 
-- The coat is clamped at paint time to 45% in both modes, where both grounds are
-  75.3%. The strong and reading inks hold 4.5:1 there on either ground, the reading
+- The coat is clamped at paint time to 45% in dark and 76% in light, where the
+  grounds are 75.3% and 89.2%. The strong and reading inks hold 4.5:1 there on either ground, the reading
   ink at 5.8:1 or more. At a floor of 62% the
   dark coat matched a dark desktop's grey and the glass read as a solid fill. The
   native material's own tint, which already darkens (or, in light, lightens) what
@@ -570,6 +582,9 @@ under Glass the two quiet inks lift as far as the density asks, and no further.
   and the meta line under it a step apart at every density, which folding the two
   into one ink did not (maintainer decision, 2026-12-10). The list and the stage
   wear one pair.
+- In light a field's hint lifts with them, three tenths of the way from the muted to
+  the secondary ink, and holds 4.5:1 on a field's wash over a black desktop. In dark
+  it keeps the page's own hint ink.
 - A card that asks, and the one-line pill at a thread's foot, keep an opaque
   decision surface with readable labels.
 
@@ -3176,8 +3191,8 @@ meant to be blank opened on a row of settings).
   placeholder's ink, faded to 4.5:1 with its mark and its hint so it cannot be taken for
   a draft (maintainer request, 2026-12-27: in the secondary ink, 8.6:1, it
   read as words already written; increased contrast shows it unfaded). The
-  placeholder is every field's hint (`--oct-field-hint`, 5.4:1), which Glass does not
-  lift, and the secondary ink over a picture, which greys the box. It is led
+  placeholder is every field's hint (`--oct-field-hint`, 5.4:1), which Glass lifts
+  in light alone, and the secondary ink over a picture, which greys the box. It is led
   by the 16px suggestion mark (sparkles) and cut at its end; 8px after its last word the hint says what the key does,
   "1/3" when there are several, the `Tab` cap and "to accept" in the detail
   role, and a click on the hint takes the suggestion as Tab does. Below 320px

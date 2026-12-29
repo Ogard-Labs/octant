@@ -42,8 +42,8 @@ import {
 } from "@octant/contracts";
 import {
   DEFAULT_APP_BACKGROUND,
-  GLASS_TINT_DEFAULTS,
   GLASS_TINT_FLOOR,
+  GLASS_TINT_RESTS,
   decodeSidebarBackgroundPresetId,
   decodeThemeHexColor,
   type SidebarBackground,
@@ -3234,7 +3234,7 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
   const opacity = Math.max(
     minOpacity,
     themeDraft?.glassTint ??
-      GLASS_TINT_DEFAULTS[resolvedMode][
+      GLASS_TINT_RESTS[resolvedMode][
         sidebarBackground.vibrancyMode === "strong" ? "strong" : "subtle"
       ],
   );

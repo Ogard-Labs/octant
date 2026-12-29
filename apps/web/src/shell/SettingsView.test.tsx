@@ -2393,6 +2393,17 @@ describe("SettingsView", () => {
     expect(applyPatch).toHaveBeenLastCalledWith({ glassTint: 60 });
   });
 
+  it("starts the light opacity where the slider paints what the window already shows", () => {
+    renderSettings({
+      themeController: {
+        draft: { ...DEFAULT_THEME_SETTINGS, mode: "light" },
+        applyPatch: vi.fn(async () => true),
+      } as never,
+    });
+    navigateTo("Appearance");
+    expect(screen.getByRole("slider", { name: "Opacity" })).toHaveValue("65");
+  });
+
   it("enables vibrancy on the theme when turning on Window transparency", async () => {
     const user = userEvent.setup();
     const applyPatch = vi.fn(async () => true);

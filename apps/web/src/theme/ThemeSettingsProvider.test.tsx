@@ -353,10 +353,10 @@ describe("ThemeSettingsProvider", () => {
       </ThemeSettingsProvider>,
     );
     const root = document.documentElement;
-    // The light floor is 45; the saved 20 is untouched, only the paint is clamped.
+    // The saved 20 is untouched, only the paint is clamped, at light's own floor.
     for (const level of ["", "-subtle", "-strong"]) {
       expect(root.style.getPropertyValue(`--octant-workspace-translucent${level}`)).toBe(
-        "color-mix(in srgb, #ffffff 45%, transparent)",
+        "color-mix(in srgb, #ffffff 76%, transparent)",
       );
     }
     result.unmount();
@@ -368,13 +368,15 @@ describe("ThemeSettingsProvider", () => {
     { mode: "light", at: "its own levels", subtle: 91.96, strong: 89.2 },
     // A saved Tint under the floor of 45% is painted at it, in both levels.
     { mode: "dark", at: "a Tint of 8", tint: 8, subtle: 75.25, strong: 75.25 },
-    { mode: "light", at: "a Tint of 45", tint: 45, subtle: 75.25, strong: 75.25 },
+    // Light never goes thinner than its own Strong, so a page stays near white,
+    // and every step of the slider above that lays more.
+    { mode: "light", at: "a Tint of 45", tint: 45, subtle: 89.2, strong: 89.2 },
+    { mode: "light", at: "a Tint of 65", tint: 65, subtle: 92, strong: 92 },
     // Near the ceiling less than a whole second coat is left, and at the
     // ceiling none.
     { mode: "dark", at: "a Tint of 89", tint: 89, subtle: 89.99, strong: 89.99 },
     { mode: "dark", at: "a Tint of 90", tint: 90, subtle: 90, strong: 90 },
-    // The thickest Tint is still under light's ceiling of 92%.
-    { mode: "light", at: "a Tint of 90", tint: 90, subtle: 92, strong: 92 },
+    { mode: "light", at: "a Tint of 90", tint: 90, subtle: 95.5, strong: 95.5 },
   ] satisfies ReadonlyArray<GlassDensities>)(
     "tints the sidebar and the page at one density, each in its own colour, in $mode at $at",
     ({ mode, tint, ...levels }: GlassDensities) => {
