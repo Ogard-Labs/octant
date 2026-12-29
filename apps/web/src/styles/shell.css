@@ -1592,7 +1592,7 @@ html[data-octant-density="compact"]
    name's column is a grid track whose floor is fixed, which is what lets the
    chip shrink to that floor and no further; a flex child's floor would be its
    whole text. A name that fits its floor whole asks for none, so it leaves no
-   gap after it. On a quiet line a name starts at its floor (its basis is
+   gap after it, and is never cut: "main" stands whole or leaves the line. On a quiet line a name starts at its floor (its basis is
    zero and its floor is its minimum) and grows toward its whole text far
    faster than a spacer grows, so the names fill out before a spacer takes
    what is left, and a chip leaves the line only once every name is at its
@@ -1625,7 +1625,8 @@ html[data-octant-density="compact"]
   .sidebar-navigation__thread-checkout,
   .sidebar-navigation__thread-environment[data-display="name-only"]
 )[data-floor="none"] {
-  grid-template-columns: auto;
+  grid-auto-columns: max-content;
+  grid-template-columns: max-content;
 }
 
 /* The computer's name is whole or not there: cut to "This …" beside linked work
@@ -2176,7 +2177,9 @@ html[data-octant-density="compact"]
 .project-threads__more {
   border-radius: var(--oct-radius-sm);
   min-height: var(--oct-space-6);
-  padding: 0 var(--oct-space-1);
+  /* Its words start where the titles above it start. */
+  border-width: 0;
+  padding: 0 var(--oct-nav-inset);
   color: var(--oct-meta);
   font-size: var(--oct-type-meta);
 }

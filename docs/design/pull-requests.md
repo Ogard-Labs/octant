@@ -1573,7 +1573,9 @@ with no tools, at most 24,000 bytes of branch diff, 16 KiB of template,
 100 paths, 64 events and 30 seconds. A provider that refuses background
 calls cannot draft. No draft runs on open, tab switch, refresh, push or update.
 
-The person compares the current description with an editable draft. Cancel
+The person compares the current description with an editable draft. **Replace
+description** and **Cancel** stand under the draft they act on, and neither is
+filled: Merge stays the page's one filled button. Cancel
 sends nothing. **Replace description** sends only the edited body through
 `edit`, guarded by the body hash held when drafting began, or the update
 timestamp if the hash was missing. It never sends a title. A stale refusal

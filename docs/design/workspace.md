@@ -493,7 +493,8 @@ thread's own time through the sidebar row's formatter, so the page and the
 sidebar never give one thread two ages (the Board card's last activity said
 `6m` beside a sidebar row's `1d`); the card's time stands in only for a
 thread the sidebar does not list.
-The date and time are Last activity in Details. **Pin** takes the age's place while the pointer is on the
+The date and time are Last activity in Details, whose labels are the interface's
+type on one line with their values. **Pin** takes the age's place while the pointer is on the
 row or the row holds focus, so the age carries no tooltip, and a screen reader
 still reads it; on a touch screen Pin stands in a slot of its own beside the
 age. At
@@ -1605,8 +1606,12 @@ chooser or Review popover updates at each minute boundary and when the
 window returns. Keep focus on the same choice or an adjacent choice if it
 disappears. Count a relative snooze from the press, including the seconds.
 Use the preferred
-clock or the locale default for menu and palette times, the custom preview
-and wake tooltips. Pad the hour on a 24-hour clock (09:00). Let the locale
+clock or the locale default for menu and palette times and wake tooltips. The
+custom step draws the date and time in the browser's own fields, in the
+computer's order and clock, which a page cannot read. The line under them
+therefore never writes the date or the time a second way: it says the weekday,
+how far off the time is and the time zone ("Wakes Wednesday, in 15 hours
+(GMT+1)"). Pad the hour on a 24-hour clock (09:00). Let the locale
 supply the day period on a 12-hour clock.
 
 **Indefinitely** has no timed wake. It keeps all the early wakes above,
@@ -4302,7 +4307,10 @@ its own Code Project named after it, four at a time. "Set up Git in folders that
 on by default, as for one folder. The create command carries `skipIfAlreadyAProject`, so a folder an
 active Code Project already holds is answered with `code-project-already-added` naming that Project
 and nothing changes. The dialog then lists each folder as Added, Already a Project, or Not added
-with the host's reason.
+with the host's reason. `octant project add` and the terminal's MCP tool carry the same flag for
+both Project types: a folder an active Project of that type holds is answered with that Project
+(`work-project-already-added` for a Work Project), the terminal says which one it is, and nothing
+is added.
 
 Code also has a host-scoped Linear issues workspace contributed by the
 bundled Linear plugin (enabled by default) as `sidebar.destination` `linear-issues`, offered
@@ -5164,7 +5172,9 @@ stopped. The token is
 single-use, expires after five minutes, and is bound to the renderer origin it
 was minted for, which must be one this listener serves (below). The renderer
 strips it from the address bar with a history replace before it exchanges it at
-`/api/shell/launch-session`; an exchange from any other origin, or with no
+`/api/shell/launch-session`. A link pasted into the tab that asks for one changes
+only the fragment, so the page takes the token without a reload; a tab that
+already has its session strips it and keeps the session; an exchange from any other origin, or with no
 Origin, is refused and burns the token. `/api/shell/local-session` never mints
 authority: it only refreshes a capability the tab already holds (so a reload
 keeps its session) and answers 401 otherwise. Typing the host address by hand,

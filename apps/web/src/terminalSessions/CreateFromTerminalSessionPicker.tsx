@@ -95,7 +95,9 @@ export function CreateFromTerminalSessionPicker(props: {
             {listing.sessions.map((session) => {
               const title = label(session.title);
               const folder =
-                session.workingDirectory === undefined ? undefined : label(session.workingDirectory);
+                session.workingDirectory === undefined
+                  ? undefined
+                  : label(session.workingDirectory);
               const selected =
                 props.selected !== undefined &&
                 props.selected.provider === session.provider &&

@@ -556,6 +556,11 @@ describe("WindowChrome", () => {
     // normal thread row while remaining keyboard reachable.
     const more = cssRule(".project-threads__more");
     expect(more).toContain("min-height: var(--oct-space-6);");
+    // Its words start where the thread titles above it start.
+    expect(more).toContain("padding: 0 var(--oct-nav-inset);");
+    expect(cssRule(".project-block > .project-threads .project-threads__more")).toContain(
+      "padding-inline-start: var(--project-row-mark);",
+    );
     // Its size is the sidebar's meta role (13px at the default size).
     expect(more).toContain("font-size: var(--oct-type-meta);");
     // It recedes by its role colour alone: a dimmed meta ink fell under 4.5:1.

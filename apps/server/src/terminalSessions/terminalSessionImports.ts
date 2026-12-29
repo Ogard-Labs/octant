@@ -98,9 +98,7 @@ export class TerminalSessionImports implements TerminalSessionImportPort {
   readonly #eligibleFolders:
     | ((projectFolder: string, projectId?: ProjectId) => Promise<ReadonlyArray<string>>)
     | undefined;
-  readonly #heldByOctant:
-    | ((provider: TerminalSessionProvider) => ReadonlySet<string>)
-    | undefined;
+  readonly #heldByOctant: ((provider: TerminalSessionProvider) => ReadonlySet<string>) | undefined;
   readonly #clock: () => string;
   readonly #uuid: () => string;
   readonly #actor: EventActor;

@@ -30,6 +30,7 @@ import {
 import { Fragment, type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import type {
   CheckoutThreadController,
   CheckoutThreadNavigationItem,
@@ -899,7 +900,7 @@ function detailThreadFacts(
   }
   const movedAt = threadMovedAt(card, thread);
   if (movedAt !== undefined) {
-    facts.push({ label: "Last activity", value: new Date(movedAt).toLocaleString() });
+    facts.push({ label: "Last activity", value: absoluteTimeFormatter.format(new Date(movedAt)) });
   }
   return facts;
 }

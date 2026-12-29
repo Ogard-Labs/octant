@@ -137,29 +137,37 @@ function DescriptionEditor(props: {
               <PullRequestMarkdown body={state.current} className={props.prose} />
             )}
           </div>
-          <label className="pr-redraft__column">
-            <strong>Draft</strong>
-            <OctantTextarea
-              disabled={saving}
-              onChange={(event) => setState({ ...state, body: event.currentTarget.value })}
-              rows={10}
-              value={state.body}
-            />
-          </label>
-        </div>
-        {state.error ? <OctantAlert tone="warning">{state.error}</OctantAlert> : null}
-        <div className="pr-redraft__actions">
-          <OctantButton
-            disabled={saving}
-            onClick={() => setState({ status: "idle" })}
-            type="button"
-            variant="ghost"
-          >
-            Cancel
-          </OctantButton>
-          <OctantButton disabled={saving} onClick={() => void replace()} type="button">
-            {saving ? "Replacing…" : "Replace description"}
-          </OctantButton>
+          <div className="pr-redraft__column">
+            <label className="pr-redraft__column">
+              <strong>Draft</strong>
+              <OctantTextarea
+                disabled={saving}
+                onChange={(event) => setState({ ...state, body: event.currentTarget.value })}
+                rows={10}
+                value={state.body}
+              />
+            </label>
+            {state.error ? <OctantAlert tone="warning">{state.error}</OctantAlert> : null}
+            {/* Under the draft they act on, and quieter than the page's Merge. */}
+            <div className="pr-redraft__actions">
+              <OctantButton
+                disabled={saving}
+                onClick={() => void replace()}
+                type="button"
+                variant="secondary"
+              >
+                {saving ? "Replacing…" : "Replace description"}
+              </OctantButton>
+              <OctantButton
+                disabled={saving}
+                onClick={() => setState({ status: "idle" })}
+                type="button"
+                variant="ghost"
+              >
+                Cancel
+              </OctantButton>
+            </div>
+          </div>
         </div>
       </div>
     );

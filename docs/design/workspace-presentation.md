@@ -686,7 +686,8 @@ entry alone and asks no forge or tracker for more. The row's **Pull request** pr
 hides all three, and the details card below keeps the full lists. In a narrow
 sidebar the stack's size leaves the line first and the issue's "+N" next. A key
 that is still too long gives up the start of its team prefix, never its number
-("…FORM-12345"), and the whole prefix where a whole ellipsis no longer fits before
+("…FORM-12345"), a branch or Project name of a few letters stands whole or
+leaves the line ("main" once read "m…"), and the whole prefix where a whole ellipsis no longer fits before
 it ("12345", 2026-12-28); its tooltip and name keep the whole key.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
@@ -786,7 +787,8 @@ snooze ends, or a Ready check mark, in that priority order. Its accessible
 label and hover details retain overlapping states; a row never renders a
 second activity mark or a separate "Woke" label. A folded list keeps the
 first eight rows and the active thread visible. **Show more (n)** counts
-only hidden rows and becomes **Show less** when expanded. Omit both
+only hidden rows and becomes **Show less** when expanded, its words starting
+where the thread titles above it start. Omit both
 controls if folding would hide nothing.
 Under checkout headings each checkout folds its own list, so a worktree's
 threads are never hidden behind the primary checkout's Show more. Project View and
@@ -1004,7 +1006,9 @@ Until the latest answer arrives, the old rows and More matches accept
 neither pointer nor keyboard input, including Enter. A failed search replaces
 them with current local matches and the unavailable message. Clearing the
 field, changing mode or changing Project scope discards old matches immediately.
-A single character searches local titles and Project names only.
+A single character searches local titles and Project names only. A search with no
+match says "No threads match." with a link **Clear search**, which empties the
+field and keeps the keyboard in it.
 While results show, the list's header (the view's name, its filters and
 its add button) is hidden with the list: search reads every thread whatever
 the view, so the view's name over the results said something they did not do.
