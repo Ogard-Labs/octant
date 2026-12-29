@@ -93,16 +93,18 @@ export function ReviewOutsideContentDialog(
       <OctantDialogHeader title="Outside content in this thread" titleId={titleId} />
       <div className="outside-content-review">
         <p className="outside-content-dialog__desc" id={descriptionId}>
-          {/* Each claim is the host's rule: below Full access the taint gate
-              (`resolveThreadElevation`) asks before Octant's own irreversible
-              tools run. A provider's tools that it runs without asking are
-              never gated, so the dialog does not say they all ask. What Strict
-              adds is said where Strict is switched on, in Settings. */}
+          {/* Each claim is the host's rule, and this dialog knows the level but
+              not whether Strict is on, so each holds either way. Below Full
+              access the taint gate (`resolveThreadElevation`) asks before some
+              of Octant's own tools run; others, such as computer use, ask only
+              under Strict, and a provider's tools that it runs without asking
+              never do. At Full access Strict alone makes any of them ask. What
+              Strict adds is said where Strict is switched on, in Settings. */}
           Content Octant didn&apos;t write can try to steer the agent. This thread has read some, so
           Octant marked it.{" "}
           {props.effective
-            ? "Until you clear the mark, Octant's own tools ask before anything that can't be undone."
-            : "With Full access the mark only keeps a record: no tool asks because of it."}
+            ? "Until you clear the mark, some of Octant's own tools ask again before they act."
+            : "With Full access, Octant's own tools don't ask because of the mark, unless Strict is on."}
         </p>
         <div className="outside-content-dialog__section">
           <p aria-hidden="true" className="outside-content-dialog__section-label">
@@ -168,7 +170,8 @@ export function ReviewOutsideContentDialog(
           variant="outline"
         >
           {/* "Keep asking" is true only while the mark asks something; at Full
-              access, reached from the Environment row, the mark asks nothing. */}
+              access, reached from the Environment row, it asks nothing outside
+              Strict. */}
           {props.effective ? "Keep asking" : "Cancel"}
         </OctantButton>
         <OctantButton

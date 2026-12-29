@@ -195,7 +195,7 @@ describe("outside content notice", () => {
     expect(within(atFullAccess).getByRole("button", { name: "Cancel" })).toBeEnabled();
     expect(within(atFullAccess).queryByRole("button", { name: "Keep asking" })).toBeNull();
     expect(atFullAccess).toHaveAccessibleDescription(
-      "Content Octant didn't write can try to steer the agent. This thread has read some, so Octant marked it. With Full access the mark only keeps a record: no tool asks because of it.",
+      "Content Octant didn't write can try to steer the agent. This thread has read some, so Octant marked it. With Full access, Octant's own tools don't ask because of the mark, unless Strict is on.",
     );
   });
 
@@ -228,7 +228,7 @@ describe("outside content notice", () => {
     expect(rows[2]?.querySelector(".outside-content-sources__meta")).toBeNull();
 
     expect(dialog).toHaveAccessibleDescription(
-      "Content Octant didn't write can try to steer the agent. This thread has read some, so Octant marked it. Until you clear the mark, Octant's own tools ask before anything that can't be undone.",
+      "Content Octant didn't write can try to steer the agent. This thread has read some, so Octant marked it. Until you clear the mark, some of Octant's own tools ask again before they act.",
     );
     expect(dialog).toHaveTextContent(
       "Clearing the mark confirms you've reviewed this content. It doesn't undo what the model read, and new outside content will mark the thread again.",
