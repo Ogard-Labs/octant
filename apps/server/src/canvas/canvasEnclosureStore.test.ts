@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,10 +12,18 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { CONNECT_LIBRARY_PIECE_BYTES } from "@octant/contracts/connect-library";
 import { libraryPieceStarts, type LibraryThing } from "@octant/domain/connect-library-enclosures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CANVAS_SHOWN_BY, CanvasEnclosureStore } from "./canvasEnclosureStore";
+
+const link = vi.hoisted(() => vi.fn());
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const original = await importOriginal<typeof import("node:fs/promises")>();
+  link.mockImplementation(original.link);
+  return { ...original, link };
+});
 
 const CANVAS = "11111111-1111-4111-8111-111111111111";
 const ROW = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -55,6 +64,13 @@ const nameIt = (name: string, bytes: Uint8Array): LibraryThing => ({
   sha256: digestOf(bytes),
   bytes: bytes.byteLength,
 });
+/** A finished one, as Octant has it itself. */
+function aVideo() {
+  const bytes = randomBytes(5_000);
+  const clip = join(folder, "clip.mp4");
+  writeFileSync(clip, bytes);
+  return { bytes, clip, what: { sha256: digestOf(bytes), bytes: bytes.byteLength } };
+}
 /** The file of a row with the piece that begins there, or one that has the same `again`. */
 const fileOf = (row = ROW, from = 0, again = "") => ({ row, digest: `${from}${again}` });
 /** Hands in what a row has of some bytes, those pieces only that are asked for. */
@@ -140,10 +156,7 @@ describe("what is kept with an artifact", () => {
   });
 
   it("is a video under a second name, and nothing where that is not what it was said to be", async () => {
-    const bytes = randomBytes(5_000);
-    const clip = join(folder, "clip.mp4");
-    writeFileSync(clip, bytes);
-    const what = { sha256: digestOf(bytes), bytes: bytes.byteLength };
+    const { bytes, clip, what } = aVideo();
     expect(await store.keepFile(CANVAS, clip, what)).toBe(true);
     const path = await store.pathOf(CANVAS, what.sha256);
     expect(statSync(path ?? "").ino).toBe(statSync(clip).ino);
@@ -154,6 +167,76 @@ describe("what is kept with an artifact", () => {
     expect(await store.keepFile(CANVAS, clip, other)).toBe(false);
     expect(await store.keepFile(CANVAS, join(folder, "none"), other)).toBe(false);
     expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
+  });
+
+  it("is kept for each of several versions that show the same video and are looked at together", async () => {
+    const { bytes, clip, what } = aVideo();
+    const kept = [1, 2, 3].map(() => store.keepFile(CANVAS, clip, what));
+    expect(await Promise.all(kept)).toEqual([true, true, true]);
+    expect(await store.isIntact(CANVAS, what.sha256)).toBe(true);
+    expect(readFileSync(clip).equals(bytes)).toBe(true);
+    expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
+  });
+
+  it("is kept also where it comes from another computer in the middle of that", async () => {
+    const { bytes, clip, what } = aVideo();
+    const beside = join(folder, CANVAS, `${what.sha256}.new`);
+    const kept = store.keepFile(CANVAS, clip, what);
+    while (!existsSync(beside)) await setImmediate();
+    pieces(bytes);
+    expect(await kept).toBe(true);
+    expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
+  });
+
+  it("is a copy of the video where the disk has no second names, while there is room for one", async () => {
+    const none = new Error("This disk has none.");
+    link.mockRejectedValueOnce(none).mockRejectedValueOnce(none);
+    const { bytes, clip, what } = aVideo();
+    freeBytes = 1024 ** 3 + what.bytes - 1;
+    expect(await store.keepFile(CANVAS, clip, what)).toBe(false);
+    expect(store.couldKeep(CANVAS, what)).toBe(false);
+    freeBytes += 1;
+    expect(store.couldKeep(CANVAS, what)).toBe(true);
+    expect(await store.keepFile(CANVAS, clip, what)).toBe(true);
+    const path = (await store.pathOf(CANVAS, what.sha256)) ?? "";
+    expect(statSync(path).ino).not.toBe(statSync(clip).ino);
+    expect(readFileSync(path).equals(bytes)).toBe(true);
+    // It is here now, however little room there is.
+    freeBytes = 0;
+    expect(store.couldKeep(CANVAS, what)).toBe(true);
+  });
+
+  it("never writes to the video itself, also where the disk made the second name and says it did not", async () => {
+    link.mockImplementationOnce(async (from: string, to: string) => {
+      linkSync(from, to);
+      throw new Error("There was no answer.");
+    });
+    const { bytes, clip, what } = aVideo();
+    expect(await store.keepFile(CANVAS, clip, what)).toBe(false);
+    expect(readFileSync(clip).equals(bytes)).toBe(true);
+    expect(await store.keepFile(CANVAS, clip, what)).toBe(true);
+    expect(readdirSync(join(folder, CANVAS))).toEqual([what.sha256]);
+  });
+
+  it("is kept also after one that could not be", async () => {
+    const { clip, what } = aVideo();
+    const other = { ...what, sha256: "0".repeat(64) };
+    store.onArrived(() => {
+      throw new Error("Whoever is told does not cope with it.");
+    });
+    const first = store.keepFile(CANVAS, clip, what);
+    const [wrong, again] = [other, what].map((each) => store.keepFile(CANVAS, clip, each));
+    await expect(first).rejects.toThrow("does not cope");
+    expect([await wrong, await again]).toEqual([false, true]);
+  });
+
+  it("is none of those that still waited when Octant stopped", async () => {
+    const { clip, what } = aVideo();
+    const kept = [CANVAS, OTHER].map((canvasId) => store.keepFile(canvasId, clip, what));
+    store.close();
+    expect(await Promise.all(kept)).toEqual([false, false]);
+    expect([CANVAS, OTHER].filter((canvasId) => existsSync(join(folder, canvasId)))).toEqual([]);
+    store = open();
   });
 
   it("is let go of where its file is not there when somebody's piece is compared with it", async () => {

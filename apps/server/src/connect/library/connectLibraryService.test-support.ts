@@ -4,7 +4,15 @@
 // what those show is in maps, by its name.
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { chmodSync, copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -295,7 +303,8 @@ export class TestHost {
         const bytes = this.videos.get(String(jobId));
         if (bytes === undefined) return undefined;
         const path = join(this.#folder, `${canvasVideoName(String(jobId)).replace(":", "-")}.mp4`);
-        writeFileSync(path, bytes);
+        // What is kept of a finished one is the same file, which nobody writes to again.
+        if (!existsSync(path)) writeFileSync(path, bytes);
         const sha256 = createHash("sha256").update(bytes).digest("hex");
         return { path, sha256, bytes: bytes.byteLength };
       },

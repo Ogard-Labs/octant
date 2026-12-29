@@ -260,6 +260,7 @@ export class CanvasEnclosureStore {
   readonly #checked = new Map<string, string>();
   /** Large files are looked over one after another, apart from everything else. */
   #finishing: Promise<void> = Promise.resolve();
+  #keeping: Promise<unknown> = Promise.resolve();
   #revision = 0;
   #offers: Offered | undefined;
   #isClosed = false;
@@ -520,20 +521,35 @@ export class CanvasEnclosureStore {
 
   /**
    * Keeps a video, by a second name for the same file where the disk has such,
-   * since Octant never writes to a finished one again.
+   * since Octant never writes to a finished one again. That is one after
+   * another, as versions that were made in a row often show the same one.
    */
   async keepFile(canvasId: string, from: string, what: CanvasEnclosedBytes): Promise<boolean> {
+    const kept = this.#keeping.then(() => this.#keepFile(canvasId, from, what));
+    this.#keeping = kept.catch(() => undefined);
+    // It may also have come from another computer meanwhile.
+    return (await kept) || this.has(canvasId, what.sha256);
+  }
+
+  async #keepFile(canvasId: string, from: string, what: CanvasEnclosedBytes): Promise<boolean> {
     if (this.has(canvasId, what.sha256)) return true;
-    if (!DIGEST.test(what.sha256) || this.#artifactOf(canvasId) === undefined) return false;
+    if (this.#isClosed || !DIGEST.test(what.sha256)) return false;
+    if (this.#artifactOf(canvasId) === undefined) return false;
     const path = this.#wholeAt(canvasId, what.sha256);
     const beside = `${path}.new`;
     try {
       mkdirSync(this.#folderOf(canvasId), { recursive: true, mode: 0o700 });
       await rm(beside, { force: true });
-      await link(from, beside).catch(async () => {
-        if (!this.#hasRoomFor(what.bytes)) throw new Error("This computer has no room for it.");
-        await copyFile(from, beside, constants.COPYFILE_FICLONE);
-      });
+      const isLinked = await link(from, beside).then(
+        () => true,
+        () => false,
+      );
+      if (!isLinked) {
+        if (!this.#hasRoomFor(what.bytes)) return false;
+        // Never over a name that is there, which might be one of the video itself.
+        const how = constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE;
+        await copyFile(from, beside, how);
+      }
       if ((await digestOfFile(beside)) !== what.sha256) {
         await rm(beside, { force: true });
         return false;
