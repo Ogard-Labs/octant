@@ -304,6 +304,7 @@ import type {
   McpServerSignInView,
 } from "@octant/contracts/extension-rpc";
 import { LocalPluginImportReceiptStore } from "../extensions/localPluginImportReceiptStore";
+import { trustedHostStdioLaunchAllowed } from "../extensions/trustedHostStdioLaunch";
 import {
   askForGoogleToolApproval,
   createConnectorAppToolCallAuthorizer,
@@ -1228,28 +1229,14 @@ export function wireProviders(deps: ProvidersDependencies) {
             }),
           }),
     });
-    allowTrustedHostStdio = (input) => {
-      if (input.sandbox?.kind !== "trusted-host-stdio") return false;
-      const strict =
-        input.sandbox.scope.threadId === null
-          ? deps.resolveHostStrict()
-          : deps.resolveThreadStrict(String(input.sandbox.scope.threadId));
-      if (strict) return false;
-      const pkg = extensionLifecycleService
-        .snapshot()
-        .packages.find(
-          (candidate) =>
-            candidate.extensionId === input.extensionId &&
-            candidate.packageId === input.packageId &&
-            candidate.version === input.version &&
-            candidate.digest === input.digest,
-        );
-      if (pkg?.source.kind !== "user-added") return false;
-      const sourceRef = String(pkg.source.sourceRef);
-      if (!userAddedMcpServers.addedByHand(sourceRef)) return false;
-      if (input.sandbox.allowNetwork && !userAddedMcpServers.allowNetwork(sourceRef)) return false;
-      return true;
-    };
+    allowTrustedHostStdio = (launch) =>
+      trustedHostStdioLaunchAllowed({
+        launch,
+        packages: extensionLifecycleService.snapshot().packages,
+        strict: (threadId) =>
+          threadId === null ? deps.resolveHostStrict() : deps.resolveThreadStrict(threadId),
+        servers: userAddedMcpServers,
+      });
     // The address a user-added server's package names, read from the
     // installed package itself so a sign-in can only ever target the server
     // the person added.
