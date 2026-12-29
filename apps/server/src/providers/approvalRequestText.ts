@@ -18,9 +18,15 @@ const PATH_FIELDS = ["file_path", "filePath", "filepath", "notebook_path", "path
 const NAMES_NO_CALL =
   /(?:Approval is required for this action|\S+ requests permission to use [^\s.]+)\.$/;
 
-/** A word for the act, which an agent's own title may put before the call it is for. */
-const ACT =
-  /^(?:run|execute|read|view|open|create|write|edit|update|modify|delete|remove|move|fetch)(?: files?)?:? /i;
+/** Words for one act: beside a tool of the same kind, a title's own word for it says nothing more. */
+const SAME_ACT: ReadonlyArray<ReadonlyArray<string>> = [
+  ["execute", "bash", "run"],
+  ["read", "view", "open"],
+  ["edit", "write", "create", "update", "modify"],
+  ["delete", "remove"],
+  ["move", "rename"],
+  ["fetch"],
+];
 
 /** Room for a list of files on a card, which holds about 2,000 characters in all. */
 const MAX_LISTED_FILES_BYTES = 1_600;
@@ -76,8 +82,10 @@ export function approvalRequestText(input: {
           paths.join(", "),
         )
       : [target.text];
-  if (saysOnlyTheCall(title, forms)) return `${toolLabel(call.tool)} · ${named}`;
-  return target.kind === "files" && namesFile(text, named) ? text : `${text} · ${named}`;
+  if (saysOnlyTheCall(title, forms, call.tool)) return `${toolLabel(call.tool)} · ${named}`;
+  // The first middle dot is the one before the call, so the title holds none.
+  const said = text.replaceAll(" · ", ", ");
+  return target.kind === "files" && namesFile(said, named) ? said : `${said} · ${named}`;
 }
 
 /** Whether a sentence already names the one file, as a word of its own that can only be a file. */
@@ -88,9 +96,17 @@ function namesFile(text: string, file: string): boolean {
   );
 }
 
-/** Whether a title is one of a call's forms, whole or cut short, after at most a word for the act. */
-function saysOnlyTheCall(title: string, forms: ReadonlyArray<string>): boolean {
-  return [title, title.replace(ACT, "")].some((said) => {
+/**
+ * Whether a title is one of a call's forms, whole or cut short, after at most
+ * the word for what its tool does. Any other act, such as "Delete" before a
+ * file that is to be edited, says more than the call and is no form of it.
+ */
+function saysOnlyTheCall(title: string, forms: ReadonlyArray<string>, tool: string): boolean {
+  const [act = "", word = ""] = /^([a-z]+)(?: files?)?:? /i.exec(title) ?? [];
+  const sameAct = SAME_ACT.some(
+    (words) => words.includes(word.toLowerCase()) && words.includes(tool.toLowerCase()),
+  );
+  return [title, ...(sameAct ? [title.slice(act.length)] : [])].some((said) => {
     const words = folded(said).replace(/^`([^`]*)`$/, "$1");
     return forms.some((form) =>
       words.length > 1 && words.endsWith("…")
@@ -103,26 +119,33 @@ function saysOnlyTheCall(title: string, forms: ReadonlyArray<string>): boolean {
 /**
  * The files a call would touch, those outside the Project first since a yes
  * reaches furthest there: as many as the card has room for, then how many more.
+ * A name that stands for files in several folders, or for both ends of a move,
+ * says in how many places.
  */
 function listedFiles(
   target: Extract<ApprovalTarget, { readonly kind: "files" }>,
   input: { readonly root: string | undefined; readonly files: "paths" | "names" },
 ): string {
   const { root } = input;
-  const inside = target.paths.filter((path) => projectPath(path, root) !== undefined);
-  const outside = target.paths.filter((path) => projectPath(path, root) === undefined);
-  const names = [
-    ...new Set(
-      [...outside, ...inside].map((path) =>
-        input.files === "names" ? basename(path) : readablePath(path, root),
-      ),
-    ),
-  ];
+  // One path for each place: an agent may name a file both from the Project and in full.
+  const paths = [...new Map(target.paths.map((path) => [readablePath(path, root), path])).values()];
+  const inside = paths.filter((path) => projectPath(path, root) !== undefined);
+  const outside = paths.filter((path) => projectPath(path, root) === undefined);
+  const places = new Map<string, number>();
+  for (const path of [...outside, ...inside]) {
+    const name = input.files === "names" ? basename(path) : readablePath(path, root);
+    places.set(name, (places.get(name) ?? 0) + 1);
+  }
+  const names = [...places].map(([name, count]) => ({
+    count,
+    text: count === 1 ? name : `${name} (${String(count)} places)`,
+  }));
   let room = MAX_LISTED_FILES_BYTES;
-  const over = names.findIndex((name) => (room -= Buffer.byteLength(`${name}, `)) < 0);
+  const over = names.findIndex(({ text }) => (room -= Buffer.byteLength(`${text}, `)) < 0);
   const listed = names.slice(0, over === -1 ? names.length : Math.max(over, 1));
-  const more = names.length - listed.length + target.more;
-  return `${listed.join(", ")}${more === 0 ? "" : ` and ${String(more)} more`}`;
+  const shown = listed.reduce((sum, { count }) => sum + count, 0);
+  const more = paths.length - shown + target.more;
+  return `${listed.map(({ text }) => text).join(", ")}${more === 0 ? "" : ` and ${String(more)} more`}`;
 }
 
 function approvalTarget(call: ProviderApprovalCall): ApprovalTarget | undefined {

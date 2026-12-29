@@ -2008,18 +2008,21 @@ is granted in place of what was taken away.
   call it gates, once: the tool, then the command with its line breaks, the
   files it would touch, or the address it would open. The provider's own cut
   form of the call gives way to it, and so does an agent's own title that is
-  only the call again. Any other title is the agent's own word, so it never
-  stands in for the call: the call follows it. The host words both from what
-  the adapter holds, which is already redacted, and redacts them once more;
-  the text is at most 2 KB and says when it was cut. A file in the Project reads
+  only the call again, after at most the word for what its tool does. Any other
+  title, such as "Delete" before a file to be edited, is the agent's own word,
+  so it never stands in for the call: the call follows it, unless the title
+  names its one file. The host words both from what the adapter holds, which is
+  already redacted, and redacts them once more; the text is at most 2 KB and
+  says when it was cut. A file in the Project reads
   as its path there and one outside as its full path, `~` for the home folder.
   Files outside the Project are listed first, and a list with no room for them
   all ends with how many more there are.
   Where a command holds the checkout's own path the text shows `…/` and the
   folder's name, never the adapter's placeholder, while Octant Shield still
-  reads the path itself. A Work approval names files without their folders and
-  hides a path inside a command, since no path reaches a Work window; it keeps
-  the command's line breaks, so a command after a comment line does not read as
+  reads the path itself. A Work approval names files without their folders, says
+  in how many places a name stands where that is more than one, and hides a path
+  inside a command, since no path reaches a Work window; it keeps the command's
+  line breaks, so a command after a comment line does not read as
   part of the comment. Control and direction marks, and marks that take no room,
   are written out everywhere in the text, an agent's own title included, so a
   command cannot look like another one; an agent's card writes them out itself

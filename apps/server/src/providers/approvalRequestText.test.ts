@@ -102,6 +102,13 @@ describe("approvalRequestText", () => {
       expect(ask(title, "execute", { command: "npm test" })).toBe("Execute · npm test");
     for (const title of ["Edit src/app.ts", `edit: Write ${root}/src/app.ts`])
       expect(ask(title, "edit", { path: `${root}/src/app.ts` })).toBe("Edit · src/app.ts");
+    // The word for another act is not the call again: an agent asks to delete with an edit.
+    for (const tool of ["edit", "other", "tool"])
+      for (const title of ["Delete src/app.ts", "Rename src/app.ts"])
+        expect(ask(title, tool, { path: `${root}/src/app.ts` })).toBe(title);
+    expect(ask("Delete npm test", "execute", { command: "npm test" })).toBe(
+      "Delete npm test · npm test",
+    );
     // A sentence of the adapter's own that names the file says it already.
     const publish = "Publish src/page.html to your claude.ai account. It leaves this computer.";
     expect(ask(publish, "Artifact", { file_path: `${root}/src/page.html` })).toBe(publish);
@@ -124,12 +131,12 @@ describe("approvalRequestText", () => {
     ).toBe("Execute · # tidy up\nrm -rf dist");
   });
 
-  it("shows a call that holds a middle dot whole, and once", () => {
+  it("shows a call that holds a middle dot whole, and once, and a title without its own", () => {
     const command = 'git log --format="%h · %s"';
     expect(ask(`execute: ${command}`, "execute", { command })).toBe(`Execute · ${command}`);
     expect(ask(`Bash · ${command}`, "Bash", { command })).toBe(`Bash · ${command}`);
     expect(ask("execute: Deploy · production", "execute", { command: "./deploy.sh" })).toBe(
-      "execute: Deploy · production · ./deploy.sh",
+      "execute: Deploy, production · ./deploy.sh",
     );
   });
 
@@ -160,14 +167,20 @@ describe("approvalRequestText", () => {
     );
   });
 
-  it("gives only a file's name where no path may be shown, and once for both ends of a move", () => {
+  it("gives only a file's name where no path may be shown, and says in how many places it stands", () => {
     expect(
       ask("Edit · docs/report.md", "Edit", { file_path: `${root}/docs/report.md` }, "names"),
     ).toBe("Edit · report.md");
     const paths = [`${root}/docs/report.md`, "/Users/dev/notes/report.md"];
-    expect(ask("Approval is required for this action.", "file change", { paths }, "names")).toBe(
-      "File change · report.md",
+    const named = (paths: ReadonlyArray<string>) =>
+      ask("Approval is required for this action.", "file change", { paths }, "names");
+    // Both ends of a move, then the same name in three folders beside another.
+    expect(named(paths)).toBe("File change · report.md (2 places)");
+    expect(named([...paths, `${root}/report.md`, `${root}/plan.md`])).toBe(
+      "File change · report.md (3 places), plan.md",
     );
+    // One file, named from the Project and in full.
+    expect(named(["docs/report.md", `${root}/docs/report.md`])).toBe("File change · report.md");
   });
 
   it("keeps a secret out of the command it shows", () => {
