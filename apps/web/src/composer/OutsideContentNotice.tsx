@@ -149,6 +149,11 @@ function OutsideContentOwner(props: OutsideContentThread & { readonly children: 
   );
 }
 
+/** Whether the thread of this pane is known to carry the mark; false where nothing reads it. */
+export function useOutsideContentMarked(): boolean {
+  return useContext(OutsideContentMarkContext)?.marked === true;
+}
+
 /** Tells the mark whether a turn is running, from the composer that knows. */
 export function useReportOutsideContentBusy(busy: boolean): void {
   const report = useContext(OutsideContentMarkContext)?.reportBusy;

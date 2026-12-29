@@ -42,6 +42,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { FolderlessThreadController } from "./useFolderlessThreadController";
 import { FolderlessWorkspace } from "./FolderlessWorkspace";
+import { OutsideContentProvider } from "../composer/OutsideContentNotice";
+import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
 import { ThreadNoticesWithoutWindow, useSayInThread } from "../shell/threadNotices";
@@ -3148,6 +3150,116 @@ describe("FolderlessWorkspace", () => {
         />,
       );
       expect(document.body).toHaveTextContent(line);
+    },
+  );
+
+  const strictWithholds =
+    "With Strict on, a thread that has read outside content cannot use the provider's own search. Add a search service in Settings › Integrations.";
+  it.each([
+    ["nothing withholds it", {}, "Research uses provider-native research."],
+    [
+      "Strict is on for a thread with no mark",
+      { strict: true },
+      "Research uses provider-native research.",
+    ],
+    [
+      "the thread has the mark and Strict is off",
+      { marked: true },
+      "Research uses provider-native research.",
+    ],
+    [
+      "Strict withholds it from a thread with the mark",
+      { marked: true, strict: true },
+      "Research uses Octant web search.",
+    ],
+    [
+      "Strict withholds it from a thread that chose it",
+      { marked: true, strict: true, routing: "provider-native" },
+      "Research uses Octant web search.",
+    ],
+    [
+      "Strict withholds it and no service stands in",
+      { marked: true, strict: true, ready: false },
+      strictWithholds,
+    ],
+    ["the conversation is a Side Chat", { sideChat: true }, "Research uses Octant web search."],
+    [
+      "the model takes no tools",
+      { tools: false },
+      "Web search is not available with this provider and model.",
+    ],
+  ] as const)(
+    "names the search on Anthropic's own API when %s",
+    async (
+      _when,
+      facts: {
+        readonly marked?: boolean;
+        readonly strict?: boolean;
+        readonly routing?: string;
+        readonly ready?: boolean;
+        readonly sideChat?: boolean;
+        readonly tools?: boolean;
+      },
+      line,
+    ) => {
+      const base = controllerFixture(
+        {},
+        { researchEnabled: true, researchRouting: facts.routing ?? "automatic" },
+      );
+      const snapshot = providerSnapshot();
+      const observed = snapshot.observedStates[0]!;
+      const readExternalContent = vi.fn(async () =>
+        decodeThreadExternalContentState({
+          threadId,
+          externalContentIngested: facts.marked === true,
+          version: 1,
+          ingestionCount: facts.marked === true ? 1 : 0,
+          sources: [],
+        }),
+      );
+      render(
+        <OutsideContentProvider
+          thread={{
+            client: { externalContentAvailable: true, readExternalContent } as never,
+            mode: THREAD_ROUTE.text,
+            threadId,
+          }}
+        >
+          <FolderlessWorkspace
+            controller={{
+              ...base,
+              bootstrap: { ...base.bootstrap!, webSearchReady: facts.ready ?? true },
+            }}
+            providerSnapshot={{
+              ...snapshot,
+              instances: [
+                {
+                  ...snapshot.instances[0]!,
+                  driverKind: "anthropic-compatible",
+                  configuration: {
+                    kind: "anthropic-compatible-http",
+                    baseUrl: "https://api.anthropic.com",
+                    authentication: "x-api-key",
+                  },
+                } as never,
+              ],
+              observedStates: [
+                {
+                  ...observed,
+                  capabilities: {
+                    ...observed.capabilities,
+                    appManagedTools: facts.tools === false ? "unsupported" : "supported",
+                  },
+                },
+              ],
+            }}
+            sideChat={facts.sideChat === true}
+            strict={facts.strict === true}
+          />
+        </OutsideContentProvider>,
+      );
+      if (facts.marked === true) await screen.findByRole("button", { name: /^Outside content/ });
+      await waitFor(() => expect(document.body).toHaveTextContent(line));
     },
   );
 

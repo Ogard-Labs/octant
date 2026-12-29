@@ -168,6 +168,7 @@ import {
   attachmentTotalRefusal,
   fitAttachmentImage,
 } from "../composer/attachmentImageFit";
+import { useOutsideContentMarked } from "../composer/OutsideContentNotice";
 import { prepareComposerStashFiles } from "../composer/prepareComposerStashFiles";
 import {
   composerStashContextValues,
@@ -178,6 +179,10 @@ import type { ComposerStashBinding, ComposerStashSubmission } from "../composer/
 import type { ProjectId } from "@octant/contracts/projects";
 import type { MoveToProjectChoice } from "./MoveToProjectDialog";
 import { activeFolderlessTurns } from "@octant/domain/folderless-thread-policy";
+import {
+  decideHarnessProviderSearch,
+  providerOwnSearchOrigin,
+} from "@octant/domain/provider-web-search-policy";
 import { resolveResearchBackend } from "@octant/domain/research-policy";
 import { providerInstanceLabel, usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { CanvasCreatePanel } from "../canvas/CanvasCreatePanel";
@@ -218,6 +223,13 @@ export interface FolderlessWorkspaceProps {
   readonly sideChatReturnPending?: boolean;
   /** What the empty composer says until the thread's first message. */
   readonly firstMessagePlaceholder?: string;
+  /**
+   * Whether Strict is on for this computer's text conversations. Left out where
+   * the window does not hold both defaults it comes from.
+   */
+  readonly strict?: boolean;
+  /** This conversation is a Side Chat, which is never offered a provider's own search. */
+  readonly sideChat?: boolean;
   /** What stands where the first message will, as Side Chat says what it can read. */
   readonly emptyConversation?: import("./FolderlessTranscript").EmptyConversation;
   readonly extensionClient?: ExtensionClient;
@@ -1184,6 +1196,7 @@ function OrdinaryFolderlessWorkspace(
   }
 
   const providerState = providerPresentation(props.providerSnapshot, view);
+  const outsideContent = useOutsideContentMarked();
   const activeAttempt = latestActiveAttempt(view);
   const isSending = activeAttempt !== undefined;
   const forceStopOffered =
@@ -3047,7 +3060,11 @@ function OrdinaryFolderlessWorkspace(
               value: String(view.thread.providerInstanceId),
             }}
             research={{
-              backend: researchBackend(props.controller, providerState.observation, view),
+              backend: researchBackend(props.controller, providerState, view, {
+                outsideContent,
+                sideChat: props.sideChat === true,
+                strict: props.strict === true,
+              }),
               enabled: view.thread.researchEnabled,
               routing: view.thread.researchRouting,
             }}
@@ -3207,6 +3224,7 @@ function providerPresentation(
   return {
     available,
     declaredModelOptions,
+    instance: selected?.instance,
     observation: selectedModel === undefined ? undefined : selected?.observation,
     providerLabel:
       selected?.instance.displayName ?? configuredSelected?.displayName ?? "Provider unavailable",
@@ -3237,11 +3255,29 @@ function providerPresentation(
   };
 }
 
+const NO_SEARCH_SERVICE =
+  "No search service is ready. Add one, or check the data policy, in Settings › Integrations.";
+const NO_SEARCH_WITH_MODEL = "Web search is not available with this provider and model.";
+
+/**
+ * The search the thread's next query goes to, by the host's own rules: the
+ * route the thread chose, then the rule for a search that Octant's agent offers
+ * on Anthropic's and OpenAI's own APIs. The second needs the thread's mark and
+ * Strict. Where the window does not hold both (a paired browser, a Zen card and
+ * Navigator's panel) the line names the provider's search although Strict may
+ * withhold it.
+ */
 function researchBackend(
   controller: FolderlessThreadController,
-  observation: ProviderObservedState | undefined,
+  provider: Pick<ReturnType<typeof providerPresentation>, "instance" | "observation">,
   view: FolderlessThreadView,
+  thread: {
+    readonly outsideContent: boolean;
+    readonly sideChat: boolean;
+    readonly strict: boolean;
+  },
 ): FolderlessComposerResearchBackend {
+  const { instance, observation } = provider;
   if (!view.thread.researchEnabled) return { kind: "disabled" };
   // For Foundry, the provider-level appManagedTools stays "unsupported" and
   // tools are gated per-model via verifiedToolModelIds. Use the same
@@ -3256,8 +3292,7 @@ function researchBackend(
   const webSearchReady =
     controller.bootstrap?.webSearchReady ??
     controller.bootstrap?.settings.searxngBaseUrl !== undefined;
-  // The host's own rule, so the composer never names another search than the one
-  // a query goes to: Automatic takes the provider's own search where it has one.
+  // Automatic takes the provider's own search where it has one.
   const decision = resolveResearchBackend({
     researchEnabled: true,
     routing: view.thread.researchRouting,
@@ -3265,6 +3300,37 @@ function researchBackend(
     appManagedTools: effectiveAppManagedTools ? "supported" : "unsupported",
     nativeResearch: observation?.capabilities.nativeWebResearch ?? "unavailable",
   });
+  const origin = instance === undefined ? undefined : providerOwnSearchOrigin(instance);
+  if (
+    decision.kind === "selected" &&
+    decision.backend === "provider-native" &&
+    origin !== undefined
+  ) {
+    // Octant's agent offers this search among its tools, so a model that takes
+    // none of them has no search at all.
+    if (!effectiveAppManagedTools) return { kind: "unavailable", reason: NO_SEARCH_WITH_MODEL };
+    const offered =
+      !thread.sideChat &&
+      decideHarnessProviderSearch({
+        research: true,
+        routing: view.thread.researchRouting,
+        origin,
+        webSearchReady,
+        tainted: thread.outsideContent,
+        // A text conversation never runs at Full access.
+        fullAccess: false,
+        strict: thread.strict,
+      }) !== undefined;
+    if (offered) return decision;
+    // Octant's web search stands in, whichever route the thread chose.
+    if (webSearchReady) return { kind: "selected", backend: "searxng" };
+    return {
+      kind: "unavailable",
+      reason: thread.sideChat
+        ? NO_SEARCH_SERVICE
+        : "With Strict on, a thread that has read outside content cannot use the provider's own search. Add a search service in Settings › Integrations.",
+    };
+  }
   if (decision.kind !== "unavailable") return decision;
   if (decision.reason === "native-research-unsupported") {
     return { kind: "unavailable", reason: "Provider-native research is unsupported." };
@@ -3272,9 +3338,7 @@ function researchBackend(
   // The provider comes first: a search service cannot help one that cannot use it.
   return {
     kind: "unavailable",
-    reason: effectiveAppManagedTools
-      ? "No search service is ready. Add one, or check the data policy, in Settings › Integrations."
-      : "Web search is not available with this provider and model.",
+    reason: effectiveAppManagedTools ? NO_SEARCH_SERVICE : NO_SEARCH_WITH_MODEL,
   };
 }
 

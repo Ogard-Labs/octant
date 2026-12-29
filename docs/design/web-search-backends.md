@@ -27,8 +27,9 @@ switch off; each built-in
 search's count and price in the turn's usage and cost (the count is journaled
 as research events; neither stream reports a price); replaying a built-in
 search's result blocks in the turn's later requests; a search status that
-tells a tainted thread with no eligible backend why it has no search (the tool
-is left out, with no status saying so); and a per-entry processing region (no kind takes one through its API; Linkup's EU-pinned host is the
+tells the agent of a tainted thread with no eligible backend why it has no search
+(the tool is left out; a text conversation's composer tells the person,
+[below](#what-the-composer-says)); and a per-entry processing region (no kind takes one through its API; Linkup's EU-pinned host is the
 entry's address). Not yet run: the acceptance's live search on each of the two
 origins, which needs a maintainer's keys.
 
@@ -249,8 +250,8 @@ response fails that step as `unsupported`, as any built-in tool does today, so
 a provider that ignores the cap cannot search again on what it just read. Every
 built-in tool other than web search stays refused.
 
-**Tainted threads.** Below Full access, a thread that has read outside content
-is not offered the provider's own search. The offer is decided when the turn
+**Tainted threads.** Under Strict, below Full access, a thread that has read
+outside content is not offered the provider's own search. The offer is decided when the turn
 runner sends the turn, after the turn's context is prepared and any owed
 outside-content mark is settled, not when the turn's tools are composed:
 reading a mentioned thread that is marked, for example, marks the reader in
@@ -258,15 +259,15 @@ between, and a decision taken earlier would offer built-in search beside that
 content. The loop asks for the decision again before each later request of the
 turn, and the endpoint before each retry of a request, so lowering a running
 turn below Full access, or a mark recorded from outside the turn, withdraws
-the provider's own search from the next attempt for the rest of the turn. Within a turn the offer ends at the
+the provider's own search from the next attempt for the rest of the turn. Under Strict, within a turn the offer ends at the
 turn's first search or first tool answer: the loop cannot tell which tool
 result was outside content before the host records it, so it withdraws at the
 first one, at the cost of one prompt cache miss in such a turn. A request
 that withholds it leaves the built-in tool out and offers `web-search` when an eligible backend exists, where the
 tool-call policy can refuse, under Strict, a query that looks like it carries data
 ([Search queries on a tainted thread](search-query-taint.md)). With no eligible
-backend, a tainted thread has no search; a status saying so is not built yet.
-At Full access the provider's own search stays offered and the mark is only
+backend, a tainted thread has no search; a status saying so to the agent is not
+built yet. At Full access, and at every level with Strict off, the provider's own search stays offered and the mark is only
 recorded, as the tainted-query rule does there. Rationale: Octant sees a
 built-in query only after the provider has sent it, so the refusal the
 tainted-query rule promises can hold only by not offering the tool; the one
@@ -318,6 +319,27 @@ first report could neither gain a page the reply cited later nor replace an
 address standing in for a missing title. Each search's count, and its price where the provider reports
 or publishes one, joins the turn's usage and cost
 ([Architecture: context and usage accounting](provider-usage.md#context-and-usage-accounting)).
+
+### What the composer says
+
+A text conversation with research on names the search its next query goes to
+(2026-12-29). It decides with the host's rules, `resolveResearchBackend` and then
+`decideHarnessProviderSearch`, from what the window already holds:
+
+- With the mark and Strict on, the line names Octant web search. With no
+  eligible backend it says that Strict keeps the thread from the provider's own
+  search, and where to add a service.
+- A model whose tools are not verified gets no tools from Octant, and the
+  provider's own search is among them, so the line says that web search is not
+  available with this provider and model.
+- A Side Chat is never offered the provider's own search, so its line names
+  Octant web search.
+
+Two cases it does not cover. A paired browser, a thread's card in Zen and
+Navigator's panel do not hold both the mark and Strict, so the line names the
+provider's search there although Strict may withhold it. The line is about the
+next message: under Strict a turn that starts with the provider's own search goes
+on with Octant's after the first one.
 
 ### In a vendor runtime
 
@@ -464,8 +486,8 @@ unless the call asks for 1 to 10. It opens no page.
   data policy: the policy governs only Octant's own backends (maintainer
   decision, 2026-11-15: provider search behaves as it does on its own). The stream adapters accept one built-in
   search per response and refuse a second, and every other built-in tool, as
-  `unsupported`. Below Full access a tainted thread is not offered it and
-  searches through `web-search` when a backend is eligible, and the offer ends
+  `unsupported`. Under Strict, below Full access, a tainted thread is not offered it
+  and searches through `web-search` when a backend is eligible, and the offer ends
   within a turn at its first search or tool answer. The offer is asked again
   before each request, so lowering a running turn's level or marking its thread
   withdraws it, and a lead that falls back to another model is offered the
