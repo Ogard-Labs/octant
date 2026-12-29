@@ -397,10 +397,6 @@ export function InboxView(props: InboxViewProps) {
   // Read, with nothing to answer, while finished threads are listed: the page
   // is about those, and one line under its title says that nothing asks.
   const nothingAsked = quiet && finishedCount > 0;
-  // "Needs you" is the only heading, and nothing stands under it.
-  const headingAlone = quiet && !externalSectionsPresent && !filtersOpen;
-  // Nothing to filter either: the page is its empty state alone.
-  const nothingListed = headingAlone && finishedCount === 0 && finished.status !== "loading";
   const projectNames = new Map([
     ...attentionItems.flatMap((item) =>
       item.signal.projectId === undefined || item.projectName === undefined
@@ -482,23 +478,21 @@ export function InboxView(props: InboxViewProps) {
       header={
         <SurfaceHeader
           actions={
-            nothingListed ? undefined : (
-              <OctantButton
-                aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
-                aria-expanded={filtersOpen}
-                aria-label="Inbox filters"
-                className="inbox-page__filter"
-                onClick={() => setFiltersOpen(!filtersOpen)}
-                type="button"
-                variant="outline"
-              >
-                <Filter aria-hidden="true" size={16} />
-                <span>Filter</span>
-                {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
-                  <OctantStatusDot small tone="accent" className="work-list__active-dot" />
-                )}
-              </OctantButton>
-            )
+            <OctantButton
+              aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
+              aria-expanded={filtersOpen}
+              aria-label="Inbox filters"
+              className="inbox-page__filter"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              type="button"
+              variant="outline"
+            >
+              <Filter aria-hidden="true" size={16} />
+              <span>Filter</span>
+              {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
+                <OctantStatusDot small tone="accent" className="work-list__active-dot" />
+              )}
+            </OctantButton>
           }
           title="Inbox"
           {...(externalSectionsPresent || access !== undefined || finished.status !== "off"
@@ -531,7 +525,10 @@ export function InboxView(props: InboxViewProps) {
       >
         {/* With no other source and nothing asked, the heading would stand over
             nothing; the line under the title or the empty state says it. */}
-        <div className="inbox-page__toolbar" hidden={headingAlone}>
+        <div
+          className="inbox-page__toolbar"
+          hidden={quiet && !externalSectionsPresent && !filtersOpen}
+        >
           <OctantTabsList aria-label="Inbox sections">
             <OctantTabsTab value="Needs you">
               Needs you {counts.all === 0 ? null : <span className="oct-meta">{counts.all}</span>}

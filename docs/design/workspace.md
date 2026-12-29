@@ -3495,7 +3495,7 @@ group heading. The title opens the thread.
   under Urgent or Stuck. Answering reads the list again, and the row leaves
   once the run takes the answer.
 - An empty Needs you with no finished thread offers Start a thread, and with no other source stands
-  without its heading and without Filter. An empty filter offers Show all.
+  without its heading. An empty filter offers Show all.
   Plan usage stays on its existing surfaces outside the Inbox.
 - <a id="inbox-finished"></a>**Finished.** The threads the Board lists under
   [Finished](workspace-presentation.md#board), from the Board's own read, so the

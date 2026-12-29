@@ -994,9 +994,8 @@ describe("InboxView page", () => {
 
   it("says it once, in the card, when nothing waits on the person", () => {
     render(<InboxView attentionItems={[]} onOpenThread={vi.fn()} />);
-    // The page is its empty state alone: no heading over nothing, no filter of nothing.
+    // No heading stands over nothing.
     expect(screen.queryByRole("tab")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Inbox filters" })).toBeNull();
     expect(screen.getAllByText("Nothing needs you")).toHaveLength(1);
     expect(screen.getByText("Threads that need an answer or an approval show here.")).toBeVisible();
     expect(document.querySelector(".surface-header__detail")).toBeNull();
