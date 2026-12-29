@@ -10,14 +10,19 @@ import {
 import type {
   ConnectAbout,
   ConnectAddress,
+  ConnectHostRefusalKind,
   ConnectHostSignIn,
+  ConnectTerms,
 } from "@octant/contracts/octant-connect";
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import {
   connectAddressFromTyped,
   readConnectTypedCode,
 } from "@octant/domain/octant-connect-policy";
-import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
+import {
+  PUBLIC_OCTANT_CONNECT,
+  PUBLIC_OCTANT_CONNECT_PAGES,
+} from "@octant/domain/public-octant-connect";
 import {
   ConnectStep,
   StepButton,
@@ -26,6 +31,7 @@ import {
   StepNote,
   connectProgress,
 } from "./ConnectStep";
+import { ConnectTermsSentence } from "./ConnectTermsAndData";
 import { openConnectTrip } from "./connectTrip";
 import { keepSignInDraft, signInDraft } from "./signInDraft";
 import { refusalWords, useStep } from "./useStep";
@@ -34,6 +40,7 @@ import { t, tShared } from "../language/translate";
 export type PhoneSignIn = Pick<
   ConnectDevice,
   | "look"
+  | "terms"
   | "askEmailCode"
   | "offersPasskey"
   | "askPasskey"
@@ -42,6 +49,14 @@ export type PhoneSignIn = Pick<
   | "returned"
   | "stopSignIn"
   | "status"
+>;
+
+/** Asks an address what it is and what signing in there accepts, so that the second is never late. */
+type Find = (
+  address: string,
+) => Promise<
+  | { readonly status: "ok"; readonly value: ConnectAbout }
+  | { readonly status: "refused"; readonly kind: ConnectHostRefusalKind }
 >;
 
 /**
@@ -62,6 +77,7 @@ export function ConnectSignIn(props: {
   const { failed, signIn, signedIn } = status;
   const [kept] = useState(() => signInDraft(connect));
   const [about, setAbout] = useState<ConnectAbout | undefined>(kept?.about);
+  const [terms, setTerms] = useState<ConnectTerms | undefined>(kept?.terms);
   // A sign-in that ended starts from what it was made with, so the person need not find it again.
   const started = signIn?.address ?? signedIn?.address;
   const [ownServer, setOwnServer] = useState(
@@ -75,7 +91,19 @@ export function ConnectSignIn(props: {
     () =>
       kept?.email ?? (signIn?.via.kind === "email" ? signIn.via.email : (signedIn?.email ?? "")),
   );
-  useEffect(() => keepSignInDraft(connect, { address, about, email, ownServer }));
+  useEffect(() => keepSignInDraft(connect, { address, about, terms, email, ownServer }));
+  const find: Find = async (at) => {
+    // The service Octant comes with has its pages here, so it is not asked for them.
+    const [found, accepts] = await Promise.all([
+      connect.look(at),
+      at === PUBLIC_OCTANT_CONNECT ? undefined : connect.terms(at),
+    ]);
+    if (found.status === "ok") {
+      setAbout(found.value);
+      setTerms(accepts);
+    }
+    return found;
+  };
   // Asking again makes the code before it useless, which its mail does not say.
   const [renewed, setRenewed] = useState(false);
 
@@ -87,12 +115,11 @@ export function ConnectSignIn(props: {
         key={signIn.requestId}
         onRenew={async (asked) => {
           // Read again when the app was closed since the service was last asked.
-          const found = about ?? (await connect.look(signIn.address));
+          const found = about ?? (await find(signIn.address));
           if ("status" in found && found.status === "refused") {
             return tShared(connectRefusalWords(found.kind));
           }
           const service = "status" in found ? found.value : found;
-          setAbout(service);
           const refusal = refusalWords(await connect.askEmailCode(service, asked));
           if (refusal === undefined) setRenewed(true);
           return refusal;
@@ -116,10 +143,9 @@ export function ConnectSignIn(props: {
     return (
       <AddressStep
         address={address}
-        connect={connect}
+        find={find}
         note={note}
         onAddress={setAddress}
-        onFound={setAbout}
         onPairInstead={props.onPairInstead}
         onUseOctants={() => setOwnServer(false)}
       />
@@ -131,6 +157,7 @@ export function ConnectSignIn(props: {
       address={service}
       connect={connect}
       email={email}
+      find={find}
       note={note}
       offersProvider={props.offersProvider}
       onAsk={() => setRenewed(false)}
@@ -139,22 +166,21 @@ export function ConnectSignIn(props: {
         setOwnServer(true);
       }}
       onEmail={setEmail}
-      onFound={setAbout}
+      pages={service === PUBLIC_OCTANT_CONNECT ? PUBLIC_OCTANT_CONNECT_PAGES : terms}
     />
   );
 }
 
 function AddressStep(props: {
-  readonly connect: PhoneSignIn;
+  readonly find: Find;
   readonly address: string;
   readonly note: string | undefined;
   readonly onAddress: (address: string) => void;
-  readonly onFound: (about: ConnectAbout) => void;
   readonly onPairInstead: (() => void) | undefined;
   /** Back to the service Octant comes with. */
   readonly onUseOctants: () => void;
 }) {
-  const { address, connect } = props;
+  const { address, find } = props;
   const { busy, problem, run, setProblem } = useStep();
   return (
     <ConnectStep
@@ -180,10 +206,10 @@ function AddressStep(props: {
           void run(async () => {
             const origin = connectAddressFromTyped(address);
             if (origin === undefined) return t("Enter the name alone, such as octant.example.com.");
-            const found = await connect.look(origin);
-            if (found.status === "refused") return tShared(connectRefusalWords(found.kind));
-            props.onFound(found.value);
-            return undefined;
+            const found = await find(origin);
+            return found.status === "refused"
+              ? tShared(connectRefusalWords(found.kind))
+              : undefined;
           })
         }
         problem={problem}
@@ -229,13 +255,15 @@ function PersonStep(props: {
   readonly address: ConnectAddress;
   /** What the service said of itself; absent until the one Octant comes with is first asked. */
   readonly about: ConnectAbout | undefined;
+  /** What signing in there accepts, and its privacy notice, where it has any. */
+  readonly pages: Pick<ConnectTerms, "privacy" | "terms"> | undefined;
+  readonly find: Find;
   readonly email: string;
   readonly note: string | undefined;
   readonly offersProvider: boolean;
   readonly onAsk: () => void;
   readonly onChangeAddress: () => void;
   readonly onEmail: (email: string) => void;
-  readonly onFound: (about: ConnectAbout) => void;
 }) {
   const { about, address, connect, email } = props;
   const { busy, problem, run, setProblem } = useStep();
@@ -259,9 +287,8 @@ function PersonStep(props: {
     ask: (service: ConnectAbout) => Promise<string | undefined>,
   ): Promise<string | undefined> => {
     if (about !== undefined) return await ask(about);
-    const found = await connect.look(address);
+    const found = await props.find(address);
     if (found.status === "refused") return tShared(connectRefusalWords(found.kind));
-    props.onFound(found.value);
     return await ask(found.value);
   };
   const goToBrowser = (ask: PhoneSignIn["askPasskey"]) => () =>
@@ -283,6 +310,9 @@ function PersonStep(props: {
       progress={connectProgress("person", address)}
       title={t("What is your email address?")}
     >
+      {props.pages === undefined ? null : (
+        <ConnectTermsSentence address={address} pages={props.pages} />
+      )}
       <StepField
         action={about?.email !== false ? t("Send code") : t("Continue")}
         busy={busy}

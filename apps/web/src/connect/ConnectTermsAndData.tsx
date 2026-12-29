@@ -1,6 +1,7 @@
 import { connectLibraryNotHereWords } from "@octant/client-runtime/connect-library-words";
 import {
   connectAddressName,
+  connectDeletionWords,
   connectLinkedWords,
   connectTermsWords,
 } from "@octant/client-runtime/connect-words";
@@ -385,9 +386,7 @@ function ConnectDeleteDialog(props: {
       restoreFocus={props.restoreFocus}
       title="Delete your Octant Connect account"
     >
-      {where} deletes your sign-ins, passkeys and profile, the artifacts kept there and your public
-      links. Nothing brings them back. Every artifact on your computers stays, and so does what you
-      paired with a code.
+      {connectDeletionWords(signedIn.address)}
     </OctantFormDialog>
   );
 }

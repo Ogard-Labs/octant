@@ -99,6 +99,10 @@ export function connectAddressName(address: string): string {
 export const connectTermsWords = (address: string): string =>
   `By signing in you accept the [terms] of ${connectAddressName(address)}. Its [privacy notice] says what it keeps about you.`;
 
+/** What goes and what stays, said before a person deletes their account. */
+export const connectDeletionWords = (address: string): string =>
+  `${connectAddressName(address)} deletes your sign-ins, passkeys and profile, the artifacts kept there and your public links. Nothing brings them back. Every artifact on your computers stays, and so does what you paired with a code.`;
+
 /** A sentence in its parts, with what each of the bracketed ones opens. */
 export function connectLinkedWords(
   words: string,

@@ -9,6 +9,9 @@ import {
   decodeConnectAccount,
   type ConnectAccount,
   type ConnectHostSignIn,
+  type ConnectLeaving,
+  type ConnectNotices,
+  type ConnectTerms,
 } from "@octant/contracts/octant-connect";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { ThemeProvider } from "../../design-system/theme";
@@ -76,6 +79,7 @@ const entry = (id: string, change: object) => ({
 const account = (entries: ReadonlyArray<object>): ConnectAccount =>
   decodeConnectAccount({ status: "ok", email: "me@example.com", entries, providerLinks: [] });
 type Standing = NonNullable<ConnectDeviceStatus["signedIn"]>["standing"];
+const GOES_AT = decodeUtcTimestamp("2027-01-05T09:00:00.000Z");
 const signedInAnd = (standing: Standing): ConnectDeviceStatus => ({
   signedIn: {
     address: ADDRESS,
@@ -96,8 +100,18 @@ const waiting = (via: ConnectHostSignIn["via"]): ConnectDeviceStatus => ({
   },
 });
 
+const TERMS = {
+  terms: "https://example.com/terms",
+  privacy: "https://example.com/privacy",
+  from: "2026-02-01",
+} as ConnectTerms;
+
 /** The phone's sign-in as the panel sees it, with every call it got. */
-function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) {
+function phone(
+  start: ConnectDeviceStatus,
+  entries: ReadonlyArray<object> = [],
+  service: { terms?: ConnectTerms; may?: ConnectLeaving; notices?: Partial<ConnectNotices> } = {},
+) {
   const calls: Array<ReadonlyArray<unknown>> = [];
   const listeners = new Set<() => void>();
   let status = start;
@@ -162,6 +176,28 @@ function phone(start: ConnectDeviceStatus, entries: ReadonlyArray<object> = []) 
     },
     signOutEntry: async (entryId) => {
       calls.push(["sign-out", entryId]);
+      return undefined;
+    },
+    terms: async () => service.terms,
+    notices: async () => ({ status: "ok", value: { status: "ok", ...service.notices } }),
+    acceptTerms: async (from) => {
+      calls.push(["accept", from]);
+      service.notices = { terms: { ...TERMS, acceptedAt: "2026-02-03T12:00:00.000Z" as never } };
+      return undefined;
+    },
+    leaving: async () =>
+      service.may === undefined
+        ? { status: "refused", kind: "service-older" }
+        : { status: "ok", value: service.may },
+    deleteAccount: async (when) => {
+      calls.push(["delete", when]);
+      if (when === "now") become({});
+      else service.notices = { goesAt: GOES_AT };
+      return undefined;
+    },
+    keepAccount: async () => {
+      calls.push(["keep"]);
+      service.notices = {};
       return undefined;
     },
   };
@@ -438,6 +474,174 @@ describe("signing this phone in to Octant Connect", () => {
     await show({ connect: phone(ended).connect });
     expect(container.textContent).toContain("connect.example.com has ended");
     expect((seen("mobile-connect-address") as HTMLInputElement).value).toBe("connect.example.com");
+  });
+});
+
+/** The links a sentence holds, by their words. */
+const linkIn = (id: string, words: string): HTMLElement | undefined =>
+  [...(seen(id)?.querySelectorAll<HTMLElement>('[role="link"]') ?? [])].find(
+    ({ textContent }) => textContent === words,
+  );
+
+describe("the terms of a service, a deletion that waits, and deleting the account", () => {
+  const SENTENCE = "mobile-connect-terms-sentence";
+
+  it("names the terms and the notice above the email address, where the service has any", async () => {
+    const toEmail = async (connect: PhoneConnect) => {
+      await show({ connect });
+      expect(seen(SENTENCE)).toBeNull();
+      await type("mobile-connect-address", "connect.example.com");
+      await press("mobile-connect-address-submit");
+      expect(seen("mobile-connect-email")).not.toBeNull();
+    };
+    await toEmail(phone({}).connect);
+    expect(seen(SENTENCE)).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    const { connect } = phone({}, [], { terms: TERMS });
+    await toEmail(connect);
+    expect(seen(SENTENCE)?.textContent).toBe(
+      "By signing in you accept the terms of connect.example.com. Its privacy notice says what it keeps about you.",
+    );
+    const above = seen(SENTENCE)!.compareDocumentPosition(seen("mobile-connect-email")!);
+    expect(above & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => linkIn(SENTENCE, "terms")?.click());
+    await act(async () => linkIn(SENTENCE, "privacy notice")?.click());
+    expect(opened).toEqual([TERMS.terms, TERMS.privacy]);
+  });
+
+  it("names the pages of the service that Octant comes with, and asks nobody for them", async () => {
+    octant.address = ADDRESS;
+    const { calls, connect } = phone({});
+    const terms = vi.fn(connect.terms);
+    await show({ connect: { ...connect, terms } });
+    await act(async () => linkIn(SENTENCE, "terms")?.click());
+    expect(opened).toEqual(["https://octant.example.com/terms"]);
+    expect(calls).toEqual([]);
+    await type("mobile-connect-email", "me@example.com");
+    await press("mobile-connect-email-submit");
+    expect(terms).not.toHaveBeenCalled();
+  });
+
+  it("shows which terms stand, and accepts new ones", async () => {
+    const { calls, connect } = phone(signedIn, [], { notices: { terms: TERMS } });
+    await show({ connect });
+    const year = new Date().getFullYear() === 2026 ? "" : ", 2026";
+    expect(seen("mobile-connect-terms")?.textContent).toContain(`New from Feb 1${year}`);
+    await press("mobile-connect-terms");
+    await press("mobile-connect-privacy");
+    expect(opened).toEqual([TERMS.terms, TERMS.privacy]);
+    await press("mobile-connect-accept-terms");
+    expect(calls).toEqual([["accept", "2026-02-01"]]);
+    expect(seen("mobile-connect-terms")?.textContent).toContain(`Accepted Feb 3${year}`);
+    expect(seen("mobile-connect-accept-terms")).toBeNull();
+  });
+
+  it("says so when others stand there by now, and has no rows for a service without terms", async () => {
+    const { connect } = phone(signedIn, [], { notices: { terms: TERMS } });
+    await show({ connect: { ...connect, acceptTerms: async () => "terms-changed" } });
+    await press("mobile-connect-accept-terms");
+    expect(container.textContent).toContain("The terms changed just now. Read them again");
+    act(() => root.unmount());
+    root = createRoot(container);
+    await show({ connect: phone(signedIn).connect });
+    expect(seen("mobile-connect-account")?.textContent).toContain("Delete my account…");
+    expect(seen("mobile-connect-terms")).toBeNull();
+    expect(seen("mobile-connect-privacy")).toBeNull();
+  });
+
+  it("says first that the account goes, to a phone that waits too, until it is kept", async () => {
+    for (const standing of [signedIn, signedInAnd({ kind: "waiting", code: "1234 5607" })]) {
+      const { calls, connect } = phone(standing, [], { notices: { goesAt: GOES_AT } });
+      await show({ connect });
+      expect(container.textContent).toMatch(/^Your account will be deleted/);
+      expect(seen("mobile-connect-goes")?.textContent).toContain(messageTime(GOES_AT, new Date()));
+      await press("mobile-connect-keep-account");
+      expect(calls).toEqual([["keep"]]);
+      expect(seen("mobile-connect-goes")).toBeNull();
+      act(() => root.unmount());
+      root = createRoot(container);
+    }
+  });
+
+  it("deletes the account at once when no computer is on a list, once its address was typed", async () => {
+    const { calls, connect } = phone(signedInAnd({ kind: "no-computer" }), [], { may: "now" });
+    await show({ connect });
+    await press("mobile-connect-delete-account");
+    const page = seen("mobile-connect-delete");
+    expect(page?.textContent).toContain(
+      "connect.example.com deletes your sign-ins, passkeys and profile, the artifacts kept there and your public links. Nothing brings them back.",
+    );
+    expect(page?.textContent).toContain("Whatever is on none of your computers is lost.");
+    expect(page?.textContent).not.toContain("seven days");
+    expect(seen("mobile-connect-delete-address-submit")?.textContent).toBe("Delete account");
+    await type("mobile-connect-delete-address", "you@example.com");
+    await press("mobile-connect-delete-address-submit");
+    expect(seen("mobile-connect-problem")?.textContent).toBe("Type me@example.com to delete it.");
+    expect(calls).toEqual([]);
+    await type("mobile-connect-delete-address", " Me@Example.com ");
+    await press("mobile-connect-delete-address-submit");
+    expect(calls).toEqual([["delete", "now"]]);
+    expect(alerts.at(-1)).toMatchObject({
+      title: "Your account is deleted",
+      message:
+        "This phone is signed out of connect.example.com. What you paired with a code stays.",
+    });
+    expect(seen("mobile-connect-delete")).toBeNull();
+    expect(seen("mobile-connect-address")).not.toBeNull();
+  });
+
+  it("deletes it in seven days beside a computer, says what that leaves, and shows it", async () => {
+    const { calls, connect } = phone(signedIn, [], { may: "later" });
+    await show({ connect });
+    await press("mobile-connect-delete-account");
+    expect(seen("mobile-connect-delete")?.textContent).toContain(
+      "It goes in seven days, and you can stop it until then. Your computers go on accepting each other",
+    );
+    expect(seen("mobile-connect-delete-address-submit")?.textContent).toBe("Delete in seven days");
+    await type("mobile-connect-delete-address", "me@example.com");
+    await press("mobile-connect-delete-address-submit");
+    expect(calls).toEqual([["delete", "later"]]);
+    expect(alerts).toEqual([]);
+    expect(seen("mobile-connect-delete")).toBeNull();
+    expect(seen("mobile-connect-goes")).not.toBeNull();
+    expect(seen("mobile-connect-account")).not.toBeNull();
+  });
+
+  it("says what to do instead where the phone may not delete it or the service is older", async () => {
+    await show({ connect: phone(signedIn, [], { may: "no" }).connect });
+    await press("mobile-connect-delete-account");
+    expect(seen("mobile-connect-delete")?.textContent).toContain(
+      "This phone may not delete the account. Accept it on one of your computers first",
+    );
+    expect(seen("mobile-connect-delete-address")).toBeNull();
+    expect(seen("mobile-connect-delete-cancel")?.textContent).toBe("Close");
+    await press("mobile-connect-delete-cancel");
+    expect(seen("mobile-connect-account")).not.toBeNull();
+    act(() => root.unmount());
+    root = createRoot(container);
+    await show({ connect: phone(signedIn).connect });
+    await press("mobile-connect-delete-account");
+    expect(seen("mobile-connect-delete")?.textContent).toContain("is older than this app");
+    expect(seen("mobile-connect-delete-address")).toBeNull();
+    await press("mobile-connect-delete-cancel");
+    expect(seen("mobile-connect-delete")).toBeNull();
+  });
+
+  it("offers it to a phone that waits only once no computer answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const { become, connect } = phone(signedInAnd({ kind: "waiting" }));
+      await show({ connect });
+      expect(seen("mobile-connect-sign-out")).not.toBeNull();
+      expect(seen("mobile-connect-delete-account")).toBeNull();
+      await act(async () => vi.advanceTimersByTime(10_000));
+      expect(seen("mobile-connect-delete-account")).not.toBeNull();
+      await act(async () => become(signedInAnd({ kind: "waiting", code: "1234 5607" })));
+      expect(seen("mobile-connect-delete-account")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

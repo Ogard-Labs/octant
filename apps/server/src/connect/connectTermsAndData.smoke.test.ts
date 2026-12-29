@@ -322,6 +322,60 @@ describe("deleting the account", () => {
   );
 });
 
+describe("on a phone", () => {
+  it(
+    "the terms are read and accepted, and an account with no computer is deleted at once",
+    async () => {
+      const at = await service();
+      set(at, FIRST);
+      const phone = await signPhoneIn(at, ME);
+      expect(await phone.terms(at.address)).toEqual(FIRST);
+      const accepted = { terms: { ...FIRST, acceptedAt: expect.any(String) } };
+      expect(await phone.notices()).toMatchObject({ status: "ok", value: accepted });
+      set(at, NEXT);
+      expect(await phone.acceptTerms(FIRST.from as never)).toBe("terms-changed");
+      expect(await phone.notices()).toMatchObject({ value: { terms: NEXT } });
+      expect(await phone.acceptTerms(NEXT.from as never)).toBeUndefined();
+      expect(await phone.notices()).toMatchObject({
+        value: { terms: { ...NEXT, acceptedAt: expect.any(String) } },
+      });
+
+      expect(await phone.leaving()).toEqual({ status: "ok", value: "now" });
+      expect(await phone.deleteAccount("now")).toBeUndefined();
+      expect(await phone.status()).toEqual({});
+      expect(at.admin("people")).not.toContain(ME);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "an account with a computer goes in seven days, which the computer says and the phone stops",
+    async () => {
+      const at = await service();
+      const studio = computer(OFTEN);
+      await signIn(studio, at);
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(studio, phone);
+      expect(await phone.leaving()).toEqual({ status: "ok", value: "later" });
+      expect(await phone.deleteAccount("now")).toBe("not-allowed");
+      expect((await phone.status()).signedIn?.email).toBe(ME);
+      expect(await phone.deleteAccount("later")).toBeUndefined();
+      const told = await phone.notices();
+      const goesAt = told.status === "ok" ? told.value.goesAt : undefined;
+      expect(Date.parse(goesAt ?? "") - Date.now()).toBeGreaterThan(6 * DAY_MS);
+      await studio.connect.look();
+      expect(studio.connect.status().signedIn?.goesAt).toBe(goesAt);
+
+      expect(await phone.keepAccount()).toBeUndefined();
+      expect(await phone.keepAccount()).toBeUndefined();
+      await studio.connect.look();
+      expect(studio.connect.status().signedIn).not.toHaveProperty("goesAt");
+      expect(at.admin("people")).toContain(ME);
+    },
+    TEST_MS,
+  );
+});
+
 describe("a service from before there were terms", () => {
   it(
     "asks nobody for anything, and says what it cannot do yet",

@@ -369,6 +369,17 @@ These rules hold for every phase and are not reopened by any slice:
   the phone keeps the computers it has and asks its person first. The phone follows the
   list while the app is open: every three seconds while it waits, every minute
   after that. The demo has no Octant Connect.
+- **Octant Connect terms and account.** Where the service [has
+  terms](connect-terms-and-data.md), what signing in accepts stands above the
+  field for the email address, with links to them and to the privacy notice.
+  Signed in, the page has both, with the day they were accepted, and **Accept
+  the terms** for as long as new ones wait. **Delete my account…** stands last.
+  It asks the service whether this phone may do that and when it would happen,
+  says what goes and what stays, and takes the account's address before its
+  button works. A phone that waits to be accepted is offered it where no
+  computer answers or none is signed in, since the account may have none. An
+  account that is about to go says so first on the page, with **Keep my
+  account**. A copy of what is kept is saved on a computer.
 - **Changing layout.** When a window crosses 640 points, keep the open
   thread's Model, Attach, Thread details or Mode sheet in memory. Carry search,
   account and pending Chat choices. Recheck pairing, transport, session
