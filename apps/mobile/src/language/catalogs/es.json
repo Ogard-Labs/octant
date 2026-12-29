@@ -1139,7 +1139,7 @@
   "Could not update tag on this computer.": "No se pudo actualizar la etiqueta en este equipo.",
   "Could not update that step.": "No se pudo actualizar ese paso.",
   "Could not update the artifact's network access.": "No se pudo actualizar el acceso a la red del artefacto.",
-  "Could not update the coordinator on the computer.": "No se pudo actualizar en el equipo la designación de coordinador.",
+  "Could not update the coordinator on the computer.": "No se pudo cambiar el coordinador en el equipo.",
   "Could not upload the attachment to the host.": "No se pudo subir el adjunto al equipo.",
   "Could not verify the merge request. Refresh before trying again.": "No se pudo verificar el merge request. Actualiza antes de reintentar.",
   "Could not withdraw the plan.": "No se pudo retirar el plan.",

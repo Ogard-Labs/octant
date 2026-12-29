@@ -1139,7 +1139,7 @@
   "Could not update tag on this computer.": "Kunne ikke opdatere tagget på computeren.",
   "Could not update that step.": "Kunne ikke opdatere trinnet.",
   "Could not update the artifact's network access.": "Kunne ikke opdatere artefaktets netværksadgang.",
-  "Could not update the coordinator on the computer.": "Udpegningen af koordinator kunne ikke ændres på computeren.",
+  "Could not update the coordinator on the computer.": "Koordinatoren kunne ikke ændres på computeren.",
   "Could not upload the attachment to the host.": "Den vedhæftede fil kunne ikke uploades til computeren.",
   "Could not verify the merge request. Refresh before trying again.": "Kunne ikke verificere merge requesten. Opdater, før du prøver igen.",
   "Could not withdraw the plan.": "Kunne ikke trække planen tilbage.",

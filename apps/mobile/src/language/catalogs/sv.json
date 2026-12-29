@@ -1139,7 +1139,7 @@
   "Could not update tag on this computer.": "Det gick inte att uppdatera taggen på datorn.",
   "Could not update that step.": "Det gick inte att uppdatera steget.",
   "Could not update the artifact's network access.": "Det gick inte att uppdatera artefaktens nätverksåtkomst.",
-  "Could not update the coordinator on the computer.": "Utnämningen av samordnare kunde inte uppdateras på datorn.",
+  "Could not update the coordinator on the computer.": "Samordnaren kunde inte ändras på datorn.",
   "Could not upload the attachment to the host.": "Det gick inte att ladda upp bilagan till värddatorn.",
   "Could not verify the merge request. Refresh before trying again.": "Det gick inte att verifiera merge requesten. Uppdatera innan du försöker igen.",
   "Could not withdraw the plan.": "Det gick inte att dra tillbaka planen.",

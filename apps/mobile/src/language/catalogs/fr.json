@@ -1139,7 +1139,7 @@
   "Could not update tag on this computer.": "Impossible de mettre à jour le tag sur cet ordinateur.",
   "Could not update that step.": "Impossible de mettre à jour cette étape.",
   "Could not update the artifact's network access.": "Impossible de modifier l’accès réseau de l’artefact.",
-  "Could not update the coordinator on the computer.": "Impossible de mettre à jour la désignation du coordinateur sur l’ordinateur.",
+  "Could not update the coordinator on the computer.": "Impossible de changer le coordinateur sur l’ordinateur.",
   "Could not upload the attachment to the host.": "Impossible de téléverser la pièce jointe vers l’hôte.",
   "Could not verify the merge request. Refresh before trying again.": "Impossible de vérifier la merge request. Actualisez avant de réessayer.",
   "Could not withdraw the plan.": "Impossible de retirer le plan.",
