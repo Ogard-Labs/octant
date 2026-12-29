@@ -195,6 +195,9 @@ export const CLAUDE_CODE_MODE_RELEASE = [2, 1, 330] as const;
  * releases (2.1.330–2.1.338) refuse that resume outright.
  */
 const CLAUDE_CODE_MODE_ORDINARY_RESUME_RELEASE = [2, 1, 339] as const;
+/** Said when the conversation Claude Code kept for this thread cannot be found or matched. */
+const CLAUDE_HISTORY_GONE_MESSAGE =
+  "Claude Code no longer has its copy of this thread, so it cannot go on with it. Switch to another provider to carry the history over, or start a new thread.";
 const CLAUDE_CODE_MODE_STALE_RESUME_MESSAGE =
   "This Claude Code Mode session cannot be resumed while Code Mode is off (with Plan access, under Strict, or with Code Mode disabled). Return to a posture with Code Mode on, switch providers to hand over history, or start a new thread.";
 /**
@@ -6268,10 +6271,7 @@ function makeConnection(
             );
           } catch {
             if (signal.aborted) throw connectionClosingFailure();
-            throw failure(
-              "stale-resume",
-              "Claude session identity is unavailable for exact resume.",
-            );
+            throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
           }
           if (
             identity === undefined ||
@@ -6281,10 +6281,7 @@ function makeConnection(
             identity.projectRoot !== projectRoot ||
             identity.authentication !== options.authentication
           ) {
-            throw failure(
-              "stale-resume",
-              "Claude session identity is unavailable for exact resume.",
-            );
+            throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
           }
 
           let historyFound: boolean;
@@ -6317,7 +6314,7 @@ function makeConnection(
               );
             } catch {
               if (signal.aborted) throw connectionClosingFailure();
-              throw failure("stale-resume", "Claude session history is unavailable for resume.");
+              throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
             }
             historyFound =
               metadata !== undefined &&
@@ -6340,7 +6337,7 @@ function makeConnection(
               if (signal.aborted) throw connectionClosingFailure();
               // Missing history remains the authoritative resume failure.
             }
-            throw failure("stale-resume", "Claude session history is unavailable for resume.");
+            throw failure("stale-resume", CLAUDE_HISTORY_GONE_MESSAGE);
           }
           return open(
             {
