@@ -505,15 +505,22 @@ function versionAdded(saying: Saying, says: Said<"version">): SharedStep {
     file,
     shows,
   };
-  const all = [...book.versions, version];
-  const versions = all.slice(-CONNECT_SHARED_MOST.versions);
-  const gone = all.slice(0, -CONNECT_SHARED_MOST.versions);
+  const versions = versionsKept([...book.versions, version]);
+  const gone = book.versions.filter((each) => !versions.includes(each));
   return taken(
     namesForgotten(
       { ...book, versions, things: thingsKept(things, versions, gone), nextThing },
       gone.map((each) => each.person),
     ),
   );
+}
+
+/** The newest, and the owner's last one: what was taken out of an artifact is put back from it. */
+function versionsKept(versions: ReadonlyArray<SharedVersion>): ReadonlyArray<SharedVersion> {
+  const isOwners = ({ person }: SharedVersion): boolean => person === SHARED_OWNER;
+  const newest = versions.slice(-CONNECT_SHARED_MOST.versions);
+  const owners = newest.some(isOwners) ? undefined : versions.findLast(isOwners);
+  return owners === undefined ? newest : [owners, ...newest];
 }
 
 /** The things without those that only versions showed that are not kept any more. */

@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { validateCanvasDefinition, CanvasPolicyRejected } from "./canvasPolicy";
 import { numbersFrom } from "./connectLibrary.test-support";
 import { artifactOfHome, digestOf } from "./connectSharedArtifact.test-support";
-import { mergeConnectShared, type ConnectSharedContent } from "./connectSharedMerge";
+import {
+  mergeConnectShared,
+  mergeConnectSharedOwn,
+  type ConnectSharedContent,
+} from "./connectSharedMerge";
 
 const at = (blockId: string) => ({ blockId, schemaVersion: CANVAS_SCHEMA_VERSION });
 const words = (blockId: string, ...paragraphs: ReadonlyArray<string>) => ({
@@ -243,6 +247,56 @@ describe("two changes at once that cannot stand together", () => {
     const first = artifact([words("a", "One")]);
     const second = artifact([words("a", "One"), status("c", "Three"), board(2)]);
     expect(mergeConnectShared({ base, first, second, digestOf, takes })).toEqual({
+      kind: "first-stands",
+    });
+  });
+});
+
+describe("two versions of the owner's own artifact", () => {
+  const { sourceManifest } = artifactOfHome();
+  const quote = (number: number) => ({
+    ...at(`said-${String(number)}`),
+    kind: "citation",
+    sourceId: sourceManifest[number]?.sourceId,
+    label: "Somebody",
+    quote: `Number ${String(number)}`,
+  });
+  const some = (numbers: ReadonlyArray<number>, change = {}) =>
+    artifact(numbers.map(quote), {
+      sourceManifest: sourceManifest.filter((_, number) => numbers.includes(number)),
+      ...change,
+    });
+
+  it("have the sources of both, and are presented as whoever changed that wants it", () => {
+    const base = some([1]);
+    const first = some([1, 2], { presentation: undefined });
+    const second = some([1, 3], {
+      agentEdits: undefined,
+      provenance: { ...base.provenance, modelId: "another-model" },
+    });
+    const result = mergeConnectSharedOwn({ base, first, second, digestOf });
+    if (result.kind !== "merged") throw new Error("An artifact comes of it.");
+    const { made } = result;
+    expect(made.blocks.map(({ blockId }) => blockId)).toEqual(["said-1", "said-3", "said-2"]);
+    expect(made.sourceManifest.map(({ displayName }) => displayName)).toEqual([
+      "home source 1",
+      "home source 3",
+      "home source 2",
+    ]);
+    expect(made.provenance.modelId).toBe("another-model");
+    expect([made.presentation, made.agentEdits]).toEqual([undefined, undefined]);
+  });
+
+  it("leave the first where no artifact comes of both", () => {
+    const base = artifact([words("a", "One"), status("c", "Three")]);
+    const first = artifact([words("a", "One")]);
+    const board = { ...at("board"), kind: "dashboard", title: "Board", columns: 2 };
+    const second = artifact([
+      words("a", "One"),
+      status("c", "Three"),
+      { ...board, cells: [{ blockId: "c" }] },
+    ]);
+    expect(mergeConnectSharedOwn({ base, first, second, digestOf })).toEqual({
       kind: "first-stands",
     });
   });

@@ -99,6 +99,12 @@ export const sharedOwnVersionText = (share: string, versionId: string): string =
 export const sharedTakenInText = (share: string, entry: string): string =>
   joined("octant/share-taken-in/v1", share, entry);
 
+/** The text that the id of a version is made from that puts two together which were made at once. */
+export const sharedMergedText = (
+  share: string,
+  { base, first, second }: Readonly<Record<"base" | "first" | "second", string>>,
+): string => joined("octant/share-merged/v1", share, base, first, second);
+
 /** What in an artifact points home. Those that a version shows are called as their names begin. */
 export type ConnectSharedPlaceKind =
   | "source"
@@ -109,7 +115,8 @@ export type ConnectSharedPlaceKind =
   | "generated-image"
   | "browser-capture"
   | "video"
-  | "project-file";
+  | "project-file"
+  | "kept-image";
 
 /** The text that the name is made from which stands for something that points home. */
 export const sharedPlaceText = (

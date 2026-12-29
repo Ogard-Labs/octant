@@ -5,6 +5,7 @@ import {
 } from "@octant/contracts/connect-shared-version";
 import { describe, expect, it } from "vitest";
 import { canvasEnclosures } from "./canvasEnclosures";
+import { sourceIdsForBlock } from "./canvasPolicy";
 import {
   connectSharedDeparture,
   connectSharedNameOf,
@@ -251,6 +252,50 @@ describe("what comes back to the owner", () => {
     for (const each of [guess, HOME.picturePath, HOME.picture, HOME.fontPath]) {
       expect(back).not.toContain(each);
     }
+  });
+
+  it("never has a picture by its content that only somebody else named", () => {
+    const own = artifactOfHome();
+    const shared = leaving(own);
+    const [guess, known] = ["cd".repeat(32), "ab".repeat(32)];
+    const showing = (blockId: string, sha256: string) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      keptImage: { sha256, byteLength: 5 },
+      alt: "One by its content",
+    });
+    const changed = decodeConnectSharedArtifact({
+      ...shared,
+      blocks: [...shared.blocks, showing("guessed", guess), showing("again", known)],
+    });
+    const back = connectSharedReturn(changed, own, PLACES);
+    expect(blockOf(back, "guessed")).toMatchObject({ keptImage: { byteLength: 5 } });
+    expect(JSON.stringify(back)).not.toContain(guess);
+    // The one that the owner's version shows may stand anywhere.
+    expect(blockOf(back, "again")).toMatchObject({ keptImage: { sha256: known } });
+  });
+
+  it("has what an earlier shared version had, when somebody goes back to that", () => {
+    const early = artifactOfHome();
+    const [words] = early.blocks;
+    const own = artifactOfHome({
+      blocks: words === undefined ? [] : [words],
+      sourceManifest: early.sourceManifest.slice(0, 1),
+      designSystem: undefined,
+      directions: undefined,
+    });
+    const middle = artifactOfHome({ blocks: own.blocks, title: "In between" });
+    const back = connectSharedReturn(leaving(early), own, PLACES, [middle, early]);
+    expect(back?.blocks).toEqual(early.blocks);
+    expect(back?.directions).toEqual(early.directions);
+    // Each block has its source, and nothing is there that no block names.
+    const named = new Set(early.blocks.flatMap(sourceIdsForBlock));
+    expect(new Set(back?.sourceManifest.map(({ sourceId }) => sourceId))).toEqual(
+      new Set([...own.sourceManifest.map(({ sourceId }) => sourceId), ...named]),
+    );
+    // Without that one nobody can say what it was.
+    expect(connectSharedReturn(leaving(early), own, PLACES)?.blocks).not.toEqual(early.blocks);
   });
 
   it("says in words what points to nothing of the owner's", () => {

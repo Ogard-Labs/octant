@@ -4,11 +4,13 @@
 // connect-shared-artifacts.md, "Editing", owns the rules.
 
 import type { CanvasBlock, CanvasDefinition } from "@octant/contracts";
+import { CanvasPolicyRejected, validateCanvasDefinition } from "./canvasPolicy";
 import {
   canvasBlockOwnSettings,
   sameCanvasValue,
   stableCanvasJson,
 } from "./canvasSuggestionPolicy";
+import { connectSharedSources } from "./connectSharedArtifact";
 
 /** What of an artifact is shared, whether its ids are the owner's or those of the share. */
 export type ConnectSharedContent = Pick<
@@ -52,6 +54,45 @@ export function mergeConnectShared<Made>({
     if (made !== undefined) return { kind: "merged", made, twice, aside };
   }
   return { kind: "first-stands" };
+}
+
+/**
+ * The same for two versions of the owner's own artifact, with what of it is
+ * not shared: that is as in the second where that one changed it, it stands
+ * where the second does, and it has every source that its blocks name.
+ */
+export function mergeConnectSharedOwn({
+  base,
+  digestOf,
+  first,
+  second,
+}: Readonly<Record<"base" | "first" | "second", CanvasDefinition>> & {
+  readonly digestOf: (text: string) => string;
+}): ConnectSharedMerge<CanvasDefinition> {
+  const field = <Field extends "presentation" | "agentEdits">(name: Field) =>
+    sameCanvasValue(base[name], second[name]) ? first[name] : second[name];
+  const presentation = field("presentation");
+  const agentEdits = field("agentEdits");
+  return mergeConnectShared({
+    base,
+    digestOf,
+    first,
+    second,
+    takes: (content) => {
+      try {
+        return validateCanvasDefinition({
+          ...content,
+          provenance: second.provenance,
+          sourceManifest: connectSharedSources(content.blocks, second, [first, base]),
+          ...(presentation === undefined ? {} : { presentation }),
+          ...(agentEdits === undefined ? {} : { agentEdits }),
+        });
+      } catch (error) {
+        if (error instanceof CanvasPolicyRejected) return undefined;
+        throw error;
+      }
+    },
+  });
 }
 
 type BlockId = CanvasBlock["blockId"];

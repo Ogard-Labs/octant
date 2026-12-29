@@ -263,19 +263,41 @@ describe("the versions of a book", () => {
     );
     expect(Object.keys(book.things)).toEqual(["1", "2"]);
     expect(sharedFilesKept(book).size).toBe(2 + 4);
-    book = after(book, "ben", says.version("without the first", { shows: [[2, 2]] }));
+    book = after(book, "anna", says.version("without the first", { shows: [[2, 2]] }));
     for (let count = 0; count < CONNECT_SHARED_MOST.versions - 1; count += 1) {
-      book = after(book, "ben", says.version(String(count)));
+      book = after(book, "anna", says.version(String(count)));
     }
     expect(book.versions).toHaveLength(CONNECT_SHARED_MOST.versions);
     expect(Object.keys(book.things)).toEqual(["2"]);
-    expect(answerTo(book, "ben", says.version("the first again", { shows: [[1, 1]] }))).toBe(
+    expect(answerTo(book, "anna", says.version("the first again", { shows: [[1, 1]] }))).toBe(
       "broken",
     );
-    book = after(book, "ben", says.version("last"));
+    book = after(book, "anna", says.version("last"));
     expect(book.things).toEqual({});
     // A number is never used again, so nobody takes the new one for the old.
     expect(book.nextThing).toBe(3);
+  });
+
+  it("are also the owner's last one, for as long as there is none of theirs after it", () => {
+    const files = (book: SharedBook) => book.versions.map(({ file }) => file.digest);
+    const fifty = (what: string) =>
+      Array.from({ length: CONNECT_SHARED_MOST.versions }, (_, at) => `${what} ${String(at)}`);
+    let book = written(
+      openShare(),
+      ["anna", says.version("first by anna")],
+      ["anna", says.version("by anna", { brings: [thingOf("a")], shows: [[1, 1]] })],
+    );
+    for (const name of [...fifty("early"), ...fifty("by ben")]) {
+      book = after(book, "ben", says.version(name));
+    }
+    expect(files(book)).toEqual(["by anna", ...fifty("by ben")].map((name) => fileOf(name).digest));
+    expect(Object.keys(book.things)).toEqual(["1"]);
+    expect(sharedFilesKept(book).has(fileOf("a 0").digest)).toBe(true);
+    book = after(book, "anna-2", says.version("again by anna"));
+    expect(files(book)).toEqual(
+      [...fifty("by ben").slice(1), "again by anna"].map((name) => fileOf(name).digest),
+    );
+    expect(book.things).toEqual({});
   });
 
   it("show only what is there, in the one form, and what they bring", () => {

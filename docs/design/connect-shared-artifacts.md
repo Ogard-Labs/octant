@@ -213,7 +213,8 @@ up an Anna, and this is what stops it.
 - **A version has no name but its place** in the book, so no two can have the same one.
 - **The newest fifty versions are kept**, with what they show. Older ones go from the service
   and from everybody the artifact is shared with. That can be less than an hour of work, and the
-  list of versions says so. The owner's artifact keeps all its own.
+  list of versions says so. The owner's artifact keeps all its own. The owner's last one stays also
+  when it is older than those, since what was taken out of the artifact is put back from it.
 - **The time in an entry** is what the signer's clock said. The service takes none that is further from its
   own than any request may be. It is shown and decides nothing.
 
@@ -440,6 +441,7 @@ gives them, and every text is [canonical](artifact-format.md#canonical-text).
 | The mark of the owner's artifact            | SHA-256                                                                                  | `octant/share-artifact/v1`, share, the artifact's id                                                        |
 | The mark of a version of the owner's        | SHA-256                                                                                  | `octant/share-own-version/v1`, share, the version's id                                                      |
 | The id of a version that was taken in       | The first 16 bytes of a SHA-256, written as an id                                        | `octant/share-taken-in/v1`, share, the digest of the entry                                                  |
+| The id of two versions put together         | The same                                                                                 | `octant/share-merged/v1`, share, the ids of what both were made from, of the first and of the second        |
 | An id or a path that points home            | The same                                                                                 | `octant/share-place/v1`, share, the artifact's id, what kind it is, what it was                             |
 | An invitation's name of 16 bytes, its key   | From the random bytes                                                                    | `octant/share-invitation-name/v1` and `-key/v1`, the Connect address                                        |
 | The offer, the answer                       | Signing key of the card, then AES-256-GCM under the invitation's key with a random nonce | `octant/share-offer/v1` and `octant/share-answer/v1`, the invitation's name, the digest of the text         |
@@ -473,7 +475,8 @@ What leaves is the artifact as it can be read and worked on, and nothing of wher
   have the artifact's id can test a guess. Others see such a link as its words, and a picture by its content.
 - **Put back for the owner.** What others wrote comes back with the owner's own ids and paths, wherever they
   moved or edited what was around them. What was taken out comes back from the last version of the owner's
-  before it in the book.
+  before it in the book, and what that one does not know, such as a picture in a version somebody went back
+  to, from the owner's earlier ones there.
 - **Everything else in it goes along,** more than with a public link: a presenter's notes, the formulas and
   hidden rows of a sheet, and answers that were chosen beforehand. The dialog says so.
 - **What it last showed stays.** A block that was drawn from a source is sent as what stood there. A

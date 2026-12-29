@@ -64,7 +64,11 @@ interface Swap {
   readonly known: (kind: ConnectSharedPlaceKind, name: string) => string | undefined;
   /** The same where a name has to stand. */
   readonly always: (kind: ConnectSharedPlaceKind, name: string) => string;
+  /** For a picture that is named by its content. */
+  readonly kept: (sha256: string) => string;
 }
+
+const asItIs = (name: string): string => name;
 
 /** What a block says when what it points to is unknown. */
 function asWords(block: CanvasBlock, words: ReadonlyArray<string | undefined>): CanvasBlock {
@@ -87,7 +91,7 @@ function sourceSwapped<T extends { readonly sourceId?: CanvasSourceId | undefine
 
 function pictureSwapped(
   source: CanvasDesignAssetSource,
-  { always }: Swap,
+  { always, kept }: Swap,
 ): CanvasDesignAssetSource {
   switch (source.kind) {
     case "generated-image": {
@@ -101,7 +105,7 @@ function pictureSwapped(
     case "project-file":
       return { ...source, path: always(source.kind, source.path) };
     case "kept-image":
-      return source;
+      return { ...source, sha256: kept(source.sha256) as typeof source.sha256 };
   }
 }
 
@@ -116,7 +120,7 @@ const fontsSwapped = (
   );
 
 function fieldsSwapped(block: CanvasBlock, swap: Swap): CanvasBlock {
-  const { always, known } = swap;
+  const { always, kept, known } = swap;
   switch (block.kind) {
     case "citation":
     case "source-reference":
@@ -139,7 +143,7 @@ function fieldsSwapped(block: CanvasBlock, swap: Swap): CanvasBlock {
           ? asWords(block, [block.title, block.alt, block.caption])
           : swapped;
       }
-      const { browserCaptureId, generatedImageId } = block;
+      const { browserCaptureId, generatedImageId, keptImage } = block;
       if (generatedImageId !== undefined) {
         const id = always("generated-image", generatedImageId) as typeof generatedImageId;
         return { ...block, generatedImageId: id };
@@ -148,7 +152,9 @@ function fieldsSwapped(block: CanvasBlock, swap: Swap): CanvasBlock {
         const id = always("browser-capture", browserCaptureId) as typeof browserCaptureId;
         return { ...block, browserCaptureId: id };
       }
-      return block;
+      if (keptImage === undefined) return block;
+      const sha256 = kept(keptImage.sha256) as typeof keptImage.sha256;
+      return { ...block, keptImage: { ...keptImage, sha256 } };
     }
     case "video": {
       const { generatedVideoJobId } = block;
@@ -331,6 +337,7 @@ export function connectSharedDeparture(
   const { blocks, designSystem, directions, ...rest } = swapped(definition, {
     known: place,
     always: place,
+    kept: asItIs,
   });
   const { source: _source, ...look } = designSystem ?? {};
   const artifact = {
@@ -429,37 +436,65 @@ export function readConnectSharedArtifact(
  * What somebody else wrote, as a version of the owner's own artifact. The
  * owner's ids and paths come back wherever they stand by now, and what was
  * taken out comes back from the owner's last version before it. Only what that
- * one names is ever put back. Nobody can write a path of the owner's in and
- * have the file itself go along with the next version. Nothing when the owner's
- * artifact cannot take it.
+ * one names is ever put back, and what others that were shared before it do,
+ * since somebody may go back to one of those. Nobody can write a path of the
+ * owner's in, or which picture it is, and have that go along with the next
+ * version. Nothing when the owner's artifact cannot take it.
  */
 export function connectSharedReturn(
   artifact: ConnectSharedArtifact,
   own: CanvasDefinition,
   places: ConnectSharedPlaces,
+  /** Those before it, the last one first. */
+  earlier: ReadonlyArray<CanvasDefinition> = [],
 ): CanvasDefinition | undefined {
   const home = new Map<string, string>();
-  const remember = (kind: ConnectSharedPlaceKind, name: string): string => {
-    const other = connectSharedPlaceName(places, kind, name);
-    home.set(`${kind}:${other}`, name);
-    return other;
+  const rememberAll = (definition: CanvasDefinition): void => {
+    const remember = (kind: ConnectSharedPlaceKind, name: string): string => {
+      const other = connectSharedPlaceName(places, kind, name);
+      home.set(`${kind}:${other}`, name);
+      return other;
+    };
+    const kept = (sha256: string): string => {
+      home.set(`kept-image:${sha256}`, sha256);
+      return sha256;
+    };
+    swapped(definition, { known: remember, always: remember, kept });
   };
-  swapped(own, { known: remember, always: remember });
-  const known = (kind: ConnectSharedPlaceKind, name: string) => home.get(`${kind}:${name}`);
-  const back = swapped(artifact, {
-    known,
-    always: (kind, name) => known(kind, name) ?? connectSharedPlaceName(places, kind, name),
-  });
-  const { agentEdits, presentation, provenance, sourceManifest } = own;
+  let isAllKnown = true;
+  const known = (kind: ConnectSharedPlaceKind, name: string): string | undefined => {
+    const found = home.get(`${kind}:${name}`);
+    if (found === undefined) isAllKnown = false;
+    return found;
+  };
+  const swappedBack = (): Shared =>
+    swapped(artifact, {
+      known,
+      always: (kind, name) => known(kind, name) ?? connectSharedPlaceName(places, kind, name),
+      kept: (sha256) =>
+        known("kept-image", sha256) ??
+        places.digestOf(sharedPlaceText(places, "kept-image", sha256)),
+    });
+  rememberAll(own);
+  let back = swappedBack();
+  if (!isAllKnown && earlier.length > 0) {
+    earlier.forEach(rememberAll);
+    back = swappedBack();
+  }
+  const { agentEdits, presentation, provenance } = own;
   const source = own.designSystem?.source;
   const origins = new Map(
-    own.directions?.map(({ directionId, origin }) => [String(directionId), origin]),
+    [own, ...earlier]
+      .toReversed()
+      .flatMap(({ directions = [] }) =>
+        directions.map(({ directionId, origin }) => [String(directionId), origin] as const),
+      ),
   );
   try {
     return validateCanvasDefinition({
       ...back,
       provenance,
-      sourceManifest,
+      sourceManifest: connectSharedSources(back.blocks, own, earlier),
       ...(presentation === undefined ? {} : { presentation }),
       ...(back.designSystem === undefined
         ? {}
@@ -484,6 +519,21 @@ export function connectSharedReturn(
   }
 }
 
+/** The sources of a version, and those of others that its blocks name as well. */
+export function connectSharedSources(
+  blocks: ReadonlyArray<CanvasBlock>,
+  { sourceManifest }: Pick<CanvasDefinition, "sourceManifest">,
+  others: ReadonlyArray<Pick<CanvasDefinition, "sourceManifest">>,
+): CanvasDefinition["sourceManifest"] {
+  const there = new Set(sourceManifest.map(({ sourceId }) => sourceId));
+  const lacking = new Set(blocks.flatMap(sourceIdsForBlock).filter((id) => !there.has(id)));
+  if (lacking.size === 0) return sourceManifest;
+  const found = others.flatMap((other) =>
+    other.sourceManifest.filter(({ sourceId }) => lacking.delete(sourceId)),
+  );
+  return [...sourceManifest, ...found];
+}
+
 /**
  * What somebody it is shared with has written, as it leaves. An address in it
  * that was not there before leads to something of theirs, and goes as its words.
@@ -498,13 +548,14 @@ export function connectSharedReply(
     there.add(`${kind}:${name}`);
     return name;
   };
-  swapped(before, { known: note, always: note });
+  swapped(before, { known: note, always: note, kept: asItIs });
   const known = (kind: ConnectSharedPlaceKind, name: string) =>
     there.has(`${kind}:${name}`) ? name : undefined;
   const reply = swapped(artifact, {
     known,
     always: (kind, name) =>
       known(kind, name) ?? connectSharedPlaceName({ ...places, canvasId: "" }, kind, name),
+    kept: asItIs,
   });
   return decoded(reply);
 }
