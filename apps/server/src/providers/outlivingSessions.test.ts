@@ -182,6 +182,37 @@ describe("OutlivingSessions", () => {
     expect(keeper.liveTasks(key)).toBeUndefined();
   });
 
+  it("keeps the connection of a session that died under a turn until the turn has read how it ended", async () => {
+    const runtime = fakeRuntime();
+    const keeper = keeperFor();
+    await turn(keeper, runtime, () => {
+      runtime.report({ ended: true });
+      expect(runtime.counts().closed).toBe(0);
+    });
+    await vi.waitFor(() => expect(runtime.counts().closed).toBe(1));
+  });
+
+  it("closes the connection of a dead session by itself when the turn never stops it", async () => {
+    vi.useFakeTimers();
+    try {
+      const runtime = fakeRuntime();
+      const keeper = keeperFor({ endedReadMs: 100 });
+      const scope = Effect.runSync(Scope.make());
+      const connection = await Effect.runPromise(
+        Scope.provide(keeper.acquire(key, "same-folder", runtime.open), scope),
+      );
+      await Effect.runPromise(connection.start(start()));
+      runtime.report({ ended: true });
+      await vi.advanceTimersByTimeAsync(50);
+      expect(runtime.counts().closed).toBe(0);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(runtime.counts().closed).toBe(1);
+      await Effect.runPromise(Scope.close(scope, Exit.void));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stops a session with no background work when its turn ends, as before", async () => {
     const runtime = fakeRuntime();
     const keeper = keeperFor();

@@ -77,6 +77,8 @@ export interface OutlivingSessionsOptions {
   readonly taskEndGraceMs?: number;
   /** How long an opened runtime turn may take to take up the session. */
   readonly leaseDeadlineMs?: number;
+  /** How long a turn may take to read how its ended session ended. */
+  readonly endedReadMs?: number;
   /** Clock for recording when a live task was first observed, when the driver gave no start time. */
   readonly clock?: () => string;
 }
@@ -101,6 +103,8 @@ const TASK_END_GRACE_MS = 5_000;
  * the session would otherwise wait for the idle limit, or forever with none.
  */
 const LEASE_DEADLINE_MS = 60_000;
+/** How long a turn may take to read how its session ended before the connection closes under it. */
+const ENDED_READ_MS = 10_000;
 
 interface Kept {
   readonly key: string;
@@ -134,6 +138,8 @@ interface Kept {
   graceTimer?: ReturnType<typeof setTimeout> | undefined;
   /** Stops the session if the runtime turn the host opened never takes it up. */
   leaseTimer?: ReturnType<typeof setTimeout> | undefined;
+  /** Closes the connection of a session that ended while a turn holds it and never settles. */
+  endTimer?: ReturnType<typeof setTimeout> | undefined;
   runtimeTurnRequested: boolean;
   disposed?: Promise<void>;
 }
@@ -493,7 +499,20 @@ export class OutlivingSessions {
     this.#recordTaskStartTimes(kept, work);
     this.#options.onChanged?.(kept.key);
     if (work.ended) {
-      void this.#dispose(kept);
+      // Closing the connection drops every event nobody has read yet, and a
+      // session reports its end in the same step as the event that says how
+      // it ended. A turn holding the connection therefore reads on and stops
+      // the session itself; one whose session ended without saying so is
+      // closed out after a bounded wait, so it never waits for ever.
+      if (!kept.leased) void this.#dispose(kept);
+      else {
+        kept.endTimer ??= unref(
+          setTimeout(() => {
+            kept.endTimer = undefined;
+            if (this.#kept.get(kept.key) === kept) void this.#dispose(kept);
+          }, this.#options.endedReadMs ?? ENDED_READ_MS),
+        );
+      }
       return;
     }
     if (kept.leased) return;
@@ -628,12 +647,13 @@ export class OutlivingSessions {
 }
 
 function clearTimers(kept: Kept): void {
-  for (const timer of [kept.idleTimer, kept.graceTimer, kept.leaseTimer]) {
+  for (const timer of [kept.idleTimer, kept.graceTimer, kept.leaseTimer, kept.endTimer]) {
     if (timer !== undefined) clearTimeout(timer);
   }
   kept.idleTimer = undefined;
   kept.graceTimer = undefined;
   kept.leaseTimer = undefined;
+  kept.endTimer = undefined;
 }
 
 function unref(timer: ReturnType<typeof setTimeout>): ReturnType<typeof setTimeout> {
