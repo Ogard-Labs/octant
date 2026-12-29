@@ -119,6 +119,8 @@ export interface CodeApprovalCardsProps {
   readonly refreshIntervalMs?: number;
   /** Confirms approving decisions on this phone; the device's own biometrics when absent. */
   readonly authenticator?: BiometricAuthenticator;
+  /** Called after an answer settles or is accepted so surrounding views refresh. */
+  readonly onSettled?: () => void;
 }
 
 /**
@@ -161,8 +163,12 @@ export function CodeApprovalCards(props: CodeApprovalCardsProps) {
                 return next;
               });
               void resource.reload();
+              props.onSettled?.();
             }}
-            onSettled={() => void resource.reload()}
+            onSettled={() => {
+              void resource.reload();
+              props.onSettled?.();
+            }}
             request={request}
             transport={props.transport}
             watchingOnly={props.watchingOnly === true}

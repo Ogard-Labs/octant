@@ -1,0 +1,366 @@
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
+import { ThemeProvider } from "../../design-system/theme";
+import { CoordinatorWorkerAsksBar, isProtectedWorkerAsk } from "./CoordinatorWorkerAsksBar";
+
+vi.mock("react-native", () => vi.importActual("react-native-web"));
+vi.mock("expo-local-authentication", () => ({}));
+vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("expo-haptics", () => ({
+  impactAsync: vi.fn(async () => undefined),
+  notificationAsync: vi.fn(async () => undefined),
+  ImpactFeedbackStyle: { Light: "light" },
+  NotificationFeedbackType: { Success: "success" },
+}));
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+}));
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const HOST_ID = "host-1";
+const COORD_ID = "11111111-1111-4111-8111-111111111111";
+const WORKER_1_ID = "22222222-2222-4222-8222-222222222222";
+const WORKER_2_ID = "33333333-3333-4333-8333-333333333333";
+const CHECKOUT_1_ID = "44444444-4444-4444-8444-444444444444";
+const APPROVAL_1_ID = "55555555-5555-4555-8555-555555555555";
+const PROJECT_ID = "66666666-6666-4666-8666-666666666666";
+const NOW = "2026-12-29T10:00:00.000Z";
+
+const coordinatorRow: MobileInboxRow = {
+  hostId: HOST_ID,
+  mode: "code",
+  threadId: COORD_ID,
+  title: "Release coordinator",
+  status: "active",
+  freshness: NOW,
+  coordinator: true,
+};
+
+const worker1: MobileInboxRow = {
+  hostId: HOST_ID,
+  mode: "code",
+  threadId: WORKER_1_ID,
+  projectId: PROJECT_ID,
+  title: "Installer build",
+  status: "active",
+  freshness: NOW,
+  coordinatorThreadId: COORD_ID,
+  live: "needs-input",
+  waitingAsk: { label: "Approval", text: "Run installer signing script" },
+};
+
+const worker2: MobileInboxRow = {
+  hostId: HOST_ID,
+  mode: "code",
+  threadId: WORKER_2_ID,
+  projectId: PROJECT_ID,
+  title: "Docs check",
+  status: "active",
+  freshness: NOW,
+  coordinatorThreadId: COORD_ID,
+  live: "needs-input",
+  waitingAsk: { label: "Question", text: "Include preview notes?", question: true },
+};
+
+const mounted: Array<{ root: Root; container: HTMLDivElement }> = [];
+
+function renderNode(node: ReturnType<typeof createElement>) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  act(() => root.render(createElement(ThemeProvider, null, node)));
+  mounted.push({ root, container });
+  return { container, root };
+}
+
+async function flush() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  });
+}
+
+afterEach(() => {
+  while (mounted.length > 0) {
+    const entry = mounted.pop();
+    if (entry === undefined) continue;
+    act(() => entry.root.unmount());
+    entry.container.remove();
+  }
+  document.body.replaceChildren();
+});
+
+describe("CoordinatorWorkerAsksBar inline mobile answering", () => {
+  it("presents one waiting worker at a time with pager controls and advances when resolved", async () => {
+    const onOpenThread = vi.fn();
+    const { container, root } = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, worker1, worker2],
+        onOpenThread,
+      }),
+    );
+
+    expect(container.textContent).toContain("2 workers waiting");
+    expect(
+      container.querySelector('[data-testid="mobile-coordinator-ask-position"]')?.textContent,
+    ).toBe("1 of 2");
+    expect(
+      container.querySelector(`[data-testid="mobile-coordinator-worker-row-${WORKER_1_ID}"]`),
+    ).not.toBeNull();
+    expect(
+      container.querySelector(`[data-testid="mobile-coordinator-worker-row-${WORKER_2_ID}"]`),
+    ).toBeNull();
+
+    const next = container.querySelector<HTMLElement>(
+      '[data-testid="mobile-coordinator-ask-next"]',
+    );
+    await act(async () => next?.click());
+    expect(
+      container.querySelector('[data-testid="mobile-coordinator-ask-position"]')?.textContent,
+    ).toBe("2 of 2");
+    expect(
+      container.querySelector(`[data-testid="mobile-coordinator-worker-row-${WORKER_2_ID}"]`),
+    ).not.toBeNull();
+
+    act(() =>
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(CoordinatorWorkerAsksBar, {
+            selected: coordinatorRow,
+            rows: [coordinatorRow, worker1, { ...worker2, live: "working", waitingAsk: undefined }],
+            onOpenThread,
+          }),
+        ),
+      ),
+    );
+    expect(
+      container.querySelector(`[data-testid="mobile-coordinator-worker-row-${WORKER_1_ID}"]`),
+    ).not.toBeNull();
+    expect(container.querySelector('[data-testid="mobile-coordinator-ask-pager"]')).toBeNull();
+  });
+
+  it("answers a worker approval inline using the original worker request and device identity", async () => {
+    const postedBodies: Array<Record<string, unknown>> = [];
+    const onAnswered = vi.fn();
+    const transport: MobileRemoteTransport = {
+      hostId: HOST_ID,
+      authenticatedFetch: vi.fn(async (input) => {
+        if (input.method === "GET" && input.path.startsWith("/api/pending-requests")) {
+          return new Response(
+            JSON.stringify({
+              requests: [
+                {
+                  mode: "code",
+                  kind: "approval",
+                  projectId: PROJECT_ID,
+                  threadId: WORKER_1_ID,
+                  threadTitle: worker1.title,
+                  requestedAt: NOW,
+                  text: "Run installer signing script",
+                  answer: {
+                    threadId: WORKER_1_ID,
+                    checkoutId: CHECKOUT_1_ID,
+                    approvalId: APPROVAL_1_ID,
+                  },
+                },
+              ],
+              truncated: false,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        if (input.method === "POST") {
+          const command = JSON.parse(String(input.body ?? "{}")) as Record<string, unknown>;
+          postedBodies.push(command);
+          return new Response(
+            JSON.stringify({
+              kind: "provider-turn-state",
+              operationId: command.operationId,
+              state: "running",
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    };
+
+    const { container } = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, worker1],
+        onOpenThread: vi.fn(),
+        transport,
+        actsAsHostPerson: true,
+        authenticator: {
+          hasDeviceCredential: async () => true,
+          authenticate: async () => "confirmed" as const,
+        },
+        onAnswered,
+      }),
+    );
+    await flush();
+
+    expect(container.querySelector('[data-testid="mobile-code-approval-card"]')).not.toBeNull();
+    expect(container.textContent).toContain("Run installer signing script");
+
+    const allow = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find(
+      (button) => button.textContent?.trim() === "Allow once",
+    );
+    expect(allow).toBeTruthy();
+    await act(async () => allow?.click());
+    await flush();
+
+    expect(postedBodies).toHaveLength(1);
+    expect(postedBodies[0]).toMatchObject({
+      kind: "answer-provider-approval",
+      threadId: WORKER_1_ID,
+      checkoutId: CHECKOUT_1_ID,
+      approvalId: APPROVAL_1_ID,
+      decision: "approved",
+    });
+    expect(onAnswered).toHaveBeenCalled();
+  });
+
+  it("explains when the host rejects a stale or already-answered worker approval and refreshes", async () => {
+    const onAnswered = vi.fn();
+    const transport: MobileRemoteTransport = {
+      hostId: HOST_ID,
+      authenticatedFetch: vi.fn(async (input) => {
+        if (input.method === "GET" && input.path.startsWith("/api/pending-requests")) {
+          return new Response(
+            JSON.stringify({
+              requests: [
+                {
+                  mode: "code",
+                  kind: "approval",
+                  projectId: PROJECT_ID,
+                  threadId: WORKER_1_ID,
+                  threadTitle: worker1.title,
+                  requestedAt: NOW,
+                  text: "Run installer signing script",
+                  answer: {
+                    threadId: WORKER_1_ID,
+                    checkoutId: CHECKOUT_1_ID,
+                    approvalId: APPROVAL_1_ID,
+                  },
+                },
+              ],
+              truncated: false,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        const command = JSON.parse(String(input.body ?? "{}")) as Record<string, unknown>;
+        return new Response(
+          JSON.stringify({
+            kind: "operation-failed",
+            operationId: command.operationId,
+            failure: {
+              category: "stale",
+              message: "That request was already answered on another device.",
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }),
+    };
+
+    const { container } = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, worker1],
+        onOpenThread: vi.fn(),
+        transport,
+        actsAsHostPerson: true,
+        authenticator: {
+          hasDeviceCredential: async () => true,
+          authenticate: async () => "confirmed" as const,
+        },
+        onAnswered,
+      }),
+    );
+    await flush();
+
+    const deny = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find(
+      (button) => button.textContent?.trim() === "Deny",
+    );
+    expect(deny).toBeTruthy();
+    await act(async () => deny?.click());
+    await flush();
+
+    expect(
+      container.querySelector('[data-testid="mobile-code-approval-note"]')?.textContent,
+    ).toContain("That request was already answered on another device.");
+    expect(onAnswered).toHaveBeenCalled();
+  });
+
+  it("blocks inline answering when offline, read-only, or on a protected secret/sign-in ask", async () => {
+    const transport: MobileRemoteTransport = {
+      hostId: HOST_ID,
+      authenticatedFetch: vi.fn(
+        async () =>
+          new Response(JSON.stringify({ requests: [], truncated: false }), { status: 200 }),
+      ),
+    };
+
+    const offlineView = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, worker1],
+        onOpenThread: vi.fn(),
+        transport,
+        offline: true,
+      }),
+    );
+    expect(
+      offlineView.container.querySelector(
+        `[data-testid="mobile-coordinator-worker-offline-${WORKER_1_ID}"]`,
+      )?.textContent,
+    ).toContain("Reconnect to answer this worker's request.");
+
+    const protectedWorker: MobileInboxRow = {
+      ...worker1,
+      waitingAsk: { label: "Credential required", text: "super-secret-value" },
+    };
+    expect(isProtectedWorkerAsk(protectedWorker.waitingAsk)).toBe(true);
+    const protectedView = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, protectedWorker],
+        onOpenThread: vi.fn(),
+        transport,
+      }),
+    );
+    expect(
+      protectedView.container.querySelector(
+        `[data-testid="mobile-coordinator-worker-protected-${WORKER_1_ID}"]`,
+      )?.textContent,
+    ).toContain("Open this worker to answer this protected request safely.");
+    expect(protectedView.container.textContent).not.toContain("super-secret-value");
+
+    const readonlyView = renderNode(
+      createElement(CoordinatorWorkerAsksBar, {
+        selected: coordinatorRow,
+        rows: [coordinatorRow, worker1],
+        onOpenThread: vi.fn(),
+        transport,
+        watchingOnly: true,
+      }),
+    );
+    await flush();
+    expect(
+      readonlyView.container.querySelector(
+        `[data-testid="mobile-coordinator-worker-readonly-${WORKER_1_ID}"]`,
+      )?.textContent,
+    ).toContain("Read-only access on this device.");
+  });
+});

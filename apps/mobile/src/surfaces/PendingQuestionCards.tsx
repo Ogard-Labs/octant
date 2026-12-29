@@ -206,6 +206,8 @@ export interface PendingQuestionCardsProps {
   readonly harnessQuestionIds?: ReadonlyArray<string>;
   readonly watchingOnly?: boolean;
   readonly refreshIntervalMs?: number;
+  /** Called after a question answer attempt finishes so surrounding views refresh. */
+  readonly onSettled?: () => void;
 }
 
 /**
@@ -278,6 +280,7 @@ export function PendingQuestionCards(props: PendingQuestionCardsProps) {
                   return await answerThreadQuestion(props.transport, request, answer);
                 } finally {
                   void resource.reload();
+                  props.onSettled?.();
                 }
               }}
               testID={`mobile-${request.mode}-question`}

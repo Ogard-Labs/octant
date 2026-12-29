@@ -58,6 +58,8 @@ export interface WorkRequestCardsProps {
   readonly refreshIntervalMs?: number;
   /** Confirms an approval on this phone; the device's own biometrics when absent. */
   readonly authenticator?: BiometricAuthenticator;
+  /** Called after a request settles so surrounding views refresh. */
+  readonly onSettled?: () => void;
 }
 
 /**
@@ -108,7 +110,10 @@ export function WorkRequestCards(props: WorkRequestCardsProps) {
         <AskSlot key={String(request.requestId)} requestId={String(request.requestId)}>
           <WorkRequestCard
             authenticator={authenticator}
-            onSettled={() => void resource.reload()}
+            onSettled={() => {
+              void resource.reload();
+              props.onSettled?.();
+            }}
             request={request}
             transport={props.transport}
             watchingOnly={props.watchingOnly === true}

@@ -6198,5 +6198,8 @@
   "{0}{1} · First run {2}{3}. Each run starts a new thread in this Project with this prompt{4}.{5}{6}": "{0}{1} · Primeira execução {2}{3}. Cada execução inicia uma nova conversa neste projeto com este prompt{4}.{5}{6}",
   "“{0}” is ready": "“{0}” está pronto",
   "↑ {0} in": "↑ {0} entrada",
-  "↓ {0} out": "↓ {0} saída"
+  "↓ {0} out": "↓ {0} saída",
+  "Open this worker to answer this protected request safely.": "Abra este trabalhador para responder com segurança a esta solicitação protegida.",
+  "Read-only access on this device. Open the worker or use an authorized device to answer.": "Acesso somente leitura neste dispositivo. Abra o trabalhador ou use um dispositivo autorizado para responder.",
+  "Reconnect to answer this worker's request.": "Reconecte para responder à solicitação deste trabalhador."
 }
