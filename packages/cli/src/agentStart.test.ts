@@ -558,4 +558,41 @@ describe("recent threads in the terminal", () => {
     );
     expect(narrowed.every((row) => row.mode === "code")).toBe(true);
   });
+
+  it("keeps generated continuation cursors within the accepted size limit for long folder paths and Project names", () => {
+    const key = randomBytes(32);
+    const caller = `grant:${"00000000-0000-4000-8000-000000000999"}`;
+    const longFolder = `/Users/developer/${"nested-workspace-segment/".repeat(16)}repo`;
+    const longProject = `Very Long Project Name ${"x".repeat(180)}`;
+    const query = JSON.stringify({
+      mode: "code",
+      project: longProject,
+      folder: longFolder,
+    });
+    const after = {
+      updatedAt: "2026-12-29T10:30:00.000Z",
+      mode: "code" as const,
+      threadId: "10000000-0000-4000-8000-000000000042",
+    };
+
+    const cursor = encodeAgentThreadListCursor({ key, caller, query, after });
+    expect(cursor.length).toBeLessThanOrEqual(512);
+    expect(decodeAgentThreadListCursor({ cursor, key, caller, query })).toEqual(after);
+    expect(
+      decodeAgentThreadListCursor({
+        cursor,
+        key,
+        caller,
+        query: `${query}-different`,
+      }),
+    ).toBeUndefined();
+    expect(
+      decodeAgentThreadListCursor({
+        cursor,
+        key,
+        caller: "grant:other",
+        query,
+      }),
+    ).toBeUndefined();
+  });
 });

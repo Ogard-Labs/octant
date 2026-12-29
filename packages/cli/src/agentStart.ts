@@ -519,6 +519,26 @@ export function comesAfterAgentThreadCursor(
   return compareAgentThreadRows(row, after) > 0;
 }
 
+function agentThreadListCursorMac(input: {
+  readonly key: Uint8Array;
+  readonly payload: string;
+  readonly caller: string;
+  readonly query: string;
+}): Buffer {
+  // Bind caller and query into the HMAC with unambiguous length framing rather
+  // than embedding raw query strings in the base64url payload, so long folder
+  // paths or Project names never push generated cursors past the input limit.
+  return createHmac("sha256", input.key)
+    .update(input.payload, "utf8")
+    .update("\0", "utf8")
+    .update(`${Buffer.byteLength(input.caller, "utf8")}:`, "utf8")
+    .update(input.caller, "utf8")
+    .update("\0", "utf8")
+    .update(`${Buffer.byteLength(input.query, "utf8")}:`, "utf8")
+    .update(input.query, "utf8")
+    .digest();
+}
+
 /**
  * Encodes an opaque, HMAC-authenticated continuation cursor bound to the
  * caller identity, normalized query, and last returned thread position.
@@ -532,15 +552,18 @@ export function encodeAgentThreadListCursor(input: {
   const payload = Buffer.from(
     JSON.stringify({
       v: 1,
-      c: input.caller,
-      q: input.query,
       u: input.after.updatedAt,
       m: input.after.mode,
       t: input.after.threadId,
     }),
     "utf8",
   ).toString("base64url");
-  const signature = createHmac("sha256", input.key).update(payload, "utf8").digest("base64url");
+  const signature = agentThreadListCursorMac({
+    key: input.key,
+    payload,
+    caller: input.caller,
+    query: input.query,
+  }).toString("base64url");
   return `v1.${payload}.${signature}`;
 }
 
@@ -562,7 +585,12 @@ export function decodeAgentThreadListCursor(input: {
   if (parts.length !== 3 || parts[0] !== "v1") return undefined;
   const [, payload, signature] = parts;
   if (payload === undefined || signature === undefined || payload.length === 0) return undefined;
-  const expected = createHmac("sha256", input.key).update(payload, "utf8").digest();
+  const expected = agentThreadListCursorMac({
+    key: input.key,
+    payload,
+    caller: input.caller,
+    query: input.query,
+  });
   let actual: Buffer;
   try {
     actual = Buffer.from(signature, "base64url");
@@ -578,9 +606,7 @@ export function decodeAgentThreadListCursor(input: {
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined;
   const record = parsed as Readonly<Record<string, unknown>>;
-  if (record["v"] !== 1 || record["c"] !== input.caller || record["q"] !== input.query) {
-    return undefined;
-  }
+  if (record["v"] !== 1) return undefined;
   const updatedAt = record["u"];
   const mode = record["m"];
   const threadId = record["t"];
