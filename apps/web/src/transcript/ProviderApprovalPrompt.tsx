@@ -3,7 +3,7 @@ import {
   type ProviderExecutionPolicy,
   type FolderThreadAccess,
 } from "@octant/contracts";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { accessLevelName } from "@octant/domain/access-level-names";
@@ -90,17 +90,41 @@ function useApprovalAction() {
   return { busy, error, run };
 }
 
+/**
+ * The step that opens a field in place of the card's answers. Its buttons carry
+ * keys of their own, so none of them is the element that stood in its place: the
+ * press that closed the step would otherwise stand on the answer that denies.
+ * The field takes the focus when the person opens it, and the button that opened
+ * it when they go back; the card itself never takes it.
+ */
+function useFieldStep() {
+  const [open, setOpen] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (open) field.current?.focus();
+    else if (wasOpen.current) opener.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  return { open, setOpen, field, opener };
+}
+
+/** Enter still held down from Back does not open the field it just closed. */
+function preventHeldEnter(event: KeyboardEvent<HTMLButtonElement>) {
+  if (event.key === "Enter" && event.repeat) event.preventDefault();
+}
+
+/** Back stands where the denying answer does, so a double click on it ends there. */
+function endsDoubleClick(event: MouseEvent): boolean {
+  return event.detail > 1;
+}
+
 export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
   const { busy, error, run } = useApprovalAction();
-  const [declining, setDeclining] = useState(false);
+  const declineStep = useFieldStep();
   const [declineReason, setDeclineReason] = useState("");
   const reasonFieldId = useId();
-  const reasonField = useRef<HTMLTextAreaElement>(null);
-  // The field takes focus only because the person opened it; the card itself
-  // never does.
-  useEffect(() => {
-    if (declining) reasonField.current?.focus();
-  }, [declining]);
   if (props.levelChange !== undefined) {
     return (
       <LevelChangePrompt
@@ -116,7 +140,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
   const remember = props.onRememberForProject;
   const declineWithReason = props.declineWithReason;
   const allowForSession = props.onAllowForSession;
-  if (declining && declineWithReason !== undefined) {
+  if (declineStep.open && declineWithReason !== undefined) {
     const deny = () => {
       const text = declineReason.trim();
       return text === "" ? props.onAnswer("denied") : declineWithReason(text);
@@ -128,15 +152,21 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
           <>
             <AskAnswer
               disabled={busy}
+              key="back"
               onClick={() => {
-                setDeclining(false);
+                declineStep.setOpen(false);
                 setDeclineReason("");
               }}
               tone="way-out"
             >
               Back
             </AskAnswer>
-            <AskAnswer disabled={busy} onClick={() => void run(deny)} tone="quiet">
+            <AskAnswer
+              disabled={busy}
+              key="deny-with-reason"
+              onClick={() => void run(deny)}
+              tone="quiet"
+            >
               Deny
             </AskAnswer>
           </>
@@ -155,7 +185,7 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
                 maxLength={MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS}
                 onChange={(event) => setDeclineReason(event.target.value)}
                 onKeyDown={(event) => event.stopPropagation()}
-                ref={reasonField}
+                ref={declineStep.field}
                 rows={3}
                 value={declineReason}
               />
@@ -184,7 +214,9 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
         <>
           <AskAnswer
             disabled={busy}
-            onClick={() => void run(() => props.onAnswer("denied"))}
+            onClick={(event) => {
+              if (!endsDoubleClick(event)) void run(() => props.onAnswer("denied"));
+            }}
             tone="way-out"
           >
             Deny
@@ -193,7 +225,9 @@ export function ProviderApprovalPrompt(props: ProviderApprovalPromptProps) {
             <AskAnswer
               className="provider-approval__decline"
               disabled={busy}
-              onClick={() => setDeclining(true)}
+              onClick={() => declineStep.setOpen(true)}
+              onKeyDown={preventHeldEnter}
+              ref={declineStep.opener}
               tone="quiet"
             >
               Decline with a reason
@@ -251,13 +285,9 @@ function LevelChangePrompt(props: {
   readonly levelChange: LevelChange;
 }) {
   const { busy, error, run } = useApprovalAction();
-  const [requestingChanges, setRequestingChanges] = useState(false);
+  const changesStep = useFieldStep();
   const [feedback, setFeedback] = useState("");
   const feedbackFieldId = useId();
-  const feedbackField = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (requestingChanges) feedbackField.current?.focus();
-  }, [requestingChanges]);
   const entering = props.levelChange.to === "plan";
   const level = accessLevelName(props.levelChange.to, props.levelChange.reviewed);
   const declineWithReason = entering ? undefined : props.declineWithReason;
@@ -267,7 +297,7 @@ function LevelChangePrompt(props: {
         {props.levelChange.plan}
       </pre>
     );
-  if (requestingChanges && declineWithReason !== undefined) {
+  if (changesStep.open && declineWithReason !== undefined) {
     const sendChanges = () => {
       const text = feedback.trim();
       return text === "" ? props.onAnswer("denied") : declineWithReason(text);
@@ -278,15 +308,21 @@ function LevelChangePrompt(props: {
           <>
             <AskAnswer
               disabled={busy}
+              key="back"
               onClick={() => {
-                setRequestingChanges(false);
+                changesStep.setOpen(false);
                 setFeedback("");
               }}
               tone="quiet"
             >
               Back
             </AskAnswer>
-            <AskAnswer disabled={busy} onClick={() => void run(sendChanges)} tone="way-out">
+            <AskAnswer
+              disabled={busy}
+              key="send-changes"
+              onClick={() => void run(sendChanges)}
+              tone="way-out"
+            >
               Request changes
             </AskAnswer>
           </>
@@ -303,7 +339,7 @@ function LevelChangePrompt(props: {
                 maxLength={MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS}
                 onChange={(event) => setFeedback(event.target.value)}
                 onKeyDown={(event) => event.stopPropagation()}
-                ref={feedbackField}
+                ref={changesStep.field}
                 rows={3}
                 value={feedback}
               />
@@ -324,7 +360,9 @@ function LevelChangePrompt(props: {
         <>
           <AskAnswer
             disabled={busy}
-            onClick={() => void run(() => props.onAnswer("denied"))}
+            onClick={(event) => {
+              if (!endsDoubleClick(event)) void run(() => props.onAnswer("denied"));
+            }}
             tone="way-out"
           >
             {entering ? "Keep working" : "Keep planning"}
@@ -333,7 +371,9 @@ function LevelChangePrompt(props: {
             <AskAnswer
               className="provider-approval__decline"
               disabled={busy}
-              onClick={() => setRequestingChanges(true)}
+              onClick={() => changesStep.setOpen(true)}
+              onKeyDown={preventHeldEnter}
+              ref={changesStep.opener}
               tone="quiet"
             >
               Request changes

@@ -176,6 +176,24 @@ describe("a question set on the phone", { timeout: 30_000 }, () => {
     ]);
   });
 
+  it("never sends on a second press of Next", async () => {
+    const container = await render();
+    await press(byLabel(container, "radio", "Hall B"));
+    await press(byLabel(container, "button", "Next"));
+    await press(byLabel(container, "button", "Next"));
+    await press(byLabel(container, "radio", "Evening"));
+    await press(byLabel(container, "button", "Back"));
+    // Every question has its answer, so the last step can send at once.
+    const next = byLabel(container, "button", "Next");
+    next.focus();
+    await press(next);
+    const send = byLabel(container, "button", "Send answers");
+    expect(send.getAttribute("aria-disabled")).not.toBe("true");
+    expect(document.activeElement).not.toBe(send);
+    expect(next.isConnected).toBe(false);
+    expect(sends).toEqual([]);
+  });
+
   it("marks which questions still need an answer and steps straight to one", async () => {
     const container = await render();
     await press(byLabel(container, "radio", "Hall A"));

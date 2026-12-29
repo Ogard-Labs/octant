@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AskStack } from "../ui/base/OctantApprovalCard";
@@ -469,4 +469,65 @@ describe("provider approval prompt", () => {
     expect(declineWithReason).toHaveBeenCalledExactlyOnceWith("Cover error rollback too.");
     expect(onAnswer).not.toHaveBeenCalled();
   });
+
+  it.each([
+    {
+      name: "an ordinary request",
+      props: { summary: "Run the composer tests?" },
+      denies: "Deny",
+      opener: "Decline with a reason",
+      field: "Reason for the agent (optional)",
+    },
+    {
+      name: "a plan",
+      props: {
+        summary: "Approve plan: Roll out plan",
+        levelChange: { to: "auto-accept-edits", plan: "1. Read the files." },
+      },
+      denies: "Keep planning",
+      opener: "Request changes",
+      field: "What should change in the plan",
+    },
+  ] as const)(
+    "goes back on $name to the button that opened the field, and no key answers on the way",
+    async (step) => {
+      const user = userEvent.setup();
+      const onAnswer = vi.fn();
+      const declineWithReason = vi.fn();
+      render(
+        <ProviderApprovalPrompt
+          {...step.props}
+          declineWithReason={declineWithReason}
+          onAnswer={onAnswer}
+        />,
+      );
+      const opener = () => screen.getByRole("button", { name: step.opener });
+      // The card takes no focus by itself.
+      expect(document.body).toHaveFocus();
+      opener().focus();
+      await user.keyboard("{Enter}");
+      expect(screen.getByLabelText(step.field)).toHaveFocus();
+
+      // Enter held down on Back closes the field once.
+      screen.getByRole("button", { name: "Back" }).focus();
+      await user.keyboard("{Enter>4/}");
+      expect(screen.queryByLabelText(step.field)).toBeNull();
+      expect(opener()).toHaveFocus();
+
+      // Pressed twice, it opens the field again; Space goes back the same way.
+      await user.keyboard("{Enter}");
+      expect(screen.getByLabelText(step.field)).toHaveFocus();
+      screen.getByRole("button", { name: "Back" }).focus();
+      await user.keyboard("[Space]");
+      expect(opener()).toHaveFocus();
+
+      // A double click on Back ends on the answer that stands in its place.
+      const denies = screen.getByRole("button", { name: step.denies });
+      fireEvent.click(denies, { detail: 2 });
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(declineWithReason).not.toHaveBeenCalled();
+      await user.click(denies);
+      expect(onAnswer).toHaveBeenCalledExactlyOnceWith("denied");
+    },
+  );
 });

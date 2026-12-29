@@ -642,6 +642,10 @@ it("requires a fresh diff before applying an edited repository rule", async () =
   expect(await screen.findByLabelText("Instruction file diff")).toHaveTextContent(
     "+- Keep secrets local.",
   );
+  // The press that asked for the diff does not stand on Apply once it is there.
+  expect(screen.getByRole("button", { name: "Apply" })).not.toHaveFocus();
+  await user.keyboard("{Enter}");
+  expect(repoLesson).toHaveBeenCalledTimes(2);
   await user.click(screen.getByRole("button", { name: "Apply" }));
   expect(repoLesson).toHaveBeenLastCalledWith({ kind: "apply", offerId, previewId: secondPreview });
   await waitFor(() =>

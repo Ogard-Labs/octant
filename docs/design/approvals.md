@@ -1970,7 +1970,10 @@ is granted in place of what was taken away.
   Decline with a reason: it opens one field, as long as an ordinary message
   may be, and hides the approving answers; Deny is then the only submit, empty
   text is a plain denial, Enter adds a line, and Back closes the field and
-  keeps nothing. In the window and a paired browser the heading becomes **Decline this command** where the tool's name
+  keeps nothing. Focus then returns to the button that opened the field, on the
+  plan's card too: in a card whose answers change under the person, no button
+  takes the place of the one they pressed, so a key held down or pressed twice
+  answers nothing, and neither does a double click on Back (2026-12-29). In the window and a paired browser the heading becomes **Decline this command** where the tool's name
   says it is one, and **Decline this request** otherwise, the whole question stands
   on the line under it, and the field is labelled **Reason for the agent (optional)** (2026-12-29). The phone keeps Deny in view
   above its field, so what it sends from the field always carries a written

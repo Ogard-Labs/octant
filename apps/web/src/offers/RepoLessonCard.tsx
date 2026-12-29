@@ -81,7 +81,8 @@ function RepoLessonCard({
       }
       actions={
         // Before a diff is seen, previewing it is the step forward; once one
-        // is, applying it is. Either is the answer that proceeds.
+        // is, applying it is. Either is the answer that proceeds. Each has its own
+        // key, so the press that asked for the diff cannot stand on Apply.
         <>
           <AskAnswer
             disabled={busy}
@@ -93,6 +94,7 @@ function RepoLessonCard({
           {preview === undefined ? (
             <AskAnswer
               disabled={busy || rule.trim() === ""}
+              key="preview"
               onClick={() => void send({ kind: "preview", offerId: offer.offerId, rule })}
               tone="proceed"
             >
@@ -101,6 +103,7 @@ function RepoLessonCard({
           ) : (
             <AskAnswer
               disabled={busy}
+              key="apply"
               onClick={() =>
                 void send({ kind: "apply", offerId: offer.offerId, previewId: preview.previewId })
               }
