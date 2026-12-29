@@ -7,6 +7,7 @@ import type { AgentObservedChild, AgentRunParentThreadId } from "@octant/contrac
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
+import { useRequestChanges, useRequestRereadMs } from "../polling/ThreadActivityRevisions";
 import type { AgentHierarchyInputEntry } from "./buildAgentHierarchyModel";
 import {
   buildChildRunStatusSummary,
@@ -132,6 +133,8 @@ export function useChildRunStatus(options: ChildRunStatusOptions): ChildRunStatu
   // none can only gain one from a turn's tool, so it re-reads slowly.
   const refreshMs =
     options.refreshMs ?? (entries.length + observations.length > 0 ? 1_000 : 30_000);
+  const rereadMs = useRequestRereadMs(Math.max(10, refreshMs));
+  const changes = useRequestChanges();
   const status: ChildRunStatusReadState =
     client === undefined || parentThreadId === undefined
       ? "idle"
@@ -194,14 +197,12 @@ export function useChildRunStatus(options: ChildRunStatusOptions): ChildRunStatu
         inFlight = false;
       }
     };
-    const stop = scheduleVisibleInterval(() => void load(), Math.max(10, refreshMs), {
-      runImmediately: true,
-    });
+    const stop = scheduleVisibleInterval(() => void load(), rereadMs, { runImmediately: true });
     return () => {
       cancelled = true;
       stop();
     };
-  }, [client, options.enabled, parentThreadId, refreshMs, refreshToken]);
+  }, [changes, client, options.enabled, parentThreadId, refreshToken, rereadMs]);
 
   const summary = useMemo(
     () => (entries.length === 0 ? EMPTY_SUMMARY : buildChildRunStatusSummary(entries)),

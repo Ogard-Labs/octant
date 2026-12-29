@@ -182,3 +182,64 @@ describe("reads behind a page", () => {
     expect(screen.getByRole("region", { name: "Zen workspace" })).toBeVisible();
   });
 });
+
+describe("a thread on the Zen desk that waits for an answer", () => {
+  it("draws a tool that waits in its card, over the window's own connection", async () => {
+    const checkoutThreadClient = await twoThreads();
+    const { checkouts, threads } = await checkoutThreadClient.bootstrap();
+    const shown = threads[1];
+    if (shown === undefined) throw new Error("There is no second thread.");
+    const approval = {
+      approvalId: "00000000-0000-4000-8000-000000000931",
+      threadId: shown.id,
+      projectId: shown.projectId,
+      extensionId: "00000000-0000-4000-8000-000000000932",
+      packageId: "00000000-0000-4000-8000-000000000933",
+      componentId: "files-server",
+      serverName: "files",
+      providerToolName: "plugin__files__read",
+      mcpToolName: "read_file",
+      inputJson: "{}",
+      requestedAt: "2026-12-28T09:00:00.000Z",
+      rememberable: true,
+      answerCovers: "server",
+    };
+    const decideToolApproval = vi.fn(async () => true);
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={{
+          ...checkoutThreadClient,
+          thread: async () => ({ checkout: checkouts[0], lastSequence: 4, thread: shown }) as never,
+        }}
+        extensionClient={
+          {
+            toolGrantsAvailable: true,
+            snapshot: async () => ({ packages: [] }),
+            listToolApprovals: async () => [approval],
+            decideToolApproval,
+          } as never
+        }
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(checkoutShellBootstrap())}
+        zenClient={zenShowing(String(shown.id), shown.title)}
+      />,
+    );
+    await screen.findByRole("navigation", { name: "Projects" });
+    fireEvent.keyDown(window, { key: "e", ctrlKey: true, altKey: true });
+    const desk = await screen.findByRole("region", { name: "Zen workspace" });
+    const request = await within(desk).findByRole(
+      "group",
+      { name: "Extension tool approval" },
+      { timeout: 10_000 },
+    );
+    await userEvent.click(within(request).getByRole("button", { name: "Deny" }));
+    expect(decideToolApproval).toHaveBeenCalledExactlyOnceWith({
+      approvalId: approval.approvalId,
+      decision: "denied",
+    });
+  });
+});

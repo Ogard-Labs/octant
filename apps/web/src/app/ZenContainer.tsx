@@ -67,6 +67,8 @@ export interface ZenContainerProps {
   /** The person's theme. Zen draws it in its dark mode whichever mode the window is in. */
   readonly theme: ThemeSettings | undefined;
   readonly windowCapability: string;
+  /** What the window has read already of the requests that wait, and what answers them. */
+  readonly windowRequests?: NonNullable<ZenLiveThreadClients["windowRequests"]>;
   readonly workspace: NonNullable<ReturnType<typeof useShellController>["workspace"]>;
   readonly zen: ReturnType<typeof useZenController>;
   readonly zenLiveThreadClients: ZenLiveThreadClients;
@@ -101,7 +103,14 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
     () => (props.theme === undefined ? undefined : { ...props.theme, mode: "dark" }),
     [props.theme],
   );
-  const zenLiveThreadClients = props.zenLiveThreadClients;
+  const { windowRequests } = props;
+  const zenLiveThreadClients = useMemo<ZenLiveThreadClients>(
+    () => ({
+      ...props.zenLiveThreadClients,
+      ...(windowRequests === undefined ? {} : { windowRequests }),
+    }),
+    [props.zenLiveThreadClients, windowRequests],
+  );
 
   // The Project a browser opens for: the one the active mode holds when that
   // is Work or Code, otherwise the window's checkout Project, then its Work one.

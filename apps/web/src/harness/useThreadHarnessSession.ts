@@ -83,7 +83,10 @@ export function useThreadHarnessSession(input: {
 
   const view = read?.threadId === threadId ? read.view : undefined;
   useEffect(() => {
-    if (shown) void reload();
+    if (!shown) return;
+    // A read still out may have been taken before what changed.
+    inFlight.current = undefined;
+    void reload();
   }, [reload, readAgainOn, shown]);
   const every = input.refreshEvery(view);
   useEffect(() => {

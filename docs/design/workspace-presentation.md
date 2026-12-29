@@ -2687,6 +2687,22 @@ the host does not answer. The desk's thread list also offers a Code
 thread whose folder nobody has checked since the host started; opening the
 thread checks it. A thread whose folder is known to be gone stays off the list.
 
+A live card draws what its thread waits with, in the stack a pane draws it in
+and answered over the same connections: a tool of an extension, a site the
+browser wants to open, an automation or a change to Project memory the agent
+proposes, an image or another offer, what Octant's own agent or one of its
+subagents asks, and what a coordinator's worker asked its person (2026-12-28; a
+thread that waited for one of these looked busy on the desk). The card is lent
+what a request needs and no other part of a pane. Who may answer is the host's
+to say and the same as in a pane: a proposal or an offer is listed and answered
+only in the window whose turn raised it, and a paired device gains nothing. A
+card reads its requests as it opens and when something changes, which is a
+notice from the host or another reading of the window's list of what waits. It
+reads none of them on a timer, because several cards are live at once, so a
+read that failed waits for the next change. A coordinator's rows for its
+workers, its proposals to start workers, and a request to move a thread or to
+link a computer stay in the thread's own pane.
+
 A card is a reading of one thread. A card that is not streaming reads its
 computer, mode and Project, and why it is paused; its head has said the rest. It
 does not print a stored ISO timestamp or a provider instance id.

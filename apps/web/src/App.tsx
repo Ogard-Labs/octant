@@ -5722,7 +5722,8 @@ function LaunchedShell(
     windowCapability: props.projectWindowCapability,
   });
   // The surfaces a Zen card may open. Each card builds its own controller from
-  // its own source context; these are only the connections it does that over.
+  // its own source context; these are only the connections it does that over,
+  // and those a thread's requests are answered over.
   const zenLiveThreadClients = useMemo<ZenLiveThreadClients>(
     () => ({
       folderlessThreadClient,
@@ -5738,6 +5739,14 @@ function LaunchedShell(
       workRequestClient,
       folderThreadClient,
       folderTurnClient,
+      agentRunClient,
+      automationClient: launchedClients.automationClient,
+      browserAutomationClient,
+      extensionClient,
+      ...(imageGenerationProfiles === undefined ? {} : { imageGenerationProfiles }),
+      memoryProposalClient: projectController.client,
+      nativeHarnessClient: launchedClients.nativeHarnessClient,
+      serviceOfferClient: launchedClients.serviceOfferClient,
     }),
     [
       folderlessThreadClient,
@@ -5751,6 +5760,12 @@ function LaunchedShell(
       workRequestClient,
       folderThreadClient,
       folderTurnClient,
+      agentRunClient,
+      launchedClients,
+      browserAutomationClient,
+      extensionClient,
+      imageGenerationProfiles,
+      projectController.client,
     ],
   );
 
@@ -13022,6 +13037,7 @@ function LaunchedShell(
       theme={themeController.draft}
       windowCapability={props.projectWindowCapability}
       workspace={controller.workspace}
+      {...(sidebarPendingRequests === undefined ? {} : { windowRequests: sidebarPendingRequests })}
       zen={zen}
       zenLiveThreadClients={zenLiveThreadClients}
       {...(zenWorkProviderTerminal === undefined

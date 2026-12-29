@@ -192,6 +192,8 @@ import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApproval
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
+  useRequestChanges,
+  useRequestRereadMs,
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
@@ -591,6 +593,8 @@ function OrdinaryFolderlessWorkspace(
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
     client: props.messageQueueClient,
+    // A text thread on the Zen desk reads nothing on a timer.
+    onNoticesOnly: useRequestChanges() !== undefined,
   });
   const turnSendPreference = useTurnSendPreference();
   const queueKeys = useQueueComposerKeys(messageQueue);
@@ -679,11 +683,13 @@ function OrdinaryFolderlessWorkspace(
   useVisibleRefresh(
     refreshBrowserApprovals,
     browserApprovalRevision,
-    browserApprovalRevision === undefined
-      ? turnActive
-        ? ACTIVE_TOOL_APPROVAL_POLL_MS
-        : IDLE_TOOL_APPROVAL_POLL_MS
-      : THREAD_ACTIVITY_RECOVERY_MS,
+    useRequestRereadMs(
+      browserApprovalRevision === undefined
+        ? turnActive
+          ? ACTIVE_TOOL_APPROVAL_POLL_MS
+          : IDLE_TOOL_APPROVAL_POLL_MS
+        : THREAD_ACTIVITY_RECOVERY_MS,
+    ),
   );
   const threadMentions = useThreadMentions({
     ...(props.threadMentionClient === undefined ? {} : { client: props.threadMentionClient }),
