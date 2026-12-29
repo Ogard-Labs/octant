@@ -16,6 +16,7 @@ import type { UtcTimestamp, AggregateType, AggregateId } from "@octant/contracts
 import type { UsageReconciliationId } from "@octant/contracts/context";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import { UsageDashboard } from "./UsageDashboard";
+import { UsageNamesProvider } from "./UsageName";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 
@@ -176,6 +177,12 @@ function createMockClient(response: UsageQueryResponse): UsageClient {
       occurredAt: queryAt,
     })),
   };
+}
+
+/** Types a whole ID and leaves the field, which is when it is asked for. */
+function commitText(field: HTMLElement, value: string) {
+  fireEvent.change(field, { target: { value } });
+  fireEvent.blur(field);
 }
 
 describe("UsageDashboard", () => {
@@ -406,9 +413,7 @@ describe("UsageDashboard", () => {
       );
     render(<UsageDashboard client={client} />);
     expect(await screen.findByText("thread-1")).toBeInTheDocument();
-    fireEvent.change(await screen.findByLabelText("Filter by provider instance id"), {
-      target: { value: "provider-2" },
-    });
+    commitText(await screen.findByLabelText("Filter by provider instance id"), "provider-2");
     expect(screen.getByText("thread-1")).toBeInTheDocument();
     expect(screen.getByText("Refreshing usage data…")).toBeInTheDocument();
     resolveNext?.(emptyResponse());
@@ -434,8 +439,8 @@ describe("UsageDashboard", () => {
     expect(await screen.findByText("thread-1")).toBeInTheDocument();
 
     const provider = screen.getByLabelText("Filter by provider instance id");
-    fireEvent.change(provider, { target: { value: "provider-1" } });
-    fireEvent.change(provider, { target: { value: "provider-2" } });
+    commitText(provider, "provider-1");
+    commitText(provider, "provider-2");
     expect(resolvers).toHaveLength(2);
     resolvers[1]!(emptyResponse());
     await waitFor(() => expect(screen.getByText("No usage matches.")));
@@ -537,12 +542,11 @@ describe("UsageDashboard", () => {
     );
   });
 
-  it("exposes filter controls for provider, model, host, mode, project, thread, request shape, category, and quality", async () => {
+  it("exposes filter controls for provider, model, mode, project, thread, request shape, category, and quality", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     expect(await screen.findByLabelText("Filter by provider instance id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by model id")).toBeInTheDocument();
-    expect(screen.getByLabelText("Filter by computer ID")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by thread scope")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by project id")).toBeInTheDocument();
     expect(screen.getByLabelText("Filter by thread id")).toBeInTheDocument();
@@ -551,12 +555,60 @@ describe("UsageDashboard", () => {
     expect(screen.getByLabelText("Filter by measurement quality")).toBeInTheDocument();
   });
 
+  it("filters by the name of a Project, a thread and a provider, and only by what it may read", async () => {
+    const user = userEvent.setup();
+    const client = createMockClient(seededResponse());
+    const readable = new Map([
+      ["provider/claude-1", "Claude"],
+      ["project/project-1", "Board papers"],
+      ["thread.checkout/thread-7", "Describe the tag filter"],
+    ]);
+    render(
+      <UsageNamesProvider
+        filterable={readable}
+        names={new Map([...readable, ["project/project-2", "harbor"]])}
+      >
+        <UsageDashboard client={client} />
+      </UsageNamesProvider>,
+    );
+    await user.click(await screen.findByRole("button", { name: /^Filter/ }));
+    const project = screen.getByLabelText("Filter by project id");
+    const offered = (field: HTMLElement) =>
+      [...(document.getElementById(field.getAttribute("list") ?? "")?.children ?? [])].map(
+        (option) => option.getAttribute("value"),
+      );
+    expect(offered(project)).toEqual(["Board papers"]);
+    expect(offered(screen.getByLabelText("Filter by thread id"))).toEqual([
+      "Describe the tag filter",
+    ]);
+    const before = vi.mocked(client.query).mock.calls.length;
+    await user.type(project, "Board papers");
+    expect(project).toHaveValue("Board papers");
+    await waitFor(() =>
+      expect(client.query).toHaveBeenLastCalledWith({ filter: { projectId: "project-1" } }),
+    );
+    // A half-typed name is not asked for.
+    expect(vi.mocked(client.query).mock.calls.length).toBe(before + 1);
+    await user.type(screen.getByLabelText("Filter by thread id"), "describe the tag filter{Enter}");
+    await waitFor(() =>
+      expect(client.query).toHaveBeenLastCalledWith({
+        filter: { projectId: "project-1", subjectAggregateId: "thread-7" },
+      }),
+    );
+    // The host refuses a Project this window is not in, so it is never asked for.
+    await user.clear(project);
+    await user.type(project, "harbor{Enter}");
+    expect(project).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByRole("alert")).toHaveTextContent("No Project here has that name.");
+    expect(client.query).toHaveBeenLastCalledWith({ filter: { subjectAggregateId: "thread-7" } });
+  });
+
   it("removes a text filter when its input is cleared", async () => {
     const client = createMockClient(seededResponse());
     render(<UsageDashboard client={client} />);
     const providerInput = await screen.findByLabelText("Filter by provider instance id");
 
-    fireEvent.change(providerInput, { target: { value: "provider-1" } });
+    commitText(providerInput, "provider-1");
     await waitFor(() =>
       expect(client.query).toHaveBeenLastCalledWith({
         filter: { providerInstanceId: "provider-1" },
