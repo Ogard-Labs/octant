@@ -1393,7 +1393,7 @@ copy are in [Settings](docs/design/settings.md).
 **A theme from a few seeds.** Every surface, wash and line in this document is
 a mix of three things: the ground (the workspace role), the ink (the primary
 text role) and the accent. The bundled tinted presets are built from one OKLCH
-hue each (`tintedPreset`, `packages/theme/src/presets.ts`); System, Light, Dark
+hue each (`tintedPreset`, `packages/theme/src/presets.ts`); Standard, Light, Dark
 and the warm Octant preset are written out. A **Custom** preset per mode takes
 three seeds (Ground, Ink, Accent) and a **Contrast** step (Soft, Standard,
 Firm). The step moves the control fills, the edges, the selection and the

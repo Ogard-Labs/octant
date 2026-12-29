@@ -467,7 +467,7 @@ describe("ThemeAppearanceEditor", () => {
     const user = userEvent.setup();
     render(<ThemeAppearanceEditor part="look" controller={controller()} />);
     const light = screen.getByLabelText("Light preset");
-    expect(light).toHaveTextContent("System");
+    expect(light).toHaveTextContent("Standard");
     await user.click(light);
     expect(await screen.findByRole("option", { name: "Brass" })).toBeVisible();
     expect(screen.getByRole("option", { name: "Monolith" })).toBeVisible();
@@ -478,7 +478,7 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.queryByRole("option", { name: "Norway" })).not.toBeInTheDocument();
     const labels = screen.getAllByRole("option").map((option) => option.textContent);
     expect(labels.slice(0, 9)).toEqual([
-      "System",
+      "Standard",
       "Light",
       "Monolith",
       "Ink",
@@ -500,13 +500,13 @@ describe("ThemeAppearanceEditor", () => {
       />,
     );
     const light = screen.getByLabelText("Light preset");
-    expect(light).toHaveTextContent("System");
+    expect(light).toHaveTextContent("Standard");
     await user.click(light);
     expect(screen.queryByRole("option", { name: "Brass" })).not.toBeInTheDocument();
   });
 });
 
-it("shows System for a stored theme that is no longer available", () => {
+it("shows Standard for a stored theme that is no longer available", () => {
   const chosen = {
     ...DEFAULT_THEME_SETTINGS,
     lightPresetId: decodeThemePresetId("pride"),
@@ -518,8 +518,8 @@ it("shows System for a stored theme that is no longer available", () => {
       controller={{ ...controller(), settings: chosen, draft: chosen }}
     />,
   );
-  expect(screen.getByLabelText("Light preset")).toHaveTextContent("System");
-  expect(screen.getByLabelText("Dark preset")).toHaveTextContent("System");
+  expect(screen.getByLabelText("Light preset")).toHaveTextContent("Standard");
+  expect(screen.getByLabelText("Dark preset")).toHaveTextContent("Standard");
 
   const retiredNorway = {
     ...DEFAULT_THEME_SETTINGS,
@@ -531,7 +531,7 @@ it("shows System for a stored theme that is no longer available", () => {
       controller={{ ...controller(), settings: retiredNorway, draft: retiredNorway }}
     />,
   );
-  expect(screen.getByLabelText("Dark preset")).toHaveTextContent("System");
+  expect(screen.getByLabelText("Dark preset")).toHaveTextContent("Standard");
 });
 
 describe("importing a theme file whose photo is not on this computer", () => {
