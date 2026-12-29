@@ -1305,7 +1305,22 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                 type="button"
                 variant="ghost"
               >
-                Delete row
+                {/* The active cell's row and no other, however many are selected.
+                    The number keeps the room of the sheet's last row, so the
+                    actions stand still as the selection moves. */}
+                {rowCount === 0 ? (
+                  "Delete row"
+                ) : (
+                  <span>
+                    Delete row{" "}
+                    <span
+                      className="inline-block text-left tabular-nums"
+                      style={{ minWidth: `${String(String(rowCount).length)}ch` }}
+                    >
+                      {clampedRow + 1}
+                    </span>
+                  </span>
+                )}
               </OctantButton>
             </div>
           </div>

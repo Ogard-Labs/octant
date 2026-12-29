@@ -94,6 +94,38 @@ describe("SpreadsheetBlock", () => {
     );
   });
 
+  it("names the one row Delete row takes, with a cell and with several rows selected", () => {
+    const updates: CanvasSpreadsheetBlock[] = [];
+    const editRuntime = {
+      onUpdateBlock: (block: CanvasBlock) => {
+        if (block.kind === "spreadsheet") updates.push(block);
+      },
+    };
+    const block = makeBlock();
+    const view = render(<SpreadsheetBlock block={block} editRuntime={editRuntime} />);
+    const remove = () => view.getByRole("button", { name: /^Delete row/ });
+    expect(remove()).toHaveAccessibleName("Delete row 1");
+    const cell = (address: string) => {
+      const found = view.container.querySelector(`[data-cell="${address}"]`);
+      if (found === null) throw new Error(`No cell ${address}`);
+      return found;
+    };
+    fireEvent.click(cell("A1"));
+    fireEvent.click(cell("B2"), { shiftKey: true });
+    expect(remove()).toHaveAccessibleName("Delete row 2");
+    fireEvent.click(remove());
+    const [kept] = block.sheets[0].rows;
+    expect(updates.at(-1)?.sheets[0].rows.map((row) => row.id)).toEqual([kept?.id]);
+    view.rerender(
+      <SpreadsheetBlock
+        block={{ ...block, sheets: [{ ...block.sheets[0], rows: [] }] }}
+        editRuntime={editRuntime}
+      />,
+    );
+    expect(remove()).toHaveAccessibleName("Delete row");
+    expect(remove()).toBeDisabled();
+  });
+
   it("keeps the adds together and Delete row last, and adds a row, a column and a sheet by name", () => {
     const updates: CanvasSpreadsheetBlock[] = [];
     const view = render(
@@ -115,11 +147,11 @@ describe("SpreadsheetBlock", () => {
       "Chart this",
       "Summarize",
       "Format",
-      "Delete row",
+      "Delete row 1",
     ]);
     const adds = button("Add row").parentElement;
     expect(adds).toContainElement(button("Add column"));
-    expect(adds).not.toContainElement(button("Delete row"));
+    expect(adds).not.toContainElement(button("Delete row 1"));
 
     fireEvent.click(button("Add row"));
     expect(updates.at(-1)?.sheets[0].rows).toHaveLength(3);

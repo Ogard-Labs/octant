@@ -1222,10 +1222,12 @@ and the envelope, refused every sheet with a cell.
   **Formula bar and filter**, and where nothing can hover it is always drawn.
   The actions of a sheet to edit stand in two groups that wrap whole: **Add
   row** and **Add column**, then **Chart this**, **Summarize** and **Format**
-  for the selected cells, with **Delete row** last and 12px apart. They take the
-  sheet's own ink and size, and only the title is muted (2026-12-29: a delete
-  stood between the two adds, and the row read as small grey words). **Add
-  sheet** after the tabs has the same look.
+  for the selected cells, with **Delete row** last and 12px apart. It deletes one
+  row, the active cell's, also while cells in several rows are selected, so it
+  names that row by its number in the sheet ("Delete row 3") (2026-12-29). The
+  actions take the sheet's own ink and size, and only the title is muted
+  (2026-12-29: a delete stood between the two adds, and the row read as small
+  grey words). **Add sheet** after the tabs has the same look.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
   ascending and then descending, and **Filter rows**, a compact field at the
   right of the formula bar's row, keeps the rows any of whose cells holds the
