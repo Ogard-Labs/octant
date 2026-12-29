@@ -80,7 +80,8 @@ export function ServerProjectsSidebarGroup(props: {
               <SidebarFoldRow
                 active={active}
                 controls={listId}
-                count={threads.length}
+                // The Project conversation is listed, never counted as a thread.
+                count={threads.filter((thread) => thread.projectConversation !== true).length}
                 folded={folded}
                 name={`${project.name} on ${project.location}`}
                 onFold={(next) => folds.setFolded([id], next)}

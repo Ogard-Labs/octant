@@ -470,6 +470,9 @@ export function folderTurnFailed(turn: FolderTurnState): boolean {
   );
 }
 
+// Activity pinning is permitted on permanent Project conversations independently
+// of the icon rail; all lifecycle, placement, and naming mutations remain owned
+// by the Project.
 const PROJECT_OWNED_ACTIONS: ReadonlySet<FolderThreadCommand["kind"]> = new Set<
   FolderThreadCommand["kind"]
 >([
@@ -478,7 +481,6 @@ const PROJECT_OWNED_ACTIONS: ReadonlySet<FolderThreadCommand["kind"]> = new Set<
   THREAD_COMMAND.folder.confirmCompletion,
   THREAD_COMMAND.folder.setAutoSettle,
   THREAD_COMMAND.folder.rename,
-  THREAD_COMMAND.folder.pin,
   THREAD_COMMAND.folder.snooze,
   THREAD_COMMAND.folder.snoozeAtUsageReset,
   THREAD_COMMAND.folder.move,

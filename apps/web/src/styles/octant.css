@@ -1373,7 +1373,8 @@ html {
   --oct-text-transcript-code: 15px;
 }
 
-.shell[data-thread-provider-icons="false"] .sidebar-navigation__thread-provider {
+.shell[data-thread-provider-icons="false"]
+  .sidebar-navigation__thread-provider:not([data-role-mark="true"]) {
   display: none;
 }
 

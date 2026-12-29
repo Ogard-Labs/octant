@@ -54,6 +54,28 @@ describe("ServerProjectsSidebarGroup", () => {
     expect(onSelectThread).toHaveBeenCalledWith("10000000-0000-4000-8000-000000000001");
   });
 
+  it("leaves the Project conversation out of a server Project's thread count", () => {
+    const { container } = render(
+      <ServerProjectsSidebarGroup
+        onOpenProject={vi.fn()}
+        onSelectThread={vi.fn()}
+        projects={[service]}
+        threads={[
+          login,
+          {
+            threadId: "10000000-0000-4000-8000-000000000009",
+            title: "Service",
+            projectId: String(serviceId),
+            coordinator: true,
+            projectConversation: true,
+            projectConversationUsed: true,
+          },
+        ]}
+      />,
+    );
+    expect(container.querySelector(".sidebar-fold__count")).toHaveTextContent(/^1$/);
+  });
+
   it("folds a server Project's threads, says what waits in it, keeps the open one, and stays folded on the next start", async () => {
     const user = userEvent.setup();
     const group = (activeThreadId?: string) => (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sidebarThreads } from "../app/sidebarThreads";
+import { sidebarSearchRows, sidebarThreads } from "../app/sidebarThreads";
 import { groupCoordinatorThreads } from "../projects/projectThreadGrouping";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
 import {
@@ -271,5 +271,202 @@ describe("coordinator sidebar visibility and worker listing", () => {
     expect(run(true, false)).toEqual(["proj-conv-code", "ordinary-code"]);
     expect(run(false, true)).toEqual(["named-coord-code", "ordinary-code"]);
     expect(run(false, false)).toEqual(["ordinary-code"]);
+  });
+
+  it("tracks total workerCounts and hiddenAttentionWorkers without leaking routine hidden workers or indexing Project conversations in thread search", () => {
+    const permConv = thread({
+      threadId: "proj-conv-a",
+      title: "Project conversation",
+      projectId: "proj-a",
+      coordinator: true,
+      projectConversation: true,
+      projectConversationUsed: true,
+    });
+    const shortcut = thread({
+      threadId: "project-conversation:proj-c",
+      title: "Project conversation",
+      projectId: "proj-c",
+      coordinator: true,
+      projectConversation: true,
+      projectConversationShortcut: true,
+    });
+    const routineHiddenWorker = thread({
+      threadId: "worker-hidden-working",
+      title: "Run tests",
+      projectId: "proj-a",
+      activity: "working",
+      coordinatorThreadId: "proj-conv-a",
+      coordinatorTitle: "Project conversation",
+    });
+    const awaitingHiddenWorker = thread({
+      threadId: "worker-hidden-ask",
+      title: "Approve migration",
+      projectId: "proj-a",
+      activity: "attention",
+      awaitingKind: "approval",
+      coordinatorThreadId: "proj-conv-a",
+      coordinatorTitle: "Project conversation",
+    });
+    const settledHiddenWorker = thread({
+      threadId: "worker-settled-ask",
+      title: "Old settled ask",
+      projectId: "proj-a",
+      activity: "attention",
+      shelf: "completed",
+      coordinatorThreadId: "proj-conv-a",
+    });
+    const listedCrossWorker = thread({
+      threadId: "worker-listed-b",
+      title: "Build Beta",
+      projectId: "proj-b",
+      activity: "working",
+      coordinatorThreadId: "proj-conv-a",
+      coordinatorTitle: "Project conversation",
+    });
+    const settings = {
+      coordinatorWorkerListing: { sidebar: false, board: true },
+      coordinatorWorkerListingByProject: {
+        "proj-b": { sidebar: true, board: true },
+      },
+    };
+    const result = sidebarThreadsWithWorkers(
+      [
+        permConv,
+        shortcut,
+        routineHiddenWorker,
+        awaitingHiddenWorker,
+        settledHiddenWorker,
+        listedCrossWorker,
+      ],
+      settings,
+      ["proj-conv-a"],
+    );
+
+    // Hidden workers only exclude proj-a workers; proj-b override lists worker-listed-b.
+    expect(result.threads.map((t) => t.threadId)).toEqual([
+      "proj-conv-a",
+      "project-conversation:proj-c",
+      "worker-listed-b",
+    ]);
+    // Unlisted attention worker (not settled, not routine working) is surfaced for Needs you.
+    expect(result.hiddenAttentionWorkers.map((t) => t.threadId)).toEqual(["worker-hidden-ask"]);
+    // Hidden count covers only hidden workers; total workerCounts covers both listed and hidden once.
+    const annotatedOwner = result.threads.find((t) => t.threadId === "proj-conv-a");
+    expect(annotatedOwner?.hiddenWorkers).toEqual({ working: 1, attention: 1 });
+    expect(annotatedOwner?.workerCounts).toEqual({ working: 2, attention: 1 });
+    expect(result.hiddenProjectWorkers.get("proj-a")).toEqual({ working: 1, attention: 1 });
+
+    // sidebarThreads keeps hiddenAttentionWorkers independent of parent visibility filters,
+    // and sidebarSearchRows keeps permanent Project conversations out of thread title search.
+    const combined = sidebarThreads({
+      readyModes: ["code"],
+      navigation: {
+        markedFolderlessThreadNavigation: [],
+        folderProjectThreads: [],
+        folderSidebarThreads: [],
+        checkoutSidebarThreads: result.threads,
+        hiddenAttentionWorkers: result.hiddenAttentionWorkers.map((row) => ({
+          ...row,
+          mode: "code" as const,
+        })),
+        withProviderMark: (row) => row,
+      },
+      server: { projects: [], folderProjects: [], allProjects: [], catalog: "ready" },
+      allProjects: [{ id: "proj-a" } as never, { id: "proj-b" } as never],
+      coordinators: false,
+      coordinatorVisibility: { projectConversations: false, namedCoordinators: false },
+    });
+    expect(combined.local.map((t) => t.threadId)).toEqual(["worker-listed-b"]);
+    expect(combined.hiddenAttentionWorkers.map((t) => t.threadId)).toEqual(["worker-hidden-ask"]);
+
+    const search = sidebarSearchRows(
+      result.threads.map((t) => ({ ...t, mode: "code" as const })),
+      undefined,
+    );
+    expect(search.titles.map((t) => t.threadId)).toEqual(["worker-listed-b"]);
+  });
+
+  it("uses mode-qualified ownership across combined Code and Work lists so cross-mode Work workers obey Work listing and raw ID collisions never cross modes", () => {
+    const codeCoordinator = thread({
+      mode: "code",
+      threadId: "shared-owner-id",
+      title: "Code release coordinator",
+      projectId: "proj-code",
+      coordinator: true,
+    });
+    const routineWorkWorkerOwnedByCode = thread({
+      mode: "work",
+      threadId: "shared-worker-id",
+      title: "Draft Work release doc",
+      projectId: "proj-work",
+      coordinatorThreadId: "shared-owner-id",
+      coordinatorMode: "code",
+      activity: "working",
+    });
+    const workCoordinatorCollidingId = thread({
+      mode: "work",
+      threadId: "shared-owner-id",
+      title: "Work docs coordinator",
+      projectId: "proj-work",
+      coordinator: true,
+    });
+    const codeWorkerSameRawId = thread({
+      mode: "code",
+      threadId: "shared-worker-id",
+      title: "Code worker sharing raw ID with Work worker",
+      projectId: "proj-code",
+      coordinatorThreadId: "work-only-owner",
+      activity: "working",
+    });
+    const workOnlyOwner = thread({
+      mode: "work",
+      threadId: "work-only-owner",
+      title: "Work-only coordinator",
+      projectId: "proj-work",
+      coordinator: true,
+    });
+
+    const result = sidebarThreadsWithWorkers(
+      [
+        codeCoordinator,
+        routineWorkWorkerOwnedByCode,
+        workCoordinatorCollidingId,
+        codeWorkerSameRawId,
+        workOnlyOwner,
+      ],
+      { coordinatorWorkerListing: { sidebar: false, board: false } },
+    );
+
+    // (a) Routine Work worker with Work listing OFF and Code coordinator owner does NOT spuriously appear.
+    expect(result.threads.map((t) => `${t.mode}:${t.threadId}`)).toEqual([
+      "code:shared-owner-id",
+      "work:shared-owner-id",
+      "code:shared-worker-id",
+      "work:work-only-owner",
+    ]);
+    expect(
+      result.threads.find((t) => t.mode === "work" && t.threadId === "shared-worker-id"),
+    ).toBeUndefined();
+    // Count lands on the Code coordinator ONLY, never on the colliding Work coordinator.
+    const annotatedCodeCoord = result.threads.find(
+      (t) => t.mode === "code" && t.threadId === "shared-owner-id",
+    );
+    const annotatedWorkCoord = result.threads.find(
+      (t) => t.mode === "work" && t.threadId === "shared-owner-id",
+    );
+    expect(annotatedCodeCoord?.hiddenWorkers).toEqual({ working: 1, attention: 0 });
+    expect(annotatedCodeCoord?.workerCounts).toEqual({ working: 1, attention: 0 });
+    expect(annotatedWorkCoord?.hiddenWorkers).toBeUndefined();
+    expect(annotatedWorkCoord?.workerCounts).toBeUndefined();
+
+    // (b) Code worker sharing raw threadId with the Work worker and pointing at a raw ID
+    // owned only by a Work coordinator is NOT hidden or counted on the Work owner.
+    const annotatedWorkOnly = result.threads.find(
+      (t) => t.mode === "work" && t.threadId === "work-only-owner",
+    );
+    expect(annotatedWorkOnly?.hiddenWorkers).toBeUndefined();
+    expect(
+      result.threads.find((t) => t.mode === "code" && t.threadId === "shared-worker-id"),
+    ).toBeDefined();
   });
 });

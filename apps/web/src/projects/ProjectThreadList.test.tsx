@@ -2979,7 +2979,11 @@ describe("coordinators in a Project's thread list", () => {
       />,
     );
     expect(document.querySelectorAll("[data-thread-id]")).toHaveLength(1);
-    expect(screen.getByRole("img", { name: "Backlog: 1 needs you, 2 working" })).toBeVisible();
+    const counts = screen.getByRole("img", { name: "Backlog: 1 needs you, 2 working" });
+    expect(counts).toBeVisible();
+    // Inside the row, beside its title. Drawn after the row they pushed its
+    // time and menu out of the column every other row's stand in.
+    expect(counts.closest("[data-thread-id]")).toHaveAttribute("data-thread-id", "coordinator");
     expect(
       screen.getByRole("button", { name: "Workers of Backlog are in its thread" }),
     ).toBeDisabled();

@@ -92,6 +92,7 @@ it("round-trips every checkout field through the shared record and back to the c
       ...checkout,
       id: workerId,
       coordinatorThreadId: checkout.id,
+      coordinatorMode: "code",
       coordinatorChoice: { role: "deep", rank: "chosen" },
       coordinatorFlow: "Changes",
       coordinatorWakeOff: true,

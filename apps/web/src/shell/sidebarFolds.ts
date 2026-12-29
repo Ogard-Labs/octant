@@ -9,6 +9,8 @@ export const ARCHIVED_PROJECTS_GROUP_ID = "archived-projects";
 export const ARCHIVED_THREADS_GROUP_ID = "archived-threads";
 /** The threads filed in no Project, in the Project tree. */
 export const UNFILED_GROUP_ID = "unfiled";
+/** Named coordinators spanning multiple Projects, above the Projects tree. */
+export const ACROSS_PROJECTS_GROUP_ID = "across-projects";
 /** The drafts above the list, folded the same way whatever the list's arrangement. */
 export const SAVED_DRAFTS_GROUP_ID = "saved-drafts";
 
