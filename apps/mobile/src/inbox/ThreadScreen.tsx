@@ -5386,6 +5386,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         />
         <OutsideContentReviewSheet
           actsAsHostPerson={standing.actsAsHostPerson}
+          atFullAccess={atFullAccess}
           mode={selected.mode}
           onClose={() => setOutsideContentOpen(false)}
           onUpdated={setOutsideContent}
