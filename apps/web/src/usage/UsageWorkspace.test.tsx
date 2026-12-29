@@ -270,7 +270,7 @@ describe("UsageWorkspace", () => {
 
     const latency = await screen.findByRole("region", { name: "Latency" });
     expect(
-      within(latency).getByText("Nothing has been timed on this computer."),
+      within(latency).getByText("Nothing has been timed on this computer yet."),
     ).toBeInTheDocument();
   });
 
