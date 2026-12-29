@@ -192,7 +192,7 @@ export function HostResourceSettings({
       key: "maxCommands",
       label: "Concurrent commands",
       description: "How many commands Octant itself runs at once, across every Project.",
-      more: "Total test workers may allow fewer. Commands that Claude Code, Codex or a terminal run are not counted.",
+      more: "Total test workers may allow fewer. Commands that Claude Code, Codex and other providers run themselves, and those in a terminal, are not counted. On Windows, neither are commands from Octant's own agent.",
       min: 1,
       max: 16,
     },
@@ -200,7 +200,7 @@ export function HostResourceSettings({
       key: "maxWorkers",
       label: "Total test workers",
       description: "How many test workers run at once, shared by all those commands.",
-      more: "Vitest and CMake keep to it in commands Octant runs. Claude Code and Codex are told a share of it when they start. Other test tools, terminals and programs started outside Octant are not held to it.",
+      more: "Vitest and CMake keep to it in commands Octant runs. Claude Code and Codex are told a share of it when they start. Other test tools, terminals and programs started outside Octant are not held to it. On Windows, neither are commands from Octant's own agent.",
       min: 1,
       max: 16,
     },
@@ -218,7 +218,7 @@ export function HostResourceSettings({
       key: "memoryReservePercent",
       label: "Memory reserve",
       description: "Keeps this share of available RAM free, at least 1 GiB.",
-      more: "It applies where available RAM is measured. On a Mac this share of all memory is set aside, and new work waits while macOS says that memory is low.",
+      more: "It applies while Automatic limits is on, where available RAM is measured. On a Mac this share of all memory is set aside, and new work waits while macOS says that memory is low.",
       min: 10,
       max: 50,
     },
@@ -247,7 +247,11 @@ export function HostResourceSettings({
       >
         <SettingRow
           label="Automatic limits"
-          description="Starts less work while the computer is busy; off, your limits apply as set."
+          description={
+            paused
+              ? "New work is paused, and Resume starts it again with Automatic limits on."
+              : "Starts less work while the computer is busy; off, your limits apply as set."
+          }
           scope="host"
           settingId="resource-limits"
           focused={focusedSetting === "resource-limits"}
@@ -351,7 +355,7 @@ export function HostResourceSettings({
               <span role="status">{keepAwakeLine}</span>
             )
           }
-          more={`This covers running threads and helpers, and an automation that starts within 5 minutes.${keepAwakeLine === undefined ? "" : " The screen can still turn off."}`}
+          more={`Work means running threads and agents, and an automation that starts within 5 minutes.${keepAwakeLine === undefined ? "" : " The screen can still turn off."}`}
           scope="host"
           settingId="resource-keepAwake"
           focused={focusedSetting === "resource-keepAwake"}

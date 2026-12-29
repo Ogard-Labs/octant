@@ -56,7 +56,7 @@ export function ExperimentalProviderSettings(props: {
   return (
     <>
       <SettingsSection
-        description="Claude can run several tools from one short script, instead of one by one."
+        description="Lets Claude run several tools from one short script, instead of one by one."
         title="Claude Code Mode"
       >
         <div className="setgroup">

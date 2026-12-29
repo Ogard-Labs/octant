@@ -719,7 +719,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
         <SettingsSection title="Devices">
           <div className="setgroup">
             <SettingRow
-              description="Starts an emulator from a saved state, which saves about a minute."
+              description="Starts an emulator from a saved state instead of a cold boot of about a minute."
               label="Android snapshot boot"
               focused={props.focusedSetting === "code-android-snapshot-boot"}
               scope="mode"

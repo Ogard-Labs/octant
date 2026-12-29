@@ -61,6 +61,13 @@ describe("computer resource settings", () => {
         ),
       );
       expect(await screen.findByRole("button", { name: "Resume automatic limits" })).toBeTruthy();
+      // The limits hold nothing while new work is paused, so the row says that instead.
+      expect(
+        screen.getByText(
+          "New work is paused, and Resume starts it again with Automatic limits on.",
+        ),
+      ).toBeVisible();
+      expect(screen.queryByText(/your limits apply as set/)).not.toBeInTheDocument();
       view.unmount();
     },
   );

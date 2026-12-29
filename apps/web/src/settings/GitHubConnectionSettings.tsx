@@ -66,7 +66,10 @@ const STATE_DETAILS: Readonly<Record<GithubAuthenticationState, string>> = {
   "insecure-storage": "Move the sign-in to secure storage to connect.",
   "external-token": "Start Octant without a GitHub token in its environment to connect.",
   "rate-limited": "GitHub asks Octant to wait. Refresh the status later under Manage.",
-  unavailable: "The GitHub sign-in could not be read. Refresh the status under Manage.",
+  // Also a sign-in over SSH or one kept where Octant does not read it, so it
+  // names what is needed, not what went wrong.
+  unavailable:
+    "Octant needs the GitHub CLI, signed in to github.com over HTTPS. Refresh the status under Manage.",
 };
 
 const CAPABILITY_LABELS: Readonly<Record<GithubCapabilityKind, string>> = {

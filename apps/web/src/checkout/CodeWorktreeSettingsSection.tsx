@@ -888,7 +888,7 @@ function WorktreeSettingsControls(
           </SettingRow>
           <SettingRow
             description="How Octant names the branch of a new worktree."
-            more="Semantic prefix (model) sends your prompt to your title model, or to the model you selected without one, and gets a prefix such as feat/ or fix/ back. Secrets and file paths are left out first. The other choices ask a model only when you press Suggest name."
+            more="Semantic prefix (model) sends words from your prompt to your title model, or to the model you selected without one, which names the branch with a prefix such as feat/ or fix/. Secrets and file paths are left out first. The other choices ask a model only when you press Suggest name."
             focused={props.focusedSetting === "code-worktree-branch-naming"}
             label="Branch name"
             scope="app"
@@ -919,7 +919,7 @@ function WorktreeSettingsControls(
         <SettingsSection title="Cleanup">
           <div className="setgroup">
             <SettingRow
-              description="Removes the worktree but not its branch, if all its work is pushed or merged."
+              description="Removes the worktree, not its branch, only when all its work is pushed or merged."
               label="Clean up when a thread is archived"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-archive"}
@@ -933,8 +933,9 @@ function WorktreeSettingsControls(
               />
             </SettingRow>
             <SettingRow
-              description="Removes them after a quiet day, on open threads too, but keeps the branch."
+              description="Removes pushed or merged ones after a quiet day, on open threads too."
               label="Clean up merged worktrees"
+              more="The branch stays, so you can restore the folder."
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-merged"}
               settingId="code-worktree-cleanup-merged"
@@ -1006,7 +1007,7 @@ function WorktreeSettingsControls(
             >
               <div className="setgroup">
                 <SettingRow
-                  description="Removes a settled thread's worktree when all its work is committed."
+                  description="Removes a settled thread's worktree only when all its work is committed."
                   focused={props.focusedSetting === "code-worktree-cleanup-settled"}
                   label="Clean up settled worktrees"
                   more="The thread and the branch stay, so you can restore the folder."

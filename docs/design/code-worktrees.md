@@ -1018,8 +1018,9 @@ start, and a worker approved from a paired browser or the phone or started by a
 coordinator on the host. Follow-up suggestion, checkpoint, automation,
 delegation and other host-made threads keep their own names
 (`octant/<short id>` and the like). The words of a prompt are used on the host's
-start screen and in a paired browser's thread start, where the taken names are
-known; the other starts use the prefix and an id. The `settings.worktrees` field is read by older clients as a
+start screen, once the taken names are known, and in a paired browser's thread
+start, which leaves a name it could not check to the host; the other starts use the
+prefix and an id. The `settings.worktrees` field is read by older clients as a
 host answer, which ignores a field it does not know, so they keep working
 without showing the choices.
 

@@ -130,7 +130,10 @@ describe("GitHubConnectionSettings", () => {
   });
 
   it.each([
-    ["unavailable", "The GitHub sign-in could not be read. Refresh the status under Manage."],
+    [
+      "unavailable",
+      "Octant needs the GitHub CLI, signed in to github.com over HTTPS. Refresh the status under Manage.",
+    ],
     ["rate-limited", "GitHub asks Octant to wait. Refresh the status later under Manage."],
     ["external-token", "Start Octant without a GitHub token in its environment to connect."],
   ] as const)(
