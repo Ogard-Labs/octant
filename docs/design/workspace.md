@@ -2100,14 +2100,15 @@ rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
 and show the available text without assigning addresses. Show formulas as
 entered. Never calculate them or follow links.
 
-The range's address, what the table is for and that formulas are not calculated
-stand on one line over the table, which runs from edge to edge of the pane.
-Where the range can be edited the line says "This table is for reading. Edit it
-as text below."; "Read only." is for an account that cannot write, since it
-contradicted the "Read and write" over it (2026-12-28). A range as text, edited
-or read, keeps its columns: the mono face, one set of tab stops and no
-wrapping. A table or text that runs past the right edge fades there while there
-is more to the right.
+One line stands over the table, 12px from it: "Formats and formula results
+aren't shown." It begins with "These cells can only be read here." where the
+account can write and this file can be neither saved nor copied. The address is
+in its own field and in the table's letters and numbers, so the line leaves it
+out (2026-12-29: address, reading notice, editing hint and formula notice filled
+two grey lines that all but touched the table). The table runs from edge to edge
+of the pane. A range as text, edited or read, keeps its columns: the mono face,
+one set of tab stops and no wrapping. A table or text that runs past the right
+edge fades there while there is more to the right.
 
 Use the [workbook controls](workspace-presentation.md#content-tabs)
 for keyboard navigation and reading the full selected value. Keep the table

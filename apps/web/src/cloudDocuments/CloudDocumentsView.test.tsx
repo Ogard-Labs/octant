@@ -478,7 +478,12 @@ describe("cloud documents in the Document tool", () => {
         ).toEqual(["Food", "", formula, "", long, ""]);
         expect(screen.queryByRole("link")).toBeNull();
         expect(view.container.querySelector("textarea")).toBeNull();
-        expect(screen.getByText(/Formulas are not calculated/)).toBeVisible();
+        // The account can write, but this file can be neither saved nor copied.
+        expect(
+          screen.getByText(
+            "These cells can only be read here. Formats and formula results aren't shown.",
+          ),
+        ).toBeVisible();
         const typed = screen.getByRole("textbox", { name: "Cell or range" });
         fireEvent.change(typed, { target: { value: "A1:B2" } });
         expect(grid).toHaveAccessibleName(anchor);
@@ -553,14 +558,11 @@ describe("cloud documents in the Document tool", () => {
     await user.click(button(/^Drive/));
     await user.click(await screen.findByRole("button", { name: /Forecast/ }));
     await screen.findByRole("grid", { name: content.anchor });
-    // The account can write, so the table never calls itself read only.
     expect(screen.getByText(/Your Google sign-in · Read and write$/)).toBeVisible();
-    expect(
-      screen.getByRole("heading", {
-        name: "Costs!C8:D8 · This table is for reading. Edit it as text below. Formulas are not calculated.",
-      }),
-    ).toBeVisible();
-    expect(screen.queryByText(/Read only/)).toBeNull();
+    // One short line over the table. The account can write, so nothing says read only.
+    expect(screen.getByText("Formats and formula results aren't shown.")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: /Costs!/ })).toBeNull();
+    expect(screen.queryByText(/for reading|Read only/i)).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     await user.click(screen.getByText("Edit as text"));
     const editor = screen.getByRole("textbox", { name: /Formula/ });

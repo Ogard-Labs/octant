@@ -420,15 +420,13 @@ function Selection(
     base.content.kind === "formula" && base.content.anchor.includes(":") ? (
       <CloudSheetRange
         anchor={base.content.anchor}
-        reading={
-          display.enabled || !(editable || dirty)
-            ? "Read only."
-            : compare
-              ? "This table is for reading."
-              : "This table is for reading. Edit it as text below."
+        note={
+          // An account that can only read says so in the line over the page.
+          (writable && !editable && !dirty ? "These cells can only be read here. " : "") +
+          "Formats and formula results aren't shown."
         }
         text={base.content.text}
-        title={(compare ? "Current version · " : "") + display.text(base.content.anchor)}
+        title={compare ? "Current version" : undefined}
       />
     ) : null;
 
@@ -637,7 +635,7 @@ function Selection(
                 The original changed. Your edits are still here.
               </OctantAlert>
               {base.content.kind !== "bytes" && (
-                <div className="grid min-w-0 gap-1">
+                <div className={"grid min-w-0 " + (rangePreview ? "gap-3" : "gap-1")}>
                   {rangePreview ?? (
                     <>
                       <h3 className="oct-meta">
@@ -949,7 +947,7 @@ function NativeSelection(props: {
       </form>
       {props.rangePreview ? (
         <>
-          <div className="grid min-w-0 gap-1">{props.rangePreview}</div>
+          <div className="grid min-w-0 gap-3">{props.rangePreview}</div>
           {(props.editable || props.dirty) && (
             <OctantCollapsible
               summary={props.dirty ? "Your changes" : "Edit as text"}
