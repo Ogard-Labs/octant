@@ -526,8 +526,9 @@ const STEP_ASIDE = 32;
  * space's next card below the last ones and knows no window, and the whole desk
  * would be squeezed or tiled for that one. A card may stand over others, and
  * steps aside from one with its corner on that very spot, which it would hide:
- * right and up to the top right corner, then back along the top edge, so that
- * each card before it still shows a corner to press.
+ * right and up to the top right corner, then back along the top edge. No two
+ * cards then have one corner, but among ten or more one can still be out of
+ * sight until the desk is tidied.
  *
  * There are none where a card the window knows stands past the edge: that desk
  * was arranged in a larger window, and is fitted to this one. A new card keeps

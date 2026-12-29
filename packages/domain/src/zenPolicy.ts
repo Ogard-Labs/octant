@@ -621,11 +621,13 @@ export function removeElement(
     reject("unknown-element", `Element ${elementId} not found`);
   }
 
-  // Renumber z-indices to maintain contiguous ordering
+  // Renumber z-indices to maintain contiguous ordering. The elements keep the
+  // order they have in the space: a window draws them in it, and a card moved
+  // in the page loses its scroll place and loads its frames again.
   const sorted = [...remaining].sort((a, b) => a.zIndex - b.zIndex);
-  const renumbered = sorted.map((el, i) => ({
+  const renumbered = remaining.map((el) => ({
     ...el,
-    zIndex: (i + 1) as typeof el.zIndex,
+    zIndex: (sorted.indexOf(el) + 1) as typeof el.zIndex,
   }));
 
   const now = utcNow();

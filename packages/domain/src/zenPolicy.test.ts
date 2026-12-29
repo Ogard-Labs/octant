@@ -684,6 +684,19 @@ describe("removeElement", () => {
     expect(result.elements[1]?.zIndex).toBe(2);
   });
 
+  it("keeps the order of the others, whichever of them is in front", () => {
+    const space = makeSpace(0, [
+      makeNotesElement(makeId("aaaa"), 7),
+      makeNotesElement(makeId("bbbb"), 2),
+      makeNotesElement(makeId("cccc"), 3),
+    ]);
+    const { elements } = removeElement(space, makeId("bbbb") as ZenElementId, 0);
+    expect(elements.map(({ elementId, zIndex }) => [elementId, zIndex])).toEqual([
+      [makeId("aaaa"), 2],
+      [makeId("cccc"), 1],
+    ]);
+  });
+
   it("rejects unknown element", () => {
     const space = makeSpace();
     expect(() => removeElement(space, makeId("zzzz") as ZenElementId, 0)).toThrow(

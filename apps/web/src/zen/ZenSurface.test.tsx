@@ -2751,6 +2751,22 @@ describe("ZenSurface live thread cards", () => {
       expect(heights()).toEqual([348, 348, 122, 122, 122, 122]);
     });
 
+    it("keeps what it was given while another card was dragged, once that is dropped", async () => {
+      const { rerender } = render(desk(false));
+      const title = screen.getByRole("group", { name: "Note 6" }).querySelector(".zen-el-head");
+      if (title === null) throw new Error("The note has no title bar.");
+      fireEvent.pointerDown(title, { clientX: 700, clientY: 700 });
+      fireEvent.pointerMove(title, { clientX: 690, clientY: 690 });
+      takes = 290;
+      rerender(desk(true));
+      await settle();
+      expect(heights().slice(0, 5)).toEqual([348, 348, 122, 122, 122]);
+      fireEvent.pointerUp(title, { clientX: 690, clientY: 690 });
+      await settle();
+      // The card in the person's hand is as high as when they took it.
+      expect(heights()).toEqual([348, 348, 122, 122, 122, 154]);
+    });
+
     it("comes to rest where a long command just has no room, and stands as its line", async () => {
       // The command is cut only while it is drawn, and Show all under it takes 24px.
       const folded = "[data-shows~='line']";

@@ -702,6 +702,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
    * Puts one card where a person moved or sized it, and writes down no other.
    * A place on a tiled desk is held for this window and not stored, and a press
    * gives no place at all: either stores no more than the card coming forward.
+   * What a request has been given on a tiled desk since the drag began stays.
    */
   function placeCard(
     on: ZenDeskView,
@@ -709,7 +710,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
     place?: ZenGeometry,
   ): void | Promise<void> {
     const stored = storedElement(card);
-    if (place !== undefined) holdDesk(holdPlace(on, card.elementId, place));
+    const same = on.tiled && desk.tiled && on.held?.key === desk.held?.key;
+    if (place !== undefined) holdDesk(holdPlace(same ? desk : on, card.elementId, place));
     const geometry = place === undefined || on.tiled ? stored.geometry : place;
     if (card.zIndex === stored.zIndex && sameGeometry(geometry, stored.geometry)) return;
     return props.onUpdateElement({ ...stored, zIndex: card.zIndex, geometry });

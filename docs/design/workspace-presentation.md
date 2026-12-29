@@ -2599,8 +2599,9 @@ that stands whole inside, above the Navigator bar's row where the card is low
 enough, and stores it, once. A person's own drag still stops at the window's
 edge. The new card may stand over others, and steps 32px right and up where one
 has its corner on that very spot. From the top right corner it goes back along the
-top edge. No other card moves. On a desk arranged in a larger window
-it keeps the place it came with, until the window has room for the others and
+top edge. No two cards then have one corner, but among ten or more one can still be
+out of sight until **Tidy**. No other card moves. On a desk arranged in a larger
+window it keeps the place it came with, until the window has room for the others and
 gives it one. A card already there when a window first draws the desk counts as
 part of the arrangement.
 
@@ -2613,8 +2614,9 @@ then from other conversations down to 178px and only as much as its answers need
 squeezed desk is tiled where its tiles show more of what waits. The heights stay
 once a request is answered, so nothing moves under the pointer that answered it,
 unless that gives another request room for its answers. A card the person has
-placed on a tiled desk holds them all. A desk drawn whole is the person's own,
-and no request lays it out again.
+placed on a tiled desk holds them all, also what a request was given while that
+card was being dragged. A desk drawn whole is the person's own, and no request
+lays it out again.
 
 In the card the request comes before the rest of its thread. The conversation
 gives way first, then the composer, though never while a message is being written
