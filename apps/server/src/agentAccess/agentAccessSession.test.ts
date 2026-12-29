@@ -760,6 +760,37 @@ describe("prompts an outside agent sends", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
+  it("returns the same deterministic pre-dispatch refusal when initial outside-content marking fails on thread creation", async () => {
+    const { service, threadProject, threadAccess, recorded } = deps();
+    const createdId = "30000000-0000-4000-8000-000000000077";
+    const session = createAgentSession({
+      grant: grant({ modes: ["chat", "code"] }),
+      signal: new AbortController().signal,
+      deps: {
+        service,
+        threadProject,
+        threadAccess,
+        hostId: () => "40000000-0000-4000-8000-000000000001",
+        markOutsideContent: () => {
+          throw new Error("store unavailable");
+        },
+        dispatch: async () => Response.json({ kind: "thread-created", thread: { id: createdId } }),
+      },
+    });
+    const answer = await session.send({
+      path: "/api/chat/commands",
+      method: "POST",
+      body: { kind: THREAD_COMMAND.text.create, threadId: createdId, title: "Test" },
+    });
+    expect(recorded).toEqual([{ grantId, threadId: createdId, mode: "chat" }]);
+    expect(answer.status).toBe(503);
+    expect(answer.body).toMatchObject({
+      category: "unavailable",
+      refusalCode: "outside-content-mark-failed",
+      preDispatchRefusal: true,
+    });
+  });
+
   it("returns an uncertain 503 instead of a synthetic 404 when product dispatch throws", async () => {
     const { service, threadProject, threadAccess } = deps();
     const session = createAgentSession({
@@ -845,6 +876,186 @@ describe("the running-turn limit", () => {
     if (first.kind === "admitted") first.release();
     if (second.kind === "admitted") second.release();
     expect((await policy.beforeTurn(session)).kind).toBe("admitted");
+  });
+
+  it("scans all owned and non-owned threads past twenty, forgets inactive non-owned threads, treats 404 as inactive, and fails closed on 503 or thrown reads", async () => {
+    const { service, threadProject, threadAccess } = deps();
+    const now = "2026-11-11T10:00:00.000Z";
+    const mkChatView = (id: string, outcome: "streaming" | "completed") => {
+      const digest = "a".repeat(64);
+      const turnId = "70000000-0000-4000-8000-000000000001";
+      const contentId = "70000000-0000-4000-8000-000000000003";
+      const providerInstanceId = "86000000-0000-4000-8000-000000000003";
+      return {
+        thread: {
+          id,
+          title: "T",
+          lifecycle: "active",
+          providerInstanceId,
+          modelId: "fake-model",
+          researchEnabled: false,
+          researchRouting: "automatic",
+          personalityInstructions: "Be concise.",
+          version: 2,
+          createdAt: now,
+          updatedAt: now,
+        },
+        turns: [
+          {
+            id: turnId,
+            threadId: id,
+            sequence: 1,
+            submissionId: "70000000-0000-4000-8000-000000000002",
+            userMessageRef: {
+              contentId,
+              byteLength: 2,
+              digest,
+            },
+            attachmentIds: [],
+            createdAt: now,
+            attempts: [
+              {
+                id: "70000000-0000-4000-8000-000000000004",
+                turnId,
+                threadId: id,
+                providerInstanceId,
+                providerSessionId: "70000000-0000-4000-8000-000000000005",
+                modelId: "fake-model",
+                contextManifestId: "70000000-0000-4000-8000-000000000006",
+                outcome,
+                responseRefs: [],
+                citationIds: [],
+                createdAt: now,
+                updatedAt: now,
+              },
+            ],
+          },
+        ],
+        lastSequence: 2,
+        contents: [
+          {
+            contentId,
+            role: "user",
+            body: "hi",
+            byteLength: 2,
+            digest,
+          },
+        ],
+        attachments: [],
+        citations: [],
+        workItems: [],
+        workListVersion: 0,
+        followUpVersion: 0,
+      };
+    };
+
+    const owned21 = Array.from({ length: 21 }, (_, idx) => ({
+      threadId: `31000000-0000-4000-8000-${String(idx + 1).padStart(12, "0")}`,
+      grantId,
+      mode: "chat" as const,
+      startedAt: now,
+    }));
+    // Newest first, so the oldest (index 0) is at position 20 (past the old 20-thread cap).
+    const newestFirst = [...owned21].reverse();
+    const oldestId = owned21[0]?.threadId ?? "";
+    const forgotten: string[] = [];
+    let takeTurnCalls = 0;
+    const scanService: AgentSessionDependencies["service"] = {
+      ...service,
+      threadsOf: () => newestFirst,
+      turnThreadsOf: () => [{ threadId: folderlessThread, mode: "chat" }],
+      forgetTurnThread: (_gid, tid) => {
+        forgotten.push(tid);
+      },
+      takeTurn: () => {
+        takeTurnCalls += 1;
+        return true;
+      },
+    };
+    const policy = agentToolPolicy(
+      grant({
+        modes: ["chat", "code"],
+        limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 1 },
+      }),
+      { service: scanService, threadProject, threadAccess },
+    );
+
+    // 1. Oldest of 21 threads is running -> admission refuses with rate-limited.
+    const runningSession = {
+      kind: "opened" as const,
+      windowId: scopeId,
+      workspace: "none" as const,
+      send: async (req: { readonly path: string }) => {
+        const id = req.path.split("/").at(-1) ?? "";
+        return {
+          status: 200,
+          body: mkChatView(id, id === oldestId ? "streaming" : "completed"),
+        };
+      },
+      close: async () => undefined,
+    };
+    const blockedUnkeyed = await policy.beforeTurn(runningSession);
+    expect(blockedUnkeyed).toMatchObject({ kind: "refused", category: "rate-limited" });
+    expect(takeTurnCalls).toBe(0);
+
+    // 2. Deleted thread (404) + idle non-owned thread -> admitted, and idle non-owned thread forgotten.
+    const idleAnd404Session = {
+      ...runningSession,
+      send: async (req: { readonly path: string }) => {
+        const id = req.path.split("/").at(-1) ?? "";
+        if (id === oldestId) return { status: 404, body: { message: "Not found" } };
+        return { status: 200, body: mkChatView(id, "completed") };
+      },
+    };
+    const admitted = await policy.beforeTurn(idleAnd404Session);
+    expect(admitted.kind).toBe("admitted");
+    if (admitted.kind === "admitted") admitted.release();
+    expect(forgotten).toEqual([folderlessThread]);
+    expect(takeTurnCalls).toBe(1);
+
+    // 3. HTTP 503 on thread status read -> fails closed with unavailable on beforeTurn, admitMutationClaim, and liveRunningThreadIds.
+    const failing503Session = {
+      ...runningSession,
+      send: async () => ({ status: 503, body: { message: "Unavailable" } }),
+    };
+    expect(await policy.beforeTurn(failing503Session)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(takeTurnCalls).toBe(1);
+    const claimSpy = vi.fn(async () => {
+      throw new Error("runClaim must not run when thread status reads fail");
+    });
+    expect(await policy.admitMutationClaim?.(failing503Session, claimSpy)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+      refusalCode: "thread-unavailable",
+    });
+    expect(claimSpy).not.toHaveBeenCalled();
+    expect(await policy.liveRunningThreadIds?.(failing503Session)).toMatchObject({
+      kind: "unavailable",
+    });
+
+    // 4. Thrown transport error during read -> also fails closed with unavailable without leaking hold.
+    const throwingSession = {
+      ...runningSession,
+      send: async () => {
+        throw new Error("socket closed");
+      },
+    };
+    expect(await policy.beforeTurn(throwingSession)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+    });
+    expect(await policy.admitMutationClaim?.(throwingSession, claimSpy)).toMatchObject({
+      kind: "refused",
+      category: "unavailable",
+      refusalCode: "thread-unavailable",
+    });
+    // Subsequent healthy read succeeds cleanly (zero leaked hold).
+    const afterFailure = await policy.beforeTurn(idleAnd404Session);
+    expect(afterFailure.kind).toBe("admitted");
+    if (afterFailure.kind === "admitted") afterFailure.release();
   });
 });
 

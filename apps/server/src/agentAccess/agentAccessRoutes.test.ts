@@ -116,6 +116,94 @@ describe("Agent access SSE route cleanup", () => {
       process.off("unhandledRejection", onUnhandled);
     }
   });
+
+  it("emits a sanitized terminal JSON-RPC -32001 error on mid-stream revocation for an ordinary SSE call like list_projects", async () => {
+    const grantAbort = new AbortController();
+    const enteredProjectsRead = Promise.withResolvers<void>();
+    const releaseProjectsRead = Promise.withResolvers<void>();
+    const projectsGrant = decodeAgentGrant({
+      ...grant,
+      scope: { ...grant.scope, tools: ["list_projects"] },
+    });
+    const service = {
+      authenticate: () => ({
+        kind: "authenticated" as const,
+        grant: projectsGrant,
+        signal: grantAbort.signal,
+      }),
+      readActive: () => (grantAbort.signal.aborted ? undefined : projectsGrant),
+      projectIsActive: () => true,
+      threadOwner: () => undefined,
+      recordThreadStarted: () => undefined,
+      threadsOf: () => [],
+      takeTurn: () => true,
+      holdTurnStart: () => ({ startingAlready: 0, release: () => undefined }),
+      noteTurnThread: () => undefined,
+      turnThreadsOf: () => [],
+      recordTurnSent: () => undefined,
+    } as unknown as AgentAccessService;
+    const session: AgentSessionDependencies = {
+      service,
+      hostId: () => "30000000-0000-4000-8000-000000000001",
+      threadProject: () => undefined,
+      threadAccess: () => undefined,
+      markOutsideContent: () => undefined,
+      dispatch: async ({ request }) => {
+        if (new URL(request.url).pathname === "/api/projects/bootstrap") {
+          enteredProjectsRead.resolve();
+          await releaseProjectsRead.promise;
+          return Response.json({ active: [], archived: [], availability: [], memory: [] });
+        }
+        return Response.json({ message: "Not found" }, { status: 404 });
+      },
+    };
+
+    const handler = createAgentAccessListenerRouteHandler({
+      service,
+      session,
+      version: "0.0.0-test",
+    });
+    const requestId = "req-list-projects-42";
+    const response = await handler(
+      new Request("https://192.168.1.20:8443/api/agent-access/mcp", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          authorization: "Bearer oak_test",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: requestId,
+          method: "tools/call",
+          params: { name: "list_projects", arguments: {} },
+        }),
+      }),
+      { sourceClass: "lan-private" },
+    );
+
+    // SSE headers are already committed while list_projects is in flight.
+    expect(response?.status).toBe(200);
+    expect(response?.headers.get("content-type")).toBe("text/event-stream");
+    await enteredProjectsRead.promise;
+
+    // Revoke the grant mid-stream -> must emit sanitized JSON-RPC -32001 error and close cleanly.
+    grantAbort.abort();
+    const raw = await response?.text();
+    releaseProjectsRead.resolve();
+
+    const dataLines = (raw ?? "")
+      .split("\n")
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => JSON.parse(line.slice("data:".length).trim()) as Record<string, unknown>);
+    expect(dataLines).toEqual([
+      {
+        jsonrpc: "2.0",
+        id: requestId,
+        error: { code: -32001, message: "unauthorized" },
+      },
+    ]);
+  });
 });
 
 describe("Agent access structured results, output schemas, grant narrowing, and deep links", () => {

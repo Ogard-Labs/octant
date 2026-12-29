@@ -726,18 +726,25 @@ export class AgentAccessService {
   /**
    * Notes a thread the agent ran a turn on, so the running-turn limit reads it
    * even when the agent did not start the thread (a Project thread the person
-   * made). Kept in memory, newest last, at most twenty per grant.
+   * made). Kept in memory, newest last, until observed inactive so a long-running
+   * thread is never evicted from admission accounting.
    */
   noteTurnThread(grantId: string, threadId: string, mode: AgentGrantMode): void {
     const threads = this.#turnThreads.get(grantId) ?? new Map<string, AgentGrantMode>();
     threads.delete(threadId);
     threads.set(threadId, mode);
-    while (threads.size > 20) {
-      const oldest = threads.keys().next().value;
-      if (oldest === undefined) break;
-      threads.delete(oldest);
-    }
     this.#turnThreads.set(grantId, threads);
+  }
+
+  /**
+   * Removes a thread from in-memory non-owned active-turn tracking once an
+   * authoritative status read confirms it is no longer running or no longer exists.
+   */
+  forgetTurnThread(grantId: string, threadId: string): void {
+    const threads = this.#turnThreads.get(grantId);
+    if (threads === undefined) return;
+    threads.delete(threadId);
+    if (threads.size === 0) this.#turnThreads.delete(grantId);
   }
 
   turnThreadsOf(

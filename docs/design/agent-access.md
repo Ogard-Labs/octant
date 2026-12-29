@@ -110,7 +110,9 @@ listener, pairing, or other grants; agent-to-agent work between hosts (that is
    listener origin, reading only where that server listens and never the
    bridge secret. Loopback grants it nothing the grant does not. The existing
    `octant agent mcp` with no connection file stays the local CLI path under
-   the bridge secret, which never answers an approval or starts at Full access.
+   the bridge secret, which never answers an approval or explicitly requests
+   Full access (while still inheriting a Project's remembered Full access
+   default when `access` is omitted).
 4. **Sign in with OAuth (maintainer decision, 2026-12-14).** Any MCP client
    that speaks OAuth 2.1 signs in the standard way: it finds the sign-in from
    the endpoint's 401, registers itself, and opens Octant's sign-in page. The

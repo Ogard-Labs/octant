@@ -30,7 +30,7 @@ import {
 import { runAgentMcpServer, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
 import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { Cause, Context, Effect, Exit, Layer, Queue, Schema, Scope, Stream } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
@@ -169,6 +169,7 @@ async function createRealChatHost(options: {
   readonly onProviderCompleted?: () => void;
   readonly onBeforeChatCommand?: (kind: string) => Promise<void> | void;
   readonly onBeforeThreadRead?: (threadId: string) => Promise<void> | void;
+  readonly onBeforeProjectsRead?: () => Promise<void> | void;
   readonly onResolvePendingWait?: (toolName: string, keyDigest: string) => void;
   readonly isThreadDeleted?: (threadId: string) => boolean;
 }) {
@@ -364,6 +365,7 @@ async function createRealChatHost(options: {
   let injectChatSendFailure:
     | ((command: Record<string, unknown>) => Promise<Response | undefined> | Response | undefined)
     | undefined;
+  let injectThreadReadFailure: ((threadId: string) => Response | undefined) | undefined;
   let injectMarkOutsideContentFailure = false;
 
   const sessionDeps: AgentSessionDependencies = {
@@ -409,6 +411,7 @@ async function createRealChatHost(options: {
     dispatch: async ({ request }) => {
       const url = new URL(request.url);
       if (request.method === "GET" && url.pathname === "/api/projects/bootstrap") {
+        await options.onBeforeProjectsRead?.();
         return Response.json({ active: [], archived: [], availability: [], memory: [] });
       }
       if (request.method === "GET" && url.pathname === "/api/providers/bootstrap") {
@@ -432,6 +435,8 @@ async function createRealChatHost(options: {
       if (request.method === "GET" && chatThread !== null) {
         const tid = chatThread[1] ?? "";
         await options.onBeforeThreadRead?.(tid);
+        const injectedRead = injectThreadReadFailure?.(tid);
+        if (injectedRead !== undefined) return injectedRead;
         if (options.isThreadDeleted?.(tid) === true) {
           return Response.json({ message: "No thread found." }, { status: 404 });
         }
@@ -507,6 +512,9 @@ async function createRealChatHost(options: {
         | undefined,
     ) => {
       injectChatSendFailure = fn;
+    },
+    setInjectThreadReadFailure: (fn: ((threadId: string) => Response | undefined) | undefined) => {
+      injectThreadReadFailure = fn;
     },
     setInjectMarkOutsideContentFailure: (enabled: boolean) => {
       injectMarkOutsideContentFailure = enabled;
@@ -1686,6 +1694,7 @@ describe("Agent mutation retry keys end-to-end", () => {
       await turn1Started.promise;
       const k1Result = await k1Promise;
       expect(k1Result.body.result?.isError).toBeUndefined();
+      const k1ThreadId = String(k1Result.body.result?.structuredContent["threadId"]);
 
       releaseK2Scan.resolve();
       const k2Blocked = await k2Promise;
@@ -1695,9 +1704,17 @@ describe("Agent mutation retry keys end-to-end", () => {
       });
       expect(host.providerTurnStarts()).toBe(2);
 
-      // Finish turn 1 so slot frees up.
+      // Finish turn 1 and wait until the host's read_thread view for T1 reports
+      // `idle` so step 3 never races the background turn-completion projection.
       releaseTurn1.resolve();
       await turn1Completed.promise;
+      await vi.waitFor(async () => {
+        const readT1 = await callMcp(host.mcpHandler, key, "read_thread", {
+          threadId: k1ThreadId,
+        });
+        expect(readT1.body.result?.isError).toBeUndefined();
+        expect(readT1.body.result?.structuredContent["status"]).toBe("idle");
+      });
 
       // 3. Advance 9 days past K1's 7-day grace window, occupy runningTurns: 1 with K3,
       //    and reuse K1's expired post-grace key -> MUST NOT skip live scan and MUST be blocked!
@@ -1706,8 +1723,16 @@ describe("Agent mutation retry keys end-to-end", () => {
         prompt: "Occupier task 3",
         idempotencyKey: "admit-key-0003",
       });
-      await turn3Started.promise;
-      const k3Result = await k3Promise;
+      const k3Checked = k3Promise.then((res) => {
+        if (res.status !== 200 || res.body.result?.isError === true) {
+          throw new Error(
+            `Expected k3 to be admitted and start turn 3, got: ${JSON.stringify(res)}`,
+          );
+        }
+        return res;
+      });
+      await Promise.race([turn3Started.promise, k3Checked.then(() => turn3Started.promise)]);
+      const k3Result = await k3Checked;
       expect(k3Result.body.result?.isError).toBeUndefined();
 
       const postGraceBlocked = await callMcp(host.mcpHandler, key, "start_work", {
@@ -2017,6 +2042,414 @@ describe("Agent mutation retry keys end-to-end", () => {
       expect(host2.providerTurnStarts()).toBe(0);
     } finally {
       await host2.close();
+    }
+  });
+
+  it("settles initial outside-content marking failure on keyed start_work as rejected with refunded budget and leaks no hold on unkeyed start_work", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-retry-initial-mark-fail-"));
+    directories.push(dir);
+    const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
+    const host = await createRealChatHost({ dataDir: dir, clock });
+    try {
+      const grantId = createdGrantId(
+        host.access.execute(
+          {
+            kind: "create",
+            draft: {
+              name: "Mark fail bot",
+              scope: makeGrantScope({
+                limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 1, turnsPerDay: 5 },
+              }),
+              days: 30,
+            },
+          },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const rot = host.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantId) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      if (rot.kind !== "direct-key") throw new Error("Expected direct key.");
+      const key = rot.key;
+
+      // (a) Keyed start_work with initial markOutsideContent failure -> deterministic unavailable,
+      //     settled rejected with budgetRefunded: true, and same-key retry returns rejected (not unconfirmed).
+      host.setInjectMarkOutsideContentFailure(true);
+      const keyedFail = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Keyed initial mark failure",
+        idempotencyKey: "initial-mark-fail-key-1",
+      });
+      expect(keyedFail.body.result?.isError).toBe(true);
+      expect(keyedFail.body.result?.structuredContent).toMatchObject({
+        error: { category: "unavailable" },
+      });
+      expect(keyedFail.body.result?.structuredContent["error"]).not.toHaveProperty("threadId");
+      expect(host.providerTurnStarts()).toBe(0);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantId)?.turnsToday).toBe(
+        0,
+      );
+      const keyDigest = createHash("sha256").update("initial-mark-fail-key-1").digest("hex");
+      expect(host.receipts.read(`grant:${grantId}`, "start_work", keyDigest)).toMatchObject({
+        outcome: "rejected",
+        errorCategory: "unavailable",
+        refusalCode: "outside-content-mark-failed",
+        budgetRefunded: true,
+      });
+
+      // Same-key retry after store recovers still replays rejected with budget refunded (not unconfirmed).
+      host.setInjectMarkOutsideContentFailure(false);
+      const keyedRetry = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Keyed initial mark failure",
+        idempotencyKey: "initial-mark-fail-key-1",
+      });
+      expect(keyedRetry.body.result?.isError).toBe(true);
+      expect(keyedRetry.body.result?.structuredContent).toMatchObject({
+        error: { category: "unavailable" },
+      });
+      expect(keyedRetry.body.result?.structuredContent["error"]).not.toHaveProperty("threadId");
+      expect(host.providerTurnStarts()).toBe(0);
+      expect(host.access.list().find((g) => String(g.grant.grantId) === grantId)?.turnsToday).toBe(
+        0,
+      );
+      expect(host.receipts.read(`grant:${grantId}`, "start_work", keyDigest)).toMatchObject({
+        outcome: "rejected",
+        errorCategory: "unavailable",
+        refusalCode: "outside-content-mark-failed",
+        budgetRefunded: true,
+      });
+
+      // (b) Unkeyed start_work with initial markOutsideContent failure fails cleanly and leaves
+      //     zero leaked admission holds so a subsequent turn at runningTurns: 1 succeeds.
+      host.setInjectMarkOutsideContentFailure(true);
+      const unkeyedFail = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Unkeyed initial mark failure",
+      });
+      host.setInjectMarkOutsideContentFailure(false);
+      expect(unkeyedFail.body.result?.isError).toBe(true);
+      expect(unkeyedFail.body.result?.structuredContent).toMatchObject({
+        error: { category: "unavailable" },
+      });
+      expect(host.providerTurnStarts()).toBe(0);
+      expect(host.access.nonIdempotentTurnStarts(grantId)).toBe(0);
+
+      const subsequent = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Subsequent turn after mark failure",
+        wait: true,
+        timeoutSeconds: 10,
+      });
+      expect(subsequent.body.result?.isError).toBeUndefined();
+      expect(host.providerTurnStarts()).toBe(1);
+    } finally {
+      await host.close();
+    }
+  });
+
+  it("scans all 21 owned threads past the old 20-thread cap and fails closed when thread status reads return 503 during admission", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-retry-21-threads-503-"));
+    directories.push(dir);
+    const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
+    const oldestTurnStarted = Promise.withResolvers<void>();
+    const releaseOldestTurn = Promise.withResolvers<void>();
+    const oldestTurnCompleted = Promise.withResolvers<void>();
+    let providerCalls = 0;
+
+    const host = await createRealChatHost({
+      dataDir: dir,
+      clock,
+      onProviderStart: async () => {
+        providerCalls += 1;
+        if (providerCalls === 1) {
+          oldestTurnStarted.resolve();
+          await releaseOldestTurn.promise;
+        }
+      },
+      onProviderCompleted: () => {
+        if (providerCalls === 1) oldestTurnCompleted.resolve();
+      },
+    });
+    try {
+      const grantId = createdGrantId(
+        host.access.execute(
+          {
+            kind: "create",
+            draft: {
+              name: "Full-scan bot",
+              scope: makeGrantScope({
+                limits: { ...DEFAULT_AGENT_GRANT_LIMITS, runningTurns: 1, turnsPerDay: 30 },
+              }),
+              days: 30,
+            },
+          },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const rot = host.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantId) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      if (rot.kind !== "direct-key") throw new Error("Expected direct key.");
+      const key = rot.key;
+
+      // 1. Start the oldest (1st) owned thread and hold its turn running.
+      const firstRes = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Oldest running thread 1",
+        idempotencyKey: "scan-oldest-thread-1",
+      });
+      expect(firstRes.body.result?.isError).toBeUndefined();
+      const oldestThreadId = String(firstRes.body.result?.structuredContent["threadId"]);
+      await oldestTurnStarted.promise;
+
+      // 2. Register 20 newer idle threads for this grant (21 owned threads total,
+      //    so the running 1st thread is the 21st entry in newest-first order).
+      for (let index = 2; index <= 21; index += 1) {
+        const idleThreadId = randomUUID();
+        const createCmd = decodeFolderlessRouteCommand({
+          kind: THREAD_COMMAND.text.create,
+          threadId: idleThreadId,
+          title: `Idle thread ${index}`,
+        });
+        if (
+          createCmd.kind !== THREAD_COMMAND.text.createToolsOff &&
+          createCmd.kind !== THREAD_COMMAND.text.sendToolsOffTurn
+        ) {
+          await host.chatService.execute(createCmd);
+        }
+        host.access.recordThreadStarted({ grantId, threadId: idleThreadId, mode: "chat" });
+      }
+      expect(host.access.threadsOf(grantId)).toHaveLength(21);
+
+      // (a) Admission scans all 21 threads, sees the oldest running, and refuses with rate-limited.
+      const refused22Keyed = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "22nd thread keyed claim",
+        idempotencyKey: "scan-refused-22-keyed",
+      });
+      expect(refused22Keyed.body.result?.isError).toBe(true);
+      expect(refused22Keyed.body.result?.structuredContent).toMatchObject({
+        error: { category: "rate-limited" },
+      });
+      expect(
+        host.receipts.read(
+          `grant:${grantId}`,
+          "start_work",
+          createHash("sha256").update("scan-refused-22-keyed").digest("hex"),
+        ),
+      ).toBeUndefined();
+      const refused22Unkeyed = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "22nd thread unkeyed",
+      });
+      expect(refused22Unkeyed.body.result?.isError).toBe(true);
+      expect(refused22Unkeyed.body.result?.structuredContent).toMatchObject({
+        error: { category: "rate-limited" },
+      });
+      expect(host.providerTurnStarts()).toBe(1);
+
+      // Finish the 1st thread and wait until its status is idle.
+      releaseOldestTurn.resolve();
+      await oldestTurnCompleted.promise;
+      await vi.waitFor(async () => {
+        const status = await callMcp(host.mcpHandler, key, "read_thread", {
+          threadId: oldestThreadId,
+        });
+        expect(status.body.result?.isError).toBeUndefined();
+        expect(status.body.result?.structuredContent["status"]).toBe("idle");
+      });
+
+      // (b) Inject HTTP 503 on thread-status reads during admission -> fails closed (no admission!).
+      host.setInjectThreadReadFailure(() =>
+        Response.json({ message: "Thread store temporarily unavailable" }, { status: 503 }),
+      );
+      const blocked503Keyed = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Blocked by 503 keyed",
+        idempotencyKey: "scan-blocked-503-keyed",
+      });
+      expect(blocked503Keyed.body.result?.isError).toBe(true);
+      expect(blocked503Keyed.body.result?.structuredContent).toMatchObject({
+        error: { category: "unavailable" },
+      });
+      expect(
+        host.receipts.read(
+          `grant:${grantId}`,
+          "start_work",
+          createHash("sha256").update("scan-blocked-503-keyed").digest("hex"),
+        ),
+      ).toBeUndefined();
+
+      const blocked503Unkeyed = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Blocked by 503 unkeyed",
+      });
+      expect(blocked503Unkeyed.body.result?.isError).toBe(true);
+      expect(blocked503Unkeyed.body.result?.structuredContent).toMatchObject({
+        error: { category: "unavailable" },
+      });
+      expect(host.access.nonIdempotentTurnStarts(grantId)).toBe(0);
+      expect(host.providerTurnStarts()).toBe(1);
+
+      // Once reads recover, admission succeeds cleanly.
+      host.setInjectThreadReadFailure(undefined);
+      const admittedAfterRecovery = await callMcp(host.mcpHandler, key, "start_work", {
+        prompt: "Admitted after 503 clears",
+        idempotencyKey: "scan-admitted-after-503",
+        wait: true,
+        timeoutSeconds: 10,
+      });
+      expect(admittedAfterRecovery.body.result?.isError).toBeUndefined();
+      expect(host.providerTurnStarts()).toBe(2);
+    } finally {
+      await host.close();
+    }
+  });
+
+  it("emits a sanitized terminal JSON-RPC -32001 error on mid-stream SSE revocation for both list_projects and keyed wait: true calls after streaming starts", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "octant-retry-midstream-revoke-"));
+    directories.push(dir);
+    const clock = { now: Date.parse("2026-11-11T10:00:00.000Z") };
+    const enteredProjects = Promise.withResolvers<void>();
+    const releaseProjects = Promise.withResolvers<void>();
+    const waitTurnStarted = Promise.withResolvers<void>();
+    const releaseWaitTurn = Promise.withResolvers<void>();
+
+    const host = await createRealChatHost({
+      dataDir: dir,
+      clock,
+      onBeforeProjectsRead: async () => {
+        enteredProjects.resolve();
+        await releaseProjects.promise;
+      },
+      onProviderStart: async () => {
+        waitTurnStarted.resolve();
+        await releaseWaitTurn.promise;
+      },
+    });
+    const parseSseData = (raw: string) =>
+      raw
+        .split("\n")
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => JSON.parse(line.slice("data:".length).trim()) as Record<string, unknown>);
+
+    try {
+      // (a) Ordinary SSE call (`list_projects`) revoked after HTTP 200 SSE headers are sent.
+      const grantA = createdGrantId(
+        host.access.execute(
+          {
+            kind: "create",
+            draft: {
+              name: "SSE list bot",
+              scope: makeGrantScope({ tools: ["list_projects"] }),
+              days: 30,
+            },
+          },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const rotA = host.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantA) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      if (rotA.kind !== "direct-key") throw new Error("Expected direct key.");
+
+      const listRes = await host.mcpHandler(
+        new Request(`${origin}/api/agent-access/mcp`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${rotA.key}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: "list-midstream-101",
+            method: "tools/call",
+            params: { name: "list_projects", arguments: {} },
+          }),
+        }),
+        { sourceClass: "lan-private" },
+      );
+      expect(listRes?.status).toBe(200);
+      expect(listRes?.headers.get("content-type")).toBe("text/event-stream");
+      await enteredProjects.promise;
+
+      host.access.execute(
+        { kind: "revoke", grantId: decodeGrantId(grantA), stopRunningTurns: false },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      const listRaw = await listRes?.text();
+      releaseProjects.resolve();
+      expect(parseSseData(listRaw ?? "")).toEqual([
+        {
+          jsonrpc: "2.0",
+          id: "list-midstream-101",
+          error: { code: -32001, message: "unauthorized" },
+        },
+      ]);
+
+      // (b) Keyed `wait: true` call revoked AFTER streaming headers are committed while waiting on turn.
+      const grantB = createdGrantId(
+        host.access.execute(
+          {
+            kind: "create",
+            draft: {
+              name: "SSE wait bot",
+              scope: makeGrantScope(),
+              days: 30,
+            },
+          },
+          AGENT_ACCESS_LOCAL_ACTOR,
+        ),
+      );
+      const rotB = host.access.execute(
+        { kind: "rotate-direct-key", grantId: decodeGrantId(grantB) },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      if (rotB.kind !== "direct-key") throw new Error("Expected direct key.");
+
+      const waitRes = await host.mcpHandler(
+        new Request(`${origin}/api/agent-access/mcp`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${rotB.key}`,
+          },
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: 202,
+            method: "tools/call",
+            params: {
+              name: "start_work",
+              arguments: {
+                prompt: "Wait and revoke mid-stream",
+                idempotencyKey: "wait-midstream-revoke-202",
+                wait: true,
+                timeoutSeconds: 10,
+              },
+            },
+          }),
+        }),
+        { sourceClass: "lan-private" },
+      );
+      // Headers are now committed (onReadyToStream resolved after turn acceptance).
+      expect(waitRes?.status).toBe(200);
+      expect(waitRes?.headers.get("content-type")).toBe("text/event-stream");
+      await waitTurnStarted.promise;
+
+      host.access.execute(
+        { kind: "revoke", grantId: decodeGrantId(grantB), stopRunningTurns: false },
+        AGENT_ACCESS_LOCAL_ACTOR,
+      );
+      const waitRaw = await waitRes?.text();
+      releaseWaitTurn.resolve();
+      expect(parseSseData(waitRaw ?? "")).toEqual([
+        {
+          jsonrpc: "2.0",
+          id: 202,
+          error: { code: -32001, message: "unauthorized" },
+        },
+      ]);
+    } finally {
+      releaseProjects.resolve();
+      releaseWaitTurn.resolve();
+      await host.close();
     }
   });
 });

@@ -2121,4 +2121,73 @@ describe("structured results, output schemas, grant schema narrowing, and list_t
     expect(answer.isError).toBe(true);
     expect(answer.errorCategory).toBe("rate-limited");
   });
+
+  it("releases the beforeTurn admission hold when unkeyed start_work throws or refuses during thread creation", async () => {
+    const fakeHost = host();
+    let activeHolds = 0;
+    const policy: AgentToolPolicy = {
+      tools: new Set(["start_work", "read_thread"]),
+      projectAllowed: () => true,
+      threadAllowed: () => true,
+      modes: new Set(["chat"]),
+      defaultAccess: "ask-first",
+      allowsFullAccess: false,
+      beforeTurn: async () => {
+        if (activeHolds >= 1) {
+          return {
+            kind: "refused",
+            category: "rate-limited",
+            message: "This agent already has 1 turns running or starting, its limit.",
+          };
+        }
+        activeHolds += 1;
+        let released = false;
+        return {
+          kind: "admitted",
+          release: () => {
+            if (released) return;
+            released = true;
+            activeHolds -= 1;
+          },
+        };
+      },
+    };
+
+    const createSpy = vi
+      .spyOn(agentThreads, "createAgentThread")
+      .mockRejectedValueOnce(new Error("initial outside-content mark crashed"));
+
+    await expect(
+      callAgentTool(
+        "start_work",
+        { prompt: "Task 1" },
+        {
+          openSession: fakeHost.openSession,
+          signal: new AbortController().signal,
+          policy,
+          pollIntervalMs: 1,
+        },
+      ),
+    ).rejects.toThrow("initial outside-content mark crashed");
+    expect(activeHolds).toBe(0);
+
+    createSpy.mockResolvedValueOnce({
+      kind: "refused",
+      category: "unavailable",
+      message: "Octant could not mark that thread for outside content; nothing was sent.",
+    });
+    const refusedAnswer = await callAgentTool(
+      "start_work",
+      { prompt: "Task 2" },
+      {
+        openSession: fakeHost.openSession,
+        signal: new AbortController().signal,
+        policy,
+        pollIntervalMs: 1,
+      },
+    );
+    expect(refusedAnswer.isError).toBe(true);
+    expect(refusedAnswer.errorCategory).toBe("unavailable");
+    expect(activeHolds).toBe(0);
+  });
 });

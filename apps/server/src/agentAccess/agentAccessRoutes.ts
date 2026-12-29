@@ -293,46 +293,67 @@ export function createAgentAccessListenerRouteHandler(
     const encoder = new TextEncoder();
     let closed = false;
     let keepalive: ReturnType<typeof setInterval> | undefined;
+    let onRevoked: (() => void) | undefined;
     const stopKeepalive = () => {
       if (keepalive !== undefined) {
         clearInterval(keepalive);
         keepalive = undefined;
       }
     };
+    const cleanup = () => {
+      stopKeepalive();
+      if (onRevoked !== undefined) {
+        authenticated.signal.removeEventListener("abort", onRevoked);
+        onRevoked = undefined;
+      }
+    };
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
+        const finish = (payload: JsonObject) => {
+          cleanup();
+          if (closed) return;
+          closed = true;
+          try {
+            controller.enqueue(
+              encoder.encode(`event: message\ndata: ${JSON.stringify(payload)}\n\n`),
+            );
+            controller.close();
+          } catch {
+            // The client disconnected before the final frame was written.
+          }
+        };
+        onRevoked = () => {
+          finish(failure(id, -32001, "unauthorized"));
+        };
+        if (authenticated.signal.aborted) {
+          onRevoked();
+          return;
+        }
+        authenticated.signal.addEventListener("abort", onRevoked, { once: true });
         keepalive = setInterval(() => {
           if (closed) {
-            stopKeepalive();
+            cleanup();
             return;
           }
           try {
             controller.enqueue(encoder.encode(": keepalive\n\n"));
           } catch {
             closed = true;
-            stopKeepalive();
+            cleanup();
             streamAbort.abort();
           }
         }, KEEPALIVE_MS);
         keepalive.unref?.();
         void call
           .then((value) => {
-            stopKeepalive();
-            if (closed) return;
-            closed = true;
-            try {
-              if (value.unauthorized !== true && !authenticated.signal.aborted) {
-                controller.enqueue(
-                  encoder.encode(`event: message\ndata: ${JSON.stringify(answer(value))}\n\n`),
-                );
-              }
-              controller.close();
-            } catch {
-              // The client disconnected before the final frame was written.
-            }
+            finish(
+              value.unauthorized === true || authenticated.signal.aborted
+                ? failure(id, -32001, "unauthorized")
+                : answer(value),
+            );
           })
           .catch(() => {
-            stopKeepalive();
+            cleanup();
             if (closed) return;
             closed = true;
             try {
@@ -344,7 +365,7 @@ export function createAgentAccessListenerRouteHandler(
       },
       cancel() {
         closed = true;
-        stopKeepalive();
+        cleanup();
         streamAbort.abort();
       },
     });

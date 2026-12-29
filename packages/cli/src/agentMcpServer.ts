@@ -730,7 +730,10 @@ export interface AgentToolPolicy {
   /** Reads live running thread IDs for atomic grant runningTurns checks. */
   readonly liveRunningThreadIds?: (
     session: OpenedLocalControlSession,
-  ) => Promise<ReadonlyArray<string>>;
+  ) => Promise<
+    | { readonly kind: "ok"; readonly threadIds: ReadonlyArray<string> }
+    | { readonly kind: "unavailable"; readonly message: string }
+  >;
   /**
    * Serializes live running-thread scanning and durable claim admission under
    * the same per-grant admission lock as `beforeTurn`.
@@ -1630,38 +1633,43 @@ async function startWork(
   if (admission?.kind === "refused") {
     return errorAnswer(admission.category ?? "rate-limited", admission.message);
   }
-  const created = await createAgentThread(session, {
-    mode,
-    title: call.title ?? titleFromPrompt(call.prompt),
-    ...(resolvedProjectId === undefined ? {} : { projectId: resolvedProjectId }),
-    projectName: call.project,
-    cwd: call.folder,
-    model: call.model,
-    access: call.access ?? (mode === THREAD_ROUTE.text ? undefined : policy?.defaultAccess),
-    // A grant cannot remember a level on a Project; its Full access is the thread's.
-    ...(policy === undefined ? {} : { fullAccessScope: "thread" as const }),
-  });
-  if (created.kind === "refused") {
-    admission?.release();
-    return refused(created);
+  let handedOff = false;
+  try {
+    const created = await createAgentThread(session, {
+      mode,
+      title: call.title ?? titleFromPrompt(call.prompt),
+      ...(resolvedProjectId === undefined ? {} : { projectId: resolvedProjectId }),
+      projectName: call.project,
+      cwd: call.folder,
+      model: call.model,
+      access: call.access ?? (mode === THREAD_ROUTE.text ? undefined : policy?.defaultAccess),
+      // A grant cannot remember a level on a Project; its Full access is the thread's.
+      ...(policy === undefined ? {} : { fullAccessScope: "thread" as const }),
+    });
+    if (created.kind === "refused") {
+      return refused(created);
+    }
+    const thread = {
+      threadId: created.threadId,
+      mode: created.mode,
+      ...(created.projectName === undefined ? {} : { projectName: created.projectName }),
+    };
+    handedOff = true;
+    const answer = await sendAndFollow(
+      session,
+      thread,
+      call.prompt,
+      call,
+      poll,
+      signal,
+      admission,
+      includeLocalDeepLinks,
+    );
+    if (addedProject === undefined || typeof answer.value === "string") return answer;
+    return { ...answer, value: { ...answer.value, addedProject } };
+  } finally {
+    if (!handedOff) admission?.release();
   }
-  const thread = {
-    threadId: created.threadId,
-    mode: created.mode,
-    ...(created.projectName === undefined ? {} : { projectName: created.projectName }),
-  };
-  const answer = await sendAndFollow(
-    session,
-    thread,
-    call.prompt,
-    call,
-    poll,
-    signal,
-    admission,
-    includeLocalDeepLinks,
-  );
-  if (addedProject === undefined || typeof answer.value === "string") return answer;
-  return { ...answer, value: { ...answer.value, addedProject } };
 }
 
 async function sendAndFollow(
@@ -2103,10 +2111,19 @@ async function claimMutationReceipt(input: {
       input.receipts.claim({ ...input.request, liveRunningThreadIds }),
     );
   }
-  const liveRunningThreadIds =
-    !skipLiveScan && input.policy?.liveRunningThreadIds !== undefined
-      ? await input.policy.liveRunningThreadIds(input.session)
-      : undefined;
+  let liveRunningThreadIds: ReadonlyArray<string> | undefined;
+  if (!skipLiveScan && input.policy?.liveRunningThreadIds !== undefined) {
+    const scanned = await input.policy.liveRunningThreadIds(input.session);
+    if (scanned.kind === "unavailable") {
+      return {
+        kind: "refused",
+        category: "unavailable",
+        refusalCode: "thread-unavailable",
+        message: scanned.message,
+      };
+    }
+    liveRunningThreadIds = scanned.threadIds;
+  }
   return await input.receipts.claim({
     ...input.request,
     ...(liveRunningThreadIds === undefined ? {} : { liveRunningThreadIds }),
