@@ -7,8 +7,19 @@ import {
 } from "@octant/contracts/product-feedback";
 import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useBrowserFeedbackPointing } from "./useBrowserFeedbackPointing";
 import { useProductFeedback } from "./useProductFeedback";
+
+function setVisibility(state: DocumentVisibilityState): void {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  setVisibility("visible");
+});
 
 const threadId = "20000000-0000-4000-8000-000000000001";
 const contextId = "20000000-0000-4000-8000-000000000002";
@@ -270,5 +281,160 @@ describe("feedback surface through the actual typed host client", () => {
     });
     expect(view.result.current.preview?.id).toBe(previewId);
     view.unmount();
+  });
+
+  it("suspends feedback polling while pointing without cancelling selection or foreground work and keeps at most one poll afterward", async () => {
+    vi.useFakeTimers();
+    const staleList = Promise.withResolvers<Response>();
+    let holdNextList = false;
+    let currentNotes = [note()];
+    const listRequests = vi.fn();
+    const transport = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+      if (init?.method !== "POST") {
+        listRequests();
+        if (holdNextList) {
+          holdNextList = false;
+          return staleList.promise;
+        }
+        return response({ notes: currentNotes });
+      }
+      const command = decodeProductFeedbackCommand(JSON.parse(String(init.body)));
+      if (command.kind === "prepare-product-feedback") {
+        return response({ kind: "feedback-prepared", preview: preview() });
+      }
+      if (command.kind === "cancel-product-feedback-preview") {
+        return response({ kind: "feedback-preview-cancelled", previewId: command.previewId });
+      }
+      throw Error("Unexpected fixture command");
+    });
+    const client = createProductFeedbackClient({
+      baseUrl: "http://127.0.0.1:4319",
+      fetch: transport,
+      windowCapability: "local-capability",
+      requestTimeoutMs: 60_000,
+    });
+    const secondClient = createProductFeedbackClient({
+      baseUrl: "http://127.0.0.1:4319",
+      fetch: transport,
+      windowCapability: "local-capability",
+      requestTimeoutMs: 60_000,
+    });
+
+    // Unavailable mode schedules no poll timer and issues no requests.
+    const unavailableView = renderHook(() =>
+      useProductFeedback({ threadId, mode: "chat", client }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(listRequests).toHaveBeenCalledTimes(0);
+    unavailableView.unmount();
+
+    const view = renderHook(
+      ({ activeClient, activeThread }) => {
+        const feedback = useProductFeedback({
+          threadId: activeThread,
+          mode: "code",
+          client: activeClient,
+        });
+        const pointing = useBrowserFeedbackPointing({
+          contextId,
+          threadId: activeThread,
+          native: false,
+          feedback,
+        });
+        return { feedback, pointing };
+      },
+      { initialProps: { activeClient: client, activeThread: threadId } },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(listRequests).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1);
+
+    // Start pointing while idle: only the 60s pointing deadline timer remains (0 refresh intervals).
+    const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+    act(() => view.result.current.pointing.toggle());
+    expect(view.result.current.pointing.pointing).toBe(true);
+    expect(vi.getTimerCount()).toBe(1);
+
+    // Advancing 25 seconds while pointing fires zero refresh callbacks and keeps pointing armed.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25_000);
+    });
+    expect(listRequests).toHaveBeenCalledTimes(1);
+    expect(setIntervalSpy).not.toHaveBeenCalled();
+    expect(view.result.current.pointing.pointing).toBe(true);
+
+    // Cancel pointing -> resumes at most one 5s refresh interval.
+    act(() => view.result.current.pointing.cancel());
+    expect(view.result.current.pointing.pointing).toBe(false);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+
+    // Start a slow background poll, then start pointing: the poll stops and its request aborts.
+    holdNextList = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    expect(listRequests).toHaveBeenCalledTimes(2);
+    const staleSignal = transport.mock.calls.at(-1)?.[1]?.signal;
+
+    act(() => view.result.current.pointing.toggle());
+    expect(view.result.current.pointing.pointing).toBe(true);
+    expect(staleSignal?.aborted).toBe(true);
+
+    // Advancing 25 seconds while pointing fires zero additional list requests or intervals.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(25_000);
+    });
+    expect(listRequests).toHaveBeenCalledTimes(2);
+    expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+
+    // Foreground prepare runs cleanly while pointing and does not get cancelled by pause.
+    await act(async () => {
+      view.result.current.pointing.headlessPoint({ x: 0.2, y: 0.3 }, 7);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(view.result.current.pointing.pointing).toBe(false);
+    expect(view.result.current.feedback.preview?.id).toBe(previewId);
+
+    // Resolving the stale pre-pointing background read last cannot overwrite newer state.
+    currentNotes = [];
+    await act(async () => {
+      staleList.resolve(
+        response({
+          notes: [decodeProductFeedbackNote({ ...note(), comment: "Stale poll comment" })],
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(view.result.current.feedback.pending[0]?.comment).toBe("Original comment");
+    expect(vi.getTimerCount()).toBe(1);
+
+    // Timeout path clears pointing and leaves at most one poll.
+    act(() => view.result.current.pointing.toggle());
+    expect(vi.getTimerCount()).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(view.result.current.pointing.pointing).toBe(false);
+    expect(view.result.current.pointing.message).toContain("timed out");
+    expect(vi.getTimerCount()).toBe(1);
+
+    // Owner change while paused leaves exactly one poll for the new owner.
+    act(() => view.result.current.pointing.toggle());
+    expect(vi.getTimerCount()).toBe(1);
+    view.rerender({ activeClient: secondClient, activeThread: threadId });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(vi.getTimerCount()).toBe(1);
+
+    setIntervalSpy.mockRestore();
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

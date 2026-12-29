@@ -36,6 +36,7 @@ const domTestFilesWithoutJsx = [
   "src/checkout/monacoRuntime.test.ts",
   "src/checkout/xtermRuntime.test.ts",
   "src/checkout/xtermLinkReentry.test.ts",
+  "src/host/pairedComputerRefresh.test.ts",
   "src/notifications/attentionSound.test.ts",
   "src/notifications/browserAttentionNotification.test.ts",
   "src/notifications/browserTabBadge.test.ts",

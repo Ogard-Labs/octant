@@ -1,3 +1,4 @@
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { THREAD_COMMAND } from "@octant/contracts/thread-protocol";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
@@ -5,11 +6,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  AGENT_MCP_ERROR_CATEGORIES,
+  AGENT_THREAD_SUMMARY_STATUSES,
+  decodeAgentConnectionFile,
+} from "@octant/contracts";
 import * as agentHost from "./agentHost";
 import * as agentThreads from "./agentThread";
+import { runAgentMcpBridge } from "./agentAccessBridge";
 import {
+  AGENT_MCP_TOOLS,
   agentToolList,
   callAgentTool,
+  formatAgentToolResponse,
   runAgentMcpServer,
   type AgentToolPolicy,
 } from "./agentMcpServer";
@@ -509,6 +518,7 @@ describe("octant agent mcp", () => {
           text: "Run the full test suite",
           waitingSince: now,
           answerableHere: false,
+          openInOctant: `octant://work/thread/${threadId}`,
         },
       ],
     });
@@ -691,6 +701,7 @@ describe("octant agent mcp", () => {
           text: "Run bun test",
           waitingSince: now,
           answerableHere: false,
+          openInOctant: `octant://code/thread/${checkoutThread}`,
         },
       ],
     });
@@ -917,5 +928,521 @@ describe("octant agent mcp managing a thread", () => {
       (listed["result"] as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name),
     ).toEqual(expect.arrayContaining(["archive_thread", "restore_thread", "set_thread_model"]));
     await server.end();
+  });
+});
+
+/** Validates a JSON value against the subset of JSON Schema used by `AGENT_MCP_TOOLS` outputSchemas. */
+function assertMatchesOutputSchema(
+  schema: Record<string, unknown>,
+  value: unknown,
+  path = "$",
+): void {
+  const type = schema["type"];
+  if (type === "object") {
+    expect(typeof value === "object" && value !== null && !Array.isArray(value), path).toBe(true);
+    const obj = value as Record<string, unknown>;
+    const required = (schema["required"] as ReadonlyArray<string> | undefined) ?? [];
+    for (const key of required) {
+      expect(key in obj, `${path}.${key} required`).toBe(true);
+    }
+    const properties =
+      (schema["properties"] as Record<string, Record<string, unknown>> | undefined) ?? {};
+    for (const [key, entry] of Object.entries(obj)) {
+      if (schema["additionalProperties"] === false) {
+        expect(key in properties, `${path}.${key} unexpected`).toBe(true);
+      }
+      const propSchema = properties[key];
+      if (propSchema !== undefined) assertMatchesOutputSchema(propSchema, entry, `${path}.${key}`);
+    }
+    return;
+  }
+  if (type === "array") {
+    expect(Array.isArray(value), path).toBe(true);
+    const itemSchema = schema["items"] as Record<string, unknown> | undefined;
+    if (itemSchema !== undefined) {
+      for (const [idx, item] of (value as ReadonlyArray<unknown>).entries()) {
+        assertMatchesOutputSchema(itemSchema, item, `${path}[${idx}]`);
+      }
+    }
+    return;
+  }
+  if (type === "string") {
+    expect(typeof value, path).toBe("string");
+    const allowed = schema["enum"] as ReadonlyArray<unknown> | undefined;
+    if (allowed !== undefined) expect(allowed, path).toContain(value);
+    return;
+  }
+  if (type === "boolean") {
+    expect(typeof value, path).toBe("boolean");
+  }
+}
+
+describe("structured results, output schemas, grant schema narrowing, and list_threads paging", () => {
+  it("advertises valid outputSchemas, keeps text and structured results aligned on success and errors, and omits unsupported options from grant schemas", async () => {
+    // Every local tool advertises an object outputSchema.
+    for (const tool of AGENT_MCP_TOOLS) {
+      expect(tool["outputSchema"]).toMatchObject({ type: "object" });
+    }
+
+    // Local start_work keeps addProject; granted start_work omits addProject and addedProject and narrows enums.
+    const localStart = agentToolList().find((tool) => tool["name"] === "start_work");
+    expect(
+      Object.keys(
+        (localStart?.["inputSchema"] as { properties: Record<string, unknown> }).properties,
+      ),
+    ).toContain("addProject");
+    const grantPolicy: AgentToolPolicy = {
+      tools: new Set(["start_work", "list_projects", "list_threads", "read_thread"]),
+      projectAllowed: (id) => id === projectId,
+      threadAllowed: () => true,
+      callerId: "grant:11111111-1111-4111-8111-111111111111",
+      modes: new Set(["code"]),
+      allowedAccessLevels: ["plan", "ask-first"],
+      defaultAccess: "ask-first",
+      allowsFullAccess: false,
+      beforeTurn: async () => ({ kind: "admitted", release: () => undefined }),
+    };
+    const grantedTools = agentToolList(grantPolicy);
+    const grantedStart = grantedTools.find((tool) => tool["name"] === "start_work");
+    const grantedInputProps = (
+      grantedStart?.["inputSchema"] as {
+        properties: Record<string, { enum?: ReadonlyArray<string> }>;
+      }
+    ).properties;
+    const grantedOutputProps = (
+      grantedStart?.["outputSchema"] as { properties: Record<string, unknown> }
+    ).properties;
+    expect("addProject" in grantedInputProps).toBe(false);
+    expect("addedProject" in grantedOutputProps).toBe(false);
+    expect(grantedInputProps["access"]?.enum).toEqual(["plan", "ask-first"]);
+    expect(grantedInputProps["mode"]?.enum).toEqual(["auto", "code"]);
+
+    // Verify stdio tools/call returns matching content[0].text and structuredContent conforming to outputSchema.
+    const fake = host({ projects: [codeProject()] });
+    const server = serve(fake);
+    const listedResp = await server.request("tools/list");
+    const toolsByName = new Map(
+      (listedResp["result"] as { tools: Array<Record<string, unknown>> }).tools.map((tool) => [
+        String(tool["name"]),
+        tool,
+      ]),
+    );
+    const projectsCall = await server.request("tools/call", {
+      name: "list_projects",
+      arguments: {},
+    });
+    const projectsResult = projectsCall["result"] as {
+      content: Array<{ type: string; text: string }>;
+      structuredContent: Record<string, unknown>;
+      isError?: boolean;
+    };
+    expect(projectsResult.isError).toBeUndefined();
+    expect(JSON.parse(projectsResult.content[0]?.text ?? "{}")).toEqual(
+      projectsResult.structuredContent,
+    );
+    assertMatchesOutputSchema(
+      toolsByName.get("list_projects")?.["outputSchema"] as Record<string, unknown>,
+      projectsResult.structuredContent,
+    );
+
+    // Failures expose a stable error category and agree with readable text.
+    const invalidCall = await server.request("tools/call", {
+      name: "start_work",
+      arguments: { prompt: "" },
+    });
+    const invalidResult = invalidCall["result"] as {
+      content: Array<{ text: string }>;
+      structuredContent: { error: { category: string; message: string } };
+      isError?: boolean;
+    };
+    expect(invalidResult.isError).toBe(true);
+    expect(AGENT_MCP_ERROR_CATEGORIES).toContain(invalidResult.structuredContent.error.category);
+    expect(invalidResult.structuredContent.error.category).toBe("invalid-argument");
+    expect(invalidResult.structuredContent.error.message).toBe(invalidResult.content[0]?.text);
+
+    const forbiddenAnswer = await callAgentTool(
+      "start_work",
+      { prompt: "Run", folder: elsewhere, addProject: true },
+      {
+        openSession: fake.openSession,
+        signal: new AbortController().signal,
+        policy: grantPolicy,
+      },
+    );
+    const formattedForbidden = formatAgentToolResponse(forbiddenAnswer) as {
+      isError: boolean;
+      content: Array<{ text: string }>;
+      structuredContent: { error: { category: string; message: string } };
+    };
+    expect(formattedForbidden.isError).toBe(true);
+    expect(formattedForbidden.structuredContent.error.category).toBe("forbidden");
+    expect(formattedForbidden.structuredContent.error.message).toBe(
+      formattedForbidden.content[0]?.text,
+    );
+
+    const rateLimitedAnswer = await callAgentTool(
+      "start_work",
+      { prompt: "Run", project: "Repo" },
+      {
+        openSession: fake.openSession,
+        signal: new AbortController().signal,
+        policy: {
+          ...grantPolicy,
+          beforeTurn: async () => ({
+            kind: "refused",
+            message: "Turn limit reached.",
+            category: "rate-limited",
+          }),
+        },
+      },
+    );
+    expect(rateLimitedAnswer.isError).toBe(true);
+    expect(rateLimitedAnswer.errorCategory).toBe("rate-limited");
+    await server.end();
+  });
+
+  it("pages through over 100 threads over stdio with cursor binding and round-trips through the signed bridge", async () => {
+    const total = 115;
+    const chatThreads = Array.from({ length: total }, (_, index) => {
+      const id = `70000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`;
+      const minute = String(Math.floor(index / 5)).padStart(2, "0");
+      return {
+        id,
+        title: `Thread ${index + 1}`,
+        lifecycle: "active",
+        providerInstanceId: "00000000-0000-4000-8000-000000000001",
+        modelId: "model",
+        version: 1,
+        createdAt: `2026-11-11T09:${minute}:00.000Z`,
+        updatedAt: `2026-11-11T09:${minute}:00.000Z`,
+        lastSequence: index + 1,
+        followUpOpen: false,
+        executing: index === 0,
+        ...(index === 1 ? { awaitingInput: true, awaitingKind: "approval" } : {}),
+        ...(index === 2 ? { awaitingInput: true, awaitingKind: "user-input" } : {}),
+      };
+    });
+    const fake = host({
+      reads: {
+        "/api/chat/navigation?reads=pages": { threads: chatThreads },
+        "/api/code/navigation": { threads: [], activity: [], runtime: [] },
+        "/api/work/threads/bootstrap": { threads: [], runtime: [] },
+      },
+    });
+    const cursorKey = randomBytes(32);
+    const seenIds: string[] = [];
+    let cursor: string | undefined;
+    for (;;) {
+      const answer = await callAgentTool(
+        "list_threads",
+        { limit: 40, ...(cursor === undefined ? {} : { cursor }) },
+        {
+          openSession: fake.openSession,
+          signal: new AbortController().signal,
+          cursorKey,
+          includeLocalDeepLinks: true,
+        },
+      );
+      expect(answer.isError).toBe(false);
+      const formatted = formatAgentToolResponse(answer) as {
+        content: Array<{ text: string }>;
+        structuredContent: {
+          threads: Array<{ threadId: string; status: string; openInOctant?: string }>;
+          nextCursor?: string;
+        };
+      };
+      const listSchema = AGENT_MCP_TOOLS.find((tool) => tool["name"] === "list_threads")?.[
+        "outputSchema"
+      ] as Record<string, unknown>;
+      assertMatchesOutputSchema(listSchema, formatted.structuredContent);
+      expect(JSON.parse(formatted.content[0]?.text ?? "{}")).toEqual(formatted.structuredContent);
+      for (const row of formatted.structuredContent.threads) {
+        seenIds.push(row.threadId);
+        expect(AGENT_THREAD_SUMMARY_STATUSES).toContain(row.status);
+        expect(row.openInOctant).toBe(`octant://chat/thread/${row.threadId}`);
+      }
+      cursor = formatted.structuredContent.nextCursor;
+      if (cursor === undefined) break;
+    }
+    expect(seenIds).toHaveLength(total);
+    expect(new Set(seenIds).size).toBe(total);
+
+    // Tampered cursor and cross-caller cursor are rejected with invalid-argument.
+    const firstPage = await callAgentTool(
+      "list_threads",
+      { limit: 10 },
+      {
+        openSession: fake.openSession,
+        signal: new AbortController().signal,
+        cursorKey,
+      },
+    );
+    const firstCursor = (firstPage.value as { nextCursor?: string }).nextCursor;
+    expect(typeof firstCursor).toBe("string");
+    const tampered = await callAgentTool(
+      "list_threads",
+      { limit: 10, cursor: `${firstCursor}tampered` },
+      { openSession: fake.openSession, signal: new AbortController().signal, cursorKey },
+    );
+    expect(tampered.isError).toBe(true);
+    expect(tampered.errorCategory).toBe("invalid-argument");
+
+    // Signed bridge round trip forwards structuredContent and outputSchema intact.
+    const pair = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const connection = decodeAgentConnectionFile({
+      version: 1,
+      origin: "https://127.0.0.1:8443",
+      hostId: "30000000-0000-4000-8000-000000000001",
+      grantId: "64000000-0000-4000-8000-000000000001",
+      fingerprint: "a".repeat(64),
+      publicKey: pair.publicKey.export({ format: "pem", type: "spki" }).toString().trim(),
+      privateKey: pair.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+    });
+    const input = new PassThrough();
+    const responses: Array<Record<string, unknown>> = [];
+    const bridgeDone = runAgentMcpBridge({
+      connection,
+      input,
+      stdout: {
+        write: (chunk) => {
+          for (const line of chunk.split("\n")) {
+            if (line.trim()) responses.push(JSON.parse(line) as Record<string, unknown>);
+          }
+        },
+      },
+      stderr: { write: () => undefined },
+      fetch: async ({ body }) => {
+        const rpcReq = JSON.parse(body) as {
+          id: number;
+          method: string;
+          params?: { name?: string; arguments?: Record<string, unknown> };
+        };
+        if (rpcReq.method === "tools/list") {
+          return {
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: rpcReq.id,
+              result: { tools: AGENT_MCP_TOOLS },
+            }),
+          };
+        }
+        const answer = await callAgentTool(
+          rpcReq.params?.name ?? "",
+          rpcReq.params?.arguments ?? {},
+          {
+            openSession: fake.openSession,
+            signal: new AbortController().signal,
+            cursorKey,
+            includeLocalDeepLinks: true,
+          },
+        );
+        return {
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            jsonrpc: "2.0",
+            id: rpcReq.id,
+            result: formatAgentToolResponse(answer),
+          }),
+        };
+      },
+    });
+    input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`);
+    input.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: { name: "list_threads", arguments: { limit: 5 } },
+      })}\n`,
+    );
+    input.end();
+    expect(await bridgeDone).toBe(0);
+    const listResp = responses.find((msg) => msg["id"] === 2)?.["result"] as {
+      content: Array<{ text: string }>;
+      structuredContent: { threads: ReadonlyArray<unknown>; nextCursor?: string };
+    };
+    expect(listResp.structuredContent.threads).toHaveLength(5);
+    expect(typeof listResp.structuredContent.nextCursor).toBe("string");
+    expect(JSON.parse(listResp.content[0]?.text ?? "{}")).toEqual(listResp.structuredContent);
+  });
+
+  it("fails list_threads cleanly when a mode summary transiently fails and resumes without skipping rows once it recovers", async () => {
+    const workProjectId = "20000000-0000-4000-8000-000000000099";
+    const workThreads = Array.from({ length: 4 }, (_, index) => ({
+      id: `80000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      projectId: workProjectId,
+      title: `Work ${index + 1}`,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000001",
+      modelId: "model",
+      version: 1,
+      createdAt: `2026-11-11T09:0${index}:00.000Z`,
+      updatedAt: `2026-11-11T09:0${index}:00.000Z`,
+    }));
+    const chatThreads = Array.from({ length: 4 }, (_, index) => ({
+      id: `90000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+      title: `Chat ${index + 1}`,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000001",
+      modelId: "model",
+      version: 1,
+      createdAt: `2026-11-11T09:0${index}:30.000Z`,
+      updatedAt: `2026-11-11T09:0${index}:30.000Z`,
+      lastSequence: 1,
+      followUpOpen: false,
+      executing: false,
+    }));
+    let failWork = false;
+    const openSession = async (): Promise<OpenedLocalControlSession> => ({
+      kind: "opened",
+      windowId: "window-transient",
+      close: async () => undefined,
+      send: async (request) => {
+        if (request.path === "/api/projects/bootstrap") {
+          return {
+            status: 200,
+            body: {
+              active: [
+                {
+                  id: workProjectId,
+                  name: "WorkProj",
+                  type: "work",
+                  lifecycle: "active",
+                  pinned: false,
+                  rank: "1/2",
+                  version: 1,
+                  createdAt: now,
+                  updatedAt: now,
+                  binding: { canonicalRoot: repo },
+                  bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+                },
+              ],
+              archived: [],
+              availability: [],
+              memory: [],
+            },
+          };
+        }
+        if (request.path === "/api/code/navigation") {
+          return { status: 200, body: { threads: [], activity: [], runtime: [] } };
+        }
+        if (request.path === "/api/work/threads/bootstrap") {
+          if (failWork) return { status: 503, body: { message: "Work mode restarting" } };
+          return {
+            status: 200,
+            body: {
+              threads: workThreads,
+              runtime: workThreads.map((entry) => ({ threadId: entry.id, executing: false })),
+            },
+          };
+        }
+        if (request.path === "/api/chat/navigation?reads=pages") {
+          return { status: 200, body: { threads: chatThreads } };
+        }
+        return { status: 404, body: {} };
+      },
+    });
+    const cursorKey = randomBytes(32);
+
+    // Page 1 succeeds with 3 rows and a valid cursor.
+    const page1 = await callAgentTool(
+      "list_threads",
+      { limit: 3 },
+      { openSession, signal: new AbortController().signal, cursorKey },
+    );
+    expect(page1.isError).toBe(false);
+    const page1Value = page1.value as {
+      threads: ReadonlyArray<{ threadId: string }>;
+      nextCursor?: string;
+    };
+    expect(page1Value.threads).toHaveLength(3);
+    expect(typeof page1Value.nextCursor).toBe("string");
+
+    // Page 2 encounters a transient failure on Work -> fails with categorized error, no partial page/cursor.
+    failWork = true;
+    const failedPage2 = await callAgentTool(
+      "list_threads",
+      { limit: 3, cursor: page1Value.nextCursor },
+      { openSession, signal: new AbortController().signal, cursorKey },
+    );
+    expect(failedPage2.isError).toBe(true);
+    expect(failedPage2.errorCategory).toBe("unavailable");
+    const formattedFail = formatAgentToolResponse(failedPage2) as {
+      isError: boolean;
+      structuredContent: { error: { category: string; message: string } };
+    };
+    expect(formattedFail.structuredContent.error.category).toBe("unavailable");
+
+    // Once Work recovers, retrying Page 2 with the same cursor traverses all remaining rows cleanly.
+    failWork = false;
+    const seen = page1Value.threads.map((row) => row.threadId);
+    let cursor = page1Value.nextCursor;
+    while (cursor !== undefined) {
+      const next = await callAgentTool(
+        "list_threads",
+        { limit: 3, cursor },
+        { openSession, signal: new AbortController().signal, cursorKey },
+      );
+      expect(next.isError).toBe(false);
+      const val = next.value as {
+        threads: ReadonlyArray<{ threadId: string }>;
+        nextCursor?: string;
+      };
+      seen.push(...val.threads.map((row) => row.threadId));
+      cursor = val.nextCursor;
+    }
+    expect(seen).toHaveLength(8);
+    expect(new Set(seen).size).toBe(8);
+  });
+
+  it("uses typed refusal categories even when message text does not match English fallback heuristics", async () => {
+    const cases: ReadonlyArray<{
+      readonly category: (typeof AGENT_MCP_ERROR_CATEGORIES)[number];
+      readonly message: string;
+    }> = [
+      { category: "forbidden", message: "Opaque code E-403" },
+      { category: "not-found", message: "Opaque code E-404" },
+      { category: "rate-limited", message: "Opaque code E-429" },
+      { category: "unavailable", message: "Opaque code E-503" },
+      { category: "unconfirmed", message: "Opaque code E-UNC" },
+    ];
+
+    for (const testCase of cases) {
+      vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValueOnce({
+        kind: "refused",
+        category: testCase.category,
+        message: testCase.message,
+      });
+      const answer = await callAgentTool(
+        "read_thread",
+        { threadId },
+        { openSession: host().openSession, signal: new AbortController().signal },
+      );
+      expect(answer.isError).toBe(true);
+      expect(answer.errorCategory).toBe(testCase.category);
+      const formatted = formatAgentToolResponse(answer) as {
+        structuredContent: { error: { category: string; message: string } };
+      };
+      expect(formatted.structuredContent.error).toEqual({
+        category: testCase.category,
+        message: testCase.message,
+      });
+    }
+
+    // Legacy refusal without a typed category still falls back to message classification.
+    vi.spyOn(agentThreads, "openAgentThreadById").mockResolvedValueOnce({
+      kind: "refused",
+      message: "That thread is not in this agent's grant.",
+    });
+    const fallback = await callAgentTool(
+      "read_thread",
+      { threadId },
+      { openSession: host().openSession, signal: new AbortController().signal },
+    );
+    expect(fallback.isError).toBe(true);
+    expect(fallback.errorCategory).toBe("forbidden");
   });
 });

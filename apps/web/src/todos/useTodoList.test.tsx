@@ -207,4 +207,82 @@ describe("a list on another computer", () => {
     expect(client.change).not.toHaveBeenCalled();
     expect(result.current.read).not.toHaveProperty("view");
   });
+
+  it("stops periodic reads while hidden without cancelling an in-flight save and resumes cleanly", async () => {
+    vi.useFakeTimers();
+    const setVisibility = (state: DocumentVisibilityState) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    try {
+      const savedView = decodeTodoListView({
+        kind: "todo-list",
+        hostId: view.hostId,
+        todos: [
+          {
+            id: "11111111-1111-4111-8111-111111111111",
+            title: "Keep saving while hidden",
+            notes: "",
+            projects: [],
+            tags: [],
+            state: "open",
+            threads: [],
+            rank: 1,
+            version: 1,
+            createdAt: "2026-12-26T10:00:00.000Z",
+            updatedAt: "2026-12-26T10:00:00.000Z",
+          },
+        ],
+      });
+      const pendingSave = Promise.withResolvers<typeof savedView>();
+      const client = {
+        read: vi.fn(async () => view),
+        change: vi.fn(() => pendingSave.promise),
+      };
+      const { result, unmount } = renderHook(() => useTodoList(client, 0, { key: "local" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(client.read).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(1);
+
+      let savePromise: ReturnType<typeof result.current.change> | undefined;
+      act(() => {
+        savePromise = result.current.change(
+          decodeTodoCommand({
+            kind: "add-todo",
+            todoId: "11111111-1111-4111-8111-111111111111",
+            title: "Keep saving while hidden",
+          }),
+        );
+      });
+
+      act(() => setVisibility("hidden"));
+      expect(vi.getTimerCount()).toBe(0);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(90_000);
+      });
+      expect(client.read).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        pendingSave.resolve(savedView);
+        const outcome = await savePromise;
+        expect(outcome).toEqual({ status: "saved" });
+      });
+      expect(result.current.read).toEqual({ status: "ready", view: savedView });
+
+      await act(async () => {
+        setVisibility("visible");
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(client.read).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(1);
+
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      setVisibility("visible");
+      vi.useRealTimers();
+    }
+  });
 });

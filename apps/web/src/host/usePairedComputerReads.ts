@@ -14,9 +14,10 @@ import {
   pairedComputerReadItems,
 } from "@octant/client-runtime/paired-computer-reads";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import { documentIsVisible } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
 import { pairedComputerNavigation } from "./pairedComputerNavigation";
+import { pairedComputerRefreshOwner } from "./pairedComputerRefresh";
 
 /** Often enough that a thread started elsewhere shows up while the person looks, rarely enough for a paired session. */
 const REFRESH_MS = 15_000;
@@ -197,25 +198,23 @@ export function usePairedComputerReads(input: {
       }
       if (changed) publish();
     };
+    const subscription = pairedComputerRefreshOwner(transports).subscribe(
+      {
+        intervalMs: REFRESH_MS,
+        order: 0,
+        onRefreshStarted: () => onRefreshStarted.current?.(),
+        sync: ({ tick, retryHostId }) => sync(tick, retryHostId),
+      },
+      { initialTick: true },
+    );
     retryRef.current = (hostId) => {
       // Resolve the current session even if the transport stayed ready.
-      if (failures.has(hostId) && documentIsVisible()) sync(false, hostId);
+      if (failures.has(hostId) && documentIsVisible()) subscription.sync(hostId);
     };
-    const unsubscribe = transports.subscribe(() => sync(false));
-    if (!documentIsVisible()) sync(false);
-    const stop = scheduleVisibleInterval(
-      () => {
-        onRefreshStarted.current?.();
-        sync(true);
-      },
-      REFRESH_MS,
-      { runImmediately: true },
-    );
     return () => {
       current.clear();
       retryRef.current = undefined;
-      unsubscribe();
-      stop();
+      subscription.unsubscribe();
     };
   }, [transports, cache, onChange]);
   return { ...reads, retry };

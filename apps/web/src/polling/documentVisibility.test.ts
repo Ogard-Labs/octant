@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { documentIsVisible, scheduleVisibleInterval } from "./documentVisibility";
+import {
+  documentIsVisible,
+  scheduleVisibleInterval,
+  scheduleVisibleTimeout,
+} from "./documentVisibility";
 
 function setVisibility(value: DocumentVisibilityState): void {
   Object.defineProperty(document, "visibilityState", {
@@ -48,5 +52,46 @@ describe("document visibility polling", () => {
     stop();
     vi.advanceTimersByTime(2_000);
     expect(tick).not.toHaveBeenCalled();
+  });
+
+  it("suspends a visible timeout while hidden and catches up once when visible again", () => {
+    vi.useFakeTimers();
+    setVisibility("visible");
+    const callback = vi.fn();
+    const stop = scheduleVisibleTimeout(callback, 5_000);
+    expect(vi.getTimerCount()).toBe(1);
+
+    setVisibility("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.advanceTimersByTime(30_000);
+    expect(callback).not.toHaveBeenCalled();
+
+    setVisibility("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(callback).toHaveBeenCalledOnce();
+
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(10_000);
+    expect(callback).toHaveBeenCalledOnce();
+    stop();
+  });
+
+  it("schedules no timer when a visible timeout starts hidden and cancels cleanly", () => {
+    vi.useFakeTimers();
+    setVisibility("hidden");
+    const callback = vi.fn();
+    const stop = scheduleVisibleTimeout(callback, 5_000);
+    expect(vi.getTimerCount()).toBe(0);
+
+    vi.advanceTimersByTime(15_000);
+    expect(callback).not.toHaveBeenCalled();
+
+    stop();
+    setVisibility("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(callback).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

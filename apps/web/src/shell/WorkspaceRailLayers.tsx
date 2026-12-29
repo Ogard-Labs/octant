@@ -469,6 +469,14 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { focusAutomationId: props.automationCenterFocusId })}
               onOpenThread={props.onOpenAutomationThread}
+              {...(props.windowCapability === undefined
+                ? {}
+                : {
+                    playbooks: {
+                      serverUrl: props.serverUrl,
+                      windowCapability: props.windowCapability,
+                    },
+                  })}
               {...(props.automationWorkflows === undefined
                 ? {}
                 : { workflows: props.automationWorkflows })}
