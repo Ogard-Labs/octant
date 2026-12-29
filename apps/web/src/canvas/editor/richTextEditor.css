@@ -47,6 +47,22 @@
   margin-block-end: var(--oct-space-2);
 }
 
+/* At the head of a page the bar would cover the title and the line being
+   typed, so it hangs under the text there, and stays in sight at the pane's
+   foot when the text is longer. */
+.rich-text-editor__bar[data-under] {
+  top: auto;
+  bottom: calc(
+    var(--rich-text-bar-lines) * (var(--oct-space-8) + var(--oct-space-1)) + var(--oct-space-4)
+  );
+  order: 1;
+  align-items: flex-start;
+}
+
+.rich-text-editor__bar[data-under] > .rich-text-editor__toolbar {
+  margin-block: var(--oct-space-2) 0;
+}
+
 @container rich-text-editor (width < 37rem) {
   .rich-text-editor__bar {
     --rich-text-bar-lines: 2;

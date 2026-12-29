@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FocusEvent as ReactFocusEvent,
@@ -184,6 +185,20 @@ function menuPlace(
   }
 }
 
+/** A line of the document that the bar leaves clear above it, such as its title. */
+const TITLE_ROOM = 48;
+
+/**
+ * Whether the bar goes under the text. It floats over what stands above, and at
+ * the head of a page that is the document's own title and, on two lines, the
+ * line being typed.
+ */
+function barGoesUnder(root: HTMLElement | null, bar: HTMLElement | null): boolean {
+  const pane = root?.closest(".canvas-workspace-tab__document")?.getBoundingClientRect();
+  if (root === null || bar === null || pane === undefined) return false;
+  return root.getBoundingClientRect().top - pane.top < bar.offsetHeight + TITLE_ROOM;
+}
+
 function runAfterTrigger(view: EditorView, menu: OpenMenu, command: Command): void {
   const { state } = view;
   view.dispatch(state.tr.delete(menu.from, state.selection.from));
@@ -200,6 +215,9 @@ function isUnwritten({ doc }: EditorState): boolean {
 export function RichTextEditor(props: RichTextEditorProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [barUnder, setBarUnder] = useState(false);
+  useLayoutEffect(() => setBarUnder(barGoesUnder(rootRef.current, barRef.current)), []);
   const viewRef = useRef<EditorView | undefined>(undefined);
   const sourceRef = useRef<RichTextSource>(readRichText(props.text));
   const writtenRef = useRef(props.text);
@@ -632,8 +650,13 @@ export function RichTextEditor(props: RichTextEditorProps) {
           the tools a narrow bar leaves out need opens under it. Its tools
           stand in groups that wrap whole, never a lone button: marks,
           headings, lists and blocks, history, and the way out. */}
-      <div className="rich-text-editor__bar">
-        <div aria-label="Formatting" className="rich-text-editor__toolbar" role="toolbar">
+      <div className="rich-text-editor__bar" {...(barUnder ? { "data-under": "" } : {})}>
+        <div
+          aria-label="Formatting"
+          className="rich-text-editor__toolbar"
+          ref={barRef}
+          role="toolbar"
+        >
           <div className="rich-text-editor__group">
             {tool(
               "Bold",

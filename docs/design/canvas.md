@@ -939,7 +939,8 @@ and every export are unchanged.
   text, undo, redo, **Markdown**, and **Done**. There is one bar, floating over
   the text, and the text has no frame: it stands where the reader has it, so
   opening the editor changes nothing but the bar, and the text under it does not
-  move. A text nobody has written yet shows its hint in the muted ink, and one
+  move. At the head of a page, where the bar would cover the document's title and
+  the line being typed, it hangs under the text instead. A text nobody has written yet shows its hint in the muted ink, and one
   click opens it empty with the hint in place until something is typed. What a tool needs opens under it as a
   small panel: the link's address, and while the caret is in a table, **Table**
   with Add row, Add column, Delete row and Delete column. The
