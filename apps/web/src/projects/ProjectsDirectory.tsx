@@ -5,7 +5,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { Folder, FolderPlus, PanelLeft, Pin, PinOff, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useId, useState } from "react";
-import { homeRelativePath, shortFolderPath } from "../lib/homeRelativePath";
+import { homeRelativePath } from "../lib/homeRelativePath";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { RAIL_FULL_REASON, RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
@@ -213,9 +213,9 @@ function ProjectCard(props: {
               ) : null
             ) : (
               <span className="project-card__path" title={root}>
-                {/* The short form names the folder; the tooltip and a screen
-                    reader keep the whole path. */}
-                <span aria-hidden="true">{shortFolderPath(root)}</span>
+                {/* The card writes as much of the path as it has room for and
+                    keeps the end; the tooltip and a screen reader have it all. */}
+                <CardPath path={homeRelativePath(root)} />
                 <span className="sr-only">{homeRelativePath(root)}</span>
               </span>
             )}
@@ -252,6 +252,20 @@ function ProjectCard(props: {
       </OctantButton>
       {railPins === undefined ? null : <RailPinButton project={project} railPins={railPins} />}
     </li>
+  );
+}
+
+/** A path cut in its middle, so the folders nearest the Project always show. */
+function CardPath(props: { readonly path: string }) {
+  const parent = props.path.lastIndexOf("/", props.path.lastIndexOf("/") - 1);
+  if (parent <= 0) return <span aria-hidden="true">{props.path}</span>;
+  return (
+    <span aria-hidden="true" className="middle-truncated-text">
+      <span className="middle-truncated-text__head">{props.path.slice(0, parent)}</span>
+      <span className="middle-truncated-text__tail">
+        <bdi>{props.path.slice(parent)}</bdi>
+      </span>
+    </span>
   );
 }
 

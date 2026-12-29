@@ -347,8 +347,9 @@ the separator. At 960px and narrower, the phone drawer included, there is no
 edge to drag.
 The directory provides search and All, Chat, Work, and Code filters, and draws
 each Project as a card, three across the page's 960px column: its
-[mark](workspace.md#project-mark) at 32px and its name, then its folder in a short form (read
-from home, a long one folded to its first and last folders, the whole path in
+[mark](workspace.md#project-mark) at 32px and its name, then close under it its folder (read
+from home, and when the card has no room for all of it cut in the middle, so
+the folders nearest the Project show, with the whole path in
 a tooltip and for a screen reader), then what goes on in it: how many threads need the person, in the
 warning ink, how many work, in the accent, how many it holds, and when one
 last moved. Relink required, Unverified or Archived stands before the folder
