@@ -445,6 +445,8 @@ describe("AutomationDefinitionEditor creation", () => {
     await fillWorkRoutine();
     await chooseLabeledOption("Schedule", "When an integration event arrives");
     await chooseLabeledOption("Event source", "Webhook");
+    // Its deliveries wait for the computer, so nothing is missed.
+    expect(screen.queryByLabelText("Missed runs")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Endpoint"), { target: { value: "endpoint-id" } });
     const conditions = [
       ["body.action", "opened"],
@@ -507,6 +509,9 @@ describe("AutomationDefinitionEditor creation", () => {
     await fillWorkRoutine();
     await chooseLabeledOption("Schedule", "When an integration event arrives");
     await chooseLabeledOption("Event source", "Labelled issues");
+    expect(screen.getByLabelText("Missed runs")).toHaveAccessibleDescription(
+      "Decides what happens to events that came while Octant was closed.",
+    );
     expect(screen.getByLabelText("First label")).toBeVisible();
     expect(screen.getByLabelText("Second label")).toBeVisible();
   });

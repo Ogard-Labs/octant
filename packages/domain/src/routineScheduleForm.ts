@@ -251,6 +251,21 @@ export function routineMissedRunOptions(kind: RoutineScheduleFormState["kind"]):
   ];
 }
 
+/**
+ * Whether Missed runs decides anything for this trigger. The Webhook source's
+ * deliveries wait for the host while it is away, so no look of it finds a gap
+ * and the choice is never read.
+ */
+export function routineMissedRunsApply(trigger: {
+  readonly kind: string;
+  readonly integrationId?: string;
+}): boolean {
+  return !(
+    trigger.kind === "integration-event" &&
+    trigger.integrationId === AUTOMATION_WEBHOOK_INTEGRATION_ID
+  );
+}
+
 /** One event source among the host's own, as a form's option id. */
 export function routineEventSourceKey(
   source: Pick<AutomationEventSourceChoice, "integrationId" | "sourceId">,
@@ -321,6 +336,13 @@ export function routineEventOwnItem(
   const kind = values.kind?.trim();
   return kind === "pull-requests" ? "pull-request" : kind === "issues" ? "issue" : undefined;
 }
+
+/** The field each kind of own item is about, which its note stands under. */
+export const ROUTINE_OWN_ITEM_FIELDS = {
+  issue: "kind",
+  "pull-request": "hold-own-pull-requests",
+  "merge-request": "hold-own-merge-requests",
+} as const;
 
 /** How many events may wait before review when the person sets no number: unknown until the choices load. */
 export function routineWaitingEventsPlaceholder(

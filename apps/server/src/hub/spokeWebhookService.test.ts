@@ -738,7 +738,7 @@ describe("a signed-body webhook endpoint", () => {
         value: created.endpointId,
         label: "Billing",
         note: {
-          text: expect.stringMatching(/query and headers are not signed.*replay key/),
+          text: expect.stringMatching(/signs only the body.*Set a key below/),
           untilFilled: "replay-key",
         },
       },

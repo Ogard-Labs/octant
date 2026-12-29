@@ -335,6 +335,31 @@ describe("AutomationCenter detail disclosure", () => {
     expect(within(detail).getByText("Skip missed runs")).toBeVisible();
   });
 
+  it.each([
+    ["octant.webhooks", 0],
+    ["octant.github", 1],
+  ])("names Missed runs only where it decides something (%s)", async (integrationId, lines) => {
+    const automation = {
+      ...definition,
+      nextDueAt: null,
+      trigger: {
+        kind: "integration-event" as const,
+        integrationId,
+        sourceId: "events",
+        filters: {},
+        pollMinutes: 1,
+      },
+    };
+    const client = fakeClient({
+      get: vi.fn(async () => ({ kind: "automation-detail" as const, automation, runs: [] })),
+    } as never);
+    renderCenter({ client });
+    const detail = await openDetail();
+    await userEvent.click(within(detail).getByText("Advanced"));
+    expect(within(detail).getByText("Definition revision")).toBeVisible();
+    expect(within(detail).queryAllByText("Missed runs")).toHaveLength(lines);
+  });
+
   it("loads bounded history lazily and pages through the opaque cursor", async () => {
     const olderRun = automationRunFixture(definition, {
       id: "aa000000-0000-4000-8000-0000000000ff",

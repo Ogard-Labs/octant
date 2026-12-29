@@ -4,6 +4,8 @@ import {
   routineEventFieldNote,
   routineEventOwnItem,
   routineEventSourceKey as key,
+  routineMissedRunsApply,
+  ROUTINE_OWN_ITEM_FIELDS,
   routineWaitingEventsPlaceholder,
   withRoutineEventSource,
   type RoutineScheduleFormState,
@@ -18,12 +20,12 @@ import { RoutineConditionRows } from "./RoutineConditionRows";
 
 /** What a run opens at the source it watches is found there like anybody else's. */
 const OWN_ITEM_NOTES = {
-  issue: "An issue the automation opens itself can start its next run.",
-  "pull-request":
-    "A pull request the automation opens itself can start its next run, unless you hold its own pull requests above.",
-  "merge-request":
-    "A merge request the automation opens itself can start its next run, unless you hold its own merge requests above.",
+  issue: "An issue it opens itself can start its next run.",
+  "pull-request": "Left off, a pull request it opens itself can start its next run.",
+  "merge-request": "Left off, a merge request it opens itself can start its next run.",
 } as const;
+
+const FIRST_CHECK = "The first check only notes what is there and starts nothing.";
 
 export function RoutineEventFields(props: {
   readonly trigger: RoutineScheduleFormState;
@@ -66,8 +68,7 @@ export function RoutineEventFields(props: {
           </p>
         ) : (
           <p className="automation-editor__note" id={`${id}-source-hint`}>
-            An event can start this automation. Nothing written in the event can change the
-            automation or what it may do.
+            Nothing written in an event can change this automation or what it may do.
           </p>
         )}
       </div>
@@ -87,8 +88,13 @@ export function RoutineEventFields(props: {
           field.options !== undefined && field.options.length > 0
             ? `${id}-${field.id}-options`
             : undefined;
-        const note = routineEventFieldNote(field, props.trigger.eventFilters);
-        const noteId = note === undefined ? undefined : `${id}-${field.id}-note`;
+        const notes = [
+          routineEventFieldNote(field, props.trigger.eventFilters),
+          ownItem !== undefined && ROUTINE_OWN_ITEM_FIELDS[ownItem] === field.id
+            ? OWN_ITEM_NOTES[ownItem]
+            : undefined,
+        ].filter((note) => note !== undefined);
+        const noteId = notes.length === 0 ? undefined : `${id}-${field.id}-note`;
         return (
           <div className="automation-editor__field" key={field.id}>
             <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
@@ -115,9 +121,9 @@ export function RoutineEventFields(props: {
                 ))}
               </datalist>
             )}
-            {note === undefined ? null : (
+            {noteId === undefined ? null : (
               <p id={noteId} className="automation-editor__note">
-                {note}
+                {notes.join(" ")}
               </p>
             )}
           </div>
@@ -139,9 +145,9 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-poll-hint`}>
-          Octant checks only while it runs on this computer. The first check starts nothing: it only
-          notes what is already there. If Octant was closed, Missed runs decides what happens to the
-          events that came meanwhile.
+          {routineMissedRunsApply(props.trigger)
+            ? `${FIRST_CHECK} Octant checks only while it runs on this computer.`
+            : `${FIRST_CHECK} Deliveries that wait while Octant is closed can start runs when it is back.`}
         </p>
       </div>
       <div className="automation-editor__field">
@@ -160,8 +166,7 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-limit-hint`}>
-          Leave it empty for no limit. Once the automation has stopped, turning it on again starts a
-          new count.
+          Leave it empty for no limit. Turning a stopped automation on again starts a new count.
         </p>
       </div>
       <div className="automation-editor__field">
@@ -180,9 +185,8 @@ export function RoutineEventFields(props: {
           }}
         />
         <p className="automation-editor__note" id={`${id}-waiting-hint`}>
-          Events that Octant finds while a run is active wait until you have looked at them. Turning
-          the automation on again skips the ones that wait.
-          {ownItem === undefined ? null : ` ${OWN_ITEM_NOTES[ownItem]}`}
+          Events found during a run wait for your review. Turning the automation on again skips the
+          ones that wait.
         </p>
       </div>
     </>

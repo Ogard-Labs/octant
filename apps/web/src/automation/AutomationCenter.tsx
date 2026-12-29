@@ -105,6 +105,7 @@ import {
   type AutomationFormatOptions,
   type AutomationThreadTarget,
 } from "@octant/domain/automation-center-model";
+import { routineMissedRunsApply } from "@octant/domain/routine-schedule-form";
 import {
   useAutomationCenterController,
   type AutomationCenterController,
@@ -1489,10 +1490,12 @@ function AutomationDetail(props: {
             <dt>Authority</dt>
             <dd>{automationAuthoritySummary(automation.authorityProfile)}</dd>
           </div>
-          <div>
-            <dt>Missed runs</dt>
-            <dd>{automationMissedRunPolicyLabel(automation.missedRunPolicy)}</dd>
-          </div>
+          {routineMissedRunsApply(automation.trigger) ? (
+            <div>
+              <dt>Missed runs</dt>
+              <dd>{automationMissedRunPolicyLabel(automation.missedRunPolicy)}</dd>
+            </div>
+          ) : null}
           <div>
             <dt>Definition revision</dt>
             <dd>{String(automation.definitionRevision)}</dd>

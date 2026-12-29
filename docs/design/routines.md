@@ -462,8 +462,10 @@ host that could miss the handoff evidence.
   routine saw the event and no longer waits to run it, or, while watching, the
   source covered the event in its window and left it out of the events. Failed
   observations preserve the last complete observation time, so recovery still
-  applies the selected offline policy to the whole gap. Exhausted cursor bounds
-  also require review.
+  applies the selected offline policy to the whole gap. The Webhook source has
+  no gap: its deliveries wait for the host, so the missed-run choice decides
+  nothing there, and no form or detail shows it (2026-12-29). The stored choice
+  stays as it is. Exhausted cursor bounds also require review.
   Each automatic claim first commits its deterministic ordinary run, then its
   source/occurrence ledger; recovery completes the same claim and allowance
   debit. The allowance of automatic starts per explicit arm is optional, at

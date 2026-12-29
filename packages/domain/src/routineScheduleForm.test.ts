@@ -13,9 +13,11 @@ import {
   routineEventOwnItem,
   routineEventSourceKey,
   routineMissedRunOptions,
+  routineMissedRunsApply,
   routineScheduleFormValue,
   routineScheduleKindOptions,
   routineWaitingEventsPlaceholder,
+  ROUTINE_OWN_ITEM_FIELDS,
   withRoutineEventSource,
 } from "./routineScheduleForm";
 
@@ -81,6 +83,21 @@ describe("the schedule form", () => {
       "Skip net changes after a coverage gap",
     );
     expect(routineMissedRunOptions("once")[0]?.label).toBe("Skip missed runs");
+  });
+});
+
+describe("Missed runs", () => {
+  it("decides nothing for a webhook, whose deliveries wait, and something for every other start", () => {
+    const kind = "integration-event";
+    expect(routineMissedRunsApply({ kind, integrationId: AUTOMATION_WEBHOOK_INTEGRATION_ID })).toBe(
+      false,
+    );
+    expect(routineMissedRunsApply({ kind, integrationId: "octant.github" })).toBe(true);
+    // A form keeps the last source while another kind of start is chosen.
+    expect(
+      routineMissedRunsApply({ kind: "once", integrationId: AUTOMATION_WEBHOOK_INTEGRATION_ID }),
+    ).toBe(true);
+    expect(routineMissedRunsApply({ kind: "file-arrival" })).toBe(true);
   });
 });
 
@@ -174,6 +191,9 @@ describe("the event source fields", () => {
       ...webhook,
       fields: [{ id: field, label: "Hold its own", required: false }],
     });
+    for (const [item, field] of Object.entries(ROUTINE_OWN_ITEM_FIELDS))
+      if (item !== "issue")
+        expect(routineEventOwnItem(watching(field), { kind: "pull-requests" })).toBe(item);
     const github = watching("hold-own-pull-requests");
     expect(routineEventOwnItem(github, { kind: "pull-requests" })).toBe("pull-request");
     expect(routineEventOwnItem(github, { kind: "issues" })).toBe("issue");

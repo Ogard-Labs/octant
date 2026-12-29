@@ -8,6 +8,7 @@ import {
 import {
   ROUTINE_WEEKDAY_OPTIONS,
   routineMissedRunOptions,
+  routineMissedRunsApply,
   routineScheduleKindOptions,
   supportedTimeZones,
   type RoutineScheduleFormState,
@@ -54,6 +55,7 @@ export function RoutineScheduleFields(props: {
     timeZone: useId(),
     timeZoneList: useId(),
     missed: useId(),
+    missedNote: useId(),
   };
   return (
     <>
@@ -206,18 +208,28 @@ export function RoutineScheduleFields(props: {
         </>
       ) : null}
 
-      <div className="automation-editor__field">
-        <label htmlFor={ids.missed}>Missed runs</label>
-        <OctantSelectField
-          className="select"
-          id={ids.missed}
-          onValueChange={(value) =>
-            props.onMissedRunPolicyChange(value as AutomationMissedRunPolicy)
-          }
-          options={routineMissedRunOptions(trigger.kind)}
-          value={props.missedRunPolicy}
-        />
-      </div>
+      {routineMissedRunsApply(trigger) ? (
+        <div className="automation-editor__field">
+          <label htmlFor={ids.missed}>Missed runs</label>
+          <OctantSelectField
+            className="select"
+            id={ids.missed}
+            onValueChange={(value) =>
+              props.onMissedRunPolicyChange(value as AutomationMissedRunPolicy)
+            }
+            options={routineMissedRunOptions(trigger.kind)}
+            value={props.missedRunPolicy}
+            {...(trigger.kind === "integration-event"
+              ? { "aria-describedby": ids.missedNote }
+              : {})}
+          />
+          {trigger.kind === "integration-event" ? (
+            <p className="automation-editor__note" id={ids.missedNote}>
+              Decides what happens to events that came while Octant was closed.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </>
   );
 }
