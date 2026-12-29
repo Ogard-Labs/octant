@@ -283,12 +283,12 @@ export function AutomationFileSourceStatus(props: {
               <p>No changed files remain. Choose Skip to turn it on again without a run.</p>
             ) : null}
             {stale ? (
-              <p role="alert">
+              <OctantAlert tone="warning">
                 This input review changed. Check input status and review the current batch before
                 choosing.
-              </p>
+              </OctantAlert>
             ) : null}
-            {message === undefined ? null : <p role="alert">{message}</p>}
+            {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
             {busy ? (
               <p role="status">
                 Checking and committing your choice. Closing this review does not undo an admitted
