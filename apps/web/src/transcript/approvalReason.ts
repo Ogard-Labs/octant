@@ -8,7 +8,7 @@ import type { PermissionMode } from "@octant/contracts/providers";
  */
 const REASON: Readonly<Record<PermissionMode, string>> = {
   "ask-first": "This thread asks before it runs commands or changes files.",
-  "accept-edits": "This thread edits files on its own and asks before it runs commands.",
+  "accept-edits": "This thread edits files on its own and asks before some commands.",
   auto: "This thread's reviewer left this one to you.",
   plan: "This thread is planning, read-only, so it asks first.",
   "full-access": "This thread runs with Full access, and this one still asks you.",

@@ -489,7 +489,7 @@ The question and reason stay above the scrolling call or choices and the
 actions stay below them. A provider approval shows the agent's question,
 then one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
-"This thread edits files on its own and asks before it runs commands."), the
+"This thread edits files on its own and asks before some commands."), the
 gated call in a well when the runtime named what that call runs, folded after
 three lines behind Show all. The head names the tool and the start of the call,
 at most 120 characters of it, and the well holds the call whole, as the host

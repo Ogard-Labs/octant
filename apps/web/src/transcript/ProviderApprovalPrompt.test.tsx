@@ -132,7 +132,7 @@ describe("provider approval prompt", () => {
       "This thread asks before it runs commands or changes files.",
     );
     expect(approvalReason("accept-edits")).toBe(
-      "This thread edits files on its own and asks before it runs commands.",
+      "This thread edits files on its own and asks before some commands.",
     );
     expect(approvalReason("auto")).toBe("This thread's reviewer left this one to you.");
     expect(approvalReason("plan")).toBe("This thread is planning, read-only, so it asks first.");
