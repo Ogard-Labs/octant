@@ -240,7 +240,7 @@ describe("the server connection listing", () => {
     });
     expect(listing.servers[0]).toMatchObject({
       state: "blocked",
-      reason: "The package is quarantined.",
+      reason: "Octant is holding it back after a problem. Remove it and add it again.",
     });
     expect(listing.servers[1]).toMatchObject({
       state: "ready",
@@ -372,13 +372,13 @@ describe("the server connection listing", () => {
         remote: {
           kind: "refused",
           reason: "unavailable",
-          message: "Signing in needs the credential broker.",
+          message: "Signing in needs the Octant app open on this computer.",
         },
       },
     });
     expect(listing.servers[0]).toMatchObject({
       state: "blocked",
-      reason: "Signing in needs the credential broker.",
+      reason: "Signing in needs the Octant app open on this computer.",
     });
   });
 });

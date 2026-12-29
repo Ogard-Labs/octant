@@ -256,7 +256,7 @@ import { McpPlanReadOnlyService } from "../providers/mcpPlanReadOnlyService";
 import { ProviderToolingService } from "../providers/providerToolingService";
 import { runProviderToolingProcess } from "../providers/providerToolingRunner";
 import { makeProviderToolingJournalRecorder } from "../providers/providerToolingJournal";
-import { ExtensionApiService } from "../extensions/extensionApiService";
+import { ExtensionApiService, isExtensionInstalled } from "../extensions/extensionApiService";
 import { ExtensionActivationService } from "../extensions/extensionActivationService";
 import { createPersistedExtensionActivationPolicy } from "../extensions/persistedExtensionActivationPolicy";
 import { ExtensionLifecycleService } from "../extensions/extensionLifecycleService";
@@ -1299,7 +1299,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         : {
             kind: "refused",
             reason: "unavailable",
-            message: "Signing in needs the credential broker.",
+            message: "Signing in needs the Octant app open on this computer.",
           };
     };
     // What Claude Code, Codex, other tools, and local Projects' `.mcp.json`
@@ -1586,7 +1586,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         extensionToolGrantStore.revokeForLifecycleChange(command);
         if (
           command.kind === "uninstall-package" &&
-          !snapshot.packages.some((candidate) => candidate.extensionId === command.extensionId)
+          !isExtensionInstalled(snapshot, command.extensionId)
         ) {
           extensionProjectPinStore.forgetExtension(String(command.extensionId));
           extensionNewThreadOfferStore.forgetExtension(String(command.extensionId));
@@ -1881,7 +1881,7 @@ export function wireProviders(deps: ProvidersDependencies) {
             return {
               kind: "refused",
               reason: "unavailable",
-              message: "Signing in needs the credential broker.",
+              message: "Signing in needs the Octant app open on this computer.",
             };
           }
           return mcpServerSignInHolder.current.relay(input);

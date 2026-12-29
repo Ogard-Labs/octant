@@ -44,13 +44,13 @@ export interface McpServerConnectionSources {
 type ComponentState = ExtensionPackageState["components"][number];
 
 const BLOCKED_REASONS: Partial<Record<ExtensionBlockReason, string>> = {
-  untrusted: "The package is not trusted yet.",
-  "review-required": "The package is waiting for review.",
-  incompatible: "The package does not work with this version of Octant.",
-  quarantined: "The package is quarantined.",
-  broken: "The package is broken. Reinstall it.",
-  unavailable: "The server is not available on this host.",
-  "host-prohibited": "This host's policy does not allow it.",
+  untrusted: "It is not trusted yet.",
+  "review-required": "It is waiting for your review.",
+  incompatible: "It does not work with this version of Octant.",
+  quarantined: "Octant is holding it back after a problem. Remove it and add it again.",
+  broken: "It is broken. Remove it and add it again.",
+  unavailable: "It is not available on this computer.",
+  "host-prohibited": "This computer's policy does not allow it.",
 };
 
 const SIGN_IN_AGAIN: Record<
@@ -132,7 +132,7 @@ export function describeMcpServerConnection(input: {
   if (effective.kind === "blocked")
     return {
       state: "blocked",
-      reason: BLOCKED_REASONS[effective.reason] ?? "The host is not running it now.",
+      reason: BLOCKED_REASONS[effective.reason] ?? "This computer is not running it now.",
       ...at,
     };
   return { state: "ready", ...at };
