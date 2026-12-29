@@ -54,10 +54,10 @@ direct a different coordinator’s worker.
 The Project conversation has no delivery or Done action, while still allowing
 host-checked **Done when** watches on pull requests and worker threads. Its
 backing Code thread carries checkout and delivery defaults for the workers it
-starts. The Project owns its lifecycle (archive, settle, snooze, rename, move,
-working-directory reassignment, and Done remain refused), while Activity pinning
-and unpinning remain allowed independently of the icon rail. Workers assigned
-from a detached
+starts. The Project owns its lifecycle: archive, settle, snooze, rename, move and
+Done are refused. Pinning it in Activity is allowed and is separate from the
+icon rail, and its working folder can change inside the Project like any
+thread's. Workers assigned from a detached
 Project checkout start at the commit recorded when the conversation opened.
 Work Projects support the same lasting Project conversation binding
 (`work-project-conversation` / `folder.project-conversation-bound@1`, opened via
@@ -183,12 +183,12 @@ make changes itself.
   stays offered. The roster explains other computers only while one is linked or
   holds a worker of its.
 - **It is set apart in the workspace, and its workers live inside it.** Inside
-  an expanded active Code or Work Project, rows sit in a single compact
-  hierarchy with no extra visible sub-heading — **Project conversation** first,
-  then named single-Project coordinators, then ordinary threads — while a named
-  coordinator whose recorded scope spans more than one Project appears once in a
-  collapsible **Across Projects** section above the Projects tree (hidden when
-  empty; [Workspace: Coordinators](workspace.md#coordinators)). Its workers are
+  an expanded active Code or Work Project, rows sit in one compact list with no
+  sub-heading. **Project conversation** comes first, then named single-Project
+  coordinators, then ordinary threads. A named coordinator whose recorded scope
+  spans more than one Project appears once in a collapsible **Across Projects**
+  section above the Projects tree, hidden when empty
+  ([Workspace: Coordinators](workspace.md#coordinators)). Its workers are
   not part of the thread list: by default they are not listed in the sidebar or
   on the board, and a person reaches them from the coordinator's Workers panel,
   the worker cards in its transcript, and Needs you. The **Show workers**

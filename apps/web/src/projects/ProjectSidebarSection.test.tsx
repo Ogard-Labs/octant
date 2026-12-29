@@ -33,7 +33,11 @@ import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ProjectHuesContext } from "./ProjectIcon";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { PROJECT_COLOR_HUES, projectMarkHues } from "./projectMarkHues";
-import { ProjectSidebarSection, type ProjectSidebarSectionProps } from "./ProjectSidebarSection";
+import {
+  ProjectSidebarSection,
+  ProjectStatusMarks,
+  type ProjectSidebarSectionProps,
+} from "./ProjectSidebarSection";
 import { ProjectThreadStatus } from "./ProjectThreadList";
 
 const stylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
@@ -4048,6 +4052,50 @@ describe("ProjectSidebarSection code project views", () => {
     expect(screen.queryByRole("button", { name: "Collapse auroradocs" })).not.toBeInTheDocument();
   });
 
+  it("counts a Project that holds only its Project conversation as empty", () => {
+    window.localStorage.clear();
+    chooseProjectTree();
+    window.localStorage.setItem(
+      "octant.thread.checkout.project-view-preferences.v1",
+      JSON.stringify({ filters: { showEmptyProjects: false } }),
+    );
+
+    render(
+      <ProjectSidebarSection
+        archivedProjects={[]}
+        availabilityByProject={new Map()}
+        onArchive={vi.fn()}
+        onMove={vi.fn()}
+        onProjectOpen={vi.fn()}
+        onReorder={vi.fn()}
+        onRestore={vi.fn()}
+        onSelectThread={vi.fn()}
+        projectViewsEnabled
+        projects={[codeProjectA, codeProjectB]}
+        threads={[
+          {
+            projectId: String(codeProjectA.id),
+            threadId: "thread-a",
+            title: "Ordinary",
+            updatedAt: "2026-08-23T10:00:00.000Z",
+          },
+          {
+            projectId: String(codeProjectB.id),
+            threadId: "conversation-b",
+            title: "auroradocs",
+            coordinator: true,
+            projectConversation: true,
+            projectConversationUsed: false,
+            updatedAt: "2026-08-23T10:00:00.000Z",
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Collapse octant" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Collapse auroradocs" })).not.toBeInTheDocument();
+  });
+
   it("keeps the list's controls when hiding empty Projects leaves no Projects heading", () => {
     window.localStorage.clear();
     chooseProjectTree();
@@ -6290,6 +6338,53 @@ describe("Project conversations, Across Projects, Activity flow, and sidebar fil
     expect(onSelectThread).toHaveBeenCalledWith("used-alpha-conv", "code");
   });
 
+  it("says the list is empty, or all snoozed, when the only other threads are untouched Project conversations", () => {
+    window.localStorage.clear();
+    const untouched: ThreadNavigationItem = {
+      threadId: "untouched-alpha-conv",
+      title: "Alpha",
+      projectId: String(codeProjAlpha.id),
+      coordinator: true,
+      projectConversation: true,
+      projectConversationUsed: false,
+      mode: "code",
+      updatedAt: "2026-08-14T08:00:00.000Z",
+    };
+    const renderActivity = (threads: ReadonlyArray<ThreadNavigationItem>) =>
+      render(
+        <ProjectSidebarSection
+          activityMode="code"
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[codeProjAlpha]}
+          threads={threads}
+        />,
+      );
+
+    const first = renderActivity([untouched]);
+    expect(screen.getByText("No threads yet")).toBeVisible();
+    first.unmount();
+
+    renderActivity([
+      untouched,
+      {
+        threadId: "later",
+        title: "Later",
+        projectId: String(codeProjAlpha.id),
+        shelf: "snoozed",
+        wakeLabel: "1d",
+        mode: "code",
+      },
+    ]);
+    expect(screen.getByText("All threads are snoozed")).toBeVisible();
+  });
+
   it("handles visible -> hidden -> restored filter transitions across Projects and Activity, preserves Activity pins, and explains conflicting Only coordinators filters", async () => {
     const user = userEvent.setup();
     const onReset = vi.fn();
@@ -6452,6 +6547,37 @@ describe("Project conversations, Across Projects, Activity flow, and sidebar fil
     // Neutral selection wash and focus edge tokens derive from foreground/ink tokens for light & dark themes.
     expect(bridgeCss).toContain("--oct-wash-selected:");
     expect(bridgeCss).toContain("--oct-focus-edge:");
+  });
+
+  it("says one pending decision once when a folded heading holds both the owner and its hidden worker's own row", () => {
+    render(
+      <ProjectStatusMarks
+        projectName="Alpha"
+        threads={[
+          {
+            threadId: "named-coord",
+            title: "Ship 2.0",
+            projectId: String(codeProjAlpha.id),
+            coordinator: true,
+            hiddenWorkers: { working: 0, attention: 1 },
+            mode: "code",
+          },
+          {
+            threadId: "hidden-worker-ask",
+            title: "Approve DB migration",
+            projectId: String(codeProjAlpha.id),
+            activity: "attention",
+            awaitingKind: "approval",
+            coordinatorThreadId: "named-coord",
+            hiddenWorkerOwnerProjectId: null,
+            mode: "code",
+          },
+        ]}
+      />,
+    );
+    const marks = screen.getAllByRole("img");
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveAccessibleName("Alpha: Needs you");
   });
 
   it("does not double-count a resurfaced attention worker when Project conversations are hidden and Show workers is off", async () => {

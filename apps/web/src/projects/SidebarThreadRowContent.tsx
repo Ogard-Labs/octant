@@ -1269,6 +1269,8 @@ export function SidebarThreadRowContent(props: {
                   {end.map((item, index) =>
                     renderSlotItem(item, `${key}-end-${String(index)}`, placement, end),
                   )}
+                  {/* The role is said on every row, whatever leads its top line. */}
+                  {hasUnlistedRoleMark ? provider : null}
                   {placement === "leads" ? whenNode : null}
                 </span>
               </span>

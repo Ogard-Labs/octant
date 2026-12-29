@@ -1269,6 +1269,32 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(screen.getByTitle("Codex")).toBeVisible();
   });
 
+  it("keeps the role mark when the state leads the top line and the layout lists no provider", () => {
+    const stateLeads = {
+      lines: {
+        top: [
+          {
+            kind: "field" as const,
+            field: "time-and-status" as const,
+            display: "with-label" as const,
+          },
+        ],
+        middle: [{ kind: "field" as const, field: "title" as const, display: "one-line" as const }],
+        bottom: [],
+      },
+      rowHeight: "fit" as const,
+    };
+    const { container } = render(
+      <SidebarThreadRowContent
+        layout={stateLeads}
+        projectConversation
+        state={working}
+        title="Project conversation"
+      />,
+    );
+    expect(container.querySelector('[data-role-mark="true"]')).not.toBeNull();
+  });
+
   it("renders multi-Project coordinator scope and cross-Project worker destination cleanly and includes them in accessible row labels", () => {
     const { container, rerender } = render(
       <SidebarThreadRowContent

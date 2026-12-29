@@ -861,6 +861,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
         ...(props.thread.projectId === undefined ? {} : { projectId: props.thread.projectId }),
         ...(props.thread.pinned === true ? { pinned: true } : {}),
         ...(props.thread.shelf === undefined ? {} : { shelf: props.thread.shelf }),
+        ...(props.thread.projectConversation === true ? { pinOnly: true } : {}),
       });
     },
     [drag, props.thread, rowId],

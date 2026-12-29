@@ -5388,6 +5388,31 @@ describe("useCheckoutThreadController", () => {
     await waitFor(() => expect(result.current.navigation[0]?.unreadProjectReports).toBeUndefined());
   });
 
+  it("counts a Project conversation as used once a turn ran, not when its checkout was only read", async () => {
+    const snapshot = bootstrap(1, 8);
+    const activity = snapshot.activity[0];
+    if (activity === undefined) throw new Error("Expected a Code activity row");
+    const usedWith = async (row: typeof activity) => {
+      const client = fakeClient({
+        bootstrap: async () => ({
+          ...snapshot,
+          projectConversationIds: [ids.thread],
+          activity: [row],
+        }),
+      });
+      const { result, unmount } = renderHook(() => useCheckoutThreadController({ client }));
+      await waitFor(() => expect(result.current.navigation[0]?.projectConversation).toBe(true));
+      const used = result.current.navigation[0]?.projectConversationUsed;
+      unmount();
+      return used;
+    };
+    // Opening the conversation reads its checkout, which moves the sequence.
+    expect(await usedWith(activity)).toBe(false);
+    expect(await usedWith({ ...activity, lastTurnAt: "2026-07-24T09:00:00.000Z" as never })).toBe(
+      true,
+    );
+  });
+
   it("keeps background activity unread until the active thread's own evidence renders", async () => {
     // The navigation refresh reports activity for every thread, including the
     // one on screen whose snapshot has not arrived yet. A read cursor only

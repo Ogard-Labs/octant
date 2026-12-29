@@ -142,6 +142,7 @@ import {
   buildSidebarFolderView,
   buildSidebarStatusView,
   flattenSidebarStatusView,
+  isUnusedProjectConversation,
   readShowsArchivedThreads,
   readThreadArrangement,
   resolveThreadArrangement,
@@ -1042,8 +1043,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     const nesting = nestFollowUpThreads(unfiled, followUpParents);
     return nesting.expand(nesting.topLevel);
   }, [followUpParents, unfiled]);
+  // A Project conversation is listed in its Project but is not one of its
+  // threads, so a Project that holds nothing else is still empty.
   const projectHasVisibleThreads = (project: ProjectSummary): boolean =>
-    (threadsByProject?.byProjectId.get(String(project.id))?.length ?? 0) > 0;
+    threadsByProject?.byProjectId
+      .get(String(project.id))
+      ?.some((thread) => thread.projectConversation !== true) ?? false;
   const keepProjectTreeUnderVisibilityFilter =
     arrangement === "projects" &&
     coordinatorVisibilityFiltering &&
@@ -1460,10 +1465,18 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     draggingRow.pinned !== true &&
     !(listsThreads && activity.groups.some((group) => group.id === PINNED_GROUP_ID));
   const showSettleSlot =
-    draggingRow !== null && draggingRow.shelf !== "completed" && completedThreads.length === 0;
+    draggingRow !== null &&
+    draggingRow.pinOnly !== true &&
+    draggingRow.shelf !== "completed" &&
+    completedThreads.length === 0;
   function emptyActivity() {
     if (!threadsReady || filteringThreads || viewingArchivedProjects) return null;
-    if (everyListedThread?.length === 0) {
+    // An untouched Project conversation is never listed here, so it is not a
+    // thread the list is missing either.
+    const total = everyListedThread?.filter(
+      (thread) => !isUnusedProjectConversation(thread),
+    ).length;
+    if (total === 0) {
       return (
         <div className="project-nav__empty project-nav__empty--first">
           <p className="project-nav__empty-title">No threads yet</p>
@@ -1474,7 +1487,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     // Working and resting threads still belong to this mode even when
     // nothing is left in the list above the shelves.
     const count = snoozedThreads.length;
-    if (count !== everyListedThread?.length) return null;
+    if (count !== total) return null;
     return (
       <div className="project-nav__empty project-nav__empty--first">
         <p className="project-nav__empty-title">All threads are snoozed</p>
@@ -2581,7 +2594,23 @@ export function ProjectStatusMarks(props: {
       });
     }
   };
-  for (const thread of props.threads) addHidden(thread.hiddenWorkers);
+  // A hidden worker that needs a decision is listed as a row of its own, so
+  // its owner's hidden count leaves it out and one decision is said once.
+  const listedHere = new Map<string, number>();
+  for (const thread of props.threads) {
+    if (thread.hiddenWorkerOwnerProjectId === undefined) continue;
+    const owner = coordinatorOwnerKey(thread);
+    if (owner !== undefined) listedHere.set(owner, (listedHere.get(owner) ?? 0) + 1);
+  }
+  for (const thread of props.threads) {
+    const hidden = thread.hiddenWorkers;
+    const listed = listedHere.get(sidebarThreadKey(thread.mode, thread.threadId)) ?? 0;
+    addHidden(
+      hidden === undefined || listed === 0
+        ? hidden
+        : { ...hidden, attention: Math.max(0, hidden.attention - listed) },
+    );
+  }
   addHidden(props.extraHiddenWorkers);
   const tally = tallySidebarProjectStatus(inputs);
   return (
@@ -3164,6 +3193,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
                 ...(props.thread.pinned === true ? { pinned: true } : {}),
                 ...(props.thread.shelf === undefined ? {} : { shelf: props.thread.shelf }),
                 ...(props.inPinnedGroup === true ? { fromPinned: true } : {}),
+                ...(props.thread.projectConversation === true ? { pinOnly: true } : {}),
               }),
             onPointerMove: drag.onPointerMove,
             onPointerUp: drag.onPointerUp,

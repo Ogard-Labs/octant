@@ -831,8 +831,8 @@ and the Board. In the desktop sidebar it has explicit, filterable navigation
 entries governed by **Project conversations** (shown by default):
 
 - In **Projects**, every eligible expanded active Code or Work Project shows
-  one **Project conversation** row first — including a Project with zero
-  threads — before named coordinators and ordinary threads. Clicking it opens
+  one **Project conversation** row first, before named coordinators and
+  ordinary threads. A Project with zero threads shows it too. Clicking it opens
   the permanent Project conversation explicitly, even when Work ordinarily
   opens Overview. Rendering the sidebar never creates, mutates, or runs a
   thread, and an untouched shortcut row never takes ownership of workers or
@@ -925,8 +925,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   whenever empty; a coordinator with several folders inside one Project stays
   in that Project, and scope changes preserve selection, drafts, and navigation
   history. Distinct accessible icons distinguish Project conversations, named
-  coordinators, workers, and regular threads, while all selected rows share the
-  same flat neutral selected surface with a separate keyboard focus indicator.
+  coordinators, workers, and regular threads. Every selected row has the same
+  flat neutral fill, and keyboard focus has its own indicator.
   Visible named coordinators and visible permanent Project conversations also
   carry a concise, timestamped progress line derived strictly from existing
   turns and host facts (what changed, what is happening next, or what is
@@ -947,12 +947,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   rolls up those counts without duplicating workers or totals. With worker
   listing on (decided by each worker's destination Project through Settings ›
   Orchestration › Coordinators › Show workers and any per-Project override,
-  consistently across Work and Code), the owner row — including permanent
-  Project conversations and Across Projects coordinators — has a fold button
+  consistently across Work and Code), the owner row has a fold button
   (`aria-expanded`) that shows or hides its workers beneath it, naming a
   worker's destination Project when it runs in another Project; folded, the
-  owner reports the same counts. Its workers are listed only under it, never
-  again among the Project's other threads; finished workers follow the ordinary
+  owner reports the same counts. Permanent Project conversations and Across
+  Projects coordinators are owner rows too. An owner's workers are listed only
+  under it, never again among the Project's other threads; finished workers
+  follow the ordinary
   completion and settle rules. The window remembers each coordinator's fold
   state as session storage. A worker whose coordinator is not listed (stopped
   coordinating, archived, settled, or hidden by sidebar filters while worker
@@ -982,9 +983,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   preference). Used permanent Project conversations appear by activity when
   **Project conversations** is enabled, and can be pinned or unpinned in
   Activity independently of the icon rail. **Needs you** gives one actionable
-  route per pending decision — including workers hidden by listing preferences,
-  naming their destination Project and owner when permitted — while a pinned
-  parent shows count summaries without duplicating the action; opening reaches
+  route per pending decision. That includes workers hidden by listing
+  preferences, with their destination Project and owner named when permitted. A
+  pinned parent shows count summaries without duplicating the action; opening reaches
   the original worker or decision, honors existing approval rules, and clears
   only when resolved. Routine workers stay out unless Show workers lists them
   for their destination Project, in which case each appears by its own state

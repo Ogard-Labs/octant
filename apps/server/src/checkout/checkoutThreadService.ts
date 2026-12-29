@@ -1779,7 +1779,6 @@ const PROJECT_OWNED_ACTIONS: ReadonlySet<CheckoutThreadCommand["kind"]> = new Se
   THREAD_COMMAND.checkout.setCoordinator,
   THREAD_COMMAND.checkout.move,
   THREAD_COMMAND.checkout.moveToWorktree,
-  THREAD_COMMAND.checkout.changeWorkingDirectory,
   THREAD_COMMAND.checkout.rename,
   THREAD_COMMAND.checkout.snooze,
   THREAD_COMMAND.checkout.snoozeUntilChecks,

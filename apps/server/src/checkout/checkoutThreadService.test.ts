@@ -4474,7 +4474,6 @@ describe("CheckoutThreadService commands", () => {
         { kind: THREAD_COMMAND.checkout.snooze, until: "2027-01-01T00:00:00.000Z" },
         { kind: THREAD_COMMAND.checkout.rename, title: "Renamed" },
         { kind: THREAD_COMMAND.checkout.move, projectId: decodeProjectId(randomUUID()) },
-        { kind: THREAD_COMMAND.checkout.changeWorkingDirectory, workingDirectory: "packages/app" },
         { kind: THREAD_COMMAND.checkout.setCoordinator, coordinator: false },
       ]) {
         await expect(

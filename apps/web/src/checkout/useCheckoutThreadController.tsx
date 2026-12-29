@@ -3150,8 +3150,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(isProjectConversation
               ? {
                   projectConversation: true as const,
+                  // A read of the checkout moves the thread's sequence too, so
+                  // opening the conversation is not use; a turn is.
                   projectConversationUsed:
-                    (activityByThread.get(String(thread.id)) ?? 0) > 0 ||
                     (reportSequences.get(thread.id) ?? 0) > 0 ||
                     lastTurnByThread.has(String(thread.id)) ||
                     runtime?.executing === true ||
