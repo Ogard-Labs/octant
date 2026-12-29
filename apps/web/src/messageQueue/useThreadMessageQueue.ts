@@ -73,6 +73,11 @@ interface ReceiptSettlement {
   readonly draftCleared: boolean;
   readonly alreadyRefused: boolean;
 }
+interface LiveSubmitterOwner {
+  readonly onAccepted?: () => void;
+  readonly onRefused?: () => void | Promise<void>;
+  readonly onSettled: (settlement: ReceiptSettlement) => void;
+}
 
 const MAX_TRACKED_RECEIPTS = 500;
 // Coordinates receipt settlement across concurrently mounted queue consumers
@@ -81,10 +86,28 @@ const MAX_TRACKED_RECEIPTS = 500;
 const inFlightSettlements = new Map<string, Promise<ReceiptSettlement>>();
 const refusalCleanupClaimed = new Set<string>();
 const settledReceipts = new Map<string, QueueAcknowledgment>();
+// Tracks mounted submitter owners by receipt identity so any consumer settling
+// a receipt releases the live owner's local claim (or runs its acceptance
+// callback) instead of invoking orphan host-side attachment discard.
+const liveSubmitters = new Map<string, LiveSubmitterOwner>();
 
 function receiptIdentity(receipt: QueueReceipt): string {
   const { mode, threadId } = receipt.command.scope;
   return `${encodeURIComponent(receipt.host)}:${mode}:${String(threadId)}:${String(receipt.command.requestId)}`;
+}
+
+function registerLiveSubmitter(id: string, owner: LiveSubmitterOwner): void {
+  if (liveSubmitters.size >= MAX_TRACKED_RECEIPTS && !liveSubmitters.has(id)) {
+    const oldest = liveSubmitters.keys().next().value;
+    if (oldest !== undefined) liveSubmitters.delete(oldest);
+  }
+  liveSubmitters.set(id, owner);
+}
+
+function unregisterLiveSubmitter(id: string, owner: LiveSubmitterOwner): void {
+  if (liveSubmitters.get(id) === owner) {
+    liveSubmitters.delete(id);
+  }
 }
 
 function recordRefusalCleanup(id: string): void {
@@ -110,6 +133,31 @@ async function runRefusalCleanupOnce(
   if (callback === undefined || refusalCleanupClaimed.has(id)) return;
   recordRefusalCleanup(id);
   await callback();
+}
+
+function notifyAccepted(id: string, fallbackAccepted: (() => void) | undefined): void {
+  const liveOwner = liveSubmitters.get(id);
+  if (liveOwner !== undefined) {
+    liveOwner.onAccepted?.();
+    return;
+  }
+  fallbackAccepted?.();
+}
+
+async function settleRefusal(
+  id: string,
+  fallbackOnRefused: (() => void | Promise<void>) | undefined,
+): Promise<void> {
+  const liveOwner = liveSubmitters.get(id);
+  if (liveOwner !== undefined) {
+    if (liveOwner.onRefused !== undefined) {
+      await runRefusalCleanupOnce(id, liveOwner.onRefused);
+    } else {
+      recordRefusalCleanup(id);
+    }
+    return;
+  }
+  await runRefusalCleanupOnce(id, fallbackOnRefused);
 }
 
 function settlementNotice(
@@ -200,6 +248,7 @@ export function useThreadMessageQueue(options: {
   active.current = scope;
   const working = useRef(false);
   const pending = useRef<PendingCommand | undefined>(undefined);
+  const ownedReceipts = useRef(new Map<string, LiveSubmitterOwner>());
   const apply = useCallback(
     (next: ThreadMessageQueueSnapshot) => {
       if (
@@ -227,6 +276,14 @@ export function useThreadMessageQueue(options: {
     }
     const first = stored.receipts[0];
     if (first === undefined) {
+      if (pending.current !== undefined) {
+        const staleId = receiptIdentity(pending.current.receipt);
+        const owner = ownedReceipts.current.get(staleId);
+        if (owner !== undefined) {
+          ownedReceipts.current.delete(staleId);
+          unregisterLiveSubmitter(staleId, owner);
+        }
+      }
       pending.current = undefined;
       setUncertain(false);
       return;
@@ -290,6 +347,10 @@ export function useThreadMessageQueue(options: {
     return () => {
       window.removeEventListener("focus", reconnect);
       window.removeEventListener("storage", reconnect);
+      for (const [id, owner] of ownedReceipts.current) {
+        unregisterLiveSubmitter(id, owner);
+      }
+      ownedReceipts.current.clear();
       if (active.current === scope) active.current = undefined;
     };
   }, [refresh, scope]);
@@ -352,7 +413,7 @@ export function useThreadMessageQueue(options: {
               return settlement.ack;
             }
             if (settlement.ack === "accepted") {
-              request.accepted?.();
+              notifyAccepted(id, request.accepted);
               if (active.current !== scope) return "accepted";
               if (!settlement.draftCleared) {
                 await maybeClearRecoveredDraft(settlement.receipt);
@@ -366,9 +427,10 @@ export function useThreadMessageQueue(options: {
                   return "unknown";
                 }
                 recordSettledReceipt(id, "accepted");
+                liveSubmitters.get(id)?.onSettled({ ...settlement, receiptRemoved: true });
               }
             } else if (settlement.ack === "refused" && !settlement.alreadyRefused) {
-              await runRefusalCleanupOnce(id, request.onRefused);
+              await settleRefusal(id, request.onRefused);
             }
             if (active.current !== scope) return settlement.ack;
             pending.current = undefined;
@@ -414,6 +476,31 @@ export function useThreadMessageQueue(options: {
             );
             return "refused";
           }
+          if (active.current === scope) {
+            const ownerId = receiptIdentity(receipt);
+            const submittedRequestId = receipt.command.requestId;
+            const owner: LiveSubmitterOwner = {
+              ...(request.accepted === undefined ? {} : { onAccepted: request.accepted }),
+              ...(request.onRefused === undefined ? {} : { onRefused: request.onRefused }),
+              onSettled: (settlement) => {
+                ownedReceipts.current.delete(ownerId);
+                unregisterLiveSubmitter(ownerId, owner);
+                if (active.current !== scope) return;
+                if (pending.current?.receipt.command.requestId === submittedRequestId) {
+                  pending.current = undefined;
+                  setUncertain(false);
+                }
+                if (settlement.result !== undefined && settlement.result.status !== "refused") {
+                  apply(settlement.result.snapshot);
+                }
+                setMessage(settlement.notice);
+              },
+            };
+            const previous = ownedReceipts.current.get(ownerId);
+            if (previous !== undefined) unregisterLiveSubmitter(ownerId, previous);
+            ownedReceipts.current.set(ownerId, owner);
+            registerLiveSubmitter(ownerId, owner);
+          }
         } else {
           const id = receiptIdentity(receipt);
           const existing = stored.receipts.find(
@@ -423,7 +510,15 @@ export function useThreadMessageQueue(options: {
             // Another consumer or window already settled and removed this
             // receipt; a missing receipt is never proof of refusal.
             const knownOutcome = settledReceipts.get(id);
-            if (knownOutcome === "accepted") request.accepted?.();
+            if (knownOutcome === "accepted") notifyAccepted(id, request.accepted);
+            liveSubmitters.get(id)?.onSettled({
+              ack: knownOutcome ?? "unknown",
+              receipt,
+              keepUncertain: false,
+              receiptRemoved: true,
+              draftCleared: false,
+              alreadyRefused: true,
+            });
             if (active.current === scope) {
               pending.current = undefined;
               setUncertain(false);
@@ -518,14 +613,8 @@ export function useThreadMessageQueue(options: {
             const notice = settlementNotice(currentReceipt.command, result);
             if (executedAccepted) {
               recordSettledReceipt(id, "accepted");
-              request.accepted?.();
-              if (active.current === scope) {
-                pending.current = undefined;
-                setUncertain(false);
-                if (result !== undefined && result.status !== "refused") apply(result.snapshot);
-                setMessage(notice);
-              }
-              return {
+              notifyAccepted(id, request.accepted);
+              const acceptedSettlement: ReceiptSettlement = {
                 ack: "accepted",
                 receipt: currentReceipt,
                 result,
@@ -535,15 +624,18 @@ export function useThreadMessageQueue(options: {
                 draftCleared: false,
                 alreadyRefused,
               };
+              liveSubmitters.get(id)?.onSettled(acceptedSettlement);
+              if (active.current === scope) {
+                pending.current = undefined;
+                setUncertain(false);
+                if (result !== undefined && result.status !== "refused") apply(result.snapshot);
+                setMessage(notice);
+              }
+              return acceptedSettlement;
             }
             const knownOutcome = settledReceipts.get(id);
-            if (active.current === scope) {
-              pending.current = undefined;
-              setUncertain(false);
-              if (result !== undefined && result.status !== "refused") apply(result.snapshot);
-              setMessage(knownOutcome === "accepted" ? undefined : notice);
-            }
-            return {
+            if (knownOutcome === "accepted") notifyAccepted(id, request.accepted);
+            const missingSettlement: ReceiptSettlement = {
               ack: knownOutcome ?? "unknown",
               receipt: currentReceipt,
               result,
@@ -553,6 +645,14 @@ export function useThreadMessageQueue(options: {
               draftCleared: false,
               alreadyRefused: true,
             };
+            liveSubmitters.get(id)?.onSettled(missingSettlement);
+            if (active.current === scope) {
+              pending.current = undefined;
+              setUncertain(false);
+              if (result !== undefined && result.status !== "refused") apply(result.snapshot);
+              setMessage(knownOutcome === "accepted" ? undefined : notice);
+            }
+            return missingSettlement;
           }
           const accepted = executedAccepted || retained.accepted === true;
           const refusalAlreadyHandled =
@@ -576,7 +676,7 @@ export function useThreadMessageQueue(options: {
           const notice = settlementNotice(currentReceipt.command, result);
           let draftCleared = false;
           if (accepted) {
-            request.accepted?.();
+            notifyAccepted(id, request.accepted);
             if (active.current !== scope) {
               return {
                 ack: "accepted",
@@ -591,7 +691,7 @@ export function useThreadMessageQueue(options: {
             }
             draftCleared = await maybeClearRecoveredDraft(currentReceipt);
           } else if (!refusalAlreadyHandled) {
-            await runRefusalCleanupOnce(id, request.onRefused);
+            await settleRefusal(id, request.onRefused);
           }
           if (!removeQueueReceipt(currentReceipt)) {
             const removeNotice =
@@ -609,13 +709,7 @@ export function useThreadMessageQueue(options: {
             };
           }
           recordSettledReceipt(id, accepted ? "accepted" : "refused");
-          if (active.current === scope) {
-            pending.current = undefined;
-            setUncertain(false);
-            if (result !== undefined && result.status !== "refused") apply(result.snapshot);
-            setMessage(notice);
-          }
-          return {
+          const settled: ReceiptSettlement = {
             ack: accepted ? "accepted" : "refused",
             receipt: currentReceipt,
             result,
@@ -625,6 +719,14 @@ export function useThreadMessageQueue(options: {
             draftCleared,
             alreadyRefused: refusalAlreadyHandled || !accepted,
           };
+          liveSubmitters.get(id)?.onSettled(settled);
+          if (active.current === scope) {
+            pending.current = undefined;
+            setUncertain(false);
+            if (result !== undefined && result.status !== "refused") apply(result.snapshot);
+            setMessage(notice);
+          }
+          return settled;
         };
         const settlementPromise = settle();
         inFlightSettlements.set(id, settlementPromise);

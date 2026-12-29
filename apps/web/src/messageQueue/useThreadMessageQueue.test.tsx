@@ -501,6 +501,136 @@ describe("host-owned follow-up queues", () => {
     expect(consumerB.result.current.uncertain).toBe(false);
   });
 
+  it.each(["recoverer-first-concurrent", "recoverer-first-alone", "owner-first"] as const)(
+    "runs the mounted submitter's refusal callback instead of orphan cleanup on %s refusal",
+    async (order) => {
+      const host = queueTestHost();
+      host.execute.mockRejectedValueOnce(new Error("offline"));
+      const ownerAccepted = vi.fn();
+      const ownerRefused = vi.fn();
+      const orphanRefused = vi.fn();
+
+      const owner = renderHook(() =>
+        useThreadMessageQueue({
+          mode: "code",
+          threadId,
+          client: host,
+          onRecoveredRefused: orphanRefused,
+        }),
+      );
+      await waitFor(() => expect(owner.result.current.available).toBe(true));
+      await act(async () => {
+        expect(
+          await owner.result.current.enqueue(
+            { mode: "code", prompt: "With attachment" },
+            ownerAccepted,
+            ownerRefused,
+          ),
+        ).toBe("unknown");
+      });
+      const command = host.execute.mock.calls[0]?.[0];
+      if (command === undefined) throw new Error("Expected enqueue");
+      expect(owner.result.current.uncertain).toBe(true);
+      expect(ownerRefused).not.toHaveBeenCalled();
+
+      const recoverer = renderHook(() =>
+        useThreadMessageQueue({
+          mode: "code",
+          threadId,
+          client: host,
+          onRecoveredRefused: orphanRefused,
+        }),
+      );
+      await waitFor(() => expect(recoverer.result.current.uncertain).toBe(true));
+
+      const response = Promise.withResolvers<ThreadMessageQueueResult>();
+      host.execute.mockImplementationOnce(() => response.promise);
+      let firstRetry = Promise.resolve();
+      let secondRetry = Promise.resolve();
+      act(() => {
+        if (order === "owner-first") {
+          firstRetry = owner.result.current.retry();
+          secondRetry = recoverer.result.current.retry();
+        } else if (order === "recoverer-first-concurrent") {
+          firstRetry = recoverer.result.current.retry();
+          secondRetry = owner.result.current.retry();
+        } else {
+          firstRetry = recoverer.result.current.retry();
+        }
+      });
+      await waitFor(() => expect(host.execute).toHaveBeenCalledTimes(2));
+
+      await act(async () => {
+        response.resolve({
+          status: "refused",
+          requestId: command.requestId,
+          reason: "queue-full",
+        });
+        await Promise.all([firstRetry, secondRetry]);
+      });
+
+      expect(ownerRefused).toHaveBeenCalledOnce();
+      expect(orphanRefused).not.toHaveBeenCalled();
+      expect(ownerAccepted).not.toHaveBeenCalled();
+      expect(owner.result.current.uncertain).toBe(false);
+      expect(recoverer.result.current.uncertain).toBe(false);
+    },
+  );
+
+  it("notifies the mounted submitter cleanly when a recovering consumer settles an acceptance first", async () => {
+    const host = queueTestHost();
+    host.execute.mockImplementationOnce(async (command) => {
+      host.apply(command);
+      throw new Error("lost response");
+    });
+    const ownerAccepted = vi.fn();
+    const ownerRefused = vi.fn();
+    const orphanRefused = vi.fn();
+
+    const owner = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: orphanRefused,
+      }),
+    );
+    await waitFor(() => expect(owner.result.current.available).toBe(true));
+    await act(async () => {
+      expect(
+        await owner.result.current.enqueue(
+          { mode: "code", prompt: "Accepted by peer" },
+          ownerAccepted,
+          ownerRefused,
+        ),
+      ).toBe("unknown");
+    });
+    expect(owner.result.current.uncertain).toBe(true);
+    expect(ownerAccepted).not.toHaveBeenCalled();
+
+    const recoverer = renderHook(() =>
+      useThreadMessageQueue({
+        mode: "code",
+        threadId,
+        client: host,
+        onRecoveredRefused: orphanRefused,
+      }),
+    );
+    await waitFor(() => expect(recoverer.result.current.uncertain).toBe(true));
+
+    await act(async () => {
+      await recoverer.result.current.retry();
+    });
+
+    expect(ownerAccepted).toHaveBeenCalledOnce();
+    expect(ownerRefused).not.toHaveBeenCalled();
+    expect(orphanRefused).not.toHaveBeenCalled();
+    expect(owner.result.current.uncertain).toBe(false);
+    expect(recoverer.result.current.uncertain).toBe(false);
+    expect(owner.result.current.snapshot?.items).toHaveLength(1);
+    expect(recoverer.result.current.snapshot?.items).toHaveLength(1);
+  });
+
   it.each(["concurrent", "sequential"] as const)(
     "never invokes refusal cleanup when another consumer accepts and removes the receipt (%s retry)",
     async (timing) => {

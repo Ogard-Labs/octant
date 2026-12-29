@@ -1,6 +1,15 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import type { CheckoutAttachmentReference } from "@octant/contracts";
+import {
+  THREAD_ROUTE,
+  type CheckoutAttachmentId,
+  type CheckoutAttachmentReference,
+  type ThreadId,
+  type ThreadMessageQueueResult,
+} from "@octant/contracts";
+import { createRecoveredRefusalCleanup } from "../messageQueue/followUpPolicy";
+import { queueTestHost } from "../messageQueue/queueTestHost.test-fixture";
+import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { useCheckoutAttachments } from "./useCheckoutAttachments";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
@@ -467,5 +476,349 @@ describe("Checkout composer attachment ownership", () => {
     expect(view.result.current.message).toBeUndefined();
     expect(view.result.current.busy).toBe(false);
     expect(clientB.discardAttachment).not.toHaveBeenCalled();
+  });
+
+  it.each(["recoverer-first-concurrent", "recoverer-first-alone", "owner-first"] as const)(
+    "releases the mounted composer's attachment claim without discarding on host when %s hits queue-full",
+    async (order) => {
+      const reference: CheckoutAttachmentReference = {
+        attachmentId: "40000000-0000-4000-8000-0000000000c1" as never,
+        displayName: "queued.png",
+        mediaType: "image/png",
+        byteLength: 3,
+        digest: "a".repeat(64) as never,
+      };
+      const putAttachment = vi.fn(async () => reference);
+      const discardAttachment = vi.fn(
+        async (_threadId: ThreadId, _attachmentId: CheckoutAttachmentId) => undefined,
+      );
+      const attachmentClient = { putAttachment, discardAttachment };
+      const queueHost = queueTestHost();
+      queueHost.execute.mockRejectedValueOnce(new Error("offline"));
+      const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:queued");
+      const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+      try {
+        const composerA = renderHook(() => {
+          const attachments = useCheckoutAttachments({
+            client: attachmentClient,
+            hostId: "local",
+            threadId,
+          });
+          const queue = useThreadMessageQueue({
+            hostId: "local",
+            mode: THREAD_ROUTE.checkout,
+            threadId: String(threadId),
+            client: queueHost,
+            onRecoveredRefused: createRecoveredRefusalCleanup({
+              mode: THREAD_ROUTE.checkout,
+              discardAttachment: (id, attachmentId) =>
+                attachmentClient.discardAttachment(id, attachmentId),
+            }),
+          });
+          return { attachments, queue };
+        });
+        await waitFor(() => expect(composerA.result.current.queue.available).toBe(true));
+
+        await act(async () => {
+          await composerA.result.current.attachments.attach([
+            new File([new Uint8Array([137, 80, 78])], "queued.png", { type: "image/png" }),
+          ]);
+        });
+        expect(composerA.result.current.attachments.staged).toHaveLength(1);
+
+        await act(async () => {
+          const captured = composerA.result.current.attachments.claimForQueue();
+          expect(
+            await composerA.result.current.queue.enqueue(
+              {
+                mode: THREAD_ROUTE.checkout,
+                prompt: "Follow-up with image",
+                attachmentIds: captured.map((entry) => entry.reference.attachmentId),
+              },
+              () => composerA.result.current.attachments.acceptQueueClaim(captured),
+              () => composerA.result.current.attachments.releaseQueueClaim(captured),
+            ),
+          ).toBe("unknown");
+        });
+        const command = queueHost.execute.mock.calls[0]?.[0];
+        if (command === undefined) throw new Error("Expected enqueue command");
+        expect(composerA.result.current.queue.uncertain).toBe(true);
+
+        // While the receipt is uncertain, removing the claimed chip in A is blocked.
+        act(() => {
+          composerA.result.current.attachments.remove(reference.attachmentId);
+        });
+        expect(composerA.result.current.attachments.staged).toHaveLength(1);
+        expect(discardAttachment).not.toHaveBeenCalled();
+
+        // Consumer B mounts and recovers the receipt while Composer A remains mounted.
+        const consumerB = renderHook(() =>
+          useThreadMessageQueue({
+            hostId: "local",
+            mode: THREAD_ROUTE.checkout,
+            threadId: String(threadId),
+            client: queueHost,
+            onRecoveredRefused: createRecoveredRefusalCleanup({
+              mode: THREAD_ROUTE.checkout,
+              discardAttachment: (id, attachmentId) =>
+                attachmentClient.discardAttachment(id, attachmentId),
+            }),
+          }),
+        );
+        await waitFor(() => expect(consumerB.result.current.uncertain).toBe(true));
+
+        const response = Promise.withResolvers<ThreadMessageQueueResult>();
+        queueHost.execute.mockImplementationOnce(() => response.promise);
+        let firstRetry = Promise.resolve();
+        let secondRetry = Promise.resolve();
+        act(() => {
+          if (order === "owner-first") {
+            firstRetry = composerA.result.current.queue.retry();
+            secondRetry = consumerB.result.current.retry();
+          } else if (order === "recoverer-first-concurrent") {
+            firstRetry = consumerB.result.current.retry();
+            secondRetry = composerA.result.current.queue.retry();
+          } else {
+            firstRetry = consumerB.result.current.retry();
+          }
+        });
+        await waitFor(() => expect(queueHost.execute).toHaveBeenCalledTimes(2));
+
+        await act(async () => {
+          response.resolve({
+            status: "refused",
+            requestId: command.requestId,
+            reason: "queue-full",
+          });
+          await Promise.all([firstRetry, secondRetry]);
+        });
+
+        expect(discardAttachment).not.toHaveBeenCalled();
+        expect(composerA.result.current.queue.uncertain).toBe(false);
+        expect(consumerB.result.current.uncertain).toBe(false);
+        expect(composerA.result.current.attachments.staged).toHaveLength(1);
+
+        // Local claim is released, so pressing Remove in Composer A cleanly removes and discards.
+        act(() => {
+          composerA.result.current.attachments.remove(reference.attachmentId);
+        });
+        expect(composerA.result.current.attachments.staged).toEqual([]);
+        expect(discardAttachment).toHaveBeenCalledOnce();
+        expect(discardAttachment).toHaveBeenCalledWith(threadId, reference.attachmentId);
+      } finally {
+        createObjectURL.mockRestore();
+        revokeObjectURL.mockRestore();
+      }
+    },
+  );
+
+  it("discards an orphaned attachment strictly once when the submitting composer unmounts before recovery hits queue-full", async () => {
+    const reference: CheckoutAttachmentReference = {
+      attachmentId: "40000000-0000-4000-8000-0000000000c2" as never,
+      displayName: "orphan.png",
+      mediaType: "image/png",
+      byteLength: 3,
+      digest: "b".repeat(64) as never,
+    };
+    const putAttachment = vi.fn(async () => reference);
+    const discardAttachment = vi.fn(
+      async (_threadId: ThreadId, _attachmentId: CheckoutAttachmentId) => undefined,
+    );
+    const attachmentClient = { putAttachment, discardAttachment };
+    const queueHost = queueTestHost();
+    queueHost.execute.mockRejectedValueOnce(new Error("offline"));
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:orphan");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    try {
+      const composerA = renderHook(() => {
+        const attachments = useCheckoutAttachments({
+          client: attachmentClient,
+          hostId: "local",
+          threadId,
+        });
+        const queue = useThreadMessageQueue({
+          hostId: "local",
+          mode: THREAD_ROUTE.checkout,
+          threadId: String(threadId),
+          client: queueHost,
+        });
+        return { attachments, queue };
+      });
+      await waitFor(() => expect(composerA.result.current.queue.available).toBe(true));
+
+      await act(async () => {
+        await composerA.result.current.attachments.attach([
+          new File([new Uint8Array([137, 80, 78])], "orphan.png", { type: "image/png" }),
+        ]);
+      });
+      await act(async () => {
+        const captured = composerA.result.current.attachments.claimForQueue();
+        expect(
+          await composerA.result.current.queue.enqueue(
+            {
+              mode: THREAD_ROUTE.checkout,
+              prompt: "Orphaned attachment",
+              attachmentIds: captured.map((entry) => entry.reference.attachmentId),
+            },
+            () => composerA.result.current.attachments.acceptQueueClaim(captured),
+            () => composerA.result.current.attachments.releaseQueueClaim(captured),
+          ),
+        ).toBe("unknown");
+      });
+      const command = queueHost.execute.mock.calls[0]?.[0];
+      if (command === undefined) throw new Error("Expected enqueue command");
+
+      // Unmount Composer A before any retry starts; attachment is now truly orphaned.
+      composerA.unmount();
+      expect(discardAttachment).not.toHaveBeenCalled();
+
+      const cleanup = createRecoveredRefusalCleanup({
+        mode: THREAD_ROUTE.checkout,
+        discardAttachment: (id, attachmentId) =>
+          attachmentClient.discardAttachment(id, attachmentId),
+      });
+      const consumerB = renderHook(() =>
+        useThreadMessageQueue({
+          hostId: "local",
+          mode: THREAD_ROUTE.checkout,
+          threadId: String(threadId),
+          client: queueHost,
+          onRecoveredRefused: cleanup,
+        }),
+      );
+      const consumerC = renderHook(() =>
+        useThreadMessageQueue({
+          hostId: "local",
+          mode: THREAD_ROUTE.checkout,
+          threadId: String(threadId),
+          client: queueHost,
+          onRecoveredRefused: cleanup,
+        }),
+      );
+      await waitFor(() =>
+        expect(consumerB.result.current.uncertain && consumerC.result.current.uncertain).toBe(true),
+      );
+
+      const response = Promise.withResolvers<ThreadMessageQueueResult>();
+      queueHost.execute.mockImplementationOnce(() => response.promise);
+      let retryB = Promise.resolve();
+      let retryC = Promise.resolve();
+      act(() => {
+        retryB = consumerB.result.current.retry();
+        retryC = consumerC.result.current.retry();
+      });
+      await waitFor(() => expect(queueHost.execute).toHaveBeenCalledTimes(2));
+
+      await act(async () => {
+        response.resolve({
+          status: "refused",
+          requestId: command.requestId,
+          reason: "queue-full",
+        });
+        await Promise.all([retryB, retryC]);
+      });
+
+      expect(discardAttachment).toHaveBeenCalledOnce();
+      expect(discardAttachment).toHaveBeenCalledWith(threadId, reference.attachmentId);
+      expect(consumerB.result.current.uncertain).toBe(false);
+      expect(consumerC.result.current.uncertain).toBe(false);
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    }
+  });
+
+  it("consumes the mounted composer's staged attachment cleanly when a recovering consumer settles acceptance first", async () => {
+    const reference: CheckoutAttachmentReference = {
+      attachmentId: "40000000-0000-4000-8000-0000000000c3" as never,
+      displayName: "accepted.png",
+      mediaType: "image/png",
+      byteLength: 3,
+      digest: "c".repeat(64) as never,
+    };
+    const putAttachment = vi.fn(async () => reference);
+    const discardAttachment = vi.fn(
+      async (_threadId: ThreadId, _attachmentId: CheckoutAttachmentId) => undefined,
+    );
+    const attachmentClient = { putAttachment, discardAttachment };
+    const queueHost = queueTestHost();
+    queueHost.execute.mockImplementationOnce(async (command) => {
+      queueHost.apply(command);
+      throw new Error("lost response");
+    });
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:accepted");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    try {
+      const composerA = renderHook(() => {
+        const attachments = useCheckoutAttachments({
+          client: attachmentClient,
+          hostId: "local",
+          threadId,
+        });
+        const queue = useThreadMessageQueue({
+          hostId: "local",
+          mode: THREAD_ROUTE.checkout,
+          threadId: String(threadId),
+          client: queueHost,
+          onRecoveredRefused: createRecoveredRefusalCleanup({
+            mode: THREAD_ROUTE.checkout,
+            discardAttachment: (id, attachmentId) =>
+              attachmentClient.discardAttachment(id, attachmentId),
+          }),
+        });
+        return { attachments, queue };
+      });
+      await waitFor(() => expect(composerA.result.current.queue.available).toBe(true));
+
+      await act(async () => {
+        await composerA.result.current.attachments.attach([
+          new File([new Uint8Array([137, 80, 78])], "accepted.png", { type: "image/png" }),
+        ]);
+      });
+      await act(async () => {
+        const captured = composerA.result.current.attachments.claimForQueue();
+        expect(
+          await composerA.result.current.queue.enqueue(
+            {
+              mode: THREAD_ROUTE.checkout,
+              prompt: "Accepted by recovering consumer",
+              attachmentIds: captured.map((entry) => entry.reference.attachmentId),
+            },
+            () => composerA.result.current.attachments.acceptQueueClaim(captured),
+            () => composerA.result.current.attachments.releaseQueueClaim(captured),
+          ),
+        ).toBe("unknown");
+      });
+      expect(composerA.result.current.queue.uncertain).toBe(true);
+      expect(composerA.result.current.attachments.staged).toHaveLength(1);
+
+      const consumerB = renderHook(() =>
+        useThreadMessageQueue({
+          hostId: "local",
+          mode: THREAD_ROUTE.checkout,
+          threadId: String(threadId),
+          client: queueHost,
+          onRecoveredRefused: createRecoveredRefusalCleanup({
+            mode: THREAD_ROUTE.checkout,
+            discardAttachment: (id, attachmentId) =>
+              attachmentClient.discardAttachment(id, attachmentId),
+          }),
+        }),
+      );
+      await waitFor(() => expect(consumerB.result.current.uncertain).toBe(true));
+
+      await act(async () => {
+        await consumerB.result.current.retry();
+      });
+
+      expect(discardAttachment).not.toHaveBeenCalled();
+      expect(composerA.result.current.attachments.staged).toEqual([]);
+      expect(composerA.result.current.queue.uncertain).toBe(false);
+      expect(consumerB.result.current.uncertain).toBe(false);
+      expect(composerA.result.current.queue.snapshot?.items).toHaveLength(1);
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+    }
   });
 });
