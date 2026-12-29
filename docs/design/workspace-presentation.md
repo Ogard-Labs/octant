@@ -2125,8 +2125,9 @@ commit after it fails, the branch stays, the changes stay uncommitted on it,
 and the phone says both. The desktop has no control for it yet.
 
 **The Git pane.** Commit or push opens one pane for the checkout's changes. Its
-header names the branch and keeps **Pull** and **Refresh changes** as named
-icon buttons. Each changed file is a row marked as Files and Review mark it: a
+header names the branch and keeps **Pull** as a button that shows its word,
+since a bare down arrow did not say what it would do, and **Refresh changes** as
+a named icon button. Each changed file is a row marked as Files and Review mark it: a
 checkbox, the change's letter in its colour (A, M, D, R, and ! for a conflict),
 its name, its folder right after the name (2026-12-28: at the row's end the
 folders stood against counts of any width and lined up on neither side), and its
@@ -2155,7 +2156,9 @@ list, under the header, the commit message has a small **Suggest** that drafts
 one, then **Push** (naming the remote) and **Commit** (naming how
 many files go in) at its end, both the ordinary 28px buttons. One of them leads
 at a time, in the accent: Commit while there is something to commit, and Push
-once everything is committed. The other is quiet. Under the list (which keeps at most two fifths of the room) the
+once everything is committed. The other is quiet. While Commit is greyed, one
+line under the two says what it is waiting for: a file, a message or both. Under
+the list (which keeps at most two fifths of the room) the
 chosen file's lines fill the pane to its foot, drawn by Review's diff view from
 the diff the same Git observation carries: choosing a row's name shows that
 file, and until one is chosen the first file with lines to show (a file Git does

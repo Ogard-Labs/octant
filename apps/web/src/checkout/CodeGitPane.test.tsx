@@ -123,6 +123,25 @@ describe("CodeGitPane", () => {
     expect(second).not.toHaveTextContent("holds no lines");
   });
 
+  it("says what a greyed Commit is waiting for, and drops the line once it can commit", () => {
+    render(
+      <CodeGitPane
+        client={checkoutThreadClient()}
+        createGitOperationId={() => ids.git as never}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        observation={gitObservation}
+        scope={scope}
+      />,
+    );
+    const commit = screen.getByRole("button", { name: "Commit 1 file" });
+    expect(commit).toBeDisabled();
+    expect(commit).toHaveAccessibleDescription("Write a message to commit.");
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "Fix it" } });
+    expect(commit).toBeEnabled();
+    expect(screen.queryByText("Write a message to commit.")).not.toBeInTheDocument();
+  });
+
   it("says the folder is clean instead of offering commits of nothing", () => {
     render(
       <CodeGitPane
