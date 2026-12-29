@@ -168,6 +168,15 @@ export interface ProviderAcquireInput {
       readonly summary: string;
       readonly decision: ShieldDecision;
     }) => void;
+    /**
+     * Told when the person's answer to one of this session's questions reached
+     * the provider, with what was asked and answered in one line each, so the
+     * turn's transcript keeps it once the card is gone. Never for a secret.
+     */
+    readonly onQuestionAnswered?: (answered: {
+      readonly requestId: string;
+      readonly text: string;
+    }) => void;
   };
 }
 

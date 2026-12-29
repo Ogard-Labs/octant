@@ -417,6 +417,7 @@ export function recordThreadAppToolStep(
     readonly toolCallId: string;
     readonly toolName: string;
     readonly state: "started" | "completed" | "failed";
+    readonly summary?: string;
   },
   limit: number | undefined,
   timing?: ThreadCallTiming | undefined,
@@ -430,17 +431,20 @@ export function recordThreadAppToolStep(
   }
   if (previous?.state === call.state) return current;
   const terminal = call.state === "completed" || call.state === "failed";
+  const summary = call.summary === undefined ? undefined : boundedSummary(call.summary);
   const next: ThreadToolStep =
     previous === undefined
       ? {
           toolCallId,
           toolName: boundedIdentifier(call.toolName),
           state: call.state,
+          ...(summary === undefined ? {} : { summary }),
           ...(terminal && timing !== undefined ? { timing } : {}),
         }
       : {
           ...previous,
           state: call.state,
+          ...(summary === undefined ? {} : { summary }),
           ...(terminal && timing !== undefined ? { timing } : {}),
         };
   const nextSteps = steps.slice();

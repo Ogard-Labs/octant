@@ -1,4 +1,5 @@
 import { agentStoppedEarly } from "@octant/domain/turn-outcome-words";
+import { ANSWERED_QUESTION_STEP, answeredQuestionStepId } from "@octant/domain/answered-questions";
 import { THREAD_PROTOCOL, THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import { beginSandboxTurn } from "../process/sandboxRuntimePolicy";
@@ -378,6 +379,11 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
   }
   /** Each running turn's review rows, by thread: one folder thread runs one turn at a time. */
   readonly #shieldReviews = new Map<string, (review: WorkShieldReview) => void>();
+  /** Where each running turn keeps what the person answered, by thread, as its review rows are. */
+  readonly #answeredQuestions = new Map<
+    string,
+    (answered: { readonly requestId: string; readonly text: string }) => void
+  >();
   /** Each running turn's stop, by thread, read by a kept session's request reviews. */
   readonly #turnSignals = new Map<string, AbortSignal>();
   readonly #outlivingSessions: Pick<OutlivingSessions, "acquire"> | undefined;
@@ -511,6 +517,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
   ): Effect.Effect<FolderTurnRuntimeOutcome, ProviderFailure, Scope.Scope> {
     const cleanupTimeoutMs = this.#cleanupTimeoutMs;
     const shieldReviews = this.#shieldReviews;
+    const answeredQuestions = this.#answeredQuestions;
     const turnSignals = this.#turnSignals;
     const keeper = this.#outlivingSessions;
     const forceStops = this.#forceStops;
@@ -570,12 +577,27 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
       const showShieldReview = (review: WorkShieldReview) => {
         keepToolSteps(recordThreadShieldReview(toolSteps, review, stepLimit));
       };
+      // What the person answered stays in the turn beside its tool rows.
+      const showAnswer = (answered: { readonly requestId: string; readonly text: string }) => {
+        const step = {
+          toolCallId: answeredQuestionStepId(answered.requestId),
+          toolName: ANSWERED_QUESTION_STEP,
+          state: "completed" as const,
+          summary: answered.text,
+        };
+        const next = recordThreadAppToolStep(toolSteps, step, stepLimit);
+        if (next === undefined || next === toolSteps) return;
+        toolSteps = next;
+        input.onToolSteps?.(next);
+      };
       const threadKey = String(input.command.threadId);
       shieldReviews.set(threadKey, showShieldReview);
+      answeredQuestions.set(threadKey, showAnswer);
       turnSignals.set(threadKey, input.signal);
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           if (shieldReviews.get(threadKey) === showShieldReview) shieldReviews.delete(threadKey);
+          if (answeredQuestions.get(threadKey) === showAnswer) answeredQuestions.delete(threadKey);
           if (turnSignals.get(threadKey) === input.signal) turnSignals.delete(threadKey);
         }),
       );
@@ -643,6 +665,7 @@ export class FolderTurnRuntime implements FolderTurnRuntimePort {
             return turnSignals.get(threadKey);
           },
           onApprovalReviewed: (review) => shieldReviews.get(threadKey)?.(review),
+          onQuestionAnswered: (answered) => answeredQuestions.get(threadKey)?.(answered),
         },
       });
       // A kept connection is one session's: another session, folder or

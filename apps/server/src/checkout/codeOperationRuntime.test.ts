@@ -6041,6 +6041,15 @@ describe("CodeOperationRuntime", () => {
       requestId: "question-2",
       answer: "A",
     });
+    // The card is gone, so the turn keeps what was asked and answered.
+    const kept = (await operationEvents(fixture.runtime, startOperation)).flatMap((event) =>
+      event.kind === "tool-activity" && event.toolName === "your-answer" ? [event] : [],
+    );
+    expect(kept).toHaveLength(2);
+    expect(kept[1]).toMatchObject({
+      state: "completed",
+      summary: expect.stringMatching(/x…:\tA$/),
+    });
     await fixture.runtime.execute(
       windowId,
       {

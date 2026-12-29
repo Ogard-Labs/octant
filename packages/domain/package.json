@@ -142,6 +142,7 @@
     "./turn-activity-timing": "./src/turnActivityTiming.ts",
     "./turn-outcome-words": "./src/turnOutcomeWords.ts",
     "./tool-kinds": "./src/toolKinds.ts",
+    "./answered-questions": "./src/answeredQuestions.ts",
     "./child-result-delivery": "./src/childResultDelivery.ts",
     "./agent-thread-message": "./src/agentThreadMessage.ts",
     "./subagent-words": "./src/subagentWords.ts",

@@ -406,6 +406,12 @@ import {
 } from "../canvas/canvasDeliveryInstructions";
 import { CodeEvidenceCapacityExceeded } from "./codeEvidenceStore";
 import { appToolHostLines } from "../providers/appToolHostLines";
+import { redactHostSecrets } from "../process/secretRedaction";
+import {
+  ANSWERED_QUESTION_STEP,
+  answeredQuestionStepId,
+  answeredQuestionText,
+} from "@octant/domain/answered-questions";
 import {
   nativeSessionHistoryAppend,
   readImportedSessionHistory,
@@ -4766,6 +4772,8 @@ interface ActiveTurn {
   /** The provider questions on this turn that ask for a secret; see `answerInput`. */
   readonly secretQuestions: Set<string>;
   readonly providerQuestionnaires: Map<string, Questionnaire>;
+  /** What each open provider question asks, for the line its answer leaves; none for a secret. */
+  readonly questionPrompts: Map<string, string>;
   /** Questions the native harness asked on this turn; answered by the host, not the provider. */
   readonly harnessQuestions: Set<string>;
   providerSession?: CheckoutTurnSession;
@@ -6213,6 +6221,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       secretQuestions: new Set(),
       harnessQuestions: new Set(),
       providerQuestionnaires: new Map(),
+      questionPrompts: new Map(),
       cursor: 0,
       state: "running",
     };
@@ -6858,6 +6867,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     active.questions.delete(input.requestId);
     active.secretQuestions.delete(input.requestId);
     active.providerQuestionnaires.delete(input.requestId);
+    const prompt = active.questionPrompts.get(input.requestId);
+    active.questionPrompts.delete(input.requestId);
     try {
       await Effect.runPromise(
         active.providerSession.connection.answerUserInput({
@@ -6873,7 +6884,53 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       throw error;
     }
     this.#recordInputSettled(active, "question", String(input.requestId), "answered");
+    if (prompt !== undefined)
+      this.#recordAnswer(active, {
+        requestId: String(input.requestId),
+        prompt,
+        questionnaire,
+        response: input.response,
+      });
     return answeredTurnState(active.state);
+  }
+
+  /**
+   * Leaves what was asked and what the person answered in the turn, since the
+   * card is gone. The agent already has the answer, so a journal that refuses
+   * the line leaves the result as it is.
+   */
+  #recordAnswer(
+    active: ActiveTurn,
+    answered: {
+      readonly requestId: string;
+      readonly prompt: string;
+      readonly questionnaire: Questionnaire | undefined;
+      readonly response: string;
+    },
+  ): void {
+    if (active.closed) return;
+    const text = answeredQuestionText(answered);
+    const summary =
+      text === undefined
+        ? undefined
+        : boundProviderSummary(
+            redactHostSecrets(sanitizeProviderText(text, active.checkoutRoot, active.secrets)),
+          );
+    if (summary === undefined) return;
+    try {
+      const frame = this.#appendTurnEvent(active, {
+        event: {
+          kind: "tool-activity",
+          toolCallId: answeredQuestionStepId(answered.requestId),
+          toolName: ANSWERED_QUESTION_STEP,
+          state: "completed",
+          summary,
+        },
+      });
+      active.cursor = frame.cursor;
+    } catch {
+      // The transcript misses one line; nothing else depends on this row.
+    }
   }
 
   /**
@@ -11922,6 +11979,7 @@ function normalizedOperationEvent(
   if (event.category === "question" && event.requestId !== undefined) {
     active.questions.add(event.requestId);
     if (event.secret === true) active.secretQuestions.add(event.requestId);
+    else active.questionPrompts.set(event.requestId, event.text ?? "");
     if (event.questionnaire !== undefined)
       active.providerQuestionnaires.set(event.requestId, event.questionnaire);
     const offered = boundProviderInputOptions(event.options ?? []);

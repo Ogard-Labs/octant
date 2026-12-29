@@ -17,6 +17,7 @@ import {
   Check,
   ChevronRight,
   Circle,
+  CircleHelp,
   Clock,
   Search,
   Shield,
@@ -43,6 +44,7 @@ import {
   type Ref,
   type ToggleEvent,
 } from "react";
+import { ANSWERED_QUESTION_STEP, ANSWER_SEPARATOR } from "@octant/domain/answered-questions";
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { useTranscriptDisplayMask } from "./displayMask";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
@@ -501,9 +503,16 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const mask = useTranscriptDisplayMask();
   const markdown = useTranscriptDisplayMask("markdown");
   const inCoordinator = useContext(CoordinatorTranscriptContext);
-  const activity = mask
-    ? { ...source, rows: source.rows.map((row) => displayRow(row, mask)) }
-    : source;
+  const shown = mask ? source.rows.map((row) => displayRow(row, mask)) : source.rows;
+  // What the person answered is theirs, not a call the agent made, so it is
+  // drawn on its own and counted with nothing.
+  const answered = shown.filter(isAnsweredQuestion);
+  const activity =
+    answered.length > 0
+      ? { ...source, rows: shown.filter((row) => !isAnsweredQuestion(row)) }
+      : mask
+        ? { ...source, rows: shown }
+        : source;
   const { running } = props;
   const { reply } = props;
   const replyText = reply?.text ?? "";
@@ -525,7 +534,13 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const hides = disclosures.opening.hides;
   const words = (text: string, index: number) =>
     reply === undefined || text.trim() === "" ? null : reply.draw(text, index);
-  if (!hasRows && !hasReasoning && !hasReasoningTiming && hides === "nothing") {
+  if (
+    !hasRows &&
+    !hasReasoning &&
+    !hasReasoningTiming &&
+    answered.length === 0 &&
+    hides === "nothing"
+  ) {
     return (
       <>
         {props.subagents === undefined ? null : (
@@ -709,9 +724,9 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         .flatMap((row) => (row.kind === "tool" ? (row.sentMessages ?? []) : []))
         .filter((receipt) => receipt.state !== "refused").length;
 
-  // A published page or a created automation is what the turn delivered, and a
-  // message to another thread is what it said elsewhere, so each stays in view
-  // under its call at every level, even when the settled toolchain folds away
+  // A published page or a created automation is what the turn delivered, a
+  // message to another thread is what it said elsewhere, and an answer is what
+  // the person said, so each stays in view under its call at every level, even when the settled toolchain folds away
   // (in a quiet coordinator, successful routine worker delivery receipts fold
   // behind hidden steps while refused ones stay visible).
   const deliverablesOf = (rows: ReadonlyArray<TurnActivityRow>) => {
@@ -728,9 +743,13 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     const publishedPages = rows.filter(
       (row): row is PublishedToolRow => row.kind === "tool" && row.published !== undefined,
     );
-    if (sentMessages.length + routineRows.length + publishedPages.length === 0) return null;
+    const answers = rows.filter(isAnsweredQuestion);
+    if (answers.length + sentMessages.length + routineRows.length + publishedPages.length === 0) {
+      return null;
+    }
     return (
       <>
+        <AnsweredQuestions rows={answers} />
         {sentMessages.length === 0 ? null : <SentMessageLines receipts={sentMessages} />}
         {routineRows.length === 0 ? null : (
           <ul aria-label="Created automations" className="turn-activity__routines">
@@ -822,7 +841,10 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
 
   const drawSteps = (section: ReplySection<TurnActivityRow>, index: number) => {
     const rows = mask ? section.steps.map((row) => displayRow(row, mask)) : section.steps;
-    const drawn = drawRows(rows, section.text.trim() !== "");
+    const drawn = drawRows(
+      rows.filter((row) => !isAnsweredQuestion(row)),
+      section.text.trim() !== "",
+    );
     const line = index === 0 ? hiddenStepsLine : null;
     const note =
       index === firstStepsAt && activity.truncated === true && quiet?.open !== false ? (
@@ -994,6 +1016,36 @@ function ExploreGroup(props: {
       </summary>
       <div className="turn-activity__toolchain">{props.children}</div>
     </details>
+  );
+}
+
+function isAnsweredQuestion(row: TurnActivityRow): boolean {
+  return row.kind === "tool" && row.toolName === ANSWERED_QUESTION_STEP;
+}
+
+/**
+ * What the person answered in this turn, one line for each question. It stays
+ * in view at every level: the card that asked is gone, and this is all the
+ * thread keeps of it.
+ */
+function AnsweredQuestions(props: { readonly rows: ReadonlyArray<TurnActivityRow> }) {
+  if (props.rows.length === 0) return null;
+  return (
+    <ul aria-label="Your answers" className="turn-activity__answers">
+      {props.rows.flatMap((row) =>
+        (row.kind === "tool" ? (row.summary ?? "").split("\n") : []).map((line, index) => {
+          const [question, answer] = line.split(ANSWER_SEPARATOR);
+          return (
+            <li key={`${rowKey(row)}:${String(index)}`}>
+              <CircleHelp aria-hidden="true" size={16} />
+              <span>
+                {question} {answer === undefined ? null : <strong>{answer}</strong>}
+              </span>
+            </li>
+          );
+        }),
+      )}
+    </ul>
   );
 }
 

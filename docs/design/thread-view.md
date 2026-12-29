@@ -716,6 +716,15 @@ a connector answered are the call's output, never part of the row, so those say
 "Tool failed." OpenCode and Pi report a failure without words that can be told
 apart from output, and say the same.
 
+What the person answered to an agent's question stays in the turn once the card
+is gone: one line for each question where the agent asked it, under the calls that
+stand there, a question mark in the
+meta ink, the question, and the answer in the reading ink. It is no tool call,
+so it is outside the folded group and its count, and shows at every Reply detail
+level. The host keeps it as a step named "Your answer", which is how the phone
+draws it, with secret formats taken out; a question that asks for a secret
+leaves no line. Code and Work keep it for the questions a provider asks.
+
 A Code turn's folder snapshot shows only when it tells the person something:
 a snapshot that is missing after a turn that edited files, not ready, cut short,
 or without its final comparison. A plain chat's folder has no Git to snapshot,

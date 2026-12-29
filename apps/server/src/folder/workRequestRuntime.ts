@@ -23,6 +23,7 @@ import {
 } from "@octant/contracts";
 import { shieldCallFromProviderRequest } from "@octant/domain/shield-judge-policy";
 import { workLevelChangeTarget } from "@octant/domain/guardrail-policy";
+import { answeredQuestionText } from "@octant/domain/answered-questions";
 import { redactHostSecrets } from "../process/secretRedaction";
 import type { PlanService } from "../plan/planService";
 import {
@@ -114,7 +115,14 @@ export type WorkRequestRuntimeContext = Omit<WorkRequestSubscriptionInput, "conn
   readonly onApprovalReviewed?: NonNullable<
     NonNullable<ProviderAcquireInput["workRequest"]>["onApprovalReviewed"]
   >;
+  readonly onQuestionAnswered?: NonNullable<
+    NonNullable<ProviderAcquireInput["workRequest"]>["onQuestionAnswered"]
+  >;
 };
+
+function openQuestionKey(sessionId: ProviderSessionId, requestId: string): string {
+  return `${String(sessionId)}\u0000${requestId}`;
+}
 
 /**
  * Connects a live Work provider session to the durable request service. The
@@ -130,6 +138,15 @@ export class WorkRequestRuntime {
   readonly #planService: Pick<PlanService, "read" | "execute"> | undefined;
   readonly #connections = new Map<string, RequestConnection>();
   readonly #activeSessionsByThread = new Map<string, ProviderSessionId>();
+  /** What each open question asks, for the line its answer leaves in the turn. */
+  readonly #openQuestions = new Map<
+    string,
+    {
+      readonly prompt: string;
+      readonly questionnaire: Questionnaire | undefined;
+      readonly onAnswered: NonNullable<WorkRequestRuntimeContext["onQuestionAnswered"]>;
+    }
+  >();
   readonly #planApprovalRefs = new Map<
     string,
     { readonly sessionId: string; readonly planRef: RecordedThreadPlanRef }
@@ -621,7 +638,14 @@ export class WorkRequestRuntime {
     readonly answer: string;
   }): Promise<void> {
     const connection = this.#connection(input.sessionId);
+    const key = openQuestionKey(input.sessionId, input.requestId);
+    const asked = this.#openQuestions.get(key);
+    this.#openQuestions.delete(key);
     await this.#run(connection.answerUserInput(input));
+    const text =
+      asked === undefined ? undefined : answeredQuestionText({ ...asked, response: input.answer });
+    if (text !== undefined)
+      asked?.onAnswered({ requestId: input.requestId, text: redactHostSecrets(text) });
   }
 
   async cancel(input: {
@@ -736,6 +760,18 @@ export class WorkRequestRuntime {
               },
       });
       const result: WorkRequestServiceResult = this.#requests.record(record);
+      if (
+        result.status === "ok" &&
+        event.kind === "user-input-request" &&
+        event.secret !== true &&
+        input.onQuestionAnswered !== undefined
+      ) {
+        this.#openQuestions.set(openQuestionKey(event.sessionId, providerCallbackId), {
+          prompt: event.prompt,
+          questionnaire: event.questionnaire,
+          onAnswered: input.onQuestionAnswered,
+        });
+      }
       if (result.status === "ok" && event.kind === "approval-request") {
         this.#ownerRequests.set(String(result.request.requestId), {
           input,
@@ -767,6 +803,8 @@ export class WorkRequestRuntime {
         this.#connections.delete(String(input.sessionId));
         this.#forgetOwnerRequests(input.sessionId);
         this.#forgetSessionPlanState(input.sessionId);
+        for (const key of this.#openQuestions.keys())
+          if (key.startsWith(openQuestionKey(input.sessionId, ""))) this.#openQuestions.delete(key);
         this.#requests.interruptSession(input.sessionId);
       }
     };
@@ -840,6 +878,7 @@ export function attachWorkRequestRuntime(
             return workRequest.signal;
           },
           onApprovalReviewed: (review) => workRequest.onApprovalReviewed?.(review),
+          onQuestionAnswered: (answered) => workRequest.onQuestionAnswered?.(answered),
         } satisfies WorkRequestRuntimeContext;
         const detach = active.register({ ...context, connection });
         yield* Effect.addFinalizer(() => Effect.sync(detach));

@@ -49,6 +49,40 @@ function disclosure(name: string): HTMLDetailsElement {
   return details;
 }
 
+it.each(["low", "high"] as const)(
+  "keeps what the person answered in sight and out of the tool calls at %s reply detail",
+  (level) => {
+    render(
+      <ReplyDetailContext value={level}>
+        <TurnActivityRows
+          activity={{
+            reasoning: "",
+            rows: [
+              { kind: "tool", id: "call-1", toolName: "Grep", state: "completed", summary: "Note" },
+              {
+                kind: "tool",
+                id: "your-answer:ask-1",
+                toolName: "your-answer",
+                state: "completed",
+                summary: "Keep the old name?\tYes, until 3.0\nWhere to rename:\tCode, Docs",
+              },
+            ],
+          }}
+          running={false}
+          settled
+        />
+      </ReplyDetailContext>,
+    );
+    const answers = within(screen.getByRole("list", { name: "Your answers" }));
+    expect(answers.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Keep the old name? Yes, until 3.0",
+      "Where to rename: Code, Docs",
+    ]);
+    expect(answers.getByText("Yes, until 3.0")).toBeVisible();
+    expect(screen.queryByText(/2 tool calls/)).not.toBeInTheDocument();
+  },
+);
+
 it("keeps what the turn's calls sent to other threads in sight when its steps are folded", async () => {
   render(
     <ReplyDetailContext value="low">
@@ -1838,6 +1872,31 @@ describe("a reply written around its calls", () => {
       "Bash, done",
       "Done.",
     ]);
+  });
+
+  it("stands an answer where its question was asked, with no call beside it", () => {
+    render(
+      <TurnActivityRows
+        activity={{
+          reasoning: "",
+          rows: [
+            {
+              ...rows[0]!,
+              id: "your-answer:ask-1",
+              toolName: "your-answer",
+              summary: "Keep the old name?\tYes",
+            },
+          ],
+        }}
+        reply={{ text, draw }}
+        running={false}
+        settled
+      />,
+    );
+    const answers = screen.getByRole("list", { name: "Your answers" });
+    const after = (node: Element) =>
+      (answers.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(screen.getAllByTestId("words").map(after)).toEqual([false, true]);
   });
 
   it("stands what an artifact call made right under it", () => {
