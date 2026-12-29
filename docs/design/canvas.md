@@ -3562,7 +3562,8 @@ line, after the **On** picker, each further part is a chip with **Remove**, and
 **Add a part** adds one at a time; the picked anchor stays the first part, and a
 drawn mark waiting for its comment offers no further parts. Until a comment is
 begun or a part picked, **On** offers the part the drawer was opened on, or the
-artifact's first. What a begun comment is on
+artifact's first; a sent comment, and opening the drawer on no part, begin that
+anew. What a begun comment is on
 changes only by the person's own hand: when the part under **On** leaves the
 artifact, the picker reads "Choose a part" and **Comment** waits for a choice,
 with the words and the further parts kept, and the same part is chosen again

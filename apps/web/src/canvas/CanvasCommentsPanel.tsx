@@ -507,7 +507,11 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   const [working, setWorking] = useState(false);
   const [deletingThread, setDeletingThread] = useState<CanvasCommentThread>();
   const choices = useMemo(() => canvasCommentAnchorChoices(props.definition), [props.definition]);
-  const [anchorId, setAnchorId] = useState<string>();
+  // The part the person picked or opened the drawer on, and apart from it the
+  // one that was only offered when the comment they are writing was begun.
+  const [pickedId, setPickedId] = useState<string>();
+  const [heldId, setHeldId] = useState<string>();
+  const [openedAt, setOpenedAt] = useState(props.openings);
   // The further parts a new comment is also on, by choice id, in the order
   // they were added; the picked anchor stays the first part.
   const [alsoIds, setAlsoIds] = useState<ReadonlyArray<string>>([]);
@@ -521,7 +525,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           ? `${props.focusedPart.kind}:${props.focusedBlockId}:${props.focusedPart.id}`
           : `block:${props.focusedBlockId}`;
   useEffect(() => {
-    if (focusedChoiceId !== undefined) setAnchorId(focusedChoiceId);
+    if (focusedChoiceId !== undefined) setPickedId(focusedChoiceId);
   }, [focusedChoiceId, props.openings]);
   // The box offers a part before the person picks one, and once a comment is
   // begun it holds on to that part as it does to a picked one. What the comment
@@ -530,7 +534,13 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   // lose, and the box offers the first part the artifact has.
   const offered = focusedChoiceId ?? choices[0]?.id;
   const begun = body !== "" || alsoIds.length > 0;
-  if (anchorId === undefined && begun && offered !== undefined) setAnchorId(offered);
+  if (openedAt !== props.openings) {
+    setOpenedAt(props.openings);
+    if (focusedChoiceId === undefined && !begun) setPickedId(undefined);
+  }
+  const anchorId = pickedId ?? heldId;
+  if (!begun && heldId !== undefined) setHeldId(undefined);
+  else if (begun && anchorId === undefined && offered !== undefined) setHeldId(offered);
   const onId = anchorId ?? offered;
   // A reader focused on a row or block that a later version removed has
   // nothing to add a comment to, and a comment on another part would be hidden
@@ -1033,7 +1043,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               disabled={working}
               onValueChange={(id) => {
                 if (id === DRAFT_MARK_CHOICE_ID) return;
-                setAnchorId(id);
+                setPickedId(id);
                 if (draftChoice !== undefined) props.onDraftMarkDone?.();
               }}
               options={(draftChoice === undefined ? choices : [draftChoice, ...choices]).map(

@@ -760,6 +760,36 @@ describe("CanvasCommentsPanel", () => {
       expect(send.mock.calls[0]?.[0]).toMatchObject({ body: "Hello" });
     });
 
+    it("lets go of the part it offered once the comment on it is sent", async () => {
+      const user = userEvent.setup();
+      const send = vi.fn();
+      const draw = drawer(send);
+      const { rerender } = render(draw(canvasFixture));
+      await screen.findByText("No comments yet.");
+      await user.type(screen.getByLabelText("New comment"), "Say which quarter");
+      await user.click(comment());
+      await waitFor(() => expect(screen.getByLabelText("New comment")).toHaveValue(""));
+      rerender(draw(without("heading-1")));
+      expect(on()).not.toHaveTextContent("Choose a part");
+      await user.type(screen.getByLabelText("New comment"), "Next");
+      expect(comment()).toBeEnabled();
+    });
+
+    it("offers the first part when it is opened on none, after it was opened on another", async () => {
+      const user = userEvent.setup();
+      const draw = drawer();
+      const { rerender } = render(draw(canvasFixture, { block: "diagram-1", openings: 1 }));
+      await screen.findByText(/^No comments yet/);
+      expect(on()).toHaveTextContent("Board");
+      rerender(draw(canvasFixture, { openings: 2 }));
+      expect(on()).toHaveTextContent("Q3 Overview");
+      // A comment already begun keeps its part, however the drawer is opened.
+      rerender(draw(canvasFixture, { block: "diagram-1", openings: 3 }));
+      await user.type(screen.getByLabelText("New comment"), "Draw the queue");
+      rerender(draw(canvasFixture, { openings: 4 }));
+      expect(on()).toHaveTextContent("Board");
+    });
+
     it("goes back to the part it is opened on, though another was picked since", async () => {
       const user = userEvent.setup();
       const draw = drawer();
