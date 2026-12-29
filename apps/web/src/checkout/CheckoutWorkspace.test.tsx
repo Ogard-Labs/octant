@@ -3320,7 +3320,7 @@ describe("CheckoutWorkspace", () => {
 
     // The assistant reply carries no checkout snapshot, so only the message
     // that started the turn offers to put the files back.
-    await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
+    await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
     await user.click(screen.getByRole("button", { name: "Restore files" }));
 
     // This thread decides effects by approval, and the approval was declined:
@@ -3339,7 +3339,7 @@ describe("CheckoutWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
+    await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
     await user.click(screen.getByRole("button", { name: "Restore files" }));
 
     await waitFor(() =>
@@ -3599,16 +3599,18 @@ describe("CheckoutWorkspace", () => {
       />,
     );
 
-    await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
+    await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
     const question = await screen.findByRole("dialog", { name: "Restore files to this point?" });
-    expect(question).toHaveTextContent("Undo restore is offered afterwards.");
+    expect(question).toHaveTextContent("yours and other threads’ too");
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
 
     await user.keyboard("{Enter}");
     expect(screen.queryByRole("button", { name: "Restore files" })).not.toBeInTheDocument();
-    expect(
-      within(turnArticle("rewrite the parser")).getByRole("button", { name: "More actions" }),
-    ).toHaveFocus();
+    await waitFor(() =>
+      expect(
+        within(turnArticle("rewrite the parser")).getByRole("button", { name: "More actions" }),
+      ).toHaveFocus(),
+    );
     expect(executeOperation).not.toHaveBeenCalled();
   });
 
@@ -3651,7 +3653,7 @@ describe("CheckoutWorkspace", () => {
     }
     const { rerender } = render(<Harness open />);
 
-    await chooseTurnAction(user, "Restore files to this point", "rewrite the parser");
+    await chooseTurnAction(user, "Restore files to this point…", "rewrite the parser");
     await user.click(screen.getByRole("button", { name: "Restore files" }));
     await waitFor(() => expect(screen.getByText("Files restored to this point.")).toBeVisible());
     // The host returned what it replaced, so the destructive overwrite is
@@ -3750,7 +3752,7 @@ describe("CheckoutWorkspace", () => {
       // The menu is open, and the restore is not in it.
       expect(await screen.findByRole("menuitem", { name: "Copy message" })).toBeVisible();
       expect(
-        screen.queryByRole("menuitem", { name: "Restore files to this point" }),
+        screen.queryByRole("menuitem", { name: "Restore files to this point…" }),
       ).not.toBeInTheDocument();
       await user.keyboard("{Escape}");
     }
@@ -3758,7 +3760,7 @@ describe("CheckoutWorkspace", () => {
       within(turnArticle("after the move")).getByRole("button", { name: "More actions" }),
     );
     expect(
-      await screen.findByRole("menuitem", { name: "Restore files to this point" }),
+      await screen.findByRole("menuitem", { name: "Restore files to this point…" }),
     ).toBeVisible();
   });
 
@@ -3998,7 +4000,7 @@ describe("CheckoutWorkspace", () => {
       within(turnArticle("rewrite the parser")).getByRole("button", { name: "More actions" }),
     );
     expect(
-      screen.queryByRole("menuitem", { name: "Restore files to this point" }),
+      screen.queryByRole("menuitem", { name: "Restore files to this point…" }),
     ).not.toBeInTheDocument();
   });
 
@@ -4028,7 +4030,7 @@ describe("CheckoutWorkspace", () => {
       within(turnArticle("rewrite the parser")).getByRole("button", { name: "More actions" }),
     );
     expect(
-      await screen.findByRole("menuitem", { name: "Restore files to this point" }),
+      await screen.findByRole("menuitem", { name: "Restore files to this point…" }),
     ).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Restore from here" })).not.toBeInTheDocument();
   });

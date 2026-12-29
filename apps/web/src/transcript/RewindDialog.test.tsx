@@ -102,7 +102,7 @@ describe("Rewind file selection", () => {
       if (!matches) {
         expect(confirm).toBeDisabled();
         expect(confirm).toHaveAccessibleDescription(
-          "Choose the whole folder: no file was changed by this thread alone.",
+          "Tick Restore the whole folder, or choose Conversation only.",
         );
       }
       await user.click(checkbox);

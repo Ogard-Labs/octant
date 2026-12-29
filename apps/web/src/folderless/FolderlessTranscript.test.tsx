@@ -2200,7 +2200,7 @@ describe("FolderlessTranscript", () => {
       />,
     );
 
-    await chooseTurnAction("Checkpoint");
+    await chooseTurnAction("Mark as checkpoint…");
     await user.click(screen.getByRole("button", { name: "Mark" }));
 
     expect(onMark).toHaveBeenCalledWith(ids.turn, "Message 1");
@@ -2231,7 +2231,7 @@ describe("FolderlessTranscript", () => {
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
     expect(await screen.findByRole("menuitem", { name: "Restore from here" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Forget" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: "Checkpoint" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark as checkpoint…" })).not.toBeInTheDocument();
   });
 
   it("forgets a marked checkpoint from the turn's action menu", async () => {
@@ -2282,7 +2282,7 @@ describe("FolderlessTranscript", () => {
     render(<FolderlessTranscript view={viewFixture()} />);
 
     await userEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Checkpoint" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark as checkpoint…" })).not.toBeInTheDocument();
   });
 
   it("copies the turn's references from the action menu", async () => {
@@ -2383,7 +2383,7 @@ describe("FolderlessTranscript", () => {
     fireEvent.contextMenu(screen.getByText("User turn 1"));
     expect(await screen.findByRole("menuitem", { name: "Fork from here" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Rewind to here…" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Checkpoint" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Mark as checkpoint…" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Copy as Markdown" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Copy turn with sources" })).toBeVisible();
     await userEvent.keyboard("{Escape}");
@@ -2391,7 +2391,7 @@ describe("FolderlessTranscript", () => {
     fireEvent.contextMenu(screen.getByText("Assistant turn 0"));
     expect(await screen.findByRole("menuitem", { name: "Fork from here" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Rewind to here…" })).toBeVisible();
-    expect(screen.queryByRole("menuitem", { name: "Checkpoint" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Mark as checkpoint…" })).not.toBeInTheDocument();
   });
 
   it("windows a 1000-turn conversation so only a bounded number of rows mount", () => {

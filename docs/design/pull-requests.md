@@ -1790,7 +1790,7 @@ CI or reviewers should be woken, not left polling; maintainer request,
   starts the host records `thread.external-content-ingested@1` on the thread
   (label `pull-request-auto-fix`), so the taint rules apply; when that mark is
   refused, no turn is sent.
-- **Babysit a pull request.** Choosing `/babysit` in a Code thread opens its
+- **Babysit a pull request.** Choosing `/babysit` ("Babysit a pull request…") in a Code thread opens its
   linked pull requests. The person selects one and starts Auto-fix with a
   completion rule. With none linked, the dialog offers the thread's own
   **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls

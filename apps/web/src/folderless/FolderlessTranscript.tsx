@@ -1055,7 +1055,7 @@ function folderlessTurnActions(input: {
       });
     } else {
       actions.push({
-        label: "Checkpoint",
+        label: "Mark as checkpoint…",
         value: "checkpoint-mark",
         ...(checkpointDisabled ? { disabled: true } : {}),
       });

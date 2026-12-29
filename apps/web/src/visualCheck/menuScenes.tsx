@@ -75,9 +75,9 @@ function MessageMenuScene() {
             actions={[
               { label: "Fork from here", value: "fork" },
               { label: "Rewind to here…", value: "rewind" },
-              { label: "Checkpoint", value: "checkpoint-mark" },
+              { label: "Mark as checkpoint…", value: "checkpoint-mark" },
               { label: "Review changes since this message", value: "review-since" },
-              { label: "Restore files to this point", value: "restore-files" },
+              { label: "Restore files to this point…", value: "restore-files" },
               { label: "Copy message", value: "copy-references", startsGroup: true },
             ]}
             onAction={noop}

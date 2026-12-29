@@ -559,7 +559,7 @@ original turn. Every message of a thread instead offers **Fork from here** and
 **Rewind to here**. Restoring a marked checkpoint still forks. A thread
 can also move back in place. See **Without a folder** below for text-only rewinds.
 
-A **checkpoint** is a marked point that copies no thread state, journaled on
+A **checkpoint** is a marked point (**Mark as checkpoint…** in a message's menu) that copies no thread state, journaled on
 its own aggregate (marked, forgotten, restored). Restoring a checkpoint in a thread without
 a folder branches through the marked turn. For a checkout, the host creates
 a thread on its own worktree at the recorded revision with a fresh delivery

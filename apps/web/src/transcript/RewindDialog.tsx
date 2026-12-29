@@ -87,7 +87,7 @@ export function RewindDialog(props: RewindDialogProps) {
       (props.files.kind === "changes" && props.files.threadPaths.length > 0));
   const heldBack =
     !props.busy && chosen !== "conversation" && nothingMatches && !wholeFolder
-      ? "Choose the whole folder: no file was changed by this thread alone."
+      ? "Tick Restore the whole folder, or choose Conversation only."
       : undefined;
   const takesConversation = chosen !== "files";
   const takesFiles = chosen !== "conversation";

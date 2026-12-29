@@ -178,6 +178,7 @@ import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantSeparatorWithLabel } from "../ui/base/OctantSeparator";
 import { ThreadWatchHandoff } from "./PullRequestHandoff";
 import { PullRequestBabysitDialog } from "./PullRequestBabysitDialog";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import type {
@@ -356,7 +357,6 @@ import { PersonalMoveHistory } from "../environment/threadMove/PersonalMoveHisto
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { copyText, TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
-import { turnMenuTrigger } from "../transcript/turnPanelFocus";
 import { ThreadCheckpointControls } from "../checkpoints/ThreadCheckpointControls";
 import { boundsInsideViewport } from "../browser/useNativeBrowserSurface";
 import { observeComposerPlacement } from "./codeWorkspaceApprovals";
@@ -859,7 +859,7 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
       ? [
           {
             id: "babysit-pr",
-            title: "/babysit",
+            title: "Babysit a pull request…",
             rankedTitle: "babysit",
             detail: "Fix a linked pull or merge request until it meets your conditions",
             keywords: ["pr-babysit", "checks", "review", "merge"],
@@ -2068,6 +2068,16 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
     message.checkoutId !== undefined &&
     view !== undefined &&
     String(message.checkoutId) === String(view.checkout.id);
+  // The question is asked only while the answer would still be taken.
+  const restoreTarget =
+    confirmingRestore === undefined || readOnly || serverCheckout || !mayRestore
+      ? undefined
+      : messages.find(
+          (message) =>
+            message.id === confirmingRestore.messageId &&
+            message.checkpoint !== undefined &&
+            restoresHere(message),
+        );
   const stash: ComposerStashBinding = {
     typedScope,
     link: thread,
@@ -3955,16 +3965,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                       })}
                                 />
                               ) : null}
-                              {turnUserMessage !== undefined &&
-                              canUndoTurnFiles &&
-                              confirmingRestore?.anchorId === message.id &&
-                              confirmingRestore.messageId === turnUserMessage.id ? (
-                                <RestoreFilesConfirm
-                                  onKeep={() => setConfirmingRestore(undefined)}
-                                  onRestore={() => void restoreCheckpoint(turnUserMessage)}
-                                  restoring={restoring}
-                                />
-                              ) : null}
                               {reports.map((report) =>
                                 report === proof ? null : (
                                   <FinishedReceiptCard
@@ -4031,19 +4031,6 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                                     }}
                                   />
                                 </footer>
-                              ) : null}
-                              {message.role === "user" &&
-                              message.checkpoint !== undefined &&
-                              restoresHere(message) &&
-                              mayRestore &&
-                              !readOnly &&
-                              confirmingRestore?.anchorId === message.id &&
-                              confirmingRestore.messageId === message.id ? (
-                                <RestoreFilesConfirm
-                                  onKeep={() => setConfirmingRestore(undefined)}
-                                  onRestore={() => void restoreCheckpoint(message)}
-                                  restoring={restoring}
-                                />
                               ) : null}
                               {delivered || message.role !== "assistant" ? null : (
                                 <TurnActions
@@ -4156,6 +4143,22 @@ export function CheckoutWorkspace(props: CheckoutWorkspaceProps) {
                 onClose={() => setBabysitThread(undefined)}
               />
             ) : null}
+          </OctantDialogPresence>
+          <OctantDialogPresence>
+            {restoreTarget === undefined ? null : (
+              <OctantConfirmDialog
+                confirmLabel="Restore files"
+                destructive
+                onCancel={() => setConfirmingRestore(undefined)}
+                onConfirm={() => void restoreCheckpoint(restoreTarget)}
+                pending={restoring}
+                title="Restore files to this point?"
+              >
+                Every file in this checkout goes back to how it was before this message. That
+                replaces later edits, yours and other threads’ too. The conversation stays as it is,
+                and you can undo the restore afterwards.
+              </OctantConfirmDialog>
+            )}
           </OctantDialogPresence>
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
@@ -5106,44 +5109,6 @@ function gatedCallKind(kind: ToolKind | undefined): { readonly kind?: ToolKind }
   return kind === undefined ? {} : { kind };
 }
 
-/**
- * The question that guards overwriting the checkout's files, asked as every
- * other risky act is. Either answer hands focus back to the menu that opened it
- * rather than to the page body.
- */
-function RestoreFilesConfirm(props: {
-  readonly onKeep: () => void;
-  readonly onRestore: () => void;
-  readonly restoring: boolean;
-}) {
-  const place = useRef<HTMLSpanElement>(null);
-  const menu = useMemo(
-    () => ({
-      get current() {
-        return turnMenuTrigger(place.current);
-      },
-    }),
-    [],
-  );
-  return (
-    <>
-      <span hidden ref={place} />
-      <OctantConfirmDialog
-        confirmLabel="Restore files"
-        destructive
-        onCancel={props.onKeep}
-        onConfirm={props.onRestore}
-        pending={props.restoring}
-        restoreFocus={menu}
-        title="Restore files to this point?"
-      >
-        Every file in this checkout goes back to how it was before this message. That replaces later
-        edits, yours and other threads’ too. Undo restore is offered afterwards.
-      </OctantConfirmDialog>
-    </>
-  );
-}
-
 function checkoutTurnActions(input: {
   readonly canFork: boolean;
   readonly canRewind: boolean;
@@ -5167,7 +5132,13 @@ function checkoutTurnActions(input: {
     });
   }
   if (input.canRewind) {
-    actions.push({ label: "Rewind to here…", value: "rewind" });
+    actions.push({
+      label: "Rewind to here…",
+      value: "rewind",
+      ...(input.canRestoreFiles
+        ? { description: "Takes the conversation back, and files if you choose." }
+        : {}),
+    });
   }
   if (input.canMergeBack) {
     actions.push({
@@ -5192,7 +5163,7 @@ function checkoutTurnActions(input: {
       });
     } else {
       actions.push({
-        label: "Checkpoint",
+        label: "Mark as checkpoint…",
         value: "checkpoint-mark",
         ...(input.checkpointBusy ? { disabled: true } : {}),
       });
@@ -5203,7 +5174,8 @@ function checkoutTurnActions(input: {
   }
   if (input.canRestoreFiles) {
     actions.push({
-      label: "Restore files to this point",
+      description: "The conversation stays as it is.",
+      label: "Restore files to this point…",
       value: "restore-files",
       ...(input.restoring ? { disabled: true } : {}),
     });
