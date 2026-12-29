@@ -1353,7 +1353,7 @@ export function subagentEntry(
   fields: {
     readonly role: string;
     readonly task: string;
-    readonly lifecycleStatus: "running" | "completed";
+    readonly lifecycleStatus: "running" | "waiting" | "completed";
     readonly createdAt: string;
     readonly updatedAt: string;
     readonly latestStep?: NonNullable<AgentHierarchyInputEntry["latestStep"]>;
