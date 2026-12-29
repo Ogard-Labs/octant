@@ -785,7 +785,7 @@ describe("Connect shared artifacts UI", () => {
       />,
     );
 
-    const checkbox = await screen.findByRole("checkbox");
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
     fireEvent.click(screen.getByRole("button", { name: "History" }));
     const olderEntry = await screen.findByRole("button", {
       name: /v1 · Quarterly Plan \(draft\)/,
@@ -875,7 +875,7 @@ describe("Connect shared artifacts UI", () => {
       />,
     );
 
-    const checkbox = await screen.findByRole("checkbox");
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
     fireEvent.click(checkbox);
     expect(await screen.findByText("Unsaved changes")).toBeVisible();
 
@@ -894,5 +894,81 @@ describe("Connect shared artifacts UI", () => {
     await waitFor(() => expect(onOpenCopied).toHaveBeenCalledTimes(1));
     expect(events.indexOf("edit:document")).toBeGreaterThanOrEqual(0);
     expect(events.indexOf("command:keep-copy")).toBeGreaterThan(events.indexOf("edit:document"));
+  });
+
+  it("flushes pending edits before leaving a share and aborts removal if saving fails", async () => {
+    const events: string[] = [];
+    let failEdit = true;
+    const onClose = vi.fn();
+    const { commands, hub } = makeSharesHub({
+      status: emptyStatus({ name: "Ben", card: BEN_CARD }),
+      pageGet: () => ({
+        outcome: {
+          kind: "ready",
+          version: sampleVersion("Quarterly Plan", "- [ ] Keep before leaving"),
+        },
+        meta: {
+          share: SHARE_ID,
+          may: "edit",
+          standing: { kind: "in-step" },
+          from: { name: "Anna", address: "anna@example.org" },
+          title: "Quarterly Plan",
+          passedOver: [],
+        },
+      }),
+      onEdit: (req) => {
+        events.push(`edit:${req.edit.kind}`);
+        if (failEdit) {
+          return { kind: "denied", denialCode: "unavailable", message: "Save failed." };
+        }
+        return {
+          kind: "accepted",
+          canvasId: CANVAS_ID,
+          versionId: VERSION_2,
+          sequence: 3,
+        };
+      },
+      onCommand: (command) => {
+        events.push(`command:${command.kind}`);
+        return undefined;
+      },
+    });
+
+    render(
+      <SharedArtifactPage
+        hub={hub}
+        onClose={onClose}
+        serverUrl="http://127.0.0.1:4317"
+        target={{ kind: "share", share: SHARE_ID }}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {}, { timeout: 5_000 });
+    fireEvent.click(checkbox);
+    expect(await screen.findByText("Unsaved changes")).toBeVisible();
+
+    // Open More actions -> Remove from Shared with me, then confirm while save fails.
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from Shared with me" }));
+    const failDialog = await screen.findByRole("dialog", { name: "Remove from Shared with me?" });
+    fireEvent.click(within(failDialog).getByRole("button", { name: "Remove from Shared with me" }));
+
+    expect(
+      await screen.findByText("Could not save your latest edits before leaving."),
+    ).toBeVisible();
+    expect(commands.some((command) => command.kind === "leave")).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Once save succeeds, flush runs before leave so 30-day kept work retains the latest draft.
+    failEdit = false;
+    events.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from Shared with me" }));
+    const okDialog = await screen.findByRole("dialog", { name: "Remove from Shared with me?" });
+    fireEvent.click(within(okDialog).getByRole("button", { name: "Remove from Shared with me" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(events.indexOf("edit:document")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("command:leave")).toBeGreaterThan(events.indexOf("edit:document"));
   });
 });

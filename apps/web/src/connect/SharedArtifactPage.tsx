@@ -551,6 +551,15 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     const share = props.target.share;
     return {
       onRevise: async (blockId, positions) => {
+        if (editSession.dirty || editSession.saving) {
+          const saved = await editSession.flush();
+          if (!saved) {
+            return {
+              kind: "denied",
+              message: "Save or discard your edits before moving diagram nodes.",
+            };
+          }
+        }
         const answer = await shares.pageEdit({
           share,
           edit: {
@@ -562,13 +571,14 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
               blockId,
               positions,
               actor: SHARED_GUEST_ACTOR,
-              expectedSequence: sequence,
+              expectedSequence: headSequenceRef.current ?? sequence,
               schemaVersion: CANVAS_SCHEMA_VERSION,
               issuedAt: decodeUtcTimestamp(new Date().toISOString()),
             },
           },
         });
         if (answer.result.kind === "accepted") {
+          if ("sequence" in answer.result) updateHeadSequence(answer.result.sequence);
           await loadPage(shares, activeTarget, true);
           return { kind: "accepted" };
         }
@@ -578,7 +588,17 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
         };
       },
     };
-  }, [activeTarget, canEdit, canvasId, loadPage, props.target, sequence, shares]);
+  }, [
+    activeTarget,
+    canEdit,
+    canvasId,
+    editSession,
+    loadPage,
+    props.target,
+    sequence,
+    shares,
+    updateHeadSequence,
+  ]);
 
   const planRuntime = useMemo<PlanTaskRuntime | undefined>(() => {
     if (
@@ -592,6 +612,15 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     const share = props.target.share;
     return {
       onSetStatus: async (blockId, taskId, status) => {
+        if (editSession.dirty || editSession.saving) {
+          const saved = await editSession.flush();
+          if (!saved) {
+            return {
+              kind: "denied",
+              message: "Save or discard your edits before updating that item.",
+            };
+          }
+        }
         const answer = await shares.pageEdit({
           share,
           edit: {
@@ -604,13 +633,14 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
               taskId: decodeCanvasPlanTaskId(taskId),
               status,
               actor: SHARED_GUEST_ACTOR,
-              expectedSequence: sequence,
+              expectedSequence: headSequenceRef.current ?? sequence,
               schemaVersion: CANVAS_SCHEMA_VERSION,
               issuedAt: decodeUtcTimestamp(new Date().toISOString()),
             },
           },
         });
         if (answer.result.kind === "accepted") {
+          if ("sequence" in answer.result) updateHeadSequence(answer.result.sequence);
           await loadPage(shares, activeTarget, true);
           return { kind: "accepted" };
         }
@@ -620,7 +650,17 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
         };
       },
     };
-  }, [activeTarget, canEdit, canvasId, loadPage, props.target, sequence, shares]);
+  }, [
+    activeTarget,
+    canEdit,
+    canvasId,
+    editSession,
+    loadPage,
+    props.target,
+    sequence,
+    shares,
+    updateHeadSequence,
+  ]);
 
   const flushPendingEdits = async (failureMessage: string): Promise<boolean> => {
     if (!isCurrentVersion || (!editSession.dirty && !editSession.saving)) return true;
@@ -718,6 +758,9 @@ export function SharedArtifactPage(props: SharedArtifactPageProps) {
     const mode = confirmLeave;
     setConfirmLeave(undefined);
     setActionError(undefined);
+    if (!(await flushPendingEdits("Could not save your latest edits before leaving."))) {
+      return;
+    }
     const outcome = await shares.run({
       kind: "leave",
       share: props.target.share,
