@@ -128,7 +128,7 @@ export function helperRunRefusalOf(instance: ProviderSignInFacts | undefined): s
     configuration.authentication !== "agent-platform"
   )
     return undefined;
-  return `${acpAgentProfile(instance.driverKind).name} can't run an agent that a thread starts on Agent Platform: such an agent can't read your Application Default Credentials. Use a Gemini API key account for it.`;
+  return `${acpAgentProfile(instance.driverKind).name} can't run as another thread's agent when it signs in with Agent Platform: such an agent can't read your Application Default Credentials. Use a Gemini API key account for it.`;
 }
 
 export interface AgentRunDelegationInput {

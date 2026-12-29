@@ -297,7 +297,7 @@ describe("agentRunTargetAvailability", () => {
       isTargetAllowed: () => true,
     });
     const refusal =
-      "Google Antigravity can't run an agent that a thread starts on Agent Platform: such an agent can't read your Application Default Credentials. Use a Gemini API key account for it.";
+      "Google Antigravity can't run as another thread's agent when it signs in with Agent Platform: such an agent can't read your Application Default Credentials. Use a Gemini API key account for it.";
     expect(availability.targets).toEqual([]);
     expect(availability.unavailable).toEqual([
       {

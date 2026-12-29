@@ -3765,7 +3765,7 @@
   "Showing an earlier part of this thread": "Mostrando una parte anterior de este hilo",
   "Showing {0} of {1} rows": "Se muestran {0} de {1} filas",
   "Showing {0} of {1}. Search or choose a type to narrow the results.": "Se muestran {0} de {1}. Busca o elige un tipo para limitar los resultados.",
-  "Shows each agent this thread started.": "Muestra cada agente que inició este hilo.",
+  "Shows each agent this thread started.": "Muestra cada agente iniciado por este hilo.",
   "Shows each step of the plan.": "Muestra cada paso del plan.",
   "Shows the Goal, its criteria and its budget.": "Muestra el objetivo, sus criterios y su presupuesto.",
   "Shows what this thread waits for.": "Muestra a qué espera este hilo.",

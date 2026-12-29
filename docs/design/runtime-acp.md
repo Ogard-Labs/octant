@@ -950,10 +950,11 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   - **Agent Platform:** still not a helper target (`helperRunRefusalOf`),
     because a confined helper cannot read Application Default Credentials
     (independent of `personalSignIn`). The target list names it unavailable as
-    `helper-runs-refused`, with the sentence "Google Antigravity can't run as a
-    helper on Agent Platform: helpers can't read your Application Default
-    Credentials. Use a Gemini API key account for helper work." This holds even
-    though its Check connection reads the file and reports Ready.
+    `helper-runs-refused`, with the sentence "Google Antigravity can't run as
+    another thread's agent when it signs in with Agent Platform: such an agent
+    can't read your Application Default Credentials. Use a Gemini API key
+    account for it." This holds even though its Check connection reads the file
+    and reports Ready.
   - **A thread on either sign-in:** may start helpers on other providers.
 
 - **No sandbox in Work and Code outside Strict.** There the CLI starts as the

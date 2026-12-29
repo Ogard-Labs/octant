@@ -120,6 +120,12 @@ describe("AgentRunHierarchy", () => {
     );
     await screen.findByRole("region", { name: "Observed agent" });
     await user.click(screen.getByRole("button", { name: "Agents" }));
+    // Only these are dropped from the list: Octant keeps every agent it started.
+    expect(
+      await screen.findByText(
+        "Earlier agents started by their provider are not kept in this list.",
+      ),
+    ).toBeVisible();
     await user.click(await screen.findByRole("button", { name: /^Inspect parser\. / }));
     expect(
       screen.getByText(/Started by its provider\. Octant can watch it but not control it\./),
