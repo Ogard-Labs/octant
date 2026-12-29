@@ -105,6 +105,7 @@ interface PreparedMcpTool {
  */
 interface CachedStdioToolCatalog {
   readonly cacheKey: string;
+  readonly catalogDigest: string;
   readonly extensionId: string;
   readonly packageId: string;
   readonly componentId: string;
@@ -125,6 +126,7 @@ interface CachedStdioToolCatalog {
 interface DeferredStdioSessionRecord extends AgentPluginMcpSessionKey {
   readonly target: AgentPluginMcpSessionTarget;
   readonly cacheKey: string;
+  readonly catalogDigest: string;
   readonly serverName: string;
   readonly tools: ReadonlyArray<PreparedMcpTool>;
   readonly reach: ExtensionToolReach;
@@ -135,6 +137,7 @@ interface DeferredStdioSessionRecord extends AgentPluginMcpSessionKey {
   readonly toolDefinitionDigests: ReadonlyMap<string, string>;
   readonly cachedAtMs: number;
   readonly expiresAtMs: number;
+  readonly abortController: AbortController;
 }
 
 interface PreparedTargetLaunch {
@@ -383,11 +386,14 @@ export class AgentPluginMcpSessionManager {
       readonly generation: number;
       readonly controller: AbortController;
       readonly promise: Promise<void>;
+      readonly expectedDeferred?: DeferredStdioSessionRecord;
       eager: boolean;
       waiters: number;
     }
   >();
   readonly #idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Active in-flight tool/resource calls per live session; holds idle retirement. */
+  readonly #inFlightCalls = new Map<AgentPluginMcpSessionRecord, number>();
   /**
    * Authority scopes (a scope includes its thread) with a tool call waiting
    * for a person's approval, and how many. While one waits, none of that
@@ -585,6 +591,7 @@ export class AgentPluginMcpSessionManager {
   }
 
   toolDefinitions(): ReadonlyArray<ProviderToolDefinition> {
+    this.#pruneExpiredAndEvictedDeferred();
     return this.#definitions([...this.#sessions.values(), ...this.#deferredSessions.values()]);
   }
 
@@ -593,6 +600,7 @@ export class AgentPluginMcpSessionManager {
     componentId: string,
     scope: ExtensionEffectiveSnapshot["scope"],
   ): ReadonlyArray<ProviderToolDefinition> {
+    this.#pruneExpiredAndEvictedDeferred();
     const requestedScope = authorityScopeKey(scope);
     return this.#definitions(
       [...this.#sessions.values(), ...this.#deferredSessions.values()].filter(
@@ -693,11 +701,13 @@ export class AgentPluginMcpSessionManager {
         return googleToolReferenceSet(references);
       },
       availability: ({ definitions }) => {
+        this.#pruneExpiredAndEvictedDeferred();
         if (definitions.length === 0) return "unavailable";
         const missing = definitions.some((definition) => !this.#toolIndex.has(definition.name));
         return missing ? "unavailable" : "available";
       },
       execute: async ({ windowId, thread, name, inputJson, signal, selectionCurrent }) => {
+        this.#pruneExpiredAndEvictedDeferred();
         const indexed = this.#toolIndex.get(name);
         if (indexed === undefined) {
           return { result: { error: "extension-tool-unavailable" }, isError: true };
@@ -770,12 +780,19 @@ export class AgentPluginMcpSessionManager {
               isError: true,
             };
           }
-          const verifiedKey = await this.#verifyDeferredEquivalence(deferred, signal);
+          const startupSignal =
+            signal === undefined
+              ? deferred.abortController.signal
+              : AbortSignal.any([signal, deferred.abortController.signal]);
+          const verifiedKey = await this.#verifyDeferredEquivalence(deferred, startupSignal);
           if (signal?.aborted) {
             return {
               result: { error: "MCP tool call was cancelled before dispatch." },
               isError: true,
             };
+          }
+          if (deferred.abortController.signal.aborted) {
+            return { result: { error: "extension-tool-authentication-changed" }, isError: true };
           }
           if (!verifiedKey) {
             this.#retireDeferred(indexed.sessionKey, deferred, true);
@@ -795,11 +812,24 @@ export class AgentPluginMcpSessionManager {
             record = promoted;
           } else {
             try {
-              await this.#connectLazy(deferred.target, signal);
+              await this.#connectLazy(deferred, signal);
             } catch (error) {
               if (signal?.aborted) {
                 return {
                   result: { error: "MCP tool call was cancelled before dispatch." },
+                  isError: true,
+                };
+              }
+              if (error instanceof DeferredValidationError) {
+                this.#retireDeferred(indexed.sessionKey, deferred, true);
+                return {
+                  result: { error: error.message },
+                  isError: true,
+                };
+              }
+              if (deferred.abortController.signal.aborted) {
+                return {
+                  result: { error: "extension-tool-authentication-changed" },
                   isError: true,
                 };
               }
@@ -836,7 +866,8 @@ export class AgentPluginMcpSessionManager {
             liveDigest !== deferredDigest ||
             !liveTool.validateInput(deferredArgs) ||
             record.reach !== deferred.reach ||
-            record.strict !== deferred.strict
+            record.strict !== deferred.strict ||
+            (record.allowNetwork === true) !== (deferred.allowNetwork === true)
           ) {
             this.#evictStdioCatalogForComponent(deferred.target);
             this.#desired.delete(indexed.sessionKey);
@@ -961,7 +992,7 @@ export class AgentPluginMcpSessionManager {
             result: { error: "MCP tool call was cancelled before dispatch." },
             isError: true,
           };
-        this.#touchIdle(indexed.sessionKey);
+        const endInFlight = this.#beginInFlightCall(indexed.sessionKey, liveRecord);
         const controller = new AbortController();
         const onCallerAbort = () => controller.abort();
         if (signal?.aborted) controller.abort();
@@ -1166,6 +1197,7 @@ export class AgentPluginMcpSessionManager {
         } finally {
           clearTimeout(timeout);
           signal?.removeEventListener("abort", onCallerAbort);
+          endInFlight();
         }
       },
     };
@@ -1253,7 +1285,7 @@ export class AgentPluginMcpSessionManager {
     if (!approved || signal?.aborted) return refused("declined");
     if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
-    this.#touchIdle(sessionKey);
+    const endInFlight = this.#beginInFlightCall(sessionKey, record);
     const controller = new AbortController();
     const onCallerAbort = () => controller.abort();
     if (signal?.aborted) controller.abort();
@@ -1303,6 +1335,7 @@ export class AgentPluginMcpSessionManager {
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener("abort", onCallerAbort);
+      endInFlight();
     }
   }
 
@@ -1404,7 +1437,7 @@ export class AgentPluginMcpSessionManager {
     // sign-in lapsed reads nothing until it is signed in again.
     if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
-    this.#touchIdle(sessionKey);
+    const endInFlight = this.#beginInFlightCall(sessionKey, record);
     const controller = new AbortController();
     const onCallerAbort = () => controller.abort();
     if (input.signal?.aborted) controller.abort();
@@ -1460,6 +1493,7 @@ export class AgentPluginMcpSessionManager {
     } finally {
       clearTimeout(timeout);
       input.signal?.removeEventListener("abort", onCallerAbort);
+      endInFlight();
     }
   }
 
@@ -1722,6 +1756,18 @@ export class AgentPluginMcpSessionManager {
     }
     for (const [key, target] of desired) this.#desired.set(key, target);
 
+    const abortedConnections: Promise<void>[] = [];
+    for (const [key, connection] of this.#connections) {
+      if (authorityScopeKey(connection.target.scope) !== currentScope) continue;
+      const nextTarget = desired.get(key);
+      if (nextTarget === undefined || !this.#targetMatches(connection.target, nextTarget)) {
+        connection.controller.abort();
+        if (this.#connections.get(key) === connection) this.#connections.delete(key);
+        abortedConnections.push(connection.promise);
+      }
+    }
+    if (abortedConnections.length > 0) await Promise.allSettled(abortedConnections);
+
     for (const [key, record] of this.#sessions) {
       if (authorityScopeKey(record.scope) === currentScope && !desired.has(key)) {
         await this.#close(key, record);
@@ -1731,6 +1777,7 @@ export class AgentPluginMcpSessionManager {
     let deferredChanged = false;
     for (const [key, deferred] of this.#deferredSessions) {
       if (authorityScopeKey(deferred.scope) === currentScope && !desired.has(key)) {
+        deferred.abortController.abort();
         this.#deferredSessions.delete(key);
         deferredChanged = true;
       }
@@ -1761,16 +1808,11 @@ export class AgentPluginMcpSessionManager {
       const existingDeferred = this.#deferredSessions.get(key);
       if (existingDeferred !== undefined) {
         const deferredMatches =
-          existingDeferred.version === target.version &&
-          existingDeferred.digest === target.digest &&
-          existingDeferred.strict === target.strict &&
-          (existingDeferred.allowNetwork === true) === (target.allowNetwork === true) &&
+          this.#targetMatches(existingDeferred.target, target) &&
           existingDeferred.authenticationGeneration === authenticationGeneration &&
-          this.#now().getTime() < existingDeferred.expiresAtMs &&
-          this.#stdioToolCatalogCache.has(existingDeferred.cacheKey);
+          this.#isDeferredFresh(existingDeferred);
         if (!deferredMatches) {
-          this.#deferredSessions.delete(key);
-          this.#reindex();
+          this.#retireDeferred(key, existingDeferred, false);
         } else if (
           starts !== undefined &&
           !starts.has(`${String(target.packageId)}\u0000${String(target.componentId)}`)
@@ -1782,11 +1824,9 @@ export class AgentPluginMcpSessionManager {
             this.#failures.delete(key);
             continue;
           }
-          this.#deferredSessions.delete(key);
-          this.#reindex();
+          this.#retireDeferred(key, existingDeferred, false);
         } else {
-          this.#deferredSessions.delete(key);
-          this.#reindex();
+          this.#retireDeferred(key, existingDeferred, false);
         }
       }
       if (
@@ -1863,6 +1903,7 @@ export class AgentPluginMcpSessionManager {
     let droppedDeferred = false;
     for (const [key, deferred] of this.#deferredSessions) {
       if (matches(deferred)) {
+        deferred.abortController.abort();
         this.#deferredSessions.delete(key);
         droppedDeferred = true;
       }
@@ -1907,12 +1948,97 @@ export class AgentPluginMcpSessionManager {
     );
   }
 
+  #targetMatches(a: AgentPluginMcpSessionTarget, b: AgentPluginMcpSessionTarget): boolean {
+    return (
+      a.extensionId === b.extensionId &&
+      a.packageId === b.packageId &&
+      a.componentId === b.componentId &&
+      a.version === b.version &&
+      a.digest === b.digest &&
+      a.configurationEntryPoint === b.configurationEntryPoint &&
+      authorityScopeKey(a.scope) === authorityScopeKey(b.scope) &&
+      a.strict === b.strict &&
+      (a.allowNetwork === true) === (b.allowNetwork === true) &&
+      a.userAdded === b.userAdded &&
+      (a.addedByHand === true) === (b.addedByHand === true) &&
+      (a.exclusive === true) === (b.exclusive === true) &&
+      a.sourceRef === b.sourceRef &&
+      canonicalJson(a.egressHosts ?? []) === canonicalJson(b.egressHosts ?? []) &&
+      canonicalJson(a.askEveryCall ?? []) === canonicalJson(b.askEveryCall ?? [])
+    );
+  }
+
+  #desiredMatches(key: string, target: AgentPluginMcpSessionTarget): boolean {
+    const desired = this.#desired.get(key);
+    return desired !== undefined && this.#targetMatches(desired, target);
+  }
+
+  #policyMatchesTarget(target: AgentPluginMcpSessionTarget): boolean {
+    const currentStrict = this.#strictForScope(target.scope);
+    const currentAllowNetwork =
+      target.addedByHand === true &&
+      target.sourceRef !== undefined &&
+      this.#allowNetworkForSource?.(target.sourceRef) === true;
+    return (
+      currentStrict === target.strict && currentAllowNetwork === (target.allowNetwork === true)
+    );
+  }
+
+  #isDeferredFresh(deferred: DeferredStdioSessionRecord, nowMs = this.#now().getTime()): boolean {
+    if (nowMs >= deferred.expiresAtMs) return false;
+    const cached = this.#stdioToolCatalogCache.get(deferred.cacheKey);
+    if (cached === undefined) return false;
+    if (nowMs >= cached.expiresAtMs) return false;
+    return cached.catalogDigest === deferred.catalogDigest;
+  }
+
   #currentDeferred(key: string, deferred: DeferredStdioSessionRecord): boolean {
     return (
       this.#deferredSessions.get(key) === deferred &&
-      this.#desired.has(key) &&
-      deferred.authenticationGeneration === this.#authenticationGeneration(deferred)
+      this.#desiredMatches(key, deferred.target) &&
+      deferred.authenticationGeneration === this.#authenticationGeneration(deferred) &&
+      this.#isDeferredFresh(deferred)
     );
+  }
+
+  #retireDeferredForCacheKey(cacheKey: string): void {
+    let changed = false;
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (deferred.cacheKey === cacheKey) {
+        deferred.abortController.abort();
+        this.#deferredSessions.delete(key);
+        const connection = this.#connections.get(key);
+        if (connection?.expectedDeferred === deferred) {
+          connection.controller.abort();
+          this.#connections.delete(key);
+        }
+        changed = true;
+      }
+    }
+    if (changed) this.#reindex();
+  }
+
+  #pruneExpiredAndEvictedDeferred(): void {
+    const nowMs = this.#now().getTime();
+    for (const [cacheKey, entry] of this.#stdioToolCatalogCache) {
+      if (nowMs >= entry.expiresAtMs) {
+        this.#stdioToolCatalogCache.delete(cacheKey);
+      }
+    }
+    let changed = false;
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (!this.#isDeferredFresh(deferred, nowMs)) {
+        deferred.abortController.abort();
+        this.#deferredSessions.delete(key);
+        const connection = this.#connections.get(key);
+        if (connection?.expectedDeferred === deferred) {
+          connection.controller.abort();
+          this.#connections.delete(key);
+        }
+        changed = true;
+      }
+    }
+    if (changed) this.#reindex();
   }
 
   #retireDeferred(
@@ -1920,6 +2046,12 @@ export class AgentPluginMcpSessionManager {
     deferred: DeferredStdioSessionRecord,
     evictComponentCatalog: boolean,
   ): void {
+    deferred.abortController.abort();
+    const connection = this.#connections.get(key);
+    if (connection?.expectedDeferred === deferred) {
+      connection.controller.abort();
+      this.#connections.delete(key);
+    }
     if (this.#deferredSessions.get(key) === deferred) {
       this.#deferredSessions.delete(key);
       this.#reindex();
@@ -1930,11 +2062,14 @@ export class AgentPluginMcpSessionManager {
   #evictStdioCatalogForComponent(
     target: Pick<AgentPluginMcpSessionKey, "extensionId" | "componentId">,
   ): void {
+    const evictedKeys: string[] = [];
     for (const [cacheKey, entry] of this.#stdioToolCatalogCache) {
       if (entry.extensionId === target.extensionId && entry.componentId === target.componentId) {
         this.#stdioToolCatalogCache.delete(cacheKey);
+        evictedKeys.push(cacheKey);
       }
     }
+    for (const cacheKey of evictedKeys) this.#retireDeferredForCacheKey(cacheKey);
   }
 
   #lookupStdioToolCatalog(cacheKey: string): CachedStdioToolCatalog | undefined {
@@ -1943,6 +2078,7 @@ export class AgentPluginMcpSessionManager {
     if (entry === undefined) return undefined;
     if (this.#now().getTime() >= entry.expiresAtMs) {
       this.#stdioToolCatalogCache.delete(cacheKey);
+      this.#retireDeferredForCacheKey(cacheKey);
       return undefined;
     }
     // Refresh recency for LRU eviction.
@@ -1951,15 +2087,27 @@ export class AgentPluginMcpSessionManager {
     return entry;
   }
 
-  #storeStdioToolCatalog(entry: Omit<CachedStdioToolCatalog, "cachedAtMs" | "expiresAtMs">): void {
+  #storeStdioToolCatalog(
+    entry: Omit<CachedStdioToolCatalog, "catalogDigest" | "cachedAtMs" | "expiresAtMs">,
+  ): void {
     if (this.#toolCatalogCacheMaxEntries === 0) return;
     const nowMs = this.#now().getTime();
+    const evictedKeys: string[] = [];
     for (const [key, existing] of this.#stdioToolCatalogCache) {
-      if (nowMs >= existing.expiresAtMs) this.#stdioToolCatalogCache.delete(key);
+      if (nowMs >= existing.expiresAtMs) {
+        this.#stdioToolCatalogCache.delete(key);
+        evictedKeys.push(key);
+      }
+    }
+    const catalogDigest = stdioToolCatalogDigest(entry);
+    const previous = this.#stdioToolCatalogCache.get(entry.cacheKey);
+    if (previous !== undefined && previous.catalogDigest !== catalogDigest) {
+      evictedKeys.push(entry.cacheKey);
     }
     this.#stdioToolCatalogCache.delete(entry.cacheKey);
     this.#stdioToolCatalogCache.set(entry.cacheKey, {
       ...entry,
+      catalogDigest,
       cachedAtMs: nowMs,
       expiresAtMs: nowMs + this.#toolCatalogCacheTtlMs,
     });
@@ -1967,12 +2115,15 @@ export class AgentPluginMcpSessionManager {
       const oldest = this.#stdioToolCatalogCache.keys().next().value;
       if (oldest === undefined) break;
       this.#stdioToolCatalogCache.delete(oldest);
+      evictedKeys.push(oldest);
     }
+    for (const evictedKey of evictedKeys) this.#retireDeferredForCacheKey(evictedKey);
   }
 
   async drainAll(): Promise<void> {
     this.#desired.clear();
     this.#failures.clear();
+    for (const deferred of this.#deferredSessions.values()) deferred.abortController.abort();
     this.#deferredSessions.clear();
     this.#stdioToolCatalogCache.clear();
     this.#toolIndex.clear();
@@ -2009,17 +2160,30 @@ export class AgentPluginMcpSessionManager {
     };
     for (const [key, target] of this.#desired) if (stillEffective(target)) retained.add(key);
 
-    for (const [key, record] of this.#sessions) {
-      if (!retained.has(key)) await this.#close(key, record);
+    for (const key of this.#desired.keys()) {
+      if (!retained.has(key)) this.#desired.delete(key);
     }
-    let droppedDeferred = false;
-    for (const key of this.#deferredSessions.keys()) {
+
+    const abortedConnections: Promise<void>[] = [];
+    for (const [key, connection] of this.#connections) {
       if (!retained.has(key)) {
+        connection.controller.abort();
+        if (this.#connections.get(key) === connection) this.#connections.delete(key);
+        abortedConnections.push(connection.promise);
+      }
+    }
+
+    let droppedDeferred = false;
+    for (const [key, deferred] of this.#deferredSessions) {
+      if (!retained.has(key)) {
+        deferred.abortController.abort();
         this.#deferredSessions.delete(key);
         droppedDeferred = true;
       }
     }
     if (droppedDeferred) this.#reindex();
+
+    const evictedCacheKeys: string[] = [];
     for (const [cacheKey, entry] of this.#stdioToolCatalogCache) {
       const packageState = snapshot.packages.find(
         (candidate) =>
@@ -2033,10 +2197,15 @@ export class AgentPluginMcpSessionManager {
       );
       if (componentState?.effectiveState.kind !== "effective") {
         this.#stdioToolCatalogCache.delete(cacheKey);
+        evictedCacheKeys.push(cacheKey);
       }
     }
-    for (const key of this.#desired.keys()) {
-      if (!retained.has(key)) this.#desired.delete(key);
+    for (const cacheKey of evictedCacheKeys) this.#retireDeferredForCacheKey(cacheKey);
+
+    if (abortedConnections.length > 0) await Promise.allSettled(abortedConnections);
+
+    for (const [key, record] of this.#sessions) {
+      if (!retained.has(key)) await this.#close(key, record);
     }
     // A cancelled first sign-in keeps its refusal without a desired session
     // (see invalidateAuthentication), so that refusal is judged by its own
@@ -2240,8 +2409,10 @@ export class AgentPluginMcpSessionManager {
     if (
       (await this.#connectorCallsOff?.(target)) === true ||
       authenticationGeneration !== this.#authenticationGeneration(target) ||
-      !this.#desired.has(key) ||
-      this.#sessions.has(key)
+      !this.#desiredMatches(key, target) ||
+      this.#sessions.has(key) ||
+      this.#stdioToolCatalogCache.get(cacheKey)?.catalogDigest !== cached.catalogDigest ||
+      this.#now().getTime() >= cached.expiresAtMs
     ) {
       return false;
     }
@@ -2255,6 +2426,7 @@ export class AgentPluginMcpSessionManager {
       scope: target.scope,
       target,
       cacheKey,
+      catalogDigest: cached.catalogDigest,
       serverName: cached.serverName,
       tools,
       reach: cached.reach,
@@ -2267,9 +2439,48 @@ export class AgentPluginMcpSessionManager {
       ),
       cachedAtMs: cached.cachedAtMs,
       expiresAtMs: cached.expiresAtMs,
+      abortController: new AbortController(),
     };
     this.#deferredSessions.set(key, deferred);
     this.#reindex();
+    return true;
+  }
+
+  #deferredCatalogMatchesLive(
+    deferred: DeferredStdioSessionRecord,
+    record: AgentPluginMcpSessionRecord,
+  ): boolean {
+    if (
+      record.serverName !== deferred.serverName ||
+      record.reach !== deferred.reach ||
+      record.strict !== deferred.strict ||
+      (record.allowNetwork === true) !== (deferred.allowNetwork === true)
+    ) {
+      return false;
+    }
+    const liveByName = new Map(record.tools.map((tool) => [tool.listed.name, tool]));
+    const deferredModelCount = deferred.tools.filter((tool) =>
+      offeredTo(tool.listed, "model"),
+    ).length;
+    const liveModelCount = record.tools.filter((tool) => offeredTo(tool.listed, "model")).length;
+    if (deferredModelCount !== liveModelCount) return false;
+    for (const deferredTool of deferred.tools) {
+      const liveTool = liveByName.get(deferredTool.listed.name);
+      if (liveTool === undefined) return false;
+      if (Boolean(liveTool.validateInput) !== Boolean(deferredTool.validateInput)) return false;
+      if (offeredTo(liveTool.listed, "model") !== offeredTo(deferredTool.listed, "model")) {
+        return false;
+      }
+      if (offeredTo(liveTool.listed, "app") !== offeredTo(deferredTool.listed, "app")) {
+        return false;
+      }
+      if (
+        record.toolDefinitionDigests.get(deferredTool.listed.name) !==
+        deferred.toolDefinitionDigests.get(deferredTool.listed.name)
+      ) {
+        return false;
+      }
+    }
     return true;
   }
 
@@ -2308,8 +2519,29 @@ export class AgentPluginMcpSessionManager {
     target: AgentPluginMcpSessionTarget,
     authenticationGeneration: number,
     controller: AbortController,
+    expectedDeferred?: DeferredStdioSessionRecord,
   ): Promise<void> {
-    if ((await this.#connectorCallsOff?.(target)) === true || controller.signal.aborted) return;
+    const key = sessionKey(target);
+    if (
+      controller.signal.aborted ||
+      authenticationGeneration !== this.#authenticationGeneration(target) ||
+      !this.#desiredMatches(key, target)
+    ) {
+      return;
+    }
+    if (expectedDeferred !== undefined) {
+      if (!this.#currentDeferred(key, expectedDeferred)) return;
+      if (!this.#policyMatchesTarget(target)) {
+        this.#retireDeferred(key, expectedDeferred, true);
+        throw new DeferredValidationError(
+          "MCP server policy changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+        );
+      }
+    }
+    if ((await this.#connectorCallsOff?.(target)) === true || controller.signal.aborted) {
+      if (expectedDeferred !== undefined) this.#retireDeferred(key, expectedDeferred, true);
+      return;
+    }
     const prepared = await this.#prepareTargetLaunch(
       target,
       authenticationGeneration,
@@ -2317,13 +2549,28 @@ export class AgentPluginMcpSessionManager {
     );
     if (prepared === undefined) return;
     const { launch, relaxedStdio, service, editor, documentTurn } = prepared;
+    if (expectedDeferred !== undefined) {
+      if (launch.transport !== "stdio") {
+        this.#retireDeferred(key, expectedDeferred, true);
+        throw new DeferredValidationError(
+          "MCP server inputs changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+        );
+      }
+      await validateStdioLaunchPreconditions({
+        launch,
+        platform: this.#platform,
+        relaxedStdio,
+        ...(target.egressHosts === undefined ? {} : { egressHosts: target.egressHosts }),
+      });
+    }
     const stdioCacheKey =
       launch.transport === "stdio"
         ? await this.#computeStdioCacheKey(target, launch, relaxedStdio, authenticationGeneration)
         : undefined;
     if (
       controller.signal.aborted ||
-      authenticationGeneration !== this.#authenticationGeneration(target)
+      authenticationGeneration !== this.#authenticationGeneration(target) ||
+      !this.#desiredMatches(key, target)
     )
       return;
     const authentication =
@@ -2338,11 +2585,35 @@ export class AgentPluginMcpSessionManager {
     const referenceSource = source && /^sha256:[a-f0-9]{64}$/.test(source) ? source : undefined;
     if (editor && (!referenceSource || authentication?.googleGrantCurrent?.() !== true))
       throw new Error("Google document tools require an active catalog connection.");
+    // Revalidate eligibility, policy, desired-session identity, and expected
+    // deferred equivalence immediately before spawning the supervised process.
     if (
       controller.signal.aborted ||
-      authenticationGeneration !== this.#authenticationGeneration(target)
-    )
+      authenticationGeneration !== this.#authenticationGeneration(target) ||
+      !this.#desiredMatches(key, target) ||
+      (await this.#connectorCallsOff?.(target)) === true
+    ) {
+      if (expectedDeferred !== undefined) this.#retireDeferred(key, expectedDeferred, true);
       return;
+    }
+    if (!this.#policyMatchesTarget(target)) {
+      if (expectedDeferred !== undefined) {
+        this.#retireDeferred(key, expectedDeferred, true);
+        throw new DeferredValidationError(
+          "MCP server policy changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+        );
+      }
+      return;
+    }
+    if (expectedDeferred !== undefined) {
+      if (!this.#currentDeferred(key, expectedDeferred)) return;
+      if (stdioCacheKey === undefined || stdioCacheKey !== expectedDeferred.cacheKey) {
+        this.#retireDeferred(key, expectedDeferred, true);
+        throw new DeferredValidationError(
+          "MCP server inputs changed since its tools were cached. Refresh this task's extension tools before trying again; no tool call was sent.",
+        );
+      }
+    }
     const timeout = setTimeout(() => controller.abort(), this.#connectionTimeoutMs);
     timeout.unref?.();
     let session: AgentPluginMcpSession;
@@ -2352,7 +2623,7 @@ export class AgentPluginMcpSessionManager {
         signal: controller.signal,
         onTransportClosed: () =>
           this.#handleTransportClosed(
-            sessionKey(target),
+            key,
             target,
             authenticationGeneration,
             controller,
@@ -2377,16 +2648,16 @@ export class AgentPluginMcpSessionManager {
                   ? {
                       exclusive: {
                         acquire: () => {
-                          const key = `${target.extensionId}:${target.packageId}:${target.componentId}`;
-                          if (this.#exclusiveHolders.has(key)) return undefined;
-                          this.#exclusiveHolders.add(key);
+                          const exclusiveKey = `${target.extensionId}:${target.packageId}:${target.componentId}`;
+                          if (this.#exclusiveHolders.has(exclusiveKey)) return undefined;
+                          this.#exclusiveHolders.add(exclusiveKey);
                           // Effective once: a late second release (exit, then stop)
                           // must not delete a later holder's entry.
                           let released = false;
                           return () => {
                             if (released) return;
                             released = true;
-                            this.#exclusiveHolders.delete(key);
+                            this.#exclusiveHolders.delete(exclusiveKey);
                           };
                         },
                       },
@@ -2469,22 +2740,36 @@ export class AgentPluginMcpSessionManager {
         tools.map((tool) => [tool.listed.name, extensionToolDefinitionDigest(tool.listed)]),
       ),
     };
-    const key = sessionKey(target);
     if (
       controller.signal.aborted ||
       (referenceSource !== undefined && authentication?.googleGrantCurrent?.() !== true) ||
       authenticationGeneration !== this.#authenticationGeneration(target) ||
-      !this.#desired.has(key) ||
-      this.#sessions.has(key)
+      !this.#desiredMatches(key, target) ||
+      !this.#policyMatchesTarget(target) ||
+      this.#sessions.has(key) ||
+      (expectedDeferred !== undefined && !this.#currentDeferred(key, expectedDeferred))
     ) {
       await this.#closeTransport(session);
       if (
         controller.signal.aborted &&
         authenticationGeneration === this.#authenticationGeneration(target) &&
-        this.#desired.has(key)
+        this.#desiredMatches(key, target)
       )
         throw new Error("MCP connection closed before initialization completed.");
       return;
+    }
+    // Validate the ENTIRE offered deferred catalog before promoting the live
+    // session, storing any cache entry, or updating the global tool index.
+    if (
+      expectedDeferred !== undefined &&
+      !this.#deferredCatalogMatchesLive(expectedDeferred, record)
+    ) {
+      this.#desired.delete(key);
+      await this.#closeTransport(session);
+      this.#retireDeferred(key, expectedDeferred, true);
+      throw new DeferredValidationError(
+        "MCP server tool definition changed when the server started. Refresh this task's extension tools before trying again; no tool call was sent.",
+      );
     }
     this.#deferredSessions.delete(key);
     this.#sessions.set(key, record);
@@ -2510,20 +2795,35 @@ export class AgentPluginMcpSessionManager {
     this.#reindex();
   }
 
-  #connectOnce(target: AgentPluginMcpSessionTarget, eager = true): Promise<void> {
+  #connectOnce(
+    target: AgentPluginMcpSessionTarget,
+    eager = true,
+    expectedDeferred?: DeferredStdioSessionRecord,
+  ): Promise<void> {
     const key = sessionKey(target);
     const generation = this.#authenticationGeneration(target);
     const existing = this.#connections.get(key);
     if (
       existing !== undefined &&
       existing.generation === generation &&
-      !existing.controller.signal.aborted
+      !existing.controller.signal.aborted &&
+      this.#targetMatches(existing.target, target) &&
+      existing.expectedDeferred === expectedDeferred
     ) {
       if (eager) existing.eager = true;
       return existing.promise;
     }
     const controller = new AbortController();
-    const pending = this.#connect(target, generation, controller).finally(() => {
+    const onDeferredAbort = () => controller.abort();
+    if (expectedDeferred !== undefined) {
+      if (expectedDeferred.abortController.signal.aborted) controller.abort();
+      else
+        expectedDeferred.abortController.signal.addEventListener("abort", onDeferredAbort, {
+          once: true,
+        });
+    }
+    const pending = this.#connect(target, generation, controller, expectedDeferred).finally(() => {
+      expectedDeferred?.abortController.signal.removeEventListener("abort", onDeferredAbort);
       if (this.#connections.get(key)?.promise === pending) this.#connections.delete(key);
     });
     this.#connections.set(key, {
@@ -2531,6 +2831,7 @@ export class AgentPluginMcpSessionManager {
       generation,
       controller,
       promise: pending,
+      ...(expectedDeferred === undefined ? {} : { expectedDeferred }),
       eager,
       waiters: 0,
     });
@@ -2543,9 +2844,9 @@ export class AgentPluginMcpSessionManager {
    * caller cancels before startup finishes, the startup controller is aborted
    * so the spawned process is stopped and released.
    */
-  async #connectLazy(target: AgentPluginMcpSessionTarget, signal?: AbortSignal): Promise<void> {
-    const key = sessionKey(target);
-    const promise = this.#connectOnce(target, false);
+  async #connectLazy(deferred: DeferredStdioSessionRecord, signal?: AbortSignal): Promise<void> {
+    const key = sessionKey(deferred.target);
+    const promise = this.#connectOnce(deferred.target, false, deferred);
     const entry = this.#connections.get(key);
     if (entry === undefined) {
       await promise;
@@ -2693,7 +2994,11 @@ export class AgentPluginMcpSessionManager {
       this.#awaitingAuthorization.delete(scope);
       // A sibling whose idle period ran out under the hold starts a new one.
       for (const [siblingKey, sibling] of this.#sessions)
-        if (authorityScopeKey(sibling.scope) === scope && !this.#idleTimers.has(siblingKey))
+        if (
+          authorityScopeKey(sibling.scope) === scope &&
+          !this.#idleTimers.has(siblingKey) &&
+          (this.#inFlightCalls.get(sibling) ?? 0) === 0
+        )
           this.#touchIdle(siblingKey);
     };
     const authorization = {
@@ -2722,16 +3027,43 @@ export class AgentPluginMcpSessionManager {
     }
   }
 
+  #beginInFlightCall(key: string, record: AgentPluginMcpSessionRecord): () => void {
+    this.#inFlightCalls.set(record, (this.#inFlightCalls.get(record) ?? 0) + 1);
+    const existing = this.#idleTimers.get(key);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      this.#idleTimers.delete(key);
+    }
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      const remaining = (this.#inFlightCalls.get(record) ?? 1) - 1;
+      if (remaining > 0) {
+        this.#inFlightCalls.set(record, remaining);
+        return;
+      }
+      this.#inFlightCalls.delete(record);
+      if (this.#sessions.get(key) === record) this.#touchIdle(key);
+    };
+  }
+
   #touchIdle(key: string): void {
     const existing = this.#idleTimers.get(key);
-    if (existing !== undefined) clearTimeout(existing);
+    if (existing !== undefined) {
+      clearTimeout(existing);
+      this.#idleTimers.delete(key);
+    }
+    const current = this.#sessions.get(key);
+    if (current !== undefined && (this.#inFlightCalls.get(current) ?? 0) > 0) return;
     const timer = setTimeout(() => {
       this.#idleTimers.delete(key);
       const record = this.#sessions.get(key);
       if (record === undefined) return;
-      // Held while an approval in its scope waits; the scope's last answer
-      // starts a new period.
+      // Held while an approval in its scope waits or any tool/resource call is
+      // actively in flight; settlement restarts a fresh idle period.
       if (this.#awaitingAuthorization.has(authorityScopeKey(record.scope))) return;
+      if ((this.#inFlightCalls.get(record) ?? 0) > 0) return;
       // Retire the scope entirely so an intentional idle close cannot trigger
       // reconnect. The next turn's authority reconciliation recreates it.
       this.#desired.delete(key);
@@ -2773,6 +3105,12 @@ export class AgentPluginMcpSessionManager {
     );
   }
 }
+
+/**
+ * Refusal raised when a deferred local stdio session's policy, launch inputs,
+ * or live tool catalog no longer match what was offered from cache.
+ */
+class DeferredValidationError extends Error {}
 
 /** The package, version and thread scope a kept app came from. */
 interface AppSessionMatch {
@@ -3521,6 +3859,22 @@ export function extensionToolDefinitionDigest(tool: McpToolDefinition): string {
     inputSchema: tool.inputSchema ?? null,
   });
   return `sha256:${createHash("sha256").update(listed).digest("hex")}`;
+}
+
+function stdioToolCatalogDigest(
+  entry: Pick<CachedStdioToolCatalog, "serverName" | "reach" | "tools">,
+): string {
+  const catalog = canonicalJson({
+    serverName: entry.serverName,
+    reach: entry.reach,
+    tools: entry.tools.map((tool) => ({
+      digest: extensionToolDefinitionDigest(tool),
+      offeredTo: tool.offeredTo ?? ["model", "app"],
+      readOnly: tool.readOnly === true,
+      appUri: tool.app?.resourceUri ?? null,
+    })),
+  });
+  return `sha256:${createHash("sha256").update(catalog).digest("hex")}`;
 }
 
 /** JSON with object keys in a fixed order, so equal listings hash equally. */
