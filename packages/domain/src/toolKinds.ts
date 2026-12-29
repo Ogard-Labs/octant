@@ -126,7 +126,7 @@ const COUNT_WORDS: Readonly<Record<ToolKind, readonly [string, string]>> = {
   search: ["search", "searches"],
   web: ["web request", "web requests"],
   mcp: ["connector call", "connector calls"],
-  agent: ["subagent", "subagents"],
+  agent: ["agent", "agents"],
   other: ["other call", "other calls"],
 };
 

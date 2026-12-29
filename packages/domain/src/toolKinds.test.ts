@@ -94,6 +94,9 @@ describe("tool list summaries", () => {
   it("puts the total and the breakdown in the group's accessible name", () => {
     expect(toolCallsAccessibleName(names)).toBe("11 tool calls: 5 reads, 4 commands, 2 edits");
     expect(toolCallsAccessibleName(["Bash"])).toBe("1 tool call: 1 command");
+    expect(toolCallsAccessibleName(["Task", "Task", "Bash"])).toBe(
+      "3 tool calls: 2 agents, 1 command",
+    );
   });
 
   it("previews a call by its command's first line or its file's name", () => {
