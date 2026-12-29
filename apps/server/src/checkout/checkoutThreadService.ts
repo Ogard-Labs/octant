@@ -27,7 +27,9 @@ import { deriveExistingWorktreeCheckoutId } from "./repositoryIdentity";
 import type { ProjectForgeHost } from "../github/projectForgeHost";
 import { type CleanedUpWorktreeStanding } from "@octant/domain/code-worktree-cleanup-policy";
 import {
+  decodeImageGenerationScopeId,
   decodeThreadWorkingDirectory,
+  GlobalSequence,
   MAX_FOLDERLESS_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   type CheckoutTranscriptSearch,
   type ThreadFinishedReceipt,
@@ -45,6 +47,9 @@ import {
 import { composeThreadTouchedIssues } from "@octant/domain/thread-board-pull-request-policy";
 import { parseLinkedIssueReference } from "@octant/domain/tracker-issue-write-policy";
 import type { LinkIssueOutcome, UnlinkIssueOutcome } from "../trackerIssues/threadLinkedIssueStore";
+import type { ImageJobProjection } from "../image/imageJobProjection";
+import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
+import { latestProviderTurn } from "../turnDecisions/checkoutTurnDecisions";
 import { approvedWorkingFolderRoot } from "../approvedWorkingFolders";
 import {
   type ArchivedThreadsPosition,
@@ -58,6 +63,9 @@ import {
   COORDINATOR_CHOICES_UNAVAILABLE_MESSAGES,
   coordinatorChoicesUnavailable,
   coordinatorDoneWhenEqual,
+  deriveCoordinatorProgress,
+  isSilentCoordinatorTurnCompletion,
+  type CoordinatorProgressThreadFacts,
   decideCoordinatorRole,
   decideProviderAccountMove,
   decideUsageLimitHandoff,
@@ -272,7 +280,10 @@ import {
 } from "@octant/domain/thread-helper-model-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
-import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
+import {
+  readCodeProviderTurnQuietFacts,
+  readCodeProviderTurnRecordedState,
+} from "./codeProviderTurnRecordedState";
 import {
   ConcurrencyConflict,
   JournalWriteFailed,
@@ -384,6 +395,7 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeActorId = Schema.decodeUnknownSync(ActorId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
+const decodeGlobalSequence = Schema.decodeUnknownSync(GlobalSequence);
 const CHECKOUT_SETTINGS_AGGREGATE_ID = decodeAggregateId("00000000-0000-4000-8000-000000000020");
 const CODE_CHECKOUT_RECOVERY_PROBE_PATH = decodeCodeRelativePath("package.json");
 
@@ -627,7 +639,13 @@ function profileContextSnapshot(profiled: ProfiledThreadAuthority): {
 
 export interface CheckoutThreadPersistencePort {
   readonly journal: Pick<Journal, "append" | "replay" | "replayAggregate"> &
-    Partial<Pick<Journal, "transaction">>;
+    Partial<
+      Pick<
+        Journal,
+        "transaction" | "latestThreadResults" | "latestThreadEvents" | "firstAggregateEvent"
+      >
+    >;
+  readonly imageJobProjection?: Pick<ImageJobProjection, "listByScope">;
   readonly readCheckoutSettings: () => { readonly settings: CheckoutSettings } | undefined;
   readonly readThreadWithCheckout: (threadId: ThreadId) => ThreadWithCheckout | undefined;
   /** The modes whose journaled thread answers to this id. */
@@ -1229,6 +1247,7 @@ export interface CheckoutThreadServiceOptions {
       content: string,
       metadata?: { readonly truncated?: boolean },
     ) => CodeEvidenceReference;
+    readonly read?: (reference: CodeEvidenceReference) => string | undefined;
   };
   /**
    * Where a thread's attached images live. Optional: a host that wired no
@@ -1384,6 +1403,13 @@ export interface CheckoutThreadServiceOptions {
    * Linear). Absent, no row carries touched issues.
    */
   readonly touchedIssues?: CheckoutThreadNavigationTouchedIssueSource;
+  /**
+   * Operation ids of provider turns removed by a conversation rewind on a
+   * thread. When supplied, coordinator progress and unread classification use
+   * the same cached rewind set as the board; otherwise they fall back to the
+   * journal directly.
+   */
+  readonly rewoundTurnIds?: (threadId: ThreadId) => ReadonlySet<string>;
   /**
    * The issues each thread is linked to, and the way to link and unlink them.
    * Absent, threads carry no links and the link commands are unavailable.
@@ -1783,6 +1809,15 @@ export class CheckoutThreadService {
       readonly limit: ProviderUsageLimit | undefined;
     }
   >();
+  /** Each coordinator's routine-only / notable sequence fact, cached by its latest work record. */
+  readonly #coordinatorQuietActivity = new Map<
+    string,
+    {
+      readonly key: string;
+      readonly routineBackgroundOnly: boolean;
+      readonly notableLastSequence: number | undefined;
+    }
+  >();
   readonly #moveHeld: ((id: string) => boolean) | undefined;
   readonly #persistence: CheckoutThreadPersistencePort;
   readonly #coordinatorsPerProject: (() => number) | undefined;
@@ -1861,6 +1896,7 @@ export class CheckoutThreadService {
   readonly #projectForge: CheckoutThreadServiceOptions["projectForge"];
   readonly #touchedIssues: CheckoutThreadNavigationTouchedIssueSource | undefined;
   readonly #linkedIssues: CodeLinkedIssuesPort | undefined;
+  readonly #rewoundTurnIds: CheckoutThreadServiceOptions["rewoundTurnIds"];
   readonly #projectReportPage: CheckoutThreadServiceOptions["projectReportPage"];
   readonly #projectReportActivity: CheckoutThreadServiceOptions["projectReportActivity"];
   readonly #readReportEvidence: CheckoutThreadServiceOptions["readReportEvidence"];
@@ -1971,6 +2007,7 @@ export class CheckoutThreadService {
     this.#projectForge = options.projectForge;
     this.#touchedIssues = options.touchedIssues;
     this.#linkedIssues = options.linkedIssues;
+    this.#rewoundTurnIds = options.rewoundTurnIds;
     this.#liveTurns = options.liveTurns;
     this.#runningSubagentCounts = options.runningSubagentCounts;
     this.#runningTerminalCounts = options.runningTerminalCounts;
@@ -2001,12 +2038,20 @@ export class CheckoutThreadService {
       this.#pullRequestSnapshot(authenticatedWindowId),
     ]);
     const activity = this.#visibleActivity(threads);
+    const planners = this.#visiblePlanners(threads);
+    const conversations = this.#visibleConversations(threads);
     return {
       threads,
       activity,
-      runtime: this.#visibleRuntime(threads, pullRequests, activity),
-      ...this.#visiblePlanners(threads),
-      ...this.#visibleConversations(threads),
+      runtime: this.#visibleRuntime(
+        threads,
+        pullRequests,
+        activity,
+        planners.plannerThreadIds,
+        conversations.projectConversationIds,
+      ),
+      ...planners,
+      ...conversations,
     };
   }
 
@@ -2240,14 +2285,22 @@ export class CheckoutThreadService {
     ]);
     const checkouts = await this.checkoutsForListedThreads(authenticatedWindowId, threads);
     const activity = this.#visibleActivity(threads);
+    const planners = this.#visiblePlanners(threads);
+    const conversations = this.#visibleConversations(threads);
     return {
       settings: this.settings(),
       threads,
       checkouts,
       activity,
-      runtime: this.#visibleRuntime(threads, pullRequests, activity),
-      ...this.#visiblePlanners(threads),
-      ...this.#visibleConversations(threads),
+      runtime: this.#visibleRuntime(
+        threads,
+        pullRequests,
+        activity,
+        planners.plannerThreadIds,
+        conversations.projectConversationIds,
+      ),
+      ...planners,
+      ...conversations,
     };
   }
 
@@ -2801,6 +2854,8 @@ export class CheckoutThreadService {
     threads: ReadonlyArray<ThreadWithCheckout>,
     pullRequests: ThreadBoardPullRequestSnapshot | undefined,
     activity: ReadonlyArray<CheckoutThreadActivity>,
+    plannerThreadIds?: ReadonlyArray<ThreadId>,
+    projectConversationIds?: ReadonlyArray<ThreadId>,
   ): ReadonlyArray<CheckoutThreadNavigationRuntime> {
     const { waits, touchedIssueContext, withoutChildOrIssueEvents } = this.#withNavigationSummaries(
       (withoutChildOrIssueEvents) => {
@@ -2827,7 +2882,7 @@ export class CheckoutThreadService {
       threads.map((thread) => thread.checkoutId),
     );
     const linkedIssuesByThread = this.#linkedIssuesForThreads(threads);
-    return threads.map((thread) => {
+    const rows = threads.map((thread) => {
       const works = worksByThread.get(String(thread.id)) ?? [];
       const { executing, awaitingKind, runningTerminalCount, runningSubagentCount } =
         this.#boardActivity(thread.id, works, runningSubagents, liveTerminals);
@@ -2901,6 +2956,389 @@ export class CheckoutThreadService {
       if (runningSubagentCount > 0) row.runningSubagentCount = runningSubagentCount;
       return row;
     });
+    const plannerSet = new Set((plannerThreadIds ?? []).map(String));
+    const conversationSet = new Set((projectConversationIds ?? []).map(String));
+    // Avoid reading checkout settings during list reads when no coordinator or
+    // worker is present so large non-coordinator thread lists execute zero extra SQL.
+    const hasCoordinatorOrWorker =
+      plannerSet.size > 0 ||
+      conversationSet.size > 0 ||
+      threads.some(
+        (thread) => thread.coordinator === true || thread.coordinatorThreadId !== undefined,
+      );
+    if (!hasCoordinatorOrWorker) {
+      return rows;
+    }
+    const checkoutSettings = this.#persistence.readCheckoutSettings?.()?.settings;
+    const workerTitlesAllowedFor = (projectId: string): boolean => {
+      const own = (
+        checkoutSettings?.coordinatorWorkerListingByProject as
+          | Readonly<
+              Record<string, { readonly sidebar?: boolean; readonly board?: boolean } | undefined>
+            >
+          | undefined
+      )?.[projectId];
+      const listing = own ?? checkoutSettings?.coordinatorWorkerListing;
+      return listing?.sidebar === true;
+    };
+    const activeWorksByThread = new Map<string, ReadonlyArray<ProjectedCheckoutRuntimeWork>>();
+    const progressFactsByThread = new Map<string, CoordinatorProgressThreadFacts>();
+    const workersByCoordinator = new Map<string, CoordinatorProgressThreadFacts[]>();
+    for (let index = 0; index < threads.length; index += 1) {
+      const thread = threads[index];
+      const runtimeRow = rows[index];
+      if (thread === undefined || runtimeRow === undefined) continue;
+      const id = String(thread.id);
+      const isCoordinator =
+        thread.coordinator === true || plannerSet.has(id) || conversationSet.has(id);
+      const isWorker = thread.coordinatorThreadId !== undefined;
+      if (!isCoordinator && !isWorker) continue;
+      const rawWorks = worksByThread.get(id) ?? [];
+      const activeWorks = this.#activeWorksForThread(thread.id, rawWorks);
+      activeWorksByThread.set(id, activeWorks);
+      const latestTurn = latestProviderTurn(activeWorks)?.work;
+      const lastTurnCompletedAt =
+        latestTurn !== undefined && latestTurn.state === "completed"
+          ? latestTurn.updatedAt
+          : undefined;
+      const prs = (runtimeRow.threadPullRequests ?? runtimeRow.pullRequestSummaries)?.items ?? [];
+      const openPrs = prs.filter((pr) => pr.state === "open" || pr.state === "draft");
+      const hasObservedLiveState =
+        runtimeRow.executing ||
+        runtimeRow.awaitingKind !== undefined ||
+        openPrs.length > 0 ||
+        runtimeRow.limited !== undefined;
+      const observedAt =
+        latestTurn?.updatedAt ??
+        runtimeRow.waitingSince ??
+        runtimeRow.turnStartedAt ??
+        (hasObservedLiveState ? thread.updatedAt : undefined);
+      const allowTitlesForThread = workerTitlesAllowedFor(String(thread.projectId));
+      const redactedLiveStep =
+        !allowTitlesForThread && runtimeRow.liveStep?.kind === "tool"
+          ? { kind: "tool" as const, tool: runtimeRow.liveStep.tool }
+          : runtimeRow.liveStep;
+      const facts: CoordinatorProgressThreadFacts = {
+        threadId: id,
+        title: allowTitlesForThread ? thread.title : undefined,
+        executing: runtimeRow.executing,
+        awaitingKind: runtimeRow.awaitingKind,
+        liveStep: redactedLiveStep,
+        latestTurnFailed: latestTurn?.state === "failed",
+        limited: runtimeRow.limited !== undefined,
+        waitingSince: runtimeRow.waitingSince,
+        waitingForCoordinator: runtimeRow.waitingForCoordinator === true,
+        completedAt: thread.completedAt,
+        lastTurnCompletedAt,
+        updatedAt: observedAt,
+        hasFailingChecks: openPrs.some((pr) => pr.checks === "failing"),
+        hasPendingChecks: openPrs.some((pr) => pr.checks === "pending"),
+        openPullRequestCount: openPrs.length,
+      };
+      progressFactsByThread.set(id, facts);
+      if (thread.coordinatorThreadId !== undefined) {
+        const ownerId = String(thread.coordinatorThreadId);
+        const list = workersByCoordinator.get(ownerId);
+        if (list === undefined) workersByCoordinator.set(ownerId, [facts]);
+        else list.push(facts);
+      }
+    }
+    for (let index = 0; index < threads.length; index += 1) {
+      const thread = threads[index];
+      const runtimeRow = rows[index];
+      if (thread === undefined || runtimeRow === undefined) continue;
+      const id = String(thread.id);
+      const isCoordinator =
+        thread.coordinator === true || plannerSet.has(id) || conversationSet.has(id);
+      if (!isCoordinator) continue;
+      const coordinatorFacts = progressFactsByThread.get(id);
+      if (coordinatorFacts === undefined) continue;
+      const workers = workersByCoordinator.get(id) ?? [];
+      const allowWorkerTitles =
+        workerTitlesAllowedFor(String(thread.projectId)) ||
+        workers.some((worker) => worker.title !== undefined);
+      const progress = deriveCoordinatorProgress({
+        coordinator: coordinatorFacts,
+        workers,
+        allowWorkerTitles,
+      });
+      const mutableRuntime = runtimeRow as {
+        -readonly [K in keyof CheckoutThreadNavigationRuntime]: CheckoutThreadNavigationRuntime[K];
+      };
+      if (progress !== undefined) {
+        mutableRuntime.coordinatorProgress = progress;
+      }
+      const works = activeWorksByThread.get(id) ?? [];
+      const quiet = this.#coordinatorQuietFact(thread.id, works, runtimeRow);
+      if (quiet.routineBackgroundOnly) {
+        mutableRuntime.routineBackgroundOnly = true;
+        if (quiet.notableLastSequence !== undefined) {
+          mutableRuntime.notableLastSequence = decodeGlobalSequence(quiet.notableLastSequence);
+        }
+      }
+    }
+    return rows;
+  }
+
+  #activeWorksForThread(
+    threadId: ThreadId,
+    works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
+  ): ReadonlyArray<ProjectedCheckoutRuntimeWork> {
+    if (!works.some(({ work }) => work.kind === "provider-turn")) return works;
+    const removed = this.#rewoundTurnIdsFor(threadId);
+    if (removed.size === 0) return works;
+    return works.filter(
+      ({ work }) => work.kind !== "provider-turn" || !removed.has(String(work.id)),
+    );
+  }
+
+  #rewoundTurnIdsFor(threadId: ThreadId): ReadonlySet<string> {
+    if (this.#rewoundTurnIds !== undefined) return this.#rewoundTurnIds(threadId);
+    const journal = this.#persistence.journal;
+    if (
+      journal.latestThreadResults !== undefined &&
+      journal.latestThreadEvents !== undefined &&
+      journal.firstAggregateEvent !== undefined
+    ) {
+      const rewinds: Array<{ readonly sequence: number; readonly fromOperationId: string }> = [];
+      let beforeSequence: number | undefined;
+      for (;;) {
+        const batch = journal.latestThreadResults({
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
+          threadId: String(threadId),
+          resultKind: "thread-rewound",
+          limit: 64,
+          ...(beforeSequence === undefined ? {} : { beforeSequence }),
+        });
+        for (const envelope of batch) {
+          beforeSequence = envelope.globalSequence;
+          if (envelope.eventName !== "thread.checkout.operation-event-recorded@1") continue;
+          const frame = decodeCodeOperationEventFrame(envelope.payload);
+          if (
+            String(frame.threadId) !== String(threadId) ||
+            frame.event.kind !== "operation-result" ||
+            frame.event.result.kind !== "thread-rewound" ||
+            frame.event.result.scope === "files"
+          ) {
+            continue;
+          }
+          rewinds.push({
+            sequence: envelope.globalSequence,
+            fromOperationId: String(frame.event.result.fromOperationId),
+          });
+        }
+        if (batch.length < 64) break;
+      }
+      if (rewinds.length === 0) return new Set();
+      const ranges = rewinds.flatMap((rewind) => {
+        const start = journal.firstAggregateEvent?.({
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
+          aggregateId: rewind.fromOperationId,
+          kind: "conversation-turn-started",
+        });
+        return start === undefined ? [] : [{ from: start.globalSequence, to: rewind.sequence }];
+      });
+      if (ranges.length === 0) return new Set();
+      const ids = new Set<string>();
+      const latestRewind = rewinds[0];
+      if (latestRewind === undefined) return ids;
+      let startBefore = latestRewind.sequence;
+      for (;;) {
+        const starts = journal.latestThreadEvents({
+          aggregateType: THREAD_PROTOCOL.checkoutOperation,
+          threadId: String(threadId),
+          kind: "conversation-turn-started",
+          beforeSequence: startBefore,
+          limit: 1_000,
+        });
+        for (const start of starts) {
+          startBefore = start.globalSequence;
+          if (
+            ranges.some(
+              (range) => start.globalSequence >= range.from && start.globalSequence < range.to,
+            )
+          ) {
+            ids.add(String(start.aggregateId));
+          }
+        }
+        if (starts.length < 1_000) break;
+      }
+      return ids;
+    }
+    const startsByOp = new Map<string, number>();
+    const rewinds: Array<{ readonly sequence: number; readonly fromOperationId: string }> = [];
+    let afterSequence = 0;
+    for (;;) {
+      const page = journal.replay({
+        afterSequence: decodeGlobalSequence(afterSequence),
+        limit: 1_000,
+      });
+      for (const envelope of page) {
+        afterSequence = envelope.globalSequence;
+        if (
+          envelope.aggregateType !== THREAD_PROTOCOL.checkoutOperation ||
+          envelope.eventName !== "thread.checkout.operation-event-recorded@1"
+        ) {
+          continue;
+        }
+        const frame = decodeCodeOperationEventFrame(envelope.payload);
+        if (String(frame.threadId) !== String(threadId)) continue;
+        if (frame.event.kind === "conversation-turn-started") {
+          const opId = String(frame.operationId);
+          if (!startsByOp.has(opId)) startsByOp.set(opId, envelope.globalSequence);
+        } else if (
+          frame.event.kind === "operation-result" &&
+          frame.event.result.kind === "thread-rewound" &&
+          frame.event.result.scope !== "files"
+        ) {
+          rewinds.push({
+            sequence: envelope.globalSequence,
+            fromOperationId: String(frame.event.result.fromOperationId),
+          });
+        }
+      }
+      if (page.length < 1_000) break;
+    }
+    if (rewinds.length === 0) return new Set();
+    const ranges = rewinds.flatMap((rewind) => {
+      const from = startsByOp.get(rewind.fromOperationId);
+      return from === undefined ? [] : [{ from, to: rewind.sequence }];
+    });
+    const ids = new Set<string>();
+    for (const [opId, seq] of startsByOp) {
+      if (ranges.some((range) => seq >= range.from && seq < range.to)) {
+        ids.add(opId);
+      }
+    }
+    return ids;
+  }
+
+  #readTurnEvidence(reference: CodeEvidenceReference): string | undefined {
+    if (this.#evidence?.read !== undefined) return this.#evidence.read(reference);
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(
+        this.#content.get(String(reference.contentId)),
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
+  #threadImageJobs(
+    threadId: ThreadId,
+  ): ReadonlyArray<{ readonly createdAt: string; readonly updatedAt: string }> {
+    const projection = this.#persistence.imageJobProjection;
+    if (projection === undefined) return [];
+    try {
+      return projection.listByScope(decodeImageGenerationScopeId(String(threadId)));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Whether a coordinator thread's latest active (non-rewound) provider turn
+   * (while in flight or completed) is a routine background worker exchange
+   * alone, and — if so — the journal sequence of the latest active non-routine
+   * turn before it so an earlier unread reply is never suppressed and an
+   * in-flight routine turn never creates temporary unread activity. Any
+   * failure, refused message delivery, pending ask, safety review, credential,
+   * plan change, structured decision, image result, or deliverable promotes
+   * immediately.
+   */
+  #coordinatorQuietFact(
+    threadId: ThreadId,
+    works: ReadonlyArray<ProjectedCheckoutRuntimeWork>,
+    runtimeRow: CheckoutThreadNavigationRuntime,
+  ): {
+    readonly routineBackgroundOnly: boolean;
+    readonly notableLastSequence: number | undefined;
+  } {
+    const threadKey = String(threadId);
+    const providerTurns = works
+      .filter(({ work }) => work.kind === "provider-turn")
+      .toSorted((left, right) => left.firstSequence - right.firstSequence);
+    const latestTurn = providerTurns.at(-1)?.work;
+    const eligibleState =
+      latestTurn !== undefined &&
+      (latestTurn.state === "completed" || latestTurn.state === "running");
+    if (!eligibleState || runtimeRow.awaitingInput === true) {
+      this.#coordinatorQuietActivity.delete(threadKey);
+      return { routineBackgroundOnly: false, notableLastSequence: undefined };
+    }
+    const imageJobs = this.#threadImageJobs(threadId);
+    const newestImageAt = imageJobs[0]?.updatedAt ?? "";
+    const isCompleted = latestTurn.state === "completed" && !runtimeRow.executing;
+    const key = `${String(latestTurn.id)} ${String(latestTurn.updatedAt)} ${String(providerTurns.length)} ${String(imageJobs.length)} ${newestImageAt}`;
+    if (isCompleted) {
+      const cached = this.#coordinatorQuietActivity.get(threadKey);
+      if (cached !== undefined && cached.key === key) {
+        return {
+          routineBackgroundOnly: cached.routineBackgroundOnly,
+          notableLastSequence: cached.notableLastSequence,
+        };
+      }
+    }
+    const readEvidence = (ref: CodeEvidenceReference) => this.#readTurnEvidence(ref);
+    const recorded = readCodeProviderTurnQuietFacts(this.#persistence.journal, latestTurn.id, {
+      readEvidence,
+      imageJobs,
+    });
+    const routineBackgroundOnly =
+      recorded !== undefined &&
+      recorded.state !== "failed" &&
+      recorded.state !== "waiting" &&
+      recorded.state !== "interrupted" &&
+      isSilentCoordinatorTurnCompletion({
+        isCoordinator: true,
+        sender: recorded.sender,
+        ...recorded.quietSignals,
+      });
+    let notableLastSequence: number | undefined;
+    if (routineBackgroundOnly) {
+      let nextTurnStartedAt = recorded.startedAt;
+      for (let index = providerTurns.length - 2; index >= 0; index -= 1) {
+        const priorWork = providerTurns[index]?.work;
+        if (priorWork === undefined) continue;
+        const priorRecorded = readCodeProviderTurnQuietFacts(
+          this.#persistence.journal,
+          priorWork.id,
+          {
+            readEvidence,
+            imageJobs,
+            nextTurnStartedAt,
+          },
+        );
+        if (priorRecorded?.startedAt !== undefined) {
+          nextTurnStartedAt = priorRecorded.startedAt;
+        }
+        const priorSilent =
+          priorWork.state === "completed" &&
+          priorRecorded !== undefined &&
+          priorRecorded.state !== "failed" &&
+          priorRecorded.state !== "waiting" &&
+          priorRecorded.state !== "interrupted" &&
+          isSilentCoordinatorTurnCompletion({
+            isCoordinator: true,
+            sender: priorRecorded.sender,
+            ...priorRecorded.quietSignals,
+          });
+        if (!priorSilent && priorRecorded?.lastSequence !== undefined) {
+          notableLastSequence = priorRecorded.lastSequence;
+          break;
+        }
+      }
+    }
+    if (isCompleted) {
+      this.#coordinatorQuietActivity.set(threadKey, {
+        key,
+        routineBackgroundOnly,
+        notableLastSequence,
+      });
+    } else {
+      this.#coordinatorQuietActivity.delete(threadKey);
+    }
+    return { routineBackgroundOnly, notableLastSequence };
   }
 
   /**

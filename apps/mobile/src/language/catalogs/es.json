@@ -6260,5 +6260,8 @@
   "“starts with” takes one value, so the comma is part of it.": "“empieza por” admite un solo valor, así que la coma forma parte de él.",
   "“{0}” is ready": "“{0}” está listo",
   "↑ {0} in": "↑ {0} entrada",
-  "↓ {0} out": "↓ {0} salida"
+  "↓ {0} out": "↓ {0} salida",
+  "Open this worker to answer this protected request safely.": "Abre este trabajador para responder de forma segura a esta solicitud protegida.",
+  "Read-only access on this device. Open the worker or use an authorized device to answer.": "Acceso de solo lectura en este dispositivo. Abre el trabajador o usa un dispositivo autorizado para responder.",
+  "Reconnect to answer this worker's request.": "Vuelve a conectarte para responder a la solicitud de este trabajador."
 }

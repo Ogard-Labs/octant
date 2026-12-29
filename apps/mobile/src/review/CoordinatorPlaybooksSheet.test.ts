@@ -10,7 +10,14 @@ import { CoordinatorWorkerAsksBar } from "./CoordinatorWorkerAsksBar";
 import type { CoordinatorPlaybooksState } from "./useCoordinatorPlaybooks";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
+vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => undefined) }));
+vi.mock("expo-haptics", () => ({
+  impactAsync: vi.fn(async () => undefined),
+  notificationAsync: vi.fn(async () => undefined),
+  ImpactFeedbackStyle: { Light: "light" },
+  NotificationFeedbackType: { Success: "success" },
+}));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),

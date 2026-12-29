@@ -6260,5 +6260,8 @@
   "“starts with” takes one value, so the comma is part of it.": "«begynner med» tar én verdi, så kommaet er en del av den.",
   "“{0}” is ready": "«{0}» er klar",
   "↑ {0} in": "↑ {0} inn",
-  "↓ {0} out": "↓ {0} ut"
+  "↓ {0} out": "↓ {0} ut",
+  "Open this worker to answer this protected request safely.": "Åpne denne arbeideren for å svare trygt på denne beskyttede forespørselen.",
+  "Read-only access on this device. Open the worker or use an authorized device to answer.": "Skrivebeskyttet tilgang på denne enheten. Åpne arbeideren eller bruk en godkjent enhet for å svare.",
+  "Reconnect to answer this worker's request.": "Koble til på nytt for å svare på forespørselen fra denne arbeideren."
 }

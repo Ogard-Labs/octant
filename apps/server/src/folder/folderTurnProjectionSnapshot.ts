@@ -16,7 +16,7 @@ import type { FolderTurnProjection } from "./folderTurnProjection";
  */
 
 /** The version of the state's own encoding; a different one reads as no snapshot. */
-export const FOLDER_TURN_SNAPSHOT_SCHEMA_VERSION = 1;
+export const FOLDER_TURN_SNAPSHOT_SCHEMA_VERSION = 2;
 
 /** How many Work rows may pass between writes, bounding what a crash replays. */
 export const FOLDER_TURN_SNAPSHOT_EVENT_INTERVAL = 500;

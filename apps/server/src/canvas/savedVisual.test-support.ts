@@ -67,12 +67,17 @@ export async function reopenSavedVisual(
       liveRunsPerMode: 1,
     });
     const threadId = firstThreadIds[mode];
+    const siblingThreadId = store
+      .readThreads([mode])
+      .find((candidate) => String(candidate.id) !== threadId)?.id;
+    assert.ok(siblingThreadId, "Fixture must include another thread to search from");
+    const nowIso = new Date().toISOString();
     // Deliberately publish for the earliest prompt in the fixture. Its turn
     // must survive a reopen even if later prompts preceded publication.
     const prompt = searchThreads(
       store.connection,
       mode === "chat" ? "Chat" : "prompt",
-      [{ mode, threadId, updatedAt: new Date().toISOString() }],
+      [{ mode, threadId, updatedAt: nowIso }],
       50,
       "turn",
     ).matches.find((hit) => hit.field === "prompt");
@@ -114,18 +119,26 @@ export async function reopenSavedVisual(
     await runtime.dispose();
     runtime = open();
     const reopened = await runtime.runPromise(Persistence);
+    // Search across another thread as well as the owning thread so the hit must
+    // identify the exact publisher thread, turn, and saved visual after reopen.
     const found = searchThreads(
       reopened.connection,
       query,
-      [{ mode, threadId, updatedAt: new Date().toISOString() }],
+      [
+        { mode, threadId: String(siblingThreadId), updatedAt: nowIso },
+        { mode, threadId, updatedAt: nowIso },
+      ],
       50,
     );
     const hit = found.matches.find((item) => item.field === "canvas" && item.anchorId === saved);
+    assert.equal(hit?.mode, mode);
     assert.equal(hit?.threadId, threadId);
+    assert.notEqual(hit?.threadId, String(siblingThreadId));
     assert.equal(hit?.visualTurnId, prompt.anchorId);
     const entry = reopened.canvasProjection.getById(saved);
     assert.equal(entry?.visualTurnId, prompt.anchorId);
     const visual = entry?.currentVersion.definition;
+    assert.equal(visual?.provenance.mode, mode);
     assert.equal(visual?.provenance.threadId, threadId);
     const block = visual?.blocks[0];
     assert.ok(block?.kind === "design");

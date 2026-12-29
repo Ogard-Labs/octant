@@ -1,7 +1,11 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { coordinatorThreads } from "../checkout/coordinatorWorkerListing";
+import { filterSidebarCoordinatorThreads } from "../checkout/coordinatorWorkerListing";
+import {
+  DEFAULT_SIDEBAR_COORDINATOR_VISIBILITY,
+  type SidebarCoordinatorVisibility,
+} from "../shell/coordinatorFilter";
 import { isScratchProject } from "../projects/scratchProject";
 import type { ServerCheckoutProjects } from "../projects/serverProjectEntries";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -35,6 +39,7 @@ export function sidebarThreads(input: {
     ShellNavigationModel,
     | "markedFolderlessThreadNavigation"
     | "folderProjectThreads"
+    | "folderSidebarThreads"
     | "checkoutSidebarThreads"
     | "withProviderMark"
   >;
@@ -44,8 +49,10 @@ export function sidebarThreads(input: {
   >;
   readonly allProjects: ReadonlyArray<ProjectSummary>;
   readonly coordinators: boolean;
+  readonly coordinatorVisibility?: SidebarCoordinatorVisibility | undefined;
 }) {
   const { navigation, server, readyModes } = input;
+  const visibility = input.coordinatorVisibility ?? DEFAULT_SIDEBAR_COORDINATOR_VISIBILITY;
   const serverProjects = [
     ...(readyModes.includes(THREAD_ROUTE.checkout) ? server.projects : []),
     ...(readyModes.includes(THREAD_ROUTE.folder) ? server.folderProjects : []),
@@ -58,13 +65,17 @@ export function sidebarThreads(input: {
   const localIds = new Set<string>(input.allProjects.map((project) => project.id));
   const sources = {
     [THREAD_ROUTE.text]: navigation.markedFolderlessThreadNavigation,
-    [THREAD_ROUTE.folder]: navigation.folderProjectThreads,
+    [THREAD_ROUTE.folder]: navigation.folderSidebarThreads ?? navigation.folderProjectThreads,
     [THREAD_ROUTE.checkout]: navigation.checkoutSidebarThreads,
   };
   const local: SidebarThread[] = [];
   const remote: SidebarThread[] = [];
   for (const mode of readyModes) {
-    const rows = input.coordinators ? coordinatorThreads(sources[mode]) : sources[mode];
+    const rows = filterSidebarCoordinatorThreads(sources[mode], {
+      onlyCoordinators: input.coordinators,
+      showProjectConversations: visibility.projectConversations,
+      showNamedCoordinators: visibility.namedCoordinators,
+    });
     for (const row of rows) {
       const thread = {
         ...(mode === THREAD_ROUTE.text ? row : navigation.withProviderMark(row)),

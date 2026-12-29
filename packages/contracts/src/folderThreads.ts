@@ -11,7 +11,7 @@ import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./sch
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { ThreadReadStateFields } from "./threadReadPositions";
 import { ThreadReopenFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
-import { ThreadLiveTurnFields } from "./threadLiveTurn";
+import { CoordinatorProgressFields, ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
 import { LinearIssueContextRequest } from "./linearIssueContext";
@@ -748,6 +748,8 @@ export const FolderThreadNavigationRuntime = Schema.Struct({
   runningTerminalCount: Schema.optional(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 })),
   ),
+  /** Host-derived coordinator progress line; absent for ordinary threads and older hosts. */
+  ...CoordinatorProgressFields,
   /**
    * The journal position of the thread's latest turn event, which a client
    * compares with how far it has read the thread. Optional so an older host's

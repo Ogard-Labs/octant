@@ -78,14 +78,20 @@ export function sidebarThreadsWithWorkers(
       continue;
     }
     const projectConversation = conversations.has(coordinatorId);
-    const countsOwner = projectConversation ? thread.projectId : coordinatorId;
-    const countsByOwner = projectConversation ? hiddenProjectWorkers : hidden;
-    if (countsOwner === undefined) continue;
-    const counts = countsByOwner.get(countsOwner) ?? { working: 0, attention: 0 };
     const facts = threadRowStatusInput(thread);
+    if (projectConversation && thread.projectId !== undefined) {
+      const projectCounts = hiddenProjectWorkers.get(thread.projectId) ?? {
+        working: 0,
+        attention: 0,
+      };
+      if (facts.working) projectCounts.working += 1;
+      if (facts.attention) projectCounts.attention += 1;
+      hiddenProjectWorkers.set(thread.projectId, projectCounts);
+    }
+    const counts = hidden.get(coordinatorId) ?? { working: 0, attention: 0 };
     if (facts.working) counts.working += 1;
     if (facts.attention) counts.attention += 1;
-    countsByOwner.set(countsOwner, counts);
+    hidden.set(coordinatorId, counts);
   }
   return {
     threads:
@@ -100,7 +106,7 @@ export function sidebarThreadsWithWorkers(
 }
 
 /**
- * The Code rows the coordinator filter lists, out of those the sidebar lists: each
+ * The rows the coordinator filter lists, out of those the sidebar lists: each
  * coordinator, and each worker a coordinator started. Whether a worker is
  * among the sidebar's rows at all is Show workers' business, decided before
  * this, so a hidden worker still counts on its coordinator's row.
@@ -109,6 +115,44 @@ export function coordinatorThreads(
   threads: ReadonlyArray<ThreadNavigationItem>,
 ): ReadonlyArray<ThreadNavigationItem> {
   return threads.filter(
-    (thread) => thread.coordinator === true || thread.coordinatorThreadId !== undefined,
+    (thread) =>
+      thread.coordinator === true ||
+      thread.projectConversation === true ||
+      thread.coordinatorThreadId !== undefined,
   );
+}
+
+/**
+ * Applies the independent sidebar visibility toggles (Project conversations
+ * and Named coordinators) alongside Only coordinators. Worker listing has
+ * already been decided by {@link sidebarThreadsWithWorkers} using each
+ * worker's destination Project and overrides:
+ * - Hiding either parent never opts the person into unlisted worker rows.
+ * - With worker listing on and a parent hidden, each eligible worker remains
+ *   listed once with its owner context (`coordinatorTitle`).
+ */
+export function filterSidebarCoordinatorThreads(
+  threads: ReadonlyArray<ThreadNavigationItem>,
+  options: {
+    readonly onlyCoordinators: boolean;
+    readonly showProjectConversations: boolean;
+    readonly showNamedCoordinators: boolean;
+  },
+): ReadonlyArray<ThreadNavigationItem> {
+  const { onlyCoordinators, showProjectConversations, showNamedCoordinators } = options;
+  if (!onlyCoordinators && showProjectConversations && showNamedCoordinators) {
+    return threads;
+  }
+  return threads.filter((thread) => {
+    const isProjectConversation = thread.projectConversation === true;
+    const isNamedCoordinator = thread.coordinator === true && !isProjectConversation;
+    const isWorker =
+      thread.coordinatorThreadId !== undefined && !isProjectConversation && !isNamedCoordinator;
+    if (isProjectConversation && !showProjectConversations) return false;
+    if (isNamedCoordinator && !showNamedCoordinators) return false;
+    if (onlyCoordinators && !isProjectConversation && !isNamedCoordinator && !isWorker) {
+      return false;
+    }
+    return true;
+  });
 }

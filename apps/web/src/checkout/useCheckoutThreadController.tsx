@@ -1,4 +1,5 @@
 import { THREAD_ROUTE, THREAD_COMMAND } from "@octant/contracts/thread-protocol";
+import { readableActivitySequence } from "@octant/domain/thread-read-policy";
 import {
   followUpAwaitsPerson,
   withoutPullRequestHandoffLine,
@@ -94,6 +95,7 @@ import {
   type ThreadBoardPullRequestIdentity,
   ThreadTouchedIssues,
   ThreadLinkedIssue,
+  type CoordinatorProgressLine,
   type ThreadLiveStep,
   type ThreadTurnProgress,
   type ThreadUsageLimited,
@@ -284,6 +286,7 @@ export interface CheckoutThreadNavigationItem {
   readonly waitingSince?: string;
   /** The wait is for the thread's coordinator, so its ended turn is no finished one. */
   readonly waitingForCoordinator?: true;
+  readonly coordinatorProgress?: CoordinatorProgressLine;
   /** Running terminals owned by this thread; absent when zero. */
   readonly runningTerminalCount?: number;
   /** Running child subagents owned by this thread; absent when zero. */
@@ -3049,6 +3052,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         readonly waitingForCoordinator?: true;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
+        readonly coordinatorProgress?: CoordinatorProgressLine;
+        readonly routineBackgroundOnly?: true;
+        readonly notableLastSequence?: number;
       }
     >();
     for (const entry of bootstrap?.runtime ?? []) {
@@ -3077,6 +3083,13 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
         ...(entry.runningSubagentCount !== undefined && entry.runningSubagentCount > 0
           ? { runningSubagentCount: entry.runningSubagentCount }
           : {}),
+        ...(entry.coordinatorProgress === undefined
+          ? {}
+          : { coordinatorProgress: entry.coordinatorProgress }),
+        ...(entry.routineBackgroundOnly === true ? { routineBackgroundOnly: true as const } : {}),
+        ...(entry.notableLastSequence === undefined
+          ? {}
+          : { notableLastSequence: entry.notableLastSequence }),
       });
     }
     return byThread;
@@ -3136,7 +3149,11 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
               if (runtime?.waitingForCoordinator === true) return false;
               return readState.isUnread(
                 String(thread.id),
-                activityByThread.get(String(thread.id)) ?? 0,
+                readableActivitySequence({
+                  lastSequence: activityByThread.get(String(thread.id)),
+                  routineBackgroundOnly: runtime?.routineBackgroundOnly,
+                  notableLastSequence: runtime?.notableLastSequence,
+                }) ?? 0,
               );
             })(),
             ...((reportSequences.get(thread.id) ?? 0) >
@@ -3183,6 +3200,9 @@ export function useCheckoutThreadController(options: CheckoutThreadControllerOpt
             ...(runtime?.runningSubagentCount === undefined
               ? {}
               : { runningSubagentCount: runtime.runningSubagentCount }),
+            ...(runtime?.coordinatorProgress === undefined
+              ? {}
+              : { coordinatorProgress: runtime.coordinatorProgress }),
             ...(thread.pinned === true ? { pinned: true } : {}),
             ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
             ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),

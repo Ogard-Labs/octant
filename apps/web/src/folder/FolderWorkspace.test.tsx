@@ -35,6 +35,7 @@ import {
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { FolderWorkspace } from "./FolderWorkspace";
+import { ReplyDetailContext } from "../transcript/replyDetail";
 import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
@@ -6499,4 +6500,341 @@ it("opens a file cited in a Work reply through onOpenCitedFile", async () => {
 
   await user.click(await screen.findByRole("button", { name: "the plan" }));
   expect(onOpenCitedFile).toHaveBeenCalledWith({ path: "notes/plan.md", line: 12 });
+});
+
+describe("FolderWorkspace quiet coordinator reveal and image results", () => {
+  it("maps a turn reveal targeting a grouped routine exchange to its containing group and expands it", async () => {
+    const onTurnRevealed = vi.fn();
+    const userTurn = decodeFolderTurnState(
+      folderTurn({
+        requestId: "80000000-0000-4000-8000-000000000201",
+        turnId: "80000000-0000-4000-8000-000000000202",
+        prompt: "Coordinate the docs pass",
+        transcript: [
+          { role: "user", text: "Coordinate the docs pass" },
+          { role: "assistant", text: "On it." },
+        ],
+        acceptedAt: "2026-08-01T19:50:00.000Z",
+        updatedAt: "2026-08-01T19:51:00.000Z",
+      }),
+    );
+    const routineTurn = decodeFolderTurnState(
+      folderTurn({
+        requestId: "80000000-0000-4000-8000-000000000203",
+        turnId: "80000000-0000-4000-8000-000000000204",
+        prompt: "Worker finished check",
+        sender: {
+          kind: "wake",
+          worker: { threadId: "80000000-0000-4000-8000-000000000301", change: "finished" },
+        },
+        transcript: [
+          { role: "user", text: "Worker finished check" },
+          { role: "assistant", text: "Routine folder acknowledgement" },
+        ],
+        acceptedAt: "2026-08-01T19:55:00.000Z",
+        updatedAt: "2026-08-01T19:56:00.000Z",
+      }),
+    );
+    const clients = queuedFolderThreadClients("completed");
+    vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+      decodeFolderThreadTranscript({ threadId, turns: [userTurn, routineTurn] }),
+    );
+    vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [userTurn, routineTurn],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <FolderWorkspace
+          initialThread={folderThread()}
+          onTurnRevealed={onTurnRevealed}
+          projectConversation
+          revealTurnId={routineTurn.turnId}
+          {...clients}
+          threadId={threadId}
+          title="Project conversation"
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    await waitFor(() => expect(onTurnRevealed).toHaveBeenCalledOnce());
+    expect(screen.getByText("Routine folder acknowledgement")).toBeVisible();
+  });
+
+  it("keeps a routine coordinator exchange visible when an image job is placed on it", async () => {
+    const routineTurn = decodeFolderTurnState(
+      folderTurn({
+        requestId: "80000000-0000-4000-8000-000000000205",
+        turnId: "80000000-0000-4000-8000-000000000206",
+        prompt: "Worker generated diagram",
+        sender: {
+          kind: "wake",
+          worker: { threadId: "80000000-0000-4000-8000-000000000302", change: "finished" },
+        },
+        transcript: [
+          { role: "user", text: "Worker generated diagram" },
+          { role: "assistant", text: "Diagram is attached below." },
+        ],
+        acceptedAt: "2026-08-01T19:59:00.000Z",
+        updatedAt: "2026-08-01T20:01:00.000Z",
+      }),
+    );
+    const clients = queuedFolderThreadClients("completed");
+    vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+      decodeFolderThreadTranscript({ threadId, turns: [routineTurn] }),
+    );
+    vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [routineTurn],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <FolderWorkspace
+          imageGenerationClient={
+            {
+              list: async () => ({ jobs: [completedGeneratedJob()] }),
+              artifact: async () => new Blob([Uint8Array.from([1])], { type: "image/png" }),
+            } as never
+          }
+          imageGenerationProfiles={[imageProfile()]}
+          initialThread={folderThread()}
+          projectConversation
+          providerGroups={[providerGroup()]}
+          {...clients}
+          threadId={threadId}
+          title="Project conversation"
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    const inline = await screen.findByRole("region", { name: "Images from this turn" });
+    expect(inline).toBeVisible();
+    expect(screen.getByText("Diagram is attached below.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Generated images" })).toBeNull();
+  });
+
+  it("keeps Work turns with failed tools, safety reviews, waiting tasks, deliverables, plan changes, or credentials visible in quiet mode", async () => {
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "80000000-0000-4000-8000-000000000310", change: "finished" as const },
+    };
+    const makeTurn = (suffix: string, reply: string, extra: Record<string, unknown>) =>
+      decodeFolderTurnState(
+        folderTurn({
+          requestId: `80000000-0000-4000-8000-0000000004${suffix}`,
+          turnId: `80000000-0000-4000-8000-0000000005${suffix}`,
+          prompt: `Prompt ${suffix}`,
+          sender: routineSender,
+          transcript: [
+            { role: "user", text: `Prompt ${suffix}` },
+            { role: "assistant", text: reply },
+          ],
+          acceptedAt: `2026-08-01T20:0${suffix[0]}:00.000Z`,
+          updatedAt: `2026-08-01T20:0${suffix[0]}:30.000Z`,
+          ...extra,
+        }),
+      );
+    const turns = [
+      makeTurn("11", "Failed tool reply", {
+        toolSteps: [{ toolCallId: "t-fail", toolName: "shell", state: "failed" }],
+      }),
+      makeTurn("12", "Safety review reply", {
+        toolSteps: [
+          {
+            toolCallId: "t-shield",
+            toolName: "shell",
+            state: "completed",
+            shield: {
+              reviewer: "octant-shield",
+              verdict: "deny",
+              stage: "hard-line",
+              reason: "Blocked outside write",
+              latencyMs: 5,
+              decidedAt: "2026-08-01T20:01:10.000Z",
+            },
+          },
+        ],
+      }),
+      makeTurn("13", "Waiting task reply", {
+        tasks: [{ taskId: "task-1", state: "waiting", summary: "Wait for review" }],
+      }),
+      makeTurn("14", "Plan change reply", {
+        toolSteps: [{ toolCallId: "t-plan", toolName: "octant_propose_plan", state: "completed" }],
+      }),
+      makeTurn("15", "Credential step reply", {
+        toolSteps: [
+          { toolCallId: "t-cred", toolName: "octant_request_secret", state: "completed" },
+        ],
+      }),
+      makeTurn("16", "Deliverable step reply", {
+        toolSteps: [
+          {
+            toolCallId: "t-pub",
+            toolName: "publish_page",
+            state: "completed",
+            published: {
+              title: "Release Report",
+              url: "https://example.com/report",
+            },
+          },
+        ],
+      }),
+    ];
+    const clients = queuedFolderThreadClients("completed");
+    vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+      decodeFolderThreadTranscript({ threadId, turns }),
+    );
+    vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns,
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <FolderWorkspace
+          initialThread={folderThread()}
+          projectConversation
+          {...clients}
+          threadId={threadId}
+          title="Project conversation"
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(await screen.findByText("Failed tool reply")).toBeVisible();
+    expect(screen.getByText("Safety review reply")).toBeVisible();
+    expect(screen.getByText("Waiting task reply")).toBeVisible();
+    expect(screen.getByText("Plan change reply")).toBeVisible();
+    expect(screen.getByText("Credential step reply")).toBeVisible();
+    expect(screen.getByText("Deliverable step reply")).toBeVisible();
+    expect(screen.queryByText(/routine worker update/i)).toBeNull();
+  });
+
+  it("keeps Work routine turns with mixed sent and refused delivery receipts visible in quiet mode", async () => {
+    const routineSender = {
+      kind: "wake" as const,
+      worker: { threadId: "80000000-0000-4000-8000-000000000310", change: "finished" as const },
+    };
+    const mixedTurn = decodeFolderTurnState(
+      folderTurn({
+        requestId: "80000000-0000-4000-8000-000000000417",
+        turnId: "80000000-0000-4000-8000-000000000517",
+        prompt: "Worker finished",
+        sender: routineSender,
+        transcript: [
+          { role: "user", text: "Worker finished" },
+          { role: "assistant", text: "Partial delivery refusal reply" },
+        ],
+        toolSteps: [
+          {
+            toolCallId: "t-send",
+            toolName: "octant_threads",
+            state: "completed",
+            sentMessages: [
+              { threadId: "20000000-0000-4000-8000-000000000291", state: "sent" },
+              {
+                threadId: "20000000-0000-4000-8000-000000000292",
+                state: "refused",
+                reason: "Thread is archived",
+              },
+            ],
+          },
+        ],
+        acceptedAt: "2026-08-01T20:07:00.000Z",
+        updatedAt: "2026-08-01T20:07:30.000Z",
+      }),
+    );
+    const clients = queuedFolderThreadClients("completed");
+    vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+      decodeFolderThreadTranscript({ threadId, turns: [mixedTurn] }),
+    );
+    vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [mixedTurn],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <FolderWorkspace
+          initialThread={folderThread()}
+          projectConversation
+          {...clients}
+          threadId={threadId}
+          title="Project conversation"
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(await screen.findByText("Partial delivery refusal reply")).toBeVisible();
+    expect(screen.queryByText(/routine worker update/i)).toBeNull();
+  });
+
+  it("renders the unanswered-turn notice once for a header-only settled user turn with no assistant entry", async () => {
+    const headerOnlyTurn = decodeFolderTurnState(
+      folderTurn({
+        requestId: "80000000-0000-4000-8000-000000000499",
+        turnId: "80000000-0000-4000-8000-000000000599",
+        prompt: "Summarize the rollout",
+        status: "completed",
+        response: undefined,
+        transcript: [{ role: "user", text: "Summarize the rollout" }],
+        acceptedAt: "2026-08-01T20:10:00.000Z",
+        updatedAt: "2026-08-01T20:11:00.000Z",
+      }),
+    );
+    const clients = queuedFolderThreadClients("completed");
+    vi.mocked(clients.turnClient.transcript).mockResolvedValue(
+      decodeFolderThreadTranscript({ threadId, turns: [headerOnlyTurn] }),
+    );
+    vi.mocked(clients.turnClient.transcriptWindow!).mockResolvedValue(
+      decodeFolderThreadTranscriptWindow({
+        version: 1,
+        threadId,
+        turns: [headerOnlyTurn],
+        liveCursor: 0,
+        hasEarlier: false,
+        hasLater: false,
+      }),
+    );
+
+    render(
+      <ReplyDetailContext.Provider value="answers">
+        <FolderWorkspace
+          initialThread={folderThread()}
+          projectConversation
+          {...clients}
+          threadId={threadId}
+          title="Project conversation"
+        />
+      </ReplyDetailContext.Provider>,
+    );
+
+    expect(await screen.findAllByText("Turn finished with no visible reply")).toHaveLength(1);
+  });
 });
