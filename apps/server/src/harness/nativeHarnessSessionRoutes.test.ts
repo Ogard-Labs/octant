@@ -868,6 +868,64 @@ describe("one harness session on every surface", () => {
   });
 });
 
+describe("a child's request whose agent only offers Always allow", () => {
+  const approvalId = "00000000-0000-4000-8000-000000000645";
+  const fixture = () => {
+    const view = {
+      session: { id: sessionId, version: 3, status: "running", mode: "code" },
+      approvals: [{ id: approvalId, status: "pending", source: { runId: "child" } }],
+      approvalAnswers: [{ approvalId, session: "only" }],
+      questions: [],
+    };
+    const handler = createNativeHarnessSessionRouteHandler({
+      windowAuthorityStore: new WindowAuthorityStore(),
+      store: { read: () => view } as never,
+      followUps: {} as never,
+      authorizeThread: () => true,
+      decideApproval: () => "session-answer-only",
+    });
+    return async (decision?: "approve" | "approve-always") => {
+      const request = new Request(
+        `http://127.0.0.1/api/native-harness/sessions/${threadId}${decision === undefined ? "" : "/approvals"}`,
+        decision === undefined
+          ? {}
+          : { method: "POST", body: JSON.stringify({ approvalId, decision }) },
+      );
+      bindPrincipalRouteContext(request, {
+        principal: { kind: "local-window" } as never,
+        scopeId: windowId,
+      });
+      return handler(request);
+    };
+  };
+
+  it("tells the window which longer answer the request can take", async () => {
+    expect(await (await fixture()())?.json()).toMatchObject({
+      view: { approvalAnswers: [{ approvalId, session: "only" }] },
+    });
+  });
+
+  it.each([
+    [
+      "approve",
+      "This agent only offers Always allow here. Choose Allow for this session on a card that offers it, or deny it.",
+    ],
+    [
+      "approve-always",
+      "This agent only offers Always allow, and answers here now cover one action at a time. Deny it to go on.",
+    ],
+  ] as const)("refuses %s in words a person can act on", async (decision, message) => {
+    const response = await fixture()(decision);
+    expect(response?.status).toBe(409);
+    expect(await response?.json()).toEqual({
+      kind: "approval-refused",
+      approvalId,
+      reason: "not-authorized",
+      message,
+    });
+  });
+});
+
 describe("a paired device answering its own managed child's request", () => {
   const deviceId = "00000000-0000-4000-8000-000000000622";
   const runId = "00000000-0000-4000-8000-000000000633";
@@ -906,6 +964,7 @@ describe("a paired device answering its own managed child's request", () => {
           activeTools: [{ result: "private-live-result" }],
           followUps: { prompt: "private-follow-up" },
           approvals: [approval, { id: "lead", status: "pending" }],
+          approvalAnswers: [{ approvalId, session: "only" }],
           questions: [question],
         }),
       } as never,

@@ -66,8 +66,9 @@ describe("ProviderAdvancedSettings", () => {
       "General threads and Octant's own agent can offer that with either choice.",
     );
     expect(row).toHaveTextContent(
-      "OpenCode running as itself still saves to its own settings what you approve in folder threads and for agents",
+      "OpenCode running as itself still saves to its own settings what you approve in folder threads, and the card says so.",
     );
+    expect(row).not.toHaveTextContent("can last its whole session");
   });
 
   it("offers the first model endpoint only while there is none", async () => {

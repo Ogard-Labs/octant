@@ -288,18 +288,6 @@ export async function interruptAgentTurn(
 }
 
 /**
- * Whether an approval may be answered "for this session". The host remembers
- * only a lead's request on a thread that has taken in no outside content, and
- * turns any other session-wide answer into a single approval, so a surface
- * that offers it would promise what the host does not give.
- */
-export function approvalMayBeRemembered(
-  approval: Pick<NativeHarnessApproval, "source" | "singleUse">,
-): boolean {
-  return approval.source === undefined && approval.singleUse !== true;
-}
-
-/**
  * The lines an approval prints ahead of its question when the thread took in
  * outside content: why it asks and each source that marked the thread. Empty
  * for an approval on a clean thread.

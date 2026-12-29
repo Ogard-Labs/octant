@@ -1293,7 +1293,10 @@ export const NativeHarnessApproval = Schema.Struct({
     Schema.Trimmed.pipe(Schema.check(Schema.isNonEmpty()), Schema.check(Schema.isMaxLength(8_192))),
   ),
   status: NativeHarnessApprovalStatus,
-  /** Set on an approval that also covers the class for the session. */
+  /**
+   * Set on an approval that also covers the class for the session. On a
+   * child's approval, the child's own runtime keeps the answer.
+   */
   remembered: Schema.optional(Schema.Boolean),
   /**
    * Set when the thread has taken in outside content: the approval covers
@@ -1626,6 +1629,29 @@ export type NativeHarnessSessionCommandResult = typeof NativeHarnessSessionComma
 export const MAX_NATIVE_HARNESS_VIEW_ENTRIES = 50;
 
 /**
+ * The longer answer a child's waiting approval can take: `offered` beside the
+ * one-call allow, or `only` in its place, where the child's runtime has no
+ * one-call allow. An approval without an entry covers its one action.
+ */
+export const NativeHarnessApprovalSessionOffer = Schema.Struct({
+  approvalId: NativeHarnessApprovalId,
+  session: Schema.Literals(["offered", "only"]),
+});
+export type NativeHarnessApprovalSessionOffer = typeof NativeHarnessApprovalSessionOffer.Type;
+
+/**
+ * Read live from the calls that wait and never journaled. It stands beside
+ * the approvals and not inside them: an approval a person decides on is
+ * decoded strictly, so a client that predates a field there would refuse the
+ * whole view, while here it drops the field and answers for one action.
+ */
+const NativeHarnessApprovalAnswers = Schema.optional(
+  Schema.Array(NativeHarnessApprovalSessionOffer).pipe(
+    Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
+  ),
+);
+
+/**
  * What every surface — web, desktop, phone, CLI — renders for one thread's
  * harness session. Bounded to the recent tail; the journal holds the rest.
  */
@@ -1655,6 +1681,8 @@ export const NativeHarnessSessionView = Schema.Struct({
       Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
     ),
   ),
+  /** The longer answers this view's children's approvals can take. */
+  approvalAnswers: NativeHarnessApprovalAnswers,
   /**
    * The lead's own task list, as `todo-write` last replaced it. It is the
    * lead's working notes, not a thread plan, and needs no approval.
@@ -1700,6 +1728,8 @@ export const NativeHarnessChildRequestsView = Schema.Struct({
   questions: Schema.Array(NativeHarnessQuestion).pipe(
     Schema.check(Schema.isMaxLength(MAX_NATIVE_HARNESS_VIEW_ENTRIES)),
   ),
+  /** As on the full view a client reads this from; the host sends a paired caller none. */
+  approvalAnswers: NativeHarnessApprovalAnswers,
 });
 export type NativeHarnessChildRequestsView = typeof NativeHarnessChildRequestsView.Type;
 export const NativeHarnessSessionReadView = Schema.Union([

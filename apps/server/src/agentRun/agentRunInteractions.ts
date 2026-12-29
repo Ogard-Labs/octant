@@ -25,16 +25,20 @@ import type {
   NativeHarnessApprovalAsk,
   NativeHarnessApprovalStore,
   NativeHarnessCommandApprovalOutcome,
+  NativeHarnessSessionAnswer,
 } from "../harness/nativeHarnessApprovals";
 import type { NativeHarnessChildInteractions } from "../harness/nativeHarnessComposition";
 import type { NativeHarnessQuestionStore } from "../harness/nativeHarnessQuestions";
 import type { ShieldReviewPort } from "../shield/octantShield";
-import { clampAgentRunSessionAuthority } from "./agentRunSessionRuntime";
+import {
+  clampAgentRunSessionAuthority,
+  type AgentRunApprovalAnswer,
+} from "./agentRunSessionRuntime";
 
 export interface AgentRunInteractionOptions {
   readonly getById: (id: AgentRunId) => AgentRun | undefined;
   readonly approvals: Pick<NativeHarnessApprovalStore, "ask"> &
-    Partial<Pick<NativeHarnessApprovalStore, "askCommand" | "recordReviewed">>;
+    Partial<Pick<NativeHarnessApprovalStore, "askAgentAction" | "askCommand" | "recordReviewed">>;
   readonly questions: Pick<NativeHarnessQuestionStore, "ask">;
   /**
    * Octant Shield, read when a child asks: a subagent inherits its parent's
@@ -48,6 +52,12 @@ export interface AgentRunInteractionOptions {
   readonly childWatcherLabels?: (run: AgentRun) => ReadonlyArray<ShieldWatcherLabel>;
   readonly requestOwner?: (run: AgentRun) => string | undefined;
   readonly providerName?: (id: ProviderInstanceId) => string | undefined;
+  /**
+   * Whether the person lets a child's runtime keep an answer for its session,
+   * read while the child asks. Absent, or unreadable, every answer covers one
+   * action.
+   */
+  readonly keepsAnswers?: (run: AgentRun) => boolean;
   readonly parentLead: (run: AgentRun) => NativeHarnessSlotCandidate | undefined;
   readonly parentAuthority: (run: AgentRun) => AgentRunAuthority | undefined;
 }
@@ -117,6 +127,13 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
   };
   const current = (run: AgentRun, signal: AbortSignal | undefined): boolean =>
     signal !== undefined && !signal.aborted && authorized(run);
+  const keepsAnswers = (run: AgentRun): boolean => {
+    try {
+      return options.keepsAnswers?.(run) === true;
+    } catch {
+      return false;
+    }
+  };
   const scope = (run: AgentRun) => {
     const target = effectiveAgentRunExecutionTarget(run.routingReceipt);
     const providerName = options.providerName?.(target.providerInstanceId)?.slice(0, 128).trim();
@@ -150,11 +167,16 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
     readonly shieldCall?: (boundRoot: string) => ShieldCall;
     readonly singleUse?: true;
     readonly signal?: AbortSignal;
-  }) => (await approveListing(input)).outcome;
+  }) => {
+    const { outcome } = await approveListing(input);
+    return outcome === "only-for-session" ? "denied" : outcome;
+  };
   /**
    * Asks on the parent thread. With `commandHosts`, the ask is single-use and
    * lists them, and an approval carries the hosts the person ticked; a child
-   * whose authority lapsed while it waited gets neither.
+   * whose authority lapsed while it waited gets neither. With `sessionAnswer`,
+   * the child's runtime has no one-call allow: where answers may not outlast
+   * one action nobody is asked, since no answer could then allow it.
    */
   const approveListing = async (input: {
     readonly run: AgentRun;
@@ -165,10 +187,12 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
     readonly shieldCall?: (boundRoot: string) => ShieldCall;
     /** Asked for this one act: no remembered answer settles it and none is kept. */
     readonly singleUse?: true;
+    readonly sessionAnswer?: NativeHarnessSessionAnswer | undefined;
     readonly signal?: AbortSignal;
   }): Promise<
-    | (NativeHarnessCommandApprovalOutcome & { readonly byReviewer?: true })
+    | NativeHarnessCommandApprovalOutcome
     | { readonly outcome: "shield-denied" }
+    | { readonly outcome: "only-for-session" }
   > => {
     if (!current(input.run, input.signal)) return { outcome: "cancelled" };
     // A provider's opaque prompt cannot widen Plan or the child's admitted
@@ -180,6 +204,10 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
       return { outcome: "denied" };
     const parent = scope(input.run);
     if (parent.lead === undefined) return { outcome: "cancelled" };
+    const { sessionAnswer } = input;
+    const { askAgentAction, askCommand } = options.approvals;
+    if (sessionAnswer !== undefined && (askAgentAction === undefined || !sessionAnswer.kept()))
+      return { outcome: "only-for-session" };
     let ask: NativeHarnessApprovalAsk = {
       ...parent,
       lead: parent.lead,
@@ -216,20 +244,22 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
           summary: input.summary,
           decision,
         });
-        if (decision.verdict === "allow" || decision.verdict === "deny") {
+        // A reviewer's allow covers one call, which a runtime with no
+        // one-call allow cannot take, so the person decides there.
+        const personDecides = decision.verdict === "allow" && sessionAnswer !== undefined;
+        if (!personDecides && (decision.verdict === "allow" || decision.verdict === "deny")) {
           options.approvals.recordReviewed?.(ask, { ...decision, verdict: decision.verdict });
-          return decision.verdict === "allow"
-            ? { outcome: "approved", byReviewer: true }
-            : { outcome: "shield-denied" };
+          return { outcome: decision.verdict === "allow" ? "approved" : "shield-denied" };
         }
-        ask = { ...ask, shield: decision };
+        if (!personDecides) ask = { ...ask, shield: decision };
       }
     }
-    const askCommand = options.approvals.askCommand;
     const answered =
-      input.commandHosts === undefined || askCommand === undefined
-        ? { outcome: await options.approvals.ask(ask) }
-        : await askCommand.call(options.approvals, { ...ask, commandHosts: input.commandHosts });
+      sessionAnswer !== undefined && askAgentAction !== undefined
+        ? await askAgentAction.call(options.approvals, { ...ask, sessionAnswer })
+        : input.commandHosts === undefined || askCommand === undefined
+          ? { outcome: await options.approvals.ask(ask) }
+          : await askCommand.call(options.approvals, { ...ask, commandHosts: input.commandHosts });
     return current(input.run, input.signal) ? answered : { outcome: "cancelled" };
   };
   const ask = async (input: {
@@ -268,10 +298,13 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
       readonly event: Extract<ProviderRuntimeEvent, { readonly kind: "approval-request" }>;
       /** The pending call, from the child's connection, for Shield. */
       readonly call?: ProviderApprovalCall | undefined;
+      /** Whether the child's own session runs under Strict; absent, it does. */
+      readonly strict?: boolean;
       readonly signal: AbortSignal;
-    }): Promise<boolean | "approved-by-reviewer"> => {
+    }): Promise<AgentRunApprovalAnswer> => {
       const answered = await approveListing({
-        ...input,
+        run: input.run,
+        signal: input.signal,
         toolName: "provider-action",
         summary: `${input.event.action}: ${input.event.description}`,
         approvalClass: "child-provider-action",
@@ -283,11 +316,14 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
             description: input.event.description,
             boundRoot,
           }),
+        sessionAnswer:
+          input.event.sessionAnswer === "only"
+            ? { offer: "only", kept: () => input.strict === false && keepsAnswers(input.run) }
+            : undefined,
       });
+      if (answered.outcome === "only-for-session") return "only-for-session";
       if (answered.outcome !== "approved") return false;
-      return "byReviewer" in answered && answered.byReviewer === true
-        ? "approved-by-reviewer"
-        : true;
+      return answered.forSession === true ? "for-session" : true;
     },
     askUser: async (input: {
       readonly run: AgentRun;
@@ -348,7 +384,9 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
           run,
           shieldCall: harnessShieldCall(input),
         });
-        return answered.outcome === "shield-denied" ? { outcome: "denied" } : answered;
+        return answered.outcome === "shield-denied" || answered.outcome === "only-for-session"
+          ? { outcome: "denied" }
+          : answered;
       },
       askUser: async (input) => {
         const outcome = await ask({ ...input, run });

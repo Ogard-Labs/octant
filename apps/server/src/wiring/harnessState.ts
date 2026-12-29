@@ -144,6 +144,10 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
     approvals: nativeHarnessApprovals,
     questions: nativeHarnessQuestions,
     providerName: (id) => persistence.readProviderInstance(id)?.displayName,
+    // Never under Strict, and outside it as How long approvals last says.
+    keepsAnswers: (run) =>
+      !resolveThreadStrict(String(run.parentThreadId)) &&
+      persistence.readProviderDefaults().permissionPersistence === "current-session",
     parentAuthority: agentRunParentAuthority,
     requestOwner: agentRunRequestOwner,
     parentLead: (run) => {

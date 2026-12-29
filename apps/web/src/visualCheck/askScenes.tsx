@@ -20,7 +20,7 @@ import {
 import type { CredentialRequestCard as CredentialRequest } from "@octant/contracts/credential-request";
 import type { ThreadSecretRequestCard } from "@octant/contracts/thread-secrets";
 import type { ReactNode } from "react";
-import type { ChildRunInteractionsClient } from "../agents/ChildRunRequests";
+import { ChildRunRequests, type ChildRunInteractionsClient } from "../agents/ChildRunRequests";
 import { SubagentThread } from "../agents/SubagentThread";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
 import { CredentialRequestCard } from "../credentials/CredentialRequestCard";
@@ -279,23 +279,46 @@ const HELPER_RUN_ID = decodeAgentRunId("00000000-0000-4000-8000-000000000b01");
 const HELPER_TASK = "Rebase the composer fix onto the branch the release ships from";
 const HELPER_PROVIDER_ID = "00000000-0000-4000-8000-000000000001";
 
+const HELPER_SOURCE = {
+  runId: HELPER_RUN_ID,
+  providerInstanceId: HELPER_PROVIDER_ID,
+  providerName: "Codex",
+  modelId: "frontier-large",
+  targetFolder: "~/Code/octant",
+};
+
 const HELPER_QUESTION = decodeNativeHarnessQuestion({
   id: "00000000-0000-4000-8000-000000000b02",
-  source: {
-    runId: HELPER_RUN_ID,
-    providerInstanceId: HELPER_PROVIDER_ID,
-    providerName: "Codex",
-    modelId: "frontier-large",
-    targetFolder: "~/Code/octant",
-  },
+  source: HELPER_SOURCE,
   prompt: "The fix is on main, but the release ships from release/0.9. Which should I rebase onto?",
   options: ["release/0.9", "main"],
   status: "pending",
   askedAt: "2026-08-18T08:58:40.000Z",
 });
 
-/** The parent's session, with the helper's question waiting or, once answered, none. */
-function helperRequestsView(waiting: boolean): NativeHarnessSessionView {
+/** The helper's own approval, waiting on a command. */
+const HELPER_APPROVAL = decodeNativeHarnessApproval({
+  id: "00000000-0000-4000-8000-000000000b04",
+  source: HELPER_SOURCE,
+  toolName: "provider-action",
+  summary: "shell: git rebase --onto origin/release/0.9 origin/main fix/composer-focus",
+  approvalClass: "child-provider-action",
+  status: "pending",
+  askedAt: "2026-08-18T08:58:40.000Z",
+});
+
+/** The same ask from an agent that offers no one-call allow. */
+const HELPER_SESSION_ONLY_APPROVAL = decodeNativeHarnessApproval({
+  ...HELPER_APPROVAL,
+  source: { ...HELPER_SOURCE, providerName: "Google Antigravity" },
+});
+
+type HelperAsks = Partial<
+  Pick<NativeHarnessSessionView, "approvalAnswers" | "approvals" | "questions">
+>;
+
+/** The parent's session, with what the helper asks waiting or, once answered, nothing. */
+function helperRequestsView(asks: HelperAsks): NativeHarnessSessionView {
   return decodeNativeHarnessSessionView({
     session: {
       id: "00000000-0000-4000-8000-000000000b03",
@@ -319,13 +342,14 @@ function helperRequestsView(waiting: boolean): NativeHarnessSessionView {
     reductions: [],
     interventions: [],
     activatedFollowUpIds: [],
-    questions: waiting ? [HELPER_QUESTION] : [],
+    questions: [],
     approvals: [],
+    ...asks,
   });
 }
 
-function helperRequests(waiting: boolean): ChildRunInteractionsClient {
-  const view = helperRequestsView(waiting);
+function helperRequests(asks: HelperAsks): ChildRunInteractionsClient {
+  const view = helperRequestsView(asks);
   return {
     session: async () => view,
     decideApproval: async () => ({
@@ -417,7 +441,7 @@ function helperRuns(answered: boolean): AgentRunClient {
   };
 }
 
-function HelperThread(props: { readonly answered: boolean }) {
+function HelperThread(props: { readonly answered: boolean; readonly asks: HelperAsks }) {
   return (
     <div className="visual-check__pane">
       <SubagentThread
@@ -425,11 +449,24 @@ function HelperThread(props: { readonly answered: boolean }) {
         onOpenParent={noop}
         parentThreadId={HELPER_PARENT_ID}
         parentTitle="Fix the composer losing focus after send"
-        requests={helperRequests(!props.answered)}
+        requests={helperRequests(props.asks)}
         runId={String(HELPER_RUN_ID)}
         title={HELPER_TASK}
       />
     </div>
+  );
+}
+
+/** The same asks in the stack above the parent thread's composer. */
+function HelperAsk(props: { readonly asks: HelperAsks }) {
+  return (
+    <ChildRunRequests
+      client={helperRequests(props.asks)}
+      disconnected={false}
+      entries={HELPER_SUMMARY.entries}
+      onOpenSubagent={noop}
+      threadId={String(HELPER_PARENT_ID)}
+    />
   );
 }
 
@@ -553,7 +590,33 @@ export function askRenderers(
       ),
     },
     // The helper's own thread draws itself; it is not a card in another pane.
-    { id: "helper-question-thread", render: () => <HelperThread answered={false} /> },
-    { id: "helper-question-thread-answered", render: () => <HelperThread answered /> },
+    {
+      id: "helper-question-thread",
+      render: () => <HelperThread answered={false} asks={{ questions: [HELPER_QUESTION] }} />,
+    },
+    {
+      id: "helper-question-thread-answered",
+      render: () => <HelperThread answered asks={{}} />,
+    },
+    {
+      id: "helper-approval-thread",
+      render: () => <HelperThread answered={false} asks={{ approvals: [HELPER_APPROVAL] }} />,
+    },
+    {
+      id: "helper-approval",
+      render: () => thread(<HelperAsk asks={{ approvals: [HELPER_APPROVAL] }} />),
+    },
+    {
+      id: "helper-approval-session-only",
+      render: () =>
+        thread(
+          <HelperAsk
+            asks={{
+              approvals: [HELPER_SESSION_ONLY_APPROVAL],
+              approvalAnswers: [{ approvalId: HELPER_APPROVAL.id, session: "only" }],
+            }}
+          />,
+        ),
+    },
   ];
 }

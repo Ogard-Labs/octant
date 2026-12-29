@@ -259,19 +259,33 @@ function dependencyResultBlocks(
   return blocks;
 }
 
+/**
+ * How a child's approval was answered. A plain `true`, a person's or an
+ * automatic reviewer's, covers the one action asked about. `for-session` is
+ * the person's own choice to have the child's runtime keep it.
+ * `only-for-session` means nobody was asked: the runtime offers no one-call
+ * allow, and answers here cover one action at a time.
+ */
+export type AgentRunApprovalAnswer = boolean | "for-session" | "only-for-session";
+
+/** On the call in the child's thread, when its ask was denied without a card. */
+const ONLY_FOR_SESSION_DENIED =
+  "Denied: this agent only offers Always allow, and answers here cover one action at a time.";
+
 export interface AgentRunSessionInteractions {
   /**
    * The host checks current child authority and asks the person; this port
-   * never grants it. `approved-by-reviewer` is an automatic reviewer's allow,
-   * which holds for that one call whatever the person's persistence setting.
+   * never grants it.
    */
   readonly approve?: (input: {
     readonly run: AgentRun;
     readonly event: Extract<ProviderRuntimeEvent, { readonly kind: "approval-request" }>;
     /** The pending call, from the child's connection, for an automatic reviewer. */
     readonly call?: ProviderApprovalCall | undefined;
+    /** Whether the child's own session runs under Strict, where no answer is kept. */
+    readonly strict: boolean;
     readonly signal: AbortSignal;
-  }) => Promise<boolean | "approved-by-reviewer">;
+  }) => Promise<AgentRunApprovalAnswer>;
   readonly askUser?: (input: {
     readonly run: AgentRun;
     readonly event: Extract<ProviderRuntimeEvent, { readonly kind: "user-input-request" }>;
@@ -2075,10 +2089,6 @@ function runSessionTurn(
             executionPolicy: input.authority.executionPolicy,
             strict: input.strict,
             ...ownChannels,
-            // Under Strict every approval a helper gets holds for that one
-            // call. Outside it the person's answer is kept as their
-            // persistence setting says, as on the parent thread.
-            ...(input.strict ? { answersOncePerCall: true } : {}),
             ...(sandboxPolicy === undefined ? {} : { fullAccessSandbox: true }),
             ...(input.asksSecretQuestions ? { asksSecretQuestions: true } : {}),
             tools: input.appManagedTools?.definitions ?? [],
@@ -2093,7 +2103,6 @@ function runSessionTurn(
             executionPolicy: input.authority.executionPolicy,
             strict: input.strict,
             ...ownChannels,
-            ...(input.strict ? { answersOncePerCall: true } : {}),
             ...(sandboxPolicy === undefined ? {} : { fullAccessSandbox: true }),
             ...(input.asksSecretQuestions ? { asksSecretQuestions: true } : {}),
             tools: input.appManagedTools?.definitions ?? [],
@@ -2272,6 +2281,20 @@ function collectSessionEvents(
         );
       // A step's finish names only its call, so the name its start gave is kept.
       const toolNames = new Map<string, string>();
+      const reportToolStep = (
+        event: Extract<
+          ProviderRuntimeEvent,
+          { kind: "tool-start" | "tool-success" | "tool-failure" }
+        >,
+      ): void => {
+        const tool = conversationTool(event, toolNames);
+        if (tool === undefined) return;
+        try {
+          input.onToolActivity?.({ run: input.run, tool, occurredAt: event.occurredAt });
+        } catch {
+          // A transient observer must never interrupt provider collection.
+        }
+      };
       const collection = events.pipe(
         Stream.filter((event) => event.sessionId === input.sessionId),
         Stream.takeUntil(
@@ -2341,14 +2364,7 @@ function collectSessionEvents(
               event.kind === "tool-success" ||
               event.kind === "tool-failure"
             ) {
-              const tool = conversationTool(event, toolNames);
-              if (tool !== undefined) {
-                try {
-                  input.onToolActivity?.({ run: input.run, tool, occurredAt: event.occurredAt });
-                } catch {
-                  // A transient observer must never interrupt provider collection.
-                }
-              }
+              reportToolStep(event);
             }
             if (
               event.kind === "child-agent-activity" &&
@@ -2389,7 +2405,7 @@ function collectSessionEvents(
                   sessionId: input.sessionId,
                   requestId: event.requestId,
                   approved: false,
-                  ...(input.strict ? { scope: "once" as const } : {}),
+                  scope: "once",
                 });
                 return;
               }
@@ -2410,6 +2426,7 @@ function collectSessionEvents(
                               sessionId: input.sessionId,
                               requestId: event.requestId,
                             }),
+                            strict: input.strict,
                             signal: interactionSignal,
                           })) ?? false
                         );
@@ -2423,18 +2440,31 @@ function collectSessionEvents(
                     }),
                   });
                   if (interactionSignal?.aborted) return;
+                  // The person was not asked, so the call says why it stopped.
+                  // Its name is spent here, so the runtime's own failure for
+                  // the same call adds no second end.
+                  if (answer === "only-for-session" && event.toolCallId !== undefined)
+                    reportToolStep({
+                      instanceId: event.instanceId,
+                      sessionId: event.sessionId,
+                      sequence: event.sequence,
+                      correlationId: event.correlationId,
+                      occurredAt: event.occurredAt,
+                      kind: "tool-failure",
+                      toolCallId: event.toolCallId,
+                      message: ONLY_FOR_SESSION_DENIED,
+                    });
+                  const keeps = answer === "for-session" && !input.strict;
                   yield* connection.answerApproval({
                     sessionId: input.sessionId,
                     requestId: event.requestId,
-                    approved: answer !== false,
-                    // Under Strict a child's request is answered for that one
-                    // call and nothing is remembered. Outside it the person's
-                    // own answer is kept as their persistence setting says;
-                    // an automatic reviewer's answer never is, since no one
-                    // reviewed the next call.
-                    ...(input.strict || answer === "approved-by-reviewer"
-                      ? { scope: "once" as const }
-                      : {}),
+                    approved: answer === true || keeps,
+                    // Every allow covers this one call, a person's as a
+                    // reviewer's, unless the person chose to keep it for this
+                    // child's session, which Strict never does.
+                    ...(keeps
+                      ? { persistence: "current-session" as const }
+                      : { scope: "once" as const }),
                   });
                 }),
               );

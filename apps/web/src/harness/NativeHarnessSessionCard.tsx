@@ -94,6 +94,12 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string>();
+  // Why the last answer to an approval did not land. The ask still waits, so
+  // the line stays on its card while the session is read again.
+  const [refusedAnswer, setRefusedAnswer] = useState<{
+    readonly approvalId: string;
+    readonly message: string;
+  }>();
   const [draftAnswer, setDraftAnswer] = useState("");
 
   const load = useCallback(async () => {
@@ -168,13 +174,15 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
     ) => {
       if (pendingApproval === undefined || busy) return;
       setBusy(true);
+      setRefusedAnswer(undefined);
       try {
         const result = await props.client.decideApproval(props.threadId, {
           approvalId: String(pendingApproval.id),
           decision,
           ...(commandHosts === undefined || decision !== "approve" ? {} : { commandHosts }),
         });
-        if (result.kind === "approval-refused") setError(result.message);
+        if (result.kind === "approval-refused")
+          setRefusedAnswer({ approvalId: String(pendingApproval.id), message: result.message });
         await load();
       } finally {
         setBusy(false);
@@ -316,6 +324,10 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
       ) : (
         <HarnessApprovalPanel
           approval={pendingApproval}
+          approvalAnswers={view.approvalAnswers}
+          {...(refusedAnswer?.approvalId === String(pendingApproval.id)
+            ? { error: refusedAnswer.message }
+            : {})}
           where={
             pendingApproval.source === undefined
               ? undefined

@@ -723,7 +723,7 @@ them, as it does on its own (maintainer decision, 2026-11-25, replacing the
 Below Full access a call from such a directory asks through the
 outside-path ask, whatever the tool. The directory becomes one the session
 holds only when the person keeps the allow; an allow that covers one call (a
-one-call answer, an automatic reviewer's, one given for a helper) leaves the
+one-call answer, a helper's included, or an automatic reviewer's) leaves the
 next call from it asking, so no call nobody reviewed runs there unasked. Plan, Chat, Strict and a Full access thread that keeps its
 sandbox still refuse it, and a shell call whose own `cwd` input names an
 outside folder is refused at every level. Rationale: the port used to refuse

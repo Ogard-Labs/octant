@@ -499,7 +499,54 @@ describe("phone harness approvals", () => {
     expect(container.textContent).toContain("Approval requested");
     expect(container.textContent).not.toContain("session-lead");
     expect(container.textContent).toContain("Child 00000000 · Workbench · session-small");
-    expect(container.textContent).toContain("Allow this request for this child.");
+    expect(container.textContent).toContain("This agent asks before it does this.");
+  });
+
+  it("offers a child whose agent has no one-call allow only the session answer, and says why it was refused", async () => {
+    const approvalId = "00000000-0000-4000-8000-000000000061";
+    const full = sessionView({
+      id: approvalId,
+      toolName: "provider-action",
+      summary: "edit: src/app.ts",
+      approvalClass: "child-provider-action",
+      status: "pending",
+      askedAt: "2026-09-05T12:06:00.000Z",
+      source: {
+        runId: "00000000-0000-4000-8000-000000000062",
+        providerInstanceId: "00000000-0000-4000-8000-000000000063",
+        providerName: "Workbench",
+        modelId: "session-small",
+      },
+    });
+    const bodies: unknown[] = [];
+    const authenticator = confirming();
+    const container = await renderPanel(
+      { ...full, approvalAnswers: [{ approvalId: approvalId as never, session: "only" }] },
+      {
+        hostId: transport.hostId,
+        authenticatedFetch: async (request) => {
+          bodies.push(JSON.parse(String(request.body)));
+          return Response.json(
+            {
+              kind: "approval-refused",
+              approvalId,
+              reason: "not-authorized",
+              message: "Deny it to go on.",
+            },
+            { status: 409 },
+          );
+        },
+      },
+      authenticator,
+    );
+    expect(approvalChoices(container)).toEqual(["Deny", "Allow for this session"]);
+    await act(async () =>
+      [...container.querySelectorAll<HTMLElement>('[role="button"]')]
+        .find((node) => node.textContent?.trim() === "Allow for this session")
+        ?.click(),
+    );
+    expect(bodies).toEqual([{ approvalId, decision: "approve-always" }]);
+    expect(container.textContent).toContain("Deny it to go on.");
   });
 
   it("asks a lead's request by what it does and still offers the session choice", async () => {

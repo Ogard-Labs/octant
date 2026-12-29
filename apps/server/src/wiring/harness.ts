@@ -23,6 +23,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { realpath, stat as statFromDisk } from "node:fs/promises";
 import { join } from "node:path";
+import { withApprovalAnswers } from "../harness/nativeHarnessApprovals";
 import { queueSteeringWhereDelivered, withSteerable } from "../harness/nativeHarnessSteerability";
 import { createHostShield, shieldRoutesApprovals } from "../shield/hostShield";
 import {
@@ -996,7 +997,13 @@ export function wireHarness(deps: HarnessDependencies) {
     store: {
       read: (threadId) => {
         const read = nativeHarnessSessions.read(threadId);
-        const view = read === undefined ? undefined : withSteerable(read, leadDeliversSteering);
+        const view =
+          read === undefined
+            ? undefined
+            : withApprovalAnswers(
+                withSteerable(read, leadDeliversSteering),
+                nativeHarnessApprovals.sessionAnswers(threadId),
+              );
         const suggestions = threadFollowUpSuggestions.read(threadId);
         return view === undefined || suggestions === undefined
           ? view

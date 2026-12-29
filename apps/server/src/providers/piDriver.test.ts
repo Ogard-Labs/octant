@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { Effect, Exit, Scope, Stream } from "effect";
 import { describe, expect, it, vi } from "vitest";
+import { runApprovalAnswerConformance } from "@octant/provider-sdk/conformance";
 import type { ProviderBackgroundSummarySpent } from "@octant/provider-sdk/driver";
 import { appToolHostLines } from "./appToolHostLines";
 import { makePiDriver, piPreparesCompaction, type PiClientPort } from "./piDriver";
@@ -1310,6 +1311,61 @@ describe("Pi provider driver", () => {
       await Effect.runPromise(Scope.close(scope, Exit.void));
     },
   );
+
+  it("asks again for the same action whatever the answer said, since Pi hears only yes or no", async () => {
+    await expect(
+      runApprovalAnswerConformance({
+        remembersForSession: false,
+        pending: async () => {
+          const { driver, client } = fixture();
+          const scope = await Effect.runPromise(Scope.make());
+          const connection = await Effect.runPromise(
+            driver
+              .acquire({ instanceId, projectRoot: root, mode: "code" })
+              .pipe(Effect.provideService(Scope.Scope, scope)),
+          );
+          await Effect.runPromise(
+            connection.start({ sessionId, modelId, executionPolicy: "approval-gated" }),
+          );
+          const collected = terminal(Stream.unwrap(connection.subscribe));
+          await Effect.runPromise(
+            connection.send({ sessionId, prompt: "deploy", attachments: [], tools: [] }),
+          );
+          const confirm = async (id: string) => {
+            client.emit({
+              type: "tool_execution_start",
+              toolCallId: id,
+              toolName: "deploy_preview",
+              args: { target: "staging" },
+            });
+            client.emit({
+              type: "extension_ui_request",
+              id,
+              method: "confirm",
+              title: `Octant approval:${id}:deploy_preview`,
+              message: "Allow?",
+            });
+            await new Promise<void>((resolve) => setImmediate(resolve));
+          };
+          await confirm("first");
+          return {
+            connection,
+            sessionId,
+            requestId: "approval-1",
+            remembered: async () => {
+              await confirm("second");
+              return client.responses.some(({ id }) => id === "second");
+            },
+            close: async () => {
+              client.emit({ type: "agent_settled" });
+              await collected;
+              await Effect.runPromise(Scope.close(scope, Exit.void));
+            },
+          };
+        },
+      }),
+    ).resolves.toMatchObject({ sessionAnswerRemembered: false });
+  });
 
   it("sends answer files through the Pi bridge without echoing their contents into events", async () => {
     const { driver, client, starts } = fixture("1.1.0");

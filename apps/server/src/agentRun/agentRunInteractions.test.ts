@@ -145,12 +145,10 @@ describe("a child under a parent Octant Shield reviews", () => {
     expect(shown).toHaveBeenCalledOnce();
   });
 
-  it("says when the reviewer, not the person, allowed a child's provider prompt", async () => {
+  it("takes the reviewer's allow of a child's provider prompt as an allow of that action", async () => {
     const reviewed = interactionsWith("allow");
     const signal = new AbortController().signal;
-    expect(await reviewed.interactions.approve({ run, event, signal })).toBe(
-      "approved-by-reviewer",
-    );
+    expect(await reviewed.interactions.approve({ run, event, signal })).toBe(true);
     expect(reviewed.ask).not.toHaveBeenCalled();
 
     const asked = interactionsWith("ask");
@@ -177,6 +175,102 @@ describe("a child under a parent Octant Shield reviews", () => {
         shield: expect.objectContaining({ verdict: "ask" }),
       }),
     );
+  });
+});
+
+describe("a child whose runtime has no one-call allow", () => {
+  const onlyAlways = { ...event, sessionAnswer: "only" as const };
+  const interactionsWith = (options: {
+    readonly keepsAnswers?: () => boolean;
+    readonly forSession?: true;
+    readonly verdict?: "allow" | "deny";
+  }) => {
+    const ask = vi.fn<NativeHarnessApprovalStore["ask"]>(async () => "approved");
+    const askAgentAction = vi.fn<NativeHarnessApprovalStore["askAgentAction"]>(async () => ({
+      outcome: "approved",
+      ...(options.forSession === undefined ? {} : { forSession: true }),
+    }));
+    const recordReviewed = vi.fn();
+    const { verdict } = options;
+    const review = vi.fn(async () =>
+      verdict === undefined
+        ? undefined
+        : {
+            reviewer: "octant-shield" as const,
+            verdict,
+            stage: "model" as const,
+            reason: `Shield said ${verdict}.`,
+            latencyMs: 1,
+            decidedAt: "2026-10-31T00:00:00.000Z" as never,
+          },
+    );
+    const interactions = createAgentRunInteractions({
+      parentLead,
+      parentAuthority: () => run.authority,
+      getById: () => run,
+      approvals: { ask, askAgentAction, recordReviewed },
+      questions: { ask: vi.fn() },
+      shield: () => ({ review, recordOnTranscript: vi.fn() }),
+      childTainted: () => false,
+      ...(options.keepsAnswers === undefined ? {} : { keepsAnswers: options.keepsAnswers }),
+    });
+    const approve = (strict?: boolean) =>
+      interactions.approve({
+        run,
+        event: onlyAlways,
+        ...(strict === undefined ? {} : { strict }),
+        signal: new AbortController().signal,
+      });
+    return { approve, ask, askAgentAction, recordReviewed, review };
+  };
+  const unreadable = (): boolean => {
+    throw new Error("settings unavailable");
+  };
+
+  const oneAction: ReadonlyArray<
+    readonly [string, boolean | undefined, (() => boolean) | undefined]
+  > = [
+    ["the session runs under Strict", true, () => true],
+    ["nobody says how the session runs", undefined, () => true],
+    ["answers cover one action at a time", false, () => false],
+    ["nobody says how long answers last", false, undefined],
+    ["the setting cannot be read", false, unreadable],
+  ];
+  it.each(oneAction)("asks nobody where %s", async (_name, strict, keepsAnswers) => {
+    const child = interactionsWith({
+      verdict: "allow",
+      ...(keepsAnswers === undefined ? {} : { keepsAnswers }),
+    });
+    expect(await child.approve(strict)).toBe("only-for-session");
+    expect(child.review).not.toHaveBeenCalled();
+    expect(child.recordReviewed).not.toHaveBeenCalled();
+    expect(child.ask).not.toHaveBeenCalled();
+    expect(child.askAgentAction).not.toHaveBeenCalled();
+  });
+
+  it("asks for the longer answer where one can be kept, and says when the person chose it", async () => {
+    let keeps = true;
+    const child = interactionsWith({ keepsAnswers: () => keeps, forSession: true });
+    expect(await child.approve(false)).toBe("for-session");
+    expect(child.ask).not.toHaveBeenCalled();
+    const asked = child.askAgentAction.mock.calls[0]?.[0].sessionAnswer;
+    expect(asked?.offer).toBe("only");
+    // Read again at the answer, since the setting can change while it waits.
+    expect(asked?.kept()).toBe(true);
+    keeps = false;
+    expect(asked?.kept()).toBe(false);
+  });
+
+  it("hands a reviewer's allow, which covers one call, to the person, and keeps a reviewer's deny", async () => {
+    const allowed = interactionsWith({ keepsAnswers: () => true, verdict: "allow" });
+    await allowed.approve(false);
+    expect(allowed.recordReviewed).not.toHaveBeenCalled();
+    expect(allowed.askAgentAction).toHaveBeenCalledOnce();
+    expect(allowed.askAgentAction.mock.calls[0]?.[0]).not.toHaveProperty("shield");
+
+    const denied = interactionsWith({ keepsAnswers: () => true, verdict: "deny" });
+    expect(await denied.approve(false)).toBe(false);
+    expect(denied.askAgentAction).not.toHaveBeenCalled();
   });
 });
 
@@ -223,7 +317,7 @@ describe("a helper that recorded Octant Shield as its reviewer", () => {
         event,
         signal: new AbortController().signal,
       }),
-    ).toBe("approved-by-reviewer");
+    ).toBe(true);
     // Shield is judged on the helper's own runtime, not the parent's.
     expect(review).toHaveBeenCalledWith(
       expect.objectContaining({

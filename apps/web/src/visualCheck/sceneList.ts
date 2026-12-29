@@ -543,6 +543,23 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     waitFor: ".subagent-thread [aria-label='Your answer']",
   },
+  // A helper that asks before it runs a command: in its own thread, then above
+  // its parent's composer, and there where its agent has no one-call allow.
+  {
+    id: "helper-approval-thread",
+    narrow: true,
+    waitFor: ".subagent-thread .child-requests .ask-card",
+  },
+  {
+    id: "helper-approval",
+    narrow: true,
+    waitFor: ".thread-pending-requests .child-requests .ask-card",
+  },
+  {
+    id: "helper-approval-session-only",
+    narrow: true,
+    waitFor: ".thread-pending-requests .child-requests .ask-card",
+  },
   // The surfaces a checkout thread works in; see surfaceScenes.tsx.
   {
     id: "code-transcript",

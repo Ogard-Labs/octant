@@ -4,6 +4,7 @@ import {
   nativeHarnessApprovalCall,
   nativeHarnessApprovalQuestion,
   nativeHarnessApprovalReason,
+  nativeHarnessApprovalSessionAnswer,
   nativeHarnessRestartsLabel,
   nativeHarnessRouteSentence,
 } from "./nativeHarnessSessionPolicy";
@@ -32,6 +33,28 @@ describe("An approval's own words", () => {
   it("still gives a reason for a class it has no words for", () => {
     expect(nativeHarnessApprovalReason({ approvalClass: "something-new" })).toBe(
       "This thread asks before it does this.",
+    );
+  });
+
+  it("says that an agent asks, where the ask is an agent's own", () => {
+    expect(
+      nativeHarnessApprovalReason({ approvalClass: "shell-commands", source: {} as never }),
+    ).toBe("This agent asks before it does this.");
+  });
+
+  it("offers an agent's ask an answer for the session only in place of a one-call allow it lacks", () => {
+    const id = "00000000-0000-4000-8000-000000000001" as never;
+    const other = "00000000-0000-4000-8000-000000000002" as never;
+    const agents = { id, source: {} as never };
+    // The lead's own ask, as before.
+    expect(nativeHarnessApprovalSessionAnswer({ id }, undefined)).toBe("offered");
+    expect(nativeHarnessApprovalSessionAnswer({ id, singleUse: true }, undefined)).toBeUndefined();
+    expect(nativeHarnessApprovalSessionAnswer(agents, undefined)).toBeUndefined();
+    expect(
+      nativeHarnessApprovalSessionAnswer(agents, [{ approvalId: other, session: "only" }]),
+    ).toBeUndefined();
+    expect(nativeHarnessApprovalSessionAnswer(agents, [{ approvalId: id, session: "only" }])).toBe(
+      "only",
     );
   });
 });

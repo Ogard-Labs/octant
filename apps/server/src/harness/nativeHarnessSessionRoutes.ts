@@ -99,7 +99,8 @@ export interface NativeHarnessSessionRouteDependencies {
     | "withdrawn"
     | "host-not-offered"
     | "lost-in-restart"
-    | "posture-changed";
+    | "posture-changed"
+    | "session-answer-only";
   readonly steer?: (input: {
     readonly threadId: string;
     readonly command: SteerNativeHarnessSession;
@@ -425,7 +426,9 @@ export function createNativeHarnessSessionRouteHandler(
                 outcome === "lost-in-restart" ||
                 outcome === "posture-changed"
                   ? outcome
-                  : "approval-not-found",
+                  : outcome === "session-answer-only"
+                    ? "not-authorized"
+                    : "approval-not-found",
               message:
                 outcome === "already-settled"
                   ? "That approval was already decided."
@@ -437,7 +440,11 @@ export function createNativeHarnessSessionRouteHandler(
                         ? "Octant restarted while this was waiting, so the call did not run. Resume the session; the agent asks again if it still needs it."
                         : outcome === "posture-changed"
                           ? APPROVAL_POSTURE_CHANGED_MESSAGE
-                          : "No pending approval has that id on this thread.",
+                          : outcome === "session-answer-only"
+                            ? decision.decision === "approve"
+                              ? "This agent only offers Always allow here. Choose Allow for this session on a card that offers it, or deny it."
+                              : "This agent only offers Always allow, and answers here now cover one action at a time. Deny it to go on."
+                            : "No pending approval has that id on this thread.",
             };
       return json(result, result.kind === "approval-decided" ? 200 : 409, origin);
     }

@@ -471,20 +471,23 @@ export type TuiApprovalAnswer =
   | { readonly kind: "unknown" };
 
 /**
- * Reads a line typed at the approval panel. `y`, `a` (only when offered), and
- * `n` decide. When the command lists hosts, numbers toggle those hosts,
- * `none` clears every tick, and `>` and `<` page through a long list, so the
- * person sees what `y` will send before sending it.
+ * Reads a line typed at the approval panel. `y`, `a`, and `n` decide, each
+ * only when offered: `a` where the approval can be kept for the session, and
+ * no `y` where it can only be kept. When the command lists hosts, numbers
+ * toggle those hosts, `none` clears every tick, and `>` and `<` page through a
+ * long list, so the person sees what `y` will send before sending it.
  */
 export function readTuiApprovalAnswer(
   text: string,
   approval: Pick<NativeHarnessApproval, "commandHosts">,
   ticked: ReadonlySet<number>,
-  mayRemember: boolean,
+  sessionAnswer: "offered" | "only" | undefined,
 ): TuiApprovalAnswer {
   const lowered = text.trim().toLowerCase();
-  if (lowered === "y" || lowered === "yes") return { kind: "decide", decision: "approve" };
-  if ((lowered === "a" || lowered === "always") && mayRemember) {
+  if ((lowered === "y" || lowered === "yes") && sessionAnswer !== "only") {
+    return { kind: "decide", decision: "approve" };
+  }
+  if ((lowered === "a" || lowered === "always") && sessionAnswer !== undefined) {
     return { kind: "decide", decision: "approve-always" };
   }
   if (lowered === "n" || lowered === "no") return { kind: "decide", decision: "deny" };

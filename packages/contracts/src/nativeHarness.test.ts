@@ -1,3 +1,4 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   MAX_NATIVE_HARNESS_FOLLOW_UPS,
@@ -16,7 +17,9 @@ import {
   decodeNativeHarnessSessionCommand,
   decodeNativeHarnessToolResultBounds,
   decodeNativeHarnessTurnRecord,
+  NativeHarnessChildRequestsView,
 } from "./nativeHarness";
+import { decodeHostAnswer } from "./hostAnswer";
 import { decodeNativeHarnessTranscriptCompacted } from "./nativeHarnessTranscript";
 
 const at = "2026-09-05T10:00:00.000Z";
@@ -499,5 +502,37 @@ describe("a harness approval on a marked thread", () => {
     expect(decodeNativeHarnessApproval({ ...pending, singleUse: true }).outsideContent).toBe(
       undefined,
     );
+  });
+});
+
+describe("the longer answers a child's approvals can take", () => {
+  const approval = {
+    id: "00000000-0000-4000-8000-000000000020",
+    toolName: "provider-action",
+    summary: "edit: src/app.ts",
+    approvalClass: "child-provider-action",
+    status: "pending",
+    askedAt: at,
+  };
+  const approvalAnswers = [{ approvalId: approval.id, session: "only" }];
+  const view = { kind: "child-requests", approvals: [approval], questions: [], approvalAnswers };
+
+  it("stand beside the asks, where a client that predates them drops them", () => {
+    expect(decodeHostAnswer(NativeHarnessChildRequestsView)(view)).toEqual(view);
+    const { approvalAnswers: _later, ...fields } = NativeHarnessChildRequestsView.fields;
+    expect(decodeHostAnswer(Schema.Struct(fields))(view)).toEqual({
+      kind: "child-requests",
+      approvals: [approval],
+      questions: [],
+    });
+  });
+
+  it("are refused inside an ask, which a person decides on", () => {
+    expect(() =>
+      decodeHostAnswer(NativeHarnessChildRequestsView)({
+        ...view,
+        approvals: [{ ...approval, session: "only" }],
+      }),
+    ).toThrow();
   });
 });

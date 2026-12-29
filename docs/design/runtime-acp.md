@@ -255,8 +255,8 @@ agent, shipped profile or added.
   a card offers only where approvals are kept for the session, permission
   persistence `current-session`), the answer chooses it, so the agent stops
   asking for that call as Octant itself would. A one-call answer
-  (`scope: "once"`: an automatic reviewer's, or under Strict one on a child
-  run's behalf)
+  (`scope: "once"`: Allow once, on a helper's card too, and an automatic
+  reviewer's)
   and persistence `project-default` choose `allow_once`. Every ACP driver
   (shipped profile or added agent) is given the host's default persistence
   for an answer that names none; one built without it fails closed to
@@ -264,8 +264,8 @@ agent, shipped profile or added.
   [The thread's own persistence](#the-threads-own-persistence) describes.
   Offered
   `allow_always` with no `allow_once`, any other approval is refused and
-  nothing is sent, and a helper run denies such a request on arrival, as
-  described for [Google Antigravity](#google-antigravity). A plain allow is
+  nothing is sent, and where a helper run keeps no answers such a request is
+  denied without asking anyone, as described for [Google Antigravity](#google-antigravity). A plain allow is
   such an approval, so a reader that is not shown Allow for this session (an
   older client, a row that answers in place) can only deny the ask, and the
   refusal names Allow for this session and where to give it. The refusal
@@ -328,7 +328,8 @@ or it asks for a folder outside the working directory, never on a level
 change; Codex except a `permissions` ask, an ask outside the Project and any
 ask under Strict in Codex's own sandbox; an ACP agent when it offers
 `allow_always`. OpenCode and Pi never set it. The host copies it into the
-ask's `answers.session` only where answers are kept for the session where the
+ask's `answers.session` (a helper's `only` into `approvalAnswers` beside its
+session's asks) only where answers are kept for the session where the
 ask stands, and sends persistence only for an ask that offered it; a
 conforming driver remembers nothing for the session otherwise
 (`runApprovalAnswerConformance`). A kept answer ends with the provider
@@ -337,8 +338,8 @@ kept answers end with it. Within a Claude Code turn that enters Plan in
 place, the gate refuses whatever Plan would not hold before it reuses a kept
 answer, in its tool hook as well as its permission callback.
 
-`scope: "once"` wins over it: a reviewer's answer, under Strict one on a
-child run's behalf, an owner device's, and one given after the setting changed mid-turn
+`scope: "once"` wins over it: a reviewer's answer, one on a child
+run's behalf that the person did not choose to keep, an owner device's, and one given after the setting changed mid-turn
 still hold for one call. Anyone who may answer the ask may keep it for the
 session; where an agent offers only `allow_always`, anyone who may answer
 approves it with Allow for this session. A denial carries none. A driver that cannot hold an
@@ -1053,13 +1054,15 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   the CLI, so no approval is recorded that the CLI never got: the request
   stays pending, and Code keeps the ask open for a denial, which sends the
   reject; Work keeps the request pending and shows the person the agent's
-  reason. Under Strict a helper run's answers each cover one call (its
-  sessions start with `answersOncePerCall`; outside Strict a helper keeps the
-  person's answer as its parent's persistence setting says, maintainer
-  decision, 2026-11-25), so no answer could approve such a request there: it
-  is denied on arrival, the agent gets the reject and carries on, no one is
-  asked and nothing is recorded approved, and the call shows "<agent> only
-  offers Always allow, which a helper run can't grant; denied."
+  reason. A helper run's answers each cover one action (maintainer
+  decision, 2026-12-29), except where the person chooses Allow for this
+  session. Outside Strict, while the host's How long approvals last is Up to the
+  whole session, such a request's card offers Deny and Allow for this session
+  alone, and a reviewer's allow, which covers one call, puts it to the person.
+  Anywhere else no answer could approve such a request: the host denies it
+  without asking anyone, the agent gets the reject and carries on, nothing is
+  recorded approved, and the call shows "Denied: this agent only offers Always
+  allow, and answers here cover one action at a time."
 - **A warm process that survives stray updates** (`toleratesStrayUpdates`).
   Every ACP agent's session updates are read tolerantly
   ([Reading what a runtime sends](provider-runtimes.md#reading-what-a-runtime-sends)): updates

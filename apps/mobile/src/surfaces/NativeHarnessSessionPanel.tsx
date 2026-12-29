@@ -2,7 +2,7 @@ import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
 import type { ThreadRoute } from "@octant/contracts/thread-route";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { harnessRetryStatusText } from "@octant/domain";
+import { harnessRetryStatusText, nativeHarnessApprovalSessionAnswer } from "@octant/domain";
 import {
   answerMobileNativeHarnessQuestion,
   commandMobileNativeHarnessSession,
@@ -301,6 +301,7 @@ export function NativeHarnessSessionPanel(props: NativeHarnessSessionPanelProps)
           <NativeHarnessApprovalCard
             approval={approval}
             busy={busy}
+            sessionAnswer={nativeHarnessApprovalSessionAnswer(approval, view.approvalAnswers)}
             onDecide={(decision, commandHosts) =>
               run(async () => {
                 const send = () =>

@@ -7,10 +7,12 @@ import {
   NATIVE_HARNESS_BUILT_IN_SLOTS,
   type NativeHarnessApproval,
   type NativeHarnessApprovalId,
+  type NativeHarnessApprovalSessionOffer,
   type NativeHarnessCommandHost,
   type NativeHarnessCommandHostChoice,
   type NativeHarnessSlotCandidate,
   type NativeHarnessInteractionSource,
+  type NativeHarnessSessionView,
   type ThreadRoute,
   type ProjectId,
   type ShieldDecision,
@@ -41,6 +43,19 @@ type SettledApprovalOutcome = Exclude<NativeHarnessApprovalOutcome, "too-many-wa
 export interface NativeHarnessCommandApprovalOutcome {
   readonly outcome: NativeHarnessApprovalOutcome;
   readonly confirmed?: ToolEgressCallConfirmation;
+  /** The person allowed a child's action for its session, which its runtime keeps. */
+  readonly forSession?: true;
+}
+
+/**
+ * The longer answer a child's runtime can keep for its session: `only` where
+ * it has no one-call allow. `kept` says whether answers may outlast one action
+ * here, read when the person answers, because the posture and the setting can
+ * change while the ask waits.
+ */
+export interface NativeHarnessSessionAnswer {
+  readonly offer: "only";
+  readonly kept: () => boolean;
 }
 
 /** Who decided, and the listed hosts they let this one command reach. */
@@ -58,6 +73,8 @@ interface Waiter {
   askedUnder: string | undefined;
   readonly approvalClass: string;
   readonly allowRemember: boolean;
+  /** On a child's ask: the longer answer the child's own runtime keeps. */
+  readonly sessionAnswer: NativeHarnessSessionAnswer | undefined;
   /** Hosts the approval listed, keyed `host port`; absent when it listed none. */
   readonly commandHosts: ReadonlySet<string> | undefined;
   readonly resolve: (
@@ -239,9 +256,20 @@ export class NativeHarnessApprovalStore {
     return this.#ask({ ...input, singleUse: true });
   }
 
+  /**
+   * Asks for a child's action whose runtime can keep the answer itself. The
+   * outcome says when the person chose that; nothing is remembered here.
+   */
+  askAgentAction(
+    input: NativeHarnessApprovalAsk & { readonly sessionAnswer: NativeHarnessSessionAnswer },
+  ): Promise<NativeHarnessCommandApprovalOutcome> {
+    return this.#ask(input);
+  }
+
   #ask(
     input: NativeHarnessApprovalAsk & {
       readonly commandHosts?: ReadonlyArray<NativeHarnessCommandHost>;
+      readonly sessionAnswer?: NativeHarnessSessionAnswer;
     },
   ): Promise<NativeHarnessCommandApprovalOutcome> {
     const singleUse = input.singleUse === true;
@@ -322,11 +350,13 @@ export class NativeHarnessApprovalStore {
               { status: outcome, ...(remembered === true ? { remembered: true } : {}) },
               actor,
             );
-            resolve(
-              outcome === "approved" && confirmed !== undefined
-                ? { outcome, confirmed }
-                : { outcome },
-            );
+            resolve({
+              outcome,
+              ...(outcome === "approved" && confirmed !== undefined ? { confirmed } : {}),
+              ...(outcome === "approved" && remembered === true && waiter.sessionAnswer
+                ? { forSession: true }
+                : {}),
+            });
           };
           const waiter: Waiter = {
             threadId: input.threadId,
@@ -334,6 +364,7 @@ export class NativeHarnessApprovalStore {
             askedUnder: this.#options.posture?.(input.threadId, input.mode),
             approvalClass: input.approvalClass,
             allowRemember: input.source === undefined && !singleUse,
+            sessionAnswer: input.sessionAnswer,
             commandHosts:
               commandHosts === undefined
                 ? undefined
@@ -374,10 +405,29 @@ export class NativeHarnessApprovalStore {
   }
 
   /**
+   * The longer answers a thread's waiting asks can take. An `only` one stands
+   * as long as its ask waits, so its card never falls back to a one-call allow
+   * the runtime does not have.
+   */
+  sessionAnswers(threadId: string): ReadonlyArray<NativeHarnessApprovalSessionOffer> {
+    return [...this.#waiters].flatMap(([approvalId, waiter]) =>
+      waiter.threadId !== threadId || waiter.sessionAnswer === undefined
+        ? []
+        : [
+            {
+              approvalId: decodeNativeHarnessApprovalId(approvalId),
+              session: waiter.sessionAnswer.offer,
+            },
+          ],
+    );
+  }
+
+  /**
    * Settles a waiting approval. On one that listed hosts, `answer` names who
    * decided and the hosts they ticked; each must be one the approval listed,
    * or nothing is decided. Approving with no hosts lets the command reach
-   * none.
+   * none. An allow the child's runtime could only take for longer than the
+   * person said is refused, and the ask keeps waiting.
    */
   decide(
     threadId: string,
@@ -391,7 +441,8 @@ export class NativeHarnessApprovalStore {
     | "withdrawn"
     | "host-not-offered"
     | "lost-in-restart"
-    | "posture-changed" {
+    | "posture-changed"
+    | "session-answer-only" {
     const waiter = this.#waiters.get(approvalId);
     let confirmed: ToolEgressCallConfirmation | undefined;
     if (waiter !== undefined && waiter.threadId === threadId) {
@@ -435,6 +486,11 @@ export class NativeHarnessApprovalStore {
         return "posture-changed";
       }
     }
+    const { sessionAnswer } = waiter;
+    const keeps = decision === "approve-always" && sessionAnswer?.kept() === true;
+    if (sessionAnswer?.offer === "only" && decision !== "deny" && !keeps) {
+      return "session-answer-only";
+    }
     const remember = decision === "approve-always" && waiter.allowRemember;
     if (remember) {
       const classes = this.#remembered.get(threadId) ?? new Map<string, string | undefined>();
@@ -442,7 +498,12 @@ export class NativeHarnessApprovalStore {
       this.#remembered.set(threadId, classes);
       this.#modes.set(threadId, waiter.mode);
     }
-    waiter.resolve(decision === "deny" ? "denied" : "approved", remember, confirmed, answer?.actor);
+    waiter.resolve(
+      decision === "deny" ? "denied" : "approved",
+      remember || keeps,
+      confirmed,
+      answer?.actor,
+    );
     return "decided";
   }
 
@@ -456,4 +517,17 @@ export class NativeHarnessApprovalStore {
       if (waiter.threadId === threadId) waiter.resolve("cancelled");
     }
   }
+}
+
+/** The view with the longer answers its own waiting approvals can take, if any. */
+export function withApprovalAnswers(
+  view: NativeHarnessSessionView,
+  answers: ReadonlyArray<NativeHarnessApprovalSessionOffer>,
+): NativeHarnessSessionView {
+  const approvalAnswers = answers.filter((entry) =>
+    view.approvals?.some(
+      (approval) => approval.status === "pending" && approval.id === entry.approvalId,
+    ),
+  );
+  return approvalAnswers.length === 0 ? view : { ...view, approvalAnswers };
 }

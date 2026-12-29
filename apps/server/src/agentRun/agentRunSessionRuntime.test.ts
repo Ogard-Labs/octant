@@ -52,6 +52,7 @@ import { createPersonMemoryAccess } from "../personMemory/personMemoryAccess";
 import { PersonMemoryStore, registerPersonMemoryEvents } from "../personMemory/personMemoryStore";
 import type {
   ProviderAcquireInput,
+  ProviderApprovalAnswer,
   ProviderDriver,
   ProviderSessionStart,
   ProviderSessionResume,
@@ -612,17 +613,22 @@ describe("createAgentRunSessionRuntime", () => {
   });
 
   it("starts a child of a Strict thread under Strict, with approvals that each hold for one call", async () => {
-    for (const strict of [() => true, undefined]) {
+    for (const [strict, answer] of [
+      [() => true, true],
+      [undefined, true],
+      [() => true, "for-session"],
+    ] as const) {
       const provider = fakeProvider();
+      const approve = vi.fn(async () => answer);
       const runtime = createAgentRunSessionRuntime(
         runtimeOptions(provider, {
           ...(strict === undefined ? {} : { strict }),
-          interactions: { approve: async () => true },
+          interactions: { approve },
         }),
       );
       const outcome = settled(runtime.start(agentRun()));
       await vi.waitFor(() => expect(provider.turns.length).toBe(1));
-      expect(provider.starts[0]).toMatchObject({ strict: true, answersOncePerCall: true });
+      expect(provider.starts[0]).toMatchObject({ strict: true });
       await provider.emit({
         kind: "approval-request",
         sessionId,
@@ -631,15 +637,19 @@ describe("createAgentRunSessionRuntime", () => {
         description: "Run tests",
       });
       await vi.waitFor(() => expect(provider.answeredApprovals).toHaveLength(1));
-      expect(provider.answeredApprovals).toMatchObject([{ approved: true, scope: "once" }]);
+      expect(approve).toHaveBeenCalledWith(expect.objectContaining({ strict: true }));
+      expect(provider.answeredApprovals).toMatchObject([
+        answer === true ? { approved: true, scope: "once" } : { approved: false, scope: "once" },
+      ]);
+      expect(provider.answeredApprovals[0]).not.toHaveProperty("persistence");
       await provider.emit({ kind: "text-delta", sessionId, text: "Done." });
       await provider.emit({ kind: "completed", sessionId });
       await expect(outcome).resolves.toMatchObject({ kind: "completed" });
     }
   });
 
-  it("starts a child of a thread outside Strict with Strict off, keeping the person's answer as their setting says and a reviewer's for one call", async () => {
-    for (const answer of [true, "approved-by-reviewer"] as const) {
+  it("sends Allow once as one action outside Strict, and keeps only what the person chose to keep for the agent's session", async () => {
+    for (const answer of [true, "for-session"] as const) {
       const provider = fakeProvider();
       const strictFor = vi.fn(() => false);
       const runtime = createAgentRunSessionRuntime(
@@ -653,7 +663,6 @@ describe("createAgentRunSessionRuntime", () => {
       await vi.waitFor(() => expect(provider.turns.length).toBe(1));
       expect(strictFor).toHaveBeenCalledWith(expect.objectContaining({ id: run.id }));
       expect(provider.starts[0]).toMatchObject({ strict: false });
-      expect(provider.starts[0]).not.toHaveProperty("answersOncePerCall");
       await provider.emit({
         kind: "approval-request",
         sessionId,
@@ -662,13 +671,108 @@ describe("createAgentRunSessionRuntime", () => {
         description: "Run tests",
       });
       await vi.waitFor(() => expect(provider.answeredApprovals).toHaveLength(1));
-      expect(provider.answeredApprovals[0]).toMatchObject({ approved: true });
-      if (answer === true) expect(provider.answeredApprovals[0]).not.toHaveProperty("scope");
-      else expect(provider.answeredApprovals[0]).toMatchObject({ scope: "once" });
+      expect(provider.answeredApprovals).toEqual([
+        {
+          sessionId,
+          requestId: "permission-1",
+          approved: true,
+          ...(answer === true ? { scope: "once" } : { persistence: "current-session" }),
+        },
+      ]);
       await provider.emit({ kind: "text-delta", sessionId, text: "Done." });
       await provider.emit({ kind: "completed", sessionId });
       await expect(outcome).resolves.toMatchObject({ kind: "completed" });
     }
+  });
+
+  it("asks again for the same command after Allow once, and not after an answer kept for the session", async () => {
+    // What a driver may do with an answer: keep it only when it names no
+    // single call and the person's setting, or the answer itself, says so.
+    const asksFor = async (answer: true | "for-session") => {
+      const provider = fakeProvider();
+      const approve = vi.fn(async () => answer);
+      const runtime = createAgentRunSessionRuntime(
+        runtimeOptions(provider, { strict: () => false, interactions: { approve } }),
+      );
+      const outcome = settled(runtime.start(agentRun()));
+      await vi.waitFor(() => expect(provider.turns.length).toBe(1));
+      for (const requestId of ["permission-1", "permission-2"]) {
+        const kept = provider.answeredApprovals.some((given) => {
+          const { approved, scope, persistence } = given as ProviderApprovalAnswer;
+          return (
+            approved && scope !== "once" && (persistence ?? "current-session") === "current-session"
+          );
+        });
+        if (kept) continue;
+        const answered = provider.answeredApprovals.length;
+        await provider.emit({
+          kind: "approval-request",
+          sessionId,
+          requestId,
+          action: "shell",
+          description: "Run tests",
+        });
+        await vi.waitFor(() => expect(provider.answeredApprovals).toHaveLength(answered + 1));
+      }
+      await provider.emit({ kind: "text-delta", sessionId, text: "Done." });
+      await provider.emit({ kind: "completed", sessionId });
+      await expect(outcome).resolves.toMatchObject({ kind: "completed" });
+      return approve.mock.calls.length;
+    };
+    expect(await asksFor(true)).toBe(2);
+    expect(await asksFor("for-session")).toBe(1);
+  });
+
+  it("says on the call why a request was denied without asking, and carries on", async () => {
+    const provider = fakeProvider();
+    const steps: unknown[] = [];
+    const runtime = createAgentRunSessionRuntime(
+      runtimeOptions(provider, {
+        strict: () => false,
+        interactions: { approve: async () => "only-for-session" },
+        onToolActivity: ({ tool }) => steps.push(tool),
+      }),
+    );
+    const outcome = settled(runtime.start(agentRun()));
+    await vi.waitFor(() => expect(provider.turns.length).toBe(1));
+    await provider.emit({
+      kind: "tool-start",
+      sessionId,
+      toolCallId: "call-1",
+      toolName: "Edit file",
+      argument: "src/app.ts",
+    });
+    await provider.emit({
+      kind: "approval-request",
+      sessionId,
+      requestId: "permission-1",
+      action: "edit",
+      description: "Edit file",
+      toolCallId: "call-1",
+      sessionAnswer: "only",
+    });
+    await vi.waitFor(() => expect(provider.answeredApprovals).toHaveLength(1));
+    expect(provider.answeredApprovals).toMatchObject([{ approved: false, scope: "once" }]);
+    // The runtime ends the call it was refused in its own words: one end is enough.
+    await provider.emit({
+      kind: "tool-failure",
+      sessionId,
+      toolCallId: "call-1",
+      message: "Rejected",
+    });
+    await provider.emit({ kind: "text-delta", sessionId, text: "I left the file as it was." });
+    await provider.emit({ kind: "completed", sessionId });
+    await expect(outcome).resolves.toMatchObject({ kind: "completed" });
+    expect(steps).toEqual([
+      { toolCallId: "call-1", toolName: "Edit file", state: "started", summary: "src/app.ts" },
+      {
+        toolCallId: "call-1",
+        toolName: "Edit file",
+        state: "failed",
+        summary:
+          "Denied: this agent only offers Always allow, and answers here cover one action at a time.",
+      },
+    ]);
   });
 
   it("lets a child's turn run through more than 256 events to its end", async () => {
@@ -2869,9 +2973,7 @@ describe("durable child provider identity", () => {
           resumeCursor: recorded?.resumeCursor,
           modelOptionValues,
           strict,
-          ...(strict
-            ? { answersOncePerCall: true }
-            : { ownChannels: expect.objectContaining({ github }) }),
+          ...(strict ? {} : { ownChannels: expect.objectContaining({ github }) }),
         }),
       ]);
       expect(launch).toHaveBeenCalledTimes(strict ? 0 : 1);

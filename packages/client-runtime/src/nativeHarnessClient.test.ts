@@ -256,6 +256,59 @@ describe("native harness client", () => {
     expect(await contaminated.childRequests("thread")).toEqual(view);
   });
 
+  it("keeps the longer answers a full view marks on its children's asks, and works without them", async () => {
+    const at = "2026-09-05T12:06:00.000Z";
+    const approval = {
+      id: "00000000-0000-4000-8000-000000000061",
+      toolName: "provider-action",
+      summary: "edit: src/app.ts",
+      approvalClass: "child-provider-action",
+      status: "pending",
+      askedAt: at,
+      source: {
+        runId: "00000000-0000-4000-8000-000000000062",
+        providerInstanceId: "00000000-0000-4000-8000-000000000063",
+        modelId: "small",
+      },
+    };
+    const full = {
+      session: {
+        id: "00000000-0000-4000-8000-000000000010",
+        threadId: "00000000-0000-4000-8000-000000000020",
+        mode: "code",
+        leadSlotId: "default",
+        lead: {
+          hostId: "00000000-0000-4000-8000-0000000000aa",
+          providerInstanceId: "00000000-0000-4000-8000-000000000001",
+          modelId: "frontier-large",
+        },
+        status: "running",
+        turnsRun: 1,
+        cutovers: 0,
+        startedAt: at,
+        updatedAt: at,
+        version: 2,
+      },
+      routes: [],
+      turns: [],
+      reductions: [],
+      interventions: [],
+      activatedFollowUpIds: [],
+      questions: [],
+      approvals: [approval],
+    };
+    const approvalAnswers = [{ approvalId: approval.id, session: "only" }];
+    const requests = { kind: "child-requests", approvals: [approval], questions: [] };
+    expect(
+      await client(async () => Response.json({ view: { ...full, approvalAnswers } })).childRequests(
+        "thread",
+      ),
+    ).toEqual({ ...requests, approvalAnswers });
+    expect(await client(async () => Response.json({ view: full })).childRequests("thread")).toEqual(
+      requests,
+    );
+  });
+
   it("treats a thread without a session as null, not a decode failure", async () => {
     const subject = client(async () => Response.json({ view: null }));
     expect(await subject.session("00000000-0000-4000-8000-000000000020")).toBeNull();

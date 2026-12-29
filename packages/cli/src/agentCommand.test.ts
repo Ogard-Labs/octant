@@ -1848,6 +1848,166 @@ describe("octant agent approval prompt", () => {
     },
   );
 
+  describe("from a child whose agent has no one-call allow", () => {
+    const approval = decodeHostAnswer(NativeHarnessApproval)({
+      ...leadRequest,
+      source: childSource,
+    });
+    const answers = [{ approvalId: approval.id, session: "only" as const }];
+    const refused = {
+      kind: "approval-refused",
+      approvalId: leadRequest.id,
+      reason: "not-authorized",
+      message: "This agent only offers Always allow here.",
+    };
+    const decide = async (typed: string, body: unknown, json = false) => {
+      const stdout = sink();
+      const sent: LocalControlRequest[] = [];
+      const outcome = await decidePendingApproval(
+        {
+          command: { json },
+          stdout,
+          session: session((request) => {
+            sent.push(request);
+            return { status: body === refused ? 409 : 200, body };
+          }),
+        },
+        threadId,
+        approval,
+        { next: async () => typed },
+        answers,
+      );
+      return { outcome, text: stdout.text(), sent };
+    };
+
+    it("asks for the session answer alone and sends it", async () => {
+      const { outcome, text, sent } = await decide("a", { kind: "approval-decided" });
+      expect(text).toContain("allow? [a]lways this session / [n]o >");
+      expect(text).not.toContain("[y]es");
+      expect(sent).toMatchObject([{ body: { decision: "approve-always" } }]);
+      expect(outcome).toBe("answered");
+    });
+
+    it("says why the host refused a yes and leaves the request to be asked again", async () => {
+      const { outcome, text, sent } = await decide("y", refused);
+      expect(sent).toMatchObject([{ body: { decision: "approve" } }]);
+      expect(text).toContain("This agent only offers Always allow here.");
+      expect(outcome).toBe("ask-again");
+    });
+
+    it("marks the choice and the refusal in the JSON a script reads", async () => {
+      const { text } = await decide("y", refused, true);
+      const lines = text
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as unknown);
+      expect(lines).toMatchObject([{ kind: "approval", sessionAnswer: "only" }, refused]);
+    });
+
+    it("asks the same request again in the turn it holds, until an answer lands", async () => {
+      const now = "2026-10-19T12:00:00.000Z";
+      const decisions: unknown[] = [];
+      const stdout = sink();
+      const settled = () => decisions.length === 2;
+      const turn = (id: string) => ({
+        id,
+        at: now,
+        prompt: "new",
+        reply: id === "new" && settled() ? "Left as it was." : "",
+        replyAt: now,
+        outcome: id === "new" && !settled() ? "waiting" : "completed",
+      });
+      let reads = 0;
+      const port = vi.spyOn(agentThreads, "agentThreadPort").mockReturnValue({
+        threadId,
+        mode: "chat",
+        send: async () => ({ kind: "sent" }),
+        interrupt: vi.fn(),
+        read: async () => {
+          reads += 1;
+          return {
+            id: threadId,
+            mode: "chat",
+            title: "Thread",
+            providerInstanceId: "profile",
+            modelId: "model",
+            version: 1,
+            workItems: [],
+            turns: [turn(reads === 1 ? "earlier" : "new")],
+          };
+        },
+      } as never);
+      try {
+        const code = await runAgentCliCommand({
+          command: {
+            action: "agent",
+            mode: "chat",
+            threadId,
+            prompt: "new",
+            json: false,
+            plain: true,
+            quiet: true,
+            last: false,
+          },
+          session: session((request) => {
+            const opening = folderlessThreadOpening(threadId, request);
+            if (opening !== undefined) return opening;
+            if (request.path === `/api/native-harness/sessions/${threadId}/approvals`) {
+              decisions.push((request.body as { decision: unknown }).decision);
+              return decisions.length === 1
+                ? { status: 409, body: refused }
+                : { status: 200, body: { kind: "approval-decided" } };
+            }
+            if (request.path === `/api/native-harness/sessions/${threadId}`) {
+              return {
+                status: 200,
+                body: {
+                  view: {
+                    session: {
+                      id: "00000000-0000-4000-8000-000000000010",
+                      threadId,
+                      mode: "chat",
+                      leadSlotId: "default",
+                      lead: {
+                        hostId: "00000000-0000-4000-8000-0000000000aa",
+                        providerInstanceId: "00000000-0000-4000-8000-000000000001",
+                        modelId: "model",
+                      },
+                      status: "running",
+                      turnsRun: 1,
+                      cutovers: 0,
+                      startedAt: now,
+                      updatedAt: now,
+                      version: 1,
+                    },
+                    routes: [],
+                    turns: [],
+                    reductions: [],
+                    interventions: [],
+                    activatedFollowUpIds: [],
+                    questions: [],
+                    approvals: settled() ? [] : [{ ...leadRequest, source: childSource }],
+                    approvalAnswers: settled() ? [] : answers,
+                  },
+                },
+              };
+            }
+            return { status: 200, body: [] };
+          }),
+          stdin: Readable.from(["y\n", "n\n"]),
+          stdout,
+          stderr: sink(),
+          pollIntervalMs: 1,
+        });
+        expect(code).toBe(0);
+        expect(decisions).toEqual(["approve", "deny"]);
+        expect(stdout.text().split("[a]lways this session")).toHaveLength(3);
+      } finally {
+        port.mockRestore();
+      }
+    });
+  });
+
   const markedCommand = {
     ...leadRequest,
     singleUse: true,

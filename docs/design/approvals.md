@@ -1951,15 +1951,23 @@ is granted in place of what was taken away.
   beside Deny. A session, Project, tool or server grant stays secondary
   even if there is no one-call answer. Enter never grants permission.
   Space activates the focused permission button.
-  Allow once never remembers an answer, and keeps one for the session only on a
-  helper's ask outside Strict: that card offers no longer choice, and its answer
-  is kept as the host's How long approvals last says
-  ([Delegation and managed child runs](agent-runs.md#delegation-and-managed-child-runs)),
-  which the provider's own card in Settings says too (2026-12-28). Neither is
-  ever the default. The host marks an ask its runtime can keep
-  (`answers.session`, `offered` or `only`) only where answers are kept for the
-  session where the ask stands: a general thread set to Up to the whole session, or
-  a folder thread under that host default. A Simulator or emulator action outside Strict
+  Allow once covers the one thing its card asks about and is never kept for a
+  later ask, on a helper's card as on the thread's own, whatever How long
+  approvals last says (maintainer decision, 2026-12-29). Two answers cover more
+  than one action, and each card says so: a debug session's
+  ([Debugger](debugger.md)), and OpenCode's in a folder thread where it
+  runs as itself ([Provider runtimes](provider-runtimes.md#key-providers)). A
+  longer answer is never the default. This is a hard line, with Strict off too:
+  a card never says once and means longer. So a helper whose runtime has no
+  one-call allow is refused without a card where answers cover one action at a
+  time, and the call says why in the helper's thread; the person lifts that by
+  setting How long approvals last to Up to the whole session. The host marks an
+  ask its runtime can keep (`answers.session`, or for a helper's ask
+  `approvalAnswers` beside the session's asks; `offered` or `only`) only where
+  answers are kept for the session where the ask stands: a general thread set to
+  Up to the whole session, or a folder thread or a helper outside Strict under
+  that host default. A helper's ask is marked only where its runtime has no
+  one-call allow (`only`). A Simulator or emulator action outside Strict
   is the exception: Octant keeps that answer itself, whatever the thread's
   provider keeps, and the card says what it covers
   ([When a device action asks](device-workbench.md#when-a-device-action-asks)). A row that
@@ -2127,8 +2135,9 @@ is granted in place of what was taken away.
   because the row is how a person finds a request on a thread they are not
   looking at. Answering still goes through that route after the row opens the
   thread. A disabled parent mode is not listed. This pending-request projection lists Work and Code children only;
-  Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises still covers that request only and
-  never offers a remembered grant. A Code turn's Browser site ask
+  Chat's [Agents dock](workspace-tool-lifecycles.md#subagents) does not extend that scope. An approval a child raises covers
+  that request only, unless its runtime has no one-call allow and the person
+  chooses Allow for this session on its card. The row never offers that. A Code turn's Browser site ask
   is a Code approval and is listed with `browserOrigin`, the site it waits to
   open, which a provider's own approval never carries. Every Code and Work
   approval also says what it approves, `approves: "tool-call"` or

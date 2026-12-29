@@ -41,6 +41,8 @@ export function NativeHarnessApprovalCard(props: {
   readonly approval: NativeHarnessApproval;
   readonly busy: boolean;
   readonly watchingOnly: boolean;
+  /** The answer for the whole session it can take: beside Allow once, or in its place. */
+  readonly sessionAnswer?: "offered" | "only" | undefined;
   /** The last read failed: the ask stays, and nothing can be sent about it. */
   readonly stale: boolean;
   /** Settles with why the answer was not taken, or nothing once it was. */
@@ -50,7 +52,7 @@ export function NativeHarnessApprovalCard(props: {
   ) => Promise<string | undefined>;
 }) {
   const { colors } = useTheme();
-  const { approval } = props;
+  const { approval, sessionAnswer } = props;
   const listed = approval.commandHosts;
   const [ticked, setTicked] = useState<ReadonlySet<string>>(
     () => new Set((listed ?? []).filter((entry) => entry.preselected).map(hostKey)),
@@ -125,18 +127,17 @@ export function NativeHarnessApprovalCard(props: {
           })}
         </View>
       )}
-      {/* A child's request is never remembered, and neither is a call after the
-          thread took in outside content, so neither offers the session choice. */}
+      {/* A call after the thread took in outside content is answered once, and
+          so is a child's, unless the host says its runtime can only keep the
+          answer: that choice is then the one allow, and still the quiet one. */}
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
+          allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : undefined}
+          persistentGrant={sessionAnswer === "only"}
           allowSessionLabel={MOBILE_COPY.approvalAllowForSession}
           busy={props.busy || props.stale}
-          onAllow={() => decide("approve")}
-          onAllowSession={
-            approval.source === undefined && approval.singleUse !== true
-              ? () => decide("approve-always")
-              : undefined
-          }
+          onAllow={() => decide(sessionAnswer === "only" ? "approve-always" : "approve")}
+          onAllowSession={sessionAnswer === "offered" ? () => decide("approve-always") : undefined}
           onDeny={() => decide("deny")}
         />
       )}

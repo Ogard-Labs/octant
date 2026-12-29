@@ -118,7 +118,10 @@
   Work request list or command, is sent what an approval can be answered with
   (`answers`), and on the operation stream what a turn's tool call sent to
   other threads (`sentMessages`); an agent's grant never is, and every other
-  reader gets both as before. A query word and not a header, because a paired
+  reader gets both as before. A helper's ask gains no field: which longer answer
+  it can take stands beside the asks, as `approvalAnswers` on the native harness
+  session view and on the restricted view of a child's requests, so an older
+  client drops it. A query word and not a header, because a paired
   device's forwarding refuses a header it does not list. A client that sends
   the word to an older host, which refuses it, reads again without it. The
   pending-request list also takes `reads=workflow-questions`, which lists the
