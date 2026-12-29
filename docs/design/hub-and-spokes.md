@@ -443,9 +443,13 @@ the CLI. The hub depends on that:
   - Linux uses a systemd user service with lingering for startup at boot.
   - Windows uses its automatic service for startup at boot.
 
-  Where a boot service needs administrator approval, the CLI runs that step
-  only with `--install-service` (or `--remove-service` to undo it). Otherwise it
-  prints the command for the person to run.
+  Only Linux needs an administrator for this. The hub commands no longer set it
+  up, since nobody can turn the role on (2026-12-14): the person runs
+  `sudo loginctl enable-linger <user>`, which `octant up` prints. On a Linux
+  computer that still is a hub and starts at boot, `octant hub disable` turns
+  the role off and prints the command that ends lingering, and
+  `octant hub disable --remove-service` runs that command too. On macOS and
+  Windows the flag changes nothing.
   - **Secrets at boot.** A platform's login-bound secret store (the macOS
     login keychain, a Linux desktop keyring, Windows Credential Manager) is
     not reliably open before someone logs in. So on every platform the hub
