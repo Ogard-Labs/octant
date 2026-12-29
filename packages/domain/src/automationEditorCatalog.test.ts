@@ -7,10 +7,11 @@ import type {
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { decodeBindingReceiptId } from "@octant/contracts/projects";
 import {
-  buildAutomationEditorCatalog,
-  durableWorkBindingReceiptId,
-  durableCodeWorktreeReceiptId,
   automationAuthorityDigest,
+  automationCoordinatorOptions,
+  buildAutomationEditorCatalog,
+  durableCodeWorktreeReceiptId,
+  durableWorkBindingReceiptId,
 } from "./automationEditorCatalog";
 import { AUTOMATION_UI_TEST_IDS } from "./automationFixtures";
 
@@ -537,5 +538,87 @@ describe("automationEditorCatalog", () => {
     expect(chat?.receipt.effectiveAuthorityDigest).toHaveLength(64);
     // The profile's Work authority is still offered beside it.
     expect(catalog.authorityProfiles).toHaveLength(2);
+  });
+
+  it("lists only active named Code coordinators on accessible Projects and excludes ordinary or routing-only threads", () => {
+    const projectA = "10000000-0000-4000-8000-000000000001";
+    const projectB = "10000000-0000-4000-8000-000000000002";
+    const inaccessibleProject = "10000000-0000-4000-8000-000000000003";
+    const coordA = "20000000-0000-4000-8000-000000000001";
+    const coordB = "20000000-0000-4000-8000-000000000002";
+    const routingConversation = "20000000-0000-4000-8000-000000000003";
+
+    const options = automationCoordinatorOptions({
+      hostId: "local",
+      accessibleProjectIds: new Set([projectA, projectB]),
+      projectNames: new Map([
+        [projectA, "Octant"],
+        [projectB, "Octant"],
+        [inaccessibleProject, "Octant"],
+      ]),
+      projectConversationIds: new Set([routingConversation]),
+      threads: [
+        { threadId: coordA, projectId: projectA, title: "Release lead", coordinator: true },
+        { threadId: coordB, projectId: projectB, title: "Release lead", coordinator: true },
+        // Duplicate of coordA should not repeat.
+        { threadId: coordA, projectId: projectA, title: "Release lead", coordinator: true },
+        // Ordinary thread.
+        { threadId: "20000000-0000-4000-8000-000000000010", projectId: projectA, title: "Worker" },
+        // Routing-only by projectConversationIds.
+        {
+          threadId: routingConversation,
+          projectId: projectA,
+          title: "Project chat",
+          coordinator: true,
+        },
+        // Routing-only by flag.
+        {
+          threadId: "20000000-0000-4000-8000-000000000011",
+          projectId: projectA,
+          title: "Routing chat",
+          coordinator: true,
+          routingOnly: true,
+        },
+        // Inaccessible Project.
+        {
+          threadId: "20000000-0000-4000-8000-000000000012",
+          projectId: inaccessibleProject,
+          title: "Hidden lead",
+          coordinator: true,
+        },
+        // Completed / settled coordinators.
+        {
+          threadId: "20000000-0000-4000-8000-000000000013",
+          projectId: projectA,
+          title: "Done lead",
+          coordinator: true,
+          markedDone: true,
+        },
+        {
+          threadId: "20000000-0000-4000-8000-000000000014",
+          projectId: projectA,
+          title: "Completed lead",
+          coordinator: true,
+          completedAt: now,
+        },
+      ],
+    });
+
+    expect(options).toEqual([
+      {
+        hostId: "local",
+        projectId: projectA,
+        projectName: "Octant",
+        threadId: coordA,
+        title: "Release lead",
+      },
+      {
+        hostId: "local",
+        projectId: projectB,
+        projectName: "Octant",
+        threadId: coordB,
+        title: "Release lead",
+      },
+    ]);
   });
 });

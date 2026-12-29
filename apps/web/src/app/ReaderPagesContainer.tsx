@@ -28,10 +28,12 @@ import { ProjectReviewModule } from "../dockModules/ProjectReviewModule";
 import { afterDraftKept } from "../composer/newThreadDrafts";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import {
+  automationCoordinatorOptions,
   automationServerProviderChoices,
   automationThreadOptions,
   buildAutomationEditorCatalog,
 } from "@octant/domain/automation-editor-catalog";
+import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type { CheckoutThreadBootstrap } from "@octant/contracts/checkout-threads";
 import type { ThreadNavigationItem } from "../shell/navigationModel";
@@ -573,12 +575,50 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       : automationThreadChoices
           .map((thread) => `${thread.mode}:${thread.threadId}:${thread.projectId}:${thread.title}`)
           .join("\0");
+  const automationCoordinatorChoices =
+    !automationCenterVisible || automationCatalogSource === undefined
+      ? undefined
+      : automationCoordinatorOptions({
+          hostId: String(LOCAL_HOST_ID),
+          threads: checkoutThreadNavigationRows,
+          accessibleProjectIds: new Set(
+            allProjects.flatMap((project) =>
+              project.type === THREAD_ROUTE.checkout &&
+              project.lifecycle === "active" &&
+              availabilityByProject.get(project.id)?.status !== "unavailable" &&
+              windowAdmitsProject(workspace, THREAD_ROUTE.checkout, project.id)
+                ? [String(project.id)]
+                : [],
+            ),
+          ),
+          projectNames,
+          projectConversationIds: new Set(
+            (automationCatalogSource.checkoutThreadBootstrap?.projectConversationIds ?? []).map(
+              String,
+            ),
+          ),
+        });
+  const automationCoordinatorChoicesKey =
+    automationCoordinatorChoices === undefined
+      ? ""
+      : automationCoordinatorChoices
+          .map(
+            (coordinator) =>
+              `${coordinator.hostId}:${coordinator.projectId}:${coordinator.projectName}:${coordinator.threadId}:${coordinator.title}`,
+          )
+          .join("\0");
   const automationEditorCatalog = useMemo(
     () =>
       automationEditorCatalogBase === undefined || automationThreadChoices === undefined
         ? undefined
-        : { ...automationEditorCatalogBase, threads: automationThreadChoices },
-    [automationEditorCatalogBase, automationThreadChoicesKey],
+        : {
+            ...automationEditorCatalogBase,
+            threads: automationThreadChoices,
+            ...(automationCoordinatorChoices === undefined
+              ? {}
+              : { coordinators: automationCoordinatorChoices }),
+          },
+    [automationEditorCatalogBase, automationThreadChoicesKey, automationCoordinatorChoicesKey],
   );
   const { onOpenPairedComputerThread } = props;
   const pairedRevision = useSyncExternalStore(

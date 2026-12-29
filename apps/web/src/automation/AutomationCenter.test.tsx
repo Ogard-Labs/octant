@@ -1,13 +1,18 @@
 import type { AutomationClient } from "@octant/client-runtime";
 import { AutomationClientFailure } from "@octant/client-runtime";
+import type { PlaybookClient } from "@octant/client-runtime/playbook-client";
 import type { ScriptedWorkflowClient } from "@octant/client-runtime/scripted-workflow-client";
+import type { PlaybooksView } from "@octant/contracts/playbook";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutomationCenter, type AutomationCenterProps } from "./AutomationCenter";
-import type { AutomationEditorCatalog } from "@octant/domain/automation-center-model";
+import type {
+  AutomationCoordinatorOption,
+  AutomationEditorCatalog,
+} from "@octant/domain/automation-center-model";
 import {
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
@@ -1258,5 +1263,262 @@ describe("AutomationCenter arranging", () => {
     const rows = await screen.findByRole("list", { name: "Automations" });
     expect(within(rows).getByRole("listitem", { name: "Weekly summary" })).toBeVisible();
     expect(screen.getAllByRole("button", { name: "New automation" })).toHaveLength(1);
+  });
+});
+
+describe("AutomationCenter coordinator Playbooks entry", () => {
+  const projectA = "10000000-0000-4000-8000-0000000000a1";
+  const projectB = "10000000-0000-4000-8000-0000000000b2";
+  const coordA: AutomationCoordinatorOption = {
+    hostId: "local",
+    projectId: projectA,
+    projectName: "Octant",
+    threadId: "aaaaaaaa-0000-4000-8000-000000000001",
+    title: "Release lead",
+  };
+  const coordB: AutomationCoordinatorOption = {
+    hostId: "local",
+    projectId: projectB,
+    projectName: "Octant",
+    threadId: "bbbbbbbb-0000-4000-8000-000000000002",
+    title: "Release lead",
+  };
+  const runId = "22222222-2222-4222-8222-222222222222";
+  const playbookId = "44444444-4444-4444-8444-444444444444";
+  const revisionId = "55555555-5555-4555-8555-555555555555";
+  const savedId = "66666666-6666-4666-8666-666666666666";
+  const at = "2026-12-26T10:00:00.000Z";
+
+  function playbooksViewFor(threadId: string, projectId: string, name: string): PlaybooksView {
+    const steps = [
+      { title: "Triage", instructions: "Sort the failures.", kind: "work" as const },
+      {
+        title: "Pick a fix",
+        instructions: "Which fix should land first?",
+        kind: "ask" as const,
+        question: { choices: ["Retry", "Revert"] },
+      },
+    ];
+    return {
+      runs: [
+        {
+          playbookRunId: runId as never,
+          threadId: threadId as never,
+          projectId: projectId as never,
+          playbookId: playbookId as never,
+          revisionId: revisionId as never,
+          name,
+          steps,
+          startedAt: at as never,
+          stepStates: [
+            { step: 1, status: "done", attempt: 1, resultSource: "helper", at: at as never },
+            { step: 2, status: "waiting-for-person", attempt: 0, at: at as never },
+          ],
+        },
+      ],
+      playbooks: [
+        {
+          id: savedId as never,
+          name,
+          projectId: projectId as never,
+          revisionId: revisionId as never,
+          steps,
+          savedBy: "coordinator",
+          savedAt: at as never,
+        } as never,
+      ],
+    };
+  }
+
+  it("opens the exact linked coordinator before first run, keeps zero requests until open, handles actions and confirmations, and restores focus", async () => {
+    const user = userEvent.setup();
+    const linkedSummary = automationSummaryFixture({
+      id: AUTOMATION_UI_TEST_IDS.otherAutomation,
+      displayName: "Release routine",
+      mode: "code",
+      hostId: "local",
+      projectId: projectB,
+      targetPolicy: "same-thread",
+      originThreadId: coordB.threadId,
+      recentRuns: [],
+    } as never);
+    const linkedDefinition = automationDefinitionFixture({
+      id: linkedSummary.id,
+      displayName: "Release routine",
+      mode: "code",
+      hostId: "local",
+      projectId: projectB,
+      targetPolicy: "same-thread",
+      originThreadId: coordB.threadId,
+      playbookName: "Release",
+    } as never);
+    const read = vi.fn<PlaybookClient["read"]>(async (threadId) =>
+      playbooksViewFor(threadId, threadId === coordA.threadId ? projectA : projectB, "Release"),
+    );
+    const execute = vi.fn<PlaybookClient["execute"]>(async () => ({ status: "ok" as const }));
+    const automationClient = fakeClient({
+      list: vi.fn(async () => ({ kind: "automation-list" as const, items: [linkedSummary] })),
+      get: vi.fn(async () => ({
+        kind: "automation-detail" as const,
+        automation: linkedDefinition,
+        runs: [],
+      })),
+    });
+
+    renderCenter({
+      client: automationClient,
+      catalog: { ...catalog(), coordinators: [coordA, coordB] },
+      playbooks: {
+        serverUrl: "http://127.0.0.1:4319",
+        windowCapability: "local-cap",
+        client: { read, execute },
+      },
+    });
+
+    // Opening the Automation Center alone makes no Playbook requests.
+    const rows = await screen.findByRole("list", { name: "Automations" });
+    expect(read).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+    // Header structure stays unchanged (one title and one primary create control).
+    expect(screen.getByRole("heading", { level: 1, name: "Automations" })).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "New automation" })).toHaveLength(1);
+
+    // Open the linked routine detail before any run has occurred.
+    await user.click(within(rows).getByRole("button", { name: "Release routine" }));
+    const detail = await screen.findByRole("region", { name: "Automation details" });
+    const detailPlaybooksButton = within(detail).getByRole("button", { name: "Playbooks" });
+    await user.click(detailPlaybooksButton);
+
+    // Opens the exact coordinator ID (coordB, never same-named coordA).
+    const dialog = await screen.findByRole("dialog", { name: "Playbooks" });
+    expect(read).toHaveBeenCalledWith(coordB.threadId, expect.anything());
+    expect(read).not.toHaveBeenCalledWith(coordA.threadId, expect.anything());
+
+    // Answer waiting step, cancel Stop (0 side effects), confirm Stop (submitted once), and delete playbook.
+    await user.click(within(dialog).getByRole("button", { name: "Revert" }));
+    expect(execute).toHaveBeenCalledWith({
+      kind: "answer-step",
+      threadId: coordB.threadId,
+      playbookRunId: runId,
+      step: 2,
+      choice: "Revert",
+    });
+
+    await user.click(within(dialog).getByRole("button", { name: "Stop run…" }));
+    const confirmStop = await screen.findByRole("dialog", { name: "Stop Release?" });
+    await user.click(within(confirmStop).getByRole("button", { name: "Cancel" }));
+    expect(execute).toHaveBeenCalledTimes(1);
+
+    await user.click(within(dialog).getByRole("button", { name: "Stop run…" }));
+    await user.click(await screen.findByRole("button", { name: "Stop run" }));
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "stop-playbook-run",
+      threadId: coordB.threadId,
+      playbookRunId: runId,
+    });
+
+    await user.click(within(dialog).getByRole("button", { name: "Delete Release" }));
+    const confirmDelete = await screen.findByRole("dialog", { name: "Delete Release?" });
+    await user.click(within(confirmDelete).getByRole("button", { name: "Delete playbook" }));
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "delete-playbook",
+      threadId: coordB.threadId,
+      name: "Release",
+    });
+
+    // Closing returns focus to the detail trigger and preserves Automation Center selection.
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Playbooks" })).not.toBeInTheDocument(),
+    );
+    expect(detailPlaybooksButton).toHaveFocus();
+    expect(screen.getByRole("region", { name: "Automation details" })).toBeVisible();
+  });
+
+  it("reaches an eligible coordinator without any routine, disambiguates identical names, and guards against missing bindings, refusals and lost capability", async () => {
+    const user = userEvent.setup();
+    const slowA = Promise.withResolvers<PlaybooksView>();
+    const read = vi.fn<PlaybookClient["read"]>((threadId) => {
+      if (threadId === coordA.threadId) return slowA.promise;
+      return Promise.resolve(playbooksViewFor(coordB.threadId, projectB, "Release"));
+    });
+    const execute = vi.fn<PlaybookClient["execute"]>(async () => ({
+      status: "refused" as const,
+      error: "not-held",
+      message: "You cannot reach that thread's playbooks from here.",
+    }));
+    const emptyClient = fakeClient({
+      list: vi.fn(async () => ({ kind: "automation-list" as const, items: [] })),
+    });
+
+    const props: AutomationCenterProps = {
+      client: emptyClient,
+      catalog: { ...catalog(), coordinators: [coordA, coordB] },
+      displayTimeZone: "UTC",
+      localHostId: "local",
+      now: () => AUTOMATION_UI_TEST_NOW,
+      generateId: () => AUTOMATION_UI_TEST_IDS.runNowRequest,
+      playbooks: {
+        serverUrl: "http://127.0.0.1:4319",
+        windowCapability: "local-cap",
+        client: { read, execute },
+      },
+    };
+    const { rerender } = render(<AutomationCenter {...props} />);
+
+    // Even with zero routines, coordinators are reachable via disambiguated Project + thread ID labels.
+    expect(await screen.findByRole("heading", { name: "Suggested automations" })).toBeVisible();
+    const playbooksTrigger = screen.getByRole("button", { name: "Playbooks" });
+    await user.click(playbooksTrigger);
+    const menu = await screen.findByRole("menu", { name: "Coordinator playbooks" });
+    await user.click(
+      within(menu).getByRole("menuitem", { name: "Octant · Release lead (aaaaaaaa)" }),
+    );
+    expect(read).toHaveBeenCalledWith(coordA.threadId, expect.anything());
+
+    // Close coordA while its read is still in flight, then open coordB; resolving coordA late cannot overwrite coordB.
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Playbooks" })).getByRole("button", {
+        name: "Close",
+      }),
+    );
+    expect(playbooksTrigger).toHaveFocus();
+
+    await user.click(playbooksTrigger);
+    await user.click(
+      within(await screen.findByRole("menu", { name: "Coordinator playbooks" })).getByRole(
+        "menuitem",
+        { name: "Octant · Release lead (bbbbbbbb)" },
+      ),
+    );
+    const dialogB = await screen.findByRole("dialog", { name: "Playbooks" });
+    expect(await within(dialogB).findByRole("article", { name: "Release" })).toBeVisible();
+
+    slowA.resolve(playbooksViewFor(coordA.threadId, projectA, "Stale run from A"));
+    await waitFor(() =>
+      expect(
+        within(dialogB).queryByRole("article", { name: "Stale run from A" }),
+      ).not.toBeInTheDocument(),
+    );
+
+    // Host refusal remains visible and safe.
+    await user.click(within(dialogB).getByRole("button", { name: "Revert" }));
+    expect(await within(dialogB).findByRole("status")).toHaveTextContent(
+      "You cannot reach that thread's playbooks from here.",
+    );
+
+    // Losing window capability closes the dialog immediately with zero fallback writes.
+    const { playbooks: _dropped, ...withoutCapability } = props;
+    rerender(<AutomationCenter {...withoutCapability} />);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Playbooks" })).not.toBeInTheDocument(),
+    );
+    expect(execute).toHaveBeenCalledTimes(1);
+
+    // Restoring capability without coordB (binding changed) also refuses fallback to coordA.
+    rerender(<AutomationCenter {...props} catalog={{ ...catalog(), coordinators: [coordA] }} />);
+    expect(screen.queryByRole("dialog", { name: "Playbooks" })).not.toBeInTheDocument();
   });
 });

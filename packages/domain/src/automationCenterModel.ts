@@ -337,10 +337,77 @@ export interface AutomationThreadOption {
   readonly title: string;
 }
 
+/**
+ * An active named Code coordinator thread on an authorized Project of this
+ * window whose Playbooks can be managed from the Automation Center.
+ * Routing-only Project conversations and ordinary threads are excluded.
+ */
+export interface AutomationCoordinatorOption {
+  readonly hostId: string;
+  readonly projectId: string;
+  readonly projectName: string;
+  readonly threadId: string;
+  readonly title: string;
+}
+
+/**
+ * Resolve the exact coordinator thread for a linked same-thread Code routine
+ * using strict computer, Project and thread identity. Works even before the
+ * routine's first run and never guesses a replacement by name or Project.
+ */
+export function resolveAutomationPlaybookTarget(
+  automation: {
+    readonly hostId: string;
+    readonly mode: AutomationMode;
+    readonly projectId: string;
+    readonly targetPolicy?: string | undefined;
+    readonly originThreadId?: string | undefined;
+  },
+  coordinators: ReadonlyArray<AutomationCoordinatorOption>,
+): AutomationCoordinatorOption | undefined {
+  if (
+    automation.mode !== THREAD_ROUTE.checkout ||
+    automation.targetPolicy !== "same-thread" ||
+    automation.originThreadId === undefined
+  ) {
+    return undefined;
+  }
+  const hostId = String(automation.hostId);
+  const projectId = String(automation.projectId);
+  const originThreadId = String(automation.originThreadId);
+  return coordinators.find(
+    (candidate) =>
+      String(candidate.hostId) === hostId &&
+      String(candidate.projectId) === projectId &&
+      String(candidate.threadId) === originThreadId,
+  );
+}
+
+/**
+ * Disambiguate coordinator Playbook choices by Project and thread title,
+ * appending a short thread identifier when identically named entries exist.
+ */
+export function formatCoordinatorPlaybookChoiceLabel(
+  coordinator: AutomationCoordinatorOption,
+  all: ReadonlyArray<AutomationCoordinatorOption>,
+): string {
+  const base = `${coordinator.projectName} · ${coordinator.title}`;
+  const duplicate = all.some(
+    (other) =>
+      (String(other.hostId) !== String(coordinator.hostId) ||
+        String(other.projectId) !== String(coordinator.projectId) ||
+        String(other.threadId) !== String(coordinator.threadId)) &&
+      `${other.projectName} · ${other.title}` === base,
+  );
+  return duplicate ? `${base} (${String(coordinator.threadId).slice(0, 8)})` : base;
+}
+
 export interface AutomationEditorCatalog {
   readonly eventSources?: ReadonlyArray<AutomationEventSourceChoice>;
   /** The open threads this window lists, for a routine that runs in one. */
   readonly threads?: ReadonlyArray<AutomationThreadOption>;
+  /** Eligible named Code coordinators in this authorized window for Playbooks. */
+  readonly coordinators?: ReadonlyArray<AutomationCoordinatorOption>;
   readonly hosts: readonly AutomationHostOption[];
   readonly projects: readonly AutomationProjectOption[];
   /**
