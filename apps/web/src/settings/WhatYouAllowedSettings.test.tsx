@@ -34,7 +34,7 @@ describe("What you have allowed", () => {
     expect(screen.getByRole("heading", { name: "What you have allowed" })).toBeVisible();
     expect(row("Apps and desktop files")).toHaveTextContent("None remembered.");
     expect(row("Browser files and automations")).toHaveTextContent(
-      "No upload or download remembered",
+      "No uploads or downloads are remembered",
     );
     await user.click(screen.getByRole("button", { name: "Open Computer use" }));
     await user.click(screen.getByRole("button", { name: "Open Browser" }));

@@ -53,8 +53,8 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
   return (
     <>
       <SettingRow
-        description="Needs Tools on, and “Prefer provider” may add to your plan or API usage."
-        more="In reply works with every provider and stays available as a fallback. Tab or Right Arrow fills your draft without sending, and Escape hides the suggestions."
+        description="Suggests what to write next. “Prefer provider” may add to your plan or API usage."
+        more="It needs Tools on. With In reply the agent writes the suggestions as part of its answer, which works with every provider. With Prefer provider, a provider that can makes them in a request of its own, and In reply is used where it cannot. Tab or Right Arrow fills your draft without sending, and Escape hides the suggestions."
         focused={props.focusedSetting === "next-message-suggestions"}
         label="Suggest my next message"
         scope="app"

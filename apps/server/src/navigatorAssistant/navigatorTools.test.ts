@@ -94,7 +94,7 @@ function harness() {
       if (start.projectId === state.refusesProject) {
         return {
           status: "not-started",
-          message: "Choose a default model for folder threads in Settings first.",
+          message: "Choose a default model for folder threads in Settings › Threads first.",
         };
       }
       startedThreads.push({ ...start, windowId: String(start.windowId) });
@@ -106,7 +106,7 @@ function harness() {
           }
         : {
             status: "not-started",
-            message: "Choose a default model for general threads in Settings first.",
+            message: "Choose a default model for general threads in Settings › Threads first.",
           };
     },
     requestOpen: (open) => {
@@ -468,7 +468,7 @@ describe("Navigator's tool", () => {
         {
           title: "Summarise the upload incidents.",
           status: "not-started",
-          reason: "Choose a default model for folder threads in Settings first.",
+          reason: "Choose a default model for folder threads in Settings › Threads first.",
         },
         {
           title: "Flaky upload",
@@ -571,7 +571,7 @@ describe("Navigator's tool", () => {
       }),
     ).toEqual({
       kind: "navigator-proposal-not-applied",
-      message: "Choose a default model for general threads in Settings first.",
+      message: "Choose a default model for general threads in Settings › Threads first.",
     });
     expect((await asked).result).toMatchObject({ status: "not-applied" });
   });

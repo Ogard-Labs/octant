@@ -31,6 +31,14 @@ describe("a message as a screen reader hears it", () => {
     );
   });
 
+  it("leaves out an address that holds parentheses or spaces", () => {
+    expect(
+      spokenMessage(
+        "![A map](maps/(old)/a_(1).png) of [the page](app/(auth)/page.tsx) (now), [notes](My Files/notes.md)",
+      ),
+    ).toBe("A map of the page (now), notes");
+  });
+
   it("keeps quotes and plain sentences as they are", () => {
     const reply = 'This is a sample reply to "Native iOS sample reply". 2 * 3 is 6.';
     expect(spokenMessage(reply)).toBe(reply);

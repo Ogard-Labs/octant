@@ -495,6 +495,21 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(container).not.toHaveTextContent("feature/rows");
   });
 
+  it("keeps the issue's key and its number apart, and stands the stack's size after them", () => {
+    const { container } = defaultRow({
+      issueCount: 1,
+      issueKey: { reference: "PLATFORM-12345", name: "New SDK", state: "open" },
+      pullRequest,
+      stack: { position: 2, size: 4 },
+    });
+    const run = container.querySelector(".sidebar-navigation__thread-issue-run");
+    expect(run).toHaveTextContent(/^PLATFORM-12345 ?\+1 ?4$/);
+    expect(run?.querySelector(".sidebar-navigation__thread-issue-prefix")).toHaveTextContent(
+      /^PLATFORM-$/,
+    );
+    expect(container.querySelectorAll('[data-count="stack"]')).toHaveLength(1);
+  });
+
   it.each([
     ["this computer", { environment: { kind: "local", label: "Studio" } }, /^Studio$/],
     ["another computer", { environment: { kind: "remote", label: "Build box" } }, /^Build box$/],

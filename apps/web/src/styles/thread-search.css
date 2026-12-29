@@ -90,7 +90,7 @@
   align-items: flex-start;
   gap: var(--oct-space-2);
   min-height: var(--oct-control-height-sm);
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-list-row-pad, var(--oct-space-2));
   padding-inline: 8px;
   border: 1px solid transparent;
   border-radius: var(--oct-radius-sm);
@@ -136,8 +136,8 @@
 
 .thread-search__result-mark {
   color: var(--oct-fg);
-  background: color-mix(in srgb, var(--oct-selection) 70%, transparent);
-  border-radius: 2px;
+  background: light-dark(var(--oct-hit), color-mix(in srgb, var(--oct-selection) 70%, transparent));
+  border-radius: 3px;
 }
 
 .thread-search__result-label,

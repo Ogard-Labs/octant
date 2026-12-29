@@ -31,12 +31,14 @@ describe("Octant's own limits in Settings", () => {
     expect(within(waiting).getByRole("spinbutton")).toHaveValue(8);
     // A value that is the default names no default beside itself.
     expect(waiting).not.toHaveTextContent(/Default/);
-    expect(screen.queryByText(/A recurring wake-up may fire as often as every minute/)).toBeNull();
+    expect(screen.queryByText(/One that repeats may run as often as every minute/)).toBeNull();
     await userEvent
       .setup()
-      .click(within(waiting).getByRole("button", { name: "Wake-ups waiting per thread" }));
+      .click(
+        within(waiting).getByRole("button", { name: "Wake-ups an agent may set in one thread" }),
+      );
     expect(
-      within(waiting).getByText(/A recurring wake-up may fire as often as every minute/),
+      within(waiting).getByText(/One that repeats may run as often as every minute/),
     ).toBeVisible();
   });
 
@@ -51,6 +53,29 @@ describe("Octant's own limits in Settings", () => {
     expect(limitLine("thread-wakeups-waiting")).toHaveTextContent("Default 8");
     expect(screen.getAllByText(/^Default /)).toHaveLength(1);
     expect(limitLine("tool-steps-per-turn-full-access")).toHaveTextContent("0 is no limit");
+  });
+
+  it("says when too many steps stop a turn, and that a spend ceiling waits for the next one", async () => {
+    render(
+      <OctantLimitsSettings
+        focusedSetting={undefined}
+        onSettingsChange={vi.fn()}
+        settings={defaultShellSettings()}
+      />,
+    );
+    const user = userEvent.setup();
+    const below = limitLine("tool-steps-per-turn");
+    await user.click(within(below).getByRole("button", { name: "Tool steps kept per turn" }));
+    expect(
+      within(below).getByText(/With Strict on, and in text conversations, a turn stops/),
+    ).toBeVisible();
+    const full = limitLine("tool-steps-per-turn-full-access");
+    await user.click(
+      within(full).getByRole("button", { name: "Tool steps kept per turn at Full access" }),
+    );
+    expect(
+      within(full).getByText(/A spend ceiling, if you set one, refuses the next turn/),
+    ).toBeVisible();
   });
 
   it("leaves what belongs to agents, coordinators and the Browser to their own pages", () => {
@@ -71,7 +96,7 @@ describe("Octant's own limits in Settings", () => {
       "Waiting",
       "Workflows",
     ]);
-    for (const name of ["Coordinators per Project", "Property reads per picked element"]) {
+    for (const name of ["Coordinators per Project", "Properties to look through"]) {
       expect(screen.queryByRole("spinbutton", { name })).toBeNull();
     }
     expect(screen.queryByRole("group", { name: "Browser recording, size limit" })).toBeNull();
@@ -125,8 +150,21 @@ describe("Octant's own limits in Settings", () => {
       agentRoutinesStartActiveAtFullAccess: false,
     });
     expect(
-      screen.getByText("Off, one an agent suggests waits for you to turn it on."),
+      screen.getByText(
+        "Lets an automation an agent sets up by itself at Full access start right away.",
+      ),
     ).toBeInTheDocument();
+    // Below Full access what it runs on decides, and Strict holds the rest back.
+    const more = screen.getByText(/^Off, it waits until you turn it on\./);
+    expect(more).toHaveTextContent(
+      "Below Full access, one on a schedule or a webhook waits either way, and one that follows new issues, pull requests or merge requests starts at once.",
+    );
+    expect(more).toHaveTextContent(
+      "A follow-up and a wait for another thread can start at once too.",
+    );
+    expect(more).toHaveTextContent(
+      "With Plan access or Strict on, none of these starts without you, except a schedule or a webhook at Full access with this switch on.",
+    );
   });
 
   it("shows the switch that makes an agent's in-thread routine wait for a card", async () => {
@@ -143,8 +181,9 @@ describe("Octant's own limits in Settings", () => {
     });
     expect(toggle).not.toBeChecked();
     expect(
-      screen.getByText("Off, it starts at once with that turn's access, except under Strict."),
+      screen.getByText("Makes agents ask you before they repeat something in their own thread."),
     ).toBeInTheDocument();
+    expect(screen.getByText(/With Strict on, agents ask either way\./)).toBeInTheDocument();
     await userEvent.setup().click(toggle);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentInThreadRoutinesWaitForCard: true });
   });
@@ -237,9 +276,9 @@ describe("Octant's own limits in Settings", () => {
     const steps: ReadonlyArray<readonly [string, string, Record<string, number>]> = [
       ["Denials in a row before you decide", "4", { shieldDenialsInARow: 4 }],
       ["Denials per thread before you decide", "21", { shieldDenialsPerThread: 21 }],
-      ["Latest a follow-up still runs, in hours", "25", { followUpLatenessLimitHours: 25 }],
+      ["How late a follow-up may run, in hours", "25", { followUpLatenessLimitHours: 25 }],
       [
-        "Time to run a shown provider command, in minutes",
+        "How long a provider command waits for you, in minutes",
         "11",
         { toolingCommandConfirmMinutes: 11 },
       ],
@@ -278,18 +317,18 @@ describe("Octant's own limits in Settings", () => {
       if (name === undefined) throw new Error(`${id} opens nothing`);
       await user.click(name);
     }
-    expect(screen.getByText(/^Under Strict, how many times one turn may ask/)).toBeVisible();
-    expect(screen.getByText(/^Under Strict, how many times one turn may read/)).toBeVisible();
-    expect(screen.getByText(/^Under Strict, how many times one turn may wait/)).toBeVisible();
-    expect(screen.getByText(/^Under Strict, how long an agent's Browser may wait/)).toBeVisible();
-    // What holds outside Strict is said there too.
-    expect(screen.getAllByText("Outside Strict there is no limit.")).toHaveLength(3);
-    expect(screen.getByText(/^Outside Strict there is no wait limit\./)).toBeVisible();
+    expect(screen.getByText(/^With Strict on, how many times one turn may ask/)).toBeVisible();
+    expect(screen.getByText(/^With Strict on, how many times one turn may read/)).toBeVisible();
+    expect(screen.getByText(/^With Strict on, how many times one turn may wait/)).toBeVisible();
+    expect(screen.getByText(/^With Strict on, how long an agent's Browser may wait/)).toBeVisible();
+    // What holds with Strict off is said there too.
+    expect(screen.getAllByText("With Strict off there is no limit.")).toHaveLength(3);
+    expect(screen.getByText(/^With Strict off there is no wait limit/)).toBeVisible();
 
     for (const [label, nextValue, patch] of [
-      ["Thread messages per turn", "4", { threadMessagesPerTurn: 4 }],
-      ["Sibling thread reads per turn", "9", { siblingThreadReadsPerTurn: 9 }],
-      ["Sibling thread waits per turn", "5", { siblingThreadWaitsPerTurn: 5 }],
+      ["Questions to other threads per turn", "4", { threadMessagesPerTurn: 4 }],
+      ["Reads of other threads per turn", "9", { siblingThreadReadsPerTurn: 9 }],
+      ["Waits for other threads per turn", "5", { siblingThreadWaitsPerTurn: 5 }],
     ] as const) {
       const input = screen.getByRole("spinbutton", { name: label });
       await user.clear(input);
@@ -314,19 +353,19 @@ describe("Octant's own limits in Settings", () => {
     );
     expect(
       screen
-        .getByRole("group", { name: "Property reads per picked element setting" })
+        .getByRole("group", { name: "Properties to look through setting" })
         .querySelector(".setrow-default"),
     ).toHaveTextContent("Default 32");
     expect(
       screen
-        .getByRole("group", { name: "Objects deep per picked element setting" })
+        .getByRole("group", { name: "Levels to look through setting" })
         .querySelector(".setrow-default"),
     ).toHaveTextContent("Default 8");
 
     const user = userEvent.setup();
     for (const [label, nextValue, patch] of [
-      ["Property reads per picked element", "64", { pickComponentPropertyReads: 64 }],
-      ["Objects deep per picked element", "12", { pickComponentDepth: 12 }],
+      ["Properties to look through", "64", { pickComponentPropertyReads: 64 }],
+      ["Levels to look through", "12", { pickComponentDepth: 12 }],
     ] as const) {
       const input = screen.getByRole("spinbutton", { name: label });
       await user.clear(input);

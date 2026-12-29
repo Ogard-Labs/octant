@@ -5,7 +5,9 @@ import {
 } from "@octant/contracts/sandbox-policy";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   SandboxRestrictionsSettings,
   sandboxScopeLabel,
@@ -72,6 +74,68 @@ describe("sandbox restrictions settings", () => {
     const rows = screen.getAllByTestId("setting-row");
     expect(rows.length).toBeGreaterThan(2);
     for (const row of rows) expect(row.parentElement).toHaveClass("setgroup");
+  });
+
+  // An allowed folder, a local service and a blocked action each stood 24px
+  // left of the settings around them.
+  it("starts every row under Configure protections on one edge, whatever has been added", async () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = ["src/styles/settings.css", "src/settings/system-settings.css"]
+      .map((file) => readFileSync(resolve(process.cwd(), file), "utf8"))
+      .join("\n");
+    document.head.append(sheet);
+    onTestFinished(() => sheet.remove());
+    const client = fixture();
+    client.settings.mockImplementation(async (scope) => ({
+      ...snapshot(scope),
+      policy: {
+        ...policy,
+        filesystem: { ...policy.filesystem, readOnlyRoots: ["/shared/docs"] },
+        localServices: [{ host: "127.0.0.1" as const, port: 5173 }],
+      },
+    }));
+    const { container } = render(
+      <main className="settings-view">
+        <div id="settings-permissions">
+          <SandboxRestrictionsSettings client={client} />
+        </div>
+      </main>,
+    );
+    expect(await screen.findByText("/shared/docs")).toBeVisible();
+    const kinds = new Set<string>();
+    for (const row of container.querySelectorAll(".setfold__body > .setgroup > *")) {
+      // A fold among the rows takes the edge on its own head, checked with the fold.
+      if (row.matches(".setfold")) continue;
+      kinds.add(row.classList.item(0) ?? "");
+      const line = row.querySelector(":scope > .crow__line") ?? row;
+      expect(
+        getComputedStyle(line).getPropertyValue("padding-inline-start"),
+        row.textContent ?? "",
+      ).toBe("var(--oct-settings-row-start)");
+    }
+    expect([...kinds].sort()).toEqual(["callout", "crow", "sandbox-policy__denial", "setrow"]);
+  });
+
+  // Strict is off to begin with, and then nothing confines an agent this way.
+  it.each(["Allowed folders", "Blocked actions", "Personal files and credentials"])(
+    "says that %s hold with Strict on",
+    async (label) => {
+      render(<SandboxRestrictionsSettings client={fixture()} />);
+      const row = await screen.findByRole("group", { name: `${label} setting` });
+      expect(within(row).getByText(/^With Strict on, /)).toBeVisible();
+    },
+  );
+
+  // The sandbox holds what an agent runs. Octant's own tools still make folders
+  // and change settings under Strict, after a card below Full access.
+  it("claims no more for Blocked actions than the sandbox holds", async () => {
+    render(<SandboxRestrictionsSettings client={fixture()} />);
+    const row = await screen.findByRole("group", { name: "Blocked actions setting" });
+    expect(
+      within(row).getByText(
+        "With Strict on, what agents run cannot write outside the allowed folders.",
+      ),
+    ).toBeVisible();
   });
 
   it("says what Strict is for new threads and leads to where it is chosen", async () => {
@@ -259,10 +323,10 @@ describe("sandbox restrictions settings", () => {
     await user.type(input, "shared/../library");
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(input).toHaveAccessibleDescription(/Use an absolute folder path/);
+    expect(input).toHaveAccessibleDescription(/Type the full folder path/);
     await user.type(input, "x");
     expect(input).toHaveAttribute("aria-invalid", "false");
-    expect(screen.queryByText(/Use an absolute folder path/)).toBeNull();
+    expect(screen.queryByText(/Type the full folder path/)).toBeNull();
   });
 
   it("opens the requested session, explains immutable turns and shows an exact exception before granting", async () => {
@@ -284,7 +348,7 @@ describe("sandbox restrictions settings", () => {
     );
     expect(
       screen.getByText(
-        "Grant write access to /shared/library. Saved for future runs; this does not enable Strict.",
+        "Allows write access to /shared/library. This is saved for later runs and does not turn Strict on.",
       ),
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Allow for this session" }));
@@ -324,7 +388,9 @@ describe("sandbox restrictions settings", () => {
     render(<SandboxRestrictionsSettings client={client} />);
     const input = await screen.findByRole("textbox", { name: "Allowed folder path" });
     await user.type(input, "/shared/new-folder");
+    expect(screen.getByText("0 extra folders")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(screen.getByText("1 extra folder")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Save sandbox restrictions" }));
     expect(
       await screen.findByText(

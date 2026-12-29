@@ -1045,6 +1045,19 @@ describe("the composer's first focus", () => {
     expect(onPick).toHaveBeenCalledExactlyOnceWith("snooze");
   });
 
+  it("leaves the caret alone in a card on the Zen desk", async () => {
+    const user = userEvent.setup();
+    const desk = (loaded: boolean) => (
+      <div className="zen-el">
+        <Late loaded={loaded} onPick={() => {}} />
+      </div>
+    );
+    const view = render(desk(false));
+    await user.click(screen.getByRole("button", { name: "Fix the build" }));
+    view.rerender(desk(true));
+    expect(screen.getByRole("button", { name: "Fix the build" })).toHaveFocus();
+  });
+
   it("still takes focus from the row that opened the thread", async () => {
     const user = userEvent.setup();
     const view = render(<Late loaded={false} onPick={() => {}} />);

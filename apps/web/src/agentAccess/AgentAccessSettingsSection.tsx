@@ -261,13 +261,13 @@ export function AgentAccessSettingsSection(props: {
   return (
     <SettingsSection title="Agent access">
       <div className="setgroup">
-        {/* The grants lead the group, so "No agent has a grant." is its first
-            row, as every empty line in Settings is; under the add row it read
+        {/* The grants lead the group, so the line that says none has access is its
+            first row, as every empty line in Settings is; under the add row it read
             as a plain row of its own. */}
         {grants === undefined ? (
           <SettingsState kind="loading">Reading agent grants…</SettingsState>
         ) : grants.length === 0 ? (
-          <SettingsState kind="empty">No agent has a grant.</SettingsState>
+          <SettingsState kind="empty">No agent or app has been given access yet.</SettingsState>
         ) : null}
         {[...active, ...revoked].map((view) => (
           <SettingRow

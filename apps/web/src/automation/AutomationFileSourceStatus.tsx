@@ -16,7 +16,22 @@ import {
   AUTOMATION_RUN_LEVEL_OPTIONS,
   automationAuthoritySummary,
 } from "@octant/domain/automation-center-model";
-import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
+import {
+  routineFileSourceAfterClear,
+  routineFileSourceAwaitsReview,
+  routineFileSourceLabel,
+  routineFileSourceReason,
+} from "@octant/domain/routine-file-source-presentation";
+
+/** The note under Clear history: when to, and what the automation does after. */
+const CLEAR_HISTORY_NOTES = {
+  watches:
+    "Clear only once this automation's runs and their cleanup are finished. It then watches again after one quiet check, and files that came meanwhile wait for your review.",
+  "needs-review":
+    "Clear only once this automation's runs and their cleanup are finished. It still waits for your review.",
+  paused:
+    "Clear only once this automation's runs and their cleanup are finished. Octant looks at the folder again when you resume the automation.",
+} as const;
 
 export function AutomationFileSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -46,11 +61,11 @@ export function AutomationFileSourceStatus(props: {
   );
   const { automation, source } = props;
   if (automation.trigger.kind !== "file-arrival") return null;
+  const reason = routineFileSourceReason(source);
   const canReview =
     automation.lifecycle !== "archived" &&
     source !== undefined &&
-    (source.phase === "held" ||
-      (source.phase === "needs-rearm" && source.reason === "automatic-start-limit")) &&
+    routineFileSourceAwaitsReview(source) &&
     source.sourceIdentity !== undefined &&
     source.reviewDigest !== undefined;
   const stale =
@@ -90,8 +105,8 @@ export function AutomationFileSourceStatus(props: {
         disposition,
       },
       disposition === "skip"
-        ? "Input skipped and automation re-armed."
-        : "Reviewed input admitted once; automation re-armed.",
+        ? "The files were skipped and the automation is on again."
+        : "The files started one run.",
     );
     if (current !== epoch.current) return;
     setBusy(false);
@@ -102,7 +117,7 @@ export function AutomationFileSourceStatus(props: {
     const failure =
       outcome.kind === "automation-command-failed" || outcome.kind === "automation-transport-failed"
         ? outcome.message
-        : "Could not re-arm this input. Refresh and try again.";
+        : "Could not turn the automation on again. Refresh and try again.";
     setMessage(failure);
     setRequiresRefresh(
       outcome.kind === "automation-transport-failed" ||
@@ -120,11 +135,11 @@ export function AutomationFileSourceStatus(props: {
       <p>
         Input folder: <code>{automation.trigger.directory}</code>
       </p>
-      {source?.reason === "activity-history-limit" ? (
+      {reason === "activity-history-limit" ? (
         <p>
           This automation started more runs than its activity history holds, so it cannot tell when
           its input is quiet. Finish its Project threads and cleanup, then clear its activity
-          history below; it watches again after one quiet check.
+          history below.
         </p>
       ) : null}
       {source !== undefined && automation.lifecycle !== "archived" ? (
@@ -134,19 +149,19 @@ export function AutomationFileSourceStatus(props: {
           execute={props.execute}
         />
       ) : null}
-      {source?.reason === "source-limit" ? (
+      {reason === "source-limit" ? (
         <p>
           Choose a smaller folder or narrower filters: at most 4,096 entries, 256 matching files, 16
           MiB per file and 64 MiB total can be observed.
         </p>
       ) : null}
-      {source?.reason === "source-changed" || source?.reason === "authority-changed" ? (
+      {reason === "source-changed" || reason === "authority-changed" ? (
         <p>
           The input folder or its Project authority changed. Edit and save this setup before
           reviewing current input.
         </p>
       ) : null}
-      {source?.reason === "known-activity" || source?.reason === "activity-unknown" ? (
+      {reason === "known-activity" || reason === "activity-unknown" ? (
         <p>
           Finish or stop known Project work and its cleanup, then check this input again; first-turn
           completion alone does not prove it is quiet.
@@ -161,7 +176,7 @@ export function AutomationFileSourceStatus(props: {
         the input.
       </p>
       {source?.phase === "held" ? (
-        <p>Run now starts a separate thread. It does not clear or re-arm this held input.</p>
+        <p>Run now starts a separate thread. The held files still wait for your review.</p>
       ) : null}
       <div className="automation-detail__actions">
         <OctantButton type="button" variant="secondary" onClick={props.refresh}>
@@ -181,7 +196,7 @@ export function AutomationFileSourceStatus(props: {
               setReview({ automation, source });
             }}
           >
-            Review and re-arm
+            Review and turn on again
           </OctantButton>
         ) : null}
       </div>
@@ -266,7 +281,7 @@ export function AutomationFileSourceStatus(props: {
               </p>
             ) : null}
             {review?.source.heldFiles.length === 0 ? (
-              <p>No changed files remain. Choose Skip to re-arm without a run.</p>
+              <p>No changed files remain. Choose Skip to turn it on again without a run.</p>
             ) : null}
             {stale ? (
               <p role="alert">
@@ -299,7 +314,7 @@ export function AutomationFileSourceStatus(props: {
                       void rearm("skip");
                     }}
                   >
-                    Skip these changes and re-arm
+                    Skip these changes and turn on
                   </OctantButton>
                   <OctantButton
                     type="button"
@@ -308,7 +323,7 @@ export function AutomationFileSourceStatus(props: {
                       void rearm("run-once");
                     }}
                   >
-                    Run once and re-arm
+                    Run once and turn on
                   </OctantButton>
                 </>
               )}
@@ -408,10 +423,7 @@ function AutomationFileActivityWindow(props: {
           Clear history
         </OctantButton>
       </div>
-      <p>
-        Clear only once this automation&apos;s runs and their cleanup are finished; it then watches
-        again after one quiet check.
-      </p>
+      <p>{CLEAR_HISTORY_NOTES[routineFileSourceAfterClear(source)]}</p>
       {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
     </section>
   );

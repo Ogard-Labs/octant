@@ -349,6 +349,8 @@ function BabysitControls(props: {
 }) {
   const noun = props.target.forge === "gitlab" ? "merge request" : "pull request";
   const [state, setState] = useState<CodeProjectPullRequestAutoFixState>();
+  /** The tries per failure Settings has, which the watch's own words count. */
+  const [attempts, setAttempts] = useState<number>();
   const [all, setAll] = useState(props.draft?.all ?? false);
   const [label, setLabel] = useState(props.draft?.label ?? "");
   // Rules the person set win over a stopped watch's saved ones, read later.
@@ -382,6 +384,7 @@ function BabysitControls(props: {
               seededStop.current = watch.stoppedAt;
             }
             setState(watch);
+            setAttempts(view.autoFixAttempts);
             setReadError("");
           }
         })
@@ -431,8 +434,10 @@ function BabysitControls(props: {
               },
             },
       );
-      if (outcome.status === "applied") setState(outcome.view.autoFix);
-      else setError(switchRefusalCopy("auto-fix", outcome, props.target.forge));
+      if (outcome.status === "applied") {
+        setState(outcome.view.autoFix);
+        setAttempts(outcome.view.autoFixAttempts);
+      } else setError(switchRefusalCopy("auto-fix", outcome, props.target.forge));
     } catch (error) {
       setError(
         pullRequestControlsLoadMessage(error) ??
@@ -449,13 +454,13 @@ function BabysitControls(props: {
   return (
     <>
       {state?.status === "stopped" && (
-        <p role="status">{autoFixCopy(state, undefined, undefined, props.target.forge)}</p>
+        <p role="status">{autoFixCopy(state, undefined, attempts, props.target.forge)}</p>
       )}
       {active ? (
         <p role="status">
           {anotherThread
             ? `Another linked thread is fixing this ${noun}.`
-            : autoFixCopy(state, undefined)}
+            : autoFixCopy(state, undefined, attempts, props.target.forge)}
         </p>
       ) : (
         (state || reading) && (

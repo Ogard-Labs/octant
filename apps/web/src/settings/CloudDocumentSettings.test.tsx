@@ -60,6 +60,7 @@ describe("Cloud document access in Settings", () => {
     const libraryId = "b!selected-drive";
     const { click, client, user, mask } = setup([{ ...microsoft, tenant, libraryId }]);
     await click("Manage OneDrive");
+    expect(screen.getByText("OneDrive · Your Microsoft sign-in")).toBeInTheDocument();
     const field = await screen.findByLabelText("Application (client) ID");
     await user.type(field, application);
     mask(true);

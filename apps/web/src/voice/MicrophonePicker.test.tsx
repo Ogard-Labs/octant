@@ -53,7 +53,7 @@ describe("MicrophonePicker", () => {
     render(<MicrophonePicker />);
 
     expect((await screen.findByRole("status")).textContent).toBe(
-      "Not connected, so the system default records instead.",
+      "That microphone is not connected, so the system default is used.",
     );
   });
 
@@ -63,7 +63,7 @@ describe("MicrophonePicker", () => {
 
     expect(
       await screen.findByText(
-        "Allow the microphone once, as Test microphone does, to see their names.",
+        "Press Record below once and allow the microphone, and its name shows here.",
       ),
     ).toBeVisible();
   });

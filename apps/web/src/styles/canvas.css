@@ -50,11 +50,14 @@
    empty beside it. What is read stands in the column; a sheet or a table is
    at least as wide as the column and grows out from its middle to its own
    width; a board, a deck or a design still takes the whole width. A Canvas
-   without text, a board under its title, starts where the board does. */
+   without text, a board under its title, starts where the board does.
+   Metrics stand in a row of their own, not in a block, so the row is named
+   too: without it the tiles and the badges stood outside the text. */
 .canvas-view:not(.canvas-view--thread, .canvas-view--studio):has(
     > .canvas-view__body > .canvas-block[data-block-kind="rich-text"]
   ) {
   > :is(.canvas-view__header, .canvas-view__contents, .canvas-view__notes),
+  > .canvas-view__body > .canvas-metrics,
   > .canvas-view__body
     > .canvas-block:is(
       [data-block-kind="heading"],
@@ -63,15 +66,22 @@
       [data-block-kind="link"],
       [data-block-kind="divider"],
       [data-block-kind="citation"],
+      [data-block-kind="source-reference"],
+      [data-block-kind="artifact-reference"],
+      [data-block-kind="file-reference"],
+      [data-block-kind="preview-reference"],
+      [data-block-kind="browser-reference"],
+      [data-block-kind="evidence-reference"],
       [data-block-kind="summary"],
       [data-block-kind="key-value"],
-      [data-block-kind="metric"],
+      [data-block-kind="status"],
       [data-block-kind="progress"],
-      [data-block-kind="list"],
+      [data-block-kind="timeline"],
       [data-block-kind="bar-list"],
       [data-block-kind="math"],
       [data-block-kind="code-excerpt"],
       [data-block-kind="pseudocode"],
+      [data-block-kind="diff"],
       [data-block-kind="choice"],
       [data-block-kind="chart"]
     ) {
@@ -3621,8 +3631,8 @@
   justify-content: flex-start;
 }
 
-/* The picked item's name, and what can be done with it, in one row. The name
-   is cut before the buttons take a second row. */
+/* The picked item's name, and what can be done with it right after it, in one
+   row. The name is cut before the buttons take a second row. */
 .canvas-whiteboard__picked {
   display: flex;
   flex-wrap: wrap;
@@ -3633,6 +3643,7 @@
 
 .canvas-whiteboard__picked > .canvas-whiteboard__panel-label {
   min-width: 0;
+  max-width: max-content;
   flex: 1 1 10ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5939,13 +5950,19 @@
   --canvas-suggestion-removed: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
 }
 
-/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+/* The list reaches the dialog's edges, so its scrollbar stands there, and ends
+   on the hairline the answers stand under while more lies below. The hairline's
+   room is always kept, and the pixel over it is a focus ring's. */
 .canvas-suggestion-review__body {
   min-height: 0;
   flex: 1 1 auto;
-  margin: 0 -2px;
-  padding: var(--oct-space-1) 2px 2px;
+  margin: 0 calc(-1 * var(--oct-dialog-inset));
+  padding: var(--oct-space-1) var(--oct-dialog-inset) 1px;
+  border-bottom: 1px solid transparent;
   overflow-y: auto;
+}
+.canvas-suggestion-review__body:is([data-more="end"], [data-more="both"]) {
+  border-bottom-color: var(--oct-hairline);
 }
 
 .canvas-suggestion-review__list {
@@ -6117,6 +6134,15 @@
 
 .canvas-suggestion-review__count {
   color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+/* What lies below is in ink: a person answers for it with Accept all. */
+.canvas-suggestion-review__below {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--oct-fg);
   font-size: var(--oct-text-xs);
 }
 

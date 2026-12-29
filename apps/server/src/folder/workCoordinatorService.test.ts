@@ -373,6 +373,19 @@ describe("WorkCoordinatorService", () => {
     expect(h.service.isCoordinator(String(ids.coordinator))).toBe(true);
     expect(h.service.isCoordinator(String(ids.sibling))).toBe(false);
 
+    // A window that read an older version is told so, and changes nothing.
+    expect(
+      await h.service.execute(ids.window, {
+        kind: "undesignate-work-coordinator-thread",
+        projectId: ids.project,
+        expectedVersion: decodeAggregateVersion(0),
+      }),
+    ).toEqual({
+      status: "refused",
+      reason: "designation-changed",
+      message: "The Project’s coordinator changed. Reload and try again.",
+    });
+
     // Second active thread cannot take over while one is designated.
     expect(
       await h.service.execute(ids.window, {

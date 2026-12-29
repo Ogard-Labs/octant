@@ -39,7 +39,35 @@ describe("ProviderAdvancedSettings", () => {
     expect(fold().open).toBe(false);
     fireEvent.click(screen.getByText("Advanced", { selector: ".setfold__title" }));
     await vi.waitFor(() => expect(fold().open).toBe(true));
-    expect(screen.getByRole("combobox", { name: "Permission persistence" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "How long approvals last" })).toBeVisible();
+  });
+
+  // Neither value keeps an answer for the Project, so neither choice says so.
+  it.each([
+    ["current-session", "Up to the whole session"],
+    ["project-default", "One action at a time"],
+  ] as const)("names what the %s value does with an approval", (value, choice) => {
+    const props = base();
+    render(
+      <ProviderAdvancedSettings
+        {...props}
+        defaults={{ ...props.defaults, permissionPersistence: value }}
+      />,
+    );
+    const select = screen.getByRole("combobox", { name: "How long approvals last", hidden: true });
+    expect(select).toHaveTextContent(choice);
+    const row = select.closest<HTMLElement>("[data-setting-id]");
+    expect(row).toHaveTextContent(
+      "Whether you can approve something for the rest of a session or one action at a time.",
+    );
+    expect(row?.textContent).not.toMatch(/remember/i);
+    // Who follows neither choice, whichever is chosen.
+    expect(row).toHaveTextContent(
+      "General threads and Octant's own agent can offer that with either choice.",
+    );
+    expect(row).toHaveTextContent(
+      "OpenCode running as itself still saves to its own settings what you approve in folder threads and for agents",
+    );
   });
 
   it("offers the first model endpoint only while there is none", async () => {

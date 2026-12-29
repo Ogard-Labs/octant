@@ -165,7 +165,7 @@ export function createSideTaskTools(input: {
       if (target === "board") {
         if (input.planner === undefined || !plannerThread()) {
           return refused(
-            "Only the Project's designated planner thread may offer a task to the board.",
+            "Only the thread chosen to survey this Project's board may offer a task to it.",
           );
         }
         const profile = decideProfileToolConstraint({

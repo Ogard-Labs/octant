@@ -202,6 +202,11 @@ const HOST_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readonly
   { where: /^settings\/ShieldServersSettings\.tsx:/, text: /\bhost alias\b/i },
   { where: /^settings\/RemoteSetupChecks\.tsx:/, text: /\bknown hosts\b/i },
   { where: /^settings\/RemoteSetupGuide\.tsx:/, text: /\bhost keys\b/i },
+  // The recorded sentence a paused run leaves out: matched, never shown.
+  {
+    where: /^automation\/workflows\/workflowPresentation\.ts:/,
+    text: /^A host restart cut off the step's turn;/,
+  },
   // S3 virtual-host bucket addressing and external web-search EU host.
   { where: /^settings\/SyncSettingsSection\.tsx:/, text: /\bvirtual-host\b/i },
   { where: /^settings\/WebSearchSettingsView\.tsx:/, text: /\bEU host\b/ },
@@ -221,7 +226,7 @@ const MACHINE_NOT_OCTANT_COMPUTER: ReadonlyArray<{
   },
   {
     where: /^settings\/octantSettingsRegistry\.ts:/,
-    text: /^(Cloud machine provisioning|Boat\.dev cloud machines)$/,
+    text: /^(Create cloud machines|Boat\.dev cloud machines)$/,
   },
   { where: /^settings\/ServerProjectsSettings\.tsx:/, text: /\bmachine\b/i },
   {
@@ -247,7 +252,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
     { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
     {
-      where: /^shell\/WorkspaceView\.tsx:/,
+      where: /^(settings\/ComputerPreferences|shell\/WorkspaceView)\.tsx:/,
       text: /Project on a server/,
     },
     {
@@ -320,6 +325,10 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     },
   ];
 
+// The Settings panels whose sentences were rewritten to one plain voice.
+const SETTINGS_IN_PLAIN_WORDS =
+  /^(agents\/AgentRunSettingsPanel|browser\/BrowserUploadsAndDownloadsSettings|checkout\/(CheckoutSettingsView|TerminalSettings)|connect\/ConnectThreadSettingsRows|folder\/FolderSettingsView|folderless\/FolderlessSettingsView|host\/(AutomationNotificationSettings|PhoneNotificationSettings)|settings\/(AppUpdateSettings|AutomaticModelSettings|BackgroundHostSettings|BlockedToolsSettings|BuiltInFeatureSwitches|CompactionSettings|ComputerPreferences|DesktopNotificationSettings|ExperimentalSettings|HostUpdateManagementPanel|ImageGenerationSettingsView|LimitsSettingsPage|OctantInstructionsSettings|OctantLimitsSettings|OpenInApplicationSettings|ProtectedFilesSettings|SafeNetworksSettings|SandboxRestrictionsSettings|SkillFolderSettings|StalledTurnSettings|ThreadsSettings|TurnSendSettings|VideoGenerationSettingsView|VoiceSettingsView|WhatYouAllowedSettings|WorkflowsSettings)|voice\/MicrophonePicker)\.tsx:/;
+
 function sentencesSaying(
   word: RegExp,
   allowed: ReadonlyArray<{ readonly where: RegExp; readonly text: RegExp }> = [],
@@ -385,6 +394,12 @@ describe("the interface says things in plain words", () => {
     expect(sentencesSaying(/\bAgentRun\b/)).toEqual([]);
   });
 
+  // DESIGN.md, Voice: a person chooses a thread and stops using it. A Project
+  // page's buttons read "Designate coordinator" and "Remove designation".
+  it("never says designate", () => {
+    expect(sentencesSaying(/\b(un)?designat(e[sd]?|ing|ions?)\b/i)).toEqual([]);
+  });
+
   // DESIGN.md, Voice: Automations, never "routine".
   it("calls automations Automations, never routine", () => {
     expect(sentencesSaying(/\broutines?\b/i)).toEqual([]);
@@ -427,6 +442,25 @@ describe("the interface says things in plain words", () => {
 
   it("calls the computer Octant runs on this computer, never server", () => {
     expect(sentencesSaying(/\bservers?\b/i, SERVER_NOT_OCTANT_COMPUTER)).toEqual([]);
+  });
+
+  // docs/design/settings.md: a Settings sentence says what a setting does for
+  // the person, never the mechanism behind it.
+  it("explains settings without the words Octant's code uses", () => {
+    const inside = /\b(runtimes?|prompt cache|ambient|confined|hub|bridges?|judge|sibling)\b/i;
+    expect(
+      sentencesSaying(inside).filter((sentence) => SETTINGS_IN_PLAIN_WORDS.test(sentence)),
+    ).toEqual([]);
+  });
+
+  // docs/design/settings.md: a row's sentence holds whatever its value is, and
+  // one that is Off, Never or the provider's own has no length to point at.
+  it("never points at a length the setting may not have", () => {
+    expect(
+      sentencesSaying(/\bfor this long\b|\bthis full\b/i).filter((sentence) =>
+        SETTINGS_IN_PLAIN_WORDS.test(sentence),
+      ),
+    ).toEqual([]);
   });
 
   // DESIGN.md, Plain words: a loading state is its title alone. A message

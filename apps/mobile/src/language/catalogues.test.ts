@@ -7,6 +7,8 @@ const translated = APP_LANGUAGES.filter(({ code }) => code !== "en");
 const slots = (words: string) => [...new Set(words.match(/\{\d+\}/g) ?? [])].sort();
 const forms = (words: string | PluralPhrase) =>
   typeof words === "string" ? [words] : Object.values(words).map(String);
+/** How the languages say that somebody was designated. */
+const DESIGNATION = /d[eé]signa|udpeg|utpek|utnevn|utnämn|zuweis|ernenn|wyznacz/i;
 
 describe.each(translated)("the $name catalogue", ({ code }) => {
   const catalogue = catalogueFor(code) ?? {};
@@ -26,5 +28,20 @@ describe.each(translated)("the $name catalogue", ({ code }) => {
       translated.flatMap((other) => Object.keys(catalogueFor(other.code) ?? {})),
     );
     expect([...others].filter((phrase) => !known.has(phrase))).toEqual([]);
+  });
+
+  it("says a coordinator could not be changed, and never speaks of a designation", () => {
+    expect(Object.keys(catalogue)).toContain("Could not update the coordinator on the computer.");
+    expect(Object.keys(catalogue).filter((phrase) => /\bdesignat/i.test(phrase))).toEqual([]);
+    const named = Object.entries(catalogue).filter(([phrase]) => /coordinator/i.test(phrase));
+    expect(
+      named.filter(([, words]) => forms(words).some((form) => DESIGNATION.test(form))),
+    ).toEqual([]);
+  });
+
+  it("turns an automation on again, and never says it is armed", () => {
+    expect(
+      Object.keys(catalogue).filter((phrase) => /\b(re-?)?arm(s|ed|ing)?\b/i.test(phrase)),
+    ).toEqual([]);
   });
 });

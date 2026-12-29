@@ -931,6 +931,46 @@ describe("ZenService timer lifecycle", () => {
 });
 
 describe("ZenService Navigator", () => {
+  it("brings a card forward and leaves the others as they lie, each in its place in the space", () => {
+    const third = decodeZenElementId("00000000-0000-4000-8000-000000000011");
+    const note = (elementId: typeof ids.element, zIndex: number) => ({
+      elementId,
+      kind: "notes" as const,
+      widgetVersion: 0 as AggregateVersion,
+      content: "",
+      geometry: { x: 64, y: 96, width: 420, height: 260 },
+      zIndex,
+      minimized: false,
+      locked: false,
+    });
+    const current: ZenSpace = {
+      ...space(),
+      elements: [note(ids.element, 3), note(ids.otherElement, 1), note(third, 2)],
+    };
+    const service = new ZenService({
+      focusZone: memoryFocusZone(),
+      loadSpace: () => current,
+      loadSpaceByWindow: () => current,
+      eventStore: {
+        append: (next: ZenSpace) => next,
+        isConcurrencyConflict: () => false,
+      } as never,
+      localHostId: LOCAL_HOST_ID,
+    });
+
+    const { space: after } = service.applyAssistantPlacement(ids.window, {
+      action: "focus",
+      elementId: ids.otherElement,
+      expectedVersion: 2 as AggregateVersion,
+    });
+
+    expect(after.elements.map(({ elementId, zIndex }) => [elementId, zIndex])).toEqual([
+      [ids.element, 2],
+      [ids.otherElement, 3],
+      [third, 1],
+    ]);
+  });
+
   it("briefs the assistant on the active conversation, never a superseded exchange", async () => {
     const current = {
       ...space(),

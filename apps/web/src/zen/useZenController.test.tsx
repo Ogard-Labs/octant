@@ -1269,6 +1269,106 @@ describe("useZenController", () => {
     expect(result.current.space?.elements[0]?.geometry.x).toBe(80);
   });
 
+  it("removes the card its own press just raised, though the host has not answered the raise", async () => {
+    const card = (elementId: string, zIndex: number) => ({
+      elementId: elementId as ZenElementId,
+      kind: "notes" as const,
+      widgetVersion: 0 as AggregateVersion,
+      content: "note",
+      geometry: { x: 10, y: 10, width: 240, height: 160 },
+      zIndex,
+      minimized: false,
+      locked: false,
+    });
+    const behind = card("00000000-0000-4000-8000-000000000903", 1);
+    const front = card("00000000-0000-4000-8000-000000000904", 2);
+    // A host that keeps one desk and answers a raise only when it is told to.
+    let kept = makeSpace({ active: true, elements: [behind, front] });
+    let answerRaise: (() => void) | undefined;
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({ space: kept, focusZone: makeZone(kept), windowId })),
+      command: vi.fn(async (command: ZenCommand): Promise<ZenResult> => {
+        if (command.command !== "update-element" && command.command !== "remove-element")
+          return { result: "mutation", space: kept };
+        if (command.expectedVersion !== kept.version) throw new Error("Zen error: stale-version");
+        kept = {
+          ...kept,
+          version: (kept.version + 1) as AggregateVersion,
+          elements:
+            command.command === "remove-element"
+              ? kept.elements.filter((element) => element.elementId !== command.elementId)
+              : kept.elements.map((element) =>
+                  element.elementId === command.element.elementId ? command.element : element,
+                ),
+        };
+        const space = kept;
+        if (command.command === "update-element")
+          await new Promise<void>((resolve) => {
+            answerRaise = resolve;
+          });
+        return { result: "mutation", space };
+      }),
+    });
+    const { result } = renderHook(() => useZenController({ client, windowId }));
+    await act(async () => {
+      await result.current.enterZen();
+    });
+
+    // One press: down raises the card, and up is on its Remove key.
+    const raise = result.current.updateElement({ ...behind, zIndex: 3 });
+    await waitFor(() => expect(answerRaise).toBeTypeOf("function"));
+    let removal: Promise<void> | undefined;
+    act(() => {
+      removal = result.current.removeElement(behind.elementId);
+    });
+    // It is gone at once, before the host has answered anything.
+    expect(result.current.space?.elements.map(({ elementId }) => elementId)).toEqual([
+      front.elementId,
+    ]);
+
+    await act(async () => {
+      answerRaise?.();
+      await Promise.all([raise, removal]);
+    });
+    expect(kept.elements.map(({ elementId }) => elementId)).toEqual([front.elementId]);
+    expect(result.current.space?.elements.map(({ elementId }) => elementId)).toEqual([
+      front.elementId,
+    ]);
+    expect(result.current.message).toBeUndefined();
+  });
+
+  it("puts a card back when the host refuses its removal", async () => {
+    const card = {
+      elementId: "00000000-0000-4000-8000-000000000903" as ZenElementId,
+      kind: "notes" as const,
+      widgetVersion: 0 as AggregateVersion,
+      content: "note",
+      geometry: { x: 10, y: 10, width: 240, height: 160 },
+      zIndex: 1,
+      minimized: false,
+      locked: false,
+    };
+    const kept = makeSpace({ active: true, elements: [card] });
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({ space: kept, focusZone: makeZone(kept), windowId })),
+      command: vi.fn(async (command: ZenCommand): Promise<ZenResult> => {
+        if (command.command === "remove-element") throw new Error("Zen could not be saved.");
+        return { result: "mutation", space: kept };
+      }),
+    });
+    const { result } = renderHook(() => useZenController({ client, windowId }));
+    await act(async () => {
+      await result.current.enterZen();
+    });
+
+    await act(async () => {
+      await result.current.removeElement(card.elementId);
+    });
+
+    expect(result.current.space?.elements).toEqual([card]);
+    expect(result.current.message).toBe("Zen could not be saved.");
+  });
+
   it("uploads a background against the version left by an in-flight element update", async () => {
     const element = {
       elementId: "00000000-0000-4000-8000-000000000903" as ZenElementId,

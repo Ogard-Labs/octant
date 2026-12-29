@@ -893,7 +893,7 @@ describe("Home's sections", () => {
       rerenderSections(ORDER, listed, { arranged: true });
       expect(
         within(section("recent-work")).getByText(
-          "Shown when the sidebar is hidden and nothing above it has a thread.",
+          "Your latest threads show here when neither Home nor the sidebar lists any.",
         ),
       ).toBeVisible();
     });
@@ -1416,8 +1416,8 @@ describe("Home's stylesheet", () => {
       /border-bottom:\s*1px solid var\(--oct-border-faint\)/,
     );
     // The outline and the page take a row's height from one rule.
-    expect(rule(".home-section__row")).toMatch(/min-height:\s*46px/);
-    expect(rule('.home-section__row[data-lines="two"]')).toMatch(/min-height:\s*60px/);
+    expect(rule(".home-section__row")).toMatch(/min-height:\s*calc\(46px \+/);
+    expect(rule('.home-section__row[data-lines="two"]')).toMatch(/min-height:\s*calc\(60px \+/);
   });
 });
 

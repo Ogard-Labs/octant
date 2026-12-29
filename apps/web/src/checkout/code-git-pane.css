@@ -196,11 +196,12 @@ button.code-git-pane__path {
   text-overflow: ellipsis;
 }
 
-/* The folder takes what the name leaves, and cuts from its start so the part
-   nearest the file stays readable. */
+/* The folder follows the name. Held to the row's end it stood against line
+   counts of any width, so neither of its edges lined up. It takes what the name
+   leaves, and cuts from its start so the part nearest the file stays readable. */
 .code-git-pane__folder {
   min-width: 0;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   overflow: hidden;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);

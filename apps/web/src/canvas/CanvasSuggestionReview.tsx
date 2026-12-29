@@ -1,3 +1,4 @@
+import { useCallback, useState } from "react";
 import type { CanvasDefinition } from "@octant/contracts/canvas";
 import type {
   CanvasSuggestionChange,
@@ -8,7 +9,8 @@ import type {
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
-import { Check } from "../ui/icons";
+import { ArrowDown, Check } from "../ui/icons";
+import { watchScrollFade } from "../ui/scrollFade";
 import {
   canvasSuggestionChangeView,
   canvasSuggestionChangesSentence,
@@ -258,6 +260,24 @@ export interface CanvasSuggestionReviewProps {
 }
 
 /**
+ * How many changes lie below what the list shows, by their first row, with the
+ * name and the answers. A cut that falls between two cards leaves whole cards
+ * on screen, which looked like the whole list.
+ */
+function useChangesBelow() {
+  const [below, setBelow] = useState(0);
+  const listRef = useCallback((list: HTMLElement | null) => {
+    if (list === null) return undefined;
+    return watchScrollFade(list, () => {
+      const end = list.getBoundingClientRect().bottom;
+      const rows = [...list.querySelectorAll(".canvas-suggestion-review__head")];
+      setBelow(rows.filter((row) => row.getBoundingClientRect().bottom > end).length);
+    });
+  }, []);
+  return [below, listRef] as const;
+}
+
+/**
  * The agent's suggestion, change by change: what each does to the Canvas it
  * was made against, and the person's Accept or Reject for it. The host keeps
  * every decision and writes the accepted changes once none is left.
@@ -268,6 +288,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
     suggestion.decisions.map((entry) => [String(entry.changeId), entry.decision]),
   );
   const decided = decidedCount(suggestion);
+  const [below, listRef] = useChangesBelow();
   const views =
     base === undefined
       ? undefined
@@ -287,7 +308,7 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
         title="Suggested changes"
         titleId={CANVAS_SUGGESTION_REVIEW_TITLE_ID}
       />
-      <div className="canvas-suggestion-review__body">
+      <div className="canvas-suggestion-review__body scroll-fade" ref={listRef}>
         {suggestion.earlierDecisionsCleared === true ? (
           <OctantAlert
             className="canvas-suggestion-review__replaced"
@@ -370,9 +391,16 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
       )}
       <OctantDialogFooter
         leading={
-          <span className="canvas-suggestion-review__count">
-            {String(decided)} of {String(suggestion.changes.length)} decided
-          </span>
+          <>
+            <span className="canvas-suggestion-review__count">
+              {String(decided)} of {String(suggestion.changes.length)} decided
+            </span>
+            {/* Hidden, not taken out, so nothing moves when the last change comes into view. */}
+            <span className={`canvas-suggestion-review__below ${below === 0 ? "invisible" : ""}`}>
+              <ArrowDown aria-hidden="true" size={12} />
+              {below > 1 ? `${String(below)} more changes below` : "1 more change below"}
+            </span>
+          </>
         }
       >
         <OctantButton

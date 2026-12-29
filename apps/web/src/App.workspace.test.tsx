@@ -2628,8 +2628,8 @@ describe("App", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByLabelText("Permission persistence")).toHaveTextContent(
-      "Current session only",
+    expect(screen.getByLabelText("How long approvals last")).toHaveTextContent(
+      "Up to the whole session",
     );
 
     // Keyword search still routes to the Providers section.

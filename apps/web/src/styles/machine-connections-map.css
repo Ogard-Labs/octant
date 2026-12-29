@@ -93,6 +93,12 @@
   opacity: 0.25;
 }
 
+/* A way not in use is drawn while its computer or its path is pointed at or
+   focused: all of them at once shared lanes and could not be followed. */
+.connections-map__lines path[data-shown="false"] {
+  opacity: 0;
+}
+
 .connections-map__stops {
   display: flex;
   position: relative;
@@ -218,6 +224,11 @@
   border-top-style: dashed;
 }
 
+/* The page's own container answers for what stands outside the drawing. */
+.connections-map {
+  container-type: inline-size;
+}
+
 /* Too narrow for lines between columns: the paths are named on each computer. */
 @container (max-width: 42rem) {
   .connections-map__nodes {
@@ -230,7 +241,8 @@
   }
 
   .connections-map__lines,
-  .connections-map__stops {
+  .connections-map__stops,
+  .connections-map__trace-hint {
     display: none;
   }
 }

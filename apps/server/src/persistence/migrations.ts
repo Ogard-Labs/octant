@@ -3555,6 +3555,15 @@ CREATE INDEX validation_evidence_authority_idx
     // Older readers refuse a wake whose sender names a worker.
     sql: "SELECT 1;",
   },
+  {
+    version: 153,
+    name: "accept_remembered_backgrounds_and_hidden_row_displays",
+    // Changes no table. The theme's application background gains `remembered`
+    // and a sidebar thread row layout gains `hiddenDisplays`. An older build
+    // refuses unknown fields; advancing the version makes that build refuse the
+    // store instead of calling it damaged.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

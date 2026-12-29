@@ -25,6 +25,7 @@ import {
   useContext,
   useLayoutEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -152,6 +153,23 @@ function paintInFront(): void {
   (mountedPaints.findLast((entry) => entry.overWindow) ?? mountedPaints.at(-1))?.paint();
 }
 
+/** Notes the first thread in view in the sidebar's list; the answer puts it back at that height. */
+function noteThreadInView(): (() => void) | undefined {
+  const list = document.querySelector<HTMLElement>(".project-nav__list");
+  // A list at its top stays at its top.
+  if (list === null || list.scrollTop === 0) return undefined;
+  const { top } = list.getBoundingClientRect();
+  const row = [...list.querySelectorAll(".sidebar-navigation__thread-row")].find(
+    (thread) => thread.getBoundingClientRect().bottom > top,
+  );
+  // A long list is placed by its own measurements and keeps its place by itself.
+  if (row === undefined || row.closest(".project-threads__virtual-list") !== null) return undefined;
+  const stood = row.getBoundingClientRect().top;
+  return () => {
+    if (row.isConnected) list.scrollTop += row.getBoundingClientRect().top - stood;
+  };
+}
+
 /**
  * Whether the app is drawing increased contrast: the person's setting or the
  * system's preference, whichever asks. Outside the provider only the system
@@ -239,6 +257,18 @@ export function ThemeSettingsProvider(props: {
       resolved: resolveEffectiveTokens({ ...accessible, increasedContrast }, systemPrefersDark),
     };
   }, [props.settings, systemPrefersDark, increasedContrast]);
+
+  // At the same scroll offset, rows of another height bring other threads into
+  // view. Noted here, before the paint below takes the old density off the
+  // page, and put back after it.
+  const density = applied?.accessible.density;
+  const putThreadBack = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(
+    () => () => {
+      putThreadBack.current = noteThreadInView();
+    },
+    [density],
+  );
 
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -376,6 +406,12 @@ export function ThemeSettingsProvider(props: {
       paintInFront();
     };
   }, [applied, increasedContrast, overWindow, rememberMode, systemReducedTransparency]);
+
+  useLayoutEffect(() => {
+    putThreadBack.current?.();
+    putThreadBack.current = undefined;
+  }, [density]);
+
   const resolved = applied?.resolved;
   const editorColors = useMemo(
     () =>

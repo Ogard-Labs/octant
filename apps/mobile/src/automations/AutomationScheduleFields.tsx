@@ -11,6 +11,7 @@ import {
   ROUTINE_WEEKDAY_OPTIONS,
   routineEventFieldNote,
   routineEventFieldShown,
+  routineEventOwnItem,
   routineEventSourceKey,
   routineMissedRunOptions,
   routineScheduleKindOptions,
@@ -397,6 +398,7 @@ function EventFields(props: {
   const { onChange, set, sources, trigger } = props;
   const chosenKey = routineEventSourceKey(trigger);
   const source = sources.find((choice) => routineEventSourceKey(choice) === chosenKey);
+  const ownItem = routineEventOwnItem(source, trigger.eventFilters);
   return (
     <>
       {sources.length === 0 ? (
@@ -480,7 +482,11 @@ function EventFields(props: {
       <TextField
         keyboardType="number-pad"
         label={AUTOMATIONS_COPY.pendingLimit}
-        note={AUTOMATIONS_COPY.pendingNote}
+        note={
+          ownItem === undefined
+            ? AUTOMATIONS_COPY.pendingNote
+            : `${AUTOMATIONS_COPY.pendingNote} ${AUTOMATIONS_COPY.ownItemNotes[ownItem]}`
+        }
         onChangeText={(pendingLimit) => set({ pendingLimit })}
         placeholder={tShared(routineWaitingEventsPlaceholder(source))}
         value={trigger.pendingLimit}

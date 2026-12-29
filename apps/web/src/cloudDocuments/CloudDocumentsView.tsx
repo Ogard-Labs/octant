@@ -97,7 +97,7 @@ export function CloudDocumentsView(props: {
                         <span className="oct-meta block">
                           {hiding || display.enabled ? "Account " + (index + 1) : location.account}
                           {" · "}
-                          {display.text(location.route)}
+                          {rootSignIn(location, display)}
                         </span>
                       </span>
                       <ChevronRight
@@ -140,6 +140,13 @@ function rootLabel(root: CloudRoot, display: ReturnType<typeof useFileDisplay>) 
   return display.text(root.label);
 }
 
+/** Whose sign-in reaches the account, beside the account's own name. */
+function rootSignIn(root: CloudRoot, display: ReturnType<typeof useFileDisplay>) {
+  if (root.route === "Personal") return "Your Google sign-in";
+  if (root.route === "Microsoft") return "Your Microsoft sign-in";
+  return display.text(root.route);
+}
+
 function rootAccess(root: CloudRoot) {
   return root.service === "mail" || root.access === "read-only" ? "Read only" : "Read and write";
 }
@@ -167,7 +174,7 @@ function CloudBrowser(props: {
       ) : (
         <MaskedIdentity kind="account" value={root.account} />
       )}{" "}
-      · {display.text(root.route + " · " + rootAccess(root))}
+      · {rootSignIn(root, display)} · {rootAccess(root)}
     </>
   );
   if (entry && entry.kind !== "folder") {

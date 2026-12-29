@@ -59,7 +59,7 @@ export function useConnectionLines(drawn: string): RefObject<HTMLDivElement | nu
     const local = place(board.querySelector(".connections-map__node--local"));
     const stops = [...board.querySelectorAll<HTMLElement>("[data-stop]")];
     for (const line of board.querySelectorAll<SVGPathElement>("path[data-line]")) {
-      const { computer, line: kind, path, way = "0", ways = "1" } = line.dataset;
+      const { computer, line: kind, path, offset = "0" } = line.dataset;
       const stop = place(named("data-stop", path));
       const node = place(named("data-node-id", computer));
       if (local === undefined || stop === undefined) continue;
@@ -81,7 +81,7 @@ export function useConnectionLines(drawn: string): RefObject<HTMLDivElement | nu
           laneLine(
             { x: stop.right, y: stop.middle },
             stop.right + (node.left - stop.right) * lane,
-            { x: node.left, y: node.middle + (Number(way) - (Number(ways) - 1) / 2) * APART },
+            { x: node.left, y: node.middle + Number(offset) * APART },
           ),
         );
       }

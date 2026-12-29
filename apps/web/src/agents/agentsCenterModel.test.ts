@@ -57,6 +57,16 @@ describe("agentsCenterModel", () => {
     ).toMatch(/^Ask first · /);
   });
 
+  // The record always names one value, while the computer's setting, Strict and
+  // the provider decide it, and nothing asks at Plan or Full access.
+  it("does not say how long an approval lasts, which the record cannot know", () => {
+    for (const permissionPersistence of ["current-session", "project-default"] as const) {
+      expect(agentRunAuthoritySummary({ ...summary.authority, permissionPersistence })).toBe(
+        "Plan · read-only · network, tools",
+      );
+    }
+  });
+
   it("describes the agent's access without requiring a thread type", () => {
     expect(agentRunWorkspaceLabel("chat-virtual")).toBe("No folder access");
     expect(agentRunWorkspaceLabel("work-root")).toBe("Project folder");

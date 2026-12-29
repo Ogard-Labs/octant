@@ -2,7 +2,13 @@ import { expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeBrowserSessionGrantsResult } from "@octant/contracts/browser-session-grants";
+import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { BrowserSessionGrantsSection } from "./BrowserSessionGrantsSection";
+
+// The review names the setting that decides this, by the name Settings gives it.
+const withoutWindows = octantSettingsRegistry.sections
+  .flatMap((section) => section.settings)
+  .find((setting) => String(setting.id) === "persistent-browser-owner")?.label;
 
 const seedGrant = {
   grantId: "10000000-0000-4000-8000-000000000001",
@@ -70,7 +76,7 @@ it.each(["child", "routine"] as const)(
     await user.click(screen.getByRole("combobox", { name: "Caller" }));
     await user.click(
       await screen.findByRole("option", {
-        name: `${kind === "child" ? "Child" : "Automation"} · Read the daily report`,
+        name: `${kind === "child" ? "Agent" : "Automation"} · Read the daily report`,
       }),
     );
     await user.click(screen.getByRole("combobox", { name: "Profile" }));
@@ -85,8 +91,8 @@ it.each(["child", "routine"] as const)(
     expect(
       screen.getByText(
         kind === "routine"
-          ? /This permission can keep using the native Browser when all windows close/
-          : /This permission requires an open local window/,
+          ? `This permission keeps working after the last window closes. Turning off ${withoutWindows} ends it.`
+          : `This permission needs a window on this computer with this Project open. Turning on ${withoutWindows} later does not change that.`,
       ),
     ).toBeVisible();
     expect(
@@ -96,7 +102,13 @@ it.each(["child", "routine"] as const)(
       false,
     );
     await user.click(screen.getByRole("button", { name: "Grant session permission" }));
-    expect(await screen.findByText(/Kept across restarts/)).toBeVisible();
+    const granted = await screen.findByText(/Kept across restarts/);
+    expect(granted).toBeVisible();
+    expect(granted).toHaveTextContent(
+      kind === "routine"
+        ? "Continues when windows close"
+        : "Needs a window on this computer with this Project open",
+    );
     const revoke = await screen.findByRole("button", {
       name: "Revoke permission for Read the daily report",
     });
@@ -108,3 +120,52 @@ it.each(["child", "routine"] as const)(
     );
   },
 );
+
+it("says that a terminal's permission ends with its terminal and with the window that let it", async () => {
+  const user = userEvent.setup();
+  const grant = {
+    ...seedGrant,
+    target: {
+      ...seedGrant.target,
+      label: "zsh in octant",
+      grantee: { kind: "terminal", grantId: "20000000-0000-4000-8000-000000000003" },
+    },
+  };
+  const manageSessionGrants = vi.fn(async (command) =>
+    decodeBrowserSessionGrantsResult(
+      command.kind === "targets"
+        ? { kind: "browser-session-targets", targets: [grant.target] }
+        : command.kind === "list"
+          ? { kind: "browser-session-grants", grants: [grant] }
+          : {
+              kind: "browser-session-review",
+              reviewId: "60000000-0000-4000-8000-000000000001",
+              grant,
+            },
+    ),
+  );
+  render(
+    <BrowserSessionGrantsSection
+      client={{ manageSessionGrants }}
+      profiles={[{ profile: { kind: "personal" }, label: "Personal", sizeBytes: 0 }]}
+    />,
+  );
+  // Any other window with the Project open does not keep it, so the row names none.
+  const row = await screen.findByText(/Ends when Octant restarts/);
+  expect(row).toHaveTextContent(
+    "Ends when the terminal closes, or the window where you let it use the Browser",
+  );
+  expect(row).not.toHaveTextContent("with this Project open");
+  await user.click(await screen.findByRole("button", { name: "New session permission…" }));
+  await user.click(screen.getByRole("combobox", { name: "Caller" }));
+  await user.click(await screen.findByRole("option", { name: "Terminal · zsh in octant" }));
+  await user.click(screen.getByRole("combobox", { name: "Profile" }));
+  await user.click(await screen.findByRole("option", { name: "Personal" }));
+  await user.type(screen.getByRole("textbox", { name: "HTTPS origins" }), "https://example.com");
+  await user.click(screen.getByRole("button", { name: "Review permission" }));
+  expect(
+    await screen.findByText(
+      "This permission ends when the terminal closes, or the window where you let it use the Browser.",
+    ),
+  ).toBeVisible();
+});

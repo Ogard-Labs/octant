@@ -4,6 +4,7 @@ import {
   ASCII_GLYPH_SIZE,
   ASCII_RAMP,
   asciiCell,
+  asciiCellFor,
   asciiGlyphLit,
   asciiLevel,
   printAsciiCells,
@@ -38,6 +39,12 @@ describe("ASCII print", () => {
   it("never prints a cell smaller than ten points", () => {
     expect(asciiCell(2)).toBe(10);
     expect(asciiCell(12)).toBe(12);
+  });
+
+  it("starts characters at a size that reads where the saved size was set for square cells", () => {
+    expect(asciiCellFor(3)).toBe(14);
+    expect(asciiCellFor(10)).toBe(10);
+    expect(asciiCellFor(12)).toBe(12);
   });
 
   it("draws a white cell's glyph strokes in its colour over a darkened ground", () => {

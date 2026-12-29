@@ -1,4 +1,5 @@
 import { THREAD_ROUTE } from "@octant/contracts/thread-protocol";
+import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { FolderlessThreadClient } from "@octant/client-runtime/folderless-thread-client";
 import { autoReviewFor } from "../checkout/autoReview";
 import type { CheckoutThreadClient } from "@octant/client-runtime/checkout-thread-client";
@@ -11,7 +12,7 @@ import type { HostId } from "@octant/contracts/host";
 import type { ZenSourceContext, ZenThreadCatalogEntry } from "@octant/contracts/zen";
 import { buildModelPickerGroups } from "@octant/domain";
 import type { ZenLiveCardActivity } from "@octant/domain";
-import { lazy, Suspense, useCallback, useMemo, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useContext, useMemo, type ReactNode } from "react";
 const FolderlessWorkspace = lazy(() =>
   import("../folderless/FolderlessWorkspace").then((module) => ({
     default: module.FolderlessWorkspace,
@@ -25,14 +26,20 @@ import {
   useCheckoutThreadController,
   type CheckoutThreadReadCursorStore,
 } from "../checkout/useCheckoutThreadController";
-import { useThreadActivityRevision } from "../polling/ThreadActivityRevisions";
+import { ThreadHarnessSession } from "../harness/ThreadHarnessCards";
+import {
+  RequestsFollowChanges,
+  useThreadActivityRevision,
+} from "../polling/ThreadActivityRevisions";
 import type { ProviderController } from "../providers/useProviderController";
+import { ThreadAsksContext } from "../transcript/threadAsks";
 import { OctantButton } from "../ui/base/OctantButton";
 const FolderWorkspace = lazy(() =>
   import("../folder/FolderWorkspace").then((module) => ({
     default: module.FolderWorkspace,
   })),
 );
+import type { ZenThreadAskClients, ZenThreadAsksProps } from "./ZenThreadAsks";
 import type { ZenLiveThreadCard } from "./ZenThreadElement";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -40,6 +47,9 @@ const ZenCheckoutWorkspace = lazy(() =>
   import("../checkout/CheckoutWorkspace").then(({ CheckoutWorkspace }) => ({
     default: CheckoutWorkspace,
   })),
+);
+const ZenThreadAsks = lazy(() =>
+  import("./ZenThreadAsks").then((module) => ({ default: module.ZenThreadAsks })),
 );
 
 /**
@@ -59,7 +69,8 @@ export type ZenCardProviderView = Pick<
  * live, and the card stays its metadata reading rather than presenting an empty
  * conversation as the thread.
  */
-export interface ZenLiveThreadClients {
+export interface ZenLiveThreadClients extends ZenThreadAskClients {
+  readonly browserAutomationClient?: BrowserAutomationClient;
   readonly folderlessThreadClient?: FolderlessThreadClient;
   readonly folderlessThreadReadCursorStore?: FolderlessThreadReadCursorStore;
   readonly checkoutThreadClient?: CheckoutThreadClient;
@@ -111,12 +122,17 @@ function buildCardSurface(
       return undefined;
     return (
       <ZenFolderlessCardSurface
+        clients={clients}
         folderlessThreadClient={folderlessThreadClient}
         folderlessThreadReadCursorStore={folderlessThreadReadCursorStore}
         {...(clients.providerController === undefined
           ? {}
           : { providerController: clients.providerController })}
         threadId={decodeThreadId(String(sourceContext.threadId))}
+        {...(clients.serverUrl === undefined ? {} : { serverUrl: clients.serverUrl })}
+        {...(clients.windowCapability === undefined
+          ? {}
+          : { windowCapability: clients.windowCapability })}
       />
     );
   }
@@ -125,6 +141,7 @@ function buildCardSurface(
     if (folderThreadClient === undefined) return undefined;
     return (
       <ZenWorkCardSurface
+        clients={clients}
         hostId={sourceContext.hostId}
         {...(clients.providerController === undefined
           ? {}
@@ -153,6 +170,7 @@ function buildCardSurface(
   return (
     <ZenCodeCardSurface
       checkoutThreadClient={checkoutThreadClient}
+      clients={clients}
       {...(clients.checkoutThreadReadCursorStore === undefined
         ? {}
         : { readCursorStore: clients.checkoutThreadReadCursorStore })}
@@ -169,16 +187,81 @@ function buildCardSurface(
 }
 
 /**
+ * Draws a card's thread once its view has loaded, with what the thread waits
+ * with beyond that view's own cards in the same stack, before the line that
+ * stands there for a request the card has no room for. All of it is read when
+ * something changes.
+ */
+function ZenCardThread({
+  children,
+  ...thread
+}: ZenThreadAsksProps & {
+  readonly children: ReactNode;
+}) {
+  const line = useContext(ThreadAsksContext);
+  const { nativeHarnessClient, windowRequests } = thread.clients;
+  const view = (
+    <ThreadAsksContext
+      value={
+        <>
+          <Suspense fallback={null}>
+            <ZenThreadAsks {...thread} />
+          </Suspense>
+          {line}
+        </>
+      }
+    >
+      <Suspense
+        fallback={
+          <div className="zen-thread-element__unreachable">
+            <p role="status">Opening this thread…</p>
+          </div>
+        }
+      >
+        {children}
+      </Suspense>
+    </ThreadAsksContext>
+  );
+  return (
+    <RequestsFollowChanges
+      reading={windowRequests?.shared.read}
+      // The window's list leaves out what a text thread's subagents ask.
+      revision={thread.mode === THREAD_ROUTE.text ? windowRequests?.textRevision : undefined}
+    >
+      {nativeHarnessClient === undefined ? (
+        view
+      ) : (
+        <ThreadHarnessSession client={nativeHarnessClient} threadId={String(thread.threadId)}>
+          {view}
+        </ThreadHarnessSession>
+      )}
+    </RequestsFollowChanges>
+  );
+}
+
+/** Lends a view what the browser asks, without the pictures a thread keeps of it. */
+function useBrowserAsks(client: BrowserAutomationClient | undefined) {
+  return useMemo(() => {
+    if (client === undefined) return {};
+    const { listCaptures: _captures, listSteps: _steps, ...asks } = client;
+    return { browserAutomationClient: asks };
+  }, [client]);
+}
+
+/**
  * One text thread, live inside its card.
  *
  * The controller is built from this card's thread id, so the card streams its
  * own conversation regardless of what the workspace behind Zen has open.
  */
 function ZenFolderlessCardSurface(props: {
+  readonly clients: ZenLiveThreadClients;
   readonly folderlessThreadClient: FolderlessThreadClient;
   readonly folderlessThreadReadCursorStore: FolderlessThreadReadCursorStore;
   readonly providerController?: ZenCardProviderView;
+  readonly serverUrl?: string;
   readonly threadId: ThreadId;
+  readonly windowCapability?: string;
 }) {
   const controller = useFolderlessThreadController({
     // The App-level controller already refreshes navigation from the Machine
@@ -188,6 +271,7 @@ function ZenFolderlessCardSurface(props: {
     client: props.folderlessThreadClient,
     readCursorStore: props.folderlessThreadReadCursorStore,
   });
+  const browserAsks = useBrowserAsks(props.clients.browserAutomationClient);
   const providerController = props.providerController;
   const providerGroups = useMemo(
     () =>
@@ -215,27 +299,32 @@ function ZenFolderlessCardSurface(props: {
     );
   }
   return (
-    <Suspense
-      fallback={
-        <div className="zen-thread-element__unreachable">
-          <p role="status">Opening this thread…</p>
-        </div>
-      }
+    <ZenCardThread
+      clients={props.clients}
+      keptIn={controller.activeView?.thread.projectId === undefined ? "thread" : "project"}
+      mode={THREAD_ROUTE.text}
+      threadId={props.threadId}
     >
       <FolderlessWorkspace
         controller={controller}
         narrow
         providerGroups={providerGroups}
+        {...browserAsks}
         {...(providerController?.snapshot === undefined
           ? {}
           : { providerSnapshot: providerController.snapshot })}
+        {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+        {...(props.windowCapability === undefined
+          ? {}
+          : { windowCapability: props.windowCapability })}
       />
-    </Suspense>
+    </ZenCardThread>
   );
 }
 
 /** One folder thread, live inside its card, bound to that thread's own root. */
 function ZenWorkCardSurface(props: {
+  readonly clients: ZenLiveThreadClients;
   readonly hostId: HostId;
   readonly mutationClient?: WorkMutationClient;
   readonly providerController?: ZenCardProviderView;
@@ -247,6 +336,7 @@ function ZenWorkCardSurface(props: {
   readonly turnClient?: FolderTurnClient;
   readonly windowCapability?: string;
 }) {
+  const browserAsks = useBrowserAsks(props.clients.browserAutomationClient);
   const providerController = props.providerController;
   const providerGroups = useMemo(
     () =>
@@ -262,12 +352,11 @@ function ZenWorkCardSurface(props: {
     [providerController],
   );
   return (
-    <Suspense
-      fallback={
-        <div className="zen-thread-element__unreachable">
-          <p role="status">Opening this thread…</p>
-        </div>
-      }
+    <ZenCardThread
+      clients={props.clients}
+      keptIn="project"
+      mode={THREAD_ROUTE.folder}
+      threadId={props.threadId}
     >
       <FolderWorkspace
         hostId={props.hostId}
@@ -277,19 +366,21 @@ function ZenWorkCardSurface(props: {
         threadClient={props.threadClient}
         threadId={props.threadId}
         title={props.title}
+        {...browserAsks}
         {...(props.turnClient === undefined ? {} : { turnClient: props.turnClient })}
         {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
         {...(props.windowCapability === undefined
           ? {}
           : { windowCapability: props.windowCapability })}
       />
-    </Suspense>
+    </ZenCardThread>
   );
 }
 
 /** One checkout thread, live inside its card, bound to the card's controller. */
 function ZenCodeCardSurface(props: {
   readonly checkoutThreadClient: CheckoutThreadClient;
+  readonly clients: ZenLiveThreadClients;
   readonly providerController?: ZenCardProviderView;
   readonly readCursorStore?: CheckoutThreadReadCursorStore;
   readonly serverUrl?: string;
@@ -303,6 +394,7 @@ function ZenCodeCardSurface(props: {
     messageQueueRevision: useThreadActivityRevision("threadMessageQueue"),
     ...(props.readCursorStore === undefined ? {} : { readCursorStore: props.readCursorStore }),
   });
+  const browserAsks = useBrowserAsks(props.clients.browserAutomationClient);
   const providerController = props.providerController;
   const providerGroups = useMemo(
     () =>
@@ -337,12 +429,14 @@ function ZenCodeCardSurface(props: {
     );
   }
   return (
-    <Suspense
-      fallback={
-        <div className="zen-thread-element__unreachable">
-          <p role="status">Opening this thread…</p>
-        </div>
-      }
+    <ZenCardThread
+      clients={props.clients}
+      keptIn="project"
+      mode={THREAD_ROUTE.checkout}
+      threadId={props.threadId}
+      {...(controller.activeView?.thread.coordinatorThreadId === undefined
+        ? {}
+        : { workerTurnAsks: controller.providerRequests })}
     >
       <ZenCheckoutWorkspace
         attachmentClient={props.checkoutThreadClient}
@@ -350,6 +444,7 @@ function ZenCodeCardSurface(props: {
         nextUuid={nextUuid}
         operationClient={props.checkoutThreadClient}
         providerGroups={providerGroups}
+        {...browserAsks}
         {...(harnessAutoReviewSupported === undefined ? {} : { harnessAutoReviewSupported })}
         {...(autoReview === undefined ? {} : { autoReview })}
         threadId={props.threadId}
@@ -358,6 +453,6 @@ function ZenCodeCardSurface(props: {
           ? {}
           : { windowCapability: props.windowCapability })}
       />
-    </Suspense>
+    </ZenCardThread>
   );
 }

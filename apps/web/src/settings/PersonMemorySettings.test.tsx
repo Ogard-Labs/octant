@@ -63,6 +63,18 @@ describe("PersonMemorySettings", () => {
     expect(screen.getByText(PERSON_MEMORY_PROVIDER_NOTE)).toBeVisible();
   });
 
+  it("leaves what a switch decides to that switch, so the section's note holds with memory off", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(
+      view({ settings: { enabled: false, pastThreadSearch: true, excludedProjectIds: [] } }),
+    );
+    render(<PersonMemorySettings client={client} projectNames={projectNames} />);
+    expect(await screen.findByText(`${PERSON_MEMORY_FACT} 1 entry from 1 thread.`)).toBeVisible();
+    expect(PERSON_MEMORY_FACT).not.toMatch(/new threads|by default/i);
+    await user.click(screen.getByLabelText("More about Remember across threads"));
+    expect(await screen.findByText(/Turning this off keeps the notes you have/)).toBeVisible();
+  });
+
   it("leads with the memories and leaves erasing them all to the last group", async () => {
     const { client } = fakeClient(view());
     render(<PersonMemorySettings client={client} projectNames={projectNames} />);
@@ -225,6 +237,8 @@ describe("PersonMemorySettings", () => {
   it("says memory lives on the host where no client reaches it", () => {
     render(<PersonMemorySettings client={undefined} projectNames={projectNames} />);
     expect(screen.getByText("Memory is shown on the computer running Octant only.")).toBeVisible();
+    // The notes are on that computer, not on the one this page is read on.
+    expect(screen.queryByText(/this computer/)).toBeNull();
   });
 
   it("explains direct enrollment when no computer is linked for memory", async () => {

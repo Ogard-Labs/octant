@@ -311,7 +311,7 @@ export function decideThreadDialogueAsk(input: {
   if (input.asksThisTurn >= limit) {
     return {
       status: "refused",
-      message: `This turn reached its limit of ${String(limit)} thread messages, set in Settings.`,
+      message: `This turn reached its limit of ${String(limit)} ${limit === 1 ? "question" : "questions"} to other threads, set in Settings.`,
     };
   }
   return { status: "admitted" };

@@ -83,7 +83,7 @@ export function LimitsSettingsPage(props: {
             accessibleLabel="Changed limits"
             description={
               changed.length === 0
-                ? "A limit you change is counted here, beside its default."
+                ? "Counts the limits you have changed and shows the default of each."
                 : "Each stands beside its default."
             }
             label={summaryOf(changed.length, agents)}
@@ -184,7 +184,7 @@ function AgentsAndSpending(props: {
             focusedSetting={props.focusedSetting}
             id={AGENTS_AT_ONCE_ID}
             label="Agents at once"
-            more="It can run fewer: Orchestration has a limit of its own for one thread and for Octant, and a busy computer holds new agents back while Automatic limits is on in This computer."
+            more="It can run fewer. Orchestration has its own limits for one thread and for Octant, and a busy computer holds new agents back while Automatic limits is on in This computer."
             startsAt={
               agents.kind === "ready" && agents.value !== DEFAULT_AGENTS_AT_ONCE
                 ? String(DEFAULT_AGENTS_AT_ONCE)
@@ -215,7 +215,7 @@ function AgentsAndSpending(props: {
         )}
         {props.spending ? (
           <LimitLine
-            description="Belongs to one thread or Project, never to the whole computer."
+            description="A budget for one thread or Project. A turn already running can go over it."
             focusedSetting={props.focusedSetting}
             id="limits-spend-ceiling"
             label="Spend ceiling"

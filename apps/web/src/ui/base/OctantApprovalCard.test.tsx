@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -284,6 +284,37 @@ describe("the card every ask is drawn on", () => {
     expect(screen.getByRole("group", { name: "Waiting on you" })).toContainElement(
       screen.getByRole("group", { name: "Only one" }),
     );
+  });
+
+  it("keeps Show all under a long command while its card is not drawn", () => {
+    let box = { scrollHeight: 280, clientHeight: 60 };
+    let resized = () => undefined as void;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(tell: () => void) {
+          resized = tell;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    for (const size of ["scrollHeight", "clientHeight"] as const)
+      vi.spyOn(HTMLElement.prototype, size, "get").mockImplementation(() => box[size]);
+    render(<AskWell label="The call it asks about" text="bun run migrate --table orders" />);
+    const showAll = () => screen.queryByRole("button", { name: "Show all" });
+    const becomes = (next: typeof box) => {
+      box = next;
+      act(resized);
+    };
+    expect(showAll()).toBeInTheDocument();
+    // Folded away it has no size, which says nothing about its text.
+    becomes({ scrollHeight: 0, clientHeight: 0 });
+    expect(showAll()).toBeInTheDocument();
+    becomes({ scrollHeight: 60, clientHeight: 60 });
+    expect(showAll()).toBeNull();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("offers a quiet Copy button on copyable command wells and copies the full text", async () => {

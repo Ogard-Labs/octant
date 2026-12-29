@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -34,9 +35,6 @@ interface Notice {
   readonly text: string;
 }
 const warning = (text: string): Notice => ({ tone: "warning", text });
-const unconfirmed = warning(
-  "Couldn't confirm the save. Copy your change and check the file before trying again.",
-);
 const EditContext = createContext<((edit: Edit) => void) | undefined>(undefined);
 const extensions = { document: /\.docx$/i, workbook: /\.xlsx$/i, slides: /\.pptx$/i };
 
@@ -144,8 +142,8 @@ export function OfficeEditorScope(props: {
             text={text}
             close={close}
             reconnecting={reconnecting}
-            changed={manifest?.sourceVersion.contentSha256 !== source.fileKey}
-            waiting={!manifest}
+            shown={manifest?.sourceVersion.contentSha256}
+            refresh={() => activeRefresh.current?.()}
             retry={props.canRetry && !reconnecting ? refresh : undefined}
             saved={() => {
               close();
@@ -204,13 +202,37 @@ function FileText(props: { readonly label: string; readonly text: string }) {
   );
 }
 
+/** Copies the proposal, so the person can take it to the place they choose anew. */
+function CopyChange(props: { readonly change: string; readonly refused: () => void }) {
+  const [state, setState] = useState<"copied" | "refused">();
+  useEffect(() => {
+    if (state === undefined) return;
+    const timer = setTimeout(() => setState(undefined), 2000);
+    return () => clearTimeout(timer);
+  }, [state]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(props.change);
+      setState("copied");
+    } catch {
+      setState("refused");
+      props.refused();
+    }
+  };
+  return (
+    <OctantButton type="button" onClick={() => void copy()}>
+      {state === "copied" ? "Copied" : state === "refused" ? "Not copied" : "Copy change"}
+    </OctantButton>
+  );
+}
+
 function ReviewOfficeEdit({
   manifest,
   selection,
   source,
   text,
-  changed,
-  waiting,
+  shown,
+  refresh,
   retry,
   reconnecting,
   close,
@@ -218,8 +240,9 @@ function ReviewOfficeEdit({
 }: Edit & {
   readonly source: Source;
   readonly text: Read;
-  readonly changed: boolean;
-  readonly waiting: boolean;
+  /** The version the preview behind the dialog shows, once it has loaded. */
+  readonly shown: string | undefined;
+  readonly refresh: () => void;
   readonly retry: (() => void) | undefined;
   readonly reconnecting: boolean;
   readonly close: () => void;
@@ -237,8 +260,10 @@ function ReviewOfficeEdit({
   const field = fields[index];
   const [draft, setDraft] = useState(field?.value ?? "");
   const [notice, setNotice] = useState<Notice>();
-  const [conflict, setConflict] = useState(false);
-  const [latest, setLatest] = useState<string>();
+  /** Set once Save is over for good: the host had another file, or its answer never came. */
+  const [stopped, setStopped] = useState<"changed" | "unconfirmed">();
+  /** The words the file had at this place when it was read after that. */
+  const [latest, setLatest] = useState<{ readonly text: string; readonly fileKey: string }>();
   const [saving, setSaving] = useState(false);
   const live = useRef(true);
   useLayoutEffect(() => {
@@ -247,6 +272,14 @@ function ReviewOfficeEdit({
       live.current = false;
     };
   }, []);
+  const waiting = shown === undefined;
+  const changed = shown !== source.fileKey;
+  // While a save is on its way its answer decides: a new version may be this very change.
+  const over = stopped !== undefined || (changed && !waiting && !saving);
+  useLayoutEffect(() => {
+    // Save leaves the dialog when it is over, and may have held the focus.
+    if (over && document.activeElement === document.body) fieldRef.current?.focus();
+  }, [over]);
   // Keep the proposal in memory, with no editable or hidden source in the DOM.
   if (display.enabled) return null;
   const dirty = field !== undefined && draft !== field.value;
@@ -264,7 +297,7 @@ function ReviewOfficeEdit({
     !matches ||
     !dirty ||
     saving ||
-    conflict ||
+    stopped !== undefined ||
     changed ||
     reconnecting ||
     multiline ||
@@ -276,13 +309,29 @@ function ReviewOfficeEdit({
     if (!dirty) close();
     else setNotice(warning("Choose Cancel to discard your proposed change."));
   };
+  const request = sourceRequest(manifest.target, selection);
+  /**
+   * Ends Save, and shows the file as it is now: its words at this place, and the
+   * whole of it behind the dialog. A changed file may read the same here and be
+   * another row, slide or picture, and nobody would see a save land there. So
+   * Save never follows the change to the new version; the person chooses the
+   * place again.
+   */
+  const stop = async (why: "changed" | "unconfirmed") => {
+    setStopped(why);
+    refresh();
+    const now = await text(request).catch(() => undefined);
+    if (!live.current || now?.kind !== "ready") return;
+    const there = officeFields(now.text, selection).find(
+      (item) => item.label === field?.label && item.identity === field.identity,
+    );
+    if (there) setLatest({ text: there.value, fileKey: now.fileKey });
+  };
   const save = async () => {
     if (!field || blocked) return;
     setSaving(true);
     setNotice(undefined);
-    const target = manifest.target;
     try {
-      const request = sourceRequest(target, selection);
       const change = {
         revision: source.revision,
         text: replaceOfficeField(source.text, selection, field, draft),
@@ -294,14 +343,7 @@ function ReviewOfficeEdit({
         return;
       }
       if (answer.kind === "conflict") {
-        setConflict(true);
-        const current = await text(request).catch(() => undefined);
-        if (live.current && current?.kind === "ready")
-          setLatest(
-            officeFields(current.text, selection).find(
-              (item) => item.label === field.label && item.identity === field.identity,
-            )?.value,
-          );
+        void stop("changed");
       } else if (answer.kind === "unsupported") {
         setNotice({
           tone: "danger",
@@ -310,30 +352,40 @@ function ReviewOfficeEdit({
       } else if (answer.kind === "too-large") {
         setNotice({ tone: "danger", text: "The edit exceeds the file size limit." });
       } else {
-        setConflict(true);
-        setNotice(unconfirmed);
+        void stop("unconfirmed");
       }
     } catch {
-      if (live.current) {
-        setConflict(true);
-        setNotice(unconfirmed);
-      }
+      if (live.current) void stop("unconfirmed");
     } finally {
       if (live.current) setSaving(false);
     }
   };
-  const standing =
-    notice ??
-    (reconnecting
-      ? warning("Reconnecting to the thread. Save is unavailable.")
-      : waiting && !conflict
-        ? warning(
-            retry
-              ? "The preview couldn't load. Retry to check the file before saving."
-              : "Save is unavailable until the preview is ready.",
-          )
-        : changed || conflict
-          ? warning("The file changed. Copy your proposal, then cancel and refresh the preview.")
+  // Read words count only while the preview knows of no newer version.
+  const current =
+    latest && (waiting || shown === latest.fileKey || !changed) ? latest.text : undefined;
+  const ended = !over
+    ? undefined
+    : stopped === "unconfirmed"
+      ? dirty
+        ? "Couldn't confirm the save. Copy your change, then check the file before trying again."
+        : "Couldn't confirm the save. Check the file before trying again."
+      : dirty
+        ? "The file changed. Copy your change, then choose the place again in the file."
+        : "The file changed. Choose the place again in the file.";
+  // How to change a save the host refused is no use once no save can follow.
+  const standing = over
+    ? notice?.tone === "danger"
+      ? undefined
+      : notice
+    : (notice ??
+      (reconnecting
+        ? warning("Reconnecting to the thread. Save is unavailable.")
+        : waiting
+          ? warning(
+              retry
+                ? "The preview couldn't load. Retry to check the file before saving."
+                : "Save is unavailable until the preview is ready.",
+            )
           : blankLine
             ? warning("Remove blank lines from speaker notes.")
             : emptyLine
@@ -344,7 +396,7 @@ function ReviewOfficeEdit({
                 )
               : multiline
                 ? warning("Keep the text on one line.")
-                : undefined);
+                : undefined));
   return (
     <OctantDialog
       className="octant-form-dialog"
@@ -366,13 +418,19 @@ function ReviewOfficeEdit({
           </OctantAlert>
         ) : (
           <>
+            {/* First, because it decides what the person does with the rest. */}
+            {ended === undefined ? null : (
+              <OctantAlert layout="row" tone="warning">
+                {ended}
+              </OctantAlert>
+            )}
             {selection.kind === "slides" && (
               <OctantField>
                 <OctantFieldLabel htmlFor={partId}>Slide text</OctantFieldLabel>
                 <OctantSelectField
                   id={partId}
                   value={String(index)}
-                  disabled={dirty || saving || changed || conflict}
+                  disabled={dirty || saving || changed || over}
                   options={fields.map((entry, i) => ({ label: entry.label, id: String(i) }))}
                   onValueChange={(value) => {
                     setIndex(Number(value));
@@ -382,7 +440,7 @@ function ReviewOfficeEdit({
               </OctantField>
             )}
             <FileText label="Original" text={field.value} />
-            {latest !== undefined && <FileText label="Current file" text={latest} />}
+            {current !== undefined && <FileText label="Current file" text={current} />}
             <OctantField>
               <OctantFieldLabel htmlFor={fieldId}>Proposed change</OctantFieldLabel>
               <OctantTextarea
@@ -396,7 +454,7 @@ function ReviewOfficeEdit({
                 value={draft}
                 onChange={(event) => {
                   setDraft(event.target.value);
-                  if (!conflict) setNotice(undefined);
+                  setNotice(undefined);
                 }}
                 onKeyDown={(event) => {
                   if (
@@ -425,7 +483,7 @@ function ReviewOfficeEdit({
         )}
       </div>
       <OctantDialogFooter>
-        {waiting && retry && !conflict && (
+        {waiting && retry && !over && (
           <OctantButton type="button" variant="secondary" disabled={saving} onClick={retry}>
             Retry preview
           </OctantButton>
@@ -433,9 +491,20 @@ function ReviewOfficeEdit({
         <OctantButton type="button" variant="outline" disabled={saving} onClick={close}>
           Cancel
         </OctantButton>
-        <OctantButton type="button" disabled={blocked} onClick={() => void save()}>
-          {saving ? "Saving…" : "Save"}
-        </OctantButton>
+        {/* Once Save is over, the way on stands in its place. */}
+        {!over ? (
+          <OctantButton type="button" disabled={blocked} onClick={() => void save()}>
+            {saving ? "Saving…" : "Save"}
+          </OctantButton>
+        ) : dirty ? (
+          <CopyChange
+            change={draft}
+            refused={() => {
+              fieldRef.current?.focus();
+              fieldRef.current?.select();
+            }}
+          />
+        ) : null}
       </OctantDialogFooter>
     </OctantDialog>
   );

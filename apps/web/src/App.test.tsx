@@ -7227,6 +7227,51 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
   });
 
+  it.each(["no thread", "threads"])("gives an empty Home the same title with %s", async (has) => {
+    const folderlessApi = chats();
+    const checkoutApi = codes();
+    if (has === "no thread") {
+      const bootstrap = await folderlessApi.bootstrap();
+      vi.mocked(folderlessApi.bootstrap).mockResolvedValue({ ...bootstrap, threads: [] });
+      vi.mocked(folderlessApi.navigation).mockResolvedValue(
+        decodeFolderlessThreadNavigation({ threads: [] }),
+      );
+    }
+    vi.mocked(checkoutApi.bootstrap).mockResolvedValue({
+      ...(await checkoutApi.bootstrap()),
+      threads: [],
+    });
+    vi.mocked(checkoutApi.navigation).mockResolvedValue({ threads: [], activity: [], runtime: [] });
+    const initial = folderlessShellBootstrap();
+    // A section the window fills by itself, so no read of this host can fail.
+    const homeCards = {
+      order: [],
+      visibility: [],
+      sections: [{ id: "working-now", column: "main" as const }],
+    };
+    render(
+      <App
+        folderlessThreadClient={folderlessApi}
+        checkoutThreadClient={checkoutApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client({ ...initial, settings: { ...initial.settings, homeCards } })}
+        folderThreadClient={emptyFolderThreads()}
+      />,
+    );
+
+    // A window with threads opens on Home by itself.
+    if (has === "no thread") {
+      await screen.findByRole("textbox", { name: "First message" });
+      fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    }
+    const page = await screen.findByRole("region", { name: "Home" });
+    expect(await within(page).findByText("Nothing new right now")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Hide sidebar" })).toBeVisible();
+  });
+
   it.each([
     ["Chat", folderlessShellBootstrap],
     ["Work", workHomeShellBootstrap],

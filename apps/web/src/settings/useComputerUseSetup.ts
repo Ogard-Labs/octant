@@ -25,7 +25,9 @@ export function useComputerUseSetup(bridge: ComputerBridge | undefined, enabled:
   useEffect(() => {
     mounted.current = true;
     let active = true;
-    setStatus(undefined);
+    // A computer that cannot use its own apps still cannot once the switch has
+    // moved; asked afresh, it showed the set-up steps until it had answered.
+    setStatus((current) => (current?.supported === false ? current : undefined));
     const read = async () => {
       if (
         !active ||

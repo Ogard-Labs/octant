@@ -104,30 +104,31 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
         />
       ))}
       {listed.length > 0 ? null : reading ? (
-        <OctantEmpty layout="line" title="Reading active work…" />
+        <div className="surface-page-empty">
+          <OctantEmpty layout="line" title="Reading active work…" />
+        </div>
       ) : (
-        <OctantEmpty
-          detail="Threads that are working, need you or have finished show here."
-          icon={<Bot size={24} />}
-          layout="line"
-          title={
-            notes.length === 0 ? "No active work" : "No active work on the computers that answered"
-          }
-          {...(props.onStartThread === undefined
-            ? {}
-            : {
-                action: (
-                  <OctantButton
-                    onClick={props.onStartThread}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Start a thread
-                  </OctantButton>
-                ),
-              })}
-        />
+        <div className="surface-page-empty">
+          <OctantEmpty
+            detail="Threads that are working, need you or have finished show here."
+            icon={<Bot size={24} />}
+            layout="line"
+            title={
+              notes.length === 0
+                ? "No active work"
+                : "No active work on the computers that answered"
+            }
+            {...(props.onStartThread === undefined
+              ? {}
+              : {
+                  action: (
+                    <OctantButton onClick={props.onStartThread} type="button" variant="outline">
+                      Start a thread
+                    </OctantButton>
+                  ),
+                })}
+          />
+        </div>
       )}
       {notes.length === 0 ? null : (
         <ul aria-label="Computers" className="active-work__notes oct-meta">
@@ -173,6 +174,10 @@ function ActiveWorkSection(props: {
       ariaLabel={`${label} (${String(props.rows.length)})`}
       count={props.rows.length}
       label={label}
+      mark={{
+        state: WORK_GROUP_PRESENTATION[props.group],
+        still: !props.rows.some(({ row }) => row.board.reason === "executing"),
+      }}
       note={threadBoardGroupNote(props.group)}
     >
       <ul className="page-list">

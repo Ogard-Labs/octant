@@ -41,6 +41,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
+import { ChooseBuilderFirst } from "./ChooseBuilderFirst";
 import { useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
@@ -223,7 +224,7 @@ export interface CheckoutSettingsViewProps {
     | ((signal?: AbortSignal) => Promise<CodeToolchainInventory>)
     | undefined;
   readonly settings: CheckoutSettings;
-  /** Opens another Settings page; absent leaves the Coordinators note without its link. */
+  /** Opens another setting; absent leaves the Coordinators card without its links. */
   readonly onOpenSettings?: ((link: SettingsDeepLink) => void) | undefined;
 }
 
@@ -514,7 +515,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       restoreUnsavedPicks(change);
       setFeedback({
         section: "external-editor",
-        message: "External editor executable must be an absolute path.",
+        message: "Enter the full path of the external editor, starting with /.",
       });
       return;
     }
@@ -522,7 +523,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       restoreUnsavedPicks(change);
       setFeedback({
         section: "external-editor",
-        message: "External editor arguments are limited to 32 entries.",
+        message: "The external editor can have at most 32 arguments.",
       });
       return;
     }
@@ -615,7 +616,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
         >
           <div className="setgroup">
             <SettingRow
-              description="Whether a coordinator asks you first, unless its Project chooses."
+              description="Whether a coordinator asks you before it starts a worker thread."
+              more="A Project can make its own choice."
               focused={props.focusedSetting === "code-coordinator-starting"}
               label="Starting workers"
               scope="mode"
@@ -637,24 +639,38 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="A Reviewer on another provider checks a finished worker's changes."
-              more="It runs only where workers start without asking."
+              description="Has a Reviewer on another provider check a finished worker's changes."
+              more="A Project can make its own choice. It runs only where workers start without asking, and only when Model roles has a Builder and a model on another provider to use."
               focused={props.focusedSetting === "code-coordinator-auto-review"}
               label="Automatic worker review"
               scope="mode"
               settingId="code-coordinator-auto-review"
             >
-              <OctantSwitch
-                checked={coordinatorAutoReview}
-                label="Automatic worker review"
-                onCheckedChange={(checked) => {
-                  setCoordinatorAutoReview(checked);
-                  void commit("coordinators", { coordinatorAutoReview: checked });
-                }}
-              />
+              <div className="row">
+                <ChooseBuilderFirst
+                  onOpenModelRoles={
+                    props.onOpenSettings === undefined
+                      ? undefined
+                      : () =>
+                          props.onOpenSettings?.({
+                            section: "orchestration",
+                            setting: "model-roles",
+                          })
+                  }
+                />
+                <OctantSwitch
+                  checked={coordinatorAutoReview}
+                  label="Automatic worker review"
+                  onCheckedChange={(checked) => {
+                    setCoordinatorAutoReview(checked);
+                    void commit("coordinators", { coordinatorAutoReview: checked });
+                  }}
+                />
+              </div>
             </SettingRow>
             <SettingRow
-              description="Their coordinator's thread and Needs you show them either way."
+              description="Where else worker threads are listed."
+              more="You always find them in their coordinator's thread, and in Needs you when they need you."
               focused={props.focusedSetting === "code-coordinator-show-workers"}
               label="Show workers"
               scope="mode"
@@ -670,7 +686,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="Settled and archived workers don't count."
+              description="How many workers one coordinator may have open at a time."
+              more="Settled and archived workers don't count."
               focused={props.focusedSetting === "code-coordinator-open-workers"}
               label="Open workers per coordinator"
               scope="mode"
@@ -702,7 +719,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
         <SettingsSection title="Devices">
           <div className="setgroup">
             <SettingRow
-              description="Without one, every boot is cold and takes about a minute."
+              description="Starts an emulator from a saved state instead of a cold boot of about a minute."
               label="Android snapshot boot"
               focused={props.focusedSetting === "code-android-snapshot-boot"}
               scope="mode"
@@ -749,7 +766,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
               </OctantToggleGroup>
             </SettingRow>
             <SettingRow
-              description="Type errors and go to definition, from a server that only reads the checkout."
+              description="Shows type errors and lets you jump to definitions in the editor."
+              more="It runs a language server that can only read the checkout."
               label="Language services"
               focused={props.focusedSetting === "code-language-services"}
               scope="mode"
@@ -787,7 +805,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             : {
                 shell: (
                   <SettingRow
-                    description="On Windows, terminals run only at Full access."
+                    description="The shell new terminals open with."
+                    more="On Windows, terminals run only at Full access."
                     focused={props.focusedSetting === "code-terminal-shell"}
                     label="Terminal shell"
                     scope="mode"
@@ -815,7 +834,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
         <SettingsSection title="External editor">
           <div className="setgroup">
             <SettingRow
-              description="An absolute path."
+              description="The full path of the editor that opens your files."
               label="External editor executable"
               scope="app"
               settingId="code-editor-executable"
@@ -834,8 +853,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             <SettingRow
               description={
                 <>
-                  One argument per line, with the placeholders {"{file}"}, {"{line}"} and{" "}
-                  {"{column}"}.
+                  One argument per line. Octant fills in {"{file}"}, {"{line}"} and {"{column}"}.
                 </>
               }
               label="External editor arguments"
@@ -866,7 +884,7 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="Auto, recommended, lets a reviewer approve actions and asks you when none can."
+            description="With Auto, recommended, a reviewer approves actions and you are asked when none can."
             focused={props.focusedSetting === "checkout-default-access"}
             label="Default access"
             scope="mode"
@@ -888,7 +906,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Provider's own falls back to Octant Shield, and a Project can choose another."
+            description="Chooses who approves actions for you in threads on Auto."
+            more="Provider's own uses Octant Shield where the provider has no reviewer. A Project can choose another."
             focused={props.focusedSetting === "checkout-auto-reviewer"}
             label="Auto reviewer"
             scope="mode"
@@ -911,8 +930,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             description="Strict keeps provider sign-ins, SSH keys and cloud credentials protected."
             more={
               hostPlatform === "win32"
-                ? "On Windows, phase 1 works at Full access with native Codex, in Codex's own Windows sandbox; other providers and lower levels refuse by name. Changes apply to the next turn."
-                : "It applies at every access level and preserves required approvals. Changes apply to the next turn."
+                ? "On Windows, Strict works at Full access with Codex, in Codex's own sandbox. Other providers and lower access levels do not start and say why. Changes apply to the next turn."
+                : "It applies at every access level, and agents still ask where they would otherwise. Changes apply to the next turn."
             }
             focused={props.focusedSetting === "checkout-strict"}
             label="Strict"
@@ -967,7 +986,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Off, a thread can start without Git: no branches, diffs or pull requests."
+            description="Lets threads start only in a folder that uses Git."
+            more="A folder that holds Git repositories counts too. Off, a thread can start without Git, and then has no branches, diffs or pull requests."
             label="Require a Git repository"
             focused={props.focusedSetting === "checkout-require-git"}
             scope="mode"
@@ -983,7 +1003,8 @@ export function CheckoutSettingsView(props: CheckoutSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="After a crash, quit or restart, unless a push may have gone out."
+            description="Picks up interrupted work after a crash, quit or restart."
+            more="A thread that may already have pushed or opened a pull request waits for you instead."
             focused={props.focusedSetting === "checkout-restart-continuation"}
             label="Continue after restart"
             scope="mode"

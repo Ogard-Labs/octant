@@ -1,6 +1,7 @@
 import "../styles/board.css";
 import "./active-work.css";
 import { threadBoardGroup, type ThreadBoardGroup } from "@octant/domain/thread-board-policy";
+import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useContext } from "react";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
 import { PageSection } from "../surface/PageSection";
@@ -132,6 +133,10 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
             count={rows.length}
             key={group}
             label={threadBoardGroupLabel(group)}
+            mark={{
+              state: WORK_GROUP_PRESENTATION[group],
+              still: !rows.some(({ row }) => row.board.reason === "executing"),
+            }}
             note={threadBoardGroupNote(group)}
           >
             <ul className="page-list">

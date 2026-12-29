@@ -184,6 +184,47 @@ describe("SidebarRowLayoutDialog", () => {
     expect(within(preview).getAllByRole("img", { name: "Studio" }).length).toBeGreaterThan(0);
   });
 
+  it("keeps the display chosen for a hidden fact after the editor is closed and through a preset", async () => {
+    const user = userEvent.setup();
+    let saved: SidebarRowLayouts = DEFAULT_SIDEBAR_ROW_LAYOUTS;
+    function Editor() {
+      const [layouts, setLayouts] = useState(saved);
+      return (
+        <SidebarRowLayoutEditor
+          layouts={layouts}
+          onChange={(next) => {
+            saved = next;
+            setLayouts(next);
+          }}
+          placement="page"
+        />
+      );
+    }
+    const first = render(<Editor />);
+    await user.click(screen.getByRole("button", { name: "Hide Computer" }));
+    await user.click(screen.getByRole("combobox", { name: "Computer display" }));
+    await user.click(await screen.findByRole("option", { name: "Icon only" }));
+    expect(screen.getByRole("combobox", { name: "Computer display" })).toHaveTextContent(
+      "Icon only",
+    );
+    first.unmount();
+
+    render(<Editor />);
+    const display = () => screen.getByRole("combobox", { name: "Computer display" });
+    expect(display()).toHaveTextContent("Icon only");
+    // Compact leaves the computer off the row, and says nothing about how to draw it.
+    await user.click(screen.getByRole("button", { name: "Compact" }));
+    expect(display()).toHaveTextContent("Icon only");
+    await user.click(screen.getByRole("button", { name: "Show Computer" }));
+    expect(display()).toHaveTextContent("Icon only");
+    expect(saved.activity.hiddenDisplays?.environment).toBeUndefined();
+
+    await user.click(screen.getByRole("button", { name: "Hide Computer" }));
+    await user.click(screen.getByRole("button", { name: "Reset" }));
+    expect(display()).toHaveTextContent("Icon and name");
+    expect(saved.activity).toEqual(DEFAULT_SIDEBAR_ROW_LAYOUTS.activity);
+  });
+
   it("toggles row height mode, adds and removes spacers, and resets the active view", async () => {
     const user = userEvent.setup();
     render(<ControlledDialog initialView="activity" />);

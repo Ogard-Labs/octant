@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { HostPlatformContext } from "../platform";
+import { AgentsModelSettingsContext } from "../providers/agentsModelSettings";
 import { CheckoutSettingsView, type CheckoutSettingsUpdate } from "./CheckoutSettingsView";
 
 const settings = {
@@ -152,6 +153,10 @@ describe("CheckoutSettingsView", () => {
     );
     const review = screen.getByRole("switch", { name: "Automatic worker review" });
     expect(review).not.toBeChecked();
+    // Off, nothing is checked, so the row says what turning it on does.
+    expect(
+      screen.getByText("Has a Reviewer on another provider check a finished worker's changes."),
+    ).toBeVisible();
 
     await userEvent.setup().click(review);
 
@@ -159,6 +164,38 @@ describe("CheckoutSettingsView", () => {
       expect.objectContaining({ coordinatorAutoReview: true }),
     );
     expect(review).toBeChecked();
+  });
+
+  it("asks for a Builder beside Automatic worker review, only while none is chosen", async () => {
+    const openSettings = vi.fn();
+    const coordinators = (builderSetUp: boolean) => (
+      <AgentsModelSettingsContext
+        value={{ perThread: false, settings: "thread-model", rolesSetUp: true, builderSetUp }}
+      >
+        <CheckoutSettingsView
+          onOpenSettings={openSettings}
+          onUpdate={async () => true}
+          part="coordinators"
+          settings={settings as never}
+        />
+      </AgentsModelSettingsContext>
+    );
+    const { rerender } = render(coordinators(false));
+    const row = screen.getByRole("group", { name: "Automatic worker review setting" });
+    await userEvent
+      .setup()
+      .click(within(row).getByRole("button", { name: "Choose a Builder first" }));
+    expect(openSettings).toHaveBeenCalledExactlyOnceWith({
+      section: "orchestration",
+      setting: "model-roles",
+    });
+
+    rerender(coordinators(true));
+    expect(within(row).queryByRole("button", { name: "Choose a Builder first" })).toBeNull();
+    // What else it takes stays with the setting's details.
+    expect(row).toHaveTextContent(
+      "only when Model roles has a Builder and a model on another provider to use.",
+    );
   });
 
   it("saves where workers are listed from one select, nowhere else by default", async () => {
@@ -308,7 +345,11 @@ describe("CheckoutSettingsView", () => {
 
     const requirement = screen.getByRole("switch", { name: "Require a Git repository" });
     expect(requirement).toBeChecked();
-    expect(screen.getByText(/a thread can start without Git/)).toBeVisible();
+    // Off to begin with, so its line says what on does and never how threads start now.
+    expect(
+      screen.getByText("Lets threads start only in a folder that uses Git."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/a thread can start without Git/)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
 
     await userEvent.setup().click(requirement);
@@ -453,7 +494,7 @@ describe("CheckoutSettingsView", () => {
 
     const services = screen.getByRole("switch", { name: "Language services" });
     expect(services).toBeChecked();
-    expect(screen.getByText(/from a server that only reads the checkout/)).toBeVisible();
+    expect(screen.getByText(/lets you jump to definitions in the editor/)).toBeVisible();
 
     await userEvent.setup().click(services);
     expect(update).toHaveBeenLastCalledWith({
@@ -483,7 +524,9 @@ describe("CheckoutSettingsView", () => {
     expect(snapshotBoot).not.toBeChecked();
     // What each choice costs is on the row.
     expect(
-      screen.getByText("Without one, every boot is cold and takes about a minute."),
+      screen.getByText(
+        "Starts an emulator from a saved state instead of a cold boot of about a minute.",
+      ),
     ).toBeVisible();
 
     await userEvent.setup().click(snapshotBoot);
@@ -608,11 +651,11 @@ describe("CheckoutSettingsView", () => {
     // happened to send the change.
     expect(
       within(screen.getByRole("region", { name: "External editor" })).getByText(
-        "External editor executable must be an absolute path.",
+        "Enter the full path of the external editor, starting with /.",
       ),
     ).toBeVisible();
     expect(
-      screen.getAllByText("External editor executable must be an absolute path."),
+      screen.getAllByText("Enter the full path of the external editor, starting with /."),
     ).toHaveLength(1);
     expect(screen.getByRole("switch", { name: "Language services" })).toBeChecked();
     expect(field).toHaveValue("editor");

@@ -113,13 +113,16 @@
   pointer-events: none;
 }
 
+/* What to do next, while a link is being drawn: words to act on, in the page's
+   own ink and clear of the buttons before them. */
 .canvas-flow-board__link-hint {
   flex: 1 1 0;
   min-width: 0;
   margin: 0;
+  margin-inline-start: var(--oct-space-3);
   overflow: hidden;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-xs);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

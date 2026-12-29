@@ -6,6 +6,7 @@ import {
   WORKER_STATE_PRESENTATION,
 } from "@octant/theme/work-presentation";
 import { AUTOMATION_RUN_PRESENTATION, type AutomationFormatOptions } from "./automationCenterModel";
+import { routineFileSourceUnreadable } from "./routineFileSourcePresentation";
 import { routineClockTime } from "./routineSchedule";
 
 /** How many recent runs a row draws, oldest on the left. */
@@ -224,9 +225,10 @@ export function routineListStatus(
 ): "active" | "needs-attention" | "finished" {
   if (
     summary.trigger.kind === "file-arrival" &&
-    (summary.fileSource?.phase === "held" ||
-      summary.fileSource?.phase === "unavailable" ||
-      (summary.fileSource?.phase === "needs-rearm" &&
+    summary.fileSource !== undefined &&
+    (summary.fileSource.phase === "held" ||
+      routineFileSourceUnreadable(summary.fileSource) ||
+      (summary.fileSource.phase === "needs-rearm" &&
         summary.fileSource.reason !== "known-activity"))
   )
     return "needs-attention";

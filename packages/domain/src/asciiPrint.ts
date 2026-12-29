@@ -72,6 +72,15 @@ export function asciiCell(cell: number): number {
 }
 
 /**
+ * The cell a picture is printed in characters at. All effects share one saved size,
+ * so one too small to read is another effect's: the characters start at their own and
+ * the saved size stays for the effect it was set for.
+ */
+export function asciiCellFor(saved: number): number {
+  return saved < ASCII_MIN_CELL ? ASCII_DEFAULT_CELL : saved;
+}
+
+/**
  * Prints RGBA cells (one pixel per cell) as glyphs: the result is
  * `columns × 5` by `rows × 5` RGBA pixels, each glyph stroke in its cell's
  * colour over that colour darkened to `ASCII_GROUND_SHADE`.

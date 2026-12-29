@@ -109,7 +109,8 @@ export class ThreadTranscription {
         if (ready.status !== "ready") {
           return {
             status: "refused",
-            reason: "Configure a transcription endpoint in Voice settings.",
+            reason:
+              "Choose a provider's model under Transcribe with in Settings › Voice, images & video first.",
           };
         }
         const target = destination(ready);

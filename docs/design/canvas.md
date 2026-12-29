@@ -530,8 +530,9 @@ carries a bespoke look when the blocks cannot.
 ### A document's column
 
 A Canvas that sets text is read as a document: its title, its contents list, its
-prose and what is read with it (facts, metrics, lists, charts, code, a decision
-form) stand in one 46rem column centred in the tab. A sheet, a table or a
+prose and what is read with it (facts, metrics, badges, progress, timelines,
+lists, charts, code, references, a decision form) stand in one 46rem column
+centred in the tab, with one left and one right edge. A sheet, a table or a
 comparison matrix is at least as wide as that column and grows out from its
 middle to its own width. A board, a deck, a design or a map takes the whole
 width under it. A Canvas without text, such as a board under its title, starts
@@ -598,7 +599,10 @@ exactly as brands did before looks.
 - **Typed blocks.** A Canvas wearing a look writes its scheme, its ground, and
   every role on its document (`canvasLookProperties`): the `--oct-*` roles,
   the app and control roles a few blocks read, the status tones, the series,
-  the scales, and the faces. Text, callouts, metrics, progress, status, charts, tables,
+  the scales, and the faces. That includes the ink the stylesheets mix faint
+  lines and fills from (`--oct-wash-ink`): a chart's gridlines, a card's edge and
+  a bar's track kept the app's ink before, and vanished on a light look in a dark
+  window (2026-12-28). Text, callouts, metrics, progress, status, charts, tables,
   diagrams, maps, plans, and math therefore draw in the look whatever the
   window's theme, and a formula keeps its math face. The window loads the
   look's faces from the app's own files. A deck's slides in Present, in the
@@ -3661,7 +3665,13 @@ without colour. **Accept all** and **Reject all** decide every change at once,
 and a decision can be changed until the last one is made: a decided change
 says so in its colour, and the answer it was given stands washed in that colour
 behind a check while the other steps back to a plain word, so the chosen one is
-the strong one. Each decision is journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
+the strong one. While a change lies below what the list shows, the footer says
+how many beside the count, such as "1 more change below", and the list ends on
+a hairline over the answers. Both keep their room, so nothing moves when the
+last change comes into view. The list's fade alone was no sign: where the cut
+fell between two changes it drew nothing, and four whole ones over
+**Accept all** read as all of them (2026-12-28).
+Each decision is journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
 as the review read them, so one made on a suggestion the agent has since
 replaced, or decided elsewhere since, is refused and the review reads the
 suggestion again. Decisions belong to the suggestion they were made on, so
@@ -3802,18 +3812,26 @@ In Grid a card is one surface: the preview, the title and its facts, and the
 person's tags as quiet chips under them. Adding a tag, **Export…** and
 **Versions…** wait in the card's menu, in its corner, which shows when the card
 is pointed at or focused. The preview fills the card's top edge to edge in
-both themes and leaves out the title the host's picture opens with, since the
-card names the artifact right under it. A Canvas that wears a look is pictured
-in that look. In dark, whether the app or the system chose it, the picture is
-dimmed to 72% brightness, so an artifact's white page is never the brightest
-thing on the page, and its drawing keeps its own colours (an inset dark well
-read as a second frame only the dark theme had). Measured: the title ink under
-it is 226 of 255, a dimmed neutral page 176, and a pure white one 184, about
-three fifths of the title's light; half brightness stood at 122 and drew every
-page as the same grey. An artifact the host drew nothing for shows a miniature
-of its kind, undimmed. A card keeps room for two title lines
-whatever its title, so the facts under the titles of one row stand level, and
-on a narrow card the edited age takes its own line rather than breaking. In
+both themes. The host frames it to what it draws: figures grow until the picture
+is filled, one that holds only figures stands in its middle, and it leaves out
+the artifact's title, since the card names the artifact right under it. A phone
+screen drawn at a page's size was a stamp in the corner of an empty sheet
+(2026-12-28). No words in it run into others or past what they belong to: a label
+is cut to the room it has, a figure whose labels share the width grows only as
+far as they keep that room, and a calendar's days stay square. Grown to fill the
+card, a sequence's names and messages lay over each other (2026-12-28). A Canvas
+that wears a look is pictured in that look. In dark,
+whether the app or the system chose it, the picture is dimmed to 78% brightness,
+so an artifact's white page is never the brightest thing on the page, and its
+drawing keeps its own colours (an inset dark well read as a second frame only
+the dark theme had). Measured: the title ink under it is 226 of 255, a dimmed
+neutral page 190, and a pure white one 199. At 86% a neutral page stood at 210
+and a row of cards outshone their titles, at 72% (176) paper read as a muddy
+grey card, and at half brightness (122) every page was the same grey
+(2026-12-28). An artifact the host drew nothing for shows a miniature of its
+kind, undimmed. A card keeps room for two title lines whatever its title, so the
+facts under the titles of one row stand level, and on a narrow card the edited
+age takes its own line rather than breaking. In
 List a row keeps a slot for its own actions (adding a tag, **Export…**,
 **Versions…**, 28px) and shows them on the row under the pointer or holding
 focus, as a pull request row does; on every row at once the list read as a
@@ -4300,7 +4318,7 @@ definition, so a Canvas written under an earlier version moves forward and can
 gain a design; a version append never moves a Canvas back. Agents writing
 a design can be silent for minutes while composing the tool call, so Chat and Work
 wait the stalled-turn limit for a provider event before cutting a turn off, as Code does.
-The limit is a setting in Settings › Providers & Models, 30 minutes by default,
+The limit is a setting in Settings › Orchestration › Stalled turns, 30 minutes by default,
 which may be turned off (maintainer request, 2026-11-12); see
 [Provider runtimes](provider-runtimes.md).
 Chromium stops painting sandboxed frames that are `inert` or have
@@ -5628,7 +5646,13 @@ agent co-editing cues without widening frame isolation.
   Hand `H`, Add Frame preset `F`, Box `R`, Text `T`, Comment `C`). A layer is
   listed by what it is and what it says ("Heading, Octant 2.0"), never by its
   tag; the tag and its id stand in monospace beside the picked layer's name in
-  **Inspect**.
+  **Inspect**. Only a layer with words of its own shows them: a container says
+  its kind and the name the design gives it ("Section, Hero"), because one that
+  repeated the text inside it made every row of a branch read the same
+  (2026-12-28). A container folds. The two outermost levels start unfolded and
+  what they hold starts folded; a layer picked on the board unfolds the way
+  down to it and its row scrolls into view, and while a group is folded its row
+  is marked for the layer inside it that is picked or pointed at.
   The Studio's bar is the Canvas bar's recipe. Its start holds the layers
   toggle, the name where nothing above says it, the page and frame pickers and
   the **Design** and **Run** switch; its middle, **Undo**, **Redo** and the one

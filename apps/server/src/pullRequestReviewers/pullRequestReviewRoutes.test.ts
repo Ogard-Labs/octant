@@ -21,6 +21,10 @@ import {
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
+import {
+  PullRequestReviewClientFailure,
+  createPullRequestReviewClient,
+} from "../../../../packages/client-runtime/src/pullRequestReviewClient";
 import { WINDOW_CAPABILITY_HEADER, createRemoteDevicePrincipal } from "../clientPrincipal";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
@@ -67,7 +71,7 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function setup() {
+function setup(projectForge: () => Promise<"gitlab" | undefined> = async () => undefined) {
   const dir = mkdtempSync(join(tmpdir(), "octant-pr-review-routes-"));
   dirs.push(dir);
   const connection = openSqlite(join(dir, "octant.sqlite3"));
@@ -118,6 +122,7 @@ function setup() {
     journal,
     authority: {
       canAccessProject: () => true,
+      projectForge,
       authorizePullRequest: async () => ({
         status: "authorized",
         linkedThreadIds: [String(THREAD_ID)],
@@ -195,7 +200,7 @@ function setup() {
     return request;
   };
 
-  return { handler, journal, localRequest, deviceRequest };
+  return { handler, journal, localCapability, localRequest, deviceRequest };
 }
 
 describe("pull request review HTTP routes", () => {
@@ -241,6 +246,47 @@ describe("pull request review HTTP routes", () => {
       actorId: DEVICE_PAIRED_ID,
       deviceId: DEVICE_PAIRED_ID,
     });
+  });
+
+  it("tells a GitLab Project's window what is saved beside the refusal, and takes a turn-off from it", async () => {
+    let forge: "gitlab" | undefined;
+    const { handler, localCapability } = setup(async () => forge);
+    const client = createPullRequestReviewClient({
+      baseUrl: "http://127.0.0.1:4100",
+      windowCapability: localCapability,
+      fetch: (async (input: string, init?: RequestInit) =>
+        await handler(new Request(input, init))) as typeof globalThis.fetch,
+    });
+    const route = { providerInstanceId: PROVIDER_ID, modelId: MODEL_ID };
+    await client.updateProject({
+      projectId: PROJECT_ID,
+      enabled: true,
+      route,
+      postSummaryComment: true,
+    });
+
+    forge = "gitlab";
+    const refused = {
+      message: "The reviewer does not run on GitLab merge requests yet.",
+      status: 400,
+      reason: "unsupported",
+    };
+    const read = await client.queryProject(PROJECT_ID).catch((caught: unknown) => caught);
+    expect(read).toBeInstanceOf(PullRequestReviewClientFailure);
+    expect(read).toMatchObject({
+      ...refused,
+      saved: { settings: { enabled: true, route, postSummaryComment: true } },
+    });
+
+    const off = await client.updateProject({
+      projectId: PROJECT_ID,
+      enabled: false,
+      postSummaryComment: true,
+    });
+    expect(off.settings.enabled).toBe(false);
+    await expect(
+      client.updateProject({ projectId: PROJECT_ID, enabled: true, postSummaryComment: true }),
+    ).rejects.toMatchObject(refused);
   });
 
   it("refuses hub-introduced and restricted devices from changing any Project, thread, or PR reviewer setting", async () => {

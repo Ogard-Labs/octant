@@ -14,20 +14,6 @@
   padding: 0;
   overflow: auto;
   list-style: none;
-  container-type: scroll-state;
-}
-
-/* The notice stands on cards and dialogs alike, so the edge where more skips
-   lie below is a hairline and not a fade into one ground's colour. */
-@container scroll-state(scrollable: bottom) {
-  .new-test-skips ul::after {
-    position: sticky;
-    bottom: 0;
-    height: 0;
-    margin-top: calc(-1 * var(--oct-space-2));
-    border-bottom: 1px solid var(--oct-hairline);
-    content: "";
-  }
 }
 
 .new-test-skips li {

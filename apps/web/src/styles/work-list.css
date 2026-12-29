@@ -77,9 +77,9 @@
   width: 100%;
   height: auto;
   /* Rows grow with the title and the person's interface text size. */
-  min-height: 52px;
+  min-height: calc(52px + var(--oct-list-row-step, 0px));
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding: var(--oct-space-2);
+  padding: var(--oct-list-row-pad, var(--oct-space-2)) var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-sm);
   text-align: left;
@@ -210,13 +210,13 @@ time.work-list__meta-text {
 
 .work-list__list > li::before {
   top: 0;
-  height: var(--oct-space-2);
+  height: var(--oct-list-row-pad, var(--oct-space-2));
 }
 
 .work-list__list > li::after {
   top: calc(
-    var(--oct-space-2) + round(calc(var(--oct-type-row-label) * var(--oct-leading-label)), 1px) +
-      2px
+    var(--oct-list-row-pad, var(--oct-space-2)) +
+      round(calc(var(--oct-type-row-label) * var(--oct-leading-label)), 1px) + 2px
   );
   /* Across the gap between rows, which the page's list has and the dock's not. */
   bottom: calc(var(--work-list-gap, 0px) * -1);
@@ -285,7 +285,7 @@ html[data-octant-increased-contrast="true"] .work-list__row[aria-current="true"]
   font-variant-numeric: tabular-nums;
 }
 
-/* The list's loading shape: the real row's grid and 52px height, drawn as quiet
+/* The list's loading shape: the real row's grid and height, drawn as quiet
    shapes, so the rows land in the same box. */
 .work-list__skeleton {
   display: grid;

@@ -125,6 +125,17 @@ describe("server-reported task access details", () => {
       await screen.findByText("Octant-managed tools: mixed with tools Octant did not supply"),
     ).toBeVisible();
   });
+  it("says what Octant's own file tools refuse at each level, and what Strict adds", async () => {
+    render(header(client(async () => facts())));
+    fireEvent.click(await screen.findByRole("button", { name: "Access details" }));
+    const panel = await screen.findByRole("region", { name: "Thread access details" });
+    expect(
+      await screen.findByText(/^Below Full access, Octant's own file tools leave protected files/),
+    ).toHaveTextContent(
+      "At Full access they refuse only the providers' sign-ins and thread secrets. With Strict on, no agent can open any protected file.",
+    );
+    expect(panel).not.toHaveTextContent(/at every level|commands are confined/);
+  });
   it("keeps the chosen unavailable reviewer account and routes the real remedy to existing provider settings", async () => {
     const open = vi.fn();
     render(

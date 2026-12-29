@@ -16,7 +16,7 @@ import {
   OctantMenuSeparator,
   OctantMenuTrigger,
 } from "../../ui/base/OctantMenu";
-import { EyeOff, GripVertical } from "../../ui/icons";
+import { Eye, GripVertical } from "../../ui/icons";
 import "./home-arrange.css";
 
 /** What a section offers while the person arranges Home. */
@@ -128,7 +128,9 @@ export function HomeSectionGrip(props: {
 
 /**
  * The heading's end while arranging, in the room a section's own control has:
- * Hide, or Remove in a word where the gallery has nothing to bring back.
+ * Hide, or Remove in a word where the gallery has nothing to bring back. Hide
+ * is drawn as an open eye, the section's own state: a crossed-out one on every
+ * section read as a page with everything hidden already.
  */
 export function HomeSectionEnd(props: {
   readonly name: string | undefined;
@@ -152,7 +154,7 @@ export function HomeSectionEnd(props: {
   return (
     <IconButton
       className="home-section__hide"
-      icon={EyeOff}
+      icon={Eye}
       label={`Hide ${props.name ?? "this widget"}`}
       onClick={props.arrange.onHide}
       type="button"

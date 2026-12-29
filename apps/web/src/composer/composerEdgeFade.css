@@ -1,0 +1,39 @@
+/* A draft that goes on past its box says so with a line at that edge: under the
+   box's top edge, and over the row at its foot. The fade says nothing where the
+   cut falls on empty room, as at the end of a code block. The lines stand just
+   outside the prompt, whose own box is masked, and take no room, so nothing moves
+   when one comes. */
+.composer-field__prompt:has(octant-composer-input[data-more]) {
+  position: relative;
+}
+.composer-field__prompt:has(
+    octant-composer-input:is([data-more="start"], [data-more="both"])
+  )::before,
+.composer-field__prompt:has(
+    octant-composer-input:is([data-more="end"], [data-more="both"])
+  )::after {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px solid var(--oct-hairline);
+  content: "";
+  pointer-events: none;
+}
+.composer-field__prompt::before {
+  bottom: 100%;
+}
+.composer-field__prompt::after {
+  top: 100%;
+}
+/* Over a row they reach the box's edges: as wide as the text, the lower one was
+   taken for the foot of the code block above it. The upper one stands in the
+   curve of the corners, and starts inside it. */
+.composer-field:has(~ .composer-row) > .composer-field__prompt::before {
+  inset-inline: calc(11px - 2 * var(--oct-composer-pad));
+}
+.composer-field:has(~ .composer-row) > .composer-field__prompt::after {
+  inset-inline: calc(1px - var(--oct-composer-pad));
+}
+html[data-octant-increased-contrast="true"] .composer-field__prompt::before,
+html[data-octant-increased-contrast="true"] .composer-field__prompt::after {
+  border-color: var(--octant-border-strong);
+}

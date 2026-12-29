@@ -30,6 +30,24 @@ describe("tool kinds", () => {
     expect(toolDisplayName("Bash")).toBe("Bash");
   });
 
+  it("gives Octant's own tools a plain name and leaves a provider's alone", () => {
+    expect(toolDisplayName("octant_threads")).toBe("Threads");
+    expect(toolDisplayName("octant_past_threads")).toBe("Past threads");
+    expect(toolDisplayName("mcp__octant__octant_browser")).toBe("Browser");
+    expect(toolDisplayName("mcp__octant__web-search")).toBe("Web search");
+    expect(toolDisplayName("organize_threads")).toBe("Organize threads");
+    // Where the word in the name is not the one the app uses.
+    expect(toolDisplayName("octant_canvas")).toBe("Artifact");
+    expect(toolDisplayName("octant_propose_routine")).toBe("Propose automation");
+    expect(toolDisplayName("octant_github")).toBe("GitHub");
+    // Octant does not know these, so the provider's name stands.
+    expect(toolDisplayName("read_text_file")).toBe("read_text_file");
+    expect(toolDisplayName("octant")).toBe("octant");
+    expect(toolDisplayName("mcp__octant__ext_mcp_github_merge")).toBe(
+      "ext mcp github merge (octant)",
+    );
+  });
+
   it("says how long thinking ran, briefly when it was under a second", () => {
     expect(thinkingDurationLabel(undefined)).toBe("Thinking");
     expect(thinkingDurationLabel(400)).toBe("Thought briefly");

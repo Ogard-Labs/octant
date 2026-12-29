@@ -36,6 +36,7 @@ function recordingCanvases() {
   const writes = {
     frames: 0,
     glyphPaints: 0,
+    glyphs: [] as string[],
     surfaces: 0,
     masks: [] as MaskWrite[],
     ringMasks: [] as MaskWrite[],
@@ -67,13 +68,17 @@ function recordingCanvases() {
       },
       drawImage: () => undefined,
       clearRect: () => undefined,
-      fillText: () => {
+      fillText: (glyph: string) => {
         writes.glyphPaints += 1;
+        writes.glyphs.push(glyph);
       },
     } as unknown as CanvasRenderingContext2D;
   });
   return writes;
 }
+
+/** How many characters fill the field of `sizedCanvas`, in cells of 7 by 13. */
+const FIELD_CELLS = 100 * 31;
 
 function sizedCanvas() {
   const canvas = document.createElement("canvas");
@@ -247,11 +252,62 @@ describe("character ground", () => {
     if (field === null) throw new Error("The fixture lost its canvas.");
     expect(readContentColumns(field, 1000)).toEqual([]);
     expect(readSidebarColumns(field)).toEqual([]);
+    // In a Zen space the cards carry a fill of their own.
+    field.parentElement?.setAttribute("data-placement", "zen");
+    expect(readContentColumns(field, 1000)).toEqual([]);
+    expect(readSidebarColumns(field)).toEqual([]);
     // Behind start screens alone it still clears the question and the list.
     field.parentElement?.setAttribute("data-placement", "welcome");
     expect(readContentColumns(field, 1000)).not.toEqual([]);
     expect(readSidebarColumns(field)).not.toEqual([]);
     document.body.innerHTML = "";
+  });
+
+  it("moves its calm with the words when the sidebar moves the stage and the field keeps its size", () => {
+    let resized: () => void = () => undefined;
+    const watched = new Set<Element>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(element: Element) {
+          watched.add(element);
+        }
+        disconnect() {
+          watched.clear();
+        }
+      },
+    );
+    const writes = recordingCanvases();
+    document.body.innerHTML =
+      '<div><div class="app-backdrop" data-placement="welcome"></div><div class="workspace-layer"><div class="welcome"></div></div></div>';
+    const canvas = sizedCanvas();
+    document.querySelector(".app-backdrop")?.append(canvas);
+    const words = document.querySelector<HTMLElement>(".welcome");
+    if (words === null) throw new Error("The fixture lost its words.");
+    words.getBoundingClientRect = () => new DOMRect(500, 0, 200, 400);
+    const stop = runAsciiField(canvas, false);
+    vi.advanceTimersByTime(300);
+    /** The ink of the last frame between two edges: a field built again writes the second mask. */
+    const inkOf = (left: number, right: number) =>
+      ([...writes.masks, ...writes.ringMasks].at(-1)?.alphas ?? []).reduce((sum, alpha, index) => {
+        const x = (index % 100) * 7;
+        return x >= left && x < right ? sum + alpha : sum;
+      }, 0);
+    const [start, end] = [inkOf(0, 200), inkOf(500, 700)];
+    const drawn = writes.glyphs.slice(-FIELD_CELLS);
+    expect(watched.has(document.querySelector(".workspace-layer")!)).toBe(true);
+    words.getBoundingClientRect = () => new DOMRect(0, 0, 200, 400);
+    resized();
+    vi.advanceTimersByTime(300);
+    expect(inkOf(0, 200)).toBeLessThan(start / 3);
+    expect(inkOf(500, 700)).toBeGreaterThan(end * 3);
+    // The characters stand still: drawn anew, the whole field flickered.
+    expect(writes.glyphs.slice(-FIELD_CELLS)).toEqual(drawn);
+    stop();
+    expect(watched.size).toBe(0);
   });
 
   it("caps the backing store by display ratio and by area", () => {

@@ -38,14 +38,14 @@ export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["autho
     ["filesystem", "shell", "git", "network", "tools", "subagents"] as const
   ).filter((key) => authority[key]);
   const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
-  const persistence =
-    authority.permissionPersistence === "current-session" ? "this session only" : "Project default";
   // Only a helper started at Auto records a reviewer: Octant Shield answers
   // its prompts first. No other level records one.
   const reviewed =
     authority.reviewer !== undefined && authority.executionPolicy === "approval-gated";
   const level = accessLevelReceiptName(authority.executionPolicy, reviewed);
-  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${capabilityText} · ${persistence}`;
+  // How long an approval lasts is left out: the record always names one value,
+  // while the computer's setting, Strict and the provider decide it.
+  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${capabilityText}`;
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {
@@ -77,7 +77,7 @@ export function agentRunAcknowledgementLabel(
 export function agentRunRecoveryLabel(recoveryReason: string | undefined): string | undefined {
   if (recoveryReason === undefined) return undefined;
   if (recoveryReason === "Managed AgentRun turn exceeded its runtime deadline.")
-    return "Reached the 30-minute working-time limit. Retry or Resume starts a fresh window; approval and answer waits do not count.";
+    return "Reached its working-time limit. Retry or Resume starts the time again. Waiting for your approval or answer does not count.";
   if (recoveryReason === AGENT_RUN_DEPENDENCY_WAITING_REASON) {
     return "Starts when the runs it comes after finish.";
   }

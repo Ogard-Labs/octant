@@ -1157,6 +1157,19 @@ describe("Auto-fix", () => {
     });
   });
 
+  it("says one try when the person allowed one", async () => {
+    const f = fixture({ limits: () => ({ watchWakes: 10, watchDays: 3, autoFixAttempts: 1 }) });
+    await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
+    for (const head of ["a1", "a2"]) {
+      f.observe(observed({ headSha: head, failures: [lint] }));
+      await f.service.tick(signal);
+    }
+    expect(f.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.stringContaining("Auto-fix stopped after 1 try on the same failure."),
+    );
+  });
+
   it("stops and tells the person after three attempts on the same failure", async () => {
     const f = fixture();
     await f.service.setAutoFix(windowId, { kind: "enable", target, threadId }, "user");
@@ -1586,6 +1599,34 @@ describe("a thread watching its own pull request", () => {
       change: { kind: "stopped", reason: "wake-limit" },
     });
     expect(f.threads.notifyPerson).toHaveBeenCalledWith(threadId, expect.stringContaining("10"));
+  });
+
+  it("says turn and day, not turns and days, when the limit is one", async () => {
+    const oneTurn = fixture({
+      limits: () => ({ watchWakes: 1, watchDays: 3, autoFixAttempts: 3 }),
+    });
+    oneTurn.observe(activity());
+    await watching(oneTurn);
+    for (const headSha of ["h0", "h1"]) {
+      oneTurn.observe(activity({ checks: "failed" }, { headSha }));
+      await oneTurn.service.tick(signal);
+    }
+    expect(oneTurn.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.stringMatching(/^The watch on .+ stopped after 1 turn\.$/),
+    );
+
+    const oneDay = fixture({
+      limits: () => ({ watchWakes: 10, watchDays: 1, autoFixAttempts: 3 }),
+    });
+    oneDay.observe(activity());
+    await watching(oneDay);
+    oneDay.advance(24 * 60 * 60 * 1000);
+    await oneDay.service.tick(signal);
+    expect(oneDay.threads.notifyPerson).toHaveBeenCalledExactlyOnceWith(
+      threadId,
+      expect.stringMatching(/^The watch on .+ ended after 1 day\.$/),
+    );
   });
 
   it("ends three days after it began, even while no window vouches for it after a restart", async () => {

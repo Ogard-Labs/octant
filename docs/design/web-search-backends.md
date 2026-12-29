@@ -326,7 +326,7 @@ OpenCode's, and an ACP agent's) are its native setup's `webTools`, which the
 person already turns on per account
 ([Architecture: providers](../architecture.md#providers)). The data policy
 does not limit them: under every policy `webTools` follows the native-setup
-policy ([Provider runtimes](provider-runtimes.md)), and Settings › Providers
+policy ([Provider runtimes](provider-runtimes.md)), and Settings › Providers & Models
 shows no policy lock beside "Run as itself". Rationale: maintainer decision
 2026-11-15: provider search behaves as it does on its own; the policy governs
 only the backends Octant itself sends a query to.

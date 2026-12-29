@@ -70,6 +70,39 @@ describe("placeTourCard", () => {
     expect(spot.top).toBe(control.top - 4 - 16 - tall.height);
   });
 
+  describe("with a request waiting above the composer", () => {
+    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "compose")?.sides ?? [];
+    const tall = { width: 336, height: 298 };
+    // A thread at each window size: the composer at its foot, the request over it.
+    const windows = [
+      { width: 1440, height: 900, left: 546, column: 680, ask: 178 },
+      { width: 1280, height: 800, left: 466, column: 680, ask: 260 },
+      { width: 900, height: 700, left: 356, column: 520, ask: 330 },
+      { width: 760, height: 660, left: 24, column: 712, ask: 178 },
+    ];
+    it.each(windows)("never covers it at $width by $height", (at) => {
+      const composer = { left: at.left, top: at.height - 100, width: at.column, height: 90 };
+      const request = {
+        left: at.left + 50,
+        top: composer.top - 22 - at.ask,
+        width: at.column - 100,
+        height: at.ask,
+      };
+      const rail = { left: 0, top: 50, width: 52, height: at.height - 50 };
+      const spot = placeTourCard(composer, tall, at, sides, "center", [rail], [request]);
+      const covers =
+        spot.left < request.left + request.width &&
+        spot.left + tall.width > request.left &&
+        spot.top < request.top + request.height &&
+        spot.top + tall.height > request.top;
+      expect(covers).toBe(false);
+      expect(spot.left).toBeGreaterThanOrEqual(12);
+      expect(spot.top).toBeGreaterThanOrEqual(12);
+      expect(spot.left + tall.width).toBeLessThanOrEqual(at.width - 12);
+      expect(spot.top + tall.height).toBeLessThanOrEqual(at.height - 12);
+    });
+  });
+
   it("puts the composer's card above a thread's composer at the foot of the pane", () => {
     const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "compose")?.sides ?? [];
     const composer = { left: 482, top: 758, width: 800, height: 82 };
