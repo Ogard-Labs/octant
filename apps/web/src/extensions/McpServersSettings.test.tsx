@@ -573,6 +573,57 @@ describe("Settings › MCP servers", () => {
     expect(onOpenClaudeAndCodex).toHaveBeenCalledOnce();
   });
 
+  it("says at a program's own server why it could not be added, and stops offering it once it is", async () => {
+    const user = userEvent.setup();
+    const servers = [{ ...FOUND.servers[0], origin: "claude-code", secretNames: [] }];
+    const { client, spies } = host([], {
+      found: { ...NOTHING_FOUND, servers } as DiscoveredAgentToolingListing,
+    });
+    vi.mocked(spies.applyDiscoveredTooling).mockImplementationOnce(
+      async () =>
+        ({
+          kind: "extension-command-failed",
+          failure: { message: "A server with this name is already added." },
+        }) as never,
+    );
+    page(client, { ownProviders: ["claude"] });
+    const list = await screen.findByRole("list", { name: "Servers these programs start" });
+    await user.click(within(list).getByRole("button", { name: /docs/ }));
+    const add = async () => {
+      await user.click(within(list).getByRole("button", { name: "Add docs to Octant" }));
+      const question = await screen.findByRole("dialog", { name: "Turn on docs?" });
+      await user.click(within(question).getByRole("button", { name: "Turn on" }));
+    };
+    expect(list).toHaveTextContent("Only Claude Code can use it now.");
+    await add();
+    expect(
+      await within(list).findByText("A server with this name is already added."),
+    ).toBeVisible();
+    await add();
+    await within(list).findByText(
+      "Octant has this server too, so every agent can use it from there.",
+    );
+    expect(within(list).queryByRole("button", { name: "Add docs to Octant" })).toBeNull();
+  });
+
+  it("names a program's file it could not read, and marks the group only while there is one", async () => {
+    const { container, unmount } = page(host([]).client);
+    await screen.findByText("No MCP servers in Octant yet.");
+    expect(container.querySelector("[data-setting-id='discovered-mcp-servers']")).toBeNull();
+    unmount();
+    const again = page(
+      host([], {
+        found: { ...NOTHING_FOUND, unread: [{ origin: "codex", file: "~/.codex/config.toml" }] },
+      }).client,
+    );
+    expect(await screen.findByRole("list", { name: "Left out" })).toHaveTextContent(
+      "Octant could not read Codex's file ~/.codex/config.toml, so the servers in it are not listed.",
+    );
+    expect(
+      again.container.querySelector("[data-setting-id='discovered-mcp-servers']"),
+    ).not.toBeNull();
+  });
+
   it("shows a device that may only read the states, and why there are no switches", async () => {
     const { client, spies } = host(
       [fixture("Search", 2, { connection: { state: "failed", reason: "It stopped." } })],

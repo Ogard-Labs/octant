@@ -93,7 +93,13 @@ function found(name: string, extra: Partial<DiscoveredMcpServer> = {}): Discover
   } as never;
 }
 
-const empty = { packages: [], connections: [], found: [], ownProviders: [] } as const;
+const empty = {
+  packages: [],
+  connections: [],
+  found: [],
+  ownProviders: [],
+  scanned: true,
+} as const;
 
 describe("the list of MCP servers", () => {
   it("puts what needs a person first, then what is on, then what is off, and counts them", () => {
@@ -210,6 +216,57 @@ describe("the list of MCP servers", () => {
       ["tests", ["claude"], false],
     ]);
     expect(list.found.map((server) => server.name)).toEqual(["web"]);
+  });
+
+  it("lists a Project's .mcp.json server under Claude Code, which starts it in that Project", () => {
+    const own = (servers: ReadonlyArray<DiscoveredMcpServer>) =>
+      mcpServerList({ ...empty, found: servers, ownProviders: ["claude"], serversOff: [] }).own.map(
+        (server) => [server.name, server.project, server.switchable],
+      );
+    const inProject = {
+      origin: "project-mcp-json" as const,
+      scope: "project" as const,
+      projectName: "harbor",
+    };
+    expect(own([found("db", inProject)])).toEqual([["db", { name: "harbor" }, ["claude"]]]);
+    // The same server in the person's own file starts in every thread.
+    expect(
+      own([found("db", { ...inProject, alsoFound: [{ origin: "claude-code", scope: "user" }] })]),
+    ).toEqual([["db", undefined, ["claude"]]]);
+    // Where Claude Code does not run as itself nothing starts it, so it is only found.
+    const list = mcpServerList({ ...empty, found: [found("db", inProject)] });
+    expect([list.own.length, list.found.length]).toEqual([0, 1]);
+  });
+
+  it("knows when Octant has a program's own server too", () => {
+    const docs = pkg("docs");
+    const list = mcpServerList({
+      ...empty,
+      packages: [docs],
+      connections: [connection(docs, "ready", { summary: "run-docs" })],
+      found: [found("docs"), found("tests")],
+      ownProviders: ["claude"],
+    });
+    expect(list.own.map((server) => [server.name, server.inOctant])).toEqual([
+      ["docs", true],
+      ["tests", false],
+    ]);
+  });
+
+  it("says a server is gone from a program's files only when those files were read", () => {
+    const gone = (extra: Partial<Parameters<typeof mcpServerList>[0]>) =>
+      mcpServerList({
+        ...empty,
+        ownProviders: ["claude"],
+        serversOff: [{ provider: "claude", serverName: "docs" }] as never,
+        ...extra,
+      }).own.map((server) => server.gone);
+    expect(gone({})).toEqual([true]);
+    expect(gone({ scanned: false })).toEqual([false]);
+    expect(gone({ unread: [{ origin: "claude-code", file: "~/.claude.json" }] })).toEqual([false]);
+    expect(gone({ unread: [{ origin: "codex", file: "~/.codex/config.toml" }] })).toEqual([true]);
+    // The program does not run as itself, so there is nothing to keep off.
+    expect(gone({ ownProviders: [] })).toEqual([]);
   });
 
   it("offers no switch for a program's server that the host cannot leave out", () => {

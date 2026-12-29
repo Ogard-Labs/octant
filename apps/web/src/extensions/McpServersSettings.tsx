@@ -34,7 +34,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { CONNECTION_LABEL } from "./ConnectionStatus";
-import { blockedReason, foundIn } from "./discoveredServer";
+import { blockedReason, foundIn, ORIGIN_LABEL } from "./discoveredServer";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
 import { LibraryView } from "./LibraryView";
 import { ListFilter } from "./ListFilter";
@@ -83,7 +83,7 @@ const NO_PROVIDERS: ReadonlyArray<OwnServerProvider> = [];
 /** What a switch waits for a person to confirm before anything runs. */
 type Asking =
   | { readonly kind: "trust"; readonly server: InstalledServer }
-  | { readonly kind: "add"; readonly server: DiscoveredMcpServer }
+  | { readonly kind: "add"; readonly server: DiscoveredMcpServer; readonly rowKey: string }
   | { readonly kind: "remove"; readonly server: InstalledServer };
 
 type LifecycleStep = (pkg: InstalledPackage) => ExtensionCommand | undefined;
@@ -262,10 +262,12 @@ export function McpServersSettings(props: McpServersSettingsProps) {
         packages: snapshot?.packages ?? [],
         connections: connections ?? [],
         found: discovered?.servers ?? [],
+        unread: discovered?.unread,
+        scanned: discovered !== undefined && !scanFailed,
         ownProviders,
         serversOff: mayChange ? switches?.serversOff : undefined,
       }),
-    [snapshot, connections, discovered, ownProviders, switches, mayChange],
+    [snapshot, connections, discovered, scanFailed, ownProviders, switches, mayChange],
   );
   const installed = useMemo(() => [...list.on, ...list.off], [list]);
   const installedName = useHostNames(
@@ -377,14 +379,19 @@ export function McpServersSettings(props: McpServersSettingsProps) {
     setBusy(undefined);
   };
 
-  const add = async (server: DiscoveredMcpServer, offerInNewThreads: boolean) => {
+  const add = async (
+    server: DiscoveredMcpServer,
+    /** The row that was pressed, which is where a refusal is said. */
+    rowKey: string,
+    offerInNewThreads: boolean,
+  ) => {
     generation.current += 1;
-    setBusy(server.id);
+    setBusy(rowKey);
     setFailure(undefined);
     try {
       const result = await client.applyDiscoveredTooling({ kind: "add-server", id: server.id });
       if (result.kind === "extension-command-failed") {
-        setFailure({ key: server.id, message: result.failure.message });
+        setFailure({ key: rowKey, message: result.failure.message });
         return;
       }
       if (result.kind === "extension-state-updated" && result.addedPackage !== undefined) {
@@ -398,7 +405,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
       await Promise.all([readState(), readFound()]);
     } catch (error) {
       setFailure({
-        key: server.id,
+        key: rowKey,
         message:
           error instanceof Error
             ? error.message
@@ -409,9 +416,9 @@ export function McpServersSettings(props: McpServersSettingsProps) {
     }
   };
 
-  const askToAdd = (server: DiscoveredMcpServer) => {
+  const askToAdd = (server: DiscoveredMcpServer, rowKey: string) => {
     setOfferFound(false);
-    setAsking({ kind: "add", server });
+    setAsking({ kind: "add", server, rowKey });
   };
 
   const switchOwn = async (server: OwnServer, on: boolean) => {
@@ -697,8 +704,15 @@ export function McpServersSettings(props: McpServersSettingsProps) {
         line={words(
           placeOf(server.found?.transport),
           server.found === undefined
-            ? `No longer in ${programs}'s own list`
+            ? server.gone
+              ? `No longer in ${programs}'s own list`
+              : undefined
             : `Managed by ${programs}`,
+          server.project === undefined
+            ? undefined
+            : server.project.name === undefined
+              ? "In one Project"
+              : `In the Project ${display.text(server.project.name, "host")}`,
         )}
         name={name}
         onOpenChange={(next) => setRowOpen(server.key, next)}
@@ -716,12 +730,26 @@ export function McpServersSettings(props: McpServersSettingsProps) {
         <FoundDetails
           busy={busy !== undefined}
           name={name}
-          onAdd={(element) => {
-            opener.current = element;
-            if (server.found !== undefined) askToAdd(server.found);
-          }}
+          {...(server.inOctant
+            ? {}
+            : {
+                onAdd: (element: HTMLElement) => {
+                  opener.current = element;
+                  if (server.found !== undefined) askToAdd(server.found, server.key);
+                },
+              })}
+          onlyOff={server.found === undefined && !server.gone}
           server={server.found}
-          text={`Only ${programs} can use it now. Add it to Octant to let every agent use it with one sign-in.`}
+          text={[
+            ...(server.project === undefined
+              ? []
+              : [
+                  `${programs} ${server.providers.length === 1 ? "starts" : "start"} it only in that Project's threads. With Strict on, that waits until you trust the Project's code.`,
+                ]),
+            server.inOctant
+              ? "Octant has this server too, so every agent can use it from there."
+              : `Only ${programs} can use it now. Add it to Octant to let every agent use it with one sign-in.`,
+          ].join(" ")}
         />
       </McpServerRow>
     );
@@ -747,7 +775,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
           on: false,
           busy: busy !== undefined,
           held,
-          onChange: () => askToAdd(server),
+          onChange: () => askToAdd(server, server.id),
         }}
         reason={failureOf(server.id) ?? held}
         rowKey={server.id}
@@ -809,13 +837,20 @@ export function McpServersSettings(props: McpServersSettingsProps) {
   const found = list.found.filter((server) =>
     matches(foundName(server.id, server.name), foundIn(server)),
   );
+  const notes = [
+    ...(discovered?.unread ?? []).map(
+      (entry) =>
+        `Octant could not read ${ORIGIN_LABEL[entry.origin]}'s file ${entry.file}, so the servers in it are not listed.`,
+    ),
+    ...(discovered?.notes ?? []),
+  ];
+  const nothingFound = found.length === 0 && (notes.length === 0 || needle !== "") && !scanFailed;
   const nothingMatches = needle !== "" && on.length + off.length + own.length + found.length === 0;
   const ownPrograms = joinNames(
     ownProviders
       .filter((provider) => list.own.some((server) => server.providers.includes(provider)))
       .map(ownProviderLabel),
   );
-  const notes = discovered?.notes ?? [];
   const onMeans =
     "A thread gets a server that is on when you name it with @, use it in the thread's Project or offer it in every new thread. Turning a server off stops it and takes its tools from every thread. Its settings, sign-in and approvals stay.";
   const addRow = addButton === undefined ? null : <SettingsAddRow>{addButton}</SettingsAddRow>;
@@ -907,8 +942,13 @@ export function McpServersSettings(props: McpServersSettingsProps) {
         </SettingsSection>
       )}
       {!mayChange ? null : (
-        <div className="mcp-servers__groups" data-setting-id="discovered-mcp-servers">
-          {found.length === 0 && (notes.length === 0 || needle !== "") && !scanFailed ? null : (
+        // The id is on the group only while there is one, so a search that opens
+        // the page for it is told when nothing was found.
+        <div
+          className="mcp-servers__groups"
+          {...(nothingFound ? {} : { "data-setting-id": "discovered-mcp-servers" })}
+        >
+          {nothingFound ? null : (
             <SettingsSection
               description="Other agent tools here use these servers. Turning one on copies it into Octant after showing you what it runs. The other tool's files are not changed."
               title={`Found on ${computer}`}
@@ -978,7 +1018,7 @@ export function McpServersSettings(props: McpServersSettingsProps) {
             onCancel={() => setAsking(undefined)}
             onConfirm={() => {
               setAsking(undefined);
-              void add(asking.server, offerFound);
+              void add(asking.server, asking.rowKey, offerFound);
             }}
             title={`Turn on ${foundName(asking.server.id, asking.server.name)}?`}
           >
@@ -1227,6 +1267,8 @@ function FoundDetails(props: {
   readonly server: DiscoveredMcpServer | undefined;
   readonly name: string;
   readonly busy: boolean;
+  /** Turned off, and not known to be gone from the program's own files. */
+  readonly onlyOff?: boolean;
   readonly text?: string;
   readonly onAdd?: (element: HTMLElement) => void;
 }) {
@@ -1235,7 +1277,9 @@ function FoundDetails(props: {
   if (server === undefined) {
     return (
       <p className="mcp-servers__note">
-        The program no longer lists this server. Turn it on to forget that it was off.
+        {props.onlyOff === true
+          ? "It is off for Octant. Its command or address is not known right now."
+          : "The program no longer lists this server. Turn it on to forget that it was off."}
       </p>
     );
   }

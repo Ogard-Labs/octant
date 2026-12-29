@@ -1314,7 +1314,6 @@ export function wireProviders(deps: ProvidersDependencies) {
       projectRoots: () => activeLocalProjects().map((entry) => entry.root),
       projectEntries: activeLocalProjects,
       env: process.env,
-      parseToml: (text) => Bun.TOML.parse(text),
       claudeFolders: async () =>
         claudeSettingsFolders(
           persistence.readProviderInstances(),

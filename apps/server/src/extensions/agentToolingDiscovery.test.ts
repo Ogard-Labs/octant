@@ -15,7 +15,7 @@ function fixtureFs(files: Readonly<Record<string, string>>, directories: Readonl
   return {
     readFile: async (path: string) => {
       const content = files[path];
-      if (content === undefined) throw new Error("ENOENT");
+      if (content === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
       return content;
     },
     readdir: async (path: string) => {
@@ -34,57 +34,12 @@ function fixtureFs(files: Readonly<Record<string, string>>, directories: Readonl
   };
 }
 
-/**
- * Vitest's unit project runs in Node, so `Bun.TOML.parse` is not here. These
- * objects are the shapes Bun itself returned for the fixture text (checked
- * with `bun -e 'Bun.TOML.parse(...)'` against Grok named tables and Vibe
- * `[[mcp_servers]]` arrays).
- */
-function parseFixtureToml(text: string): unknown {
-  if (text.includes("[[mcp_servers]]")) {
-    return {
-      mcp_servers: [
-        {
-          name: "linear",
-          transport: "streamable-http",
-          url: "https://mcp.linear.app/mcp",
-          api_key_env: "LINEAR_TOKEN",
-        },
-        {
-          name: "events",
-          transport: "stdio",
-          command: "uvx",
-          args: ["mcp-server-fetch"],
-        },
-      ],
-    };
-  }
-  if (text.includes("[mcp_servers.issues]")) {
-    return {
-      mcp_servers: {
-        issues: {
-          url: "https://issues.example/mcp",
-          headers: { Authorization: "Bearer ${ISSUES_TOKEN}" },
-        },
-        browser: { command: "npx", args: ["-y", "browser-mcp"] },
-      },
-    };
-  }
-  if (text.includes("[mcp_servers.docs]")) {
-    return {
-      mcp_servers: { docs: { command: "npx", args: ["-y", "docs-mcp"] } },
-    };
-  }
-  return undefined;
-}
-
 function discovery(
   files: Readonly<Record<string, string>>,
   options: {
     readonly directories?: ReadonlyArray<string>;
     readonly env?: Readonly<Record<string, string>>;
     readonly projectRoots?: ReadonlyArray<string>;
-    readonly toml?: unknown;
     readonly claudeFolders?: ClaudeSettingsFolders;
   } = {},
 ) {
@@ -92,7 +47,6 @@ function discovery(
     home: HOME,
     projectRoots: () => options.projectRoots ?? [],
     env: options.env ?? {},
-    parseToml: (text) => (options.toml !== undefined ? options.toml : parseFixtureToml(text)),
     fs: fixtureFs(files, options.directories ?? []),
     ...(options.claudeFolders === undefined
       ? {}
@@ -207,21 +161,26 @@ describe("servers and plugins other agent tools know on this computer", () => {
 
   it("lists Codex's servers with its token variable as a secret header, and skips a disabled one", async () => {
     const found = discovery(
-      { [`${HOME}/.codex/config.toml`]: "ignored by the injected parser" },
       {
-        env: { ISSUES_TOKEN: "private-value" },
-        toml: {
-          mcp_servers: {
-            issues: {
-              url: "https://issues.example/mcp",
-              bearer_token_env_var: "ISSUES_TOKEN",
-              http_headers: { "X-Client": "codex" },
-            },
-            browser: { command: "/usr/local/bin/browser-mcp", args: ["--headless"], cwd: "/tmp" },
-            off: { command: "never", enabled: false },
-          },
-        },
+        [`${HOME}/.codex/config.toml`]: `
+model = "gpt-5.4" # the account's own
+
+[mcp_servers.issues]
+url = "https://issues.example/mcp"
+bearer_token_env_var = "ISSUES_TOKEN"
+http_headers = { "X-Client" = "codex" }
+
+[mcp_servers.browser]
+command = "/usr/local/bin/browser-mcp"
+args = ["--headless"]
+cwd = "/tmp"
+
+[mcp_servers.off]
+command = "never"
+enabled = false
+`,
       },
+      { env: { ISSUES_TOKEN: "private-value" } },
     );
     const listing = await found.list();
     expect(listing.servers.map((server) => server.name)).toEqual(["issues", "browser"]);
@@ -237,20 +196,14 @@ describe("servers and plugins other agent tools know on this computer", () => {
   });
 
   it("leaves Claude Code and Codex plugin folders unimported while keeping MCP server discovery intact", async () => {
-    const found = discovery(
-      {
-        [`${HOME}/.claude/settings.json`]: JSON.stringify({
-          enabledPlugins: { "notes@team": false },
-        }),
-        [`${HOME}/.claude/plugins/cache/team/notes/1.2.0/.claude-plugin/plugin.json`]: "{}",
-        [`${HOME}/.codex/plugins/cache/openai-curated/github/1.1.0/.codex-plugin/plugin.json`]:
-          "{}",
-        [`${HOME}/.codex/config.toml`]: "read by the injected parser",
-      },
-      {
-        toml: { plugins: { "github@openai-curated": { enabled: true } } },
-      },
-    );
+    const found = discovery({
+      [`${HOME}/.claude/settings.json`]: JSON.stringify({
+        enabledPlugins: { "notes@team": false },
+      }),
+      [`${HOME}/.claude/plugins/cache/team/notes/1.2.0/.claude-plugin/plugin.json`]: "{}",
+      [`${HOME}/.codex/plugins/cache/openai-curated/github/1.1.0/.codex-plugin/plugin.json`]: "{}",
+      [`${HOME}/.codex/config.toml`]: `[plugins."github@openai-curated"]\nenabled = true\n`,
+    });
     const listing = await found.list();
     expect(listing.plugins).toEqual([]);
     expect(JSON.stringify(listing)).not.toContain(HOME);
@@ -648,20 +601,54 @@ args = ["-y", "docs-mcp"]
     const found = discovery({
       [`${HOME}/.gemini/settings.json`]: `{"mcpServers":{"huge":{"command":"${"x".repeat(256 * 1024)}"}}}`,
     });
-    expect(await found.list()).toEqual({ servers: [], plugins: [], notes: [] });
+    expect(await found.list()).toEqual({
+      servers: [],
+      plugins: [],
+      notes: [],
+      unread: [{ origin: "gemini", file: "~/.gemini/settings.json" }],
+    });
+  });
+
+  it("names each file it could not read, and says nothing of a missing or empty one", async () => {
+    const found = discovery(
+      {
+        [`${HOME}/.codex/config.toml`]: '[mcp_servers.search]\ncommand = "npx\n',
+        [`${HOME}/.claude.json`]: "{ not json",
+        [`${HOME}/.gemini/settings.json`]: "\n",
+        "/srv/app/.mcp.json": '{ "mcpServers": ',
+      },
+      { projectRoots: ["/srv/app"] },
+    );
+    expect(await found.list()).toEqual({
+      servers: [],
+      plugins: [],
+      notes: [],
+      unread: [
+        { origin: "project-mcp-json", file: "/srv/app/.mcp.json" },
+        { origin: "claude-code", file: "~/.claude.json" },
+        { origin: "codex", file: "~/.codex/config.toml" },
+      ],
+    });
+  });
+
+  it("lists a server from a Project's own Codex file, which Codex reads in that folder", async () => {
+    const found = discovery(
+      { "/srv/app/.codex/config.toml": '[mcp_servers.search]\ncommand = "npx"\n' },
+      { projectRoots: ["/srv/app"] },
+    );
+    expect(
+      (await found.list()).servers.map((server) => [server.name, server.origin, server.scope]),
+    ).toEqual([["search", "codex", "project"]]);
   });
 });
 
 describe("what the person's own runtime files say about compacting", () => {
   it("reads Claude Code's switch and window and Codex's limit, without writing either", async () => {
-    const found = discovery(
-      {
-        [`${HOME}/.claude.json`]: JSON.stringify({ autoCompactEnabled: true }),
-        [`${HOME}/.claude/settings.json`]: JSON.stringify({ autoCompactWindow: 180_000 }),
-        [`${HOME}/.codex/config.toml`]: "model_auto_compact_token_limit = 150000",
-      },
-      { toml: { model_auto_compact_token_limit: 150_000 } },
-    );
+    const found = discovery({
+      [`${HOME}/.claude.json`]: JSON.stringify({ autoCompactEnabled: true }),
+      [`${HOME}/.claude/settings.json`]: JSON.stringify({ autoCompactWindow: 180_000 }),
+      [`${HOME}/.codex/config.toml`]: "model_auto_compact_token_limit = 150000",
+    });
     expect(await found.compactionDefaults()).toEqual({
       claude: { autoCompact: true, autoCompactWindow: 180_000 },
       codex: { autoCompactTokenLimit: 150_000 },
@@ -824,7 +811,6 @@ describe("what the person's own runtime files say about compacting", () => {
         { id: "p-2", name: "Escaped", root: "/Users/ada/src/escaped" },
       ],
       env: { ALPHA_KEY: "secret-val" },
-      parseToml: (text) => Bun.TOML.parse(text),
       fs: {
         readFile: async (path) => {
           if (path === "/Users/ada/src/alpha/.mcp.json") {

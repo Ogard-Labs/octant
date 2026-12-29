@@ -1464,6 +1464,13 @@ connector's own dialog for sign-in and access.
   that program's files ([Approvals](approvals.md)). OpenCode's are shown with the switch
   held, since Octant cannot leave one out. Servers a program gets from its own plugins or
   account are not in those files and are not listed, and the page says so for plugins.
+  A server in a Project's own file (`.mcp.json` for Claude Code, `.codex/config.toml` for
+  Codex) stands here too, with the Project on its line, because the program starts it in that
+  Project's threads. One that is installed in Octant as well says so and offers no second copy.
+  One turned off that the files no longer name says that only after they were all read.
+- **Files that cannot be read.** A tool's file that is there but is damaged or too large is
+  named under Found on this computer, with the servers in it said not to be listed. The host
+  reads TOML files with its own reader, because it runs where no built-in one exists.
 
 Rationale: servers stood in two lists, one of states and one of cards, with their switches
 on neither line, and the page said "nothing yet" twice while there was none.

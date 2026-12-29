@@ -1,5 +1,6 @@
 import type { ProviderServerOff, SwitchableServerProvider } from "@octant/contracts/blocked-tools";
 import type {
+  DiscoveredAgentToolingListing,
   DiscoveredAgentToolingOrigin,
   DiscoveredMcpServer,
   ExtensionSnapshot,
@@ -22,6 +23,14 @@ const OWN_ORIGIN: Readonly<Record<OwnServerProvider, DiscoveredAgentToolingOrigi
   codex: "codex",
   opencode: "opencode",
 };
+
+/** The files a program starts servers from; Claude Code reads a Project's `.mcp.json` too. */
+const OWN_FILES: Readonly<Record<OwnServerProvider, ReadonlyArray<DiscoveredAgentToolingOrigin>>> =
+  {
+    claude: ["claude-code", "project-mcp-json"],
+    codex: ["codex"],
+    opencode: ["opencode"],
+  };
 
 /** The programs with an enabled account that runs as itself, whose own servers then start. */
 export function providersRunningAsThemselves(
@@ -65,8 +74,14 @@ export interface OwnServer {
   readonly key: string;
   readonly name: string;
   readonly providers: ReadonlyArray<OwnServerProvider>;
-  /** Absent for one the person turned off that the program's file no longer names. */
+  /** Absent for one the person turned off that the scan did not find. */
   readonly found?: DiscoveredMcpServer;
+  /** Whether every file that names it was read and none names it any longer. */
+  readonly gone: boolean;
+  /** Set when the program starts it only in a Project's threads; the name when it is known. */
+  readonly project?: { readonly name?: string };
+  /** Whether the same server is installed in Octant as well. */
+  readonly inOctant: boolean;
   readonly on: boolean;
   /** The programs Octant can start without it; empty when none. */
   readonly switchable: ReadonlyArray<SwitchableServerProvider>;
@@ -270,8 +285,8 @@ function installedServer(
       };
 }
 
-function sourcesOf(server: DiscoveredMcpServer): ReadonlyArray<DiscoveredAgentToolingOrigin> {
-  return [server.origin, ...server.alsoFound.map((source) => source.origin)];
+function sourcesOf(server: DiscoveredMcpServer): DiscoveredMcpServer["alsoFound"] {
+  return [{ origin: server.origin, scope: server.scope }, ...server.alsoFound];
 }
 
 function isSwitchable(provider: OwnServerProvider): provider is SwitchableServerProvider {
@@ -291,6 +306,9 @@ export function mcpServerList(input: {
   readonly packages: ReadonlyArray<InstalledPackage>;
   readonly connections: ReadonlyArray<McpServerConnection>;
   readonly found: ReadonlyArray<DiscoveredMcpServer>;
+  /** The files the scan could not read; absent until a scan has finished. */
+  readonly unread?: DiscoveredAgentToolingListing["unread"] | undefined;
+  readonly scanned: boolean;
   /** The programs an account runs as itself, whose own servers then start. */
   readonly ownProviders: ReadonlyArray<OwnServerProvider>;
   /** Absent where the host cannot start a program without one of its servers. */
@@ -324,7 +342,12 @@ export function mcpServerList(input: {
   for (const server of input.found) {
     const sources = sourcesOf(server);
     const providers = input.ownProviders.filter((provider) =>
-      sources.includes(OWN_ORIGIN[provider]),
+      sources.some((source) => OWN_FILES[provider].includes(source.origin)),
+    );
+    const inOctant = installed.some(
+      (row) =>
+        row.component?.component.displayName === server.name &&
+        row.connection?.summary === server.summary,
     );
     if (providers.length > 0) {
       const switchable =
@@ -336,19 +359,26 @@ export function mcpServerList(input: {
         name: server.name,
         providers,
         found: server,
+        gone: false,
+        ...(sources.every(
+          (source) =>
+            source.scope === "project" ||
+            !providers.some((provider) => OWN_FILES[provider].includes(source.origin)),
+        )
+          ? { project: server.projectName === undefined ? {} : { name: server.projectName } }
+          : {}),
+        inOctant,
         on: switchable.length === 0 || switchable.some((provider) => !isOff(provider, server.name)),
         switchable,
       });
       continue;
     }
-    const added = installed.some(
-      (row) =>
-        row.component?.component.displayName === server.name &&
-        row.connection?.summary === server.summary,
-    );
-    if (!added) found.push(server);
+    if (!inOctant) found.push(server);
   }
   for (const entry of input.serversOff ?? []) {
+    // A program that does not run as itself starts none of its servers, so
+    // there is nothing to keep off; the choice waits for when it does.
+    if (!input.ownProviders.includes(entry.provider)) continue;
     const listed = own.some(
       (row) => row.name === entry.serverName && row.providers.includes(entry.provider),
     );
@@ -357,6 +387,10 @@ export function mcpServerList(input: {
       key: `own:${entry.provider}:${entry.serverName}`,
       name: entry.serverName,
       providers: [entry.provider],
+      gone:
+        input.scanned &&
+        !(input.unread ?? []).some((file) => OWN_FILES[entry.provider].includes(file.origin)),
+      inOctant: false,
       on: false,
       switchable: [entry.provider],
     });

@@ -330,6 +330,12 @@ export const DiscoveredAgentToolingListing = Schema.Struct({
   plugins: Schema.Array(Schema.Never),
   /** What was found but cannot be offered, in plain words. */
   notes: Schema.Array(boundedText(256)).check(Schema.isMaxLength(64)),
+  /** The tools' files that are there and could not be read, so their servers are not known. */
+  unread: Schema.optional(
+    Schema.Array(
+      Schema.Struct({ origin: DiscoveredAgentToolingOrigin, file: boundedText(512) }),
+    ).check(Schema.isMaxLength(64)),
+  ),
 });
 export type DiscoveredAgentToolingListing = typeof DiscoveredAgentToolingListing.Type;
 export const decodeDiscoveredAgentToolingListing = Schema.decodeUnknownSync(
