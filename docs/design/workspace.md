@@ -2121,9 +2121,11 @@ pasted formula is written as copied; its references never move.
 Mark each cell that differs from the opened version, let the bar say what it was
 ("Was North"), and count the cells beside **Save a copy…** ("3 unsaved
 changes"). **Undo** and the undo and redo keys step through the last 100
-changes. After a conflict the proposal stays editable as **Your changes** over
+changes. After a conflict the proposal stays editable as **Your version** over
 the alert and the **Current version**, and its marks, its bar ("Now 140") and
-its count compare it with the current version. Hold the table and **Undo**,
+its count compare it with the current version. A copy then takes this version of
+every marked cell, also where someone else changed it, and the copy form says so
+with the number of cells before it can be sent. Hold the table and **Undo**,
 without moving anything, while a save runs or is unconfirmed, a copy form is
 open, another address is typed, names are hidden or the access goes away. A cell
 being typed in is written first, the first change too.

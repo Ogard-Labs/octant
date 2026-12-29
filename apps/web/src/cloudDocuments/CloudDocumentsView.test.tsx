@@ -633,7 +633,7 @@ describe("cloud documents in the Document tool", () => {
     expect(within(current).getByRole("gridcell", { name: "D8 100" })).toBeVisible();
     expect(current).toHaveAttribute("aria-readonly", "true");
     // The proposal can still be edited, and is compared with what is there now.
-    const mine = screen.getByRole("grid", { name: "Your changes · Costs!C8:D8" });
+    const mine = screen.getByRole("grid", { name: "Your version · Costs!C8:D8" });
     expect(mine).not.toHaveAttribute("aria-readonly");
     expect(within(mine).getByRole("gridcell", { name: "D8 =E8+1, now 100" })).toBeVisible();
     expect(screen.getByText("1 cell differs from the current version")).toBeVisible();
@@ -645,6 +645,21 @@ describe("cloud documents in the Document tool", () => {
       edit: { ...content, text },
     });
     expect(client.save).not.toHaveBeenCalled();
+    // The copy writes the marked cells over someone else's, so the form says it.
+    await user.click(button("Save a copy…"));
+    const own =
+      "Use my version of the marked cell in the copy, even if someone else changed that cell";
+    expect(screen.getByRole("checkbox", { name: own })).not.toBeChecked();
+    expect(screen.getByText("Confirm that the copy gets your version.")).toBeVisible();
+    await user.click(button("Cancel"));
+    await user.click(within(mine).getByRole("gridcell", { name: "C8 Rent" }));
+    await user.keyboard("Rent and power{Enter}");
+    await user.click(button("Save a copy…"));
+    expect(
+      screen.getByRole("checkbox", {
+        name: "Use my version of the 2 marked cells in the copy, even where someone else changed them",
+      }),
+    ).toBeVisible();
   });
 
   async function openRange(content: { kind: "formula"; anchor: string; text: string }) {

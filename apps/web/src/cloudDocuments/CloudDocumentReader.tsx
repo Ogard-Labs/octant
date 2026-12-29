@@ -548,6 +548,8 @@ function Selection(
         available={destinations}
         format={opened.copyFormat}
         compare={compare}
+        // How many cells of the copy get this version, whoever changed them.
+        cells={asTable ? sheet.count : undefined}
         busy={busy}
         onCancel={() => setCopy(false)}
         onCopy={save}
@@ -836,7 +838,7 @@ function Selection(
                   editing={wasEditable || dirty ? sheet.editing : undefined}
                   note={rangeNote}
                   text={edit.text}
-                  title={compare ? "Your changes" : undefined}
+                  title={compare ? "Your version" : undefined}
                 />
               ) : null
             }
