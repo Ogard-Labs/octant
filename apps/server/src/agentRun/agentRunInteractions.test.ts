@@ -164,6 +164,23 @@ describe("a child under a parent Octant Shield reviews", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["an ask its runtime marks as the person's alone", { requiresUser: true }],
+    ["a change of level", { levelChange: { kind: "exit-plan" as const, plan: "Do the work." } }],
+  ])("puts %s to the person, whatever a reviewer would say", async (_name, marked) => {
+    for (const verdict of ["allow", "deny"] as const) {
+      const { interactions, ask, recordReviewed, review } = interactionsWith(verdict);
+      const signal = new AbortController().signal;
+      expect(
+        await interactions.approve({ run, event: { ...event, ...marked }, strict: true, signal }),
+      ).toBe(true);
+      expect(review).not.toHaveBeenCalled();
+      expect(recordReviewed).not.toHaveBeenCalled();
+      expect(ask).toHaveBeenCalledOnce();
+      expect(ask.mock.calls[0]?.[0]).not.toHaveProperty("shield");
+    }
+  });
+
   it("hands what Shield escalates to the person on the parent thread", async () => {
     const { interactions, ask } = interactionsWith("ask");
     await interactions

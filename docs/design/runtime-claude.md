@@ -652,7 +652,8 @@ the same outside write to fail, with both writes succeeding in its control.
 Each native command escape under Strict, including Full access and Auto,
 requires a new **human** answer. Its approval discloses personal-file and
 host-service access outside the command sandbox and journals the one-command
-exception. No reviewer or remembered answer can authorize it. A real bundled
+exception. No reviewer or remembered answer can authorize it, for a helper as
+for a thread. A real bundled
 CLI test with an offline model forces two identical escape asks, denies one,
 permits the other, and checks exactly one command ran; a matching control
 proves bypass mode would otherwise run both. Missing required native sandbox

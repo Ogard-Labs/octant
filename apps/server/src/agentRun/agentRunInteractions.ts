@@ -308,14 +308,20 @@ export function createAgentRunInteractions(options: AgentRunInteractionOptions) 
         toolName: "provider-action",
         summary: `${input.event.action}: ${input.event.description}`,
         approvalClass: "child-provider-action",
-        shieldCall: (boundRoot) =>
-          shieldCallFromProviderRequest({
-            tool: input.call?.tool ?? input.event.action,
-            input: input.call?.input,
-            workingDirectory: input.call?.workingDirectory,
-            description: input.event.description,
-            boundRoot,
-          }),
+        // The person's alone, as on a thread: no reviewer answers an ask its
+        // runtime marks so, nor a change of level.
+        ...(input.event.requiresUser === true || input.event.levelChange !== undefined
+          ? {}
+          : {
+              shieldCall: (boundRoot: string) =>
+                shieldCallFromProviderRequest({
+                  tool: input.call?.tool ?? input.event.action,
+                  input: input.call?.input,
+                  workingDirectory: input.call?.workingDirectory,
+                  description: input.event.description,
+                  boundRoot,
+                }),
+            }),
         sessionAnswer:
           input.event.sessionAnswer === "only"
             ? { offer: "only", kept: () => input.strict === false && keepsAnswers(input.run) }
