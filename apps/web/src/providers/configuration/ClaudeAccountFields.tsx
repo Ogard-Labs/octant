@@ -287,7 +287,7 @@ function ProviderAccountSettingsFields(props: {
       </SettingRow>
       {signInCommand === undefined ? null : (
         <SettingRow
-          description="Choose Sign in on the account, or run this command on the computer that runs Claude Code."
+          description="Choose Sign in on the account, or run this command where the program runs."
           more={props.signInDescription}
           label="Sign-in command"
           scope="host"

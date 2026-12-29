@@ -36,6 +36,12 @@ export const AUTOMATIC_MODEL_JOB_LABELS: Readonly<Record<AutomaticModelJob, stri
   "decision-review": "Second opinion on decisions",
 };
 
+/** What a job does, for the two whose names do not say it. */
+export const AUTOMATIC_MODEL_PURPOSE: Readonly<Partial<Record<AutomaticModelJob, string>>> = {
+  "shield-judge": "Answers approvals on Auto",
+  "decision-review": "A second model weighs in",
+};
+
 /**
  * What the person is told about where an automatic call goes. It names the
  * content that leaves and the provider that receives it, and says the choice
