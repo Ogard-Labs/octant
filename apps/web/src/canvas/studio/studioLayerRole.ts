@@ -1,3 +1,4 @@
+import type { DesignLayerSummary } from "@octant/domain";
 import {
   FileText,
   Diamond,
@@ -58,4 +59,11 @@ export function studioLayerRole(layer: {
   readonly childIds: ReadonlyArray<string>;
 }): StudioLayerRole {
   return ROLE_OF_TAG.get(layer.tag) ?? (layer.childIds.length > 0 ? GROUP : BOX);
+}
+
+/** What tells a layer from others of its kind: its own text, or what the design calls it. */
+export function studioLayerWords(
+  layer: Pick<DesignLayerSummary, "showsText" | "textPreview" | "name">,
+): string | undefined {
+  return layer.showsText ? layer.textPreview : layer.name;
 }

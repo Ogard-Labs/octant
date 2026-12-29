@@ -172,6 +172,50 @@ describe("Design Studio with the agent", () => {
     });
   });
 
+  it("names a layer picked on any frame by its words, and sends the thread its id", () => {
+    const ask = vi.fn(async () => ({ status: "sent" as const }));
+    const studio = (block: CanvasDesignBlock) =>
+      withHost(
+        { ask },
+        <DesignStudio assetUrls={new Map()} block={block} onUpdateBlock={vi.fn()} />,
+      );
+    const { container, rerender } = render(studio(design()));
+    // The page is laid out as a browser would, so the press lands on a layer.
+    const doc = container.querySelector<HTMLIFrameElement>(
+      '[data-studio-frame="pricing"] iframe',
+    )?.contentDocument;
+    if (doc === null || doc === undefined) throw new Error("Expected the pricing frame's page.");
+    doc.body.innerHTML = design().frames[1]?.html ?? "";
+    Object.defineProperty(doc, "elementFromPoint", {
+      value: () => doc.querySelector('[data-octant-id="plans"]'),
+    });
+    fireEvent.click(screen.getByTestId("design-studio-overlay-pricing"), { shiftKey: true });
+    const picked = screen.getByRole("list", { name: "Picked" });
+    expect(picked).toHaveTextContent("Text · Plans");
+
+    // The chip follows an edit of the layer it stands for.
+    const edited = design();
+    rerender(
+      studio({
+        ...edited,
+        frames: edited.frames.map((frame) => ({
+          ...frame,
+          html: frame.html.replace("Plans", "Three plans"),
+        })),
+      }),
+    );
+    expect(picked).toHaveTextContent("Text · Three plans");
+    fireEvent.change(screen.getByTestId("design-studio-ask-input"), {
+      target: { value: "Shorter" },
+    });
+    fireEvent.click(screen.getByTestId("design-studio-ask-send"));
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        picks: [{ kind: "layer", frameId: "pricing", layerId: "plans" }],
+      }),
+    );
+  });
+
   it("keeps the picks and says why when the thread refuses", async () => {
     const ask = vi.fn(async () => ({
       status: "refused" as const,

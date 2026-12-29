@@ -5769,7 +5769,10 @@ agent co-editing cues without widening frame isolation.
   draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
   circle, a scribble, or a note, then prompt; the box is a small composer: what
   is picked as chips in its first line, the words, then the pointing tools, the
-  text actions, and Send at the end), **Critique**, **Explore
+  text actions, and Send at the end; since 2026-12-29 a chip names a layer as
+  its row under Layers does, its kind and then its own words, as in "Heading ·
+  Plan the trip together" or "Region · Grid", never by the id the agent is
+  sent), **Critique**, **Explore
   directions**, and, in Work and Code, **Start from a picture**. Each saves the
   person's Studio edits first and is then the person's ordinary message in the
   owning thread's queue, like **Send to agent**, run under that thread's own
