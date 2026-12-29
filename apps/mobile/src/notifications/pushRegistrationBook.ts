@@ -56,6 +56,11 @@ export interface PhoneNotificationLifecycle {
   /** Ends every operation on this computer started before now, at its next checkpoint. */
   readonly cancel: (hostId: string) => void;
   /**
+   * Captures the computer's current lifecycle generation and answers true once
+   * `cancel` is called for it afterwards, even for async work started before `run`.
+   */
+  readonly watch?: (hostId: string) => () => boolean;
+  /**
    * Runs one operation on a computer after those started before it. Waits at
    * most `maxWaitMs` for them (an operation stuck on the network must not hold
    * up removing a computer); the operation sees `isCancelled` turn true once
@@ -75,6 +80,10 @@ export function createPhoneNotificationLifecycle(): PhoneNotificationLifecycle {
   return {
     cancel(hostId) {
       generations.set(hostId, generationOf(hostId) + 1);
+    },
+    watch(hostId) {
+      const started = generationOf(hostId);
+      return () => generationOf(hostId) !== started;
     },
     run(hostId, operation, maxWaitMs) {
       const started = generationOf(hostId);
@@ -105,6 +114,11 @@ export interface PushRegistrationBookStorage {
   readonly deleteItem: (key: string) => Promise<void>;
 }
 
+export interface PushRegistrationBookChange {
+  readonly kind: "book" | "removing";
+  readonly hostId: string;
+}
+
 export interface PushRegistrationBook {
   /** Shared by every operation on this book, so they can cancel one another. */
   readonly lifecycle: PhoneNotificationLifecycle;
@@ -113,8 +127,19 @@ export interface PushRegistrationBook {
   readonly remove: (hostId: string) => Promise<void>;
   /** Hears of each computer notifications were off for and have just come on for. */
   readonly onTurnedOn: (listener: (hostId: string) => void) => () => void;
-  /** Hears when any registration is added, updated, marked pending, or removed. */
-  readonly subscribe: (listener: () => void) => () => void;
+  /** Hears when any registration is added, updated, marked pending, removed, or marked removing. */
+  readonly subscribe: (listener: (change?: PushRegistrationBookChange) => void) => () => void;
+  /**
+   * Marks a computer as being removed so live-status sync does not unblock it
+   * before the paired-computer list drops it.
+   */
+  readonly markHostRemoving?: (hostId: string) => void;
+  /** Clears the removal guard once the computer left the paired list or is paired anew. */
+  readonly clearHostRemoving?: (hostId: string) => void;
+  /** True while this computer is in the middle of explicit removal. */
+  readonly isHostRemoving?: (hostId: string) => boolean;
+  /** Snapshot of computers currently marked as being removed. */
+  readonly removingHosts?: () => ReadonlySet<string>;
   /**
    * Whether the person said Not now when Octant asked about notifications. It
    * is not asked again, whatever computer comes next, until they turn them on
@@ -190,11 +215,12 @@ export function createPushRegistrationBook(
   };
 
   const listeners = new Set<(hostId: string) => void>();
-  const subscribers = new Set<() => void>();
-  const notifySubscribers = () => {
+  const subscribers = new Set<(change?: PushRegistrationBookChange) => void>();
+  const removing = new Set<string>();
+  const notifySubscribers = (change: PushRegistrationBookChange) => {
     for (const subscriber of subscribers) {
       try {
-        subscriber();
+        subscriber(change);
       } catch {
         // Subscriber failure never breaks persistence.
       }
@@ -210,10 +236,11 @@ export function createPushRegistrationBook(
         await writeAll([...entries.filter((existing) => existing !== earlier), entry]);
         const wasOn = earlier?.deviceId === entry.deviceId && earlier.forgetPending !== true;
         if (!wasOn && entry.forgetPending !== true) {
+          removing.delete(entry.hostId);
           await storage.deleteItem(DECLINED_KEY);
           for (const listener of listeners) listener(entry.hostId);
         }
-        notifySubscribers();
+        notifySubscribers({ kind: "book", hostId: entry.hostId });
       }),
     declined: () => serialized(async () => (await storage.getItem(DECLINED_KEY)) !== null),
     decline: () => serialized(() => storage.setItem(DECLINED_KEY, "yes")),
@@ -225,13 +252,24 @@ export function createPushRegistrationBook(
       subscribers.add(listener);
       return () => void subscribers.delete(listener);
     },
+    markHostRemoving: (hostId) => {
+      if (removing.has(hostId)) return;
+      removing.add(hostId);
+      notifySubscribers({ kind: "removing", hostId });
+    },
+    clearHostRemoving: (hostId) => {
+      if (!removing.delete(hostId)) return;
+      notifySubscribers({ kind: "removing", hostId });
+    },
+    isHostRemoving: (hostId) => removing.has(hostId),
+    removingHosts: () => new Set(removing),
     remove: (hostId) =>
       serialized(async () => {
         const entries = await readAll();
         const remaining = entries.filter((existing) => existing.hostId !== hostId);
         if (remaining.length !== entries.length) {
           await writeAll(remaining);
-          notifySubscribers();
+          notifySubscribers({ kind: "book", hostId });
         }
       }),
   };

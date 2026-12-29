@@ -12,6 +12,8 @@ export interface PhoneComputersOptions {
   readonly hub: Pick<MobileHostSessionHub, "slots" | "health" | "supervisorForOrigin">;
   /** Reads the list of computers again and connects to a new one. */
   readonly refreshHosts: () => Promise<void>;
+  /** Called after a computer is saved to the host registry (e.g. fresh pairing). */
+  readonly onHostSaved?: ((hostId: string) => void) | undefined;
   /** Takes one off the phone with its key and what it was sent to. */
   readonly removeHost: (hostId: string) => Promise<void>;
 }
@@ -72,6 +74,7 @@ export function createPhoneComputers(options: PhoneComputersOptions): ConnectCom
           ? {}
           : { routes: [...new Set([computer.origin, ...computer.routes])] }),
       });
+      options.onHostSaved?.(computer.hostId);
       await options.refreshHosts();
     },
     rememberRoutes: async ({ origin, routes }) => {

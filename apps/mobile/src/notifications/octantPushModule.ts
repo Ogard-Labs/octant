@@ -178,10 +178,8 @@ export function createNativeNotificationPermissionPort(
     },
     async allowHost(hostId) {
       if (native === null || native.allowHost === undefined) return;
-      try {
-        await native.allowHost(hostId);
-      } catch {
-        // Allowing a host is best-effort; registration itself stays authoritative.
+      if ((await native.allowHost(hostId)) !== true) {
+        throw new Error(t("The phone could not resume notifications for this computer."));
       }
     },
     // Not gated on `available`: a computer removed from a build whose push

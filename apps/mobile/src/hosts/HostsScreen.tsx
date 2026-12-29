@@ -221,6 +221,9 @@ export function HostsScreen(props: {
     (hostId: string) => {
       setRemoveFailed(false);
       setNotificationKeyKept(false);
+      // Mark the computer as removing before clearing preferences or the push
+      // book so live-status sync cannot unblock it before the host list updates.
+      pushRegistrations.markHostRemoving?.(hostId);
       // The computer is asked to drop its registration while the connection
       // still stands, then notifications already shown for it are cleared and
       // the computer is marked forgotten so late alerts are hidden or dropped.
@@ -229,6 +232,7 @@ export function HostsScreen(props: {
         permission: notificationPermission,
         book: pushRegistrations,
         liveStatusPreferences: mobileLiveStatusPreferences(),
+        liveStatusChoice: "forget",
         transport: transportForHost(hostId),
         retryOnReconnect: false,
       })
@@ -618,6 +622,7 @@ export function HostsScreen(props: {
                   bridge={bridge}
                   openScanner={props.entryMode === "scan"}
                   onPaired={(paired) => {
+                    pushRegistrations.clearHostRemoving?.(paired.hostId);
                     void refreshHosts();
                     if (asksNotifications) setJustPaired(paired);
                     else props.onPaired();

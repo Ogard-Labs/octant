@@ -10,6 +10,7 @@ import {
 } from "@octant/client-runtime";
 import type { MobileThreadViews, RemoteLiveStatusDelivery } from "@octant/contracts";
 import { LIVE_STATUS_LIMITS } from "@octant/domain/push-notification-policy";
+import type { MobileHostRegistry } from "../hosts/HostRegistry";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import { allowAndroidLiveStatusHost } from "./enablePhoneNotifications";
@@ -135,10 +136,22 @@ export function useLiveStatusSync(input: {
   readonly transportForHost: (hostId: string) => MobileRemoteTransport | undefined;
   readonly permission: MobileNotificationPermissionPort;
   readonly preferences: LiveStatusPreferencesStore;
+  /** Authoritative paired-computer store, checked before clearing native forgotten-host blocks. */
+  readonly registry?: Pick<MobileHostRegistry, "get"> | undefined;
   /** Which computers notifications come on for while Octant is open. */
   readonly registrations?:
     | (Pick<PushRegistrationBook, "onTurnedOn"> &
-        Partial<Pick<PushRegistrationBook, "lifecycle" | "list" | "subscribe">>)
+        Partial<
+          Pick<
+            PushRegistrationBook,
+            | "lifecycle"
+            | "list"
+            | "subscribe"
+            | "isHostRemoving"
+            | "clearHostRemoving"
+            | "removingHosts"
+          >
+        >)
     | undefined;
 }): void {
   const {
@@ -154,6 +167,7 @@ export function useLiveStatusSync(input: {
     preferences,
     projectName,
     registrations,
+    registry,
     rows,
     transportForHost,
   } = input;
@@ -235,6 +249,18 @@ export function useLiveStatusSync(input: {
   const eligibleAndroidHostsRef = useRef<ReadonlySet<string>>(new Set());
   const nativeAllowedHostsRef = useRef(new Set<string>());
   const allowingHostsRef = useRef(new Set<string>());
+  const allowFailedRef = useRef(
+    new Map<
+      string,
+      {
+        readonly opening: number;
+        readonly bookChanges: number;
+        readonly turnedOn: number;
+        readonly choices: typeof prefList;
+        readonly retryAt: number;
+      }
+    >(),
+  );
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -243,11 +269,17 @@ export function useLiveStatusSync(input: {
     };
   }, []);
   useEffect(() => {
-    if (!enabled || platform !== "android") return;
-    return registrations?.subscribe?.(() => {
-      // A withdrawal or opt-out may have added a computer back to the native
-      // forgotten-host list, so live status must allow it again if still followed.
-      nativeAllowedHostsRef.current.clear();
+    if (!enabled) return;
+    return registrations?.subscribe?.((change) => {
+      if (platform === "android") {
+        // A withdrawal or opt-out may have added a computer back to the native
+        // forgotten-host list, so live status must allow it again if still followed.
+        if (change === undefined) {
+          nativeAllowedHostsRef.current.clear();
+        } else if (change.kind === "book") {
+          nativeAllowedHostsRef.current.delete(change.hostId);
+        }
+      }
       setBookChanges((count) => count + 1);
     });
   }, [enabled, platform, registrations]);
@@ -504,16 +536,32 @@ export function useLiveStatusSync(input: {
       return;
     }
     let cancelled = false;
+    const pairedHostIds = new Set(hosts.map((host) => host.hostId));
+    // Once a removed computer has left the paired list, drop its in-memory
+    // removal guard so a later fresh pairing of the same computer works cleanly.
+    const removingHosts = registrations?.removingHosts?.();
+    if (removingHosts !== undefined) {
+      for (const hostId of removingHosts) {
+        if (!pairedHostIds.has(hostId)) {
+          registrations?.clearHostRemoving?.(hostId);
+        }
+      }
+    }
     const unauthorizedHosts = new Set(
       health.filter((entry) => entry.kind === "unauthorized").map((entry) => entry.hostId),
     );
-    const activeHosts = hosts.filter((host) => !unauthorizedHosts.has(host.hostId));
+    const activeHosts = hosts.filter(
+      (host) =>
+        !unauthorizedHosts.has(host.hostId) &&
+        registrations?.isHostRemoving?.(host.hostId) !== true,
+    );
     const activeHostIds = new Set(activeHosts.map((host) => host.hostId));
     const forgetSession = (hostId: string) => {
       lastHeard.delete(hostId);
       liveTokensByHostRef.current.delete(hostId);
       lastSyncedLiveRegRef.current.delete(hostId);
       nativeAllowedHostsRef.current.delete(hostId);
+      allowFailedRef.current.delete(hostId);
       retryAtRef.current.delete(hostId);
       retryAtRef.current.delete(`status ${hostId}`);
       retryAtRef.current.delete(`clear ${hostId}`);
@@ -690,33 +738,90 @@ export function useLiveStatusSync(input: {
 
     const registrationBook =
       registrations?.lifecycle !== undefined && registrations.list !== undefined
-        ? { lifecycle: registrations.lifecycle, list: registrations.list }
+        ? {
+            lifecycle: registrations.lifecycle,
+            list: registrations.list,
+            ...(registrations.isHostRemoving === undefined
+              ? {}
+              : { isHostRemoving: registrations.isHostRemoving }),
+          }
         : undefined;
     for (const hostId of eligibleAndroidHosts) {
       if (nativeAllowedHostsRef.current.has(hostId) || allowingHostsRef.current.has(hostId)) {
         continue;
       }
+      const failed = allowFailedRef.current.get(hostId);
+      if (
+        failed !== undefined &&
+        failed.opening === openings &&
+        failed.bookChanges === bookChanges &&
+        failed.turnedOn === turnedOn &&
+        failed.choices === prefList &&
+        failed.retryAt > nowMs
+      ) {
+        continue;
+      }
       allowingHostsRef.current.add(hostId);
-      const isEligible = () => mountedRef.current && eligibleAndroidHostsRef.current.has(hostId);
+      const lifecycleCancelled = registrations?.lifecycle?.watch?.(hostId) ?? (() => false);
+      const isAborted = () => !mountedRef.current || lifecycleCancelled();
+      const isEligible = async (): Promise<boolean> => {
+        if (!mountedRef.current || !eligibleAndroidHostsRef.current.has(hostId)) return false;
+        if (registrations?.isHostRemoving?.(hostId) === true) return false;
+        if (registry !== undefined) {
+          const paired = await registry.get(hostId).catch(() => undefined);
+          if (paired === undefined) return false;
+        }
+        const livePref = await preferences.get(hostId).catch(() => undefined);
+        if (livePref === undefined || livePref.liveStatus === false) return false;
+        return (
+          mountedRef.current &&
+          eligibleAndroidHostsRef.current.has(hostId) &&
+          registrations?.isHostRemoving?.(hostId) !== true
+        );
+      };
       void allowAndroidLiveStatusHost({
         hostId,
         permission,
         book: registrationBook,
         isEligible,
+        isAborted,
       })
         .then((outcome) => {
           allowingHostsRef.current.delete(hostId);
           if (!mountedRef.current) return;
-          if (outcome === "allowed" && isEligible()) {
+          if (
+            outcome === "allowed" &&
+            eligibleAndroidHostsRef.current.has(hostId) &&
+            registrations?.isHostRemoving?.(hostId) !== true &&
+            !lifecycleCancelled()
+          ) {
+            allowFailedRef.current.delete(hostId);
             nativeAllowedHostsRef.current.add(hostId);
             lastWidgetJson.current = undefined;
             setNativeAllowedTick((count) => count + 1);
-          } else if (outcome === "ineligible" && isEligible()) {
-            setNativeAllowedTick((count) => count + 1);
+          } else if (outcome === "denied") {
+            setAndroidAccess((current) =>
+              current === undefined || !current.granted ? current : { ...current, granted: false },
+            );
+          } else if (outcome === "failed") {
+            allowFailedRef.current.set(hostId, {
+              opening: openings,
+              bookChanges,
+              turnedOn,
+              choices: prefList,
+              retryAt: Date.now() + RETRY_AFTER_MS,
+            });
           }
         })
         .catch(() => {
           allowingHostsRef.current.delete(hostId);
+          allowFailedRef.current.set(hostId, {
+            opening: openings,
+            bookChanges,
+            turnedOn,
+            choices: prefList,
+            retryAt: Date.now() + RETRY_AFTER_MS,
+          });
         });
     }
 
@@ -798,19 +903,42 @@ export function useLiveStatusSync(input: {
           );
         }
       } else if (permission.platform === "android" && permission.available) {
+        const lifecycleCancelled = registrations?.lifecycle?.watch?.(hostId) ?? (() => false);
         void permission
           .getDevicePushToken()
           .then(async (token) => {
-            if (cancelled || token === undefined) return;
+            if (cancelled || !mountedRef.current || lifecycleCancelled() || token === undefined) {
+              return;
+            }
             if ((await permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
+              nativeAllowedHostsRef.current.delete(hostId);
               return;
             }
             if (
               cancelled ||
+              !mountedRef.current ||
+              lifecycleCancelled() ||
+              registrations?.isHostRemoving?.(hostId) === true ||
               !eligibleAndroidHostsRef.current.has(hostId) ||
+              !nativeAllowedHostsRef.current.has(hostId) ||
               transportForHostRef.current(hostId) !== transport
             ) {
               return;
+            }
+            if (registry !== undefined) {
+              const paired = await registry.get(hostId).catch(() => undefined);
+              if (
+                paired === undefined ||
+                cancelled ||
+                !mountedRef.current ||
+                lifecycleCancelled() ||
+                registrations?.isHostRemoving?.(hostId) === true ||
+                !eligibleAndroidHostsRef.current.has(hostId) ||
+                !nativeAllowedHostsRef.current.has(hostId) ||
+                transportForHostRef.current(hostId) !== transport
+              ) {
+                return;
+              }
             }
             liveTokensByHostRef.current.set(hostId, token);
             const synced = lastSyncedLiveRegRef.current.get(hostId);
@@ -1018,6 +1146,7 @@ export function useLiveStatusSync(input: {
     prefList,
     preferences,
     registrations,
+    registry,
     projectName,
     rows,
     widgetRows,

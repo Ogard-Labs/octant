@@ -176,6 +176,32 @@ describe("the phone's notification port over the native module", () => {
     });
     await expect(port.forgetHost("host")).resolves.toBeUndefined();
   });
+
+  it("propagates native allowHost rejections and non-true answers instead of treating them as success", async () => {
+    const throwing = createNativeNotificationPermissionPort(
+      native({
+        allowHost: async () => {
+          throw new Error("prefs write failed");
+        },
+      }),
+      { platform: "android" },
+    );
+    await expect(throwing.allowHost?.("host")).rejects.toThrow("prefs write failed");
+
+    for (const answer of [false, undefined, null, "true", 0]) {
+      const port = createNativeNotificationPermissionPort(
+        native({ allowHost: async () => answer }),
+        { platform: "android" },
+      );
+      await expect(port.allowHost?.("host")).rejects.toThrow("could not resume");
+    }
+
+    const { allowHost: _omitted, ...withoutAllowHost } = native();
+    const older = createNativeNotificationPermissionPort(withoutAllowHost, {
+      platform: "android",
+    });
+    await expect(older.allowHost?.("host")).resolves.toBeUndefined();
+  });
 });
 
 describe("a Live Activity a computer starts by push", () => {

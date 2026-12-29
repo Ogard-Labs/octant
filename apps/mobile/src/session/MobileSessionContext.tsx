@@ -306,12 +306,18 @@ function LiveMobileSessionProvider(props: {
         registry,
         hub,
         refreshHosts,
+        onHostSaved: (hostId) => {
+          mobilePushRegistrationBook().clearHostRemoving?.(hostId);
+        },
         removeHost: async (hostId) => {
+          const book = mobilePushRegistrationBook();
+          book.markHostRemoving?.(hostId);
           await forgetPhoneNotificationsForHost({
             hostId,
             permission: mobileNotificationPort,
-            book: mobilePushRegistrationBook(),
+            book,
             liveStatusPreferences: mobileLiveStatusPreferences(),
+            liveStatusChoice: "forget",
             transport: transportNow.current(hostId),
             retryOnReconnect: false,
           }).catch(() => undefined);

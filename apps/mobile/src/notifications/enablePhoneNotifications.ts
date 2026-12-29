@@ -35,6 +35,8 @@ export type EnablePhoneNotificationsResult =
   | { readonly status: "registered" }
   /** Notifications were turned off for this computer while this was under way. */
   | { readonly status: "cancelled" }
+  /** Ordinary notifications are not currently registered for this computer. */
+  | { readonly status: "not-registered" }
   | {
       readonly status: "refused";
       readonly reason: EnablePhoneNotificationsRefusalReason;
@@ -181,6 +183,11 @@ export async function enablePhoneNotifications(input: {
   readonly failure?: boolean;
   readonly completion?: boolean;
   readonly decisionsOnly?: boolean | undefined;
+  /**
+   * When true, updates only an already-active ordinary push registration in the
+   * book and never creates a new registration after withdrawal or opt-out.
+   */
+  readonly requireExisting?: boolean;
 }): Promise<EnablePhoneNotificationsResult> {
   if (!input.permission.available) return { status: "refused", reason: "unavailable" };
   if (input.deviceId === undefined) return { status: "refused", reason: "no-device-identity" };
@@ -189,6 +196,22 @@ export async function enablePhoneNotifications(input: {
     input.transport.hostId,
     async (isCancelled) => {
       if (isCancelled()) return { status: "cancelled" };
+      const findEarlier = async () =>
+        (await input.book.list()).find(
+          (entry) =>
+            entry.hostId === input.transport.hostId &&
+            entry.deviceId === deviceId &&
+            !entry.forgetPending,
+        );
+      if (input.requireExisting) {
+        if (input.book.isHostRemoving?.(input.transport.hostId) === true) {
+          return { status: "cancelled" };
+        }
+        if ((await findEarlier()) === undefined) {
+          return { status: "not-registered" };
+        }
+        if (isCancelled()) return { status: "cancelled" };
+      }
       if ((await input.permission.request()) !== "granted") {
         return { status: "refused", reason: "permission-denied" };
       }
@@ -197,13 +220,18 @@ export async function enablePhoneNotifications(input: {
       if (token === undefined || token.length === 0) {
         return { status: "refused", reason: "no-platform-token" };
       }
-      const earlier = (await input.book.list()).find(
-        (entry) =>
-          entry.hostId === input.transport.hostId &&
-          entry.deviceId === deviceId &&
-          !entry.forgetPending,
-      );
+      if (isCancelled()) return { status: "cancelled" };
+      const earlier = await findEarlier();
+      if (input.requireExisting) {
+        if (input.book.isHostRemoving?.(input.transport.hostId) === true) {
+          return { status: "cancelled" };
+        }
+        if (earlier === undefined) {
+          return { status: "not-registered" };
+        }
+      }
       return registerWithComputer({
+        ...(input.requireExisting && earlier !== undefined ? { existing: earlier } : {}),
         newDevices: input.newDevices ?? earlier?.newDevices !== false,
         threadTitles: input.threadTitles ?? earlier?.threadTitles === true,
         approvalNeeded: input.approvalNeeded ?? earlier?.approvalNeeded !== false,
@@ -396,6 +424,7 @@ export async function rotatePhoneNotifications(input: {
           if (result.status === "cancelled" && isCancelled()) return "forgotten";
           if (current) return "unchanged";
           if (result.status === "cancelled") return "not-connected";
+          if (result.status === "not-registered") return "forgotten";
           if (result.reason === "update-host") return "forgotten";
           return "failed";
         } catch {
@@ -432,6 +461,14 @@ interface ForgetPhoneNotificationsInput {
 }
 
 export async function forgetPhoneNotificationsForHost(input: ForgetPhoneNotificationsInput) {
+  const removingHost =
+    input.liveStatusChoice === "forget" ||
+    (input.liveStatusChoice !== "off" && input.liveStatusPreferences !== undefined);
+  if (removingHost) {
+    // Mark removal before touching preferences, native state, or the book so
+    // live-status sync cannot unblock the computer before the host list updates.
+    input.book.markHostRemoving?.(input.hostId);
+  }
   input.book.lifecycle.cancel(input.hostId);
   return input.book.lifecycle.run(input.hostId, () => clearNotifications(input), IN_FLIGHT_WAIT_MS);
 }
@@ -446,18 +483,34 @@ export type AllowAndroidLiveStatusHostOutcome =
 /**
  * Clears a still-paired Android computer from the native forgotten-host filter
  * before live status resumes or registers, while waiting behind any in-flight
- * withdrawal, leaving offline pending withdrawals intact, and never opting back
- * into ordinary alerts.
+ * withdrawal, leaving offline pending withdrawals and removing computers
+ * intact, rolling back if permission or eligibility is lost while `allowHost`
+ * is in flight, and never opting back into ordinary alerts.
  */
 export async function allowAndroidLiveStatusHost(input: {
   readonly hostId: string;
   readonly permission: MobileNotificationPermissionPort;
-  readonly book?: Pick<PushRegistrationBook, "lifecycle" | "list"> | undefined;
-  readonly isEligible?: () => boolean;
+  readonly book?:
+    | (Pick<PushRegistrationBook, "lifecycle" | "list"> &
+        Partial<Pick<PushRegistrationBook, "isHostRemoving">>)
+    | undefined;
+  readonly isEligible?: () => boolean | Promise<boolean>;
+  /** Caller-local abort check (e.g., unmounted panel or superseded action). */
+  readonly isAborted?: () => boolean;
 }): Promise<AllowAndroidLiveStatusHostOutcome> {
   if (input.permission.platform !== "android") return "allowed";
+  const checkEligible = async (): Promise<boolean> => {
+    if (input.isEligible === undefined) return true;
+    try {
+      return (await input.isEligible()) !== false;
+    } catch {
+      return false;
+    }
+  };
   const run = async (isCancelled: () => boolean): Promise<AllowAndroidLiveStatusHostOutcome> => {
-    if (isCancelled() || input.isEligible?.() === false) return "ineligible";
+    const removedOrCancelled = () =>
+      isCancelled() || input.book?.isHostRemoving?.(input.hostId) === true;
+    if (removedOrCancelled() || input.isAborted?.() === true) return "ineligible";
     if (input.book !== undefined) {
       const entries = await input.book.list().catch(() => undefined);
       if (entries === undefined) return "failed";
@@ -465,17 +518,63 @@ export async function allowAndroidLiveStatusHost(input: {
         return "pending-withdrawal";
       }
     }
-    if (isCancelled() || input.isEligible?.() === false) return "ineligible";
+    if (removedOrCancelled() || input.isAborted?.() === true) return "ineligible";
+    if (!(await checkEligible())) return "ineligible";
+    if (removedOrCancelled() || input.isAborted?.() === true) return "ineligible";
     if ((await input.permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
       return "denied";
     }
-    if (isCancelled() || input.isEligible?.() === false) return "ineligible";
+    if (removedOrCancelled() || input.isAborted?.() === true) return "ineligible";
+    if (!(await checkEligible())) return "ineligible";
+    if (removedOrCancelled() || input.isAborted?.() === true) return "ineligible";
     try {
       await input.permission.allowHost?.(input.hostId);
     } catch {
       return "failed";
     }
-    return isCancelled() || input.isEligible?.() === false ? "ineligible" : "allowed";
+    const rollbackForget = async () => {
+      await input.permission.forgetHost(input.hostId).catch(() => undefined);
+    };
+    if ((await input.permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
+      await rollbackForget();
+      return "denied";
+    }
+    if (removedOrCancelled()) {
+      await rollbackForget();
+      return "ineligible";
+    }
+    let hasOrdinaryPush = false;
+    if (input.book !== undefined) {
+      const entriesAfter = await input.book.list().catch(() => undefined);
+      if (entriesAfter === undefined) {
+        await rollbackForget();
+        return "failed";
+      }
+      const entryAfter = entriesAfter.find((entry) => entry.hostId === input.hostId);
+      if (entryAfter?.forgetPending === true) {
+        await rollbackForget();
+        return "pending-withdrawal";
+      }
+      hasOrdinaryPush = entryAfter !== undefined;
+    }
+    if (!(await checkEligible())) {
+      if (!hasOrdinaryPush) {
+        await rollbackForget();
+      }
+      return "ineligible";
+    }
+    if ((await input.permission.getStatus().catch(() => "undetermined" as const)) !== "granted") {
+      await rollbackForget();
+      return "denied";
+    }
+    if (removedOrCancelled()) {
+      await rollbackForget();
+      return "ineligible";
+    }
+    if (input.isAborted?.() === true) {
+      return "ineligible";
+    }
+    return "allowed";
   };
   return input.book !== undefined ? input.book.lifecycle.run(input.hostId, run) : run(() => false);
 }

@@ -83,4 +83,37 @@ describe("the record of computers this phone registered notifications with", () 
     await book.record(record("two"));
     expect(notifications).toBe(3);
   });
+
+  it("tracks hosts being removed and watches lifecycle cancellations across async gaps", async () => {
+    const book = createPushRegistrationBook(storage());
+    const events: Array<{ readonly kind: string; readonly hostId: string } | undefined> = [];
+    const unsubscribe = book.subscribe((change) => {
+      events.push(change);
+    });
+
+    const cancelled = book.lifecycle.watch?.("one");
+    expect(cancelled?.()).toBe(false);
+    book.lifecycle.cancel("one");
+    expect(cancelled?.()).toBe(true);
+
+    expect(book.isHostRemoving?.("one")).toBe(false);
+    book.markHostRemoving?.("one");
+    expect(book.isHostRemoving?.("one")).toBe(true);
+    expect([...(book.removingHosts?.() ?? [])]).toEqual(["one"]);
+
+    // Recording a new non-pending registration clears the removal guard.
+    await book.record(record("one"));
+    expect(book.isHostRemoving?.("one")).toBe(false);
+
+    book.markHostRemoving?.("two");
+    book.clearHostRemoving?.("two");
+    expect(book.isHostRemoving?.("two")).toBe(false);
+    expect(events).toEqual([
+      { kind: "removing", hostId: "one" },
+      { kind: "book", hostId: "one" },
+      { kind: "removing", hostId: "two" },
+      { kind: "removing", hostId: "two" },
+    ]);
+    unsubscribe();
+  });
 });

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, AppState, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import {
@@ -34,6 +34,7 @@ import {
   formatEnableRefusal,
   hostDeliveryBlock,
 } from "./enablePhoneNotifications";
+import type { MobileHostRegistry } from "../hosts/HostRegistry";
 import { notificationServiceWords } from "./notificationServiceWords";
 import type { PushRegistrationBook } from "./pushRegistrationBook";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -49,6 +50,8 @@ export interface PushNotificationsPanelProps {
   readonly book: PushRegistrationBook;
   /** Optional per-computer live-status and thread-name preference store. */
   readonly liveStatusPreferences?: LiveStatusPreferencesStore | undefined;
+  /** Optional authoritative paired-computer store, checked before unblocking Android live status. */
+  readonly registry?: Pick<MobileHostRegistry, "get"> | undefined;
   /** The device id the computer knows this phone by, read from the pairing. */
   readonly resolveDeviceId: () => Promise<string | undefined>;
   readonly decisionsOnly?: boolean;
@@ -78,6 +81,16 @@ export function unavailableCopy(reason: PushUnavailableReason | undefined): stri
 export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const { colors } = useTheme();
   const onComputerPage = props.healthRefreshKey !== undefined;
+  const mountedRef = useRef(true);
+  const activeTransportRef = useRef(props.transport);
+  activeTransportRef.current = props.transport;
+  const liveOpSeqRef = useRef(0);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   // Bumped to read the registration book again when no message changes with it.
@@ -135,30 +148,47 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
 
   useEffect(() => {
     let live = true;
-    void props.book.list().then(async (records) => {
-      const record = records.find((entry) => entry.hostId === hostId);
-      const deviceId = record && (await props.resolveDeviceId().catch(() => undefined));
-      if (!live) return;
-      setSaved(
-        record === undefined || record.deviceId !== deviceId || record.forgetPending === true
-          ? undefined
-          : {
-              newDevices: record.newDevices !== false,
-              threadTitles: record.threadTitles === true,
-              approvalNeeded: record.approvalNeeded !== false,
-              waiting: record.waiting !== false,
-              failure: record.failure !== false,
-              completion: record.completion !== false,
-            },
-      );
-    });
-    if (hostId !== undefined) {
-      void livePrefsStore.get(hostId).then((entry) => {
-        if (live) setLivePrefs(entry);
+    let bookSeq = 0;
+    let prefsSeq = 0;
+    const readBook = () => {
+      const seq = ++bookSeq;
+      void props.book.list().then(async (records) => {
+        const record = records.find((entry) => entry.hostId === hostId);
+        const deviceId = record && (await props.resolveDeviceId().catch(() => undefined));
+        if (!live || seq !== bookSeq) return;
+        setSaved(
+          record === undefined || record.deviceId !== deviceId || record.forgetPending === true
+            ? undefined
+            : {
+                newDevices: record.newDevices !== false,
+                threadTitles: record.threadTitles === true,
+                approvalNeeded: record.approvalNeeded !== false,
+                waiting: record.waiting !== false,
+                failure: record.failure !== false,
+                completion: record.completion !== false,
+              },
+        );
       });
-    }
+    };
+    const readPrefs = () => {
+      if (hostId === undefined) return;
+      const seq = ++prefsSeq;
+      void livePrefsStore.get(hostId).then((entry) => {
+        if (live && seq === prefsSeq) setLivePrefs(entry);
+      });
+    };
+    readBook();
+    readPrefs();
+    const unsubscribeBook = props.book.subscribe?.(() => {
+      readBook();
+    });
+    const unsubscribePrefs = livePrefsStore.subscribe?.(() => {
+      readPrefs();
+    });
     return () => {
       live = false;
+      unsubscribeBook?.();
+      unsubscribePrefs?.();
     };
   }, [
     props.book,
@@ -177,8 +207,17 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     setTest(undefined);
     if (transport === undefined || !props.permission.available) return;
     let live = true;
-    void props.permission.getStatus().then((status) => {
-      if (live) setPermission(status);
+    const refreshPermission = () => {
+      void props.permission
+        .getStatus()
+        .then((status) => {
+          if (live) setPermission(status);
+        })
+        .catch(() => undefined);
+    };
+    refreshPermission();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refreshPermission();
     });
     void readMobilePushStatus(transport).then(async (status) => {
       if (!live) return;
@@ -196,62 +235,177 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     });
     return () => {
       live = false;
+      subscription?.remove();
     };
   }, [props.transport, props.permission, props.book, props.healthRefreshKey, bookReads]);
 
+  const syncAndroidLiveStatus = async (input: {
+    readonly transport: MobileRemoteTransport;
+    readonly threadTitles: boolean;
+    readonly opSeq: number;
+    readonly lifecycleCancelled: () => boolean;
+    readonly requireExplicitOn?: boolean;
+  }): Promise<"registered" | "aborted" | "denied" | "failed"> => {
+    const { transport, threadTitles, opSeq, lifecycleCancelled } = input;
+    const targetHostId = transport.hostId;
+    const isAborted = () =>
+      !mountedRef.current ||
+      activeTransportRef.current !== transport ||
+      liveOpSeqRef.current !== opSeq ||
+      lifecycleCancelled();
+    const isEligible = async (): Promise<boolean> => {
+      if (isAborted()) return false;
+      if (props.book.isHostRemoving?.(targetHostId) === true) return false;
+      if (props.registry !== undefined) {
+        const paired = await props.registry.get(targetHostId).catch(() => undefined);
+        if (paired === undefined) return false;
+      }
+      const pref = await livePrefsStore.get(targetHostId).catch(() => undefined);
+      if (pref === undefined) return false;
+      if (input.requireExplicitOn === true && pref.liveStatus !== true) return false;
+      if (pref.liveStatus === false) return false;
+      return !isAborted() && props.book.isHostRemoving?.(targetHostId) !== true;
+    };
+
+    if (isAborted()) return "aborted";
+    if (!(await isEligible())) return "aborted";
+    const statusBefore = await props.permission.getStatus().catch(() => "undetermined" as const);
+    if (mountedRef.current && activeTransportRef.current === transport) {
+      setPermission(statusBefore);
+    }
+    if (statusBefore !== "granted") return "denied";
+    if (isAborted()) return "aborted";
+
+    const token = await props.permission.getDevicePushToken();
+    if (isAborted()) return "aborted";
+    if (token === undefined) return "failed";
+    if (!(await isEligible())) return "aborted";
+    const statusAfterToken = await props.permission
+      .getStatus()
+      .catch(() => "undetermined" as const);
+    if (mountedRef.current && activeTransportRef.current === transport) {
+      setPermission(statusAfterToken);
+    }
+    if (statusAfterToken !== "granted") return "denied";
+    if (isAborted()) return "aborted";
+
+    const allowOutcome = await allowAndroidLiveStatusHost({
+      hostId: targetHostId,
+      permission: props.permission,
+      book: props.book,
+      isEligible,
+      isAborted,
+    });
+    if (allowOutcome === "denied") return "denied";
+    if (allowOutcome === "failed") return "failed";
+    if (allowOutcome !== "allowed") return "aborted";
+
+    if (isAborted()) return "aborted";
+    const statusBeforePut = await props.permission.getStatus().catch(() => "undetermined" as const);
+    if (mountedRef.current && activeTransportRef.current === transport) {
+      setPermission(statusBeforePut);
+    }
+    if (statusBeforePut !== "granted") {
+      await props.permission.forgetHost(targetHostId).catch(() => undefined);
+      return "denied";
+    }
+    if (!(await isEligible())) return "aborted";
+    if (isAborted()) return "aborted";
+
+    await registerMobileLiveStatusToken({
+      transport,
+      platform: "android",
+      activityToken: token,
+      threadTitles,
+    });
+    return "registered";
+  };
+
   const updateThreadTitles = async (value: boolean) => {
-    if (props.transport === undefined) return;
+    const transport = props.transport;
+    if (transport === undefined) return;
+    const opSeq = ++liveOpSeqRef.current;
+    const lifecycleCancelled = props.book.lifecycle.watch?.(transport.hostId) ?? (() => false);
     setBusy(true);
     setMessage(undefined);
     try {
-      const updated = await livePrefsStore.set(props.transport.hostId, { threadTitles: value });
+      const updated = await livePrefsStore.set(transport.hostId, { threadTitles: value });
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
       setLivePrefs(updated);
-      if (
-        liveStatusOn &&
-        props.permission.available &&
-        props.permission.platform === "android" &&
-        (await props.permission.getStatus()) === "granted"
-      ) {
-        const token = await props.permission.getDevicePushToken();
-        if (
-          token !== undefined &&
-          (await allowAndroidLiveStatusHost({
-            hostId: props.transport.hostId,
-            permission: props.permission,
-            book: props.book,
-          })) === "allowed"
-        ) {
-          await registerMobileLiveStatusToken({
-            transport: props.transport,
-            platform: "android",
-            activityToken: token,
+      if (props.permission.available && props.permission.platform === "android") {
+        const status = await props.permission.getStatus().catch(() => "undetermined" as const);
+        if (!mountedRef.current || activeTransportRef.current !== transport) return;
+        setPermission(status);
+        const liveActive =
+          followsLiveStatus(
+            updated,
+            liveStatusByDefault(
+              props.permission,
+              status === "granted" &&
+                hostStatus !== undefined &&
+                hostSendsLiveStatus(hostStatus, "android") === true,
+            ),
+          ) === true;
+        if (liveActive && status === "granted") {
+          const syncOutcome = await syncAndroidLiveStatus({
+            transport,
             threadTitles: value,
+            opSeq,
+            lifecycleCancelled,
           });
+          if (syncOutcome === "aborted") return;
         }
       }
-      if (registered !== undefined && props.permission.available) {
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      const deviceId = await props.resolveDeviceId();
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      const liveEntry =
+        deviceId === undefined
+          ? undefined
+          : (await props.book.list()).find(
+              (entry) =>
+                entry.hostId === transport.hostId &&
+                entry.deviceId === deviceId &&
+                entry.forgetPending !== true,
+            );
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      if (liveEntry === undefined) {
+        setSaved(undefined);
+      }
+      if (liveEntry !== undefined && !removed && props.permission.available) {
         const result = await enablePhoneNotifications({
-          transport: props.transport,
-          deviceId: await props.resolveDeviceId(),
+          transport,
+          deviceId,
           permission: props.permission,
           book: props.book,
           threadTitles: value,
           decisionsOnly: props.decisionsOnly,
+          requireExisting: true,
         });
+        if (!mountedRef.current || activeTransportRef.current !== transport) return;
         if (result.status === "registered") props.onRegistrationChange?.();
-        setMessage(
-          result.status === "registered"
-            ? value
-              ? t(
-                  "Lock screen notifications, Live Activity, and widgets will include thread and project names.",
-                )
-              : t(
-                  "Lock screen notifications, Live Activity, and widgets will show only status and computer name.",
-                )
-            : result.status === "cancelled"
-              ? t("Notifications were turned off for this computer.")
-              : formatEnableRefusal(result.reason, props.hostLabel),
-        );
+        if (result.status === "not-registered") {
+          setSaved(undefined);
+          setMessage(
+            value
+              ? t("Live status and widgets will include thread and project names.")
+              : t("Live status and widgets will show only status and computer name."),
+          );
+        } else {
+          setMessage(
+            result.status === "registered"
+              ? value
+                ? t(
+                    "Lock screen notifications, Live Activity, and widgets will include thread and project names.",
+                  )
+                : t(
+                    "Lock screen notifications, Live Activity, and widgets will show only status and computer name.",
+                  )
+              : result.status === "cancelled"
+                ? t("Notifications were turned off for this computer.")
+                : formatEnableRefusal(result.reason, props.hostLabel),
+          );
+        }
       } else {
         setMessage(
           value
@@ -260,64 +414,75 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         );
       }
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : t("Could not change the setting."));
+      if (mountedRef.current) {
+        setMessage(cause instanceof Error ? cause.message : t("Could not change the setting."));
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
   const toggleLiveStatus = async (value: boolean) => {
-    if (props.transport === undefined) return;
+    const transport = props.transport;
+    if (transport === undefined) return;
+    const opSeq = ++liveOpSeqRef.current;
+    const lifecycleCancelled = props.book.lifecycle.watch?.(transport.hostId) ?? (() => false);
     setBusy(true);
     setMessage(undefined);
     try {
       if (value && props.permission.platform === "android") {
         const status = await props.permission.getStatus();
+        if (!mountedRef.current || activeTransportRef.current !== transport) return;
         setPermission(status);
         if (status !== "granted") {
           setMessage(formatEnableRefusal("permission-denied", props.hostLabel));
           return;
         }
       }
-      const updated = await livePrefsStore.set(props.transport.hostId, { liveStatus: value });
+      if (!mountedRef.current || activeTransportRef.current !== transport || lifecycleCancelled()) {
+        return;
+      }
+      const updated = await livePrefsStore.set(transport.hostId, { liveStatus: value });
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
       setLivePrefs(updated);
       if (!value) {
-        await props.permission.endLiveStatus?.(props.transport.hostId);
-        await clearMobileLiveStatusToken(props.transport).catch(() => undefined);
-        setMessage(t("Live status is off for this computer."));
+        await props.permission.endLiveStatus?.(transport.hostId);
+        await clearMobileLiveStatusToken(transport).catch(() => undefined);
+        if (mountedRef.current) setMessage(t("Live status is off for this computer."));
       } else {
         if (props.permission.platform === "android" && props.permission.available) {
-          const token = await props.permission.getDevicePushToken();
-          if (
-            token !== undefined &&
-            (await allowAndroidLiveStatusHost({
-              hostId: props.transport.hostId,
-              permission: props.permission,
-              book: props.book,
-            })) === "allowed"
-          ) {
-            await registerMobileLiveStatusToken({
-              transport: props.transport,
-              platform: "android",
-              activityToken: token,
-              threadTitles: updated.threadTitles,
-            }).catch(() => undefined);
+          const syncOutcome = await syncAndroidLiveStatus({
+            transport,
+            threadTitles: updated.threadTitles,
+            opSeq,
+            lifecycleCancelled,
+            requireExplicitOn: true,
+          }).catch(() => "failed" as const);
+          if (!mountedRef.current || activeTransportRef.current !== transport) return;
+          if (syncOutcome === "denied") {
+            setMessage(formatEnableRefusal("permission-denied", props.hostLabel));
+            return;
           }
+          if (syncOutcome === "aborted") return;
         }
-        setMessage(
-          props.permission.platform === "ios"
-            ? t(
-                "Live status is on. A Live Activity will appear while agents work on this computer.",
-              )
-            : t(
-                "Live status is on. An ongoing notification will show active agents on this computer.",
-              ),
-        );
+        if (mountedRef.current) {
+          setMessage(
+            props.permission.platform === "ios"
+              ? t(
+                  "Live status is on. A Live Activity will appear while agents work on this computer.",
+                )
+              : t(
+                  "Live status is on. An ongoing notification will show active agents on this computer.",
+                ),
+          );
+        }
       }
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : t("Could not change live status."));
+      if (mountedRef.current) {
+        setMessage(cause instanceof Error ? cause.message : t("Could not change live status."));
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -334,19 +499,44 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     offText: string,
     enabledValue: boolean,
   ) => {
-    if (props.transport === undefined) return;
+    const transport = props.transport;
+    if (transport === undefined) return;
     setBusy(true);
     setMessage(undefined);
     try {
+      const deviceId = await props.resolveDeviceId();
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      const liveEntry =
+        deviceId === undefined
+          ? undefined
+          : (await props.book.list()).find(
+              (entry) =>
+                entry.hostId === transport.hostId &&
+                entry.deviceId === deviceId &&
+                entry.forgetPending !== true,
+            );
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
+      if (liveEntry === undefined) {
+        setSaved(undefined);
+        setMessage(t("Notifications are off for this computer."));
+        return;
+      }
       const result = await enablePhoneNotifications({
-        transport: props.transport,
-        deviceId: await props.resolveDeviceId(),
+        transport,
+        deviceId,
         permission: props.permission,
         book: props.book,
         decisionsOnly: props.decisionsOnly,
+        requireExisting: true,
         ...patch,
       });
+      if (!mountedRef.current || activeTransportRef.current !== transport) return;
       if (result.status === "registered") props.onRegistrationChange?.();
+      if (result.status === "not-registered") {
+        setSaved(undefined);
+        setMessage(t("Notifications are off for this computer."));
+        return;
+      }
       setMessage(
         result.status === "registered"
           ? enabledValue
@@ -357,9 +547,11 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
             : formatEnableRefusal(result.reason, props.hostLabel),
       );
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : t("Could not change the setting."));
+      if (mountedRef.current) {
+        setMessage(cause instanceof Error ? cause.message : t("Could not change the setting."));
+      }
     } finally {
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -393,7 +585,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
         setBookReads((count) => count + 1);
       } else {
         setMessage(
-          result.status === "cancelled"
+          result.status === "cancelled" || result.status === "not-registered"
             ? t("Notifications were turned off for this computer.")
             : formatEnableRefusal(result.reason, props.hostLabel),
         );

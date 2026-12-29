@@ -1,6 +1,7 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { describe, expect, it, vi } from "vitest";
 import {
+  allowAndroidLiveStatusHost,
   enablePhoneNotifications,
   forgetPhoneNotificationsForHost,
   formatEnableRefusal,
@@ -856,5 +857,60 @@ describe("toggling thread titles and new devices, and token rotation", () => {
     });
     expect(failedForget).toEqual({ clearedOnComputer: false, localCleared: false });
     expect((await book.list())[0]?.forgetPending).toBe(true);
+  });
+
+  it("refuses to create a new ordinary registration when requireExisting is set after withdrawal", async () => {
+    const host = recordingHost();
+    const book = memoryBook();
+    const request = vi.fn(async () => "granted" as const);
+    const result = await enablePhoneNotifications({
+      transport: host.transport,
+      deviceId,
+      permission: permission({ request }),
+      book,
+      threadTitles: true,
+      requireExisting: true,
+    });
+    expect(result).toEqual({ status: "not-registered" });
+    expect(request).not.toHaveBeenCalled();
+    expect(host.requests).toEqual([]);
+    expect(await book.list()).toEqual([]);
+  });
+
+  it("rolls back native allowHost if Android permission is revoked while allowHost is pending", async () => {
+    let status: "granted" | "denied" = "granted";
+    const pendingAllow = Promise.withResolvers<void>();
+    let allowEntered!: () => void;
+    const allowStarted = new Promise<void>((resolve) => {
+      allowEntered = resolve;
+    });
+    const forgottenHosts = new Set<string>([hostId]);
+    const forgetHost = vi.fn(async (id: string) => {
+      forgottenHosts.add(id);
+    });
+    const book = memoryBook();
+
+    const outcomePromise = allowAndroidLiveStatusHost({
+      hostId,
+      book,
+      permission: permission({
+        platform: "android",
+        getStatus: async () => status,
+        allowHost: async (id) => {
+          allowEntered();
+          await pendingAllow.promise;
+          forgottenHosts.delete(id);
+        },
+        forgetHost,
+      }),
+    });
+    await allowStarted;
+
+    status = "denied";
+    pendingAllow.resolve();
+
+    expect(await outcomePromise).toBe("denied");
+    expect(forgetHost).toHaveBeenCalledWith(hostId);
+    expect(forgottenHosts.has(hostId)).toBe(true);
   });
 });
