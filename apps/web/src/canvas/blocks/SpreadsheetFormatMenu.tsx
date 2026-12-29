@@ -13,7 +13,7 @@ import {
   OctantMenuSubTrigger,
   OctantMenuTrigger,
 } from "../../ui/base/OctantMenu";
-import { ChevronDown } from "../../ui/icons";
+import { ChevronDown, Ellipsis } from "../../ui/icons";
 
 const FORMATS: ReadonlyArray<{
   readonly format: Exclude<SpreadsheetCellFormatChoice["format"], "currency">;
@@ -60,31 +60,86 @@ export function SpreadsheetFormatMenu(props: {
       <OctantMenuPortal>
         <OctantMenuPositioner align="start">
           <OctantMenuPopup aria-label="Format the selected cells">
-            <OctantMenuItem onClick={() => props.onChoose(undefined)}>
-              Column’s format
+            <FormatItems onChoose={props.onChoose} />
+          </OctantMenuPopup>
+        </OctantMenuPositioner>
+      </OctantMenuPortal>
+    </OctantMenuRoot>
+  );
+}
+
+function FormatItems(props: {
+  readonly onChoose: (choice: SpreadsheetCellFormatChoice | undefined) => void;
+}) {
+  return (
+    <>
+      <OctantMenuItem onClick={() => props.onChoose(undefined)}>Column’s format</OctantMenuItem>
+      <OctantMenuSeparator />
+      {FORMATS.map((entry) => (
+        <OctantMenuItem key={entry.format} onClick={() => props.onChoose({ format: entry.format })}>
+          {entry.label}
+        </OctantMenuItem>
+      ))}
+      <OctantMenuSub>
+        <OctantMenuSubTrigger>Currency</OctantMenuSubTrigger>
+        <OctantMenuSubPopup>
+          {CURRENCIES.map((code) => (
+            <OctantMenuItem
+              key={code}
+              onClick={() => props.onChoose({ format: "currency", currencyCode: code })}
+            >
+              {code}
             </OctantMenuItem>
-            <OctantMenuSeparator />
-            {FORMATS.map((entry) => (
-              <OctantMenuItem
-                key={entry.format}
-                onClick={() => props.onChoose({ format: entry.format })}
-              >
-                {entry.label}
+          ))}
+        </OctantMenuSubPopup>
+      </OctantMenuSub>
+    </>
+  );
+}
+
+/**
+ * What works on the selected cells, as one menu in a sheet too narrow for the
+ * words: they took two rows of their own there, with Delete row alone on the last.
+ */
+export function SpreadsheetMoreMenu(props: {
+  readonly empty: boolean;
+  /** Absent where a chart cannot be placed after the sheet. */
+  readonly onChart?: (() => void) | undefined;
+  readonly canChart: boolean;
+  readonly onSummarize: () => void;
+  readonly onChoose: (choice: SpreadsheetCellFormatChoice | undefined) => void;
+  readonly deleteLabel: string;
+  readonly onDeleteRow: () => void;
+}) {
+  return (
+    <OctantMenuRoot>
+      <OctantMenuTrigger
+        aria-label="More sheet actions"
+        render={<OctantButton size="icon-sm" type="button" variant="ghost" />}
+      >
+        <Ellipsis aria-hidden="true" size={16} />
+      </OctantMenuTrigger>
+      <OctantMenuPortal>
+        <OctantMenuPositioner align="end">
+          <OctantMenuPopup aria-label="More sheet actions">
+            {props.onChart === undefined ? null : (
+              <OctantMenuItem disabled={!props.canChart} onClick={props.onChart}>
+                Chart this
               </OctantMenuItem>
-            ))}
+            )}
+            <OctantMenuItem disabled={props.empty} onClick={props.onSummarize}>
+              Summarize
+            </OctantMenuItem>
             <OctantMenuSub>
-              <OctantMenuSubTrigger>Currency</OctantMenuSubTrigger>
+              <OctantMenuSubTrigger disabled={props.empty}>Format</OctantMenuSubTrigger>
               <OctantMenuSubPopup>
-                {CURRENCIES.map((code) => (
-                  <OctantMenuItem
-                    key={code}
-                    onClick={() => props.onChoose({ format: "currency", currencyCode: code })}
-                  >
-                    {code}
-                  </OctantMenuItem>
-                ))}
+                <FormatItems onChoose={props.onChoose} />
               </OctantMenuSubPopup>
             </OctantMenuSub>
+            <OctantMenuSeparator />
+            <OctantMenuItem disabled={props.empty} onClick={props.onDeleteRow}>
+              {props.deleteLabel}
+            </OctantMenuItem>
           </OctantMenuPopup>
         </OctantMenuPositioner>
       </OctantMenuPortal>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -49,6 +49,8 @@ function makeBlock() {
     ],
   });
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("SpreadsheetBlock", () => {
   it("renders evaluated formula cells, conditional formatting badges, and switches sheets", () => {
@@ -121,6 +123,39 @@ describe("SpreadsheetBlock", () => {
     await user.keyboard("25{Shift>}{Tab}{/Shift}");
     expect(cell("B1")).toHaveTextContent("25");
     expect(cell("A1")).toHaveFocus();
+  });
+
+  it("keeps what works on the selected cells in one menu where the sheet is narrow", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        readonly #report: ResizeObserverCallback;
+        constructor(report: ResizeObserverCallback) {
+          this.#report = report;
+        }
+        observe() {
+          this.#report(
+            [{ contentRect: { width: 288, height: 600 } } as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const updates: CanvasSpreadsheetBlock[] = [];
+    const editRuntime = {
+      onUpdateBlock: (block: CanvasBlock) => {
+        if (block.kind === "spreadsheet") updates.push(block);
+      },
+    };
+    const user = userEvent.setup();
+    const view = render(<SpreadsheetBlock block={makeBlock()} editRuntime={editRuntime} />);
+    expect(view.getByRole("button", { name: "Add row" })).toBeVisible();
+    expect(view.queryByRole("button", { name: /^Delete row/ })).toBeNull();
+    await user.click(view.getByRole("button", { name: "More sheet actions" }));
+    await user.click(await view.findByRole("menuitem", { name: "Delete row 1" }));
+    expect(updates.at(-1)?.sheets[0].rows).toHaveLength(1);
   });
 
   it("names the one row Delete row takes, with a cell and with several rows selected", () => {

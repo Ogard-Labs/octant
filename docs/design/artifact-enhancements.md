@@ -299,7 +299,8 @@ any moment.
 
 - **Quick starts (built).** **New document**, **New sheet**, and **New
   presentation** open a blank, editable artifact at once, in the workspace
-  theme, and a look chosen afterwards restyles it. The Create artifact chooser
+  theme, and a look chosen afterwards restyles it. A new document is its title
+  and one empty text to write in, with a hint and no section heading. The Create artifact chooser
   offers them beside the recipes and your templates. The Artifacts library
   offers them in its **New** menu and, before anything is made, as start tiles,
   each beside a new Chat thread.

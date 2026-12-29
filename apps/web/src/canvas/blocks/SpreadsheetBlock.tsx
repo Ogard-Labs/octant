@@ -82,6 +82,7 @@ import {
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { Plus } from "../../ui/icons";
 import { formatSpreadsheetCell } from "../spreadsheetCellFormat";
+import { useSize } from "./DesignBlock";
 import {
   SPREADSHEET_BAR_FILL,
   SPREADSHEET_DEFAULT_COLUMN_PX as DEFAULT_COLUMN_PX,
@@ -89,7 +90,7 @@ import {
   isSpreadsheetNumericColumn,
   spreadsheetBarStyles,
 } from "./spreadsheetLook";
-import { SpreadsheetFormatMenu } from "./SpreadsheetFormatMenu";
+import { SpreadsheetFormatMenu, SpreadsheetMoreMenu } from "./SpreadsheetFormatMenu";
 import { SpreadsheetSummaries } from "./SpreadsheetSummaries";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 import { useCanvasStill } from "./canvasStill";
@@ -101,6 +102,8 @@ export interface SpreadsheetBlockProps {
 
 const MIN_COLUMN_PX = 48;
 const MAX_COLUMN_PX = 480;
+/** Under this width the actions on the selected cells stand in one menu. */
+const NARROW_SHEET = 448;
 /** The row-number column, which every frozen column is pinned after. */
 const ROW_HEADER_PX = 44;
 /** How far one arrow-key press on a column's edge resizes it. */
@@ -431,6 +434,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const [drag, setDrag] = useState<DragState>({ kind: "none" });
   const [widthDraft, setWidthDraft] = useState<{ readonly col: number; readonly width: number }>();
   const [refusal, setRefusal] = useState<string>();
+  const [sheetRef, sheetSize] = useSize();
   // Where the caret stands in the formula bar, which completion is chosen,
   // and the text the person closed the completions on, so Escape keeps them
   // closed until the formula changes.
@@ -1253,6 +1257,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     });
   };
 
+  const narrow = sheetSize !== undefined && sheetSize.width < NARROW_SHEET;
   const virtualItems = virtualizeRows ? rowVirtualizer.getVirtualItems() : [];
   const firstItem = virtualItems[0];
   const lastItem = virtualItems[virtualItems.length - 1];
@@ -1262,7 +1267,9 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     <div
       className="canvas-spreadsheet"
       data-editable={editRuntime === undefined ? undefined : "true"}
+      data-narrow={narrow ? "true" : undefined}
       data-testid="canvas-spreadsheet-block"
+      ref={sheetRef}
     >
       <div className="canvas-spreadsheet__header">
         <strong className="canvas-spreadsheet__title">{evaluated.title}</strong>
@@ -1277,58 +1284,73 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                 <Plus aria-hidden="true" size={16} />
                 Add column
               </OctantButton>
+              {narrow ? (
+                <SpreadsheetMoreMenu
+                  canChart={selection.right !== selection.left && activeSheet.rows.length > 0}
+                  deleteLabel={
+                    rowCount === 0 ? "Delete row" : `Delete row ${String(clampedRow + 1)}`
+                  }
+                  empty={activeSheet.rows.length === 0}
+                  onChart={addBlockAfter === undefined ? undefined : handleChartSelection}
+                  onChoose={handleFormatSelection}
+                  onDeleteRow={handleDeleteRow}
+                  onSummarize={handleSummarizeSelection}
+                />
+              ) : null}
             </div>
-            <div className="canvas-spreadsheet__action-group">
-              {addBlockAfter === undefined ? null : (
+            {narrow ? null : (
+              <div className="canvas-spreadsheet__action-group">
+                {addBlockAfter === undefined ? null : (
+                  <OctantButton
+                    disabled={selection.right === selection.left || activeSheet.rows.length === 0}
+                    onClick={handleChartSelection}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Chart this
+                  </OctantButton>
+                )}
                 <OctantButton
-                  disabled={selection.right === selection.left || activeSheet.rows.length === 0}
-                  onClick={handleChartSelection}
+                  disabled={activeSheet.rows.length === 0}
+                  onClick={handleSummarizeSelection}
                   size="sm"
                   type="button"
                   variant="ghost"
                 >
-                  Chart this
+                  Summarize
                 </OctantButton>
-              )}
-              <OctantButton
-                disabled={activeSheet.rows.length === 0}
-                onClick={handleSummarizeSelection}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Summarize
-              </OctantButton>
-              <SpreadsheetFormatMenu
-                disabled={activeSheet.rows.length === 0}
-                onChoose={handleFormatSelection}
-              />
-              <OctantButton
-                className="ml-2"
-                disabled={activeSheet.rows.length === 0}
-                onClick={handleDeleteRow}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {/* The active cell's row and no other, however many are selected.
+                <SpreadsheetFormatMenu
+                  disabled={activeSheet.rows.length === 0}
+                  onChoose={handleFormatSelection}
+                />
+                <OctantButton
+                  className="ml-2"
+                  disabled={activeSheet.rows.length === 0}
+                  onClick={handleDeleteRow}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {/* The active cell's row and no other, however many are selected.
                     The number keeps the room of the sheet's last row, so the
                     actions stand still as the selection moves. */}
-                {rowCount === 0 ? (
-                  "Delete row"
-                ) : (
-                  <span>
-                    Delete row{" "}
-                    <span
-                      className="inline-block text-left tabular-nums"
-                      style={{ minWidth: `${String(String(rowCount).length)}ch` }}
-                    >
-                      {clampedRow + 1}
+                  {rowCount === 0 ? (
+                    "Delete row"
+                  ) : (
+                    <span>
+                      Delete row{" "}
+                      <span
+                        className="inline-block text-left tabular-nums"
+                        style={{ minWidth: `${String(String(rowCount).length)}ch` }}
+                      >
+                        {clampedRow + 1}
+                      </span>
                     </span>
-                  </span>
-                )}
-              </OctantButton>
-            </div>
+                  )}
+                </OctantButton>
+              </div>
+            )}
           </div>
         ) : null}
       </div>
@@ -1549,9 +1571,12 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                     }
                     {...(sorted ? { "aria-sort": view.sort?.direction } : {})}
                   >
-                    <span className="canvas-spreadsheet__column-letter">
-                      {indexToColumnLetters(col)}
-                    </span>
+                    {/* A column still named by its letter says it once. */}
+                    {column.label === indexToColumnLetters(col) ? null : (
+                      <span className="canvas-spreadsheet__column-letter">
+                        {indexToColumnLetters(col)}
+                      </span>
+                    )}
                     {still ? (
                       <span className="canvas-spreadsheet__column-label">{column.label}</span>
                     ) : (
