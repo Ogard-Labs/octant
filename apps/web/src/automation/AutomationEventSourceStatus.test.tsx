@@ -70,6 +70,22 @@ describe("an event automation's page", () => {
     expect(screen.getByText(words)).toBeVisible();
   });
 
+  it.each([
+    [1, "1 delivery started no run since this automation was set up or last reviewed."],
+    [3, "3 deliveries started no run since this automation was set up or last reviewed."],
+  ])("says what left %i deliveries out where their list cannot be read", async (n, words) => {
+    show({
+      automation: automationDefinitionFixture({
+        trigger: { ...automation.trigger, integrationId: "octant.webhooks" } as never,
+        nextDueAt: null,
+      }),
+      notRun: n,
+      webhookDeliveries: async () => Promise.reject(new Error("forbidden")),
+    });
+    expect(screen.getByText(words)).toBeVisible();
+    expect(await screen.findByText(/^A delivery starts no run when/u)).toBeVisible();
+  });
+
   it("says that events missed while it was not checking cannot be had back", () => {
     show({ source: { ...stopped, coverageGap: true } });
     expect(

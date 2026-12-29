@@ -357,7 +357,7 @@ host that could miss the handoff evidence.
   recent deliveries with timestamps and outcomes, newest first: the five
   newest, with **Show all** for the rest, so what the routine is set to is not
   pushed below fifty rows. Each row says what came of its delivery for this
-  routine (2026-12-29): it started a run, waits to run or for a review, was
+  routine (2026-12-29): it started a run, waits to run, is held for review, was
   left out by a condition, the maximum age, the replay key or the folding,
   came before the first check, or was refused, with the reason. The host works
   this out when the list is read, from the runs, the journaled checkpoints,
@@ -371,10 +371,13 @@ host that could miss the handoff evidence.
   delivery the routine has not judged yet says **Accepted**: it came since the
   last look, is held back while its folding is open, or was among more than the
   routine lets wait, which stopped it. So does every accepted one from an older
-  host. Refresh stands on the Events part's line. Opening one shows its method,
+  host, and opening one says it has started no run so far. Where the list
+  cannot be read, or names no result, the page says what leaves deliveries out
+  once it counts any. Refresh stands on the Events part's line. Opening one shows its method,
   content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
-  received, for the host's own person only. The dialog uses the available
+  received, for the host's own person only. Without a started run it says
+  under **What came of it** why there is none. The dialog uses the available
   desktop width. The request body and run prompt have separate labels and
   each block scrolls horizontally within the dialog so the text keeps its lines
   ([Webhook triggers](hub-and-spokes.md#webhook-triggers)). The routine's detail counts the deliveries

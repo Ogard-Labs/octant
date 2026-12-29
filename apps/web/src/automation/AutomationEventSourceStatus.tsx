@@ -190,6 +190,7 @@ export function AutomationEventSourceStatus(props: {
         <PageSection ariaLabel="Delivery history" label="Recent deliveries">
           <AutomationWebhookDeliveries
             automationId={automation.id}
+            countsLeftOut={(props.notRun ?? 0) > 0}
             load={deliveries}
             {...(props.format === undefined ? {} : { format: props.format })}
           />

@@ -1,6 +1,6 @@
 const OUTCOME_COPY: Readonly<Record<string, string>> = {
   accepted: "Accepted",
-  duplicate: "Already taken; nothing ran again",
+  duplicate: "Already received, so it starts nothing",
   "bad-signature": "Refused: the signature did not match",
   "missing-signature": "Refused: no signature",
   "stale-timestamp": "Refused: too old",

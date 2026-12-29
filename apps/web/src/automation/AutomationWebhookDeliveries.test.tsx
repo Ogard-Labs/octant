@@ -1,5 +1,5 @@
 import type { AutomationId, AutomationWebhookDeliveryQueryResponse } from "@octant/contracts";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { AutomationWebhookDeliveries } from "./AutomationWebhookDeliveries";
@@ -111,7 +111,7 @@ describe("a webhook routine's recent deliveries", () => {
 
   it.each([
     ["waiting", "Waiting to run", "is waiting, so it has started no run yet"],
-    ["held", "Waiting for your review", "waits for your review, so it has started no run"],
+    ["held", "Held for review", "is held for review, so it has started no run"],
     ["conditions", "Did not meet the conditions", "did not meet the conditions"],
     ["repeated", "Skipped: its key was seen before", "was seen in the seven days before it"],
     ["folded", "Folded into a later one", "was folded into a later one"],
@@ -135,6 +135,9 @@ describe("a webhook routine's recent deliveries", () => {
       await userEvent.click(button);
       const dialog = await screen.findByRole("dialog", { name: "Webhook delivery" });
       expect(dialog).toHaveTextContent(opened);
+      // No run received a prompt, so no heading says that one did.
+      expect(within(dialog).getByRole("heading", { name: "What came of it" })).toBeVisible();
+      expect(dialog).not.toHaveTextContent("Prompt the run received");
     },
   );
 
@@ -163,8 +166,49 @@ describe("a webhook routine's recent deliveries", () => {
         />,
       );
       expect(await screen.findByText("Accepted")).toBeVisible();
+      // The automation may still start one: it may not have looked yet, or be folding a burst.
+      await userEvent.click(screen.getByRole("button", { name: /^Open delivery: Accepted, / }));
+      expect(await screen.findByRole("dialog", { name: "Webhook delivery" })).toHaveTextContent(
+        "This delivery has started no run so far.",
+      );
     },
   );
+
+  it("says what leaves deliveries out where some were and no row can say why", async () => {
+    const reasons =
+      "A delivery starts no run when it does not meet the conditions, is too old, has a key seen before or folds into a later one.";
+    const refused = async () => Promise.reject(new Error("forbidden"));
+    const view = render(
+      <AutomationWebhookDeliveries automationId={first} countsLeftOut load={refused} />,
+    );
+    expect(await screen.findByText("Recent deliveries could not be read.")).toBeVisible();
+    expect(screen.getByText(reasons)).toBeVisible();
+    // An older host names no result.
+    view.rerender(
+      <AutomationWebhookDeliveries automationId={first} countsLeftOut load={loadOne({})} />,
+    );
+    expect(await screen.findByText("Accepted")).toBeVisible();
+    expect(screen.getByText(reasons)).toBeVisible();
+    view.rerender(
+      <AutomationWebhookDeliveries
+        automationId={first}
+        countsLeftOut
+        load={loadOne({ result: "conditions" })}
+      />,
+    );
+    expect(await screen.findByText("Did not meet the conditions")).toBeVisible();
+    expect(screen.queryByText(reasons)).toBeNull();
+    view.rerender(<AutomationWebhookDeliveries automationId={first} load={loadOne({})} />);
+    expect(await screen.findByText("Accepted")).toBeVisible();
+    expect(screen.queryByText(reasons)).toBeNull();
+  });
+
+  it("claims no earlier run for a delivery that came twice", async () => {
+    render(
+      <AutomationWebhookDeliveries automationId={first} load={loadOne({ outcome: "duplicate" })} />,
+    );
+    expect(await screen.findByText("Already received, so it starts nothing")).toBeVisible();
+  });
 
   it("says why a delivery was refused in the words Settings uses", async () => {
     render(

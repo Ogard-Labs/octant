@@ -44,8 +44,9 @@ const RESULT_COPY: Readonly<
     opened: "This delivery is waiting, so it has started no run yet.",
   },
   held: {
-    row: "Waiting for your review",
-    opened: "This delivery waits for your review, so it has started no run.",
+    // The page offers the review only while the automation is on.
+    row: "Held for review",
+    opened: "This delivery is held for review, so it has started no run.",
   },
   conditions: {
     row: "Did not meet the conditions",
@@ -73,6 +74,13 @@ const RESULT_COPY: Readonly<
   },
 };
 
+/** Of a delivery without a result: the host may still start a run for it. */
+const NO_RUN_SO_FAR = "This delivery has started no run so far.";
+
+/** What leaves deliveries out, where no row can say it: the list failed, or an older host sent it. */
+const LEFT_OUT_REASONS =
+  "A delivery starts no run when it does not meet the conditions, is too old, has a key seen before or folds into a later one.";
+
 /** The words for a result, or none for a row without one and for a word from a newer host. */
 function resultCopy(result: string | undefined) {
   return result !== undefined && Object.hasOwn(RESULT_COPY, result)
@@ -99,6 +107,8 @@ function headerLines(values: Readonly<Record<string, string>>): string {
 export function AutomationWebhookDeliveries(props: {
   readonly automationId: AutomationId;
   readonly load: LoadWebhookDeliveries;
+  /** Whether the page counts deliveries the automation left out, which the rows then explain. */
+  readonly countsLeftOut?: boolean;
   /** The page's clock and dates, so a delivery reads as the runs around it do. */
   readonly format?: AutomationFormatOptions;
 }) {
@@ -144,7 +154,14 @@ export function AutomationWebhookDeliveries(props: {
     }
   }
 
-  if (failed) return <p>Recent deliveries could not be read.</p>;
+  const reasons = props.countsLeftOut === true ? <p>{LEFT_OUT_REASONS}</p> : null;
+  if (failed)
+    return (
+      <>
+        <p>Recent deliveries could not be read.</p>
+        {reasons}
+      </>
+    );
   if (entries === undefined) return null;
   return (
     <>
@@ -205,6 +222,7 @@ export function AutomationWebhookDeliveries(props: {
           {`Show all ${String(entries.length)}`}
         </OctantButton>
       )}
+      {entries.some((entry) => entry.result !== undefined) ? null : reasons}
       {openFailed === undefined ? null : <p role="status">{openFailed}</p>}
       <OctantDialogPresence>
         {opened === undefined ? null : (
@@ -248,10 +266,10 @@ export function AutomationWebhookDeliveries(props: {
             )}
             {opened.request.bodyCut ? <p>The body is cut at 64 KiB.</p> : null}
             <h3 className="oct-section-label" id={`${titleId}-prompt`}>
-              Prompt the run received
+              {opened.prompt === undefined ? "What came of it" : "Prompt the run received"}
             </h3>
             {opened.prompt === undefined ? (
-              <p>{(resultCopy(opened.result) ?? RESULT_COPY["left-out"]).opened}</p>
+              <p>{resultCopy(opened.result)?.opened ?? NO_RUN_SO_FAR}</p>
             ) : (
               <pre tabIndex={0} role="region" aria-labelledby={`${titleId}-prompt`}>
                 {opened.prompt}
