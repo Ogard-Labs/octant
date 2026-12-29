@@ -179,7 +179,11 @@ export function createExtensionRouteHandler(options: {
   readonly mcpServerConnections?: {
     list(): Promise<McpServerConnectionListing>;
     forThread?(request: ThreadMcpSignInRequest): Promise<McpServerConnectionListing>;
-    reconnect(extensionId: string, componentId: string): Promise<McpServerReconnectResult>;
+    reconnect(
+      extensionId: string,
+      componentId: string,
+      actor?: EventActor,
+    ): Promise<McpServerReconnectResult>;
   };
   /** Lists MCP servers other agent tools on this computer know, for the person to add. */
   readonly agentToolingDiscovery?: {
@@ -1061,6 +1065,7 @@ export function createExtensionRouteHandler(options: {
           await options.mcpServerConnections.reconnect(
             String(connection.extensionId),
             String(connection.componentId),
+            actor,
           ),
           200,
           origin,

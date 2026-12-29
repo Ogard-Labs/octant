@@ -25,6 +25,7 @@ function pkg(
     readonly kind?: string;
     readonly servers?: ReadonlyArray<{ readonly name: string; readonly desired: boolean }>;
     readonly blocked?: string;
+    readonly failedStart?: string;
   } = {},
 ): Package {
   const activation = {
@@ -54,6 +55,7 @@ function pkg(
           ? { kind: "effective" }
           : { kind: "blocked", reason: options.blocked },
     })),
+    ...(options.failedStart === undefined ? {} : { failedStart: options.failedStart }),
     diagnostics: [],
   } as never;
 }
@@ -136,6 +138,18 @@ describe("the list of MCP servers", () => {
     expect(list.off[0]?.held).toBe(
       "Octant is holding it back after a problem. Remove it and add it again.",
     );
+  });
+
+  it("lets a server that only failed to start be switched on again", () => {
+    const list = mcpServerList({
+      ...empty,
+      packages: [
+        pkg("Docs", { plugin: false, blocked: "broken", failedStart: "ended" }),
+        pkg("Mail", { blocked: "quarantined", failedStart: "timed-out" }),
+      ],
+    });
+    expect(list.off[0]?.held).toBeUndefined();
+    expect(list.on[0]).toMatchObject({ state: "failed", reason: "It took too long to start." });
   });
 
   it("gives each server of a package its own row and its own state", () => {

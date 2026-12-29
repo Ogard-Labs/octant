@@ -95,6 +95,7 @@ const BLOCKED_SENTENCE: Partial<Readonly<Record<ExtensionBlockReason, string>>> 
 /** What a recorded problem says to a person. One that asks nothing of them has no sentence. */
 const PROBLEM_SENTENCE: Readonly<Record<string, string | undefined>> = {
   "runtime-startup-failed": "It could not start.",
+  "runtime-process-start-failed": "It could not start.",
   "runtime-startup-timeout": "It took too long to start.",
   "runtime-process-crashed": "It stopped by itself.",
   "runtime-crash-loop": "It kept stopping by itself.",
@@ -114,12 +115,22 @@ const PROBLEM_SENTENCE: Readonly<Record<string, string | undefined>> = {
 export function problemSentences(
   diagnostics: InstalledPackage["diagnostics"],
 ): ReadonlyArray<string> {
-  return diagnostics.flatMap((diagnostic) => {
+  const sentences = diagnostics.flatMap((diagnostic) => {
     const sentence =
       diagnostic.code in PROBLEM_SENTENCE ? PROBLEM_SENTENCE[diagnostic.code] : diagnostic.message;
     return sentence === undefined ? [] : [sentence];
   });
+  return [...new Set(sentences)];
 }
+
+/** What a server's own failed start says for a host that sent no sentence of its own. */
+const FAILED_START_SENTENCE: Readonly<
+  Record<NonNullable<InstalledPackage["failedStart"]>, string>
+> = {
+  "did-not-start": "Its command did not start or ended at once. Check that it runs in a terminal.",
+  "timed-out": "It took too long to start.",
+  ended: "It stopped by itself.",
+};
 
 /** Blocks that hold the switch, since turning the server on would not start it. */
 const HOLDS_SWITCH: ReadonlySet<ExtensionBlockReason> = new Set([
@@ -213,7 +224,15 @@ function installedServer(
   const effective = component.effectiveState;
   const sentence = effective.kind === "blocked" ? BLOCKED_SENTENCE[effective.reason] : undefined;
   const wanted = pkg.activation.pluginDesired && component.activation.componentDesired;
-  const holds = effective.kind === "blocked" && HOLDS_SWITCH.has(effective.reason);
+  // Turning a server on tries a start that failed once more, so that alone
+  // never holds the switch; every other hold does.
+  const failedStart =
+    effective.kind === "blocked" &&
+    (effective.reason === "quarantined" || effective.reason === "broken")
+      ? pkg.failedStart
+      : undefined;
+  const holds =
+    effective.kind === "blocked" && failedStart === undefined && HOLDS_SWITCH.has(effective.reason);
   if (!wanted || !pkg.activation.trusted) {
     return {
       ...shared,
@@ -237,6 +256,9 @@ function installedServer(
       state: connection.state,
       ...(needs && connection.reason !== undefined ? { reason: connection.reason } : {}),
     };
+  }
+  if (failedStart !== undefined) {
+    return { ...shared, on: true, state: "failed", reason: FAILED_START_SENTENCE[failedStart] };
   }
   return effective.kind === "effective"
     ? { ...shared, on: true, state: "ready" }

@@ -120,6 +120,8 @@ export const ExtensionLifecycleEventPayload = Schema.Union([
     ]),
     reason: Schema.optional(ExtensionDiagnostic),
   }),
+  /** A person asked for one more try after a server failed to start; it lifts nothing else. */
+  Schema.Struct({ kind: Schema.Literal("failed-start-cleared"), ...packageOnly }),
 ]);
 export type ExtensionLifecycleEventPayload = typeof ExtensionLifecycleEventPayload.Type;
 

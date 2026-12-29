@@ -1422,13 +1422,26 @@ connector's own dialog for sign-in and access.
 - **On** sends the switches back. A server that is not trusted is off whatever was asked
   for it, and turning it on asks for trust first, naming the command or address. Turning on
   a found server is the same act as Add to Octant and asks the same way. A server that
-  cannot run holds its switch, with the reason on the row.
+  cannot run holds its switch, with the reason on the row, unless all that is wrong is
+  that it failed to start.
 - **Remove** takes the server out of Octant with its settings, stored keys, sign-in, Project
   choices and remembered approvals, so the same name can be added again. A removal that
   still waits for the server to stop keeps them for the next try.
-- **Blocked** says what helps. One the host holds back after a failed start or changed files
-  stays held until it is removed and added again, and its details name the problem in a few
-  words.
+- **A failed start** is the person's to try again. When a server's command did not start,
+  took too long or ended by itself, the host holds it so that no turn keeps starting it. The row
+  says Not connecting, what happened, and offers **Try again**. That button, or switching
+  the server off and on, lifts the hold and the next use starts it once more, through every
+  launch check again. It is the same `reconnect` request as Reconnect, or the switch's own
+  command, so only the Octant window on the host or a device its own person paired can do it,
+  and the journal records who did (`failed-start-cleared`). The host knows such a hold by its
+  recorded reason: the launch check had passed and the process then failed, or a time limit ran
+  out. A launch the check refused is recorded apart (`runtime-startup-failed`) and is never
+  lifted this way, and any other hold on the same package makes the whole hold stay. A block
+  recorded before the two were told apart reads as a refused launch and also stays.
+- **Blocked** says what helps. One the host holds back for changed files, a refused launch,
+  its trust, a review or a process left from before a restart stays held until it is removed
+  and added again, or until its own review is done, and its details name the problem in a
+  few words.
 - **Reading starts nothing** and grants nothing: no server is started, contacted or signed
   in to for the list.
 - **Who may switch.** Only a window or device that may change the server today: the
@@ -1466,8 +1479,9 @@ uses on its own `initialize` probe; cancelling a first sign-in keeps that
 refusal, since no grant changed; signed out alone is only an offer, since a
 hosted server that takes a key or nothing reports it too, and a bare 401, or a
 refusal only of the tool list, stays Not connecting), Connecting, Not connecting (the newest fact is a
-failed attempt or closed transport, with its reason), Connected, Blocked (a
-lifecycle block such as quarantine, or a sign-in connector on a host whose
+failed attempt or closed transport, with its reason, or the host holds the server only
+for its own failed start), Connected, Blocked (a
+lifecycle block such as quarantine for changed files, or a sign-in connector on a host whose
 sign-in is refused, such as one without the credential broker), Ready. A server with sessions in several
 task scopes shows its newest fact. The Connectors row and the Library
 card and detail flag a connected server that needs attention with the same
@@ -1476,7 +1490,8 @@ control; a failed row offers **Reconnect** (`reconnect`), which retires that
 component's authentication generation, sessions, desired state and failures
 in every task scope through the same path a sign-in change uses, so the next
 authoritative task reconciliation connects fresh; a task using it elsewhere
-connects again on its next turn. Reconnect connects nothing itself and never
+connects again on its next turn. A server that runs a command says **Try again** there, and
+the same request lifts the hold of a failed start. Reconnect connects nothing itself and never
 replays a failed call; it is the person's act, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12; any other device session may read the listing only). Rationale: connecting from
 Settings would discover tools outside a task's authority, so the person's
 action only clears what blocks the next authorized connect.

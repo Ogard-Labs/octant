@@ -1,6 +1,7 @@
 import {
   decodeUtcTimestamp,
   type ExtensionBlockReason,
+  type ExtensionFailedStart,
   type ExtensionPackageState,
   type ExtensionSnapshot,
   type McpServerConnection,
@@ -53,6 +54,13 @@ const BLOCKED_REASONS: Partial<Record<ExtensionBlockReason, string>> = {
   "host-prohibited": "This computer's policy does not allow it.",
 };
 
+/** A server held only by its own failed start: the person tries it again, nothing is removed. */
+const FAILED_START_REASONS: Readonly<Record<ExtensionFailedStart, string>> = {
+  "did-not-start": "Its command did not start or ended at once. Check that it runs in a terminal.",
+  "timed-out": "It took too long to start.",
+  ended: "It stopped by itself.",
+};
+
 const SIGN_IN_AGAIN: Record<
   Extract<McpServerSignInView, { kind: "sign-in-again" }>["reason"],
   string
@@ -82,6 +90,8 @@ export function describeMcpServerConnection(input: {
    */
   readonly signInRequired: boolean;
   readonly observation?: McpConnectionObservation;
+  /** Set while the host holds the package for nothing but its own failed start. */
+  readonly failedStart?: ExtensionFailedStart;
 }): {
   readonly state: McpServerConnectionState;
   readonly reason?: string;
@@ -127,6 +137,13 @@ export function describeMcpServerConnection(input: {
     return { state: "needs-sign-in", reason: signIn.message, ...at };
   if (observation?.state === "connected") return { state: "connected", ...at };
   if (observation?.state === "connecting") return { state: "connecting", ...at };
+  // The hold's own sentence says more to a person than the closed transport did.
+  if (
+    input.failedStart !== undefined &&
+    effective.kind === "blocked" &&
+    (effective.reason === "quarantined" || effective.reason === "broken")
+  )
+    return { state: "failed", reason: FAILED_START_REASONS[input.failedStart], ...at };
   if (observation?.state === "failed")
     return { state: "failed", reason: failureSentence(observation.reason), ...at };
   if (effective.kind === "blocked")
@@ -280,6 +297,9 @@ export async function listMcpServerConnections(
               signIn,
               signInRequired: catalogRequiresSignIn,
               ...(observation === undefined ? {} : { observation }),
+              ...(packageState.failedStart === undefined
+                ? {}
+                : { failedStart: packageState.failedStart }),
             })),
       });
     }

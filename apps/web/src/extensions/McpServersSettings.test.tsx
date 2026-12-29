@@ -24,6 +24,7 @@ interface Fixture extends Mutable {
   readonly name: string;
   readonly number: number;
   readonly connection?: Partial<McpServerConnection>;
+  readonly failedStart?: "did-not-start" | "timed-out" | "ended";
 }
 
 const extensionIdOf = (number: number) =>
@@ -67,6 +68,7 @@ function toPackage(server: Fixture): Package {
         effectiveState: on ? { kind: "effective" } : { kind: "blocked", reason: "untrusted" },
       },
     ],
+    ...(server.failedStart === undefined ? {} : { failedStart: server.failedStart }),
     diagnostics: [],
   } as never;
 }
@@ -304,7 +306,13 @@ describe("Settings › MCP servers", () => {
     const user = userEvent.setup();
     const { client, spies } = host(
       [
-        fixture("Search", 2, { connection: { state: "failed", reason: "It stopped." } }),
+        fixture("Search", 2, {
+          connection: {
+            state: "failed",
+            reason: "Could not connect: fetch failed",
+            transport: "streamable-http",
+          },
+        }),
         fixture("Tickets", 3, {
           connection: { state: "needs-sign-in", transport: "streamable-http" },
         }),
@@ -333,6 +341,26 @@ describe("Settings › MCP servers", () => {
         expect.objectContaining({ kind: "begin" }),
       ),
     );
+  });
+
+  it("tries a server that did not start again from its row, without removing it", async () => {
+    const user = userEvent.setup();
+    const { client, calls, spies } = host([
+      fixture("Files", 5, {
+        failedStart: "ended",
+        connection: { state: "failed", reason: "It stopped by itself." },
+      }),
+    ]);
+    page(client);
+    const row = await on();
+    expect(row).toHaveTextContent("It stopped by itself.");
+    expect(await power("Files")).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Try again with Files" }));
+    expect(spies.reconnectMcpServer).toHaveBeenCalledWith({
+      extensionId: extensionIdOf(5),
+      componentId: "server",
+    });
+    expect(calls).toEqual([]);
   });
 
   it("opens a server's details with its tools, its command, trust and removal", async () => {
@@ -537,7 +565,7 @@ describe("Settings › MCP servers", () => {
     expect(mounted.container.innerHTML).not.toMatch(
       /outpost|docs|npx|mcp\.example|DOCS_TOKEN|API_HOST|MCP_TOKEN|legacy/i,
     );
-    await user.click(screen.getByRole("button", { name: /^Reconnect Server/ }));
+    await user.click(screen.getByRole("button", { name: /^Try again with Server/ }));
     expect(spies.reconnectMcpServer).toHaveBeenCalledWith({
       extensionId: extensionIdOf(2),
       componentId: "server",

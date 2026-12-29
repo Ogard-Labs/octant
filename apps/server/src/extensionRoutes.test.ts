@@ -1955,7 +1955,17 @@ describe("server connection status in Settings", () => {
     );
     expect(local?.status).toBe(200);
     expect(await local?.json()).toEqual({ kind: "reconnecting" });
-    expect(connections.reconnect).toHaveBeenCalledWith(extensionId, "mcp-docs");
+    expect(connections.reconnect).toHaveBeenCalledWith(extensionId, "mcp-docs", localUser);
+    // The host's own person may try a server again from their paired device, recorded as it.
+    const own = await handler(
+      pairedDeviceRequest(
+        "/api/extensions/connections",
+        { kind: "reconnect", ...target },
+        "host-person",
+      ),
+    );
+    expect(own?.status).toBe(200);
+    expect(connections.reconnect).toHaveBeenLastCalledWith(extensionId, "mcp-docs", pairedDevice);
   });
 
   it("tells only a window or a person-paired device which server a thread needs signed in", async () => {

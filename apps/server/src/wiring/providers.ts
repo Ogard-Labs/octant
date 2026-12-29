@@ -1074,6 +1074,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         drain: (extensionId) => extensionSupervisor.drain(extensionId),
         unregister: (extensionId) => extensionSupervisor.unregister(extensionId),
         receipts: () => extensionSupervisor.receipts(),
+        forgetFailedStarts: (extensionId) => extensionSupervisor.forgetFailedStarts?.(extensionId),
         ...(extensionSupervisor.reconcile === undefined
           ? {}
           : { reconcile: async () => await extensionSupervisor.reconcile?.() }),
@@ -1881,7 +1882,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       mcpServerConnections: {
         list: () => listServerConnections(),
         forThread: threadMcpSignIns,
-        reconnect: async (extensionId, componentId) => {
+        reconnect: async (extensionId, componentId, actor) => {
           const installed = extensionLifecycleService
             .snapshot()
             .packages.some(
@@ -1900,6 +1901,7 @@ export function wireProviders(deps: ProvidersDependencies) {
               message: "That server is not installed.",
             };
           await agentPluginMcpSessionManager.reconnect(extensionId, componentId);
+          await extensionLifecycleService.retryFailedStart(extensionId, actor);
           return { kind: "reconnecting" };
         },
       },

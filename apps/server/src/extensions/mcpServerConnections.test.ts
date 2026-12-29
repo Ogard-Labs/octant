@@ -73,13 +73,22 @@ async function list(input: {
   readonly slug?: string;
   readonly remoteUrl?: string;
   readonly addedInSettings?: boolean;
+  readonly failedStart?: ExtensionPackageState["failedStart"];
 }) {
   const signInStatus = vi.fn(
     async (_extensionId: string, componentId: string): Promise<McpServerSignInView> =>
       input.signIn?.[componentId] ?? { kind: "not-applicable" },
   );
   const listing = await listMcpServerConnections({
-    snapshot: () => snapshot(input.components, input.slug),
+    snapshot: () => {
+      const read = snapshot(input.components, input.slug);
+      return input.failedStart === undefined
+        ? read
+        : {
+            ...read,
+            packages: read.packages.map((entry) => ({ ...entry, failedStart: input.failedStart! })),
+          };
+    },
     observations: () => input.observations ?? [],
     signInStatus,
     addedInSettings: (sourceRef) =>
@@ -246,6 +255,41 @@ describe("the server connection listing", () => {
       state: "ready",
       checkedAt: "2026-11-07T10:00:00.000Z",
     });
+  });
+
+  it("says a server that failed to start is not connecting, and keeps every other hold blocked", async () => {
+    const held = (reason: "broken" | "quarantined" | "untrusted") =>
+      server("local", { effectiveState: { kind: "blocked", reason } });
+    const only = async (reason: "broken" | "quarantined" | "untrusted", failed: boolean) =>
+      (
+        await list({
+          components: [held(reason)],
+          // What the closed connection said is for a log, not for a person.
+          ...(failed && reason === "broken"
+            ? {
+                observations: [
+                  {
+                    extensionId,
+                    componentId: "local",
+                    state: "failed" as const,
+                    reason: "MCP transport closed.",
+                    at: "2026-11-07T11:00:00.000Z",
+                  },
+                ],
+              }
+            : {}),
+          ...(failed ? { failedStart: "ended" as const } : {}),
+        })
+      ).listing.servers[0];
+    expect(await only("broken", true)).toMatchObject({
+      state: "failed",
+      reason: "It stopped by itself.",
+    });
+    expect(await only("broken", false)).toMatchObject({
+      state: "blocked",
+      reason: "It is broken. Remove it and add it again.",
+    });
+    expect(await only("untrusted", true)).toMatchObject({ state: "blocked" });
   });
 
   it("asks only for the stored sign-in status, once per server", async () => {

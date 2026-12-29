@@ -472,6 +472,9 @@ export function McpServersSettings(props: McpServersSettingsProps) {
       setConnector(item?.id);
     };
     const held = server.on ? undefined : server.held;
+    // A command starts here and an address is contacted, so each has its verb.
+    const startsHere =
+      server.connection?.transport === "stdio" || server.pkg.failedStart !== undefined;
     return (
       <McpServerRow
         action={
@@ -492,14 +495,14 @@ export function McpServersSettings(props: McpServersSettingsProps) {
             </OctantButton>
           ) : server.state === "failed" ? (
             <OctantButton
-              aria-label={`Reconnect ${name}`}
+              aria-label={`${startsHere ? "Try again with" : "Reconnect"} ${name}`}
               disabled={busy !== undefined}
               onClick={() => void reconnect(server)}
               size="sm"
               type="button"
               variant="secondary"
             >
-              Reconnect
+              {startsHere ? "Try again" : "Reconnect"}
             </OctantButton>
           ) : undefined
         }
@@ -1007,9 +1010,11 @@ function InstalledDetails(props: {
   const { connection, pkg } = server;
   const fit = providerFit(pkg);
   const usable = pkg.activation.trusted && server.on;
-  // A server that runs has left its recorded problems behind.
+  // A server that runs has left its recorded problems behind, and one that did
+  // not start says so on its row already.
   const stopped =
-    server.state === "blocked" || server.state === "failed" || server.held !== undefined;
+    pkg.failedStart === undefined &&
+    (server.state === "blocked" || server.state === "failed" || server.held !== undefined);
   const problems = stopped ? problemSentences(pkg.diagnostics) : [];
   const facts: ReadonlyArray<{ readonly label: string; readonly value: ReactNode }> = [
     ...(connection?.summary === undefined
