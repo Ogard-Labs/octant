@@ -241,9 +241,9 @@ something, and a row whose control is not ready takes focus itself.
   memory and decision review).
 - **Threads** holds how a thread starts, answers and ends, in this order:
   Access (Default access, whose sentence says what the chosen level does, with
-  Strict on or off, and whose details mark says that Auto is recommended and, at
-  Ask first and Accept edits, that with Strict off the provider's own rules can
-  decide what asks (2026-12-29);
+  Strict on or off, and whose details mark says that Auto is recommended, what
+  runs unasked at Ask first and Accept edits, with Strict on as well, and at
+  Accept edits what Strict off changes (2026-12-29);
   Auto reviewer, Strict), New threads (the
   default model, whether a Git repository is required, Continue after restart),
   Composer, Replies (Stream replies and Reply detail, which cover every

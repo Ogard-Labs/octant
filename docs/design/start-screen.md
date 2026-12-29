@@ -1566,7 +1566,7 @@ open and the draft is not opened.
 **Your first thread** shows the
 [access](../architecture.md#security-and-authority) new threads start with as one
 row under the Project and the model: **Access**, the level and what it means
-("Ask first: you approve each command and edit"), and **Change**. Change opens
+("Ask first: you approve commands and edits"), and **Change**. Change opens
 the composer's Access menu over the dialog, headed "Access for new threads":
 Auto, Ask first, Accept edits, Plan and Full access, in that order. The menu
 floats, so no choice is cut by the footer, and Escape closes it without leaving

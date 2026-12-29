@@ -17,12 +17,13 @@ const AUTO_MORE =
   "Auto is recommended. Where no reviewer can run, a thread on Auto asks you, as Ask first does. Auto reviewer, below, chooses who reviews.";
 /**
  * What runs unasked all the same. A provider asks about no command it knows
- * only to read, and the person's own provider settings can allow more, with
- * Strict on as well. With Strict off the provider holds the level itself.
+ * only to read, and the person's own provider settings can allow commands and
+ * file changes, with Strict on as well. With Strict off the provider holds the
+ * level itself.
  */
 const MORE: Readonly<Record<Exclude<PermissionMode, "full-access">, string>> = {
   auto: AUTO_MORE,
-  "ask-first": `Commands known only to read, and those your own provider settings allow, can run without asking. ${AUTO_MORE}`,
+  "ask-first": `Commands known only to read, and commands and file changes your own provider settings allow, can run without asking. ${AUTO_MORE}`,
   "accept-edits": `With Strict on, agents ask you before a command, unless it is known only to read or your own provider settings allow it. With Strict off, the provider's own rules can decide which commands ask: Codex runs them in its own sandbox, and asks when one has to leave it. ${AUTO_MORE}`,
   plan: AUTO_MORE,
 };

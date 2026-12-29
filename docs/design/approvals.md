@@ -652,8 +652,9 @@ mechanisms are:
     name: Auto by who reviews it, Ask first "You approve commands and edits",
     Accept edits "Edits go through, asks before some commands" (with Strict off
     the provider's own rules can decide which; at both levels a command known
-    only to read, or one the person's own provider settings allow, runs unasked,
-    with Strict on as well, 2026-12-29), Plan "Reads
+    only to read runs unasked, and so does a command or a file change the
+    person's own provider settings allow, with Strict on as well, 2026-12-29),
+    Plan "Reads
     only: no commands or edits", and Full access "Nothing is asked. No sandbox,
     still recorded"; first run uses the same words. A level that cannot run says
     why in place of its line, and an Auto without a reviewer offers **Choose a

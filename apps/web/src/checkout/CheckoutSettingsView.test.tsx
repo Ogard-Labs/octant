@@ -331,7 +331,7 @@ describe("CheckoutSettingsView", () => {
     // A command known only to read, or one the person's own provider settings
     // allow, runs unasked under Strict too, so neither level promises more.
     expect(askFirst.row).toContain(
-      "Commands known only to read, and those your own provider settings allow, can run without asking.",
+      "Commands known only to read, and commands and file changes your own provider settings allow, can run without asking.",
     );
     expect(acceptEdits.row).toContain(
       "unless it is known only to read or your own provider settings allow it",
