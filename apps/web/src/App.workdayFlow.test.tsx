@@ -542,7 +542,7 @@ describe("end-to-end workday flow", () => {
     });
     expect(result.current.waitingCount).toBe(1);
     expect(result.current.nextWaiting?.threadId).toBe(localAsk.threadId);
-    expect(result.current.nextWaiting?.hostId).toBeUndefined();
+    expect(result.current.nextWaiting).not.toHaveProperty("hostId");
 
     // Covering the paired thread brings both the local and paired asks into attention.
     rerender({
@@ -565,19 +565,20 @@ describe("end-to-end workday flow", () => {
 
     // 2. Coordinator with its own worker across disconnect -> reconnect -> single answer,
     // plus stale-turn refusal.
-    const workerApproval: ThreadPendingRequest = {
-      mode: "code",
-      kind: "approval",
+    const workerApprovalFields = {
+      mode: "code" as const,
+      kind: "approval" as const,
       projectId: String(projectId),
       threadId: "worker-1",
       threadTitle: "Fix parser",
       text: "Run parser verification",
-      approves: "tool-call",
+      approves: "tool-call" as const,
       requestedAt: now,
       answer: { threadId: "worker-1", checkoutId: "checkout-1", approvalId: "approval-1" },
-    } as never;
+    };
+    const workerApproval: ThreadPendingRequest = workerApprovalFields as never;
     const unrelatedApproval: ThreadPendingRequest = {
-      ...workerApproval,
+      ...workerApprovalFields,
       threadId: "other-thread",
       threadTitle: "Unrelated thread",
       text: "Unrelated approval",
@@ -648,7 +649,7 @@ describe("end-to-end workday flow", () => {
 
     // A stale/changed worker turn refuses cleanly without producing a duplicate answer.
     const staleApproval: ThreadPendingRequest = {
-      ...workerApproval,
+      ...workerApprovalFields,
       answer: { threadId: "worker-1", checkoutId: "checkout-1", approvalId: "approval-stale" },
     } as never;
     const staleView = render(
@@ -759,10 +760,9 @@ describe("end-to-end workday flow", () => {
       const executedCommands: Array<Record<string, unknown>> = [];
       const execute = vi.fn<CheckoutThreadClient["execute"]>(async (command) => {
         executedCommands.push(command as Record<string, unknown>);
-        if (String(command.threadId) !== String(checkoutThreadId)) {
-          throw new Error(
-            `Unexpected command targeting sibling thread ${String(command.threadId)}`,
-          );
+        const targetThreadId = "threadId" in command ? String(command.threadId) : undefined;
+        if (targetThreadId !== String(checkoutThreadId)) {
+          throw new Error(`Unexpected command targeting sibling thread ${String(targetThreadId)}`);
         }
         const { completedAt: _completed, snooze: _snooze, ...rest } = chosen;
         const nextVersion = chosen.version + 1;

@@ -36,6 +36,7 @@ describe("thread switch readiness tracing", () => {
       controller: {
         openThread: vi.fn(async (_mode, target) => {
           opened.push(String(target.id));
+          return true;
         }),
         pinInPane: vi.fn(async () => {}),
       },

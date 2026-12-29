@@ -23,7 +23,7 @@ interface InteractionTraceHolder {
   __OCTANT_PERF_TRACE?: boolean;
   __OCTANT_PERF_MARKS?: InteractionMark[];
   __OCTANT_THREAD_SWITCH_GEN?: number;
-  __OCTANT_THREAD_SWITCH_CANCEL?: () => void;
+  __OCTANT_THREAD_SWITCH_CANCEL?: (() => void) | undefined;
 }
 
 function holder(): InteractionTraceHolder {
