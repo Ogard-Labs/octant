@@ -1089,7 +1089,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   in side panel** at the foot opens the Workers panel, and is left out while that
   panel is open. A pill that goes closes its list, so one that comes back stands
   closed. Nothing is answered from the pill: a worker's request stays a
-  card above the composer. Code and Work coordinators both have it.
+  card above the composer. Code and Work coordinators both have it. Like the
+  panel and the cards, it stands only in a window on the computer that runs the
+  coordinator. The line of [a wake](thread-view.md#messages-from-another-thread-or-agent)
+  names its worker in a paired browser and on the phone too.
 - **Auto-fix offers.** A Code coordinator's transcript ends with the Auto-fix
   offers its workers still have open, under **Workers' pull requests**, so the
   person need not open each worker to answer them

@@ -25,6 +25,7 @@ import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import { ReadingThreadContext } from "../transcript/messageSenders";
 import { VISUAL_NOW } from "./fixtures";
 import { Received } from "./messageSenderScenes";
 import { drawn, UserTurn } from "./surfaceScenes";
@@ -154,18 +155,27 @@ function HeaderAndWorkersScene() {
   );
 }
 
-const NOTES = "66666666-6666-4666-8666-666666666661";
+const FAILURES = "66666666-6666-4666-8666-666666666661";
 const EXPORT = "66666666-6666-4666-8666-666666666662";
 
-/** Three workers started in one turn, one of them waiting for the person. */
+/**
+ * Three workers started in one turn: one waiting for the person, and one whose
+ * title is longer than any line that names it.
+ */
 const RELEASE_WORKERS: ReadonlyArray<CoordinatorWorkerRow> = [
   {
-    ...workerRow(NOTES, "Write the release notes", "working"),
+    ...workerRow("w1", "Write the release notes", "working"),
     progress: { count: "2 of 5", step: "Running bun run test apps/web/src/release" },
-    openPullRequests: [openPullRequest(41)],
   },
   workerRow("w2", "Check the upgrade path from the last release", "needs-you", "Security"),
-  workerRow("w3", "Sort the open failures", "working"),
+  {
+    ...workerRow(
+      FAILURES,
+      "Sort the failures from the last three nightly runs and say which of them are new since the release branch",
+      "working",
+    ),
+    openPullRequests: [openPullRequest(41)],
+  },
 ];
 /** One more, started in the turn after. */
 const EXPORT_WORKER: CoordinatorWorkerRow = {
@@ -182,11 +192,12 @@ function openPullRequest(number: number) {
   };
 }
 
-/** What the wake's line links to, so it can name the worker. */
-const WORKER_THREADS = {
+/** The coordinator and the worker its wake names, in one Project as they are. */
+const THREADS = {
   [THREAD_ROUTE.text]: [],
   [THREAD_ROUTE.folder]: [],
   [THREAD_ROUTE.checkout]: [
+    { threadId: THREAD, title: "Release", status: "", projectId: PROJECT },
     { threadId: EXPORT, title: EXPORT_WORKER.title, status: "", projectId: PROJECT },
   ],
   projects: [{ id: PROJECT, name: "Website" }],
@@ -204,7 +215,7 @@ const autoFixClient = {
         state: "open",
         origin: "automatic",
         reason: `${PULL_REQUEST_HANDOFF_HEADING}octant/app#${
-          threadId === decodeThreadId(NOTES) ? "41" : "42"
+          threadId === decodeThreadId(FAILURES) ? "41" : "42"
         } ${AUTO_FIX_OFFER}`,
         triggerSequence: 1,
         acknowledgedThroughSequence: 0,
@@ -233,7 +244,7 @@ const NONE_OPENED = new Set<string>();
 function CoordinatorThreadScene({ panel = false }: { readonly panel?: boolean }) {
   const source = { rows: [...RELEASE_WORKERS, EXPORT_WORKER], onOpenWorker: noop };
   return (
-    <ThreadReferencesContext.Provider value={WORKER_THREADS}>
+    <ThreadReferencesContext.Provider value={THREADS}>
       <div className="checkout-environment__content" style={{ display: "flex", height: "100vh" }}>
         <section aria-label="Thread conversation" className="checkout-workspace">
           <div className="checkout-workspace__conversation transcript-scroll">
@@ -245,12 +256,14 @@ function CoordinatorThreadScene({ panel = false }: { readonly panel?: boolean })
                 openedWorkers={NONE_OPENED}
                 rows={RELEASE_WORKERS}
               />
-              <Received
-                sender={{
-                  kind: "wake",
-                  worker: { threadId: decodeThreadId(EXPORT), change: "finished", others: 1 },
-                }}
-              />
+              <ReadingThreadContext.Provider value={THREAD}>
+                <Received
+                  sender={{
+                    kind: "wake",
+                    worker: { threadId: decodeThreadId(EXPORT), change: "finished", others: 1 },
+                  }}
+                />
+              </ReadingThreadContext.Provider>
               <Reply text="The export button is fixed, and its pull request is open." />
               <CoordinatorWorkerGroup
                 onOpenWorker={noop}

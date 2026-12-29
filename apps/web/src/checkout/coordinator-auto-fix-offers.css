@@ -27,10 +27,12 @@
   gap: var(--oct-space-2);
 }
 
+/* Its words start where the sentence above does. */
 .worker-offer .worker-offer__title {
   min-width: 0;
   flex: 0 1 auto;
   justify-content: flex-start;
+  padding-inline: 0;
 }
 
 .worker-offer__title > span {
@@ -43,6 +45,11 @@
   flex: none;
   color: var(--oct-meta);
   font-variant-numeric: tabular-nums;
+}
+
+/* The last answer's words end at the card's own edge. */
+.worker-offer .auto-fix-offer__actions {
+  margin-inline-end: calc(-1 * var(--oct-space-2));
 }
 
 .worker-offer__refusal {
