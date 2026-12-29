@@ -140,7 +140,14 @@ export function useThreadListRefresh<TResult>(
           const startGeneration = sampleGenerationRef.current?.();
           try {
             const result = await readRef.current(lifetime.signal);
-            if (lifetime.signal.aborted || !documentIsVisible()) return;
+            if (lifetime.signal.aborted) return;
+            if (!documentIsVisible()) {
+              // Preserve a catch-up refresh so feed-only mode drains on resume
+              // instead of silently dropping the discarded hidden response.
+              pending = true;
+              pendingTrigger = "resume";
+              return;
+            }
             onSuccessRef.current(result, { token, trigger, startGeneration });
           } catch (error) {
             if (lifetime.signal.aborted) return;
@@ -171,6 +178,10 @@ export function useThreadListRefresh<TResult>(
         if (invalidateOnHide) {
           issuedRef.current += 1;
           appliedRef.current = issuedRef.current;
+          if (inFlight) {
+            pending = true;
+            pendingTrigger = "resume";
+          }
         }
         return;
       }

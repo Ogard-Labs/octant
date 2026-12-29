@@ -657,4 +657,70 @@ describe("shared thread list refresh and read state matrix across Chat, Work and
     expect(view.result.current.code[0]?.title).toBe("Code B");
     view.unmount();
   });
+
+  it("requeues a feed-only read discarded after hiding and catches up on visibility restore", async () => {
+    const inFlightWork = Promise.withResolvers<FolderThreadNavigation>();
+    let workCalls = 0;
+    const workClient: Pick<FolderThreadClient, "bootstrap" | "navigation"> = {
+      bootstrap: vi.fn(async () =>
+        decodeFolderThreadBootstrap({ threads: [workThread("Initial Work")], runtime: [] }),
+      ),
+      navigation: vi.fn(() => {
+        workCalls += 1;
+        if (workCalls === 1) return inFlightWork.promise;
+        return Promise.resolve(workNav("Caught Up Work", 2));
+      }),
+    };
+
+    const view = renderHook(
+      ({ revision }) =>
+        useFolderThreadNavigation(workClient, {
+          navigationRefreshMs: 0,
+          changeRevision: revision,
+        }),
+      { initialProps: { revision: 0 } },
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(view.result.current.navigation[0]?.title).toBe("Initial Work");
+
+    // Notice starts a feed-only read while visible.
+    view.rerender({ revision: 1 });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(workCalls).toBe(1);
+
+    // Document hides before the in-flight read resolves.
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "hidden",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    // Read settles while hidden and is discarded without applying stale data.
+    inFlightWork.resolve(workNav("Discarded While Hidden", 1));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(view.result.current.navigation[0]?.title).toBe("Initial Work");
+
+    // Becoming visible again triggers a catch-up read without needing another notice.
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: "visible",
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(workCalls).toBe(2);
+    expect(view.result.current.navigation[0]?.title).toBe("Caught Up Work");
+    view.unmount();
+  });
 });
