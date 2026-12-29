@@ -221,11 +221,12 @@ table. No column or row moves while a person types or presses twice: the open
 field lies over its cell inside the active cell's frame and grows as far as the
 pane's edge, over the cells before it where the pane ends beside it, and the bar
 is one line high, fades at its right edge where its text goes on, and shows the
-longer text over the table while it has the caret. A changed cell has a 3px edge
-at its leading side in the neutral ink, never amber, with a dashed outline under
-forced colours, and its accessible name ends in what it was ("B3 Northern, was
-North"). The end of the bar says the same, cut with an ellipsis at 40% of the
-bar. By touch, tap a cell and type in the bar. File previews stay read-only.
+longer text over the table while it has the caret. Under forced colours the open
+field has an outline for its frame. A changed cell has a 3px edge at its leading
+side in the neutral ink, never amber, with a dashed outline under forced
+colours, and its accessible name ends in what it was ("B3 Northern, was North").
+The end of the bar says the same, cut with an ellipsis at 40% of the bar. By
+touch, tap a cell and type in the bar. File previews stay read-only.
 
 In a [local workbook](workspace.md#panes-and-content-navigation), keep frozen
 rows below the letters and frozen columns beside the row numbers. Their

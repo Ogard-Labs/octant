@@ -338,6 +338,10 @@ async function verifySheetEditing(page: Page, artifacts: string, scheme: string,
   await cell("C6").dblclick();
   const field = body.getByRole("textbox", { name: "Edit cell C6" });
   await field.waitFor();
+  // Forced colours take the frame's shadow away, so an outline stands in for it.
+  await page.emulateMedia({ forcedColors: "active" });
+  expect(await field.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+  await page.emulateMedia({ forcedColors: null });
   await page.keyboard.press("Escape");
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 }

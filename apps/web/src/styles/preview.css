@@ -527,8 +527,9 @@
     outline-offset: -2px;
   }
 
+  /* Weighted over the rule that takes the outline from a field opened by pointer. */
   .preview-workbook td[aria-selected="true"],
-  .preview-table__field:focus {
+  .preview-workbook .preview-table .preview-table__field:focus {
     outline: 2px solid Highlight;
     outline-offset: -2px;
   }
