@@ -2380,6 +2380,63 @@ describe("App", () => {
     expect(JSON.stringify(vi.mocked(shellApi.execute).mock.calls)).toContain("Launch plan");
   });
 
+  it("opens the owning thread rather than a standalone Canvas when a visual search hit carries a turnId", async () => {
+    const user = userEvent.setup();
+    const canvasId = "00000000-0000-4000-8000-0000000009c2";
+    const shellApi = client(checkoutShellBootstrap());
+    const threadSearchClient = {
+      search: vi.fn(async () => ({
+        status: "ready" as const,
+        search: {
+          query: "Monthly 60",
+          scope: "all" as const,
+          truncated: false,
+          unavailable: [],
+          hits: [
+            {
+              mode: "code" as const,
+              threadId: checkoutThreadId,
+              operationId: "00000000-0000-4000-8000-0000000009d1" as never,
+              field: "canvas" as const,
+              canvasId: canvasId as never,
+              canvasTitle: "Budget visual",
+              title: "Controller foundation",
+              lifecycle: "active" as const,
+              projectId,
+              updatedAt: "2026-11-15T10:00:00.000Z",
+              snippet: "Monthly 60",
+            },
+          ],
+        },
+      })),
+    };
+    render(
+      <App
+        folderlessThreadClient={chats()}
+        checkoutThreadClient={codes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shellApi}
+        threadSearchClient={threadSearchClient}
+      />,
+    );
+
+    await openThreadSearchFromPalette(user);
+    await user.type(screen.getByRole("combobox", { name: "Search threads" }), "Monthly 60");
+    const hit = await screen.findByRole("option", { name: /Monthly 60/ });
+    await user.click(hit);
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("region", { name: "Workspace pane: Controller foundation" }),
+      ).toBeVisible(),
+    );
+    // Routing a visual hit with a turnId opens the owning thread, never a standalone Canvas surface.
+    expect(JSON.stringify(vi.mocked(shellApi.execute).mock.calls)).not.toContain('"kind":"canvas"');
+  });
+
   it("shows the thread a search hit opens instead of leaving Home over it", async () => {
     const user = userEvent.setup();
     const threadSearchClient = {

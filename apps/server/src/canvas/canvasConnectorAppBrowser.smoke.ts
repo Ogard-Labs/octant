@@ -4,6 +4,9 @@
 // The web frame, local paired WebView shell and top-level desktop page each
 // have their own transport. The native boundary and connector are fixtures.
 import { strict as assert } from "node:assert";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   answerConnectorAppCalls,
   connectorAppDisplayContext,
@@ -20,7 +23,7 @@ import {
 
 const APP = `<!doctype html><html><head><title>Forecast</title></head><body>
 <input id="city"><p id="out">waiting</p>
-<button id="refresh">Refresh</button><p id="status"></p>
+<button id="refresh">Refresh</button><button id="save-again">Save again</button><p id="status"></p>
 <script>
 window.__seen = { notifications: [], replies: {}, fetches: {} };
 var pending = new Map();
@@ -49,6 +52,10 @@ document.querySelector("#refresh").onclick = async function () {
   var response = await request("tools/call", { name: "refresh", arguments: { city: document.querySelector("#city").value } });
   document.querySelector("#status").textContent = response.error ? response.error.message : response.result.content[0].text;
 };
+document.querySelector("#save-again").onclick = async function () {
+  var response = await request("tools/call", { name: "save-note", arguments: { text: document.querySelector("#city").value } });
+  document.querySelector("#status").textContent = response.error ? response.error.message : response.result.content[0].text;
+};
 (async function () {
   var init = await request("ui/initialize", { protocolVersion: "2025-06-18", appInfo: { name: "f", version: "1" }, appCapabilities: {} });
   window.__seen.replies.initialize = init;
@@ -74,14 +81,16 @@ document.querySelector("#refresh").onclick = async function () {
 </script></body></html>`;
 
 // The surface decodes the real adapter requests and delivers the host's
-// answer on the same path a live connector uses. No real writes are made.
-function fixtureHost() {
+// answer on the same path a live connector uses. Approved writes append to a
+// disposable local file so lost-reply recovery checks exact disk effects.
+function fixtureHost(notesPath: string) {
   const calls: unknown[] = [];
-  let declineNextWrite = true;
+  let saveStep = 0;
   let disconnected = true;
   const answer = answerConnectorAppCalls({
     tool: async ({ name, inputJson }) => {
-      calls.push({ name, args: JSON.parse(inputJson) });
+      const parsed = JSON.parse(inputJson) as { text?: string };
+      calls.push({ name, args: parsed });
       if (name === "refresh") {
         if (disconnected) {
           disconnected = false;
@@ -94,13 +103,19 @@ function fixtureHost() {
         };
       }
       assert.equal(name, "save-note");
-      if (declineNextWrite) {
-        declineNextWrite = false;
+      saveStep += 1;
+      if (saveStep === 1 || saveStep === 4) {
+        // First write and fresh post-recovery write are declined without disk mutation.
         return { kind: "refused", reason: "declined" };
+      }
+      appendFileSync(notesPath, `${parsed.text ?? ""}\n`);
+      if (saveStep === 3) {
+        // Durable write reached disk, then the transport lost the reply.
+        return { kind: "refused", reason: "failed" };
       }
       return {
         kind: "result",
-        resultJson: '{"content":[{"type":"text","text":"Saved hi"}]}',
+        resultJson: `{"content":[{"type":"text","text":"Saved ${parsed.text ?? ""}"}]}`,
         isError: false,
       };
     },
@@ -137,7 +152,7 @@ function fixtureHost() {
   return {
     calls,
     reset() {
-      declineNextWrite = true;
+      saveStep = 0;
       disconnected = true;
     },
     reply: async (data: unknown) => {
@@ -176,6 +191,17 @@ async function checkApp(
   // layout change or disconnect must never replay the previously approved write.
   await frame.click("#refresh");
   await frame.getByText("Reconnected", { exact: true }).waitFor();
+  assert.equal(await frame.inputValue("#city"), "Bergen");
+  assert.equal(await frame.textContent("#out"), result.content[0]?.text);
+  // A write whose reply is lost after hitting disk surfaces failure without
+  // replaying itself, preserves the saved output and edited input, and lets a
+  // fresh write be declined cleanly.
+  await frame.click("#save-again");
+  await frame.getByText(/failed/).waitFor();
+  assert.equal(await frame.inputValue("#city"), "Bergen");
+  assert.equal(await frame.textContent("#out"), result.content[0]?.text);
+  await frame.click("#save-again");
+  await frame.getByText(/declined/).waitFor();
   assert.equal(await frame.inputValue("#city"), "Bergen");
   assert.equal(await frame.textContent("#out"), result.content[0]?.text);
   const seen = (await frame.evaluate(() => (window as { __seen?: unknown }).__seen)) as {
@@ -225,6 +251,8 @@ const expected = [
   { saved: ["Sunny"] },
   { name: "refresh", args: { city: "Bergen" } },
   { name: "refresh", args: { city: "Bergen" } },
+  { name: "save-note", args: { text: "Bergen" } },
+  { name: "save-note", args: { text: "Bergen" } },
 ];
 
 async function main(): Promise<void> {
@@ -262,7 +290,9 @@ window.addEventListener("message", async function (event) {
   if (JSON.parse(event.data.payload).request?.kind === "display-mode") window.escapeReceived = true;
 });
 </script>`;
-  const host = fixtureHost();
+  const scratch = mkdtempSync(join(tmpdir(), "octant-connector-app-browser-"));
+  const notesPath = join(scratch, "notes.txt");
+  const host = fixtureHost(notesPath);
   const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
   const browser = await chromium.launch({
     headless: true,
@@ -308,6 +338,7 @@ window.addEventListener("message", async function (event) {
     await child.press("#city", "Escape");
     await framed.waitForFunction(() => (window as { escapeReceived?: boolean }).escapeReceived);
     assert.deepEqual(host.calls.splice(0), [...expected, "inline"]);
+    assert.equal(readFileSync(notesPath, "utf8"), "hi\nBergen\n");
     await framed.close();
     host.reset();
     // A phone fetches through the paired transport. Run its real local shell
@@ -350,6 +381,7 @@ window.addEventListener("message", async function (event) {
       }, updates),
     );
     assert.deepEqual(host.calls.splice(0), expected);
+    assert.equal(readFileSync(notesPath, "utf8"), "hi\nBergen\nhi\nBergen\n");
     await embedded.evaluate(() => {
       window.location.href = "about:blank";
     });
@@ -377,12 +409,14 @@ window.addEventListener("message", async function (event) {
       }, updates),
     );
     assert.deepEqual(host.calls, expected);
+    assert.equal(readFileSync(notesPath, "utf8"), "hi\nBergen\nhi\nBergen\nhi\nBergen\n");
     assert.deepEqual(hits, [`${declared}/web`, `${declared}/desktop`]);
   } finally {
     await browser.close();
+    rmSync(scratch, { recursive: true, force: true });
   }
   console.log(
-    "Passed web, paired and desktop connector app calls, retained edits, declined and approved writes, disconnect and retry.",
+    "Passed web, paired and desktop connector app calls, retained edits, lost write replies without replay, declined and approved writes, exact local file effects, disconnect and retry.",
   );
 }
 

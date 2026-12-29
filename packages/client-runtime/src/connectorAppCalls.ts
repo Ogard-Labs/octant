@@ -227,6 +227,7 @@ export function answerConnectorAppCalls(
   surface: ConnectorAppSurface,
 ): (call: ConnectorAppCall, signal: AbortSignal) => Promise<ConnectorAppToolCallOutcome> {
   return async (call, signal) => {
+    if (signal.aborted) return refusal("not-now");
     if (!("request" in call)) return surface.tool(call, signal);
     const { request } = call;
     if (request.kind === "open-link") {
@@ -236,6 +237,7 @@ export function answerConnectorAppCalls(
     }
     if (request.kind === "display-mode") return result({ mode: surface.displayMode(request.mode) });
     const outcome = await surface.host(request, signal);
+    if (signal.aborted) return refusal("not-now");
     if (outcome.kind !== "files") return outcome;
     if (request.kind !== "save-files") return refusal("failed");
     if (outcome.files.some((file) => base64Bytes(file.base64) > CONNECTOR_APP_FILE_MAX_BYTES)) {
