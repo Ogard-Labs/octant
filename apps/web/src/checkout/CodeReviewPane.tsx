@@ -29,7 +29,8 @@ import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { ClipboardCheck, MessageCircle } from "../ui/icons";
 import { PullRequestMarkdown, ReviewFindingBadge, firstPlainLine } from "./pullRequestMarkdown";
 import "./project-pull-request-review.css";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -215,6 +216,18 @@ export interface CodeReviewPaneProps {
   }) => Promise<boolean>;
   readonly scope: { readonly checkoutId: CodeCheckoutId; readonly threadId: ThreadId };
   readonly target?: CodeReviewTarget;
+  /**
+   * The line a person picked to comment on. The form opens on it at once;
+   * adding waits for `target`, the host's own record of that line.
+   */
+  readonly comment?: {
+    readonly path: string;
+    readonly side?: "original" | "modified" | undefined;
+    readonly line: number;
+  };
+  /** An element under that line: the form opens there and takes the keyboard. */
+  readonly commentHost?: HTMLElement;
+  readonly onCloseComment?: () => void;
   readonly assessments?: ReadonlyArray<CodeReviewFindingAssessment>;
   readonly onFindingChanged?: () => void;
   readonly onPrepareCorrection?: (
@@ -271,6 +284,39 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
   }
   const findings = [...findingMap.values()];
 
+  const commentAt =
+    props.comment ??
+    (props.target === undefined
+      ? undefined
+      : {
+          path: props.target.path,
+          side: props.target.anchor?.side,
+          line: props.target.line,
+        });
+  const commentForm = useRef<HTMLDivElement>(null);
+  const openedFrom = useRef<Element | null>(null);
+  useEffect(() => {
+    if (props.comment === undefined || props.commentHost === undefined) return;
+    const field = commentForm.current?.querySelector("textarea");
+    if (field === undefined || field === null) return;
+    if (!commentForm.current?.contains(document.activeElement))
+      openedFrom.current = document.activeElement;
+    field.focus();
+    // The whole form, not only the field the keyboard is in.
+    commentForm.current?.scrollIntoView?.({ block: "nearest" });
+  }, [props.comment, props.commentHost]);
+  const closeComment = () => {
+    props.onCloseComment?.();
+    const opener = openedFrom.current;
+    openedFrom.current = null;
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+  };
+  const cancelComment = () => {
+    setSummary("");
+    setFailure(undefined);
+    closeComment();
+  };
+
   const adoptFinding = (finding: CodeReviewFinding) =>
     setLocalFindings((current) => [
       ...current.filter((candidate) => candidate.id !== finding.id),
@@ -283,6 +329,7 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
       const operationId = props.createOperationId();
       if (props.target === undefined) return;
       setSaving(true);
+      setFailure(undefined);
       const command = {
         kind: "create-review-finding",
         operationId,
@@ -301,10 +348,11 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
         adoptFinding(result.finding);
         setSummary("");
         props.onFindingChanged?.();
+        closeComment();
       }
       if (result.kind === "operation-failed") setFailure(result.failure.message);
     } catch {
-      setFailure("Local review command failed. Refresh the findings before retrying.");
+      setFailure("That did not save. Refresh Review and try again.");
     } finally {
       setSaving(false);
     }
@@ -338,11 +386,51 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
       }
       if (result.kind === "operation-failed") setFailure(result.failure.message);
     } catch {
-      setFailure("Local review command failed. Refresh the findings before retrying.");
+      setFailure("That did not save. Refresh Review and try again.");
     } finally {
       setSaving(false);
     }
   };
+
+  const form =
+    commentAt === undefined ? null : (
+      <div
+        className="code-review-pane__form"
+        onKeyDown={(event) => {
+          // Escape closes an empty comment; typed words are never dropped by a key.
+          if (event.key !== "Escape" || summary.trim().length > 0) return;
+          event.stopPropagation();
+          cancelComment();
+        }}
+        ref={commentForm}
+      >
+        <label className="code-delivery-pane__field">
+          {`Comment on ${commentAt.path}, ${commentAt.side === "original" ? "old " : ""}line ${commentAt.line}`}
+          <OctantTextarea value={summary} onChange={(event) => setSummary(event.target.value)} />
+        </label>
+        {failure === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {failure}
+          </OctantAlert>
+        )}
+        <div className="code-review-pane__form-actions">
+          <OctantButton
+            disabled={saving || props.target === undefined || summary.trim().length === 0}
+            onClick={() => void add()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Add comment
+          </OctantButton>
+          {props.onCloseComment === undefined ? null : (
+            <OctantButton onClick={cancelComment} size="sm" type="button" variant="ghost">
+              Cancel
+            </OctantButton>
+          )}
+        </div>
+      </div>
+    );
 
   return (
     <section aria-label="Local review" className="code-delivery-pane code-review-pane">
@@ -411,7 +499,7 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
                   {assessment?.explanation ??
                     (finding.anchor === undefined
                       ? "Legacy finding: original comparison revision unrecorded."
-                      : `Captured ${finding.anchor.capturedAt}; original comparison digest ${finding.fileDigest}.`)}
+                      : null)}
                 </p>
                 {finding.state === "open" &&
                 props.repoLessonNotes === true &&
@@ -491,37 +579,10 @@ export function CodeReviewPane(props: CodeReviewPaneProps) {
           yourself.
         </p>
       )}
-      {props.target === undefined ? null : (
-        <div className="code-review-pane__form">
-          <p>
-            {props.target.path} · {props.target.anchor?.side ?? "file"} line {props.target.line}
-            {props.target.anchor === undefined ? null : (
-              <>
-                {" "}
-                · captured {props.target.anchor.capturedAt}; compared regions only, not the full
-                file
-                {props.target.anchor.revision.kind === "turn-capture"
-                  ? ` · turn capture ${props.target.anchor.revision.version}`
-                  : ""}
-              </>
-            )}
-          </p>
-          <label className="code-delivery-pane__field">
-            Finding summary
-            <OctantTextarea value={summary} onChange={(event) => setSummary(event.target.value)} />
-          </label>
-          <OctantButton
-            disabled={saving || summary.trim().length === 0}
-            onClick={() => void add()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Add local finding
-          </OctantButton>
-        </div>
-      )}
-      {failure === undefined ? null : (
+      {form === null || props.commentHost === undefined
+        ? form
+        : createPortal(form, props.commentHost)}
+      {failure === undefined || form !== null ? null : (
         <OctantAlert layout="row" tone="warning">
           {failure}
         </OctantAlert>

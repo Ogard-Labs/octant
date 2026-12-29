@@ -24,6 +24,16 @@
   gap: var(--oct-space-2);
 }
 
+.code-review-pane__form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+}
+
+.code-review-pane__form label {
+  overflow-wrap: anywhere;
+}
+
 .code-review-pane__header {
   display: flex;
   height: 28px;

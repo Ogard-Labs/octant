@@ -97,7 +97,14 @@ export type CodeDiffProjection =
 
 export interface CodeDiffPaneProps {
   /** `text` is the original selected line for a line note's quoted excerpt. */
-  readonly onSelectReviewLine?: (selection: CodeReviewLineSelection, text: string) => void;
+  /** `inDiff` says the line was picked where a comment can open under it. */
+  readonly onSelectReviewLine?: (
+    selection: CodeReviewLineSelection,
+    text: string,
+    inDiff?: boolean,
+  ) => void;
+  /** Where a comment on the selected line is written; held open under that line. */
+  readonly commentHost?: HTMLElement | undefined;
   readonly requestedCodeReviewFile?: CodeReviewPathRequest;
   readonly client: Pick<
     CheckoutThreadClient,
@@ -952,6 +959,18 @@ function AvailableDiff(
               renderFileAttribution={fileAttribution}
               renderFileMenu={fileMenu}
               renderAttributionLegend={attribution.legend}
+              {...(props.commentHost === undefined ||
+              props.selectedReviewLine === undefined ||
+              props.selectedReviewLine.reviewOperationId !== operationId
+                ? {}
+                : {
+                    comment: {
+                      path: props.selectedReviewLine.path,
+                      side: props.selectedReviewLine.side,
+                      line: props.selectedReviewLine.line,
+                      host: props.commentHost,
+                    },
+                  })}
               {...(attribution.marks === undefined || attribution.fileId === undefined
                 ? {}
                 : { lineAttribution: { fileId: attribution.fileId, marks: attribution.marks } })}
@@ -992,6 +1011,7 @@ function AvailableDiff(
                             : { captureCursor: props.snapshot.captureCursor }),
                         },
                         text,
+                        true,
                       ),
                   })}
               {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}

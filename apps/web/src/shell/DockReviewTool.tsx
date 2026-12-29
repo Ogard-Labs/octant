@@ -271,6 +271,8 @@ function BoundReview(props: {
     [props.createUuid],
   );
   const [line, setLine] = useState<CodeReviewLineSelection>();
+  const [lineInDiff, setLineInDiff] = useState(false);
+  const [commentHost] = useState(() => document.createElement("div"));
   const [noteAnchor, setNoteAnchor] = useState<CodeLineNoteAnchor>();
   const [projection, setProjection] = useState<CodeDiffProjection>({ state: "loading" });
   const [stale, setStale] = useState(false);
@@ -344,8 +346,10 @@ function BoundReview(props: {
       )}
       <CodeDiffPane
         selectedReviewLine={line}
-        onSelectReviewLine={(selection, text) => {
+        commentHost={lineInDiff ? commentHost : undefined}
+        onSelectReviewLine={(selection, text, inDiff) => {
           setLine(selection);
+          setLineInDiff(inDiff === true);
           // Line notes answer a turn, so they appear only in Review opened from one.
           if (props.requestedCodeReviewFile?.receiptOperationId !== undefined)
             setNoteAnchor({
@@ -427,6 +431,8 @@ function BoundReview(props: {
           scope={scope}
           executionPolicy={props.view.thread.executionPolicy}
           {...(line === undefined ? {} : { line })}
+          {...(lineInDiff ? { commentHost } : {})}
+          onCloseComment={() => setLine(undefined)}
           {...(props.createUuid === undefined ? {} : { createUuid: props.createUuid })}
           {...(props.pullRequestReviewClient === undefined
             ? {}

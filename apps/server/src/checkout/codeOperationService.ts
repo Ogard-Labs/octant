@@ -4688,7 +4688,7 @@ export class CodeOperationService {
         return {
           anchorState: "unavailable",
           explanation:
-            "The current comparison cannot be read. The original captured anchor is retained.",
+            "The code cannot be compared right now. The comment stays on the line you picked.",
         };
       const observed = await (readObservation?.() ??
         git.observe({ checkoutRoot, maxDiffBytes: 0 }));
@@ -4741,18 +4741,18 @@ export class CodeOperationService {
         ? {
             anchorState: "current",
             explanation:
-              "This comparison still matches the captured revision. The finding remains open until you review and resolve it.",
+              "The code has not changed since you picked this line. The comment stays open until you resolve it.",
           }
         : {
             anchorState: "outdated",
             explanation:
-              "The checkout or compared revision changed. This finding stays on its original side and line; review the latest changes before resolving it.",
+              "The code has changed since you picked this line. The comment stays where it was; check the latest changes before you resolve it.",
           };
     } catch {
       return {
         anchorState: "unavailable",
         explanation:
-          "The current comparison is unavailable; the original captured anchor is retained.",
+          "The code cannot be compared right now. The comment stays on the line you picked.",
       };
     }
   }

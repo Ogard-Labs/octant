@@ -185,7 +185,10 @@ unchanged. Opening the current file in an editor remains separate from reading
 its captured compared regions.
 
 The person selects a real source line on the original or modified side of a
-retained Working tree or run diff. The host binds the local finding to its own
+retained Working tree or run diff. In the unified view the comment field opens
+at once right under that line, with the keyboard in it, named in plain words by
+file and line; adding waits until the host has recorded the line, and the field
+closes when the comment is added or cancelled. The host binds the local finding to its own
 comparison evidence, digest, revision and side. Reconstructed hunks identify only
 those compared regions, never the full file. A deleted file supports its captured
 original lines; binary, missing, purged and uncaptured lines say why a line note
